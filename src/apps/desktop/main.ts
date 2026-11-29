@@ -1,4 +1,5 @@
 import "../../../apps/desktop/bridge/e2e-window-bootstrap.ts";
+import { e2eDrainedExitObservation } from "../../../apps/desktop/bridge/e2e-window-bootstrap.ts";
 import {
   createInstalledUpdateHost,
   withInstalledStartupFence,
@@ -3331,6 +3332,12 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     trace: () => quitTrace,
     drained: () => quitDrained,
     flushStorage,
+    // The drained hard exit skips Electron's quit and Node's exit events, so
+    // the E2E window observer (when installed) is told here; Force Quit is not
+    // a clean end and publishes nothing.
+    beforeTerminate: (reason) => {
+      if (reason === "drained-exit") e2eDrainedExitObservation()?.();
+    },
     terminate: terminateNow,
   });
   const forceQuit = createForceQuit({ terminal: quitTerminal });

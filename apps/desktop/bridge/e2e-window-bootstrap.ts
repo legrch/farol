@@ -23,6 +23,18 @@ export interface E2EWindowBootstrapPorts {
   readonly write: (line: string) => void;
 }
 
+let drainedExit: (() => void) | null = null;
+
+/**
+ * The drained Quit ends the process with a self-kill, so Electron's `quit` and
+ * Node's `exit` never fire. When the observer is installed this returns the one
+ * function that publishes the same two terminal frames (app-quit, then
+ * node-exit, exit code 0) the graceful exit would have; null otherwise.
+ */
+export function e2eDrainedExitObservation(): (() => void) | null {
+  return drainedExit;
+}
+
 /** The same read-only physical proof as main, before any product composition. */
 export function installE2EWindowObserver(ports: E2EWindowBootstrapPorts): void {
   const { env } = ports;
@@ -56,8 +68,19 @@ export function installE2EWindowObserver(ports: E2EWindowBootstrapPorts): void {
       writable: false,
       configurable: false,
     });
-    ports.onNodeExit((code) => observer.terminal("node-exit", code));
-    ports.onAppQuit((code) => observer.terminal("app-quit", code));
+    // Each terminal kind is published at most once, whichever path reaches it.
+    const published = new Set<"node-exit" | "app-quit">();
+    const terminal = (event: "node-exit" | "app-quit", code: number) => {
+      if (published.has(event)) return;
+      published.add(event);
+      observer.terminal(event, code);
+    };
+    drainedExit = () => {
+      terminal("app-quit", 0);
+      terminal("node-exit", 0);
+    };
+    ports.onNodeExit((code) => terminal("node-exit", code));
+    ports.onAppQuit((code) => terminal("app-quit", code));
   } catch {
     // Keep the already subscribed observer active; never hide/close any window.
   }

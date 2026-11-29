@@ -547,6 +547,33 @@ describe("first-import E2E window bootstrap", () => {
     expect(electron.app.getPath).not.toHaveBeenCalled();
   });
 
+  it("publishes both terminal frames once for the drained hard exit, which skips quit and exit", async () => {
+    const f = await bootstrapFixture(proofFixture());
+    const mod =
+      await import("../../apps/desktop/bridge/e2e-window-bootstrap.ts");
+    f.install();
+    const drained = mod.e2eDrainedExitObservation();
+    expect(drained).toBeTypeOf("function");
+    drained!();
+    drained!();
+    // A later graceful hook for the same kind adds nothing.
+    vi.mocked(f.ports.onNodeExit).mock.calls[0]![0](0);
+    vi.mocked(f.ports.onAppQuit).mock.calls[0]![0](0);
+    const frames = vi
+      .mocked(f.ports.write)
+      .mock.calls.map(
+        ([line]) =>
+          JSON.parse(
+            line.slice(E2E_WINDOW_LIFETIME_PREFIX.length),
+          ) as E2EWindowLifetimeFrame,
+      );
+    expect(frames.map((frame) => [frame.event, frame.exitCode])).toEqual([
+      ["armed", null],
+      ["app-quit", 0],
+      ["node-exit", 0],
+    ]);
+  });
+
   it("executes the first-import installation with exact native ports after valid proof", async () => {
     vi.resetModules();
     const env = proofFixture();
