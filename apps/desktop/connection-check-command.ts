@@ -239,13 +239,23 @@ export async function runExplicitConnectionCheck(
       (value.phase === "dispatch_intent" || value.phase === "send_acknowledged")
     );
   };
-  let result: Readonly<{ state: string; code: string | null }>;
-  try {
-    // Ping is Farol's own best-effort check, not a system operation: no
-    // document, owner or page identity is bound to its Send, so a double click
-    // or an interruption may send it twice or not at all. Go still records the
-    // one permit, the Send acknowledgement and the connector receipt.
-    result = await browser.send(prepared.prompt, {
+  type SendOutcome =
+    | Readonly<{ threw: true }>
+    | Readonly<{
+        threw: false;
+        result: Readonly<{ state: string; code: string | null }>;
+      }>;
+  let sendOutcome: SendOutcome | undefined;
+  let wake: () => void = () => {};
+  const sendSettled = new Promise<void>((resolve) => {
+    wake = resolve;
+  });
+  // Ping is Farol's own best-effort check, not a system operation: no
+  // document, owner or page identity is bound to its Send, so a double click
+  // or an interruption may send it twice or not at all. Go still records the
+  // one permit, the Send acknowledgement and the connector receipt.
+  void browser
+    .send(prepared.prompt, {
       connectionCheck: true,
       onProfileSteps: (reported) => {
         steps = reported;
@@ -269,64 +279,100 @@ export async function runExplicitConnectionCheck(
         await advance("sent");
       },
       readConnectorReceipt: receiptAvailable,
+    })
+    .then(
+      (result): SendOutcome => ({ threw: false, result }),
+      (): SendOutcome => ({ threw: true }),
+    )
+    .then((outcome) => {
+      sendOutcome = outcome;
+      wake();
     });
-  } catch {
-    return unknown();
-  }
-  if (
-    !dispatchRequested &&
-    (result.state === "failed_before_submit" ||
-      result.state === "not_authenticated")
-  ) {
-    const known: readonly ConnectionCheckCode[] = [
-      "CHATGPT_COMPOSER_DRAFT_PRESENT",
-      "CHATGPT_COMPOSER_UNAVAILABLE",
-      "CHATGPT_UI_UNRECOGNIZED",
-      "CHATGPT_APP_SELECTION_MISSING",
-      "CHATGPT_APP_SELECTION_AMBIGUOUS",
-      "CHATGPT_APP_SELECTION_CONFLICT",
-      "CHATGPT_APP_SELECTION_LOST",
-    ];
-    return refuseBeforeDispatch(
-      known.includes(result.code as ConnectionCheckCode)
-        ? (result.code as ConnectionCheckCode)
-        : "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
-    );
-  }
-  if (!authorized || rpcUncertain) return unknown();
-  try {
-    // The browser's own wait may end well before the model has called the
-    // connector: a page that moved, a probe that failed, a reply that looks
-    // finished. None of that says the call did not happen, and the receipt is
-    // read from Go, not from the page. Keep reading it, without touching the
-    // browser, until the window that began at the dispatch closes. A lost
-    // browser acknowledgement is the same case: only the exact original Go
-    // receipt confirms, and the browser is never activated a second time.
-    const windowEnd = authorizedAt + timing.receiptWaitMs;
-    while (!(await receiptAvailable())) {
-      if (rpcUncertain || timing.now() >= windowEnd) {
+  // The browser's own wait is not the check's. The model may call the
+  // connector while ChatGPT is still "Thinking", long before the page-side wait
+  // ends, or the page-side wait may end first (a page that moved, a failed
+  // probe, a reply that looks finished). Neither says anything about the
+  // connector call, and its receipt is read from Go, not from the page. So the
+  // receipt is read from the moment of dispatch, concurrently with the Send,
+  // and the result is returned as soon as it is there, with the Send still
+  // running. The Send is never cancelled and never repeated; whoever called
+  // this keeps its admission until the Send itself has settled.
+  //
+  // One terminal publication: the first of "verified" and "unknown" returns
+  // and ends the loop. The window that began at the dispatch bounds the
+  // waiting, not the truth: a receipt bound to this exact check that is there
+  // when the window is judged is accepted, and a receipt that shows up after
+  // the unknown was published publishes nothing further.
+  const windowMs = () => timing.receiptWaitMs;
+  for (;;) {
+    if (sendOutcome) {
+      if (sendOutcome.threw) return unknown();
+      const result = sendOutcome.result;
+      if (
+        !dispatchRequested &&
+        (result.state === "failed_before_submit" ||
+          result.state === "not_authenticated")
+      ) {
+        const known: readonly ConnectionCheckCode[] = [
+          "CHATGPT_COMPOSER_DRAFT_PRESENT",
+          "CHATGPT_COMPOSER_UNAVAILABLE",
+          "CHATGPT_UI_UNRECOGNIZED",
+          "CHATGPT_APP_SELECTION_MISSING",
+          "CHATGPT_APP_SELECTION_AMBIGUOUS",
+          "CHATGPT_APP_SELECTION_CONFLICT",
+          "CHATGPT_APP_SELECTION_LOST",
+        ];
+        return refuseBeforeDispatch(
+          known.includes(result.code as ConnectionCheckCode)
+            ? (result.code as ConnectionCheckCode)
+            : "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
+        );
+      }
+      if (!authorized || rpcUncertain) return unknown();
+    }
+    // A failed read is "not yet", never an end: only the final state decides.
+    // A lost browser acknowledgement is the same case: only the exact original
+    // Go receipt confirms, and the browser is never activated a second time.
+    let seen = false;
+    try {
+      seen = await receiptAvailable();
+    } catch {
+      seen = false;
+    }
+    if (seen) {
+      try {
+        const confirmed = await advance("confirm");
+        if (confirmed.phase === "verified" && confirmed.receiptDigest)
+          return {
+            state: "verified",
+            operationId,
+            receiptDigest: confirmed.receiptDigest,
+            retained: false,
+            ...(steps ? { steps } : {}),
+          };
+      } catch {
+        /* Preserve the original record and never replay any phase RPC. */
+      }
+      return unknown();
+    }
+    if (rpcUncertain) return unknown();
+    if (authorized && timing.now() >= authorizedAt + windowMs()) {
+      try {
         // Waiting ended, not custody. This is one monotonic UNKNOWN
         // publication, not a second Send or a replacement operation after an
         // uncertain RPC.
         await advance("unknown");
-        return unknown();
+      } catch {
+        /* Preserve the original record and never replay any phase RPC. */
       }
-      await timing.delay(
-        Math.max(0, Math.min(timing.pollMs, windowEnd - timing.now())),
-      );
+      return unknown();
     }
-    const confirmed = await advance("confirm");
-    if (confirmed.phase === "verified" && confirmed.receiptDigest)
-      return {
-        state: "verified",
-        operationId,
-        receiptDigest: confirmed.receiptDigest,
-        retained: false,
-        ...(steps ? { steps } : {}),
-      };
-    return unknown();
-  } catch {
-    /* Preserve the original record and never replay any phase RPC. */
+    const untilWindowEnds = authorized
+      ? Math.max(0, authorizedAt + windowMs() - timing.now())
+      : timing.pollMs;
+    const pause = timing.delay(Math.min(timing.pollMs, untilWindowEnds));
+    // A Send that settles ends the pause at once; one that has settled already
+    // is not waited on again.
+    await (sendOutcome ? pause : Promise.race([pause, sendSettled]));
   }
-  return unknown();
 }

@@ -490,3 +490,99 @@ it("ends not confirmed, with one unknown publication, once the window closes wit
     "unknown",
   ]);
 });
+
+// A failed read of the receipt is "not yet", never the end of the wait: only the
+// final state decides.
+it("keeps polling when a receipt read is rejected, and verifies on the next one", async () => {
+  vi.useFakeTimers();
+  const f = fixture("status");
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    return { state: "outcome_unknown", code: "CHATGPT_TASK_PAGE_LOST" };
+  });
+  f.proof(true);
+  f.go.observe.mockRejectedValueOnce(new BridgeError("unknown", "lost"));
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(settled).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1_000);
+  await pending;
+  expect(settled).toMatchObject({ state: "verified", retained: false });
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+    "confirm",
+  ]);
+});
+it("verifies as soon as the receipt exists while the Send is still pending, and never cancels or repeats it", async () => {
+  vi.useFakeTimers();
+  const f = fixture("bootstrap");
+  let finishSend!: () => void;
+  let sendSettled = false;
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    // ChatGPT is still "Thinking" when it calls the connector.
+    await new Promise<void>((resolve) => (finishSend = resolve));
+    sendSettled = true;
+    return { state: "completed", code: null };
+  });
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(settled).toBeUndefined();
+  f.proof(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await pending;
+  // Published before the Send settled.
+  expect(settled).toMatchObject({ state: "verified", retained: false });
+  expect(sendSettled).toBe(false);
+  finishSend();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(sendSettled).toBe(true);
+  expect(f.sends()).toBe(1);
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+    "confirm",
+  ]);
+});
+it("publishes one unknown 90 s after the dispatch with the Send still pending, then ignores a late receipt", async () => {
+  vi.useFakeTimers();
+  const f = fixture("status");
+  let sendSettled = false;
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    await new Promise<void>(() => {});
+    sendSettled = true;
+    return { state: "completed", code: null };
+  });
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS - 1_000);
+  expect(settled).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(2_000);
+  await pending;
+  expect(settled).toEqual({
+    state: "unknown",
+    operationId: id,
+    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+  });
+  expect(sendSettled).toBe(false);
+  // The window bounds the waiting; a receipt after the one terminal
+  // publication publishes nothing further.
+  f.proof(true);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+    "unknown",
+  ]);
+  expect(f.sends()).toBe(1);
+});

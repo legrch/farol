@@ -344,9 +344,9 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
     core,
     settings,
     events,
-    published: () =>
-      reservations.filter((kind) => kind === "connector-task").length -
-      reservations.filter((kind) => kind === "chatgpt-task").length,
+    // A check publishes under the connector admission it already holds for its
+    // Send, so the publications are the Settings writes themselves.
+    published: () => recordSecureMcpAttachment.mock.calls.length,
     recordSecureMcpAttachment,
     legacyExists,
     sends: () => sends,
@@ -441,7 +441,8 @@ it.each(["exact", "wrong", "missing"] as const)(
           : { ok: false, error: "CONNECTION_CHECK_OUTCOME_UNKNOWN" },
       );
       expect(sends).toBe(1);
-      expect(f.published()).toBe(correlation === "exact" ? 1 : 0);
+      // The attachment is already current: nothing is written either way.
+      expect(f.published()).toBe(0);
       expect(f.core.prepareConnectionCheck).toHaveBeenCalledWith(
         expect.objectContaining({ mode: "status" }),
       );
@@ -465,7 +466,8 @@ it("Setup verification keeps its main browser route while a task is selected", a
   // No task browser is available: Setup must retain its own route.
   expect(await f.runSetup()).toMatchObject({ ok: true });
   expect(f.sends()).toBe(1);
-  expect(f.published()).toBe(1);
+  // The attachment is already current: nothing is written.
+  expect(f.published()).toBe(0);
 });
 it("real Main dispatch selects the new explicit handler, not Deep Test or repair", () => {
   // The dispatcher lives in apps/desktop/configuration/dispatch.ts, inside its
