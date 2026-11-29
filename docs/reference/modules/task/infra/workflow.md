@@ -1,5 +1,8 @@
 # Existing Task owner workflow runtime
 
+The package is `modules/task/infra/workflow` (formerly `workflowruntime`); the
+consumer-owned workflow ports and DTOs live in `modules/task/app/port`.
+
 This adapter joins the finite Workflow application to the same Task profile
 journal, lifecycle owners and published control facades used by ordinary tasks.
 It owns no provider, Task owner, scheduler, timer, second journal, account,
@@ -14,7 +17,9 @@ Mutations delegate to `CancelExact`, `DeliverExact`, `ContinueExact` and
 `ResumeExact`; they never replace the atomic Task dispatch/reference guards.
 
 `New` takes the existing concrete `task.Filesystem`, these Tasks, a composer,
-the actual initiating-parent recheck and a trusted global capacity. `Activate`
+a `port.WorkflowEngines` factory (boot passes the workflow service's
+`NewEngine`, so this package imports no service), the actual initiating-parent
+recheck and a trusted global capacity. `Activate`
 explicitly retains the exact immutable content-free plan before one finite
 scheduling round. `Reconnect` reconstructs that plan for observation only;
 construction, storage reads and restart restore no live admission. `Cancel` and

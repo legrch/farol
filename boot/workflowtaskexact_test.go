@@ -21,12 +21,12 @@ import (
 type workflowTaskExactPeer struct {
 	f           *taskRuntimeTestFixture
 	before      func()
-	lastTarget  workflowapp.Target
+	lastTarget  port.WorkflowTarget
 	lastFailure error
 	mutations   int
 }
 
-var _ workflowapp.Tasks = (*workflowTaskExactPeer)(nil)
+var _ port.WorkflowTasks = (*workflowTaskExactPeer)(nil)
 
 func workflowTaskExactOutcome(l control.Lifecycle) wf.State {
 	switch l {
@@ -44,21 +44,21 @@ func workflowTaskExactOutcome(l control.Lifecycle) wf.State {
 		return wf.Unknown
 	}
 }
-func workflowTaskExactRecord(taskID, operationID string, action control.Action, r control.Receipt) workflowapp.Record {
-	return workflowapp.Record{Found: true, TaskID: taskID, OperationID: operationID, Action: string(action), State: workflowapp.ReceiptState(r.State), Outcome: workflowTaskExactOutcome(r.Lifecycle), Reference: workflowapp.Reference(r.Reference), Output: r.Result, CancelRequested: r.CancelRequested}
+func workflowTaskExactRecord(taskID, operationID string, action control.Action, r control.Receipt) port.WorkflowRecord {
+	return port.WorkflowRecord{Found: true, TaskID: taskID, OperationID: operationID, Action: string(action), State: port.WorkflowReceiptState(r.State), Outcome: workflowTaskExactOutcome(r.Lifecycle), Reference: port.WorkflowReference(r.Reference), Output: r.Result, CancelRequested: r.CancelRequested}
 }
-func (a *workflowTaskExactPeer) Read(ctx context.Context, taskID, operationID string) (workflowapp.Record, error) {
+func (a *workflowTaskExactPeer) Read(ctx context.Context, taskID, operationID string) (port.WorkflowRecord, error) {
 	r, err := a.f.facade.Operation(ctx, control.OperationRequest{OperationID: operationID})
 	var failure *control.Failure
 	if errors.As(err, &failure) && failure.Code == "TASK_NOT_FOUND" {
-		return workflowapp.Record{}, nil
+		return port.WorkflowRecord{}, nil
 	}
 	if err != nil {
-		return workflowapp.Record{}, err
+		return port.WorkflowRecord{}, err
 	}
 	return workflowTaskExactRecord(r.TaskID, r.OperationID, r.Action, r.Receipt), nil
 }
-func (a *workflowTaskExactPeer) Resolve(ctx context.Context, s workflowapp.Selection) (map[wf.Capability]bool, error) {
+func (a *workflowTaskExactPeer) Resolve(ctx context.Context, s port.WorkflowSelection) (map[wf.Capability]bool, error) {
 	r, err := a.f.facade.Resolve(ctx, control.ResolveRequest{Selection: control.Selection{Provider: control.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}})
 	if err != nil {
 		return nil, err
@@ -66,22 +66,22 @@ func (a *workflowTaskExactPeer) Resolve(ctx context.Context, s workflowapp.Selec
 	c := r.Capabilities
 	return map[wf.Capability]bool{wf.CapabilityCreate: c.Create, wf.CapabilityCancel: c.Cancel, wf.CapabilityContinue: c.Continue, wf.CapabilityResume: c.Resume, wf.CapabilityMessage: c.Message}, nil
 }
-func (a *workflowTaskExactPeer) Create(ctx context.Context, q workflowapp.Launch) (workflowapp.Record, error) {
+func (a *workflowTaskExactPeer) Create(ctx context.Context, q port.WorkflowLaunch) (port.WorkflowRecord, error) {
 	s := q.Selection
 	r, err := a.f.facade.Create(ctx, control.CreateRequest{OperationID: q.OperationID, TaskID: q.TaskID, Message: q.Message, Selection: control.Selection{Provider: control.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, Parent: control.Parent(q.Parent)})
 	if err != nil {
-		return workflowapp.Record{}, err
+		return port.WorkflowRecord{}, err
 	}
 	return workflowTaskExactRecord(r.TaskID, r.OperationID, control.Create, r.Receipt), nil
 }
-func (a *workflowTaskExactPeer) Observe(ctx context.Context, taskID string) (workflowapp.Result, error) {
+func (a *workflowTaskExactPeer) Observe(ctx context.Context, taskID string) (port.WorkflowResult, error) {
 	r, err := a.f.facade.Result(ctx, control.TaskRequest{TaskID: taskID})
 	if err != nil {
-		return workflowapp.Result{}, err
+		return port.WorkflowResult{}, err
 	}
-	return workflowapp.Result{TaskID: r.TaskID, DispatchID: r.DispatchID, Reference: workflowapp.Reference(r.Reference), Outcome: workflowTaskExactOutcome(r.Lifecycle), Output: r.Text, Retained: r.Retained}, nil
+	return port.WorkflowResult{TaskID: r.TaskID, DispatchID: r.DispatchID, Reference: port.WorkflowReference(r.Reference), Outcome: workflowTaskExactOutcome(r.Lifecycle), Output: r.Text, Retained: r.Retained}, nil
 }
-func (a *workflowTaskExactPeer) mutation(ctx context.Context, q workflowapp.Target, action control.Action) (workflowapp.Record, error) {
+func (a *workflowTaskExactPeer) mutation(ctx context.Context, q port.WorkflowTarget, action control.Action) (port.WorkflowRecord, error) {
 	a.lastTarget = q
 	a.mutations++
 	if a.before != nil {
@@ -98,17 +98,17 @@ func (a *workflowTaskExactPeer) mutation(ctx context.Context, q workflowapp.Targ
 	}
 	a.lastFailure = err
 	if err != nil {
-		return workflowapp.Record{}, err
+		return port.WorkflowRecord{}, err
 	}
 	return workflowTaskExactRecord(r.TaskID, r.OperationID, action, r.Receipt), nil
 }
-func (a *workflowTaskExactPeer) Cancel(ctx context.Context, q workflowapp.Target) (workflowapp.Record, error) {
+func (a *workflowTaskExactPeer) Cancel(ctx context.Context, q port.WorkflowTarget) (port.WorkflowRecord, error) {
 	return a.mutation(ctx, q, control.Cancel)
 }
-func (a *workflowTaskExactPeer) Deliver(ctx context.Context, q workflowapp.Target) (workflowapp.Record, error) {
+func (a *workflowTaskExactPeer) Deliver(ctx context.Context, q port.WorkflowTarget) (port.WorkflowRecord, error) {
 	return a.mutation(ctx, q, control.Deliver)
 }
-func (a *workflowTaskExactPeer) Followup(ctx context.Context, q workflowapp.Followup) (workflowapp.Record, error) {
+func (a *workflowTaskExactPeer) Followup(ctx context.Context, q port.WorkflowFollowup) (port.WorkflowRecord, error) {
 	var r *control.MutationResponse
 	var err error
 	action := control.Continue
@@ -119,20 +119,20 @@ func (a *workflowTaskExactPeer) Followup(ctx context.Context, q workflowapp.Foll
 		r, err = a.f.facade.ContinueExact(ctx, control.ContinueExactRequest{OperationID: q.OperationID, TaskID: q.TaskID, Message: q.Message, ExpectedDispatchID: q.ExpectedDispatchID})
 	}
 	if err != nil {
-		return workflowapp.Record{}, err
+		return port.WorkflowRecord{}, err
 	}
 	return workflowTaskExactRecord(r.TaskID, r.OperationID, action, r.Receipt), nil
 }
 
 type workflowTaskExactCompose struct{ f *taskRuntimeTestFixture }
 
-func (c workflowTaskExactCompose) Compose(_ context.Context, _ wf.Step, _ map[string]string) (workflowapp.Selection, string, error) {
+func (c workflowTaskExactCompose) Compose(_ context.Context, _ wf.Step, _ map[string]string) (port.WorkflowSelection, string, error) {
 	s := c.f.createRequest().Selection
-	return workflowapp.Selection{Provider: string(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, "initial", nil
+	return port.WorkflowSelection{Provider: string(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, "initial", nil
 }
 func (c workflowTaskExactCompose) Do(ctx context.Context, p wf.Parent, taskID string, callback func() error) error {
 	if taskID != "task" {
-		return workflowapp.ErrIdentity
+		return port.ErrWorkflowIdentity
 	}
 	if err := c.f.taskRuntimeTestAuthority.RecheckParent(ctx, task.Parent(p)); err != nil {
 		return err
@@ -140,16 +140,16 @@ func (c workflowTaskExactCompose) Do(ctx context.Context, p wf.Parent, taskID st
 	// One finite CPU callback; this fixture does not implement global reservation.
 	return callback()
 }
-func workflowTaskExactService(t *testing.T, peer *workflowTaskExactPeer) *workflowapp.Service {
+func workflowTaskExactService(t *testing.T, peer *workflowTaskExactPeer) port.WorkflowEngine {
 	t.Helper()
 	c := workflowTaskExactCompose{f: peer.f}
-	s, err := workflowapp.New(peer, c, c)
+	s, err := workflowapp.NewEngine(peer, c, c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
-func workflowTaskExactNew(t *testing.T, provider task.Provider, action control.Action) (*taskRuntimeTestFixture, *workflowTaskExactPeer, *workflowapp.Service, wf.Plan) {
+func workflowTaskExactNew(t *testing.T, provider task.Provider, action control.Action) (*taskRuntimeTestFixture, *workflowTaskExactPeer, port.WorkflowEngine, wf.Plan) {
 	t.Helper()
 	f := taskRuntimeTestNewFixture(t, provider)
 	if action == control.Cancel {
@@ -160,15 +160,15 @@ func workflowTaskExactNew(t *testing.T, provider task.Provider, action control.A
 	peer := &workflowTaskExactPeer{f: f}
 	s := workflowTaskExactService(t, peer)
 	p := wf.Plan{ID: "workflow", Parent: wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Steps: []wf.Step{{ID: "child", TaskID: "task", OperationID: "create-1", CancelOperationID: "cancel-1", DeliveryOperationID: "deliver-1", Required: []wf.Capability{wf.CapabilityCreate}, Output: wf.Output{Kind: wf.OutputText, MaxBytes: 1024}}}}
-	r, err := s.Tick(taskRuntimeTestCtx, p, wf.Budget{Slots: 1, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, workflowapp.AdmitNew)
+	r, err := s.Tick(taskRuntimeTestCtx, p, wf.Budget{Slots: 1, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, port.WorkflowAdmitNew)
 	if err != nil || len(r.Started) != 1 || r.Started[0] != "child" || f.provider.effects != 1 {
 		t.Fatalf("controlled Workflow create: %+v, %v, effects=%d", r, err, f.provider.effects)
 	}
 	return f, peer, s, p
 }
-func workflowTaskExactCall(t *testing.T, s *workflowapp.Service, p wf.Plan, action control.Action) workflowapp.Progress {
+func workflowTaskExactCall(t *testing.T, s port.WorkflowEngine, p wf.Plan, action control.Action) port.WorkflowProgress {
 	t.Helper()
-	var r workflowapp.Report
+	var r port.WorkflowReport
 	var err error
 	if action == control.Cancel {
 		r, err = s.Cancel(taskRuntimeTestCtx, p)
@@ -180,7 +180,7 @@ func workflowTaskExactCall(t *testing.T, s *workflowapp.Service, p wf.Plan, acti
 	}
 	return r.Steps[0]
 }
-func workflowTaskExactRequireGuard(t *testing.T, f *taskRuntimeTestFixture, q workflowapp.Target) port.Operation {
+func workflowTaskExactRequireGuard(t *testing.T, f *taskRuntimeTestFixture, q port.WorkflowTarget) port.Operation {
 	t.Helper()
 	op, err := f.journal.Lookup(taskRuntimeTestCtx, q.OperationID)
 	if err != nil || op == nil || op.Intent.ExactDispatchID != q.ExpectedDispatchID || op.Intent.Expected != task.Reference(q.Reference) || !task.ID(op.Intent.Digest) {
@@ -204,10 +204,10 @@ func TestWorkflowTaskExactFreshFullTarget(t *testing.T) {
 					t.Fatalf("original receipt: %+v", op)
 				}
 				if action == control.Cancel {
-					if row.State != wf.Running || !row.CancelRequested || row.Cancellation != workflowapp.CancellationAcknowledged || f.provider.effects != 2 || f.delivery.calls != 0 {
+					if row.State != wf.Running || !row.CancelRequested || row.Cancellation != port.WorkflowCancellationAcknowledged || f.provider.effects != 2 || f.delivery.calls != 0 {
 						t.Fatalf("cancel ACK is not terminal: %+v", row)
 					}
-				} else if row.State != wf.Completed || !row.Accepted || row.Delivery != workflowapp.DeliveryAcknowledged || f.provider.effects != 1 || f.delivery.calls != 1 {
+				} else if row.State != wf.Completed || !row.Accepted || row.Delivery != port.WorkflowDeliveryAcknowledged || f.provider.effects != 1 || f.delivery.calls != 1 {
 					t.Fatalf("independent delivery receipt missing: %+v", row)
 				}
 			})
@@ -263,7 +263,7 @@ func TestWorkflowTaskExactRejectsSuccessorBetweenReadAndMutation(t *testing.T) {
 				if op, _ := f.journal.Lookup(taskRuntimeTestCtx, string(action)+"-1"); op != nil {
 					t.Fatalf("stale target admitted auxiliary intent: %+v", op)
 				}
-				if peer.lastTarget.ExpectedDispatchID != "create-1" || task.Reference(peer.lastTarget.Reference) != f.provider.steps[0].reference || row.Cancellation == workflowapp.CancellationAcknowledged || row.Delivery == workflowapp.DeliveryAcknowledged {
+				if peer.lastTarget.ExpectedDispatchID != "create-1" || task.Reference(peer.lastTarget.Reference) != f.provider.steps[0].reference || row.Cancellation == port.WorkflowCancellationAcknowledged || row.Delivery == port.WorkflowDeliveryAcknowledged {
 					t.Fatalf("stale target manufactured acknowledgement: %+v %+v", peer.lastTarget, row)
 				}
 			})
@@ -311,17 +311,17 @@ func TestWorkflowTaskExactRetainedGuardReconnect(t *testing.T) {
 				if row != expected || reconnected.mutations != 0 || f.provider.effects != effects || f.delivery.calls != sends {
 					t.Fatalf("reconnect changed receipt/repeated effect: before=%+v after=%+v calls=%d", first, row, reconnected.mutations)
 				}
-				var replay workflowapp.Record
+				var replay port.WorkflowRecord
 				if action == control.Cancel {
 					replay, err = reconnected.Cancel(taskRuntimeTestCtx, q)
 				} else {
 					replay, err = reconnected.Deliver(taskRuntimeTestCtx, q)
 				}
-				if err != nil || replay.State != workflowapp.ReceiptState(state) || f.provider.effects != effects || f.delivery.calls != sends {
+				if err != nil || replay.State != port.WorkflowReceiptState(state) || f.provider.effects != effects || f.delivery.calls != sends {
 					t.Fatalf("exact original replay: %+v %v", replay, err)
 				}
 				// Same operation key cannot substitute either target identity.
-				changed := []workflowapp.Target{q, q}
+				changed := []port.WorkflowTarget{q, q}
 				changed[0].Reference.TurnID = "changed-turn"
 				changed[1].ExpectedDispatchID = "changed-dispatch"
 				for _, target := range changed {
@@ -348,7 +348,7 @@ func TestWorkflowTaskExactUnavailableCancelDoesNotAdmit(t *testing.T) {
 	f.provider.caps.Cancel = false // Scripted unsupported capability; no live transport.
 	row := workflowTaskExactCall(t, s, p, control.Cancel)
 	taskRuntimeTestRequireFailure(t, peer.lastFailure, "TASK_CAPABILITY_UNAVAILABLE")
-	if op, _ := f.journal.Lookup(taskRuntimeTestCtx, "cancel-1"); op != nil || f.provider.effects != 1 || f.delivery.calls != 0 || row.Cancellation != workflowapp.CancellationPending || row.CancelRequested {
+	if op, _ := f.journal.Lookup(taskRuntimeTestCtx, "cancel-1"); op != nil || f.provider.effects != 1 || f.delivery.calls != 0 || row.Cancellation != port.WorkflowCancellationPending || row.CancelRequested {
 		t.Fatalf("unsupported cancellation acquired an effect/receipt: %+v %+v", op, row)
 	}
 }
