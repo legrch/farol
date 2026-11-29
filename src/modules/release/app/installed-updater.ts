@@ -50,6 +50,22 @@ export type ConfirmedUpdateRestart = Readonly<{
 }>;
 
 export const UPDATE_RECHECK_MS = 6 * 60 * 60 * 1_000;
+// Outer caps so one promise that never settles cannot hold `busy` (and with it
+// the renderer's "checking" view and every later scheduled check) forever.
+// Notice I/O is local preferences; discovery already has a 30 s transport cap.
+export const UPDATE_NOTICE_TIMEOUT_MS = 5_000;
+export const UPDATE_DISCOVER_TIMEOUT_MS = 2 * 60 * 1_000;
+
+/** Reject after `ms`; the underlying operation is never cancelled or replayed. */
+function bounded<T>(operation: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("operation timed out")), ms);
+  });
+  return Promise.race([operation, expiry]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
 
 export type ReadyUpdate = Readonly<{
   handle: string;
@@ -527,11 +543,27 @@ export class InstalledUpdater {
     if ("version" in view) this.noticeVersion = view.version;
     this.view = view;
     if (this.isClosing()) return;
+    // Show the new view before any notice I/O: a notice write that never
+    // settles must not strand the renderer on the previous view.
+    if (
+      !this.noticeBlocked &&
+      ((resolvesFailureNotice(view) && this.ports.noticeFailureResolved) ||
+        (this.ports.notice && noticeBearing(view)))
+    ) {
+      try {
+        this.ports.publish(this.snapshot());
+      } catch {
+        /* The final publish below reports the settled view. */
+      }
+    }
     if (resolvesFailureNotice(view)) {
       this.failureNoticeReusable = false;
       if (!this.noticeBlocked && this.ports.noticeFailureResolved) {
         try {
-          const result = await this.ports.noticeFailureResolved();
+          const result = await bounded(
+            this.ports.noticeFailureResolved(),
+            UPDATE_NOTICE_TIMEOUT_MS,
+          );
           if (!result.ok) this.noticeBlocked = result.code;
         } catch {
           this.noticeBlocked = "UPDATE_NOTICE_OUTCOME_UNKNOWN";
@@ -549,10 +581,13 @@ export class InstalledUpdater {
         };
       } else {
         try {
-          notice = await this.ports.notice(
-            view,
-            this.noticeVersion,
-            !this.initialized || this.failureNoticeReusable,
+          notice = await bounded(
+            this.ports.notice(
+              view,
+              this.noticeVersion,
+              !this.initialized || this.failureNoticeReusable,
+            ),
+            UPDATE_NOTICE_TIMEOUT_MS,
           );
           if (notice.blockedBy) this.noticeBlocked = notice.blockedBy;
         } catch {
@@ -876,7 +911,10 @@ export class InstalledUpdater {
     try {
       await this.publish({ phase: "checking" });
       if (this.isClosing()) return;
-      const found = await this.ports.discover();
+      const found = await bounded(
+        this.ports.discover(),
+        UPDATE_DISCOVER_TIMEOUT_MS,
+      );
       if (this.isClosing()) return;
       this.available = null;
       if (!found.ok) {
