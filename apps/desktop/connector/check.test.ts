@@ -252,11 +252,10 @@ function build(mode: "pending" | "attached" = "pending") {
 type Fixture = ReturnType<typeof build>;
 
 const failure = (error: string) => ({ ok: false, error });
-/** The attachment publications: each reserves connector admission on its own,
- * after the check that asked for it has released its two. */
+/** The attachment publications. A check publishes under the connector
+ * admission it already holds for its Send, so it reserves none of its own. */
 const publications = (f: Fixture) =>
-  f.reservations.filter((kind) => kind === "connector-task").length -
-  f.reservations.filter((kind) => kind === "chatgpt-task").length;
+  f.owner.recordSecureMcpAttachment.mock.calls.length;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -781,6 +780,56 @@ describe("testConnectionCommand admission and sampling", () => {
     expect(f.admission.occupied("connector-task")).toBe(false);
     expect(f.connection.sample).toHaveBeenCalledOnce();
   });
+
+  it.each(["resolves", "rejects"] as const)(
+    "publishes the result while the Send is still running and releases admission only after it %s",
+    async (ending) => {
+      const f = build();
+      let finish!: () => void;
+      f.route.runReadonlyTask.mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            finish = () =>
+              ending === "resolves"
+                ? resolve({ state: "completed", code: null })
+                : reject(new Error("PAGE_GONE"));
+          }) as never,
+      );
+      const inner = run.impl!;
+      run.impl = async (...values: unknown[]) => {
+        const [, , capture] = values as RunArguments;
+        const browser = (await capture()) as {
+          send(prompt: string, observer: object): Promise<unknown>;
+        };
+        // The coordinator verified on the receipt and returns with the Send
+        // still pending; nobody awaits it.
+        void browser.send("prompt", {}).catch(() => undefined);
+        return inner(...values);
+      };
+      const result = await f.check.testConnectionCommand(command);
+      // Published to the caller, evidence and attachment included.
+      expect(result).toMatchObject({
+        ok: true,
+        evidence: { kind: "connector.connection-check" },
+      });
+      expect(f.owner.recordSecureMcpAttachment).toHaveBeenCalledOnce();
+      // The turn is still running: no other task may overlap it.
+      expect(f.admission.occupied("chatgpt-task")).toBe(true);
+      expect(f.admission.occupied("connector-task")).toBe(true);
+      expect(f.connection.sample).not.toHaveBeenCalled();
+      // The attachment was written under the admission the check held, with no
+      // admission of its own.
+      expect(f.reservations).toEqual(["chatgpt-task", "connector-task"]);
+      finish();
+      await vi.waitFor(() =>
+        expect(f.admission.occupied("chatgpt-task")).toBe(false),
+      );
+      expect(f.admission.occupied("connector-task")).toBe(false);
+      await vi.waitFor(() =>
+        expect(f.connection.sample).toHaveBeenCalledOnce(),
+      );
+    },
+  );
 
   it("does not let a failing sample change the result or reject", async () => {
     const f = build("attached");

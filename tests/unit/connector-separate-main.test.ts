@@ -206,7 +206,9 @@ function fixture() {
     scope?: typeof expected,
   ) => Promise<{ ok: false; error: string }>;
   return {
-    published: () =>
+    // Admissions reserved beyond the check's own pair: a check publishes under
+    // the connector admission it already holds for its Send, so none.
+    extraAdmissions: () =>
       reservations.filter((kind) => kind === "connector-task").length -
       reservations.filter((kind) => kind === "chatgpt-task").length,
     expected,
@@ -323,7 +325,7 @@ describe("actual separate-check desktop admission", () => {
     );
     expect(connector.challenge).toBeNull();
     // Setup's re-check ran the module's own attachment check exactly once.
-    expect(f.published()).toBe(1);
+    expect(f.extraAdmissions()).toBe(0);
   });
 
   it("runs an explicit fresh check by navigating the retained browser", async () => {

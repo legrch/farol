@@ -160,6 +160,26 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     const connectorAdmission =
       desktopAdmission.reserveAdmitted("connector-task");
     try {
+      return await recordSecureMcpAttachment(
+        expectedWorkspaceId,
+        expectedBinding,
+      );
+    } finally {
+      connectorAdmission.release();
+    }
+  }
+
+  // The read and the single write of the attachment. The caller holds connector
+  // admission: checkSecureMcpAttachment reserves its own, and an explicit
+  // connection check already holds the one its Send runs under.
+  async function recordSecureMcpAttachment(
+    expectedWorkspaceId?: string | null,
+    expectedBinding?: ConnectorAppVerificationBinding,
+  ): Promise<ProductConfigurationResult> {
+    if (!configuration() || !secureMcpConnectorRuntime()) {
+      return configurationFailure("SETTINGS_UNAVAILABLE");
+    }
+    {
       const snapshot = configuration()!.snapshot();
       if (snapshot.status !== "ready") {
         return configurationFailure("SETTINGS_UNAVAILABLE");
@@ -263,8 +283,6 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
           receiptSha256,
         },
       });
-    } finally {
-      connectorAdmission.release();
     }
   }
 
@@ -293,6 +311,37 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
       "connector-task",
       origin !== "setup" ? "manual-diagnostic" : null,
     );
+    // The result can be published while ChatGPT is still answering: the check
+    // verifies as soon as the connector receipt exists. The Send is never
+    // cancelled, so both admissions stay held until it settles (bounded by the
+    // route's own deadline) and no other task can overlap the running turn.
+    const turn: { sends: number; settle?: () => void } = { sends: 0 };
+    const sendsSettled = new Promise<void>((resolve) => {
+      turn.settle = resolve;
+    });
+    try {
+      return await runReservedCheck(command, origin, core, config, turn);
+    } finally {
+      const release = () => {
+        chatAdmission.release();
+        connectorAdmission.release();
+        void connectorConnection
+          .sample()
+          .then(currentConnectionStatus)
+          .catch(() => undefined);
+      };
+      if (turn.sends === 0) release();
+      else void sendsSettled.then(release);
+    }
+  }
+
+  async function runReservedCheck(
+    command: ExplicitConnectionCheck,
+    origin: "selected-task" | "setup",
+    core: DesktopGoCore,
+    config: ProductConfigurationService,
+    turn: { sends: number; settle?: () => void },
+  ): Promise<ProductConfigurationResult> {
     // An owner's own toolbar check is a manual diagnostic: it must not
     // flip the sidebar to "Checking connection…". Setup keeps its state.
     let expected: ConnectorAppVerificationBinding | null = null;
@@ -301,7 +350,7 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     // folder is currently verified: a tunnel check that records no attachment.
     let fallbackWorkspace = false;
     let outcome: ConnectionCheckCommandResult;
-    try {
+    {
       outcome = await runExplicitConnectionCheck(
         command,
         {
@@ -494,20 +543,25 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
                 ),
               };
             },
-            send: (prompt, observer) =>
-              route.runReadonlyTask(prompt, [], observer, "temporary-instant", {
-                name: appName,
-              }),
+            send: (prompt, observer) => {
+              turn.sends += 1;
+              const sent = route.runReadonlyTask(
+                prompt,
+                [],
+                observer,
+                "temporary-instant",
+                { name: appName },
+              );
+              const done = () => {
+                turn.sends -= 1;
+                if (turn.sends === 0) turn.settle?.();
+              };
+              sent.then(done, done);
+              return sent;
+            },
           };
         },
       );
-    } finally {
-      chatAdmission.release();
-      connectorAdmission.release();
-      void connectorConnection
-        .sample()
-        .then(currentConnectionStatus)
-        .catch(() => undefined);
     }
     if (outcome.state !== "verified") return configurationFailure(outcome.code);
     if (!outcome.retained) {
@@ -550,7 +604,7 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
       }
       // Only the existing sole Settings writer publishes attachment/setup state.
       // A historical replay never repeats this possibly unacknowledged write.
-      const published = await checkSecureMcpAttachment(workspace, expected);
+      const published = await recordSecureMcpAttachment(workspace, expected);
       if (!published.ok)
         return configurationFailure(
           published.error === "SETTINGS_WRITE_FAILED"
