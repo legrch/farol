@@ -10,8 +10,11 @@ import type { QuitTraceEvent } from "./trace";
 // keeps its marker and its normal exit, and a launch without the launcher
 // (Dev, tests) keeps its clean exit status, which nothing would otherwise reap.
 
-/** How long the trace may delay the hard exit; the exit never waits longer. */
-export const QUIT_EXIT_FLUSH_LIMIT_MS = 400;
+/**
+ * How long the trace write and the storage flush together may delay the hard
+ * exit; the exit never waits longer.
+ */
+export const QUIT_EXIT_FLUSH_LIMIT_MS = 500;
 
 export type QuitExitPorts = Readonly<{
   trace: () => Readonly<{
@@ -27,6 +30,8 @@ export type QuitExitPorts = Readonly<{
   announce: () => boolean;
   /** Electron's own exit. May never return. */
   gracefulExit: () => void;
+  /** Asks Chromium to write its browser storage. May never settle. */
+  flushStorage?: () => Promise<unknown>;
   /** Ends this process now. Must not wait for any teardown. */
   terminate: () => void;
   flushLimitMs?: number;
@@ -82,11 +87,15 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
       finish,
       ports.flushLimitMs ?? QUIT_EXIT_FLUSH_LIMIT_MS,
     );
-    try {
-      if (!trace) return finish();
-      void trace.flushed().then(finish, finish);
-    } catch {
-      finish();
+    const waits: Promise<unknown>[] = [];
+    for (const start of [() => trace?.flushed(), ports.flushStorage]) {
+      try {
+        const wait = start?.();
+        if (wait) waits.push(wait.catch(() => undefined));
+      } catch {
+        // A failed flush cannot hold the exit.
+      }
     }
+    void Promise.all(waits).then(finish, finish);
   };
 }

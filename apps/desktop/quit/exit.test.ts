@@ -39,6 +39,10 @@ function setup(options: {
   return { exit, order, records, terminate, gracefulExit };
 }
 
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
+
 describe("Quit exit", () => {
   it("ends a drained Quit at once instead of waiting for a graceful exit that may hang", async () => {
     vi.useFakeTimers();
@@ -80,8 +84,7 @@ describe("Quit exit", () => {
     const { exit, terminate } = setup({ drained: true, traceMissing: true });
     exit();
     exit();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     expect(terminate).toHaveBeenCalledTimes(1);
   });
 
@@ -91,8 +94,7 @@ describe("Quit exit", () => {
     });
     exit();
     expect(gracefulExit).toHaveBeenCalledTimes(1);
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     expect(terminate).not.toHaveBeenCalled();
     expect(records).toEqual([
       { stage: "exit-begin", drained: false, announced: false },
@@ -107,9 +109,68 @@ describe("Quit exit", () => {
       announced: false,
     });
     exit();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     expect(gracefulExit).toHaveBeenCalledTimes(1);
     expect(terminate).not.toHaveBeenCalled();
+  });
+
+  it("requests the storage flush before the hard exit and bounds it with a flush that never resolves", async () => {
+    vi.useFakeTimers();
+    try {
+      const flushStorage = vi.fn(() => new Promise<void>(() => {}));
+      const terminate = vi.fn();
+      const exit = createQuitExit({
+        trace: () => ({
+          record: () => undefined,
+          flushed: () => Promise.resolve(),
+        }),
+        drained: () => true,
+        announce: () => true,
+        gracefulExit: vi.fn(),
+        flushStorage,
+        terminate,
+      });
+      exit();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(flushStorage).toHaveBeenCalledTimes(1);
+      expect(terminate).not.toHaveBeenCalled();
+      // The trace and the storage flush share one 500 ms bound.
+      await vi.advanceTimersByTimeAsync(499);
+      expect(terminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not wait for the full bound when the flushes finish at once", async () => {
+    const terminate = vi.fn();
+    createQuitExit({
+      trace: () => ({
+        record: () => undefined,
+        flushed: () => Promise.resolve(),
+      }),
+      drained: () => true,
+      announce: () => true,
+      gracefulExit: vi.fn(),
+      flushStorage: () => Promise.resolve(),
+      terminate,
+    })();
+    await settle();
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not flush storage for a graceful exit", () => {
+    const flushStorage = vi.fn(() => Promise.resolve());
+    createQuitExit({
+      trace: () => null,
+      drained: () => false,
+      announce: () => false,
+      gracefulExit: vi.fn(),
+      flushStorage,
+      terminate: vi.fn(),
+    })();
+    expect(flushStorage).not.toHaveBeenCalled();
   });
 });

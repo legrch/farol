@@ -328,6 +328,7 @@ import {
 } from "../../../apps/desktop/quit/panel";
 import { createForceQuit } from "../../../apps/desktop/quit/force";
 import { createQuitExit } from "../../../apps/desktop/quit/exit";
+import { createStorageFlush } from "../../../apps/desktop/quit/flush";
 import { removeRunMarker } from "./run-marker";
 import { quitClaim } from "../../../apps/desktop/host/claim";
 import { recordQuit } from "../../../apps/desktop/host/record";
@@ -3307,9 +3308,18 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       app.exit(1);
     }
   };
+  // Browser storage held in memory is written first, within the same bound.
+  const flushStorage = createStorageFlush({
+    partitions: () => [
+      activeDesktopIdentity.chatGptPartition,
+      activeDesktopIdentity.runtimePartition,
+    ],
+    sessionFor: (partition) => session.fromPartition(partition),
+  });
   const forceQuit = createForceQuit({
     trace: () => quitTrace,
     drained: () => quitDrained,
+    flushStorage,
     terminate: terminateNow,
   });
   // A drained Quit ends at once when the launcher was told, instead of
@@ -3319,6 +3329,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     drained: () => quitDrained,
     announce: () => announceDrainedQuit(),
     gracefulExit: () => app.exit(0),
+    flushStorage,
     terminate: terminateNow,
   });
   const quitProgress = createQuitProgressWindow({

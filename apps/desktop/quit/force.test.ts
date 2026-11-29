@@ -21,6 +21,10 @@ function setup(options?: { flushed?: () => Promise<void>; drained?: boolean }) {
   return { force, records, order, terminate };
 }
 
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
+
 describe("Force Quit", () => {
   it("records that Quit was forced, then ends the process", async () => {
     vi.useFakeTimers();
@@ -39,7 +43,7 @@ describe("Force Quit", () => {
   it("records whether the drain had already been confirmed", async () => {
     const { force, records } = setup({ drained: true });
     force();
-    await Promise.resolve();
+    await settle();
     expect(records).toEqual([{ stage: "force-quit", drained: true }]);
   });
 
@@ -67,13 +71,11 @@ describe("Force Quit", () => {
       terminate,
       flushLimitMs: 400,
     })();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     expect(terminate).toHaveBeenCalledTimes(1);
     const failing = setup({ flushed: () => Promise.reject(new Error("x")) });
     failing.force();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     expect(failing.terminate).toHaveBeenCalledTimes(1);
   });
 
@@ -82,9 +84,32 @@ describe("Force Quit", () => {
     force();
     force();
     force();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     expect(records).toHaveLength(1);
     expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("flushes storage and never waits more than the bound for a flush that never resolves", async () => {
+    vi.useFakeTimers();
+    try {
+      const flushStorage = vi.fn(() => new Promise<void>(() => {}));
+      const terminate = vi.fn();
+      createForceQuit({
+        trace: () => ({
+          record: () => undefined,
+          flushed: () => Promise.resolve(),
+        }),
+        drained: () => false,
+        flushStorage,
+        terminate,
+      })();
+      await vi.advanceTimersByTimeAsync(499);
+      expect(flushStorage).toHaveBeenCalledTimes(1);
+      expect(terminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

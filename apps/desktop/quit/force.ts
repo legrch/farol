@@ -7,8 +7,11 @@ import type { QuitTraceEvent } from "./trace";
 // only thing it adds is one trace record saying the owner forced the end, so
 // a hung Quit and a forced Quit read differently in `quit-trace.jsonl`.
 
-/** How long the trace may delay the end; the end never waits longer. */
-export const QUIT_FORCE_FLUSH_LIMIT_MS = 400;
+/**
+ * How long the trace write and the storage flush together may delay the end;
+ * the end never waits longer.
+ */
+export const QUIT_FORCE_FLUSH_LIMIT_MS = 500;
 
 export type ForceQuitPorts = Readonly<{
   trace: () => Readonly<{
@@ -17,6 +20,8 @@ export type ForceQuitPorts = Readonly<{
   }> | null;
   /** True once the drain receipt said nothing is left. */
   drained: () => boolean;
+  /** Asks Chromium to write its browser storage. May never settle. */
+  flushStorage?: () => Promise<unknown>;
   /** Ends this process now. Must not wait for any teardown. */
   terminate: () => void;
   flushLimitMs?: number;
@@ -41,9 +46,17 @@ export function createForceQuit(ports: ForceQuitPorts): () => void {
     );
     try {
       const trace = ports.trace();
-      if (!trace) return finish();
-      trace.record({ stage: "force-quit", drained: ports.drained() });
-      void trace.flushed().then(finish, finish);
+      trace?.record({ stage: "force-quit", drained: ports.drained() });
+      const waits: Promise<unknown>[] = [];
+      for (const start of [() => trace?.flushed(), ports.flushStorage]) {
+        try {
+          const wait = start?.();
+          if (wait) waits.push(wait.catch(() => undefined));
+        } catch {
+          // A failed flush cannot hold the end.
+        }
+      }
+      void Promise.all(waits).then(finish, finish);
     } catch {
       finish();
     }
