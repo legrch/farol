@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/legrch/farol/pkg/profile"
 )
 
 type TaskReadScratchCode string
@@ -95,7 +97,7 @@ func NewTaskReadScratch(trustedTemp string) *TaskReadScratch {
 // Each directory open and the one mkdir have no retry/adoption path. empty must
 // perform a bounded inventory of the held child, without changing its contents.
 type taskScratchOS interface {
-	profileOS
+	profile.OS
 	name() (string, error)
 	mkdir(int, string) error
 	empty(int) error
@@ -106,7 +108,7 @@ type taskScratchOwner struct {
 	os                 taskScratchOS
 	parentPath         string
 	uid                uint32
-	dirs               []profileDirectory
+	dirs               []profile.Directory
 	attempted, closing bool
 	failure, closeErr  error
 	retained           TaskReadScratchRetention
@@ -150,20 +152,20 @@ func (q *TaskReadScratch) Open(ctx context.Context) (TaskReadScratchRoot, error)
 	return s.retained.Child, nil
 }
 
-func taskScratchRoot(d profileDirectory) TaskReadScratchRoot {
-	return TaskReadScratchRoot{Path: d.path, Device: d.meta.device, Inode: d.meta.inode, OwnerUID: d.meta.uid, Mode: d.meta.mode & 07777}
+func taskScratchRoot(d profile.Directory) TaskReadScratchRoot {
+	return TaskReadScratchRoot{Path: d.Path, Device: d.Meta.Device, Inode: d.Meta.Inode, OwnerUID: d.Meta.UID, Mode: d.Meta.Mode & 07777}
 }
 
-func taskScratchDirectoryValid(m profileMetadata, uid uint32, parent bool) bool {
-	if m.device == 0 || m.inode == 0 || m.mode&0170000 != profileDirectoryType || m.mode&06000 != 0 {
+func taskScratchDirectoryValid(m profile.Metadata, uid uint32, parent bool) bool {
+	if m.Device == 0 || m.Inode == 0 || m.Mode&0170000 != profile.DirectoryType || m.Mode&06000 != 0 {
 		return false
 	}
 	if parent {
-		return m.uid == uid && m.mode&01000 == 0 && m.mode&0022 == 0 && m.mode&0700 == 0700
+		return m.UID == uid && m.Mode&01000 == 0 && m.Mode&0022 == 0 && m.Mode&0700 == 0700
 	}
 	// Root-owned sticky shared ancestors can occur above app.getPath("temp").
 	// They do not make the selected final parent shared or owner-unqualified.
-	return (m.uid == 0 || m.uid == uid) && (m.mode&0022 == 0 || m.uid == 0 && m.mode&01000 != 0)
+	return (m.UID == 0 || m.UID == uid) && (m.Mode&0022 == 0 || m.UID == 0 && m.Mode&01000 != 0)
 }
 
 func (s *taskScratchOwner) allocate(ctx context.Context) error {
@@ -173,19 +175,19 @@ func (s *taskScratchOwner) allocate(ctx context.Context) error {
 	if s.os == nil {
 		return taskScratchFailure(TaskReadScratchUnsupported)
 	}
-	s.uid = s.os.uid()
-	fd, err := s.os.openRoot()
+	s.uid = s.os.Uid()
+	fd, err := s.os.OpenRoot()
 	if err != nil {
 		return err
 	}
 	if fd < 0 {
 		return taskScratchFailure(TaskReadScratchRefused)
 	}
-	s.dirs = append(s.dirs, profileDirectory{fd: fd, parent: -1, path: "/"})
-	if s.dirs[0].meta, err = s.os.stat(fd); err != nil {
+	s.dirs = append(s.dirs, profile.Directory{FD: fd, Parent: -1, Path: "/"})
+	if s.dirs[0].Meta, err = s.os.Stat(fd); err != nil {
 		return err
 	}
-	if !taskScratchDirectoryValid(s.dirs[0].meta, s.uid, false) {
+	if !taskScratchDirectoryValid(s.dirs[0].Meta, s.uid, false) {
 		return taskScratchFailure(TaskReadScratchRefused)
 	}
 	for _, name := range strings.Split(s.parentPath[1:], "/") {
@@ -198,7 +200,7 @@ func (s *taskScratchOwner) allocate(ctx context.Context) error {
 	}
 	p := s.dirs[len(s.dirs)-1]
 	s.retained.Parent = taskScratchRoot(p)
-	if !taskScratchDirectoryValid(p.meta, s.uid, true) {
+	if !taskScratchDirectoryValid(p.Meta, s.uid, true) {
 		return taskScratchFailure(TaskReadScratchRefused)
 	}
 	if err := s.checkPins(ctx, false); err != nil {
@@ -211,11 +213,11 @@ func (s *taskScratchOwner) allocate(ctx context.Context) error {
 	if !validTaskScratchName(name) {
 		return taskScratchFailure(TaskReadScratchInvalid)
 	}
-	s.retained.Child.Path = filepath.Join(p.path, name)
+	s.retained.Child.Path = filepath.Join(p.Path, name)
 	if ctx.Err() != nil {
 		return taskScratchFailure(TaskReadScratchUnavailable)
 	}
-	if err := s.os.mkdir(p.fd, name); err != nil {
+	if err := s.os.mkdir(p.FD, name); err != nil {
 		return err
 	}
 	s.retained.Created = true
@@ -232,7 +234,7 @@ func (s *taskScratchOwner) allocate(ctx context.Context) error {
 	}
 	d := s.dirs[len(s.dirs)-1]
 	s.retained.Child = taskScratchRoot(d)
-	if !profileDirectoryValid(d.meta, s.uid, true) || d.meta.device != p.meta.device || profileSame(d.meta, p.meta) {
+	if !profile.DirectoryValid(d.Meta, s.uid, true) || d.Meta.Device != p.Meta.Device || profile.Same(d.Meta, p.Meta) {
 		return taskScratchFailure(TaskReadScratchRefused)
 	}
 	return nil
@@ -253,14 +255,14 @@ func validTaskScratchName(n string) bool {
 func (s *taskScratchOwner) pin(name string) error {
 	parent := len(s.dirs) - 1
 	p := s.dirs[parent]
-	named, err := s.os.statEntry(p.fd, name)
+	named, err := s.os.StatEntry(p.FD, name)
 	if err != nil {
 		return err
 	}
 	if !taskScratchDirectoryValid(named, s.uid, false) {
 		return taskScratchFailure(TaskReadScratchRefused)
 	}
-	fd, err := s.os.openDirectory(p.fd, name)
+	fd, err := s.os.OpenDirectory(p.FD, name)
 	if err != nil {
 		return err
 	}
@@ -268,9 +270,9 @@ func (s *taskScratchOwner) pin(name string) error {
 		return taskScratchFailure(TaskReadScratchRefused)
 	}
 	index := len(s.dirs)
-	s.dirs = append(s.dirs, profileDirectory{fd: fd, parent: parent, name: name, path: filepath.Join(p.path, name)})
-	opened, err := s.os.stat(fd)
-	s.dirs[index].meta = opened
+	s.dirs = append(s.dirs, profile.Directory{FD: fd, Parent: parent, Name: name, Path: filepath.Join(p.Path, name)})
+	opened, err := s.os.Stat(fd)
+	s.dirs[index].Meta = opened
 	if err != nil {
 		return err
 	}
@@ -288,32 +290,32 @@ func (s *taskScratchOwner) checkPins(ctx context.Context, child bool) error {
 		if ctx.Err() != nil {
 			return taskScratchFailure(TaskReadScratchUnavailable)
 		}
-		current, err := s.os.stat(d.fd)
+		current, err := s.os.Stat(d.FD)
 		if err != nil {
 			return taskScratchClassify(err)
 		}
-		if current != d.meta {
+		if current != d.Meta {
 			return taskScratchFailure(TaskReadScratchChanged)
 		}
-		physical, err := s.os.physicalPath(d.fd)
+		physical, err := s.os.PhysicalPath(d.FD)
 		if err != nil {
 			return taskScratchClassify(err)
 		}
-		if physical != d.path {
+		if physical != d.Path {
 			return taskScratchFailure(TaskReadScratchChanged)
 		}
-		var named profileMetadata
-		if d.parent < 0 {
-			named, err = s.os.statRoot()
+		var named profile.Metadata
+		if d.Parent < 0 {
+			named, err = s.os.StatRoot()
 		} else {
-			p := s.dirs[d.parent]
-			named, err = s.os.statEntry(p.fd, d.name)
+			p := s.dirs[d.Parent]
+			named, err = s.os.StatEntry(p.FD, d.Name)
 			if err == nil {
-				up, e := s.os.statEntry(d.fd, "..")
+				up, e := s.os.StatEntry(d.FD, "..")
 				if e != nil {
 					return taskScratchClassify(e)
 				}
-				if !profileSame(up, p.meta) {
+				if !profile.Same(up, p.Meta) {
 					return taskScratchFailure(TaskReadScratchChanged)
 				}
 			}
@@ -321,10 +323,10 @@ func (s *taskScratchOwner) checkPins(ctx context.Context, child bool) error {
 		if err != nil {
 			return taskScratchClassify(err)
 		}
-		if named != d.meta {
+		if named != d.Meta {
 			return taskScratchFailure(TaskReadScratchChanged)
 		}
-		if child && i == len(s.dirs)-1 && !profileDirectoryValid(current, s.uid, true) {
+		if child && i == len(s.dirs)-1 && !profile.DirectoryValid(current, s.uid, true) {
 			return taskScratchFailure(TaskReadScratchRefused)
 		}
 	}
@@ -338,7 +340,7 @@ func (s *taskScratchOwner) observe(ctx context.Context) error {
 	if err := s.checkPins(ctx, true); err != nil {
 		return err
 	}
-	if err := s.os.empty(s.dirs[len(s.dirs)-1].fd); err != nil {
+	if err := s.os.empty(s.dirs[len(s.dirs)-1].FD); err != nil {
 		return taskScratchClassify(err)
 	}
 	return s.checkPins(ctx, true)
@@ -379,9 +381,9 @@ func (q *TaskReadScratch) Close(ctx context.Context, joined TaskReadScratchJoine
 	s.closeErr = observation
 	s.retained.Released = true
 	for i := len(s.dirs) - 1; i >= 0; i-- {
-		fd := s.dirs[i].fd
-		s.dirs[i].fd = -1
-		if s.os.close(fd) != nil {
+		fd := s.dirs[i].FD
+		s.dirs[i].FD = -1
+		if s.os.Close(fd) != nil {
 			s.retained.Released = false
 		}
 	}

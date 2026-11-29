@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // These are deterministic in-memory ports: no files, native descriptors,
@@ -16,7 +18,7 @@ type taskScratchEntry struct {
 	name   string
 }
 type taskScratchDouble struct {
-	meta           map[int]profileMetadata
+	meta           map[int]profile.Metadata
 	entries        map[taskScratchEntry]int
 	parents        map[int]int
 	paths          map[int]string
@@ -30,11 +32,11 @@ type taskScratchDouble struct {
 }
 
 func newTaskScratchDouble() *taskScratchDouble {
-	m := func(inode uint64, uid, mode uint32) profileMetadata {
-		return profileMetadata{device: 7, inode: inode, uid: uid, mode: profileDirectoryType | mode}
+	m := func(inode uint64, uid, mode uint32) profile.Metadata {
+		return profile.Metadata{Device: 7, Inode: inode, UID: uid, Mode: profile.DirectoryType | mode}
 	}
 	return &taskScratchDouble{
-		meta:    map[int]profileMetadata{0: m(1, 0, 0755), 1: m(2, 0, 0755), 2: m(3, 501, 0700)},
+		meta:    map[int]profile.Metadata{0: m(1, 0, 0755), 1: m(2, 0, 0755), 2: m(3, 501, 0700)},
 		entries: map[taskScratchEntry]int{{0, "app"}: 1, {1, "tmp"}: 2},
 		parents: map[int]int{1: 0, 2: 1}, paths: map[int]string{0: "/", 1: "/app", 2: "/app/tmp"},
 		closeErrors: map[int]bool{}, childName: "farol-codex-read-" + strings.Repeat("a", 32),
@@ -50,15 +52,15 @@ func (d *taskScratchDouble) call(op string) error {
 	}
 	return nil
 }
-func (*taskScratchDouble) uid() uint32 { return 501 }
-func (d *taskScratchDouble) openRoot() (int, error) {
+func (*taskScratchDouble) Uid() uint32 { return 501 }
+func (d *taskScratchDouble) OpenRoot() (int, error) {
 	if err := d.call("openRoot"); err != nil {
 		return -1, err
 	}
 	d.opened = append(d.opened, 0)
 	return 0, nil
 }
-func (d *taskScratchDouble) openDirectory(p int, n string) (int, error) {
+func (d *taskScratchDouble) OpenDirectory(p int, n string) (int, error) {
 	op := "openParent"
 	if p == 2 {
 		op = "openChild"
@@ -73,17 +75,17 @@ func (d *taskScratchDouble) openDirectory(p int, n string) (int, error) {
 	d.opened = append(d.opened, fd)
 	return fd, nil
 }
-func (d *taskScratchDouble) stat(fd int) (profileMetadata, error) {
+func (d *taskScratchDouble) Stat(fd int) (profile.Metadata, error) {
 	err := d.call("stat")
 	return d.meta[fd], err
 }
-func (d *taskScratchDouble) statRoot() (profileMetadata, error) {
+func (d *taskScratchDouble) StatRoot() (profile.Metadata, error) {
 	err := d.call("statRoot")
 	return d.meta[0], err
 }
-func (d *taskScratchDouble) statEntry(p int, n string) (profileMetadata, error) {
+func (d *taskScratchDouble) StatEntry(p int, n string) (profile.Metadata, error) {
 	if err := d.call("statEntry"); err != nil {
-		return profileMetadata{}, err
+		return profile.Metadata{}, err
 	}
 	var fd int
 	var ok bool
@@ -93,15 +95,15 @@ func (d *taskScratchDouble) statEntry(p int, n string) (profileMetadata, error) 
 		fd, ok = d.entries[taskScratchEntry{p, n}]
 	}
 	if !ok {
-		return profileMetadata{}, errors.New("CPU absent")
+		return profile.Metadata{}, errors.New("CPU absent")
 	}
 	return d.meta[fd], nil
 }
-func (d *taskScratchDouble) physicalPath(fd int) (string, error) {
+func (d *taskScratchDouble) PhysicalPath(fd int) (string, error) {
 	err := d.call("physical")
 	return d.paths[fd], err
 }
-func (d *taskScratchDouble) close(fd int) error {
+func (d *taskScratchDouble) Close(fd int) error {
 	d.closed = append(d.closed, fd)
 	if err := d.call("close"); err != nil {
 		return err
@@ -120,7 +122,7 @@ func (d *taskScratchDouble) mkdir(p int, n string) error {
 	if _, ok := d.entries[key]; ok {
 		return errors.New("CPU collision; never adopt")
 	}
-	d.meta[3] = profileMetadata{device: 7, inode: 4, uid: 501, mode: profileDirectoryType | 0700}
+	d.meta[3] = profile.Metadata{Device: 7, Inode: 4, UID: 501, Mode: profile.DirectoryType | 0700}
 	d.entries[key] = 3
 	d.parents[3] = p
 	d.paths[3] = d.paths[p] + "/" + n
@@ -276,19 +278,19 @@ func TestTaskReadScratchCPURefusesParentAndChild(t *testing.T) {
 			switch kind {
 			case "parent-owner":
 				m := d.meta[2]
-				m.uid = 502
+				m.UID = 502
 				d.meta[2] = m
 			case "parent-shared":
 				m := d.meta[2]
-				m.mode |= 0020
+				m.Mode |= 0020
 				d.meta[2] = m
 			case "symlink":
 				m := d.meta[2]
-				m.mode = 0120777
+				m.Mode = 0120777
 				d.meta[2] = m
 			case "parent-inode":
 				m := d.meta[2]
-				m.inode = 0
+				m.Inode = 0
 				d.meta[2] = m
 			case "physical-alias":
 				d.paths[2] = "/APP/tmp"
@@ -302,11 +304,11 @@ func TestTaskReadScratchCPURefusesParentAndChild(t *testing.T) {
 						m := d.meta[3]
 						switch kind {
 						case "child-mode":
-							m.mode |= 0040
+							m.Mode |= 0040
 						case "child-owner":
-							m.uid = 502
+							m.UID = 502
 						case "child-device":
-							m.device = 8
+							m.Device = 8
 						}
 						d.meta[3] = m
 					}
@@ -347,13 +349,13 @@ func TestTaskReadScratchCPUChangedOrNonemptyRetained(t *testing.T) {
 			case "named-child":
 				d.meta[4] = d.meta[3]
 				m := d.meta[4]
-				m.inode = 40
+				m.Inode = 40
 				d.meta[4] = m
 				d.entries[taskScratchEntry{2, d.childName}] = 4
 			case "named-parent":
 				d.meta[4] = d.meta[2]
 				m := d.meta[4]
-				m.inode = 40
+				m.Inode = 40
 				d.meta[4] = m
 				d.entries[taskScratchEntry{1, "tmp"}] = 4
 			case "physical":
@@ -362,7 +364,7 @@ func TestTaskReadScratchCPUChangedOrNonemptyRetained(t *testing.T) {
 				d.parents[3] = 1
 			case "metadata":
 				m := d.meta[3]
-				m.mode |= 0040
+				m.Mode |= 0040
 				d.meta[3] = m
 			case "nonempty":
 				d.nonempty = true
