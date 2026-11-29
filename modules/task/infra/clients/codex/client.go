@@ -1,3 +1,5 @@
+// Package codex owns one selected existing App Server proxy connection. It does
+// not start a server, select an account/model, retry, or issue Task admission.
 package codex
 
 import (
@@ -302,5 +304,29 @@ func publish(callback func(task.Reference) error, ref task.Reference) (err error
 	return callback(ref)
 }
 
-// clientProcess retains the original termination result even when proxy.fail
-// discards it. Every proxy failure and Close shares this one termination attempt.
+type Options struct {
+	Selection Selection
+	// Zero leaves Continue unsupported. A nonzero value must match Selection.
+	Followup FollowupQualification
+	Boundary Boundary
+	Now      func() time.Time
+	// Recheck must use the owning current grant and selected route/config/host
+	// generations, not only Selection.ExpiresAt or the model policy digest.
+	Recheck func(context.Context, task.Binding) error
+	// RecheckDispatch is immutable trusted Root wiring for mutation effects.
+	// It must verify the original Task/journal intent and actual current Parent
+	// through the selected owner, without IO inside the owner's gate callback.
+	// Called after qualification and transport write-lock acquisition, before
+	// the first byte of each thread/start, turn/start or turn/steer. Nil keeps only reads:
+	// Supports advertises no effects and mutations become sticky unknown.
+	RecheckDispatch func(context.Context, task.Intent) error
+}
+
+const maxMessageBytes = 8 * 1024 * 1024
+const maxPages = 32
+const pageSize = 100
+const maxOperations = 8192
+const maxResultBytes = 65536
+const callBudget = 20 * time.Second
+
+var _ port.Provider = (*Client)(nil)
