@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 func (c *Client) rpc(ctx context.Context, method string, params any) (map[string]json.RawMessage, error) {

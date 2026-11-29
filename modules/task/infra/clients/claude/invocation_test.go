@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestSelectedInvocationKeepsQueuedModelAndCopiesPrivateInput(t *testing.T) {

@@ -18,7 +18,7 @@ import (
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	app "github.com/legrch/farol/modules/task/app/services/workflow"
 	"github.com/legrch/farol/modules/task/contracts/control"
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"

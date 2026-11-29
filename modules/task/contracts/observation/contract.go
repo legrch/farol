@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type Reference struct{ SessionID, ThreadID, TurnID, InvocationID string }

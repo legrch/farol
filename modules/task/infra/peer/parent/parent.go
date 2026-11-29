@@ -7,7 +7,7 @@ import (
 	"errors"
 
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // Binding is Task's independent projection of the selected Chat admission. It is

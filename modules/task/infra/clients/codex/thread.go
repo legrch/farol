@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // SelectedThreadReader retains the original selected Client. It owns no

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestConcurrentRecordsAndCompletionShareOneGate(t *testing.T) {

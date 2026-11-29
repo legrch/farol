@@ -1,7 +1,7 @@
 package task
 
 import (
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func filesystemPrepare(image *filesystemImage, before, prepared task.Task, i task.Intent) error {

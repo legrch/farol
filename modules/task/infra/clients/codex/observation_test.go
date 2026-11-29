@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {

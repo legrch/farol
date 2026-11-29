@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type authorityVerifier func(context.Context, Selection) error

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 func (c *Client) Observe(parent context.Context, b task.Binding, ref task.Reference) (port.Observation, error) {

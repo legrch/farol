@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
 

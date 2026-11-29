@@ -9,7 +9,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 )
 
