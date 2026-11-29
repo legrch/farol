@@ -8,6 +8,8 @@ import (
 	task "github.com/legrch/farol/modules/task/domain"
 )
 
+// clientProcess retains the original termination result even when proxy.fail
+// discards it. Every proxy failure and Close shares this one termination attempt.
 type clientProcess struct {
 	Process
 	once sync.Once

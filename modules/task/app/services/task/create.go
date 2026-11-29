@@ -7,18 +7,18 @@ import (
 	"github.com/legrch/farol/modules/task/domain"
 )
 
-type CreateRequest struct {
+type CreateCommand struct {
 	OperationID, TaskID, Message string
 	Selection                    port.Selection
 	Parent                       task.Parent
 }
-type CreateResponse struct {
+type CreateResult struct {
 	OperationID, TaskID string
 	Receipt             task.Receipt
 }
 
-func (s *Service) Create(ctx context.Context, req CreateRequest) (*CreateResponse, error) {
-	mutation := MutationRequest{req.OperationID, req.TaskID, req.Message, task.Create}
+func (s *Service) Create(ctx context.Context, req CreateCommand) (*CreateResult, error) {
+	mutation := mutationCommand{req.OperationID, req.TaskID, req.Message, task.Create}
 	if !validRequest(mutation) || !req.Parent.Valid() {
 		return nil, task.ErrInvalid
 	}
@@ -39,9 +39,9 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*CreateRespons
 		if err != nil {
 			return nil, err
 		}
-		return &CreateResponse{replay.OperationID, replay.TaskID, replay.Receipt}, nil
+		return &CreateResult{replay.OperationID, replay.TaskID, replay.Receipt}, nil
 	}
-	resolved, err := s.Resolve(ctx, ResolveRequest{req.Selection})
+	resolved, err := s.Resolve(ctx, ResolveQuery{req.Selection})
 	if err != nil {
 		return nil, err
 	}
@@ -54,5 +54,5 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*CreateRespons
 	if err != nil {
 		return nil, err
 	}
-	return &CreateResponse{result.OperationID, result.TaskID, result.Receipt}, nil
+	return &CreateResult{result.OperationID, result.TaskID, result.Receipt}, nil
 }

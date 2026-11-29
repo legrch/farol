@@ -87,7 +87,7 @@ func executionOwner(t *testing.T, store port.AdmissionJournal) (*Owner, *Route, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Create(filesystemCtx, tasksvc.CreateRequest{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
+	_, err = s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,10 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 			before, _ := j.Read(filesystemCtx, "task")
 			event := retainedEvent(before.Task, 1)
 			done := make(chan error, 1)
-			go func() { done <- s.RecordExecution(filesystemCtx, event) }()
+			go func() {
+				_, err := s.RecordExecution(filesystemCtx, tasksvc.RecordExecutionCommand{Event: event})
+				done <- err
+			}()
 			<-store.entered
 			if fence {
 				route.Fence()
@@ -132,7 +135,7 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	o, old, s := executionOwner(t, j)
-	_, err := s.Result(filesystemCtx, tasksvc.ResultRequest{TaskID: "task"})
+	_, err := s.Result(filesystemCtx, tasksvc.ResultQuery{TaskID: "task"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +150,7 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := service.Execution(filesystemCtx, tasksvc.ExecutionRequest{TaskID: "task", DispatchID: "create", Limit: 2, IncludeResult: true})
+	out, err := service.Execution(filesystemCtx, tasksvc.ExecutionQuery{TaskID: "task", DispatchID: "create", Limit: 2, IncludeResult: true})
 	if err != nil || !out.Retained || out.Result != "final" {
 		t.Fatal(out, err)
 	}

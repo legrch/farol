@@ -31,13 +31,13 @@ func New(j port.Journal, a port.Authority, providers map[task.Provider]port.Prov
 	return &Service{journal: j, authority: a, providers: copy, delivery: d, fingerprint: fingerprint, progress: progress}, nil
 }
 
-type ResolveRequest struct{ Selection port.Selection }
-type ResolveResponse struct {
+type ResolveQuery struct{ Selection port.Selection }
+type ResolveResult struct {
 	Binding      task.Binding
 	Capabilities task.Capabilities
 }
 
-func (s *Service) Resolve(ctx context.Context, req ResolveRequest) (*ResolveResponse, error) {
+func (s *Service) Resolve(ctx context.Context, req ResolveQuery) (*ResolveResult, error) {
 	binding, err := s.authority.Resolve(ctx, req.Selection)
 	if err != nil {
 		return nil, err
@@ -56,20 +56,20 @@ func (s *Service) Resolve(ctx context.Context, req ResolveRequest) (*ResolveResp
 	if err := s.recheck(ctx, binding); err != nil {
 		return nil, err
 	}
-	return &ResolveResponse{binding, caps}, nil
+	return &ResolveResult{binding, caps}, nil
 }
 
-type MutationRequest struct {
+type mutationCommand struct {
 	OperationID, TaskID, Message string
 	Action                       task.Action
 }
-type MutationResponse struct {
+type mutationResult struct {
 	OperationID, TaskID string
 	Receipt             task.Receipt
 }
 
-func response(op task.Intent, receipt task.Receipt) *MutationResponse {
-	return &MutationResponse{op.OperationID, op.TaskID, receipt}
+func response(op task.Intent, receipt task.Receipt) *mutationResult {
+	return &mutationResult{op.OperationID, op.TaskID, receipt}
 }
 func (s *Service) digest(intent task.Intent, message string) string {
 	// Fixed structs, no maps: deterministic and content-free persistent intention.
@@ -92,7 +92,7 @@ func (s *Service) digestWithDispatch(intent task.Intent, message, expectedDispat
 	}{intent, message, expectedDispatchID})
 	return s.fingerprint(bytes)
 }
-func validRequest(req MutationRequest) bool {
+func validRequest(req mutationCommand) bool {
 	return task.ID(req.OperationID) && task.ID(req.TaskID) && ((req.Action == task.Cancel && req.Message == "") || (req.Action != task.Cancel && task.Text(req.Message, 32768)))
 }
 
@@ -120,13 +120,13 @@ func (s *Service) admissionFailure(ctx context.Context, intent task.Intent, err 
 	}
 	return task.ErrUnknown
 }
-func (s *Service) replay(ctx context.Context, req MutationRequest, binding *task.Binding, parent *task.Parent) (*MutationResponse, bool, error) {
+func (s *Service) replay(ctx context.Context, req mutationCommand, binding *task.Binding, parent *task.Parent) (*mutationResult, bool, error) {
 	return s.replayWithDispatch(ctx, req, binding, parent, "")
 }
-func (s *Service) replayWithDispatch(ctx context.Context, req MutationRequest, binding *task.Binding, parent *task.Parent, expectedDispatchID string) (*MutationResponse, bool, error) {
+func (s *Service) replayWithDispatch(ctx context.Context, req mutationCommand, binding *task.Binding, parent *task.Parent, expectedDispatchID string) (*mutationResult, bool, error) {
 	return s.replayWithTarget(ctx, req, binding, parent, expectedDispatchID, nil)
 }
-func (s *Service) replayWithTarget(ctx context.Context, req MutationRequest, binding *task.Binding, parent *task.Parent, expectedDispatchID string, expectedReference *task.Reference) (*MutationResponse, bool, error) {
+func (s *Service) replayWithTarget(ctx context.Context, req mutationCommand, binding *task.Binding, parent *task.Parent, expectedDispatchID string, expectedReference *task.Reference) (*mutationResult, bool, error) {
 	op, err := s.journal.Lookup(ctx, req.OperationID)
 	if err != nil {
 		return nil, true, task.ErrUnknown
@@ -152,10 +152,10 @@ func (s *Service) replayWithTarget(ctx context.Context, req MutationRequest, bin
 	}
 	return response(op.Intent, receipt), true, nil
 }
-func (s *Service) execute(ctx context.Context, req MutationRequest, intent task.Intent, before port.Snapshot) (*MutationResponse, error) {
+func (s *Service) execute(ctx context.Context, req mutationCommand, intent task.Intent, before port.Snapshot) (*mutationResult, error) {
 	return s.executeWithDispatch(ctx, req, intent, before, "")
 }
-func (s *Service) executeWithDispatch(ctx context.Context, req MutationRequest, intent task.Intent, before port.Snapshot, expectedDispatchID string) (*MutationResponse, error) {
+func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, intent task.Intent, before port.Snapshot, expectedDispatchID string) (*mutationResult, error) {
 	if err := s.recheck(ctx, intent.Binding); err != nil {
 		return nil, err
 	}
@@ -238,7 +238,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req MutationRequest, 
 	var dispatchErr error
 	if observed, ok := provider.(port.ObservedProvider); ok {
 		if _, enabled := s.journal.(port.EventJournal); enabled {
-			receipt, dispatchErr = observed.DispatchObserved(ctx, port.Dispatch{Intent: intent, Message: req.Message}, recordLineage, s.RecordExecution)
+			receipt, dispatchErr = observed.DispatchObserved(ctx, port.Dispatch{Intent: intent, Message: req.Message}, recordLineage, s.recordExecution)
 		} else {
 			receipt, dispatchErr = provider.Dispatch(ctx, port.Dispatch{Intent: intent, Message: req.Message}, recordLineage)
 		}

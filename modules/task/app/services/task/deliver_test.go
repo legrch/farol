@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
 )
@@ -53,16 +53,16 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 				call, cancel := context.WithCancel(ctx)
 				defer cancel()
 				type outcome struct {
-					response *DeliverResponse
+					response *DeliverResult
 					err      error
 				}
 				done := make(chan outcome, 1)
 				go func() {
-					out, err := stale.Deliver(call, DeliverRequest{"delivery", "task-1"})
+					out, err := stale.Deliver(call, DeliverCommand{"delivery", "task-1"})
 					done <- outcome{out, err}
 				}()
 				await(t, barrier.entered)
-				winner, err := service.Deliver(ctx, DeliverRequest{"delivery", "task-1"})
+				winner, err := service.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
 				if err != nil || winner == nil || winner.Receipt.State != state {
 					close(barrier.release)
 					t.Fatalf("competing delivery: out=%+v err=%v", winner, err)
@@ -100,5 +100,18 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 				}
 			})
 		}
+	}
+}
+
+func TestDeliverRefusesMalformedCommandsBeforeAnyEffect(t *testing.T) {
+	s, j, _, _, d := setup(task.Codex)
+	if out, err := s.Deliver(ctx, DeliverCommand{OperationID: "", TaskID: "task-1"}); out != nil || !errors.Is(err, task.ErrInvalid) {
+		t.Fatalf("deliver without operation id: %+v %v", out, err)
+	}
+	if out, err := s.DeliverExact(ctx, DeliverExactCommand{OperationID: "deliver-1", TaskID: "task-1"}); out != nil || !errors.Is(err, task.ErrInvalid) {
+		t.Fatalf("exact deliver without target: %+v %v", out, err)
+	}
+	if d.calls != 0 || len(j.ops) != 0 {
+		t.Fatalf("refused delivery had effects: sends=%d ops=%d", d.calls, len(j.ops))
 	}
 }

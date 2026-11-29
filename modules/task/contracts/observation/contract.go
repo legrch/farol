@@ -58,7 +58,7 @@ func (c *Contract) Read(ctx context.Context, req Request) (*Response, error) {
 	if c == nil || c.service == nil {
 		return nil, &Failure{"TASK_UNAVAILABLE"}
 	}
-	out, err := c.service.Execution(ctx, tasksvc.ExecutionRequest{TaskID: req.TaskID, DispatchID: req.DispatchID, DeliveryOperationID: req.DeliveryOperationID, Cursor: task.EventCursor{StreamID: req.Cursor.StreamID, Generation: req.Cursor.Generation, Sequence: req.Cursor.Sequence}, Limit: req.Limit, IncludeResult: req.IncludeResult})
+	out, err := c.service.Execution(ctx, tasksvc.ExecutionQuery{TaskID: req.TaskID, DispatchID: req.DispatchID, DeliveryOperationID: req.DeliveryOperationID, Cursor: task.EventCursor{StreamID: req.Cursor.StreamID, Generation: req.Cursor.Generation, Sequence: req.Cursor.Sequence}, Limit: req.Limit, IncludeResult: req.IncludeResult})
 	if err != nil {
 		code := "TASK_OBSERVATION_UNKNOWN"
 		switch {
