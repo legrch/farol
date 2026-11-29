@@ -103,7 +103,7 @@ func TestCompositionAuditDuplicateKnownDeliveryACKSendsExactlyOnce(t *testing.T)
 				t.Fatalf("duplicate projection: %+v", r)
 			}
 			// The actual Task operation replay also returns only retained evidence.
-			ack, err := f.tasks.children["task-a"].service.Deliver(testContext, tasksvc.DeliverRequest{TaskID: "task-a", OperationID: "deliver-a"})
+			ack, err := f.tasks.children["task-a"].service.Deliver(testContext, tasksvc.DeliverCommand{TaskID: "task-a", OperationID: "deliver-a"})
 			if err != nil || ack.Receipt != op.Receipt {
 				t.Fatalf("duplicate owner ACK: %+v %v", ack, err)
 			}

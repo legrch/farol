@@ -7,13 +7,13 @@ import (
 	"github.com/legrch/farol/modules/task/domain"
 )
 
-type ExecutionRequest struct {
+type ExecutionQuery struct {
 	TaskID, DispatchID, DeliveryOperationID string
 	Cursor                                  task.EventCursor
 	Limit                                   int
 	IncludeResult                           bool
 }
-type ExecutionResponse struct {
+type ExecutionResult struct {
 	TaskID, DispatchID               string
 	Reference                        task.Reference
 	Page                             task.EventPage
@@ -21,6 +21,12 @@ type ExecutionResponse struct {
 	Lifecycle                        task.Lifecycle
 	Result, ResultEvidence, Delivery string
 }
+
+// RecordExecutionCommand carries one provider-observed execution event.
+type RecordExecutionCommand struct{ Event task.ExecutionEvent }
+
+// RecordExecutionResult acknowledges that the event was accepted or ignored as late metadata.
+type RecordExecutionResult struct{}
 
 func (s *Service) retained(ctx context.Context, id string) (*port.Operation, error) {
 	if reader, ok := s.journal.(port.RetainedLookup); ok {
@@ -31,7 +37,13 @@ func (s *Service) retained(ctx context.Context, id string) (*port.Operation, err
 
 // RecordExecution is a trusted selected-provider sink, not a public caller tool.
 // No event can settle a mutation or replace deterministic terminal evidence.
-func (s *Service) RecordExecution(ctx context.Context, e task.ExecutionEvent) error {
+func (s *Service) RecordExecution(ctx context.Context, cmd RecordExecutionCommand) (*RecordExecutionResult, error) {
+	if err := s.recordExecution(ctx, cmd.Event); err != nil {
+		return nil, err
+	}
+	return &RecordExecutionResult{}, nil
+}
+func (s *Service) recordExecution(ctx context.Context, e task.ExecutionEvent) error {
 	if !task.ID(e.RunID) || !task.ID(e.DispatchID) || s.owned != nil && e.RunID != s.selected.TaskID {
 		return task.ErrInvalid
 	}
@@ -74,7 +86,7 @@ func (s *Service) RecordExecution(ctx context.Context, e task.ExecutionEvent) er
 
 // Execution returns a bounded retained snapshot plus changes. It never polls a
 // provider, waits on MCP, dispatches, resolves unknown effects or delivers a result.
-func (s *Service) Execution(ctx context.Context, req ExecutionRequest) (*ExecutionResponse, error) {
+func (s *Service) Execution(ctx context.Context, req ExecutionQuery) (*ExecutionResult, error) {
 	if !task.ID(req.TaskID) || !task.ID(req.DispatchID) || req.Limit < 1 || req.Limit > task.EventPageLimit || req.DeliveryOperationID != "" && !task.ID(req.DeliveryOperationID) || s.owned != nil && req.TaskID != s.selected.TaskID {
 		return nil, task.ErrInvalid
 	}
@@ -109,7 +121,7 @@ func (s *Service) Execution(ctx context.Context, req ExecutionRequest) (*Executi
 	if err != nil {
 		return nil, err
 	}
-	out := &ExecutionResponse{TaskID: req.TaskID, DispatchID: req.DispatchID, Reference: ref, Page: page, SourceGap: op.Events.SourceGap, Pending: !op.Settled, Lifecycle: task.Unknown, Delivery: "not_observed"}
+	out := &ExecutionResult{TaskID: req.TaskID, DispatchID: req.DispatchID, Reference: ref, Page: page, SourceGap: op.Events.SourceGap, Pending: !op.Settled, Lifecycle: task.Unknown, Delivery: "not_observed"}
 	if op.Settled {
 		out.Lifecycle = op.Receipt.Lifecycle
 		if op.Receipt.State == task.Rejected {

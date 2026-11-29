@@ -35,7 +35,10 @@ transport, authority issuer or parent messenger is implemented by this slice.
 
 `domain` owns coding-task identity and lifecycle. `app/services/task` owns
 resolve, create, observation/result retention, supported control and parent
-delivery. Consumer-owned ports are in `app/port`. `infra/clients/provider` owns one
+delivery. Every `Service` method takes one `...Command` or `...Query` and
+returns `*...Result` (ADR-0002); the `contracts/control` and
+`contracts/observation` wire types keep `Request`/`Response` and map explicitly.
+Consumer-owned ports are in `app/port`. `infra/clients/provider` owns one
 serialization gate per dispatch; `infra/intent` supplies the unchanged SHA-256
 intention fingerprint. Trusted composition must inject both. These adapters
 perform no provider calls and own no cross-operation singleton state. Chat
@@ -138,7 +141,7 @@ Neither callback may reenter/mutate an owner. Task releases its gate before a
 caller performs any separate Computer update; no Task-held path acquires
 Computer.
 
-`ExampleNewOwned` in `app/services/task/owner_test.go` is an executable composition
+`ExampleNewOwned` in `app/services/task/admission_test.go` is an executable composition
 path: selected owner route -> Task service plus admission controller -> published
 contract, false before launch / true during running / false after result. The
 memory journal/provider in that example prove source policy only. Production

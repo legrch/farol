@@ -5400,11 +5400,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/task/app/services/task/events.go",
-      "detail": "File name outside the admitted vocabulary: events"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/task/app/services/workflow/ports.go",
       "detail": "File name outside the admitted vocabulary: ports"
     },
@@ -6446,181 +6441,6 @@
     {
       "code": "GO_OPERATION_SHAPE",
       "file": "modules/task/app/services/modelpolicy/policy.go",
-      "detail": "Service.Resolve must take (context.Context, ResolveCommand or ResolveQuery) and return (*ResolveResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Application type CancelExactRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Application type ContinueExactRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Application type MessageExactRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Application type ResumeExactRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Service.CancelExact must take (context.Context, CancelExactCommand or CancelExactQuery) and return (*CancelExactResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Service.ContinueExact must take (context.Context, ContinueExactCommand or ContinueExactQuery) and return (*ContinueExactResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Service.Control must take (context.Context, ControlCommand or ControlQuery) and return (*ControlResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Service.MessageExact must take (context.Context, MessageExactCommand or MessageExactQuery) and return (*MessageExactResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Service.ResumeExact must take (context.Context, ResumeExactCommand or ResumeExactQuery) and return (*ResumeExactResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/create.go",
-      "detail": "Application type CreateRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/create.go",
-      "detail": "Application type CreateResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/create.go",
-      "detail": "Service.Create must take (context.Context, CreateCommand or CreateQuery) and return (*CreateResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/deliver.go",
-      "detail": "Application type DeliverExactRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/deliver.go",
-      "detail": "Application type DeliverRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/deliver.go",
-      "detail": "Application type DeliverResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/deliver.go",
-      "detail": "Service.Deliver must take (context.Context, DeliverCommand or DeliverQuery) and return (*DeliverResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/deliver.go",
-      "detail": "Service.DeliverExact must take (context.Context, DeliverExactCommand or DeliverExactQuery) and return (*DeliverExactResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/events.go",
-      "detail": "Application type ExecutionRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/events.go",
-      "detail": "Application type ExecutionResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/events.go",
-      "detail": "Service.Execution must take (context.Context, ExecutionCommand or ExecutionQuery) and return (*ExecutionResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/events.go",
-      "detail": "Service.RecordExecution must take (context.Context, RecordExecutionCommand or RecordExecutionQuery) and return (*RecordExecutionResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Application type OperationRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Application type OperationResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Application type ResultRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Application type ResultResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Application type StatusRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Application type StatusResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Service.Operation must take (context.Context, OperationCommand or OperationQuery) and return (*OperationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Service.Result must take (context.Context, ResultCommand or ResultQuery) and return (*ResultResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Service.Status must take (context.Context, StatusCommand or StatusQuery) and return (*StatusResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/service.go",
-      "detail": "Application type MutationRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/service.go",
-      "detail": "Application type MutationResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/service.go",
-      "detail": "Application type ResolveRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/service.go",
-      "detail": "Application type ResolveResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/task/service.go",
       "detail": "Service.Resolve must take (context.Context, ResolveCommand or ResolveQuery) and return (*ResolveResult, error)"
     },
     {
@@ -7675,42 +7495,12 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/services/task/admission.go",
-      "detail": "Behavior without admission_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/services/task/control.go",
-      "detail": "Behavior without control_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/services/task/create.go",
-      "detail": "Behavior without create_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/services/task/deliver.go",
-      "detail": "Behavior without deliver_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/services/task/read.go",
-      "detail": "Behavior without read_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/task/app/services/workflow/ports.go",
       "detail": "Behavior without ports_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
       "file": "modules/task/contracts/modelpolicy/contract.go",
-      "detail": "Behavior without contract_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/contracts/observation/contract.go",
       "detail": "Behavior without contract_test.go"
     },
     {
@@ -8565,36 +8355,6 @@
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/task/claude_test.go",
-      "detail": "No claude.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/task/deliveryrecheck_test.go",
-      "detail": "No deliveryrecheck.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/task/exactguard_test.go",
-      "detail": "No exactguard.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/task/messageexact_test.go",
-      "detail": "No messageexact.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/task/owner_test.go",
-      "detail": "No owner.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/task/parentrecheck_test.go",
-      "detail": "No parentrecheck.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
       "file": "modules/task/app/services/workflow/composition_test.go",
       "detail": "No composition.go beside this test"
     },
@@ -8642,16 +8402,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/task/app/services/workflow/traces_test.go",
       "detail": "No traces.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/contracts/control/exactguard_test.go",
-      "detail": "No exactguard.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/contracts/control/messageexact_test.go",
-      "detail": "No messageexact.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",

@@ -132,7 +132,7 @@ func (a *eventAuthority) RecheckParent(context.Context, task.Parent) error {
 	}
 	return nil
 }
-func eventService(t *testing.T, c *Client) (*tasksvc.Service, *eventJournal, *eventAuthority, tasksvc.CreateRequest) {
+func eventService(t *testing.T, c *Client) (*tasksvc.Service, *eventJournal, *eventAuthority, tasksvc.CreateCommand) {
 	t.Helper()
 	j := &eventJournal{}
 	a := &eventAuthority{binding: c.selection.Binding}
@@ -142,7 +142,7 @@ func eventService(t *testing.T, c *Client) (*tasksvc.Service, *eventJournal, *ev
 		t.Fatal(err)
 	}
 	b := a.binding
-	req := tasksvc.CreateRequest{OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: port.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}
+	req := tasksvc.CreateCommand{OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: port.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}
 	return s, j, a, req
 }
 func sendEvent(conn net.Conn, method string, params map[string]any) error {
@@ -227,7 +227,7 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	if len(f.seen("thread/read")) != 0 || f.launches.Load() != 1 {
 		t.Fatal("read projection performed provider IO")
 	}
-	result, err := s.Result(context.Background(), tasksvc.ResultRequest{TaskID: req.TaskID})
+	result, err := s.Result(context.Background(), tasksvc.ResultQuery{TaskID: req.TaskID})
 	if err != nil || !result.Retained || result.Text != "source-only final" {
 		t.Fatal(result, err)
 	}
@@ -337,7 +337,7 @@ func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, 
 	if err != nil || created.Receipt.State != task.Known || created.Receipt.Reference != completeRef() {
 		t.Fatal("first dispatch setup", created, err)
 	}
-	final, err := s.Result(context.Background(), tasksvc.ResultRequest{TaskID: req.TaskID})
+	final, err := s.Result(context.Background(), tasksvc.ResultQuery{TaskID: req.TaskID})
 	if err != nil || !final.Retained || final.Text != "source-only final" {
 		t.Fatal("first retained result setup", final, err)
 	}

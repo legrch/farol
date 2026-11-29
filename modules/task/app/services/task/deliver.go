@@ -6,30 +6,40 @@ import (
 	"github.com/legrch/farol/modules/task/domain"
 )
 
-type DeliverRequest struct{ OperationID, TaskID string }
-type DeliverResponse struct {
+type DeliverCommand struct{ OperationID, TaskID string }
+type DeliverResult struct {
 	OperationID, TaskID string
 	Receipt             task.Receipt
 }
 
-type DeliverExactRequest struct {
+type DeliverExactCommand struct {
 	OperationID, TaskID, ExpectedDispatchID string
 	ExpectedReference                       task.Reference
 }
 
+// DeliverExactResult is the receipt of one admitted DeliverExact operation.
+type DeliverExactResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
+}
+
 // DeliverExact admits the same terminal snapshot checked against both target
 // identities. It never substitutes a newer dispatch after a separate read.
-func (s *Service) DeliverExact(ctx context.Context, req DeliverExactRequest) (*DeliverResponse, error) {
+func (s *Service) DeliverExact(ctx context.Context, req DeliverExactCommand) (*DeliverExactResult, error) {
 	if !exactTargetValid(req.ExpectedDispatchID, req.ExpectedReference) {
 		return nil, task.ErrInvalid
 	}
-	return s.deliver(ctx, DeliverRequest{req.OperationID, req.TaskID}, req.ExpectedDispatchID, &req.ExpectedReference)
+	out, err := s.deliver(ctx, DeliverCommand{req.OperationID, req.TaskID}, req.ExpectedDispatchID, &req.ExpectedReference)
+	if err != nil {
+		return nil, err
+	}
+	return (*DeliverExactResult)(out), nil
 }
 
-func (s *Service) Deliver(ctx context.Context, req DeliverRequest) (*DeliverResponse, error) {
+func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResult, error) {
 	return s.deliver(ctx, req, "", nil)
 }
-func (s *Service) deliver(ctx context.Context, req DeliverRequest, expectedDispatchID string, expectedReference *task.Reference) (*DeliverResponse, error) {
+func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispatchID string, expectedReference *task.Reference) (*DeliverResult, error) {
 	if !task.ID(req.OperationID) || !task.ID(req.TaskID) {
 		return nil, task.ErrInvalid
 	}
@@ -50,7 +60,7 @@ func (s *Service) deliver(ctx context.Context, req DeliverRequest, expectedDispa
 		if !op.Settled {
 			r = task.Receipt{State: task.Uncertain}
 		}
-		return &DeliverResponse{req.OperationID, req.TaskID, r}, nil
+		return &DeliverResult{req.OperationID, req.TaskID, r}, nil
 	}
 	before, err := s.journal.Read(ctx, req.TaskID)
 	if err != nil {
@@ -94,7 +104,7 @@ func (s *Service) deliver(ctx context.Context, req DeliverRequest, expectedDispa
 	if err != nil {
 		return nil, s.admissionFailure(ctx, intent, err)
 	}
-	unknown := &DeliverResponse{req.OperationID, req.TaskID, task.Receipt{State: task.Uncertain}}
+	unknown := &DeliverResult{req.OperationID, req.TaskID, task.Receipt{State: task.Uncertain}}
 	if !admitted.Claimed {
 		if admitted.Operation.Intent != intent {
 			return nil, task.ErrConflict
@@ -108,7 +118,7 @@ func (s *Service) deliver(ctx context.Context, req DeliverRequest, expectedDispa
 			return nil, err
 		}
 		if admitted.Operation.Settled {
-			return &DeliverResponse{req.OperationID, req.TaskID, admitted.Operation.Receipt}, nil
+			return &DeliverResult{req.OperationID, req.TaskID, admitted.Operation.Receipt}, nil
 		}
 		return unknown, nil
 	}
@@ -138,5 +148,5 @@ func (s *Service) deliver(ctx context.Context, req DeliverRequest, expectedDispa
 	if err := s.authority.RecheckParent(ctx, current.Parent); err != nil {
 		return nil, err
 	}
-	return &DeliverResponse{req.OperationID, req.TaskID, receipt}, nil
+	return &DeliverResult{req.OperationID, req.TaskID, receipt}, nil
 }

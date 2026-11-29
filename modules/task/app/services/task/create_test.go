@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain"
 	claudeclient "github.com/legrch/farol/modules/task/infra/clients/claude"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
@@ -116,7 +116,7 @@ func TestClaudeSelectionAcrossDispatchBarrierRetainsModelOrBlocksBeforeEffect(t 
 			j := &blockedJournal{fakeJournal: base, admit: true, entered: make(chan struct{}), release: make(chan struct{})}
 			s, a, p := queuedClaude(t, j)
 			done := make(chan error, 1)
-			var out *CreateResponse
+			var out *CreateResult
 			go func() { var err error; out, err = s.Create(ctx, request(task.Claude)); done <- err }()
 			await(t, j.entered)
 			a.mu.Lock()
@@ -162,10 +162,10 @@ func TestClaudeUnknownDoesNotReresolveOrSendInputUnderNewModel(t *testing.T) {
 	if err != nil || again.Receipt.State != task.Uncertain || p.calls != 1 || a.resolves != 1 {
 		t.Fatal("lost ACK retried/resolved", again, err)
 	}
-	if _, err := s.Control(ctx, MutationRequest{OperationID: "resume-after-unknown", TaskID: "task-1", Message: "bounded task", Action: task.Resume}); err == nil {
+	if _, err := s.Control(ctx, ControlCommand{OperationID: "resume-after-unknown", TaskID: "task-1", Message: "bounded task", Action: task.Resume}); err == nil {
 		t.Fatal("unknown resume admitted")
 	}
-	if _, err := s.Control(ctx, MutationRequest{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}); err == nil {
+	if _, err := s.Control(ctx, ControlCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}); err == nil {
 		t.Fatal("active input admitted")
 	}
 	if p.calls != 1 {
@@ -182,7 +182,7 @@ func TestKnownRunningClaudeRefusesActiveInputBeforeAnotherFixtureSubmission(t *t
 	if err != nil || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
-	_, err = s.Control(ctx, MutationRequest{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message})
+	_, err = s.Control(ctx, ControlCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message})
 	if !errors.Is(err, task.ErrUnsupported) || p.calls != 1 {
 		t.Fatal("active input became another invocation", err, p.calls)
 	}
@@ -199,6 +199,26 @@ func TestUnknownRequestedModelAliasOrEffortStartsNoFixtureSubmission(t *testing.
 			}
 			if _, err := s.Create(ctx, req); err == nil || p.calls != 0 {
 				t.Fatal("unresolved request reached provider", err, p.calls)
+			}
+		})
+	}
+}
+
+func TestCreateRefusesMalformedCommandBeforeAnyProviderWork(t *testing.T) {
+	for name, mutate := range map[string]func(*CreateCommand){
+		"operation id": func(c *CreateCommand) { c.OperationID = "" },
+		"task id":      func(c *CreateCommand) { c.TaskID = "" },
+		"message":      func(c *CreateCommand) { c.Message = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, j, _, p, _ := setup(task.Codex)
+			cmd := request(task.Codex)
+			mutate(&cmd)
+			if out, err := s.Create(ctx, cmd); out != nil || !errors.Is(err, task.ErrInvalid) {
+				t.Fatalf("malformed create accepted: %+v %v", out, err)
+			}
+			if p.calls != 0 || len(j.ops) != 0 {
+				t.Fatalf("refused create had effects: calls=%d ops=%d", p.calls, len(j.ops))
 			}
 		})
 	}
