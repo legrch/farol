@@ -10,6 +10,8 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import {
   InstalledUpdater,
+  UPDATE_NOTICE_TIMEOUT_MS,
+  UpdateNoticeTimeoutError,
   type InstalledUpdaterPorts,
   type ConfirmedUpdateRestart,
   type ReadyUpdate,
@@ -814,6 +816,55 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
 }>;
 
 /**
+ * One notice persistence lane for the release owner: operations run one at a
+ * time, each bounded by `timeoutMs`. A stalled or failed operation fences the
+ * lane with an unknown outcome: it rejects that call, every later call returns
+ * its `blocked` value without executing, and the queue keeps settling. The
+ * stalled operation itself is abandoned, never cancelled or replayed.
+ */
+export type NoticeLane = Readonly<{
+  serialize<T>(run: () => Promise<T>, blocked: T): Promise<T>;
+  readonly outcomeUnknown: boolean;
+}>;
+
+export function createNoticeLane(timeoutMs: number): NoticeLane {
+  let queue: Promise<void> = Promise.resolve();
+  let unknown = false;
+  return {
+    get outcomeUnknown() {
+      return unknown;
+    },
+    serialize<T>(run: () => Promise<T>, blocked: T): Promise<T> {
+      const result = queue.then(async () => {
+        if (unknown) return blocked;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          return await Promise.race([
+            run(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                unknown = true;
+                reject(new UpdateNoticeTimeoutError());
+              }, timeoutMs);
+            }),
+          ]);
+        } catch (error) {
+          unknown = true;
+          throw error;
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
+      });
+      queue = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
+    },
+  };
+}
+
+/**
  * Returns the single release owner. After initialize(), composition uses
  * scheduledCheck() for startup/periodic checks and check(true) for explicit
  * checks. Only explicit download-and-install consent permits scheduled idle
@@ -1329,27 +1380,8 @@ async function createRuntime(
   const readNoticePreferences = preferenceReaders.readNotices;
   // One notice persistence lane inside the existing release owner. It serializes
   // this sibling record only; update staging/handoff authority stays independent.
-  let noticeQueue: Promise<void> = Promise.resolve();
-  let noticeWriteUnknown = false;
-  const serializeNotice = <T>(
-    run: () => Promise<T>,
-    blocked: T,
-  ): Promise<T> => {
-    const result = noticeQueue.then(async () => {
-      if (noticeWriteUnknown) return blocked;
-      try {
-        return await run();
-      } catch (error) {
-        noticeWriteUnknown = true;
-        throw error;
-      }
-    });
-    noticeQueue = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
-  };
+  const noticeLane = createNoticeLane(UPDATE_NOTICE_TIMEOUT_MS);
+  const serializeNotice = noticeLane.serialize;
   let candidate: UpdateCandidate | null = null;
   let verified: VerifiedGithubUpdate | null = null;
   let stagingUncertain = false;
