@@ -1,11 +1,13 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import {
   runExplicitConnectionCheck,
   ConnectionCheckRefusal,
   connectionCheckDigest,
   connectionCheckRuntimeReady,
+  CONNECTION_CHECK_RECEIPT_WAIT_MS,
   type ConnectionCheckBrowser,
+  type ConnectionCheckTiming,
 } from "../../apps/desktop/connection-check-command.ts";
 import type {
   ComputerCheckPrepareRequest,
@@ -170,7 +172,10 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
     events.push("capture");
     return browser;
   });
-  const run = () => runExplicitConnectionCheck(command, go, capture);
+  // The ordinary tests end the moment the browser's wait does; the window that
+  // keeps reading the receipt has its own tests below.
+  const run = (timing: Partial<ConnectionCheckTiming> = { receiptWaitMs: 0 }) =>
+    runExplicitConnectionCheck(command, go, capture, timing);
   return {
     go,
     browser,
@@ -416,4 +421,72 @@ it("an unconfirmed original is observation-only after caller remount/recreation"
   ).toBe("unknown");
   expect(afterRestart).not.toHaveBeenCalled();
   expect(f.sends()).toBe(1);
+});
+
+// Ping keeps reading the connector receipt after the browser's own wait ends:
+// the model calls the connector some seconds after the prompt went out, and a
+// check that gave up when the page-side wait did reported "could not confirm"
+// for a connection that was working (0.5.32, 4.6 s after the send).
+afterEach(() => {
+  vi.useRealTimers();
+});
+it.each(["bootstrap", "status"] as const)(
+  "%s: a receipt that arrives after the browser's wait ended still verifies",
+  async (mode) => {
+    vi.useFakeTimers();
+    const f = fixture(mode);
+    vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+      await observer.onDispatchIntent!();
+      f.markSend();
+      await observer.onSendAcknowledged!();
+      // The route gave up with no receipt yet, as the 0.5.32 Ping did.
+      return { state: "outcome_unknown", code: "CHATGPT_TASK_PAGE_LOST" };
+    });
+    let settled: unknown;
+    const pending = f.run({}).then((value) => (settled = value));
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(settled).toBeUndefined();
+    f.proof(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await pending;
+    expect(settled).toEqual({
+      state: "verified",
+      operationId: id,
+      receiptDigest: digest,
+      retained: false,
+    });
+    expect(f.sends()).toBe(1);
+    expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+      "dispatch",
+      "sent",
+      "confirm",
+    ]);
+  },
+);
+it("ends not confirmed, with one unknown publication, once the window closes without a receipt", async () => {
+  vi.useFakeTimers();
+  const f = fixture("status");
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    return { state: "outcome_unknown", code: "CHATGPT_TASK_PAGE_LOST" };
+  });
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS - 1_000);
+  expect(settled).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(2_000);
+  await pending;
+  expect(settled).toEqual({
+    state: "unknown",
+    operationId: id,
+    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+  });
+  expect(f.sends()).toBe(1);
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+    "unknown",
+  ]);
 });

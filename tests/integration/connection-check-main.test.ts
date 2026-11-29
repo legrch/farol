@@ -41,6 +41,25 @@ import {
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding.ts";
 
+// These cases end when the page's wait does: the window that keeps reading the
+// receipt after it is covered by the runner's own tests, and here would only
+// make every unconfirmed case wait it out.
+vi.mock("../../apps/desktop/connection-check-command.ts", async (original) => {
+  const actual =
+    await original<
+      typeof import("../../apps/desktop/connection-check-command.ts")
+    >();
+  return {
+    ...actual,
+    runExplicitConnectionCheck: (
+      ...values: Parameters<typeof actual.runExplicitConnectionCheck>
+    ) =>
+      actual.runExplicitConnectionCheck(values[0], values[1], values[2], {
+        receiptWaitMs: 0,
+      }),
+  };
+});
+
 // Execute the ACTUAL connector check and verify modules, plus
 // actual coordinator/readiness/parser seams. Go IPC, Electron and Settings persistence are scripted ports here;
 // native Store and real public socket qualification remain separate gates.

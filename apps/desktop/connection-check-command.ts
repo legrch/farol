@@ -69,6 +69,23 @@ type GoOwner = Pick<
   ConnectionCheckBridge,
   "claim" | "prepare" | "advance" | "observe"
 >;
+/** How long Ping keeps waiting for the model's connector call after the prompt
+ * was sent, counted from the dispatch. */
+export const CONNECTION_CHECK_RECEIPT_WAIT_MS = 90_000;
+const CONNECTION_CHECK_RECEIPT_POLL_MS = 500;
+/** Clock and wait of the receipt window; tests inject their own. */
+export type ConnectionCheckTiming = Readonly<{
+  receiptWaitMs: number;
+  pollMs: number;
+  now(): number;
+  delay(ms: number): Promise<void>;
+}>;
+const realTiming: ConnectionCheckTiming = {
+  receiptWaitMs: CONNECTION_CHECK_RECEIPT_WAIT_MS,
+  pollMs: CONNECTION_CHECK_RECEIPT_POLL_MS,
+  now: () => performance.now(),
+  delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
 export const connectionCheckDigest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
@@ -116,7 +133,9 @@ export async function runExplicitConnectionCheck(
   command: ExplicitConnectionCheck,
   go: GoOwner,
   capture: () => Promise<ConnectionCheckBrowser>,
+  timingOverride: Partial<ConnectionCheckTiming> = {},
 ): Promise<ConnectionCheckCommandResult> {
+  const timing: ConnectionCheckTiming = { ...realTiming, ...timingOverride };
   const operationId = command.operationId;
   const unknown = (): ConnectionCheckCommandResult => ({
     state: "unknown",
@@ -163,6 +182,7 @@ export async function runExplicitConnectionCheck(
   let rpcUncertain = false;
   let dispatchRequested = false;
   let authorized = false;
+  let authorizedAt = 0;
   let sendAcknowledged = false;
   const advance = async (
     stage: "dispatch" | "sent" | "confirm" | "unknown" | "refuse",
@@ -240,6 +260,7 @@ export async function runExplicitConnectionCheck(
         if (!permit.sendAuthorized || permit.phase !== "dispatch_intent")
           throw new BridgeError("unknown", "connection_check_no_permit");
         authorized = true;
+        authorizedAt = timing.now();
       },
       onSendAcknowledged: async () => {
         if (!authorized || sendAcknowledged || rpcUncertain)
@@ -274,23 +295,36 @@ export async function runExplicitConnectionCheck(
   }
   if (!authorized || rpcUncertain) return unknown();
   try {
-    // A lost browser acknowledgement may still have an exact original Go
-    // receipt. Observe it; never activate the browser a second time to learn.
-    if (await receiptAvailable()) {
-      const confirmed = await advance("confirm");
-      if (confirmed.phase === "verified" && confirmed.receiptDigest)
-        return {
-          state: "verified",
-          operationId,
-          receiptDigest: confirmed.receiptDigest,
-          retained: false,
-          ...(steps ? { steps } : {}),
-        };
-      return unknown();
+    // The browser's own wait may end well before the model has called the
+    // connector: a page that moved, a probe that failed, a reply that looks
+    // finished. None of that says the call did not happen, and the receipt is
+    // read from Go, not from the page. Keep reading it, without touching the
+    // browser, until the window that began at the dispatch closes. A lost
+    // browser acknowledgement is the same case: only the exact original Go
+    // receipt confirms, and the browser is never activated a second time.
+    const windowEnd = authorizedAt + timing.receiptWaitMs;
+    while (!(await receiptAvailable())) {
+      if (rpcUncertain || timing.now() >= windowEnd) {
+        // Waiting ended, not custody. This is one monotonic UNKNOWN
+        // publication, not a second Send or a replacement operation after an
+        // uncertain RPC.
+        await advance("unknown");
+        return unknown();
+      }
+      await timing.delay(
+        Math.max(0, Math.min(timing.pollMs, windowEnd - timing.now())),
+      );
     }
-    // Waiting ended, not custody. This is one monotonic UNKNOWN publication,
-    // not a second Send or a replacement operation after an uncertain RPC.
-    await advance("unknown");
+    const confirmed = await advance("confirm");
+    if (confirmed.phase === "verified" && confirmed.receiptDigest)
+      return {
+        state: "verified",
+        operationId,
+        receiptDigest: confirmed.receiptDigest,
+        retained: false,
+        ...(steps ? { steps } : {}),
+      };
+    return unknown();
   } catch {
     /* Preserve the original record and never replay any phase RPC. */
   }
