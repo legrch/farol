@@ -21,6 +21,26 @@ export interface E2EWindowBootstrapPorts {
   readonly onNodeExit: (listen: (code: number) => void) => void;
   readonly onAppQuit: (listen: (code: number) => void) => void;
   readonly write: (line: string) => void;
+  /**
+   * Destroys every window, as `app.exit` does on the graceful path. Only the
+   * drained hard exit calls it, so each window's `closed` is observed (and
+   * counted) before the terminal frames, which require no open window.
+   */
+  readonly destroyWindows?: () => void;
+}
+
+let drainedExit: (() => void) | null = null;
+
+/**
+ * The drained Quit ends the process with a self-kill, so neither Electron's
+ * window closing nor its `quit`, nor Node's `exit`, happens. When the observer
+ * is installed this returns the one function that reproduces the graceful end's
+ * evidence: windows destroyed (each `closed` observed), then the two terminal
+ * frames (app-quit, then node-exit, exit code 0), all written synchronously.
+ * Null otherwise.
+ */
+export function e2eDrainedExitObservation(): (() => void) | null {
+  return drainedExit;
 }
 
 /** The same read-only physical proof as main, before any product composition. */
@@ -56,8 +76,25 @@ export function installE2EWindowObserver(ports: E2EWindowBootstrapPorts): void {
       writable: false,
       configurable: false,
     });
-    ports.onNodeExit((code) => observer.terminal("node-exit", code));
-    ports.onAppQuit((code) => observer.terminal("app-quit", code));
+    // Each terminal kind is published at most once, whichever path reaches it.
+    const published = new Set<"node-exit" | "app-quit">();
+    const terminal = (event: "node-exit" | "app-quit", code: number) => {
+      if (published.has(event)) return;
+      published.add(event);
+      observer.terminal(event, code);
+    };
+    drainedExit = () => {
+      try {
+        ports.destroyWindows?.();
+      } catch {
+        // A window that cannot be destroyed leaves openWindows above zero, so
+        // the consumer refuses the terminal frames instead of trusting them.
+      }
+      terminal("app-quit", 0);
+      terminal("node-exit", 0);
+    };
+    ports.onNodeExit((code) => terminal("node-exit", code));
+    ports.onAppQuit((code) => terminal("app-quit", code));
   } catch {
     // Keep the already subscribed observer active; never hide/close any window.
   }
@@ -79,6 +116,15 @@ installE2EWindowObserver({
   },
   onAppQuit: (listen) => {
     app.once("quit", (_event, code) => listen(code));
+  },
+  destroyWindows: () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      try {
+        window.destroy();
+      } catch {
+        // Keep destroying the rest.
+      }
+    }
   },
   write: (line) => {
     if (writeSync(2, line) !== line.length)

@@ -33,6 +33,13 @@ export type QuitTerminalPorts = Readonly<{
   drained: () => boolean;
   /** Asks Chromium to write its browser storage. May never settle. */
   flushStorage?: () => Promise<unknown>;
+  /**
+   * Runs once, synchronously, right before `terminate`, with the reason of the
+   * run that started the end. It lets an observer that would otherwise see
+   * only Electron's graceful exit record the end this path skips. It must be
+   * bounded and cheap; a throw is swallowed and never changes the end.
+   */
+  beforeTerminate?: (reason: QuitTerminalReason) => void;
   /** Ends this process now. Must not wait for any teardown. */
   terminate: () => void;
   limitMs?: number;
@@ -63,6 +70,7 @@ export function createQuitTerminal(ports: QuitTerminalPorts): QuitTerminal {
       }
       if (started) return;
       started = true;
+      const startedBy = reason;
       const limit = ports.limitMs ?? QUIT_TERMINAL_LIMIT_MS;
       let finished = false;
       let waitsSettled = false;
@@ -72,6 +80,11 @@ export function createQuitTerminal(ports: QuitTerminalPorts): QuitTerminal {
         finished = true;
         clearTimeout(limitTimer);
         clearTimeout(minTimer);
+        try {
+          ports.beforeTerminate?.(startedBy);
+        } catch {
+          // An observation can never hold or change the end.
+        }
         ports.terminate();
       };
       const maybeFinish = () => {

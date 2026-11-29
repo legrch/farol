@@ -12,6 +12,7 @@ function setup(
     flushStorage?: (() => Promise<unknown>) | null;
     traceThrows?: boolean;
     drained?: boolean;
+    beforeTerminate?: (reason: string) => void;
   } = {},
 ) {
   const records: unknown[] = [];
@@ -31,6 +32,9 @@ function setup(
     },
     drained: () => options.drained ?? false,
     ...(flushSpy ? { flushStorage: flushSpy } : {}),
+    ...(options.beforeTerminate
+      ? { beforeTerminate: options.beforeTerminate }
+      : {}),
     terminate,
   });
   return { terminal, records, terminate, flushSpy };
@@ -157,5 +161,49 @@ describe("single terminal owner", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("observation before the end", () => {
+  it("hands the starting reason to the observer once, before terminate, within the bound", async () => {
+    vi.useFakeTimers();
+    try {
+      const order: string[] = [];
+      const beforeTerminate = vi.fn((reason: string) => {
+        order.push(`observe:${reason}`);
+      });
+      const { terminal, terminate } = setup({
+        beforeTerminate,
+        flushed: () => new Promise(() => {}),
+      });
+      terminate.mockImplementation(() => order.push("terminate"));
+      terminal.run("drained-exit");
+      terminal.run("force");
+      await vi.advanceTimersByTimeAsync(499);
+      expect(beforeTerminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(order).toEqual(["observe:drained-exit", "terminate"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still terminates when the observer throws", async () => {
+    const { terminal, terminate } = setup({
+      flushStorage: null,
+      beforeTerminate: () => {
+        throw new Error("observer failed");
+      },
+    });
+    terminal.run("drained-exit");
+    await settle();
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing extra when no observer port is wired", async () => {
+    const { terminal, terminate } = setup({ flushStorage: null });
+    terminal.run("drained-exit");
+    await settle();
+    expect(terminate).toHaveBeenCalledTimes(1);
   });
 });
