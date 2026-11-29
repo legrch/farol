@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/modules/task/app/port"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/observation"
-	"github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain"
 	providerevents "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
 )

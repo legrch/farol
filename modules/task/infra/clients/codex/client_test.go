@@ -1,9 +1,14 @@
 package codex
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
+	"net"
 	"reflect"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -123,5 +128,90 @@ func TestSourceOnlyOperationFenceRetainsAndRejectsConflict(t *testing.T) {
 	}
 	if len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 1 {
 		t.Fatal("replayed provider effect")
+	}
+}
+
+func TestSourceOnlyPanicInProgressRemainsUnknown(t *testing.T) {
+	c, f := newFixture(t)
+	r, _ := c.Create(context.Background(), dispatch(c.selection, "panic-callback"), func(task.Reference) error { panic("source-only callback failure") })
+	if r.State != task.Uncertain || len(f.seen("turn/start")) != 0 {
+		t.Fatal("panic broke the mutation fence")
+	}
+}
+func TestSourceOnlyConcurrentOperationReplaysNeverDispatchTwice(t *testing.T) {
+	c, f := newFixture(t)
+	d := dispatch(c.selection, "same-concurrent-operation")
+	var wg sync.WaitGroup
+	states := make(chan task.ReceiptState, 2)
+	for range 2 {
+		wg.Go(func() {
+			r, _ := c.Create(context.Background(), d, func(task.Reference) error { return nil })
+			states <- r.State
+		})
+	}
+	wg.Wait()
+	close(states)
+	known := 0
+	unknown := 0
+	for s := range states {
+		if s == task.Known {
+			known++
+		}
+		if s == task.Uncertain {
+			unknown++
+		}
+	}
+	if known != 1 || unknown != 1 || len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 1 {
+		t.Fatal("concurrent operation fence failed")
+	}
+}
+func TestSourceOnlyCallerCancellationDoesNotReconnect(t *testing.T) {
+	c, f := newFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	f.beforeReply = func(q fixtureRequest, _ net.Conn, _ *bufio.Reader) error {
+		if q.method == "thread/start" {
+			cancel()
+		}
+		return nil
+	}
+	r, _ := c.Create(ctx, dispatch(c.selection, "cancelled-request"), func(task.Reference) error { return nil })
+	if r.State != task.Uncertain {
+		t.Fatal("cancelled possible mutation lost uncertainty")
+	}
+	_, _ = c.Supports(context.Background(), c.selection.Binding)
+	if f.launches.Load() != 1 || len(f.seen("turn/start")) != 0 {
+		t.Fatal("cancellation caused reconnect/effect")
+	}
+}
+
+func TestSourceOnlyRPCErrorAfterPossibleMutationIsUnknown(t *testing.T) {
+	c, f := newFixture(t)
+	f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
+		if q.method != "turn/start" {
+			return nil
+		}
+		raw, _ := json.Marshal(map[string]any{"id": q.id, "error": map[string]any{"code": -32603, "message": "synthetic source-only error"}})
+		if err := fixtureSend(conn, 1, raw); err != nil {
+			return err
+		}
+		return errors.New("fixture completed its error response")
+	}
+	r, _ := c.Create(context.Background(), dispatch(c.selection, "rpc-error"), func(task.Reference) error { return nil })
+	if r.State != task.Uncertain || r.Reference != (task.Reference{ThreadID: "thread-exact"}) {
+		t.Fatalf("RPC error misclassified: %+v", r)
+	}
+	again, _ := c.Create(context.Background(), dispatch(c.selection, "after-rpc-error"), func(task.Reference) error { return nil })
+	if again.State != task.Uncertain || len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 1 {
+		t.Fatal("RPC error authorized mutation retry")
+	}
+}
+func TestSourceOnlyFullLocalOperationFenceHasNoEffect(t *testing.T) {
+	c, f := newFixture(t)
+	for i := 0; i < maxOperations; i++ {
+		c.used[strings.Repeat("x", i/128)+string(rune(i%128))] = [32]byte{}
+	}
+	r, _ := c.Create(context.Background(), dispatch(c.selection, "over-capacity"), func(task.Reference) error { t.Fatal("capacity callback"); return nil })
+	if r.State != task.Rejected || r.Code != "CODEX_OPERATION_CAPACITY" || f.launches.Load() != 0 {
+		t.Fatal("full fence dispatched or evicted an operation")
 	}
 }

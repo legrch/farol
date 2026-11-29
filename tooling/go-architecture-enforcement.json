@@ -3814,11 +3814,6 @@
       "detail": "Catch-all production file name: types"
     },
     {
-      "code": "GO_CATCH_ALL_NAME",
-      "file": "modules/task/infra/clients/codex/types.go",
-      "detail": "Catch-all production file name: types"
-    },
-    {
       "code": "GO_DTO_ALIAS",
       "file": "modules/computer/app/services/mutation/execute.go",
       "detail": "DTO alias ExecuteRequest = CheckRequest"
@@ -5411,11 +5406,6 @@
     {
       "code": "GO_FILE_WORD",
       "file": "modules/task/domain/events.go",
-      "detail": "File name outside the admitted vocabulary: events"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/infra/clients/codex/events.go",
       "detail": "File name outside the admitted vocabulary: events"
     },
     {
@@ -7720,36 +7710,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/clients/codex/catalogue.go",
-      "detail": "Behavior without catalogue_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/clients/codex/json.go",
-      "detail": "Behavior without json_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/clients/codex/proxy.go",
-      "detail": "Behavior without proxy_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/clients/codex/types.go",
-      "detail": "Behavior without types_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/clients/codex/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/clients/codex/websocket.go",
-      "detail": "Behavior without websocket_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/task/infra/currentsettings/shape.go",
       "detail": "Behavior without shape_test.go"
     },
@@ -8657,26 +8617,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/task/domain/workflow/audit_test.go",
       "detail": "No audit.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/infra/clients/codex/close_test.go",
-      "detail": "No close.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/infra/clients/codex/dispatchepoch_test.go",
-      "detail": "No dispatchepoch.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/infra/clients/codex/dispatchguard_test.go",
-      "detail": "No dispatchguard.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/infra/clients/codex/protocol_test.go",
-      "detail": "No protocol.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
