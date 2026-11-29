@@ -3,43 +3,43 @@
 package boot
 
 import (
-	"crypto/rand"
 	"encoding/binary"
-	"encoding/hex"
 	"unsafe"
 
+	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
 // The existing physical-profile boundary owns descriptor-relative no-follow
 // opens, F_GETPATH spelling checks, stat mapping and checked original closes.
-type darwinTaskScratchOS struct{ darwinProfileOS }
+type darwinTaskScratchOS struct{ profile.Native }
 
 var _ taskScratchOS = darwinTaskScratchOS{}
 
 func nativeTaskScratchOS() taskScratchOS { return darwinTaskScratchOS{} }
 
 func (darwinTaskScratchOS) name() (string, error) {
-	var bytes [16]byte
-	if _, err := rand.Read(bytes[:]); err != nil {
+	name, err := descriptor.Name("farol-codex-read-", 16, "")
+	if err != nil {
 		return "", taskScratchFailure(TaskReadScratchUnavailable)
 	}
-	return "farol-codex-read-" + hex.EncodeToString(bytes[:]), nil
+	return name, nil
 }
 
 func (darwinTaskScratchOS) mkdir(parent int, name string) error {
 	// Exactly one exclusive mkdir. EEXIST, EINTR and all other failures are
 	// sticky; no preexisting child is adopted and no permissions are repaired.
-	return profileIOFailure(unix.Mkdirat(parent, name, 0700))
+	return profile.IOFailure(unix.Mkdirat(parent, name, 0700))
 }
 
 func (darwinTaskScratchOS) empty(fd int) error {
-	var before, after unix.Stat_t
-	if err := unix.Fstat(fd, &before); err != nil {
-		return profileIOFailure(err)
+	before, err := descriptor.Stat(fd)
+	if err != nil {
+		return profile.IOFailure(err)
 	}
 	if _, err := unix.Seek(fd, 0, 0); err != nil {
-		return profileIOFailure(err)
+		return profile.IOFailure(err)
 	}
 	// Bound the inventory to four 4096-byte reads. Any entry beyond dot/dot-dot
 	// refuses qualification. ReadDirent's Darwin library adapter uses temporary
@@ -50,7 +50,7 @@ func (darwinTaskScratchOS) empty(fd int) error {
 	for i := 0; i < 4; i++ {
 		n, err := unix.ReadDirent(fd, buf[:])
 		if err != nil {
-			return profileIOFailure(err)
+			return profile.IOFailure(err)
 		}
 		if n == 0 {
 			ended = true
@@ -66,10 +66,11 @@ func (darwinTaskScratchOS) empty(fd int) error {
 	if !ended {
 		return taskScratchFailure(TaskReadScratchUnavailable)
 	}
-	if err := unix.Fstat(fd, &after); err != nil {
-		return profileIOFailure(err)
+	after, err := descriptor.Stat(fd)
+	if err != nil {
+		return profile.IOFailure(err)
 	}
-	if profileStat(before) != profileStat(after) || before.Mtim != after.Mtim || before.Ctim != after.Ctim {
+	if !descriptor.Same(before, after) || before.Uid != after.Uid || before.Mode != after.Mode || before.Mtim != after.Mtim || before.Ctim != after.Ctim {
 		return taskScratchFailure(TaskReadScratchChanged)
 	}
 	return nil

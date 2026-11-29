@@ -470,16 +470,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/profiledarwin.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/profileunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/readintent.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1927,43 +1917,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/profile.go",
       "detail": "conditions other than err != nil",
-      "amount": 36
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/profile.go",
-      "detail": "for statements",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/profile.go",
-      "detail": "switch statements",
       "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/profile.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/profiledarwin.go",
-      "detail": "conditions other than err != nil",
       "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/profiledarwin.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/profiledarwin.go",
-      "detail": "switch statements",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2359,7 +2319,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selfteststageownerdarwin.go",
       "detail": "conditions other than err != nil",
-      "amount": 3
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -3335,11 +3295,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/profile_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/readintent_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -4277,16 +4232,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/preservedprofileselection.go",
       "detail": "File name outside the admitted vocabulary: preservedprofileselection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/profiledarwin.go",
-      "detail": "File name outside the admitted vocabulary: profiledarwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/profileunsupported.go",
-      "detail": "File name outside the admitted vocabulary: profileunsupported"
     },
     {
       "code": "GO_FILE_WORD",

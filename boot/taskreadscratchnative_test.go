@@ -112,7 +112,7 @@ func TestNativeTaskReadScratchRetention(t *testing.T) {
 			}
 			t.Logf("Fresh scratch retained regardless of outcome: %+v", root)
 			var original unix.Stat_t
-			if e := unix.Lstat(root.Path, &original); e != nil || profileStat(original).device != root.Device || original.Ino != root.Inode || original.Uid != root.OwnerUID || uint32(original.Mode)&07777 != 0700 {
+			if e := unix.Lstat(root.Path, &original); e != nil || uint64(original.Dev) != root.Device || original.Ino != root.Inode || original.Uid != root.OwnerUID || uint32(original.Mode)&07777 != 0700 {
 				t.Fatal("native scratch identity/mode observation failed", e)
 			}
 			var expected TaskReadScratchCode
