@@ -1,0 +1,76 @@
+package task
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/task/domain"
+)
+
+func TestAdmitRefusesForeignTaskAndReplayIsOnlyARead(t *testing.T) {
+	j, m := filesystemFixture(t)
+	_, r, i, next := reservationOwner(t, j)
+	writes := m.writes
+	out, err := r.Admit(filesystemCtx, i, 0, next)
+	if err != nil || out == nil || out.Claimed || m.writes != writes {
+		t.Fatalf("replay wrote or claimed: %+v %v", out, err)
+	}
+	changed := i
+	changed.Digest = "b" + i.Digest[1:]
+	if _, err := r.Admit(filesystemCtx, changed, 0, next); !errors.Is(err, task.ErrConflict) {
+		t.Fatal(err)
+	}
+	foreign := i
+	foreign.TaskID = "other"
+	if _, err := r.Admit(filesystemCtx, foreign, 0, next); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal(err)
+	}
+}
+
+func TestProgressAndFinishNeedPendingOperation(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	_, r, i, next := reservationOwner(t, j)
+	if err := r.Progress(filesystemCtx, "missing", task.Reference{}); !errors.Is(err, task.ErrState) {
+		t.Fatal(err)
+	}
+	ref := filesystemReference(task.Claude, i.OperationID)
+	if err := r.Progress(filesystemCtx, i.OperationID, ref); err != nil {
+		t.Fatal(err)
+	}
+	next.Reference, next.Lifecycle, next.DispatchID = ref, task.Running, i.OperationID
+	if err := r.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Uncertain}, next); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("unknown receipt finished", err)
+	}
+	reservationCurrent(t, r, false)
+}
+
+func TestFinishTerminalClosesAdmissionAndRevokeIsIdempotent(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	_, r, i, next := reservationOwner(t, j)
+	ref := filesystemReference(task.Claude, i.OperationID)
+	next.Reference, next.Lifecycle, next.DispatchID = ref, task.Completed, i.OperationID
+	next.Admission.State = task.AdmissionClosed
+	if err := r.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed}, next); err != nil {
+		t.Fatal(err)
+	}
+	reservationCurrent(t, r, false)
+	if err := r.Revoke(filesystemCtx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Revoke(filesystemCtx); err != nil {
+		t.Fatal("second revoke", err)
+	}
+	snap, err := r.Read(filesystemCtx, "task")
+	if err != nil || snap.Task.Admission.State != task.AdmissionRevoked {
+		t.Fatal(snap, err)
+	}
+}
+
+func TestRevokeWithoutTaskIsNotFound(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	o, _ := New(j, "task")
+	r, _ := o.Select(ownerSelection())
+	if err := r.Revoke(filesystemCtx); !errors.Is(err, task.ErrNotFound) {
+		t.Fatal(err)
+	}
+}

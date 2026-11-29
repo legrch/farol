@@ -5370,11 +5370,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/task/app/capabilities/admission/controller.go",
-      "detail": "File name outside the admitted vocabulary: controller"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/task/app/port/currentsettings.go",
       "detail": "File name outside the admitted vocabulary: currentsettings"
     },
@@ -5427,11 +5422,6 @@
       "code": "GO_FILE_WORD",
       "file": "modules/task/infra/currentsettings/shape.go",
       "detail": "File name outside the admitted vocabulary: shape"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/infra/repos/task/events.go",
-      "detail": "File name outside the admitted vocabulary: events"
     },
     {
       "code": "GO_FILE_WORD",
@@ -7660,11 +7650,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/capabilities/admission/controller.go",
-      "detail": "Behavior without controller_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/task/app/port/claude.go",
       "detail": "Behavior without claude_test.go"
     },
@@ -7755,48 +7740,8 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/intent/digest.go",
-      "detail": "Behavior without digest_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/task/infra/modelpolicy/digest.go",
       "detail": "Behavior without digest_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/peer/process/selection.go",
-      "detail": "Behavior without selection_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/repos/task/filesystem_darwin.go",
-      "detail": "Behavior without filesystem_darwin_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/repos/task/filesystem_linux.go",
-      "detail": "Behavior without filesystem_linux_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/repos/task/mutation.go",
-      "detail": "Behavior without mutation_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/repos/task/owner.go",
-      "detail": "Behavior without owner_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/repos/task/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/repos/task/write.go",
-      "detail": "Behavior without write_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
@@ -8677,11 +8622,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/task/infra/clients/codex/protocol_test.go",
       "detail": "No protocol.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/infra/peer/process/supervision_test.go",
-      "detail": "No supervision.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
