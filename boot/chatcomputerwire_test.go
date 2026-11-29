@@ -309,3 +309,29 @@ func TestChatComputerWireOwnerObservationDoesNotReplaceOriginalRootReceipt(t *te
 		t.Fatal("owner observation substituted for exact Root receipt", err, native.calls)
 	}
 }
+
+// The former 1,024-call ceiling refused every later read of a backend lifetime.
+// A settled call keeps its key and correlation but drops the owner call and
+// receipt; its exact receipt is still refused a second time.
+func TestChatComputerWireReadOutlivesFormerLifetimeCallBudgetAndDropsSettledPayload(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "budget-read", chatComputerInput(true))
+	computer, _, _, _ := f.computer(t)
+	relay, err := NewChatComputerIngress(f.ingress, computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range 1500 {
+		relay.calls[chatComputerKey{"settled-handle", fmt.Sprint(n)}] = &chatComputerReturn{settled: true}
+	}
+	p := chatComputerWireConnectRelay(t, f, computer, relay)
+	in := chatComputerWireInput(h)
+	result := taskWireTestData[wire.ChatComputerOutput](t, p.call("chat.computer.read", "read-1", chatComputerWireJSON(t, in)), "ChatComputerOutput")
+	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "returned-1", chatComputerWireJSON(t, result.Receipt)), "Empty")
+	record := relay.calls[chatComputerKey{in.HandleId, in.CallId}]
+	if record == nil || !record.settled || record.call != nil || record.receipt != (wire.ChatComputerReceipt{}) || record.correlation.Binding != h.binding {
+		t.Fatal("settled call kept its payload or lost its key", record)
+	}
+	chatComputerWireNotOK(t, p.call("chat.computer.return", "returned-again", chatComputerWireJSON(t, result.Receipt)))
+	chatComputerWireNotOK(t, p.call("chat.computer.read", "read-again", chatComputerWireJSON(t, in)))
+}

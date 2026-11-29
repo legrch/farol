@@ -244,3 +244,24 @@ func TestChatCallerWireFreezeBlocksDispatchButAllowsOriginalReturn(t *testing.T)
 		})
 	}
 }
+
+// The former 1,024-record ceiling refused every later caller round of a
+// backend lifetime. Records are retained, never counted against a bound.
+func TestChatCallerWireOutlivesFormerLifetimeRecordBudget(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "budget-caller", chatComputerInput(true))
+	computer, _, _, _ := f.computer(t)
+	p := chatComputerWireConnect(t, f, computer)
+	for n := range 1500 {
+		f.ingress.caller.records[fmt.Sprintf("settled-%d", n)] = &chatCallerRecord{}
+		f.ingress.caller.handles[fmt.Sprintf("settled-handle-%d", n)] = true
+	}
+	in := chatCallerInput(h)
+	token := taskWireTestData[wire.ChatCallerHandle](t, p.call("chat.caller.begin", "begin", chatComputerWireJSON(t, in)), "ChatCallerHandle")
+	if token.TicketId == "" || token.HandleId != h.id {
+		t.Fatal("round past the former budget was refused", token)
+	}
+	// The one-call-per-handle tombstone is unchanged.
+	in.ProducerOperationId = "replacement"
+	chatComputerWireNotOK(t, p.call("chat.caller.begin", "replacement", chatComputerWireJSON(t, in)))
+}

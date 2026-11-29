@@ -81,8 +81,12 @@ It returns the original handle and immutable selection before Prepare or Send.
 The normal host's explicit inspect/confirm flow supplies the observed principal;
 it grants no Computer access. `chat.conversation.account.revoke` uses the same
 retained account service across all successor handles. Each admitted account
-reserves one slot in the bounded operation ledger for withdrawal; failed creation
-requests cannot exhaust that slot. Unknown outcomes remain consumed.
+owner has exactly one revoke attempt, kept as a marker rather than a ledger
+slot. Chat ingress keeps every claimed operation ID for the whole backend
+lifetime in a compact `fence` set with no eviction and no count cap, so a late
+or lost result can never mint replacement work and withdrawal never depends on
+spare capacity. Unknown outcomes remain consumed. A client that re-sends an ID
+after a Farol restart is not deduplicated; closing that needs a durable table.
 
 `ReadConversationClient.startAuthorized` uses this effect and the existing
 Prepare/Send/progress/frame-ACK/result-ACK/Follow path. It retains the original

@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -38,16 +39,18 @@ func (h chatHandle) send(ctx context.Context, deadline uint64) error {
 // This map contains opaque facade handles only: no queue, output, retry policy,
 // admission restoration, provider state or independent task engine.
 type ChatIngress struct {
-	mu           sync.Mutex
-	facade       *conversation.Facade
-	peer         wire.Context
-	owner        string
-	handles      map[string]chatHandle
-	used         map[string]bool
+	mu      sync.Mutex
+	facade  *conversation.Facade
+	peer    wire.Context
+	owner   string
+	handles map[string]chatHandle
+	// used holds every operation ID claimed in this backend lifetime. Nothing
+	// is evicted and there is no count bound; ChatIngress.mu serialises it.
+	used         *fence.Fence
 	caller       *chatCallerIngress
 	accountClock chatport.AccountClock
-	// One ledger slot per admitted account is unavailable to ordinary creation.
-	// All successor handles share this one-shot withdrawal reservation.
+	// One revoke attempt per admitted account owner. All successor handles share
+	// this one-shot marker; it is not a capacity device.
 	withdrawals map[*accountapproval.Service]bool
 }
 
@@ -55,7 +58,7 @@ func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string
 	if facade == nil || validateIngress("Context", peer) != nil || !validIngressID(owner) {
 		return nil, errors.New("chat_ingress_invalid")
 	}
-	ingress := &ChatIngress{facade: facade, peer: peer, owner: owner, handles: make(map[string]chatHandle), used: make(map[string]bool), withdrawals: make(map[*accountapproval.Service]bool)}
+	ingress := &ChatIngress{facade: facade, peer: peer, owner: owner, handles: make(map[string]chatHandle), used: fence.New(), withdrawals: make(map[*accountapproval.Service]bool)}
 	ingress.caller = newChatCallerIngress(ingress)
 	return ingress, nil
 }
@@ -69,16 +72,12 @@ func (s *ChatIngress) create(ctx context.Context, operation string, input wire.C
 }
 
 // Caller holds mu. The same operation ledger covers ordinary and authorized
-// creation; a late or lost admission result cannot mint replacement work.
+// creation; a late or lost admission result cannot mint replacement work. An ID
+// stays claimed for the whole backend lifetime and no count ever refuses it.
 func (s *ChatIngress) claimChatOperation(ctx context.Context, operation string) error {
-	return s.claimChatOperationCapacity(ctx, operation, 0)
-}
-
-func (s *ChatIngress) claimChatOperationCapacity(ctx context.Context, operation string, reserve int) error {
-	if ctx == nil || !validIngressID(operation) || s.used[operation] || len(s.used)+len(s.withdrawals)+reserve >= 1024 || ctx.Err() != nil {
+	if ctx == nil || !validIngressID(operation) || ctx.Err() != nil || s.used.Claim(operation) != nil {
 		return errors.New("chat_ingress_refused")
 	}
-	s.used[operation] = true
 	return nil
 }
 

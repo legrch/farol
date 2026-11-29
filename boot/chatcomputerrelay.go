@@ -77,7 +77,7 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 	key := chatComputerKey{input.HandleId, input.CallId}
 	record := &chatComputerReturn{}
 	s.mu.Lock()
-	if _, exists := s.calls[key]; exists || len(s.calls) >= 1024 {
+	if _, exists := s.calls[key]; exists {
 		s.mu.Unlock()
 		return nil, computerUnavailable()
 	}
@@ -148,7 +148,10 @@ func (s *ChatComputerIngress) returned(ctx context.Context, receipt wire.ChatCom
 		return err
 	}
 	s.mu.Lock()
-	record.settled = true
+	// A settled call keeps its key, correlation and mutation observation only.
+	// The owner call and receipt are not needed again: another return is refused
+	// by the attempted flag, exactly as it is without them.
+	record.settled, record.call, record.receipt = true, nil, wire.ChatComputerReceipt{}
 	s.mu.Unlock()
 	return nil
 }

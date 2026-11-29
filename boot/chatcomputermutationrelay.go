@@ -115,7 +115,7 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 	key := chatComputerKey{input.HandleId, input.CallId}
 	record := &chatComputerReturn{}
 	s.mu.Lock()
-	if _, exists := s.calls[key]; exists || len(s.calls) >= 1024 {
+	if _, exists := s.calls[key]; exists {
 		s.mu.Unlock()
 		return nil, computerUnavailable()
 	}

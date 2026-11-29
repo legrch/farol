@@ -55,7 +55,7 @@ func (s *chatCallerIngress) begin(ctx context.Context, input wire.ChatCallerBegi
 	token := wire.ChatCallerHandle{TicketId: id, HandleId: input.HandleId, ProducerOperationId: input.ProducerOperationId, CallId: input.Call.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256}
 	record := &chatCallerRecord{token: token, correlation: *correlation}
 	s.mu.Lock()
-	if s.handles[input.HandleId] || len(s.records) >= 1024 {
+	if s.handles[input.HandleId] {
 		s.mu.Unlock()
 		return nil, errors.New("chat_caller_already_selected")
 	}
