@@ -327,6 +327,7 @@ import {
   createQuitProgressWindow,
 } from "../../../apps/desktop/quit/panel";
 import { createForceQuit } from "../../../apps/desktop/quit/force";
+import { createQuitExit } from "../../../apps/desktop/quit/exit";
 import { removeRunMarker } from "./run-marker";
 import { quitClaim } from "../../../apps/desktop/host/claim";
 import { recordQuit } from "../../../apps/desktop/host/record";
@@ -3299,16 +3300,26 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   // Force Quit ends this process now, like a Force Quit from the Dock: no
   // receipt, the run marker stays, and the next start checks what was left.
   // It records that the owner forced it, then does not wait for any teardown.
+  const terminateNow = () => {
+    try {
+      process.kill(process.pid, "SIGKILL");
+    } catch {
+      app.exit(1);
+    }
+  };
   const forceQuit = createForceQuit({
     trace: () => quitTrace,
     drained: () => quitDrained,
-    terminate: () => {
-      try {
-        process.kill(process.pid, "SIGKILL");
-      } catch {
-        app.exit(1);
-      }
-    },
+    terminate: terminateNow,
+  });
+  // A drained Quit ends at once when the launcher was told, instead of
+  // entering Electron's exit teardown, which can hang (see quit/exit.ts).
+  const quitExit = createQuitExit({
+    trace: () => quitTrace,
+    drained: () => quitDrained,
+    announce: () => announceDrainedQuit(),
+    gracefulExit: () => app.exit(0),
+    terminate: terminateNow,
   });
   const quitProgress = createQuitProgressWindow({
     onForce: forceQuit,
@@ -3374,8 +3385,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
         // progress window is destroyed by the terminal exit itself.
         disposeMenuBarOnQuit?.();
       } finally {
-        if (quitDrained) announceDrainedQuit();
-        app.exit(0);
+        quitExit();
       }
     },
     collect: quitCollect({

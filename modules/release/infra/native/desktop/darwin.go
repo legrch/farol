@@ -229,6 +229,10 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 	// be reused: this owner alone may signal it, unlike an outside helper.
 	var quitAt time.Time
 	killed := false
+	// announced: the desktop sent the exact drained-Quit frame. A desktop that
+	// then ends itself by SIGKILL, to skip a teardown that can hang, finished
+	// the same drained Quit as the watchdog's kill would have.
+	announced := false
 	for {
 		select {
 		case sig := <-signals:
@@ -250,6 +254,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 				if !exited && quitAt.IsZero() {
 					quitAt = time.Now()
 				}
+				announced = true
 				break
 			}
 			b, err := parse(line, desktop.pid, time.Now().UnixMilli(), validate)
@@ -305,6 +310,26 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 			pid := int(event.Ident)
 			if pid == desktop.pid && !exited {
 				exited = true // disable all signal forwarding BEFORE reaping
+				// A frame written just before the desktop ended itself may still be
+				// in flight to this loop. Read what is already there, bounded, so a
+				// drained Quit is not mistaken for a crash.
+				if frames != nil && !announced {
+					grace := time.After(250 * time.Millisecond)
+				pending:
+					for {
+						select {
+						case line, ok := <-frames:
+							if !ok {
+								break pending
+							}
+							if bytes.Equal(line, quitFrame) {
+								announced = true
+							}
+						case <-grace:
+							break pending
+						}
+					}
+				}
 				err := command.Wait()
 				if err != nil {
 					status = 79
@@ -328,7 +353,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 			quitAt = time.Time{}
 		}
 		if exited && len(helpers) == 0 {
-			if killed && killedByWatchdog(command) {
+			if (killed || announced) && killedByWatchdog(command) {
 				// The desktop finished a drained Quit; only its teardown hung.
 				return 0
 			}

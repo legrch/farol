@@ -169,6 +169,11 @@ func TestLifetimeActor(t *testing.T) {
 			_ = os.WriteFile(filepath.Join(root, "alive"), nil, 0600)
 			time.Sleep(time.Hour)
 		}
+		if role == "quit-desktop-selfkill" {
+			// The desktop's own hard exit after a drained Quit.
+			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+			time.Sleep(time.Hour)
+		}
 		if role == "quit-desktop-truncated" || role == "quit-desktop-crlf" {
 			time.Sleep(time.Hour)
 		}
@@ -516,6 +521,10 @@ func TestLifetimeNativeQuitExitWatchdog(t *testing.T) {
 	_ = took
 	if _, err := os.Stat(filepath.Join(hangRoot, "alive")); err != nil {
 		t.Fatalf("the desktop was killed before most of the grace had passed: %v\n%s", err, out)
+	}
+	out, err, _ = run("quit-guardian-selfkill", 10*time.Second)
+	if err != nil || strings.Contains(out, "quit_watchdog") || !strings.Contains(out, "desktop_launcher_desktop_exit pid=") {
+		t.Fatalf("a desktop that ended itself after a drained Quit was not finished cleanly: %v\n%s", err, out)
 	}
 	out, err, _ = run("quit-guardian-exit", 10*time.Second)
 	if err != nil || strings.Contains(out, "quit_watchdog") {

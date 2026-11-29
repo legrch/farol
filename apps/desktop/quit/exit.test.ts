@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createQuitExit } from "./exit";
+
+function setup(options: {
+  drained: boolean;
+  announced?: boolean;
+  gracefulHangs?: boolean;
+  flushed?: () => Promise<void>;
+  traceMissing?: boolean;
+}) {
+  const order: string[] = [];
+  const records: unknown[] = [];
+  const terminate = vi.fn(() => void order.push("terminate"));
+  const gracefulExit = vi.fn(() => {
+    order.push("graceful");
+    // A hung Electron exit never returns control, so nothing after it runs.
+  });
+  const exit = createQuitExit({
+    trace: () =>
+      options.traceMissing
+        ? null
+        : {
+            record: (event) => {
+              records.push(event);
+              order.push("record");
+            },
+            flushed: options.flushed ?? (() => Promise.resolve()),
+          },
+    drained: () => options.drained,
+    announce: () => {
+      order.push("announce");
+      return options.announced ?? true;
+    },
+    gracefulExit,
+    terminate,
+    flushLimitMs: 400,
+  });
+  return { exit, order, records, terminate, gracefulExit };
+}
+
+describe("Quit exit", () => {
+  it("ends a drained Quit at once instead of waiting for a graceful exit that may hang", async () => {
+    vi.useFakeTimers();
+    try {
+      const { exit, order, records, terminate, gracefulExit } = setup({
+        drained: true,
+      });
+      exit();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(terminate).toHaveBeenCalledTimes(1);
+      expect(gracefulExit).not.toHaveBeenCalled();
+      expect(records).toEqual([
+        { stage: "exit-begin", drained: true, announced: true },
+      ]);
+      expect(order).toEqual(["announce", "record", "terminate"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never lets a slow trace write hold the hard exit for more than the limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const { exit, terminate } = setup({
+        drained: true,
+        flushed: () => new Promise(() => {}),
+      });
+      exit();
+      await vi.advanceTimersByTimeAsync(399);
+      expect(terminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hard-exits even without a trace, and only once", async () => {
+    const { exit, terminate } = setup({ drained: true, traceMissing: true });
+    exit();
+    exit();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps today's graceful exit when the drain was not confirmed", async () => {
+    const { exit, order, records, terminate, gracefulExit } = setup({
+      drained: false,
+    });
+    exit();
+    expect(gracefulExit).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(terminate).not.toHaveBeenCalled();
+    expect(records).toEqual([
+      { stage: "exit-begin", drained: false, announced: false },
+    ]);
+    // No launcher announcement for an unconfirmed drain.
+    expect(order).toEqual(["record", "graceful"]);
+  });
+
+  it("keeps the graceful exit without a launcher to reap a killed child", async () => {
+    const { exit, terminate, gracefulExit } = setup({
+      drained: true,
+      announced: false,
+    });
+    exit();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(gracefulExit).toHaveBeenCalledTimes(1);
+    expect(terminate).not.toHaveBeenCalled();
+  });
+});
