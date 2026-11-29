@@ -742,3 +742,62 @@ it("ends at once, with no further publication, on Go's classified send_unrecorde
   ]);
   expect(f.sends()).toBe(1);
 });
+
+it("lets a classified send_unrecorded win over a receipt read that was already in flight", async () => {
+  vi.useFakeTimers();
+  const f = fixture("status");
+  const originalObserve = f.go.observe.getMockImplementation()!;
+  let releaseAnswer!: () => void;
+  const answer = new Promise<void>((resolve) => (releaseAnswer = resolve));
+  let releaseRead!: () => void;
+  const read = new Promise<void>((resolve) => (releaseRead = resolve));
+  f.go.advance.mockImplementation(async (input) => {
+    if (input.stage === "dispatch")
+      return {
+        operationId: id,
+        phase: "dispatch_intent" as const,
+        sendAuthorized: true,
+      };
+    // The "sent" answer is held until a receipt read is already in flight.
+    await answer;
+    throw new BridgeError(
+      "unknown",
+      "computer_connection_check_send_unrecorded",
+    );
+  });
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    return { state: "completed", code: null };
+  });
+  let phaseObserved = false;
+  f.go.observe.mockImplementation(async (operationId) => {
+    // Phase is dispatch_intent here; the receipt exists but the read is held.
+    f.proof(true);
+    const value = await originalObserve(operationId);
+    phaseObserved = true;
+    await read;
+    return { ...value, phase: "dispatch_intent" as const };
+  });
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(700);
+  expect(phaseObserved).toBe(true);
+  // Go answers the acknowledgement with the classified failure, then the held
+  // read resolves with a receipt.
+  releaseAnswer();
+  await vi.advanceTimersByTimeAsync(10);
+  releaseRead();
+  await vi.advanceTimersByTimeAsync(10);
+  await pending;
+  expect(settled).toEqual({
+    state: "unknown",
+    operationId: id,
+    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+  });
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+  ]);
+});

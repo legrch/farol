@@ -355,6 +355,10 @@ export async function runExplicitConnectionCheck(
     } catch {
       seen = false;
     }
+    // The reply may have been classified while that read was in flight: a known
+    // terminal failure wins over a receipt read that began before it, and no
+    // confirm or unknown advance follows.
+    if (rpcUncertain) return unknown();
     if (seen) {
       try {
         const confirmed = await advance("confirm");
