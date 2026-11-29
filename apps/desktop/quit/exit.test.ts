@@ -96,7 +96,7 @@ describe("Quit exit", () => {
       });
       exit();
       expect(gracefulExit).not.toHaveBeenCalled();
-      expect(order).toEqual(["run:drained-exit"]);
+      expect(order).toEqual(["run:exit-after-force"]);
       expect(run).toHaveBeenCalledTimes(1);
     }
   });

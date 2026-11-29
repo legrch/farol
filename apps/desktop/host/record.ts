@@ -24,8 +24,9 @@ export type RecordPorts = Readonly<{
   setQuitDrained: (drained: boolean) => void;
   /**
    * Set only when the whole record phase succeeded for a drained Quit: receipt
-   * written and run marker removed (or already absent). It alone permits the
-   * immediate hard exit; `setQuitDrained` keeps its earlier meaning.
+   * written and run marker confirmed removed (an absent marker does not count).
+   * It alone permits the immediate hard exit; `setQuitDrained` keeps its earlier
+   * meaning.
    */
   setQuitRecorded: (recorded: boolean) => void;
   removeMarker: () => Promise<
@@ -84,10 +85,9 @@ export function recordQuit(
           stage: "marker",
           result: marker?.removed === true ? "removed" : "kept",
         });
-        ports.setQuitRecorded(
-          marker !== undefined &&
-            (marker.removed || marker.reason === "ABSENT"),
-        );
+        // Only a confirmed removal counts: a missing marker is not proof that
+        // this run's marker was removed, so it keeps the graceful exit.
+        ports.setQuitRecorded(marker?.removed === true);
       } catch (error) {
         ports.quitTrace()?.record({ stage: "marker", result: "failed" });
         throw error;

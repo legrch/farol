@@ -18,7 +18,11 @@ export const QUIT_TERMINAL_LIMIT_MS = 500;
  */
 export const QUIT_TERMINAL_MIN_STORAGE_WAIT_MS = 200;
 
-export type QuitTerminalReason = "drained-exit" | "force";
+/**
+ * What asked for the end. "exit-after-force" is the drained exit arriving after
+ * Force Quit already started the terminal run.
+ */
+export type QuitTerminalReason = "drained-exit" | "force" | "exit-after-force";
 
 export type QuitTerminalPorts = Readonly<{
   trace: () => Readonly<{

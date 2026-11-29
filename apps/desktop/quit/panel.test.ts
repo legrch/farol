@@ -347,4 +347,25 @@ describe("Quit progress panel", () => {
       vi.useRealTimers();
     }
   });
+
+  it("measures the Force Quit grace on a monotonic clock, not the wall clock", () => {
+    vi.useFakeTimers();
+    Object.assign(constructed, { count: 0, loaded: [], navigate: null });
+    try {
+      const panel = createQuitProgressWindow({ delayMs: 1_500 });
+      panel.observe({ stage: "drain-entered" });
+      vi.advanceTimersByTime(1_600);
+      // The wall clock jumps an hour forward: the button must not appear early.
+      vi.setSystemTime(Date.now() + 3_600_000);
+      vi.advanceTimersByTime(900);
+      expect(constructed.loaded.at(-1)).not.toContain("Force Quit");
+      // And a jump back must not delay it past the real 3 s.
+      vi.setSystemTime(Date.now() - 7_200_000);
+      vi.advanceTimersByTime(500);
+      expect(constructed.loaded.at(-1)).toContain(`href='${QUIT_FORCE_URL}'`);
+      panel.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

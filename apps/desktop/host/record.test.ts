@@ -268,7 +268,8 @@ describe("quit record step", () => {
       removeMarker: async () => ({ removed: false, reason: "ABSENT" }),
     });
     await absent.record(drained);
-    expect(absent.quitRecorded).toEqual([true]);
+    // A missing marker is not a confirmed removal: no hard exit.
+    expect(absent.quitRecorded).toEqual([false]);
 
     for (const result of [
       { removed: false, reason: "OTHER_PID" },

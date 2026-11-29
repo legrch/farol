@@ -79,7 +79,8 @@ export type QuitProgressWindow = Readonly<{
 export function createQuitProgressWindow(
   options: QuitProgressWindowOptions,
 ): QuitProgressWindow {
-  const now = options.now ?? (() => Date.now());
+  // Monotonic: a wall-clock change cannot make the Force Quit grace early or late.
+  const now = options.now ?? (() => performance.now());
   let state: QuitProgressState = createQuitProgress();
   let startedAt: number | null = null;
   let lastDocument = "";

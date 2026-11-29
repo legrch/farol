@@ -85,6 +85,33 @@ describe("storage flush before a hard exit", () => {
     expect(settled).toBe(true);
   });
 
+  it("one request throwing never skips the other for the same session", async () => {
+    const calls: string[] = [];
+    const flush = createStorageFlush({
+      sessions: () => [
+        () => ({
+          flushStorageData: () => {
+            throw new Error("storage flush failed");
+          },
+          cookies: {
+            flushStore: async () => void calls.push("cookies:storage-throws"),
+          },
+        }),
+        () => ({
+          flushStorageData: () => void calls.push("storage:cookies-throws"),
+          get cookies(): never {
+            throw new Error("cookies unavailable");
+          },
+        }),
+      ],
+    });
+    await expect(flush()).resolves.toBeUndefined();
+    expect(calls.sort()).toEqual([
+      "cookies:storage-throws",
+      "storage:cookies-throws",
+    ]);
+  });
+
   it("a lookup that throws skips only that session: default and ChatGPT are still flushed", async () => {
     const calls: string[] = [];
     const flush = createStorageFlush({

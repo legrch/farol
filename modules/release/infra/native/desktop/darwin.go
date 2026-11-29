@@ -314,20 +314,13 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 				// in flight to this loop. Read what is already there, bounded, so a
 				// drained Quit is not mistaken for a crash.
 				if frames != nil && !announced {
-					grace := time.After(250 * time.Millisecond)
-				pending:
-					for {
-						select {
-						case line, ok := <-frames:
-							if !ok {
-								break pending
-							}
-							if bytes.Equal(line, quitFrame) {
-								announced = true
-							}
-						case <-grace:
-							break pending
-						}
+					accepted, refused := readExitFrames(frames, 250*time.Millisecond)
+					announced = accepted
+					if refused {
+						_, _ = io.WriteString(diagnostics, "desktop_launcher_binding_refused\n")
+						frames = nil
+						metadata.Close()
+						ack.Close()
 					}
 				}
 				err := command.Wait()
@@ -409,6 +402,28 @@ func exactLines(data []byte, atEOF bool) (int, []byte, error) {
 		return len(data), nil, nil
 	}
 	return 0, nil, nil
+}
+
+// readExitFrames reads the frames already in flight when the desktop's exit is
+// observed, bounded by limit. Like the live path, the first line that is not the
+// exact drained-Quit frame closes admission: a quit frame after it is never
+// honored. accepted is true only for the quit frame read before any such line.
+func readExitFrames(frames <-chan []byte, limit time.Duration) (accepted, refused bool) {
+	grace := time.After(limit)
+	for {
+		select {
+		case line, ok := <-frames:
+			if !ok {
+				return accepted, refused
+			}
+			if !bytes.Equal(line, quitFrame) {
+				return accepted, true
+			}
+			accepted = true
+		case <-grace:
+			return accepted, refused
+		}
+	}
 }
 
 // killedByWatchdog reports whether the reaped child ended by SIGKILL, so an

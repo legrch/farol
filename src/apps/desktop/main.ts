@@ -329,6 +329,7 @@ import {
 import { createForceQuit } from "../../../apps/desktop/quit/force";
 import { createQuitExit } from "../../../apps/desktop/quit/exit";
 import { createStorageFlush } from "../../../apps/desktop/quit/flush";
+import { createBeforeQuit } from "../../../apps/desktop/quit/before";
 import { createQuitTerminal } from "../../../apps/desktop/quit/terminal";
 import { createRecordGate } from "../../../apps/desktop/quit/gate";
 import { removeRunMarker } from "./run-marker";
@@ -3333,6 +3334,8 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     terminate: terminateNow,
   });
   const forceQuit = createForceQuit({ terminal: quitTerminal });
+  // Set when the drain hands over to the final exit; further quits are prevented.
+  let quitExiting = false;
   // A fully recorded drained Quit ends at once when the launcher was told,
   // instead of entering Electron's exit teardown, which can hang.
   const quitExit = createQuitExit({
@@ -3409,6 +3412,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
         // progress window is destroyed by the terminal exit itself.
         disposeMenuBarOnQuit?.();
       } finally {
+        quitExiting = true;
         quitExit();
       }
     },
@@ -3470,7 +3474,14 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   // The pre-drain steps run once as the drain's claim steps, before
   // preparation can wait (see onClaim above). Abort is idempotent;
   // re-entrant Quit cannot create a new start, Stop, drain or cancellation.
-  app.on("before-quit", (event) => quitDrain.onBeforeQuit(event));
+  app.on(
+    "before-quit",
+    createBeforeQuit({
+      drain: quitDrain,
+      terminalStarted: () => quitTerminal.started(),
+      exiting: () => quitExiting,
+    }),
+  );
   quitTracePhase = "running";
   app.on("window-all-closed", () => {
     if (windowAllClosedAction(process.platform) === "quit") app.quit();

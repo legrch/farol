@@ -38,14 +38,23 @@ export function createStorageFlush(
         const target = resolve();
         if (seen.has(target)) continue;
         seen.add(target);
-        target.flushStorageData();
-        pending.push(
-          Promise.resolve()
-            .then(() => target.cookies.flushStore())
-            .catch(() => undefined),
-        );
+        // Each request has its own try: one throwing never skips the other.
+        try {
+          target.flushStorageData();
+        } catch {
+          // The cookie store below is still flushed.
+        }
+        try {
+          pending.push(
+            Promise.resolve()
+              .then(() => target.cookies.flushStore())
+              .catch(() => undefined),
+          );
+        } catch {
+          // Nothing more can be scheduled for this session.
+        }
       } catch {
-        // One session that cannot be resolved or flushed does not stop the others.
+        // One session that cannot be resolved does not stop the others.
       }
     }
     await Promise.allSettled(pending);

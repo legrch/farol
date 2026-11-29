@@ -147,7 +147,7 @@ describe("single terminal owner", () => {
       });
       terminal.run("force");
       await vi.advanceTimersByTimeAsync(100);
-      terminal.run("drained-exit");
+      terminal.run("exit-after-force");
       expect(flushSpy).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(400);
       expect(terminate).toHaveBeenCalledTimes(1);

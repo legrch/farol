@@ -46,7 +46,7 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     // A terminal run already started (Force Quit): this only adds its reason to
     // the trace. The graceful exit and the announcement stand down.
     if (guarded(() => ports.terminal.started(), false)) {
-      ports.terminal.run("drained-exit");
+      ports.terminal.run("exit-after-force");
       return;
     }
     const drained = guarded(() => ports.drained(), false);

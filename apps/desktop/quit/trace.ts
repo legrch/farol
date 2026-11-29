@@ -34,7 +34,7 @@ export type QuitTraceEvent =
   // `drained` whether the drain receipt had already confirmed nothing was left.
   | Readonly<{
       stage: "terminal";
-      reason: "drained-exit" | "force";
+      reason: "drained-exit" | "force" | "exit-after-force";
       drained: boolean;
     }>
   // The last step of Quit began. `recorded` is true when the whole record phase
