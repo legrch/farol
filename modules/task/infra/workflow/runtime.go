@@ -1,10 +1,10 @@
-package workflowruntime
+package workflow
 
 import (
 	"context"
 	"errors"
 
-	workflow "github.com/legrch/farol/modules/task/app/services/workflow"
+	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -22,33 +22,34 @@ type ParentAuthority interface {
 type Runtime struct {
 	store    *taskrepo.Filesystem
 	tasks    *Tasks
-	composer workflow.Composer
+	composer port.WorkflowComposer
+	engines  port.WorkflowEngines
 	parent   ParentAuthority
 	capacity int
 }
 
-func New(store *taskrepo.Filesystem, tasks *Tasks, composer workflow.Composer, parent ParentAuthority, capacity int) (*Runtime, error) {
-	if store == nil || tasks == nil || tasks.routes == nil || composer == nil || parent == nil {
-		return nil, workflow.ErrUnavailable
+func New(store *taskrepo.Filesystem, tasks *Tasks, composer port.WorkflowComposer, engines port.WorkflowEngines, parent ParentAuthority, capacity int) (*Runtime, error) {
+	if store == nil || tasks == nil || tasks.routes == nil || composer == nil || engines == nil || parent == nil {
+		return nil, port.ErrWorkflowUnavailable
 	}
 	if capacity < 1 || capacity > 1024 {
-		return nil, workflow.ErrInvalid
+		return nil, port.ErrWorkflowInvalid
 	}
-	return &Runtime{store, tasks, composer, parent, capacity}, nil
+	return &Runtime{store, tasks, composer, engines, parent, capacity}, nil
 }
 
-func (r *Runtime) service(p taskrepo.WorkflowPlan) (*workflow.Service, error) {
-	return workflow.New(reservedTasks{Tasks: r.tasks, store: r.store}, r.composer, admission{store: r.store, parent: r.parent, plan: p})
+func (r *Runtime) service(p taskrepo.WorkflowPlan) (port.WorkflowEngine, error) {
+	return r.engines(reservedTasks{Tasks: r.tasks, store: r.store}, r.composer, admission{store: r.store, parent: r.parent, plan: p})
 }
 func (r *Runtime) ready(ctx context.Context, budget wf.Budget) error {
 	if err := validContext(ctx); err != nil {
 		return err
 	}
-	if r == nil || r.store == nil || r.tasks == nil || r.composer == nil || r.parent == nil {
-		return workflow.ErrUnavailable
+	if r == nil || r.store == nil || r.tasks == nil || r.composer == nil || r.engines == nil || r.parent == nil {
+		return port.ErrWorkflowUnavailable
 	}
 	if budget.Slots < 0 || budget.Slots > r.capacity {
-		return workflow.ErrInvalid
+		return port.ErrWorkflowInvalid
 	}
 	return nil
 }
@@ -56,19 +57,19 @@ func (r *Runtime) ready(ctx context.Context, budget wf.Budget) error {
 // Activate explicitly retains the exact immutable plan before one finite round.
 // It never replaces a plan, infers consent from storage, or waits/retries children.
 // A caller chooses only a budget at or below the original Root-selected bound.
-func (r *Runtime) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (workflow.Report, error) {
+func (r *Runtime) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (port.WorkflowReport, error) {
 	if err := r.ready(ctx, budget); err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	p, err := r.store.SaveWorkflow(ctx, plan, r.capacity)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	s, err := r.service(*p)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
-	report, err := s.Tick(ctx, p.Plan, budget, workflow.AdmitNew)
+	report, err := s.Tick(ctx, p.Plan, budget, port.WorkflowAdmitNew)
 	// A consumed pre-callback reservation can outlive a later parent refusal.
 	// The app's no-callback projection is unavailable; retain the original
 	// persisted uncertainty without manufacturing a Task operation/receipt.
@@ -88,45 +89,45 @@ func (r *Runtime) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) 
 
 // Reconnect reconstructs the ORIGINAL plan for observation only. Neither this
 // read nor retained positive Task state restores live admission after restart.
-func (r *Runtime) Reconnect(ctx context.Context, workflowID string, budget wf.Budget) (workflow.Report, error) {
+func (r *Runtime) Reconnect(ctx context.Context, workflowID string, budget wf.Budget) (port.WorkflowReport, error) {
 	if err := r.ready(ctx, budget); err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	p, err := r.store.ReadWorkflow(ctx, workflowID)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	s, err := r.service(*p)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
-	return s.Tick(ctx, p.Plan, budget, workflow.Reconnect)
+	return s.Tick(ctx, p.Plan, budget, port.WorkflowReconnect)
 }
-func (r *Runtime) Cancel(ctx context.Context, workflowID string) (workflow.Report, error) {
+func (r *Runtime) Cancel(ctx context.Context, workflowID string) (port.WorkflowReport, error) {
 	if err := r.ready(ctx, wf.Budget{}); err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	p, err := r.store.ReadWorkflow(ctx, workflowID)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	s, err := r.service(*p)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	return s.Cancel(ctx, p.Plan)
 }
-func (r *Runtime) Deliver(ctx context.Context, workflowID string) (workflow.Report, error) {
+func (r *Runtime) Deliver(ctx context.Context, workflowID string) (port.WorkflowReport, error) {
 	if err := r.ready(ctx, wf.Budget{}); err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	p, err := r.store.ReadWorkflow(ctx, workflowID)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	s, err := r.service(*p)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	return s.Deliver(ctx, p.Plan)
 }
@@ -136,7 +137,7 @@ type reservedTasks struct {
 	store *taskrepo.Filesystem
 }
 
-func (t reservedTasks) Read(ctx context.Context, taskID, operationID string) (workflow.Record, error) {
+func (t reservedTasks) Read(ctx context.Context, taskID, operationID string) (port.WorkflowRecord, error) {
 	out, err := t.Tasks.Read(ctx, taskID, operationID)
 	if err != nil || out.Found {
 		return out, err
@@ -146,14 +147,14 @@ func (t reservedTasks) Read(ctx context.Context, taskID, operationID string) (wo
 		return out, nil
 	}
 	if err != nil {
-		return workflow.Record{}, workflow.ErrUnknown
+		return port.WorkflowRecord{}, port.ErrWorkflowUnknown
 	}
 	if reservation == nil || reservation.TaskID != taskID || reservation.OperationID != operationID {
-		return workflow.Record{}, workflow.ErrIdentity
+		return port.WorkflowRecord{}, port.ErrWorkflowIdentity
 	}
 	// Original callback was consumed but no Task receipt proves its outcome.
 	// Return uncertainty, never invent a Task operation or another create permit.
-	return workflow.Record{}, workflow.ErrUnknown
+	return port.WorkflowRecord{}, port.ErrWorkflowUnknown
 }
 
 type admission struct {
@@ -167,7 +168,7 @@ func (a admission) Do(ctx context.Context, parent wf.Parent, taskID string, call
 		return err
 	}
 	if callback == nil || parent != a.plan.Plan.Parent {
-		return workflow.ErrIdentity
+		return port.ErrWorkflowIdentity
 	}
 	operationID := ""
 	for _, step := range a.plan.Plan.Steps {
@@ -177,7 +178,7 @@ func (a admission) Do(ctx context.Context, parent wf.Parent, taskID string, call
 		}
 	}
 	if operationID == "" {
-		return workflow.ErrIdentity
+		return port.ErrWorkflowIdentity
 	}
 	if err := a.parent.Recheck(ctx, parent); err != nil {
 		return err
@@ -187,7 +188,7 @@ func (a admission) Do(ctx context.Context, parent wf.Parent, taskID string, call
 		return err
 	}
 	if reservation == nil || !reservation.Claimed || reservation.WorkflowID != a.plan.Plan.ID || reservation.TaskID != taskID || reservation.OperationID != operationID {
-		return workflow.ErrUnknown
+		return port.ErrWorkflowUnknown
 	}
 	// Recheck after publication waits. A changed/closed parent retains the
 	// original consumed reservation rather than freeing or replaying its callback.

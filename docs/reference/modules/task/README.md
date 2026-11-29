@@ -12,7 +12,7 @@
 - [Codex client](infra/clients/codex.md)
 - [Parent Chat peer](infra/peer/parent.md)
 - [Process peer](infra/peer/process.md)
-- [Workflow runtime](infra/workflowruntime.md)
+- [Workflow runtime](infra/workflow.md)
 
 The optional trusted desktop launch pair `codexRead: { hostId: "codex",
 trustedTemp }` reaches Go through `--codex-read-host` and `--codex-read-temp`.

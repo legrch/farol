@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	workflow "github.com/legrch/farol/modules/task/app/services/workflow"
 	"github.com/legrch/farol/modules/task/domain"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -23,11 +22,11 @@ import (
 )
 
 type workflowProfileComposer struct {
-	selection workflow.Selection
+	selection port.WorkflowSelection
 	before    func()
 }
 
-func (c *workflowProfileComposer) Compose(context.Context, wf.Step, map[string]string) (workflow.Selection, string, error) {
+func (c *workflowProfileComposer) Compose(context.Context, wf.Step, map[string]string) (port.WorkflowSelection, string, error) {
 	if c.before != nil {
 		c.before()
 	}
@@ -79,7 +78,7 @@ func workflowProfileSetup(t *testing.T, lost bool, epoch uint64) *workflowProfil
 	f.input.Delivery = delivery
 	selected := f.selectTurn(t, epoch)
 	b := f.input.Selection.Binding
-	composer := &workflowProfileComposer{selection: workflow.Selection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
+	composer := &workflowProfileComposer{selection: port.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
 	x := &workflowProfileFixture{taskProfileTestFixture: f, store: store, root: root, composer: composer, delivery: delivery, selected: selected}
 	x.workflow, err = f.profile.NewWorkflow(context.Background(), x.inputForWorkflow())
 	if err != nil {
@@ -126,7 +125,7 @@ func TestWorkflowProfileOriginalOwnerJournalAndIndependentDelivery(t *testing.T)
 		t.Fatal(report, err)
 	}
 	report, err = f.workflow.Deliver(ctx, "workflow")
-	if err != nil || report.Steps[0].Delivery != workflow.DeliveryAcknowledged || f.delivery.calls.Load() != 1 {
+	if err != nil || report.Steps[0].Delivery != port.WorkflowDeliveryAcknowledged || f.delivery.calls.Load() != 1 {
 		t.Fatal(report, err)
 	}
 	if _, err = f.workflow.Deliver(ctx, "workflow"); err != nil || f.delivery.calls.Load() != 1 {
@@ -410,7 +409,7 @@ func TestWorkflowProfileUnsupportedCancellationCannotReleaseRunningCapacity(t *t
 		t.Fatal(err)
 	}
 	report, err := f.workflow.Cancel(ctx, "workflow")
-	if err != nil || report.Steps[0].State != wf.Running || report.Steps[0].Cancellation == workflow.CancellationAcknowledged {
+	if err != nil || report.Steps[0].State != wf.Running || report.Steps[0].Cancellation == port.WorkflowCancellationAcknowledged {
 		t.Fatal("unsupported cancel qualified or made original Task terminal", report, err)
 	}
 	if op, err := f.store.Lookup(ctx, "workflow-cancel"); err != nil || op != nil {
@@ -443,7 +442,7 @@ func TestWorkflowProfileOriginalFacadeIsNotSubstitutedByLaterTaskEpoch(t *testin
 		t.Fatal(err)
 	}
 	routes := workflowProfileRoutes{f.workflow}
-	if _, err := routes.Original(ctx, "task", "follow-2"); !errors.Is(err, workflow.ErrIdentity) {
+	if _, err := routes.Original(ctx, "task", "follow-2"); !errors.Is(err, port.ErrWorkflowIdentity) {
 		t.Fatal("captured workflow adopted later unselected epoch", err)
 	}
 	if actual, err := routes.Selected(ctx, "task"); err != nil || actual != f.selected.runtime.control {

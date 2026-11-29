@@ -10,7 +10,7 @@ import (
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
-	"github.com/legrch/farol/modules/task/infra/workflowruntime"
+	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 )
 
 // WorkflowProfileInput is trusted Root composition over ALREADY selected Task
@@ -21,7 +21,7 @@ type WorkflowProfileInput struct {
 	ChatHandle string
 	Parent     controlct.Parent
 	Capacity   int
-	Composer   workflow.Composer
+	Composer   port.WorkflowComposer
 }
 
 // WorkflowProfile borrows the original Task profile's journal, controls and
@@ -30,7 +30,7 @@ type WorkflowProfileInput struct {
 type WorkflowProfile struct {
 	profile *TaskProfile
 	store   *taskrepo.Filesystem
-	runtime *workflowruntime.Runtime
+	runtime *workflowrt.Runtime
 	parent  controlct.Parent
 	handle  chatHandle
 	turns   map[string]workflowProfileTask
@@ -53,30 +53,30 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in WorkflowProfileInput) 
 		return nil, err
 	}
 	if !taskProfileIdentity(p.peer, p.owner, p.chat) || len(in.Scope) == 0 || len(in.Scope) > wf.MaxSteps || in.Capacity < 1 || in.Capacity > 1024 || taskRuntimeMissing(in.Composer) || !task.ID(in.Parent.ThreadID) || !task.ID(in.Parent.TurnID) {
-		return nil, workflow.ErrInvalid
+		return nil, port.ErrWorkflowInvalid
 	}
 	handle, err := p.chat.get(in.ChatHandle)
 	if err != nil || handle.handle == nil {
-		return nil, workflow.ErrIdentity
+		return nil, port.ErrWorkflowIdentity
 	}
 	w := &WorkflowProfile{profile: p, parent: in.Parent, handle: handle, turns: make(map[string]workflowProfileTask, len(in.Scope))}
 	p.mu.Lock()
 	store, ok := p.journal.(*taskrepo.Filesystem)
 	if !ok || store == nil || p.closed.Load() {
 		p.mu.Unlock()
-		return nil, workflow.ErrUnavailable
+		return nil, port.ErrWorkflowUnavailable
 	}
 	w.store = store
 	for _, scope := range in.Scope {
 		record := p.tasks[scope.TaskID]
 		if record == nil || w.turns[scope.TaskID].owner != nil || record.parent != in.Parent {
 			p.mu.Unlock()
-			return nil, workflow.ErrIdentity
+			return nil, port.ErrWorkflowIdentity
 		}
 		selected, ok := record.turns[scope]
 		if !ok || selected.route == nil || selected.route.Selection() != scope || selected.control == nil || selected.authority.parent == nil || selected.chatHandle != in.ChatHandle {
 			p.mu.Unlock()
-			return nil, workflow.ErrIdentity
+			return nil, port.ErrWorkflowIdentity
 		}
 		original := make(map[port.CurrentBinding]taskProfileTurn, len(record.turns))
 		for key, turn := range record.turns {
@@ -95,11 +95,11 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in WorkflowProfileInput) 
 	if err = parent.Recheck(ctx, wf.Parent(in.Parent)); err != nil {
 		return nil, err
 	}
-	tasks, err := workflowruntime.NewTasks(workflowProfileRoutes{workflow: w})
+	tasks, err := workflowrt.NewTasks(workflowProfileRoutes{workflow: w})
 	if err != nil {
 		return nil, err
 	}
-	w.runtime, err = workflowruntime.New(store, tasks, in.Composer, parent, in.Capacity)
+	w.runtime, err = workflowrt.New(store, tasks, in.Composer, workflow.NewEngine, parent, in.Capacity)
 	if err != nil {
 		return nil, err
 	}
@@ -111,14 +111,14 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in WorkflowProfileInput) 
 
 func (w *WorkflowProfile) ready(ctx context.Context) error {
 	if w == nil || w.profile == nil || w.store == nil || len(w.turns) == 0 {
-		return workflow.ErrUnavailable
+		return port.ErrWorkflowUnavailable
 	}
 	if err := w.profile.available(ctx); err != nil {
 		return err
 	}
 	h, err := w.profile.chat.get(w.handle.id)
 	if err != nil || h.handle != w.handle.handle || h.binding != w.handle.binding {
-		return workflow.ErrIdentity
+		return port.ErrWorkflowIdentity
 	}
 	p := w.profile
 	p.mu.Lock()
@@ -138,7 +138,7 @@ func (w *WorkflowProfile) ready(ctx context.Context) error {
 	}
 	p.mu.Unlock()
 	if !valid {
-		return workflow.ErrIdentity
+		return port.ErrWorkflowIdentity
 	}
 	return p.available(ctx)
 }
@@ -146,30 +146,30 @@ func (w *WorkflowProfile) ready(ctx context.Context) error {
 func (w *WorkflowProfile) capture(plan wf.Plan) (wf.Plan, error) {
 	captured, err := wf.Capture(plan)
 	if err != nil {
-		return wf.Plan{}, workflow.ErrInvalid
+		return wf.Plan{}, port.ErrWorkflowInvalid
 	}
 	if captured.Parent != wf.Parent(w.parent) {
-		return wf.Plan{}, workflow.ErrIdentity
+		return wf.Plan{}, port.ErrWorkflowIdentity
 	}
 	for _, step := range captured.Steps {
 		if w.turns[step.TaskID].owner == nil {
-			return wf.Plan{}, workflow.ErrIdentity
+			return wf.Plan{}, port.ErrWorkflowIdentity
 		}
 	}
 	return captured, nil
 }
 
-func (w *WorkflowProfile) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (workflow.Report, error) {
+func (w *WorkflowProfile) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (port.WorkflowReport, error) {
 	if err := w.ready(ctx); err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	captured, err := w.capture(plan)
 	if err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	out, err := w.runtime.Activate(ctx, captured, budget)
 	if closed := w.ready(ctx); closed != nil {
-		return workflow.Report{}, closed
+		return port.WorkflowReport{}, closed
 	}
 	return out, err
 }
@@ -190,33 +190,33 @@ func (w *WorkflowProfile) retained(ctx context.Context, id string) error {
 
 // Reconnect is observation only; stored plans and captured positive receipts
 // cannot restore a Task/Chat admission or issue another callback after restart.
-func (w *WorkflowProfile) Reconnect(ctx context.Context, id string, budget wf.Budget) (workflow.Report, error) {
+func (w *WorkflowProfile) Reconnect(ctx context.Context, id string, budget wf.Budget) (port.WorkflowReport, error) {
 	if err := w.retained(ctx, id); err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	out, err := w.runtime.Reconnect(ctx, id, budget)
 	if closed := w.ready(ctx); closed != nil {
-		return workflow.Report{}, closed
+		return port.WorkflowReport{}, closed
 	}
 	return out, err
 }
-func (w *WorkflowProfile) Cancel(ctx context.Context, id string) (workflow.Report, error) {
+func (w *WorkflowProfile) Cancel(ctx context.Context, id string) (port.WorkflowReport, error) {
 	if err := w.retained(ctx, id); err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	out, err := w.runtime.Cancel(ctx, id)
 	if closed := w.ready(ctx); closed != nil {
-		return workflow.Report{}, closed
+		return port.WorkflowReport{}, closed
 	}
 	return out, err
 }
-func (w *WorkflowProfile) Deliver(ctx context.Context, id string) (workflow.Report, error) {
+func (w *WorkflowProfile) Deliver(ctx context.Context, id string) (port.WorkflowReport, error) {
 	if err := w.retained(ctx, id); err != nil {
-		return workflow.Report{}, err
+		return port.WorkflowReport{}, err
 	}
 	out, err := w.runtime.Deliver(ctx, id)
 	if closed := w.ready(ctx); closed != nil {
-		return workflow.Report{}, closed
+		return port.WorkflowReport{}, closed
 	}
 	return out, err
 }
@@ -229,7 +229,7 @@ func (a workflowProfileParent) Recheck(ctx context.Context, requested wf.Parent)
 		return err
 	}
 	if requested != wf.Parent(w.parent) {
-		return workflow.ErrIdentity
+		return port.ErrWorkflowIdentity
 	}
 	// The actual retained parent peers already own their original Chat current
 	// facade and binding. IDs or a newly looked-up parent are never substitutes.
@@ -254,7 +254,7 @@ func (r workflowProfileRoutes) Selected(ctx context.Context, id string) (*contro
 	}
 	captured, ok := r.workflow.turns[id]
 	if !ok || captured.selected.control == nil {
-		return nil, workflow.ErrIdentity
+		return nil, port.ErrWorkflowIdentity
 	}
 	return captured.selected.control, nil
 }
@@ -264,11 +264,11 @@ func (r workflowProfileRoutes) Original(ctx context.Context, id, operation strin
 	}
 	captured, ok := r.workflow.turns[id]
 	if !ok {
-		return nil, workflow.ErrIdentity
+		return nil, port.ErrWorkflowIdentity
 	}
 	op, err := r.workflow.store.Lookup(ctx, operation)
 	if err != nil {
-		return nil, workflow.ErrUnknown
+		return nil, port.ErrWorkflowUnknown
 	}
 	if err = r.workflow.ready(ctx); err != nil {
 		return nil, err
@@ -279,13 +279,13 @@ func (r workflowProfileRoutes) Original(ctx context.Context, id, operation strin
 	}
 	intent := op.Intent
 	if intent.TaskID != id || intent.Binding != captured.binding || intent.Parent != task.Parent(r.workflow.parent) {
-		return nil, workflow.ErrIdentity
+		return nil, port.ErrWorkflowIdentity
 	}
 	a := intent.Admission
 	scope := port.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID}
 	turn, ok := captured.original[scope]
 	if !ok || turn.control == nil {
-		return nil, workflow.ErrIdentity
+		return nil, port.ErrWorkflowIdentity
 	}
 	return turn.control, nil
 }
@@ -296,7 +296,7 @@ func workflowProfileBinding(b task.Binding) controlct.Binding {
 	}
 	return controlct.Binding{Provider: controlct.Provider(b.Provider), ProfileID: b.ProfileID, HostID: b.HostID, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Project: root(b.Project), Writer: root(b.Writer), ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest}
 }
-func (r workflowProfileRoutes) Resolve(ctx context.Context, in workflow.Selection) (*controlct.ResolveResponse, error) {
+func (r workflowProfileRoutes) Resolve(ctx context.Context, in port.WorkflowSelection) (*controlct.ResolveResponse, error) {
 	if err := r.workflow.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -306,21 +306,21 @@ func (r workflowProfileRoutes) Resolve(ctx context.Context, in workflow.Selectio
 		b := value.binding
 		if string(b.Provider) == in.Provider && b.ProjectID == in.ProjectID && b.WorkspaceID == in.WorkspaceID && b.ModelAlias == in.ModelAlias && b.Effort == in.Effort {
 			if captured != nil && captured.binding != value.binding {
-				return nil, workflow.ErrIdentity
+				return nil, port.ErrWorkflowIdentity
 			}
 			copy := value
 			captured = &copy
 		}
 	}
 	if captured == nil {
-		return nil, workflow.ErrIdentity
+		return nil, port.ErrWorkflowIdentity
 	}
 	out, err := captured.selected.control.Resolve(ctx, controlct.ResolveRequest{Selection: controlct.Selection{Provider: controlct.Provider(in.Provider), ProjectID: in.ProjectID, WorkspaceID: in.WorkspaceID, ModelAlias: in.ModelAlias, Effort: in.Effort}})
 	if err != nil {
 		return nil, err
 	}
 	if out == nil || out.Binding != workflowProfileBinding(captured.binding) {
-		return nil, workflow.ErrIdentity
+		return nil, port.ErrWorkflowIdentity
 	}
 	if err = r.workflow.ready(ctx); err != nil {
 		return nil, err

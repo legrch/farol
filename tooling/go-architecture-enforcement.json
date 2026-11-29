@@ -5352,11 +5352,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/task/app/services/workflow/ports.go",
-      "detail": "File name outside the admitted vocabulary: ports"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/task/domain/events.go",
       "detail": "File name outside the admitted vocabulary: events"
     },
@@ -5369,11 +5364,6 @@
       "code": "GO_FILE_WORD",
       "file": "modules/task/infra/currentsettings/shape.go",
       "detail": "File name outside the admitted vocabulary: shape"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/infra/workflowruntime/tasks.go",
-      "detail": "File name outside the admitted vocabulary: tasks"
     },
     {
       "code": "GO_FILE_WORD",
@@ -5589,16 +5579,6 @@
       "code": "GO_INFRA_SERVICE",
       "file": "modules/computer/infra/repos/mutation/processresultcodec.go",
       "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/task/infra/workflowruntime/runtime.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/workflow"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/task/infra/workflowruntime/tasks.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/workflow"
     },
     {
       "code": "GO_OPERATION_SHAPE",
@@ -6386,31 +6366,6 @@
       "detail": "Service.Resolve must take (context.Context, ResolveCommand or ResolveQuery) and return (*ResolveResult, error)"
     },
     {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/workflow/service.go",
-      "detail": "Service.Cancel must take (context.Context, CancelCommand or CancelQuery) and return (*CancelResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/workflow/service.go",
-      "detail": "Service.Deliver must take (context.Context, DeliverCommand or DeliverQuery) and return (*DeliverResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/workflow/service.go",
-      "detail": "Service.Follow must take (context.Context, FollowCommand or FollowQuery) and return (*FollowResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/workflow/service.go",
-      "detail": "Service.ReadFollowup must take (context.Context, ReadFollowupCommand or ReadFollowupQuery) and return (*ReadFollowupResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/workflow/service.go",
-      "detail": "Service.Tick must take (context.Context, TickCommand or TickQuery) and return (*TickResult, error)"
-    },
-    {
       "code": "GO_PACKAGE_DIR",
       "file": "modules/release/domain",
       "detail": "Package clause release must equal domain"
@@ -6624,11 +6579,6 @@
       "code": "GO_PACKAGE_NAME",
       "file": "modules/task/infra/modelpolicy",
       "detail": "Package name outside the admitted vocabulary: modelpolicy"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/infra/workflowruntime",
-      "detail": "Package name outside the admitted vocabulary: workflowruntime"
     },
     {
       "code": "GO_TEST_MISSING",
@@ -7432,11 +7382,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/services/workflow/ports.go",
-      "detail": "Behavior without ports_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/task/contracts/modelpolicy/contract.go",
       "detail": "Behavior without contract_test.go"
     },
@@ -7454,11 +7399,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/task/infra/modelpolicy/digest.go",
       "detail": "Behavior without digest_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/workflowruntime/tasks.go",
-      "detail": "Behavior without tasks_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
@@ -8219,56 +8159,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/task/app/services/currentsource/fixture_test.go",
       "detail": "No fixture.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/composition_test.go",
-      "detail": "No composition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/compositionaudit_test.go",
-      "detail": "No compositionaudit.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/fixture_test.go",
-      "detail": "No fixture.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/mutation_test.go",
-      "detail": "No mutation.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/mutationcomposition_test.go",
-      "detail": "No mutationcomposition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/restart_test.go",
-      "detail": "No restart.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/traceadmission_test.go",
-      "detail": "No traceadmission.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/tracefixture_test.go",
-      "detail": "No tracefixture.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/traceoracle_test.go",
-      "detail": "No traceoracle.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/workflow/traces_test.go",
-      "detail": "No traces.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",

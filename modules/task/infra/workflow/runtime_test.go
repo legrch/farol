@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package workflowruntime
+package workflow
 
 // The real Task filesystem/lease, Owner, NewOwned service, published facade and
 // Workflow runtime are composed here. Selected authority, parent and provider IO
@@ -15,7 +15,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/port"
 	taskservice "github.com/legrch/farol/modules/task/app/services/task"
-	workflow "github.com/legrch/farol/modules/task/app/services/workflow"
+	app "github.com/legrch/farol/modules/task/app/services/workflow"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
@@ -110,23 +110,23 @@ type runtimeRoutes struct {
 
 func (r *runtimeRoutes) Original(_ context.Context, taskID, _ string) (*control.Contract, error) {
 	if r.missing {
-		return nil, workflow.ErrUnavailable
+		return nil, port.ErrWorkflowUnavailable
 	}
 	return r.original[taskID], nil
 }
 func (r *runtimeRoutes) Selected(_ context.Context, taskID string) (*control.Contract, error) {
 	return r.selected[taskID], nil
 }
-func (r *runtimeRoutes) Resolve(ctx context.Context, s workflow.Selection) (*control.ResolveResponse, error) {
+func (r *runtimeRoutes) Resolve(ctx context.Context, s port.WorkflowSelection) (*control.ResolveResponse, error) {
 	return r.resolve.Resolve(ctx, control.ResolveRequest{Selection: selection(s)})
 }
 
 type runtimeComposer struct {
-	selected workflow.Selection
+	selected port.WorkflowSelection
 	calls    int
 }
 
-func (c *runtimeComposer) Compose(_ context.Context, _ wf.Step, _ map[string]string) (workflow.Selection, string, error) {
+func (c *runtimeComposer) Compose(_ context.Context, _ wf.Step, _ map[string]string) (port.WorkflowSelection, string, error) {
 	c.calls++
 	return c.selected, "controlled instruction", nil
 }
@@ -143,10 +143,10 @@ func (p *runtimeParent) Recheck(_ context.Context, parent wf.Parent) error {
 	defer p.mu.Unlock()
 	p.calls++
 	if parent != (wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}) {
-		return workflow.ErrIdentity
+		return port.ErrWorkflowIdentity
 	}
 	if p.closeAfterFirst && p.calls > 1 {
-		return workflow.ErrState
+		return port.ErrWorkflowState
 	}
 	return p.err
 }
@@ -185,7 +185,7 @@ func runtimeNewFixture(t *testing.T, capacity int, taskIDs ...string) *runtimeFi
 	}
 	f := &runtimeFixture{root: root, store: store, owners: map[string]*taskrepo.Owner{}, routes: &runtimeRoutes{original: map[string]*control.Contract{}, selected: map[string]*control.Contract{}}, provider: &runtimeProvider{}, delivery: &runtimeDelivery{}, parent: &runtimeParent{}}
 	f.authority = &runtimeAuthority{binding: task.Binding{Provider: task.Codex, ProfileID: "dev", HostID: "host", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "selected-model", Effort: "high", ConfigDigest: "config"}}
-	f.composer = &runtimeComposer{selected: workflow.Selection{Provider: "codex", ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}
+	f.composer = &runtimeComposer{selected: port.WorkflowSelection{Provider: "codex", ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}
 	for _, id := range taskIDs {
 		f.addTask(t, id, store)
 	}
@@ -193,7 +193,7 @@ func runtimeNewFixture(t *testing.T, capacity int, taskIDs ...string) *runtimeFi
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.runtime, err = New(store, f.tasks, f.composer, f.parent, capacity)
+	f.runtime, err = New(store, f.tasks, f.composer, app.NewEngine, f.parent, capacity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,15 +247,15 @@ func TestRuntimeRealTaskActivationReconnectAndIndependentParentDelivery(t *testi
 	}
 	f.provider.terminal = true
 	r, err = f.runtime.Reconnect(runtimeCtx, p.ID, runtimeBudget(1))
-	if err != nil || !r.Steps[0].Accepted || r.Steps[0].Delivery != workflow.DeliveryPending || f.delivery.calls != 0 {
+	if err != nil || !r.Steps[0].Accepted || r.Steps[0].Delivery != port.WorkflowDeliveryPending || f.delivery.calls != 0 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != workflow.DeliveryAcknowledged || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != port.WorkflowDeliveryAcknowledged || f.delivery.calls != 1 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != workflow.DeliveryAcknowledged || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != port.WorkflowDeliveryAcknowledged || f.delivery.calls != 1 {
 		t.Fatal("parent ACK replayed", r, err)
 	}
 }
@@ -275,7 +275,7 @@ func TestRuntimePersistedPlanReconnectCannotDispatchAfterRealStoreReopen(t *test
 	}
 	f.store = store
 	f.addTask(t, "child", store)
-	f.runtime, err = New(store, f.tasks, f.composer, f.parent, 1)
+	f.runtime, err = New(store, f.tasks, f.composer, app.NewEngine, f.parent, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,8 +339,8 @@ func TestRuntimeCapacityAcrossIndependentCallsAndOrdinaryTaskFacade(t *testing.T
 	go func() {
 		defer wg.Done()
 		<-start
-		out, e := f.tasks.Create(runtimeCtx, workflow.Launch{TaskID: "ordinary", OperationID: "ordinary-create", Message: "controlled instruction", Selection: f.composer.selected, Parent: wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}})
-		if e == nil && out.State == workflow.Known {
+		out, e := f.tasks.Create(runtimeCtx, port.WorkflowLaunch{TaskID: "ordinary", OperationID: "ordinary-create", Message: "controlled instruction", Selection: f.composer.selected, Parent: wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}})
+		if e == nil && out.State == port.WorkflowKnown {
 			mu.Lock()
 			started++
 			mu.Unlock()
@@ -365,11 +365,11 @@ func TestRuntimeUnsupportedCancelAndLostParentACKDoNotUpgradeUnknown(t *testing.
 	f.provider.terminal = true
 	f.delivery.unknown = true
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != workflow.DeliveryUnknown || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != port.WorkflowDeliveryUnknown || f.delivery.calls != 1 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != workflow.DeliveryUnknown || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != port.WorkflowDeliveryUnknown || f.delivery.calls != 1 {
 		t.Fatal("unknown delivery replayed", r, err)
 	}
 }
@@ -380,10 +380,10 @@ func TestTasksReadClassifiedAbsenceAndUnavailableRouteStayDistinct(t *testing.T)
 		t.Fatal(r, err)
 	}
 	f.routes.missing = true
-	if _, err = f.tasks.Read(runtimeCtx, "child", "child-create"); !errors.Is(err, workflow.ErrUnavailable) {
+	if _, err = f.tasks.Read(runtimeCtx, "child", "child-create"); !errors.Is(err, port.ErrWorkflowUnavailable) {
 		t.Fatal("unavailable became absent", err)
 	}
-	if _, err = f.tasks.Read(nil, "child", "child-create"); !errors.Is(err, workflow.ErrInvalid) {
+	if _, err = f.tasks.Read(nil, "child", "child-create"); !errors.Is(err, port.ErrWorkflowInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -398,7 +398,7 @@ func TestRuntimeParentClosureAfterReservationHasImmediateUnknownProjection(t *te
 }
 func TestRuntimeParentRefusedBeforeReservationConsumesNoSlot(t *testing.T) {
 	f := runtimeNewFixture(t, 1, "child", "other")
-	f.parent.err = workflow.ErrState
+	f.parent.err = port.ErrWorkflowState
 	r, err := f.runtime.Activate(runtimeCtx, runtimePlan("workflow", "child"), runtimeBudget(1))
 	if err != nil || r.Steps[0].State != wf.Unavailable || f.provider.count() != 0 {
 		t.Fatal(r, err)
@@ -437,7 +437,7 @@ func TestRuntimeOriginalUnknownSurvivesConcreteJournalAndOwnerReopen(t *testing.
 			f.store = store
 			f.addTask(t, "child", store)
 			f.addTask(t, "other", store)
-			f.runtime, err = New(store, f.tasks, f.composer, f.parent, 1)
+			f.runtime, err = New(store, f.tasks, f.composer, app.NewEngine, f.parent, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -478,7 +478,7 @@ func TestTasksExactTargetsRejectDispatchAndReferenceChangesBeforeEffects(t *test
 						t.Fatal(err)
 					}
 				}
-				q := workflow.Target{TaskID: "child", OperationID: "child-" + action, ExpectedDispatchID: "child-create", Reference: r.Reference}
+				q := port.WorkflowTarget{TaskID: "child", OperationID: "child-" + action, ExpectedDispatchID: "child-create", Reference: r.Reference}
 				if variant == "dispatch" {
 					q.ExpectedDispatchID = "stale"
 				} else {
@@ -507,7 +507,7 @@ func TestTasksWrongOriginalRouteCannotAdoptAnotherTasksOperation(t *testing.T) {
 	}
 	// Even if composition picks another route, DTO identity cannot be rewritten.
 	f.routes.original["other"] = f.routes.original["child"]
-	if _, err := f.tasks.Read(runtimeCtx, "other", "child-create"); !errors.Is(err, workflow.ErrIdentity) {
+	if _, err := f.tasks.Read(runtimeCtx, "other", "child-create"); !errors.Is(err, port.ErrWorkflowIdentity) {
 		t.Fatal("cross-task operation adopted", err)
 	}
 }
@@ -537,8 +537,8 @@ func TestTasksContinueUsesFreshSameOwnerScopeAndOriginalExactDispatch(t *testing
 	}
 	f.routes.selected["child"] = facade
 	f.provider.terminal = false
-	out, err := f.tasks.Followup(runtimeCtx, workflow.Followup{TaskID: "child", OperationID: "child-follow", ExpectedDispatchID: "child-create", Message: "controlled follow-up"})
-	if err != nil || out.State != workflow.Known || out.Reference.ThreadID != "provider-child" || out.Reference.TurnID != "child-follow" || f.provider.count() != 2 {
+	out, err := f.tasks.Followup(runtimeCtx, port.WorkflowFollowup{TaskID: "child", OperationID: "child-follow", ExpectedDispatchID: "child-create", Message: "controlled follow-up"})
+	if err != nil || out.State != port.WorkflowKnown || out.Reference.ThreadID != "provider-child" || out.Reference.TurnID != "child-follow" || f.provider.count() != 2 {
 		t.Fatal(out, err)
 	}
 	original, err := f.tasks.Read(runtimeCtx, "child", "child-create")
@@ -558,7 +558,7 @@ func TestRuntimeControlledCancellationACKKeepsOriginalCapacityOccupied(t *testin
 		t.Fatal(err)
 	}
 	r, err := f.runtime.Cancel(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].State != wf.Running || !r.Steps[0].CancelRequested || r.Steps[0].Cancellation != workflow.CancellationAcknowledged || f.provider.count() != 2 {
+	if err != nil || r.Steps[0].State != wf.Running || !r.Steps[0].CancelRequested || r.Steps[0].Cancellation != port.WorkflowCancellationAcknowledged || f.provider.count() != 2 {
 		t.Fatal("cancel ACK was treated as terminal", r, err)
 	}
 	r, err = f.runtime.Activate(runtimeCtx, runtimePlan("other-workflow", "other"), runtimeBudget(1))

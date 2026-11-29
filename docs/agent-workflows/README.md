@@ -68,7 +68,7 @@ is the explicit observation-only path. Follow never changes the finite plan's or
 
 ## Composition boundary
 
-The application owns narrow consumer values in `ports.go`, rather than importing
+The application owns narrow consumer values in `modules/task/app/port` (`workflow.go`, `composer.go`, `parent.go`, `tick.go`), rather than importing
 Task contracts or another application service. Composition tests construct the
 real selected Task service and published control DTO facade, then explicitly map
 those DTOs into the consumer. Their backing journal is the existing Task Linux
