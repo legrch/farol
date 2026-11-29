@@ -50,6 +50,17 @@ export type ConfirmedUpdateRestart = Readonly<{
 }>;
 
 export const UPDATE_RECHECK_MS = 6 * 60 * 60 * 1_000;
+// Upper bound for one notice-preference operation. The release owner's notice
+// lane enforces it; a stalled write must never hold the updater's busy flag.
+export const UPDATE_NOTICE_TIMEOUT_MS = 5_000;
+const NOTICE_OUTCOME_UNKNOWN = "UPDATE_NOTICE_OUTCOME_UNKNOWN";
+/** A notice write exceeded its bound; it was abandoned, not cancelled. */
+export class UpdateNoticeTimeoutError extends Error {
+  constructor() {
+    super("notice operation timed out");
+    this.name = "UpdateNoticeTimeoutError";
+  }
+}
 
 export type ReadyUpdate = Readonly<{
   handle: string;
@@ -159,6 +170,8 @@ export class InstalledUpdater {
   private noticeVersion: string | null = null;
   private failureNoticeReusable = true;
   private noticeBlocked: string | null = null;
+  // A timed-out notice write may still reach disk after close().
+  private noticeWriteTimedOut = false;
   private noticeWriting = false;
   private noticeDrained: Promise<void> = Promise.resolve();
   private automaticPreference: AutomaticUpdatePreference = {
@@ -264,6 +277,8 @@ export class InstalledUpdater {
       !this.scheduledChecking &&
       !this.preferenceWriting &&
       !this.noticeWriting &&
+      // A timed-out notice write may still land: do not hand the panel over.
+      !this.noticeWriteTimedOut &&
       this.automaticPreference.status === "confirmed" &&
       this.quitPreference.status === "confirmed" &&
       (view.phase === "idle" ||
@@ -523,6 +538,12 @@ export class InstalledUpdater {
     return result;
   }
 
+  private blockNoticeAfterFailure(error: unknown): void {
+    this.noticeBlocked = NOTICE_OUTCOME_UNKNOWN;
+    if (error instanceof UpdateNoticeTimeoutError)
+      this.noticeWriteTimedOut = true;
+  }
+
   private async publish(view: UpdateView): Promise<void> {
     if ("version" in view) this.noticeVersion = view.version;
     this.view = view;
@@ -533,8 +554,8 @@ export class InstalledUpdater {
         try {
           const result = await this.ports.noticeFailureResolved();
           if (!result.ok) this.noticeBlocked = result.code;
-        } catch {
-          this.noticeBlocked = "UPDATE_NOTICE_OUTCOME_UNKNOWN";
+        } catch (error) {
+          this.blockNoticeAfterFailure(error);
         }
       }
     }
@@ -555,10 +576,10 @@ export class InstalledUpdater {
             !this.initialized || this.failureNoticeReusable,
           );
           if (notice.blockedBy) this.noticeBlocked = notice.blockedBy;
-        } catch {
+        } catch (error) {
           // A notice preference write may have reached disk. Preserve update
           // truth and fence the notice command for this lifetime; never retry.
-          this.noticeBlocked = "UPDATE_NOTICE_OUTCOME_UNKNOWN";
+          this.blockNoticeAfterFailure(error);
           notice = {
             key: "unconfirmed",
             seen: false,
@@ -593,8 +614,8 @@ export class InstalledUpdater {
       const result = await this.ports.noticeSeen(key);
       if (result.ok) seen = true;
       else this.noticeBlocked = result.code;
-    } catch {
-      this.noticeBlocked = "UPDATE_NOTICE_OUTCOME_UNKNOWN";
+    } catch (error) {
+      this.blockNoticeAfterFailure(error);
     } finally {
       try {
         // Update commands have their own lane and may have advanced this view.
@@ -1273,6 +1294,10 @@ export class InstalledUpdater {
         this.noticeDrained,
         this.preferenceDrained,
       ]);
+      // A drained updater is not a confirmed one while a timed-out notice write
+      // may still land. The Quit drain lists a rejecting closer as unconfirmed;
+      // it never retries the write.
+      if (this.noticeWriteTimedOut) throw new Error(NOTICE_OUTCOME_UNKNOWN);
     })();
     return this.closing;
   }
