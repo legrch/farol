@@ -327,7 +327,10 @@ serialized/replayed observations and foreign process exits cannot qualify.
 
 The E2E-only window observer is the main entry's first import, before product
 composition, and arms only with the same proven disposable root and explicit
-hidden mode. It never controls windows. Immutable cumulative counters retain
+hidden mode. It controls windows in one case only: when a confirmed drained
+Quit ends with the fast self-terminate, it destroys the remaining windows so
+their closed frames are observed, then writes the app-quit and node-exit
+frames synchronously before the process ends. Immutable cumulative counters retain
 creation, show/focus, closed-window and observer-fault evidence even before the
 controller receives its public app handle. The controller requires the actual
 PID's healthy initial/pre-Quit snapshots, both synchronous Node-exit and app-quit
