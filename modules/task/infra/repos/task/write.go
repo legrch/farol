@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task) (*port.Admission, error) {

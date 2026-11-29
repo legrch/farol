@@ -13,7 +13,7 @@ import (
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/modules/task/app/port"
 	admissioncontract "github.com/legrch/farol/modules/task/contracts/admission"
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"

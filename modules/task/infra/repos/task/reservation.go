@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 var _ port.ReservationJournal = (*Filesystem)(nil)

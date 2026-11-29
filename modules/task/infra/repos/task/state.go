@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // No automatic pruning: old dispatch results and delivery acknowledgements stay

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func (h *Host) Observe(ctx context.Context, b task.Binding, ref task.Reference) (port.Observation, error) {

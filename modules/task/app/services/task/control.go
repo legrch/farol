@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // ContinueExactCommand opts into dispatch-scoped completed-parent control.

@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 	"golang.org/x/sys/unix"
 )
 

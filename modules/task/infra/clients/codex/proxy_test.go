@@ -7,7 +7,7 @@ import (
 	"net"
 	"testing"
 
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestSourceOnlyConnectionEpochChangeFencesBeforeMutation(t *testing.T) {
