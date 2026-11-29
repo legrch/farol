@@ -264,7 +264,7 @@ func (a *dtoTasks) Deliver(ctx context.Context, target app.Target) (app.Record, 
 	}
 	// Published control currently has no Deliver method. This explicit seam uses
 	// the SAME selected production service; boot still needs a published facade.
-	_, err := a.children[target.TaskID].service.Deliver(ctx, tasksvc.DeliverRequest{TaskID: target.TaskID, OperationID: target.OperationID})
+	_, err := a.children[target.TaskID].service.Deliver(ctx, tasksvc.DeliverCommand{TaskID: target.TaskID, OperationID: target.OperationID})
 	if err != nil {
 		return app.Record{}, err
 	}

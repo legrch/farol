@@ -419,7 +419,7 @@ func TestSelectedProviderHistoryAndTaskRetainedResultRemainDistinct(t *testing.T
 	if err != nil || history.Retained || history.ResultEvidence != "provider_history" || j.snapshot.Revision != 1 || j.op.Receipt.Lifecycle != task.Running {
 		t.Fatal(history, err)
 	}
-	result, err := s.Result(context.Background(), tasksvc.ResultRequest{TaskID: req.TaskID})
+	result, err := s.Result(context.Background(), tasksvc.ResultQuery{TaskID: req.TaskID})
 	if err != nil || !result.Retained || result.Text != history.Text || result.Reference != ref {
 		t.Fatal(result, err)
 	}

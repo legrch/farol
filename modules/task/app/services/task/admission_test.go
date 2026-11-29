@@ -13,7 +13,7 @@ import (
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/modules/task/app/port"
 	admissioncontract "github.com/legrch/farol/modules/task/contracts/admission"
-	"github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -185,8 +185,8 @@ func TestOwnedUnknownWindowsNeverReactivateFromReadOrReplay(t *testing.T) {
 			_, _ = s.Create(ctx, request(task.Codex))
 			requireAbsent(t, r, true)
 			calls := f.calls
-			_, _ = s.Operation(ctx, OperationRequest{"create-1"})
-			_, _ = s.Status(ctx, StatusRequest{"task-1"})
+			_, _ = s.Operation(ctx, OperationQuery{"create-1"})
+			_, _ = s.Status(ctx, StatusQuery{"task-1"})
 			_, _ = s.Create(ctx, request(task.Codex))
 			if f.calls != calls {
 				t.Fatal("unknown outcome retried")
@@ -208,14 +208,14 @@ func TestRestartDoesNotRestorePersistedPositiveAdmission(t *testing.T) {
 	s := ownedService(t, restarted, a, f, d)
 	requireAbsent(t, restarted, false)
 	f.observation.Lifecycle, f.observation.Result = task.Running, ""
-	_, _ = s.Operation(ctx, OperationRequest{"create-1"})
-	_, _ = s.Status(ctx, StatusRequest{"task-1"})
+	_, _ = s.Operation(ctx, OperationQuery{"create-1"})
+	_, _ = s.Status(ctx, StatusQuery{"task-1"})
 	create(t, s, task.Codex) // Read receipt, not another provider dispatch.
 	requireAbsent(t, restarted, false)
 	if f.calls != 1 {
 		t.Fatal("restart dispatched provider")
 	}
-	if _, err := s.Control(ctx, MutationRequest{"steer", "task-1", "steer", task.Message}); err == nil {
+	if _, err := s.Control(ctx, ControlCommand{"steer", "task-1", "steer", task.Message}); err == nil {
 		t.Fatal("retained active snapshot admitted steering after restart")
 	}
 }
@@ -239,7 +239,7 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 			if provider == task.Claude {
 				action = task.Resume
 			}
-			if _, err := followup.Control(ctx, MutationRequest{"follow-up", "task-1", "follow up", action}); err != nil {
+			if _, err := followup.Control(ctx, ControlCommand{"follow-up", "task-1", "follow up", action}); err != nil {
 				t.Fatal(err)
 			}
 			requireActive(t, r)
@@ -282,9 +282,9 @@ func TestRevokeInvalidatesBeforeIOAndPreservesProviderEvidence(t *testing.T) {
 		t.Fatalf("revoke changed provider evidence: %+v", after)
 	}
 	f.observation.Lifecycle, f.observation.Result = task.Running, ""
-	_, _ = s.Status(ctx, StatusRequest{"task-1"})
+	_, _ = s.Status(ctx, StatusQuery{"task-1"})
 	requireAbsent(t, r, false)
-	if _, err := s.Control(ctx, MutationRequest{"steer", "task-1", "steer", task.Message}); err == nil {
+	if _, err := s.Control(ctx, ControlCommand{"steer", "task-1", "steer", task.Message}); err == nil {
 		t.Fatal("revoked task admitted steering")
 	}
 }
@@ -372,7 +372,7 @@ func TestAuthorityDenialAndLostRevokeACKRemainFenced(t *testing.T) {
 			create(t, s, task.Codex)
 			if window == "authority" {
 				a.denied = true
-				if _, err := s.Status(ctx, StatusRequest{"task-1"}); err == nil {
+				if _, err := s.Status(ctx, StatusQuery{"task-1"}); err == nil {
 					t.Fatal("authority denial ignored")
 				}
 			} else {
@@ -396,7 +396,7 @@ func TestCancelClosesAdmissionWithoutClaimingProviderTermination(t *testing.T) {
 	create(t, s, task.Codex)
 	f.receipt.CancelRequested = true
 	f.dispatch = func(func(task.Reference) error) { requireAbsent(t, r, false) }
-	result, err := s.Control(ctx, MutationRequest{OperationID: "cancel", TaskID: "task-1", Action: task.Cancel})
+	result, err := s.Control(ctx, ControlCommand{OperationID: "cancel", TaskID: "task-1", Action: task.Cancel})
 	if err != nil || !result.Receipt.CancelRequested {
 		t.Fatalf("cancel: %+v %v", result, err)
 	}
@@ -470,7 +470,7 @@ func ExampleNewOwned() {
 	req.Parent = task.Parent{}
 	_, _ = s.Create(ctx, req)
 	show()
-	_, _ = s.Result(ctx, ResultRequest{"task-1"})
+	_, _ = s.Result(ctx, ResultQuery{"task-1"})
 	show()
 	// Output:
 	// false
@@ -541,7 +541,7 @@ func TestLostTerminalPublicationClosesCurrentAdmission(t *testing.T) {
 	s := ownedService(t, r, a, f, d)
 	create(t, s, task.Codex)
 	j.failObserve = true
-	if _, err := s.Result(ctx, ResultRequest{"task-1"}); !errors.Is(err, task.ErrUnknown) {
+	if _, err := s.Result(ctx, ResultQuery{"task-1"}); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal(err)
 	}
 	requireAbsent(t, r, true)
@@ -614,7 +614,7 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 	s := ownedService(t, old, a, f, d)
 	create(t, s, task.Codex)
 	complete(t, s)
-	req := ContinueExactRequest{"follow-up", "task-1", "next", "create-1"}
+	req := ContinueExactCommand{"follow-up", "task-1", "next", "create-1"}
 	if _, err := s.ContinueExact(ctx, req); !errors.Is(err, task.ErrState) {
 		t.Fatal("closed epoch revived", err)
 	}
@@ -649,14 +649,14 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 		t.Fatal(err)
 	}
 	thirdService := ownedService(t, third, a, f, d)
-	if _, err := thirdService.ContinueExact(ctx, ContinueExactRequest{"third", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrIdentity) {
+	if _, err := thirdService.ContinueExact(ctx, ContinueExactCommand{"third", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrIdentity) {
 		t.Fatal("old parent replaced with latest", err)
 	}
 	if f.calls != 2 {
 		t.Fatal(f.calls)
 	}
 	f.receipt.Reference = reference(task.Codex, "turn-3")
-	out, err = thirdService.ContinueExact(ctx, ContinueExactRequest{"third", "task-1", "next", "follow-up"})
+	out, err = thirdService.ContinueExact(ctx, ContinueExactCommand{"third", "task-1", "next", "follow-up"})
 	if err != nil || out.Receipt.Reference != reference(task.Codex, "turn-3") || f.calls != 3 {
 		t.Fatal(out, err)
 	}
@@ -680,7 +680,7 @@ func TestOwnedContinueExactUnknownDoesNotReactivateAdmission(t *testing.T) {
 	f.receipt.Reference = reference(task.Codex, "turn-2")
 	f.progress = []task.Reference{f.receipt.Reference}
 	f.dispatchErr = errors.New("lost followup acknowledgement")
-	req := ContinueExactRequest{"follow-up", "task-1", "next", "create-1"}
+	req := ContinueExactCommand{"follow-up", "task-1", "next", "create-1"}
 	out, err := followup.ContinueExact(ctx, req)
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
@@ -695,7 +695,7 @@ func TestOwnedContinueExactUnknownDoesNotReactivateAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	thirdService := ownedService(t, third, a, f, d)
-	if _, err := thirdService.ContinueExact(ctx, ContinueExactRequest{"new-key", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrUnknown) {
+	if _, err := thirdService.ContinueExact(ctx, ContinueExactCommand{"new-key", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("pending work replayed under fresh epoch", err)
 	}
 	if f.calls != 2 {
@@ -713,7 +713,7 @@ func TestOwnedResumeExactRequiresFreshEpochSameSessionNewInvocation(t *testing.T
 	s := ownedService(t, old, a, f, d)
 	create(t, s, task.Claude)
 	complete(t, s)
-	req := ResumeExactRequest{"follow-up", "task-1", "next", "create-1"}
+	req := ResumeExactCommand{"follow-up", "task-1", "next", "create-1"}
 	if _, err := s.ResumeExact(ctx, req); !errors.Is(err, task.ErrState) || f.calls != 1 {
 		t.Fatal("closed epoch revived", err, f.calls)
 	}
@@ -763,7 +763,7 @@ func TestOwnedResumeExactUnknownDoesNotRegrantOrRepeatInvocation(t *testing.T) {
 	f.receipt.Reference = reference(task.Claude, "turn-2")
 	f.progress = []task.Reference{f.receipt.Reference}
 	f.dispatchErr = errors.New("lost resume acknowledgement")
-	req := ResumeExactRequest{"follow-up", "task-1", "next", "create-1"}
+	req := ResumeExactCommand{"follow-up", "task-1", "next", "create-1"}
 	out, err := followup.ResumeExact(ctx, req)
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
@@ -776,7 +776,7 @@ func TestOwnedResumeExactUnknownDoesNotRegrantOrRepeatInvocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ownedService(t, third, a, f, d).ResumeExact(ctx, ResumeExactRequest{"new-key", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrUnknown) {
+	if _, err := ownedService(t, third, a, f, d).ResumeExact(ctx, ResumeExactCommand{"new-key", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("unknown resume admitted under higher epoch", err)
 	}
 	op, _ := j.Lookup(ctx, req.OperationID)

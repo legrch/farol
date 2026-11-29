@@ -218,8 +218,8 @@ func receipt(r task.Receipt) Receipt {
 	}
 	return Receipt{State: ReceiptState(r.State), Code: code, Reference: reference(r.Reference), Lifecycle: Lifecycle(r.Lifecycle), Result: r.Result, CancelRequested: r.CancelRequested}
 }
-func mutation(r *tasksvc.MutationResponse) *MutationResponse {
-	return &MutationResponse{OperationID: r.OperationID, TaskID: r.TaskID, Receipt: receipt(r.Receipt)}
+func mutation(operationID, taskID string, r task.Receipt) *MutationResponse {
+	return &MutationResponse{OperationID: operationID, TaskID: taskID, Receipt: receipt(r)}
 }
 
 func (c *Contract) Resolve(ctx context.Context, req ResolveRequest) (*ResolveResponse, error) {
@@ -230,7 +230,7 @@ func (c *Contract) Resolve(ctx context.Context, req ResolveRequest) (*ResolveRes
 	if err != nil {
 		return nil, err
 	}
-	out, err := c.service.Resolve(ctx, tasksvc.ResolveRequest{Selection: selected})
+	out, err := c.service.Resolve(ctx, tasksvc.ResolveQuery{Selection: selected})
 	if err != nil {
 		return nil, classify(err)
 	}
@@ -245,11 +245,11 @@ func (c *Contract) Create(ctx context.Context, req CreateRequest) (*MutationResp
 	if err != nil {
 		return nil, err
 	}
-	out, err := c.service.Create(ctx, tasksvc.CreateRequest{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Selection: selected, Parent: task.Parent{ThreadID: req.Parent.ThreadID, TurnID: req.Parent.TurnID}})
+	out, err := c.service.Create(ctx, tasksvc.CreateCommand{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Selection: selected, Parent: task.Parent{ThreadID: req.Parent.ThreadID, TurnID: req.Parent.TurnID}})
 	if err != nil {
 		return nil, classify(err)
 	}
-	return &MutationResponse{OperationID: out.OperationID, TaskID: out.TaskID, Receipt: receipt(out.Receipt)}, nil
+	return mutation(out.OperationID, out.TaskID, out.Receipt), nil
 }
 
 // Status/Result preserve the service's exact running-provider observation and
@@ -259,7 +259,7 @@ func (c *Contract) Status(ctx context.Context, req TaskRequest) (*StatusResponse
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.Status(ctx, tasksvc.StatusRequest{TaskID: req.TaskID})
+	out, err := c.service.Status(ctx, tasksvc.StatusQuery{TaskID: req.TaskID})
 	if err != nil {
 		return nil, classify(err)
 	}
@@ -270,7 +270,7 @@ func (c *Contract) Result(ctx context.Context, req TaskRequest) (*ResultResponse
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.Result(ctx, tasksvc.ResultRequest{TaskID: req.TaskID})
+	out, err := c.service.Result(ctx, tasksvc.ResultQuery{TaskID: req.TaskID})
 	if err != nil {
 		return nil, classify(err)
 	}
@@ -280,11 +280,11 @@ func (c *Contract) followup(ctx context.Context, req FollowupRequest, action tas
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.Control(ctx, tasksvc.MutationRequest{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Action: action})
+	out, err := c.service.Control(ctx, tasksvc.ControlCommand{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Action: action})
 	if err != nil {
 		return nil, classify(err)
 	}
-	return mutation(out), nil
+	return mutation(out.OperationID, out.TaskID, out.Receipt), nil
 }
 func (c *Contract) Continue(ctx context.Context, req FollowupRequest) (*MutationResponse, error) {
 	return c.followup(ctx, req, task.Continue)
@@ -296,11 +296,11 @@ func (c *Contract) ContinueExact(ctx context.Context, req ContinueExactRequest) 
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.ContinueExact(ctx, tasksvc.ContinueExactRequest{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, ExpectedDispatchID: req.ExpectedDispatchID})
+	out, err := c.service.ContinueExact(ctx, tasksvc.ContinueExactCommand{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, ExpectedDispatchID: req.ExpectedDispatchID})
 	if err != nil {
 		return nil, classify(err)
 	}
-	return mutation(out), nil
+	return mutation(out.OperationID, out.TaskID, out.Receipt), nil
 }
 
 // ResumeExact delegates directly to the same mutation owner and snapshot CAS.
@@ -308,11 +308,11 @@ func (c *Contract) ResumeExact(ctx context.Context, req ResumeExactRequest) (*Mu
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.ResumeExact(ctx, tasksvc.ResumeExactRequest{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, ExpectedDispatchID: req.ExpectedDispatchID})
+	out, err := c.service.ResumeExact(ctx, tasksvc.ResumeExactCommand{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, ExpectedDispatchID: req.ExpectedDispatchID})
 	if err != nil {
 		return nil, classify(err)
 	}
-	return mutation(out), nil
+	return mutation(out.OperationID, out.TaskID, out.Receipt), nil
 }
 func (c *Contract) Resume(ctx context.Context, req FollowupRequest) (*MutationResponse, error) {
 	return c.followup(ctx, req, task.Resume)
@@ -324,11 +324,11 @@ func (c *Contract) MessageExact(ctx context.Context, req MessageExactRequest) (*
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.MessageExact(ctx, tasksvc.MessageExactRequest{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, ExpectedDispatchID: req.ExpectedDispatchID})
+	out, err := c.service.MessageExact(ctx, tasksvc.MessageExactCommand{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, ExpectedDispatchID: req.ExpectedDispatchID})
 	if err != nil {
 		return nil, classify(err)
 	}
-	return mutation(out), nil
+	return mutation(out.OperationID, out.TaskID, out.Receipt), nil
 }
 func (c *Contract) Cancel(ctx context.Context, req CancelRequest) (*MutationResponse, error) {
 	return c.followup(ctx, FollowupRequest{OperationID: req.OperationID, TaskID: req.TaskID}, task.Cancel)
@@ -338,11 +338,11 @@ func (c *Contract) CancelExact(ctx context.Context, req CancelExactRequest) (*Mu
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.CancelExact(ctx, tasksvc.CancelExactRequest{OperationID: req.OperationID, TaskID: req.TaskID, ExpectedDispatchID: req.ExpectedDispatchID, ExpectedReference: task.Reference(req.ExpectedReference)})
+	out, err := c.service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: req.OperationID, TaskID: req.TaskID, ExpectedDispatchID: req.ExpectedDispatchID, ExpectedReference: task.Reference(req.ExpectedReference)})
 	if err != nil {
 		return nil, classify(err)
 	}
-	return mutation(out), nil
+	return mutation(out.OperationID, out.TaskID, out.Receipt), nil
 }
 
 // DeliverExact publishes only the existing Task delivery owner; it does not
@@ -351,11 +351,11 @@ func (c *Contract) DeliverExact(ctx context.Context, req DeliverExactRequest) (*
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.DeliverExact(ctx, tasksvc.DeliverExactRequest{OperationID: req.OperationID, TaskID: req.TaskID, ExpectedDispatchID: req.ExpectedDispatchID, ExpectedReference: task.Reference(req.ExpectedReference)})
+	out, err := c.service.DeliverExact(ctx, tasksvc.DeliverExactCommand{OperationID: req.OperationID, TaskID: req.TaskID, ExpectedDispatchID: req.ExpectedDispatchID, ExpectedReference: task.Reference(req.ExpectedReference)})
 	if err != nil {
 		return nil, classify(err)
 	}
-	return &MutationResponse{OperationID: out.OperationID, TaskID: out.TaskID, Receipt: receipt(out.Receipt)}, nil
+	return mutation(out.OperationID, out.TaskID, out.Receipt), nil
 }
 
 // Operation is the existing read-only reconnect query: no Resolve, Supports,
@@ -364,7 +364,7 @@ func (c *Contract) Operation(ctx context.Context, req OperationRequest) (*Operat
 	if err := c.ready(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.service.Operation(ctx, tasksvc.OperationRequest{OperationID: req.OperationID})
+	out, err := c.service.Operation(ctx, tasksvc.OperationQuery{OperationID: req.OperationID})
 	if err != nil {
 		return nil, classify(err)
 	}
