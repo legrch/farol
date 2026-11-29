@@ -10,11 +10,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -552,6 +554,56 @@ func TestChatStartRevokeMarkerAllowsExactlyOneAttemptPerAccountOwner(t *testing.
 	}
 	if err := f.ingress.revokeAccount(ctx, "marker-revoke-other", wire.ChatHandleRequest{HandleId: other.Handle.HandleId}); err != nil {
 		t.Fatal("another account owner lost its revoke attempt", err)
+	}
+}
+
+// A start the lifecycle queue refuses for capacity never produced a handle, so
+// its one-shot revoke marker could never be consumed. Without the old lifetime
+// cap these would pile up, one per refused start; the known before-effect
+// refusal releases its own marker and nothing else's.
+func TestChatStartCapacityRefusalReleasesOnlyItsOwnRevokeMarker(t *testing.T) {
+	ctx := context.Background()
+	f := newChatStartFixture(t)
+	started := f.startOrdinary(t, "marker-kept")
+	if len(f.ingress.withdrawals) != 1 {
+		t.Fatal("admitted start has no revoke marker", len(f.ingress.withdrawals))
+	}
+	// Fill the lifecycle queue. Enqueue refusals after admission still register a
+	// handle, so every call counts toward the request limit.
+	for n := 0; n < 1100; n++ {
+		_, _ = f.ingress.create(ctx, fmt.Sprintf("fill-%d", n), chatComputerInput(false))
+	}
+	handles, entries := len(f.ingress.handles), len(f.journal.entries)
+	for n := range 5 {
+		out, err := f.ingress.start(ctx, fmt.Sprintf("refused-start-%d", n), chatStartInput())
+		var failure *conversation.Failure
+		if err == nil || out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_CAPACITY" {
+			t.Fatal("full queue did not refuse the start with its capacity code", out, err)
+		}
+	}
+	if len(f.ingress.withdrawals) != 1 || len(f.ingress.handles) != handles || len(f.journal.entries) != entries {
+		t.Fatal("refused starts left markers or changed state", len(f.ingress.withdrawals), len(f.ingress.handles), len(f.journal.entries))
+	}
+	if err := f.ingress.revokeAccount(ctx, "marker-kept-revoke", wire.ChatHandleRequest{HandleId: started.Handle.HandleId}); err != nil {
+		t.Fatal("admitted account lost its revoke attempt", err)
+	}
+}
+
+// A lost journal outcome is not a known refusal: the admission may exist, so the
+// marker stays.
+func TestChatStartUnknownAdmissionKeepsItsRevokeMarker(t *testing.T) {
+	for _, lost := range []string{"admit", "enqueue"} {
+		t.Run(lost, func(t *testing.T) {
+			f := newChatStartFixture(t)
+			f.journal.fail = lost
+			out, err := f.ingress.start(context.Background(), "unknown-start", chatStartInput())
+			if err == nil || out != nil {
+				t.Fatal("lost journal outcome was admitted", out, err)
+			}
+			if len(f.ingress.withdrawals) != 1 {
+				t.Fatal("unknown admission released its revoke marker", len(f.ingress.withdrawals))
+			}
+		})
 	}
 }
 

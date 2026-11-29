@@ -166,6 +166,9 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 	}
 	s.mu.Lock()
 	record.receipt = receipt
+	// The known durable result is what a later observation of this call returns
+	// once the original request payload has been dropped at settlement.
+	record.result = result
 	s.mu.Unlock()
 	return &wire.ChatComputerOutput{Receipt: receipt, Output: string(raw)}, nil
 }
@@ -181,10 +184,30 @@ func (s *ChatComputerIngress) observeMutation(ctx context.Context, input wire.Ch
 	s.mu.Lock()
 	record := s.calls[chatComputerKey{input.HandleId, input.CallId}]
 	var operation *computerMutationOperation
+	var settled *wire.ComputerMutationResponse
 	if record != nil && record.correlation.Binding == h.binding {
 		operation = record.mutation
+		if operation == nil && record.result != nil {
+			copied := *record.result
+			if copied.Receipt != nil {
+				receipt := *copied.Receipt
+				if receipt.BeforeSHA256 != nil {
+					before := *receipt.BeforeSHA256
+					receipt.BeforeSHA256 = &before
+				}
+				copied.Receipt = &receipt
+			}
+			if copied.Failure != nil {
+				failure := *copied.Failure
+				copied.Failure = &failure
+			}
+			settled = &copied
+		}
 	}
 	s.mu.Unlock()
+	if settled != nil {
+		return &wire.ChatComputerMutationObservation{HandleId: input.HandleId, CallId: input.CallId, Result: *settled}, nil
+	}
 	if operation == nil {
 		return nil, computerUnavailable()
 	}

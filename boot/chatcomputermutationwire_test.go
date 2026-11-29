@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -167,4 +168,45 @@ func TestChatComputerMutationWireOutlivesFormerLifetimeCallBudget(t *testing.T) 
 	first := chatMutationWireOutput(t, p.call("chat.computer.write", "budget-op", chatComputerWireJSON(t, input)), "budget-op", input.CallId)
 	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "budget-return", chatComputerWireJSON(t, first.Receipt)), "Empty")
 	chatComputerWireNotOK(t, p.call("chat.computer.write", "budget-op-again", chatComputerWireJSON(t, input)))
+}
+
+// Once a mutation call is settled the copied request (file content, edits) is
+// dropped; observation then serves the terminal result retained at completion.
+func TestChatComputerMutationWireSettledCallDropsRequestPayload(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "drop-mutable", chatComputerInput(true))
+	computer, _, _, _ := f.writableComputer(t)
+	deps, _, _ := chatMutationDependencies()
+	joined, err := chatComputerMutationIngress(f.ingress, computer, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := chatComputerWireConnectRelay(t, f, computer, joined)
+	input := chatMutationWireWrite(h, "drop-call")
+	input.Content = strings.Repeat("payload ", 4096)
+	first := chatMutationWireOutput(t, p.call("chat.computer.write", "drop-op", chatComputerWireJSON(t, input)), "drop-op", input.CallId)
+	read := func(call string) wire.ChatComputerMutationObservation {
+		return taskWireTestData[wire.ChatComputerMutationObservation](t, p.call("chat.computer.mutation.read", "", chatComputerWireJSON(t, wire.ChatComputerMutationRead{HandleId: h.id, CallId: call})), "ChatComputerMutationObservation")
+	}
+	before := read(input.CallId)
+	record := joined.calls[chatComputerKey{h.id, input.CallId}]
+	if record.mutation == nil || record.result == nil {
+		t.Fatal("unsettled call lost its observation owner")
+	}
+	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "drop-return", chatComputerWireJSON(t, first.Receipt)), "Empty")
+	if record.mutation != nil || record.call != nil || record.receipt != (wire.ChatComputerReceipt{}) {
+		t.Fatal("settled write kept its request payload", record.mutation != nil)
+	}
+	if after := read(input.CallId); !reflect.DeepEqual(after, before) {
+		t.Fatal("observation after settlement changed", after, before)
+	}
+	edit := wire.ChatComputerEdit{HandleId: h.id, CallId: "drop-edit", RelayBinding: input.RelayBinding, RequestSHA256: strings.Repeat("c", 64), WorkspaceId: input.WorkspaceId, RelativePath: input.RelativePath, ExpectedSHA256: before.Result.Receipt.AfterSHA256, Edits: []wire.ComputerTextEdit{{OldText: "payload", NewText: "changed"}}}
+	second := chatMutationWireOutput(t, p.call("chat.computer.edit", "drop-edit-op", chatComputerWireJSON(t, edit)), "drop-edit-op", edit.CallId)
+	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "drop-edit-return", chatComputerWireJSON(t, second.Receipt)), "Empty")
+	if joined.calls[chatComputerKey{h.id, edit.CallId}].mutation != nil {
+		t.Fatal("settled edit kept its request payload")
+	}
+	if got := read(edit.CallId); got.Result.OperationId != "drop-edit-op" || got.Result.Receipt == nil {
+		t.Fatal("settled edit lost its observation", got)
+	}
 }

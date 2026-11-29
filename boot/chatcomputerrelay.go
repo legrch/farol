@@ -17,6 +17,7 @@ import (
 type chatComputerKey struct{ handle, call string }
 type chatComputerReturn struct {
 	mutation    *computerMutationOperation
+	result      *wire.ComputerMutationResponse
 	receipt     wire.ChatComputerReceipt
 	correlation conversation.ComputerContext
 	call        *conversation.ComputerCall
@@ -148,10 +149,14 @@ func (s *ChatComputerIngress) returned(ctx context.Context, receipt wire.ChatCom
 		return err
 	}
 	s.mu.Lock()
-	// A settled call keeps its key, correlation and mutation observation only.
-	// The owner call and receipt are not needed again: another return is refused
-	// by the attempted flag, exactly as it is without them.
+	// A settled call keeps its key, correlation and, for a mutation, the terminal
+	// result observed when it completed. The owner call, receipt and the copied
+	// request (file content or edits) are not needed again: another return is
+	// refused by the attempted flag, and observation serves the retained result.
 	record.settled, record.call, record.receipt = true, nil, wire.ChatComputerReceipt{}
+	if record.result != nil {
+		record.mutation = nil
+	}
 	s.mu.Unlock()
 	return nil
 }
