@@ -4,20 +4,16 @@ import (
 	"context"
 	"errors"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
-	browser "github.com/legrch/farol/modules/chat/infra/browser"
-	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	"github.com/legrch/farol/transport/desktop"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/gate"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
@@ -146,28 +142,11 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	}
 	scope := chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
-	runtime.browser, err = NewBrowserExchange(lifetime, peer)
-	if err != nil {
-		return fail(err)
+	resultsMode := launch.StoreMode
+	if runtime.fresh != nil {
+		resultsMode = "create"
 	}
-	physical, err := browser.New(lifetime, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, runtime.browser, browserClock{})
-	if err != nil {
-		return fail(err)
-	}
-	runtime.results, err = results.NewNative(ctx, lifetime, results.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: chatport.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}, scope, results.TextLimits(), func() string {
-		if runtime.fresh != nil {
-			return "create"
-		}
-		return launch.StoreMode
-	}())
-	if err != nil {
-		return fail(err)
-	}
-	runtime.chat, err = chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: runtime.journal, Browser: physical, Results: runtime.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
-	if err != nil {
-		return fail(err)
-	}
-	runtime.conversations, err = NewChatIngress(conversation.New(runtime.chat), peer, launch.OwnerID)
+	err = runtime.composeChat(ctx, lifetime, launch, chat, scope, peer, resultsMode)
 	if err != nil {
 		return fail(err)
 	}
@@ -260,22 +239,19 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		}
 	}
 	if runtime.retirement != nil || runtime.fresh != nil {
-		runtime.historyAuthority, err = newHistoryReadAuthority(lifetime, chatport.HistoryReadScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: launch.OwnerID}, func() error {
-			_, _, err := qualified.Roots()
-			return err
-		})
+		err = runtime.composeHistoryAuthority(lifetime, launch, scope, qualified)
 		if err != nil {
 			return fail(err)
 		}
 		if launch.StoreMode == "create" || runtime.fresh != nil {
-			runtime.history, err = chathandoff.NewEmptyHistoryReader(scope, runtime.historyAuthority)
+			err = runtime.composeEmptyHistory(scope)
 		} else {
-			runtime.history, err = chathandoff.NewHistoryReader(runtime.retirement.history, chathandoff.HistoryDependencies{Authority: runtime.historyAuthority, Results: runtime.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit})
+			err = runtime.composeRecordedHistory()
 		}
 		if err != nil {
 			return fail(err)
 		}
-		runtime.retiredArchive, err = chatarchive.New(scope, chatarchive.Dependencies{Authority: runtime.historyAuthority, Store: results.NewRetiredArchive(results.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}})})
+		err = runtime.composeRetiredArchive(launch, scope, chat)
 		if err != nil {
 			return fail(err)
 		}
@@ -365,63 +341,31 @@ func (r *NativeRuntime) closeResources() error {
 	return errors.Join(failures...)
 }
 
-// Real time is read only in composition; the Chat application receives a port.
-type browserClock struct{}
-
-func (browserClock) NowMillis() uint64 { return uint64(time.Now().UnixMilli()) }
 func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 	if r == nil || r.closed.Load() || r.ingress == nil || r.browser == nil || r.conversations == nil || r.chatComputer == nil {
 		return nil, errors.New("native_runtime_unavailable")
 	}
-	merged := make(map[string]desktop.Method)
-	if r.history != nil {
-		for name, method := range chatHistoryMethods(conversation.NewHistory(r.history)) {
-			merged[name] = method
-		}
+	// Every set is conflict-checked against every other, history and the retired
+	// archive included. The owner engine is reachable only through Go delivery
+	// policy: there is no second public edit/ACK path around durable pending
+	// publication.
+	merged, err := desktop.Merge(
+		desktop.When(r.history != nil, func() map[string]desktop.Method { return chatHistoryMethods(conversation.NewHistory(r.history)) }),
+		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return retiredArchiveMethods(r.retiredArchive) }),
+		r.ingress.Methods(), r.connector.Methods(), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(), r.retirementMethods(), r.freshSessionMethods(),
+		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsDelivery.Methods() }),
+		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsStore.Methods() }),
+	)
+	if err != nil {
+		return nil, errors.New("native_method_conflict")
 	}
-	if r.retiredArchive != nil {
-		for name, method := range retiredArchiveMethods(r.retiredArchive) {
-			merged[name] = method
-		}
+	if r.fresh == nil {
+		return merged, nil
 	}
-	for _, source := range []map[string]desktop.Method{r.ingress.Methods(), r.connector.Methods(), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(), r.retirementMethods(), r.freshSessionMethods()} {
-		for name, method := range source {
-			if _, exists := merged[name]; exists {
-				return nil, errors.New("native_method_conflict")
-			}
-			merged[name] = method
-		}
-	}
-	// The owner engine is reachable only through Go delivery policy. There is
-	// no second public edit/ACK path around durable pending publication.
-	if r.settingsDelivery != nil {
-		for _, source := range []map[string]desktop.Method{r.settingsDelivery.Methods(), r.settingsStore.Methods()} {
-			for name, method := range source {
-				if _, exists := merged[name]; exists {
-					return nil, errors.New("native_method_conflict")
-				}
-				merged[name] = method
-			}
-		}
-	}
-	if r.fresh != nil {
-		for name, method := range merged {
-			original := method.Handle
-			method.Handle = func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-				unavailable := func() (*desktop.Outcome, error) {
-					return &desktop.Outcome{Status: "unknown", Code: "FRESH_SESSION_CLAIM_UNCONFIRMED"}, nil
-				}
-				if r.closed.Load() || r.fresh.verify() != nil {
-					return unavailable()
-				}
-				result, err := original(ctx, request)
-				if r.closed.Load() || r.fresh.verify() != nil {
-					return unavailable()
-				}
-				return result, err
-			}
-			merged[name] = method
-		}
-	}
-	return merged, nil
+	admitted := func() bool { return !r.closed.Load() && r.fresh.verify() == nil }
+	return desktop.Guard(merged, admitted, freshClaimUnconfirmed), nil
+}
+
+func freshClaimUnconfirmed() *desktop.Outcome {
+	return &desktop.Outcome{Status: "unknown", Code: "FRESH_SESSION_CLAIM_UNCONFIRMED"}
 }
