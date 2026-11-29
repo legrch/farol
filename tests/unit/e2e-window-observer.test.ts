@@ -574,6 +574,59 @@ describe("first-import E2E window bootstrap", () => {
     ]);
   });
 
+  it("destroys open windows first so the drained hard exit satisfies the consumer's terminal proof", async () => {
+    const f = await bootstrapFixture(proofFixture());
+    const mod =
+      await import("../../apps/desktop/bridge/e2e-window-bootstrap.ts");
+    const w = windowFixture();
+    const ports = {
+      ...f.ports,
+      destroyWindows: vi.fn(() => w.fire("closed")),
+    };
+    mod.installE2EWindowObserver(ports);
+    vi.mocked(f.ports.subscribeCreated).mock.calls[0]![0](w.window);
+    const snapshot = Object.getOwnPropertyDescriptor(
+      f.ports.app,
+      "__farolE2EWindowLifetime",
+    )!.value as () => FrozenSnapshot;
+    const before = snapshot();
+    expect(before.openWindows).toBe(1);
+    mod.e2eDrainedExitObservation()!();
+    // Everything is already written when the call returns: nothing is queued
+    // behind the SIGKILL that follows.
+    const frames = vi
+      .mocked(f.ports.write)
+      .mock.calls.map(
+        ([line]) =>
+          JSON.parse(
+            line.slice(E2E_WINDOW_LIFETIME_PREFIX.length),
+          ) as E2EWindowLifetimeFrame,
+      );
+    expect(frames.map((frame) => frame.event)).toEqual([
+      "armed",
+      "created",
+      "closed",
+      "app-quit",
+      "node-exit",
+    ]);
+    const { assertWindowLifetime } = (await import(
+      // @ts-expect-error The harness library is plain JavaScript without types.
+      "../e2e/lib/native-window-observation.mjs"
+    )) as {
+      assertWindowLifetime: (
+        before: unknown,
+        trace: unknown,
+        exit: unknown,
+      ) => { final: { openWindows: number } };
+    };
+    const proof = assertWindowLifetime(
+      before,
+      { frames, malformed: false, overflow: false, complete: true },
+      { pid: 1234, code: 0, signal: null },
+    );
+    expect(proof.final.openWindows).toBe(0);
+  });
+
   it("executes the first-import installation with exact native ports after valid proof", async () => {
     vi.resetModules();
     const env = proofFixture();
