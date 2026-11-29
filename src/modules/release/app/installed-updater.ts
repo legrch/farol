@@ -625,7 +625,10 @@ export class InstalledUpdater {
     });
     let seen = false;
     try {
-      const result = await this.ports.noticeSeen(key);
+      const result = await bounded(
+        this.ports.noticeSeen(key),
+        UPDATE_NOTICE_TIMEOUT_MS,
+      );
       if (result.ok) seen = true;
       else this.noticeBlocked = result.code;
     } catch {

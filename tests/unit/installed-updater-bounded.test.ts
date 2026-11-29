@@ -141,4 +141,42 @@ describe("an update check never leaves the updater stuck", () => {
     expect(f.ports.discover).toHaveBeenCalledTimes(2);
     expect(f.published.at(-1)).toMatchObject({ phase: "idle" });
   });
+
+  it("settles an acknowledgement whose notice write never returns so close() cannot wait forever", async () => {
+    const noticeSeen = vi.fn(() => never<{ ok: true }>());
+    const f = fixture({
+      notice: vi.fn().mockResolvedValue({ key: "k1", seen: false }),
+      noticeSeen,
+      discover: vi.fn().mockResolvedValue({
+        ok: true,
+        available: true,
+        version: "9.9.9",
+        buildId: "f".repeat(64),
+        deferred: false,
+      }),
+    });
+    await f.updater.initialize();
+    await f.updater.check(true);
+    expect(f.published.at(-1)).toMatchObject({ notice: { key: "k1" } });
+
+    const ack = f.updater.acknowledgeNotice("k1");
+    const closed = f.updater.close();
+    let closedSettled = false;
+    void closed.then(() => {
+      closedSettled = true;
+    });
+    await vi.advanceTimersByTimeAsync(UPDATE_NOTICE_TIMEOUT_MS - 1);
+    expect(closedSettled).toBe(false);
+    await vi.advanceTimersByTimeAsync(2);
+    await ack;
+    await closed;
+    expect(noticeSeen).toHaveBeenCalledTimes(1);
+    expect(f.updater.snapshot()).toMatchObject({
+      notice: {
+        key: "k1",
+        seen: false,
+        blockedBy: "UPDATE_NOTICE_OUTCOME_UNKNOWN",
+      },
+    });
+  });
 });
