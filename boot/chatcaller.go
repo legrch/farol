@@ -165,19 +165,8 @@ func (s *chatCallerIngress) returned(ctx context.Context, receipt wire.ChatCalle
 		return errors.New("chat_caller_return_unavailable")
 	}
 	record.returnAttempted = true
-	call, correlation, token := record.call, record.correlation, record.token
 	s.mu.Unlock()
-	returned := &conversation.CallerReturn{Context: correlation, ProducerOperationID: token.ProducerOperationId, CallID: token.CallId, OutputSHA256: receipt.OutputSHA256, OutputBytes: wireUint(receipt.OutputBytes), Returned: true}
-	if err := call.AcknowledgeReturn(ctx, returned); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	// A returned call keeps its ticket key and the per-handle tombstone only. The
-	// owner call and receipt are not needed again: every later step on this ticket
-	// is refused without them.
-	record.call, record.receipt = nil, nil
-	s.mu.Unlock()
-	return nil
+	return record.call.AcknowledgeReturn(ctx, &conversation.CallerReturn{Context: record.correlation, ProducerOperationID: record.token.ProducerOperationId, CallID: record.token.CallId, OutputSHA256: receipt.OutputSHA256, OutputBytes: wireUint(receipt.OutputBytes), Returned: true})
 }
 func (s *chatCallerIngress) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{

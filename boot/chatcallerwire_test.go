@@ -261,19 +261,16 @@ func TestChatCallerWireOutlivesFormerLifetimeRecordBudget(t *testing.T) {
 	if token.TicketId == "" || token.HandleId != h.id {
 		t.Fatal("round past the former budget was refused", token)
 	}
-	// Settle a real record: a returned call keeps its ticket key and handle
-	// tombstone, and releases its owner call and receipt.
-	record := f.ingress.caller.records[token.TicketId]
+	// Settle a real record past the former budget. The record keeps its key and
+	// every later step on the ticket behaves as it always did.
 	taskWireTestData[wire.Empty](t, p.call("chat.caller.claim", "claim", chatComputerWireJSON(t, token)), "Empty")
 	out := taskWireTestData[wire.ChatCallerOutput](t, p.call("chat.caller.output", "output", chatComputerWireJSON(t, chatCallerAccept(token, in))), "ChatCallerOutput")
-	if record == nil || record.call == nil || record.receipt == nil {
-		t.Fatal("unreturned record lost its owner call or receipt")
-	}
 	taskWireTestData[wire.Empty](t, p.call("chat.caller.return", "return", chatComputerWireJSON(t, out.Receipt)), "Empty")
-	if record.call != nil || record.receipt != nil || !record.returnAttempted || f.ingress.caller.records[token.TicketId] != record {
-		t.Fatal("returned record kept its payload or lost its key")
+	if f.ingress.caller.records[token.TicketId] == nil || len(f.ingress.caller.records) != 1501 {
+		t.Fatal("returned record left the table", len(f.ingress.caller.records))
 	}
 	chatComputerWireNotOK(t, p.call("chat.caller.return", "return-again", chatComputerWireJSON(t, out.Receipt)))
+	chatComputerWireNotOK(t, p.call("chat.caller.check", "", chatComputerWireJSON(t, token)))
 	// The one-call-per-handle tombstone is unchanged.
 	in.ProducerOperationId = "replacement"
 	chatComputerWireNotOK(t, p.call("chat.caller.begin", "replacement", chatComputerWireJSON(t, in)))
