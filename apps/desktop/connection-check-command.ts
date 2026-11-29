@@ -190,7 +190,12 @@ export async function runExplicitConnectionCheck(
     try {
       return await go.advance({ operationId, stage });
     } catch (error) {
-      rpcUncertain = true;
+      // A lost Send acknowledgement, once the dispatch is authorized, says
+      // nothing about the connector call: the receipt is still read (never the
+      // acknowledgement again, and never a second Send) until the window
+      // closes. Every other lost reply leaves the record in a state only
+      // observation may settle.
+      if (stage !== "sent") rpcUncertain = true;
       throw error;
     }
   };

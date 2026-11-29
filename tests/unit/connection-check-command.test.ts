@@ -284,9 +284,11 @@ it.each(["claim", "prepare", "dispatch", "sent", "confirm"] as const)(
       expect(
         f.go.advance.mock.calls.filter(([input]) => input.stage === stage),
       ).toHaveLength(1);
+    // A lost acknowledgement after an authorized dispatch still waits out the
+    // window, so with no receipt it ends with the one unknown publication.
     expect(
       f.go.advance.mock.calls.filter(([input]) => input.stage === "unknown"),
-    ).toHaveLength(0);
+    ).toHaveLength(stage === "sent" ? 1 : 0);
   },
 );
 it("a lost browser Send ACK can be confirmed only by the exact original Go receipt", async () => {
@@ -639,6 +641,63 @@ it("publishes one unknown 90 s after the dispatch when the Send rejected and no 
     operationId: id,
     code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
   });
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+    "unknown",
+  ]);
+});
+
+// A lost Send acknowledgement is not the end of the wait either.
+function lostAcknowledgementFixture() {
+  const f = fixture("status");
+  const original = f.go.advance.getMockImplementation()!;
+  f.go.advance.mockImplementation(async (input) => {
+    const result = await original(input);
+    if (input.stage === "sent") throw new BridgeError("unknown", "lost");
+    return result;
+  });
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    return { state: "completed", code: null };
+  });
+  return f;
+}
+it("keeps reading the receipt after a lost Send acknowledgement, never re-advancing it, and verifies at 5 s", async () => {
+  vi.useFakeTimers();
+  const f = lostAcknowledgementFixture();
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(settled).toBeUndefined();
+  f.proof(true);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await pending;
+  expect(settled).toMatchObject({ state: "verified", retained: false });
+  expect(f.sends()).toBe(1);
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+    "confirm",
+  ]);
+});
+it("publishes one unknown 90 s after the dispatch when the Send acknowledgement was lost and no receipt came", async () => {
+  vi.useFakeTimers();
+  const f = lostAcknowledgementFixture();
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS - 1_000);
+  expect(settled).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(2_000);
+  await pending;
+  expect(settled).toEqual({
+    state: "unknown",
+    operationId: id,
+    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+  });
+  expect(f.sends()).toBe(1);
   expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
     "dispatch",
     "sent",
