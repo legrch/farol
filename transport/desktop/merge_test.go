@@ -143,7 +143,11 @@ func TestGuardOfNothingIsEmpty(t *testing.T) {
 
 func TestGuardKeepsAMissingHandlerMissing(t *testing.T) {
 	guarded := Guard(map[string]Method{"core.none": {}, "core.some": method("x")}, func() bool { return true }, func() *Outcome { return nil })
-	if guarded["core.none"].Handle != nil {
+	none, present := guarded["core.none"]
+	if !present || len(guarded) != 2 {
+		t.Fatalf("guard dropped the method with no handler instead of leaving it for validation: %v", names(guarded))
+	}
+	if none.Handle != nil {
 		t.Fatal("guard wrapped a nil handler, hiding it from registration validation")
 	}
 	if guarded["core.some"].Handle == nil {
