@@ -20,6 +20,8 @@ export type ForceQuitPorts = Readonly<{
   }> | null;
   /** True once the drain receipt said nothing is left. */
   drained: () => boolean;
+  /** Latches that Force Quit was accepted, so the graceful exit stands down. */
+  accept?: () => void;
   /** Asks Chromium to write its browser storage. May never settle. */
   flushStorage?: () => Promise<unknown>;
   /** Ends this process now. Must not wait for any teardown. */
@@ -33,6 +35,11 @@ export function createForceQuit(ports: ForceQuitPorts): () => void {
   return () => {
     if (pressed) return;
     pressed = true;
+    try {
+      ports.accept?.();
+    } catch {
+      // The latch is best effort; Force Quit still proceeds.
+    }
     let finished = false;
     const finish = () => {
       if (finished) return;
@@ -44,21 +51,23 @@ export function createForceQuit(ports: ForceQuitPorts): () => void {
       finish,
       ports.flushLimitMs ?? QUIT_FORCE_FLUSH_LIMIT_MS,
     );
+    // A trace failure never skips the storage flush: each step is independent.
+    let trace: ReturnType<ForceQuitPorts["trace"]> = null;
     try {
-      const trace = ports.trace();
+      trace = ports.trace();
       trace?.record({ stage: "force-quit", drained: ports.drained() });
-      const waits: Promise<unknown>[] = [];
-      for (const start of [() => trace?.flushed(), ports.flushStorage]) {
-        try {
-          const wait = start?.();
-          if (wait) waits.push(wait.catch(() => undefined));
-        } catch {
-          // A failed flush cannot hold the end.
-        }
-      }
-      void Promise.all(waits).then(finish, finish);
     } catch {
-      finish();
+      // A diagnostic can never change Force Quit.
     }
+    const waits: Promise<unknown>[] = [];
+    for (const start of [() => trace?.flushed(), ports.flushStorage]) {
+      try {
+        const wait = start?.();
+        if (wait) waits.push(wait.catch(() => undefined));
+      } catch {
+        // A failed flush cannot hold the end.
+      }
+    }
+    void Promise.all(waits).then(finish, finish);
   };
 }

@@ -2,63 +2,82 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createStorageFlush } from "./flush";
 
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+function fake(name: string, calls: string[]) {
+  return {
+    flushStorageData: () => void calls.push(`storage:${name}`),
+    cookies: {
+      flushStore: async () => void calls.push(`cookies:${name}`),
+    },
+  };
+}
+
 describe("storage flush before a hard exit", () => {
-  it("flushes storage and cookies of every distinct partition", async () => {
+  it("flushes storage and cookies of every distinct session, the default one included", async () => {
     const calls: string[] = [];
+    const defaults = fake("default", calls);
     const flush = createStorageFlush({
-      partitions: () => ["persist:a", "persist:b", "persist:a"],
-      sessionFor: (name) => ({
-        flushStorageData: () => void calls.push(`storage:${name}`),
-        cookies: {
-          flushStore: async () => void calls.push(`cookies:${name}`),
-        },
-      }),
+      sessions: () => [defaults, fake("chatgpt", calls), defaults],
     });
     await flush();
     expect(calls.sort()).toEqual([
-      "cookies:persist:a",
-      "cookies:persist:b",
-      "storage:persist:a",
-      "storage:persist:b",
+      "cookies:chatgpt",
+      "cookies:default",
+      "storage:chatgpt",
+      "storage:default",
     ]);
   });
 
-  it("survives a partition that throws or rejects and still flushes the rest", async () => {
+  it("survives a session that throws or rejects and still flushes the rest", async () => {
     const calls: string[] = [];
     const flush = createStorageFlush({
-      partitions: () => ["bad-sync", "bad-async", "good"],
-      sessionFor: (name) => {
-        if (name === "bad-sync") throw new Error("x");
-        return {
-          flushStorageData: () => void calls.push(`storage:${name}`),
-          cookies: {
-            flushStore: () =>
-              name === "bad-async"
-                ? Promise.reject(new Error("y"))
-                : Promise.resolve(void calls.push(`cookies:${name}`)),
+      sessions: () => [
+        {
+          flushStorageData: () => {
+            throw new Error("x");
           },
-        };
-      },
+          cookies: { flushStore: () => Promise.resolve() },
+        },
+        {
+          flushStorageData: () => undefined,
+          cookies: { flushStore: () => Promise.reject(new Error("y")) },
+        },
+        fake("good", calls),
+      ],
     });
     await expect(flush()).resolves.toBeUndefined();
     expect(calls).toContain("cookies:good");
   });
 
-  it("may never settle when Chromium never answers; callers bound it", () => {
+  it("stays pending while Chromium never answers; callers bound it", async () => {
     vi.useFakeTimers();
     try {
       let settled = false;
       void createStorageFlush({
-        partitions: () => ["p"],
-        sessionFor: () => ({
-          flushStorageData: () => undefined,
-          cookies: { flushStore: () => new Promise<void>(() => {}) },
-        }),
+        sessions: () => [
+          {
+            flushStorageData: () => undefined,
+            cookies: { flushStore: () => new Promise<void>(() => {}) },
+          },
+        ],
       })().then(() => (settled = true));
-      vi.advanceTimersByTime(60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await settle();
       expect(settled).toBe(false);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("settles once every flush answered", async () => {
+    let settled = false;
+    void createStorageFlush({
+      sessions: () => [fake("a", [])],
+    })().then(() => (settled = true));
+    await settle();
+    expect(settled).toBe(true);
   });
 });

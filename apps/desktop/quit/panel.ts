@@ -8,6 +8,7 @@ import {
   reduceQuitProgress,
   type QuitProgressState,
   type QuitProgressView,
+  QUIT_FORCE_GRACE_MS,
 } from "./progress";
 
 // One small window that says what Quit is still waiting for. It is strictly
@@ -87,6 +88,7 @@ export function createQuitProgressWindow(
   let panel: BrowserWindow | null = null;
   let showTimer: NodeJS.Timeout | undefined;
   let refreshTimer: NodeJS.Timeout | undefined;
+  let graceTimer: NodeJS.Timeout | undefined;
 
   // A supplied placement policy that cannot select a display means no panel:
   // the optional window never falls back onto a display the policy excludes.
@@ -217,6 +219,13 @@ export function createQuitProgressWindow(
       watchingDisplays = true;
       render();
       refreshTimer = setInterval(render, 1_000);
+      // The button appears at the grace threshold itself, not at the next
+      // one-second refresh after it.
+      graceTimer = setTimeout(
+        render,
+        Math.max(0, (startedAt ?? now()) + QUIT_FORCE_GRACE_MS - now()),
+      );
+      graceTimer.unref?.();
       // Never keeps the process alive on its own.
       refreshTimer.unref?.();
     } catch {
@@ -249,6 +258,7 @@ export function createQuitProgressWindow(
       unwatchDisplays();
       clearTimeout(showTimer);
       clearInterval(refreshTimer);
+      clearTimeout(graceTimer);
       try {
         if (panel && !panel.isDestroyed()) panel.destroy();
       } catch {

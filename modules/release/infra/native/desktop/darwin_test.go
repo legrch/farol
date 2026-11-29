@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -515,7 +516,7 @@ func TestLifetimeNativeQuitExitWatchdog(t *testing.T) {
 	}
 	out, err, took := run("quit-guardian-hang", 10*time.Second)
 	hangRoot := lastRoot
-	if err != nil || !strings.Contains(out, "desktop_launcher_quit_watchdog") || !strings.Contains(out, "desktop_launcher_desktop_exit pid=") {
+	if err != nil || !strings.Contains(out, "desktop_launcher_quit_watchdog") || !regexp.MustCompile(`desktop_launcher_desktop_exit pid=[0-9]+ code=0\n`).MatchString(out) {
 		t.Fatalf("hung drained desktop was not finished: %v\n%s", err, out)
 	}
 	_ = took
@@ -523,8 +524,8 @@ func TestLifetimeNativeQuitExitWatchdog(t *testing.T) {
 		t.Fatalf("the desktop was killed before most of the grace had passed: %v\n%s", err, out)
 	}
 	out, err, _ = run("quit-guardian-selfkill", 10*time.Second)
-	if err != nil || strings.Contains(out, "quit_watchdog") || !strings.Contains(out, "desktop_launcher_desktop_exit pid=") {
-		t.Fatalf("a desktop that ended itself after a drained Quit was not finished cleanly: %v\n%s", err, out)
+	if err != nil || strings.Contains(out, "quit_watchdog") || !regexp.MustCompile(`desktop_launcher_desktop_exit pid=[0-9]+ code=0\n`).MatchString(out) {
+		t.Fatalf("a desktop that ended itself after a drained Quit was not reported as a clean exit: %v\n%s", err, out)
 	}
 	out, err, _ = run("quit-guardian-exit", 10*time.Second)
 	if err != nil || strings.Contains(out, "quit_watchdog") {

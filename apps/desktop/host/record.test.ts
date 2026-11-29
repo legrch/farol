@@ -16,6 +16,8 @@ function fixture(
 ) {
   const log: string[] = [];
   const quitDrained: boolean[] = [];
+  const quitRecorded: boolean[] = [];
+  const recordedAfter: string[][] = [];
   const owners: RecordPorts = {
     operationsLog: () =>
       withLog
@@ -44,6 +46,10 @@ function fixture(
       quitDrained.push(value);
       log.push(`owner:${value}`);
     },
+    setQuitRecorded: (value) => {
+      quitRecorded.push(value);
+      recordedAfter.push([...log]);
+    },
     removeMarker: async () => {
       log.push("marker");
       return { removed: true };
@@ -53,7 +59,13 @@ function fixture(
     }),
     ...overrides,
   };
-  return { log, quitDrained, record: recordQuit(owners) };
+  return {
+    log,
+    quitDrained,
+    quitRecorded,
+    recordedAfter,
+    record: recordQuit(owners),
+  };
 }
 
 describe("quit record step", () => {
@@ -241,5 +253,47 @@ describe("quit record step", () => {
     await f.record(undrained);
     expect(drain).toHaveBeenCalledExactlyOnceWith(200);
     expect(shutdown).toHaveBeenCalledExactlyOnceWith(400);
+  });
+
+  it("marks the Quit recorded only after the receipt and the marker removal both succeed", async () => {
+    const ok = fixture();
+    await ok.record(drained);
+    expect(ok.quitRecorded).toEqual([true]);
+    // The receipt and the marker removal both precede it.
+    expect(ok.recordedAfter[0]).toEqual(
+      expect.arrayContaining(["receipt:true", "marker"]),
+    );
+
+    const absent = fixture({
+      removeMarker: async () => ({ removed: false, reason: "ABSENT" }),
+    });
+    await absent.record(drained);
+    expect(absent.quitRecorded).toEqual([true]);
+
+    for (const result of [
+      { removed: false, reason: "OTHER_PID" },
+      undefined,
+    ] as const) {
+      const kept = fixture({ removeMarker: async () => result });
+      await kept.record(drained);
+      expect(kept.quitRecorded).toEqual([false]);
+    }
+
+    const failing = fixture({
+      removeMarker: async () => {
+        throw new Error("MARKER_UNLINK_FAILED");
+      },
+    });
+    await expect(failing.record(drained)).rejects.toThrow();
+    expect(failing.quitRecorded).toEqual([]);
+
+    const stalled = fixture({ removeMarker: () => new Promise(() => {}) });
+    void stalled.record(drained);
+    await Promise.resolve();
+    expect(stalled.quitRecorded).toEqual([]);
+
+    const unconfirmed = fixture();
+    await unconfirmed.record(undrained);
+    expect(unconfirmed.quitRecorded).toEqual([]);
   });
 });

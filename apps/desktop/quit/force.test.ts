@@ -112,4 +112,48 @@ describe("Force Quit", () => {
       vi.useRealTimers();
     }
   });
+
+  it("starts the storage flush even when the trace throws", async () => {
+    const flushStorage = vi.fn(() => Promise.resolve());
+    const terminate = vi.fn();
+    createForceQuit({
+      trace: () => {
+        throw new Error("trace unavailable");
+      },
+      drained: () => false,
+      flushStorage,
+      terminate,
+    })();
+    await settle();
+    expect(flushStorage).toHaveBeenCalledTimes(1);
+    expect(terminate).toHaveBeenCalledTimes(1);
+    const recordThrows = vi.fn(() => Promise.resolve());
+    createForceQuit({
+      trace: () => ({
+        record: () => {
+          throw new Error("record failed");
+        },
+        flushed: () => Promise.resolve(),
+      }),
+      drained: () => false,
+      flushStorage: recordThrows,
+      terminate,
+    })();
+    await settle();
+    expect(recordThrows).toHaveBeenCalledTimes(1);
+  });
+
+  it("latches acceptance before anything else so the graceful exit stands down", () => {
+    const order: string[] = [];
+    createForceQuit({
+      trace: () => {
+        order.push("trace");
+        return null;
+      },
+      drained: () => false,
+      accept: () => void order.push("accept"),
+      terminate: () => undefined,
+    })();
+    expect(order).toEqual(["accept", "trace"]);
+  });
 });

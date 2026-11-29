@@ -1332,6 +1332,9 @@ let quitTracePhase: QuitTracePhase = "startup";
 // Set once the drain receipt says nothing is left; lets the launcher end an
 // exit teardown that hangs (Electron 44, 2026-11-23).
 let quitDrained = false;
+// Set only after the whole record phase of a drained Quit succeeded (receipt
+// written and run marker removed); the hard exit needs it, not just `quitDrained`.
+let quitRecorded = false;
 
 async function recordQuitReceipt(receipt: QuitDrainReceipt): Promise<void> {
   await writeQuitReceipt(statePaths().state, receipt, new Date().toISOString());
@@ -3310,15 +3313,22 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   };
   // Browser storage held in memory is written first, within the same bound.
   const flushStorage = createStorageFlush({
-    partitions: () => [
-      activeDesktopIdentity.chatGptPartition,
-      activeDesktopIdentity.runtimePartition,
+    sessions: () => [
+      // The main window's default session holds renderer preferences.
+      session.defaultSession,
+      session.fromPartition(activeDesktopIdentity.chatGptPartition),
+      session.fromPartition(activeDesktopIdentity.runtimePartition),
     ],
-    sessionFor: (partition) => session.fromPartition(partition),
   });
+  // First terminal action wins: once Force Quit is accepted, the normal exit
+  // stands down and Force Quit alone ends the process.
+  let forceAccepted = false;
   const forceQuit = createForceQuit({
     trace: () => quitTrace,
     drained: () => quitDrained,
+    accept: () => {
+      forceAccepted = true;
+    },
     flushStorage,
     terminate: terminateNow,
   });
@@ -3327,6 +3337,8 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   const quitExit = createQuitExit({
     trace: () => quitTrace,
     drained: () => quitDrained,
+    recorded: () => quitRecorded,
+    forceAccepted: () => forceAccepted,
     announce: () => announceDrainedQuit(),
     gracefulExit: () => app.exit(0),
     flushStorage,
@@ -3383,6 +3395,9 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       recordQuitReceipt,
       setQuitDrained: (drained) => {
         quitDrained = drained;
+      },
+      setQuitRecorded: (recorded) => {
+        quitRecorded = recorded;
       },
       removeMarker: () => removeRunMarker(statePaths().state, process.pid),
       quitTrace: () => quitTrace,

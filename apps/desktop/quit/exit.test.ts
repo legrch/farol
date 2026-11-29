@@ -5,6 +5,8 @@ import { createQuitExit } from "./exit";
 function setup(options: {
   drained: boolean;
   announced?: boolean;
+  recorded?: boolean;
+  forced?: boolean;
   gracefulHangs?: boolean;
   flushed?: () => Promise<void>;
   traceMissing?: boolean;
@@ -28,6 +30,8 @@ function setup(options: {
             flushed: options.flushed ?? (() => Promise.resolve()),
           },
     drained: () => options.drained,
+    recorded: () => options.recorded ?? options.drained,
+    forceAccepted: () => options.forced ?? false,
     announce: () => {
       order.push("announce");
       return options.announced ?? true;
@@ -55,7 +59,7 @@ describe("Quit exit", () => {
       expect(terminate).toHaveBeenCalledTimes(1);
       expect(gracefulExit).not.toHaveBeenCalled();
       expect(records).toEqual([
-        { stage: "exit-begin", drained: true, announced: true },
+        { stage: "exit-begin", drained: true, recorded: true, announced: true },
       ]);
       expect(order).toEqual(["announce", "record", "terminate"]);
     } finally {
@@ -97,7 +101,12 @@ describe("Quit exit", () => {
     await settle();
     expect(terminate).not.toHaveBeenCalled();
     expect(records).toEqual([
-      { stage: "exit-begin", drained: false, announced: false },
+      {
+        stage: "exit-begin",
+        drained: false,
+        recorded: false,
+        announced: false,
+      },
     ]);
     // No launcher announcement for an unconfirmed drain.
     expect(order).toEqual(["record", "graceful"]);
@@ -125,6 +134,7 @@ describe("Quit exit", () => {
           flushed: () => Promise.resolve(),
         }),
         drained: () => true,
+        recorded: () => true,
         announce: () => true,
         gracefulExit: vi.fn(),
         flushStorage,
@@ -152,6 +162,7 @@ describe("Quit exit", () => {
         flushed: () => Promise.resolve(),
       }),
       drained: () => true,
+      recorded: () => true,
       announce: () => true,
       gracefulExit: vi.fn(),
       flushStorage: () => Promise.resolve(),
@@ -166,11 +177,40 @@ describe("Quit exit", () => {
     createQuitExit({
       trace: () => null,
       drained: () => false,
+      recorded: () => false,
       announce: () => false,
       gracefulExit: vi.fn(),
       flushStorage,
       terminate: vi.fn(),
     })();
     expect(flushStorage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the graceful exit when the record phase did not complete, even if the drain was confirmed", async () => {
+    const { exit, records, terminate, gracefulExit } = setup({
+      drained: true,
+      recorded: false,
+    });
+    exit();
+    await settle();
+    expect(gracefulExit).toHaveBeenCalledTimes(1);
+    expect(terminate).not.toHaveBeenCalled();
+    expect(records).toEqual([
+      { stage: "exit-begin", drained: true, recorded: false, announced: true },
+    ]);
+  });
+
+  it("stands down for an accepted Force Quit: no graceful exit, no second terminal action", async () => {
+    for (const drained of [false, true]) {
+      const { exit, order, gracefulExit, terminate } = setup({
+        drained,
+        forced: true,
+      });
+      exit();
+      await settle();
+      expect(gracefulExit).not.toHaveBeenCalled();
+      expect(terminate).not.toHaveBeenCalled();
+      expect(order).toEqual([]);
+    }
   });
 });

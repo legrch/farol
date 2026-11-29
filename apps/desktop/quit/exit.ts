@@ -24,6 +24,13 @@ export type QuitExitPorts = Readonly<{
   /** True once the drain receipt said nothing is left. */
   drained: () => boolean;
   /**
+   * True once the WHOLE record phase succeeded: the receipt is written and the
+   * run marker is removed. A drained receipt alone is not enough for a hard exit.
+   */
+  recorded: () => boolean;
+  /** True once the owner pressed Force Quit; it alone then ends the process. */
+  forceAccepted?: () => boolean;
+  /**
    * Tells the launcher the Quit was drained. True only when the frame was
    * written, so a launcher that will treat the kill as a finished Quit exists.
    */
@@ -42,6 +49,16 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
   return () => {
     if (started) return;
     started = true;
+    // Single terminal latch: an accepted Force Quit proceeds to terminate on
+    // its own, and the graceful teardown must not run beside it.
+    const forced = () => {
+      try {
+        return ports.forceAccepted?.() === true;
+      } catch {
+        return false;
+      }
+    };
+    if (forced()) return;
     const drained = ports.drained();
     let announced = false;
     const trace = (() => {
@@ -55,12 +72,23 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     // else runs; an unconfirmed drain is never announced to the launcher.
     if (!drained) {
       try {
-        trace?.record({ stage: "exit-begin", drained, announced });
+        trace?.record({
+          stage: "exit-begin",
+          drained,
+          recorded: false,
+          announced,
+        });
       } catch {
         // A diagnostic can never change Quit.
       }
-      ports.gracefulExit();
+      if (!forced()) ports.gracefulExit();
       return;
+    }
+    let recorded = false;
+    try {
+      recorded = ports.recorded();
+    } catch {
+      recorded = false;
     }
     try {
       announced = ports.announce();
@@ -68,12 +96,14 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
       announced = false;
     }
     try {
-      trace?.record({ stage: "exit-begin", drained, announced });
+      trace?.record({ stage: "exit-begin", drained, recorded, announced });
     } catch {
       // A diagnostic can never change Quit.
     }
-    if (!announced) {
-      ports.gracefulExit();
+    // Hard exit only after the whole record phase succeeded and the launcher
+    // was told; otherwise the graceful exit is unchanged.
+    if (!announced || !recorded) {
+      if (!forced()) ports.gracefulExit();
       return;
     }
     let finished = false;

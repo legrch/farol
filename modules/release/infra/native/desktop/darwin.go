@@ -336,6 +336,12 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 					if command.ProcessState != nil && command.ProcessState.ExitCode() >= 0 {
 						status = command.ProcessState.ExitCode()
 					}
+					// An accepted drained Quit ended by SIGKILL (the watchdog's, or the
+					// desktop's own hard exit) is a clean desktop exit: report code 0
+					// so the packaged teardown contract sees the same receipt.
+					if (killed || announced) && killedByWatchdog(command) {
+						status = 0
+					}
 				}
 				if killed {
 					_, _ = fmt.Fprintf(diagnostics, "desktop_launcher_quit_watchdog pid=%d\n", pid)
@@ -353,10 +359,6 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 			quitAt = time.Time{}
 		}
 		if exited && len(helpers) == 0 {
-			if (killed || announced) && killedByWatchdog(command) {
-				// The desktop finished a drained Quit; only its teardown hung.
-				return 0
-			}
 			return status
 		}
 	}

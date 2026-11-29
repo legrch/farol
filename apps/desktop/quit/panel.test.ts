@@ -331,4 +331,20 @@ describe("Quit progress panel", () => {
       vi.useRealTimers();
     }
   });
+
+  it("shows the button at the 3 s grace itself, not at the next refresh", () => {
+    vi.useFakeTimers();
+    Object.assign(constructed, { count: 0, loaded: [], navigate: null });
+    try {
+      const panel = createQuitProgressWindow({ delayMs: 1_500 });
+      panel.observe({ stage: "drain-entered" });
+      vi.advanceTimersByTime(2_999);
+      expect(constructed.loaded.at(-1)).not.toContain("Force Quit");
+      vi.advanceTimersByTime(1);
+      expect(constructed.loaded.at(-1)).toContain(`href='${QUIT_FORCE_URL}'`);
+      panel.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

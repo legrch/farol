@@ -32,9 +32,15 @@ export type QuitTraceEvent =
   // The owner pressed Force Quit in the quit window. `drained` says whether
   // the drain receipt had already confirmed that nothing was left.
   | Readonly<{ stage: "force-quit"; drained: boolean }>
-  // The last step of Quit began. `announced` is true when the launcher was told
-  // the Quit was drained, which is what permits the immediate hard exit.
-  | Readonly<{ stage: "exit-begin"; drained: boolean; announced: boolean }>;
+  // The last step of Quit began. `recorded` is true when the whole record phase
+  // succeeded (receipt written, marker removed) and `announced` when the
+  // launcher was told the Quit was drained; both permit the hard exit.
+  | Readonly<{
+      stage: "exit-begin";
+      drained: boolean;
+      recorded: boolean;
+      announced: boolean;
+    }>;
 
 export type QuitTraceRecord = Readonly<
   {
