@@ -12,7 +12,12 @@ type ApplyResult struct{ Result Result }
 
 // Apply runs only after the existing owner admits mutation following the
 // original process/continuation proof. Rechecking trees supplies no such proof.
-func (s *Service) Apply(ctx context.Context, _ ApplyCommand) (result *ApplyResult, failure error) {
+func (s *Service) Apply(ctx context.Context, _ ApplyCommand) (*ApplyResult, error) {
+	return s.apply(ctx)
+}
+
+// apply names its results so the compensation defer can settle the outcome.
+func (s *Service) apply(ctx context.Context) (result *ApplyResult, failure error) {
 	o, err := s.operation(ctx, "apply")
 	if err != nil {
 		return nil, err

@@ -1,0 +1,100 @@
+package execution
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/legrch/farol/modules/release/app/port"
+)
+
+func TestApplyMovesOnlyTheCapturedPairAndWritesVerified(t *testing.T) {
+	s, r := bindFixture(t, "apply")
+	result, err := s.Apply(context.Background(), ApplyCommand{})
+	if err != nil || result == nil || result.Result != (Result{Phase: "verified"}) || r.phase != "verified" || r.reject || len(r.trees) != 2 || r.trees[port.App].build != r.request.Target || r.trees[port.Previous].build != r.request.Source {
+		t.Fatalf("apply result=%#v err=%v state=%#v", result, err, r)
+	}
+	want := []string{"entries", "verify:0:alpha-1", "verify:1:alpha-2", "prepare", "exchange:0:1", "verify:1:alpha-1", "fence", "rename:1:2", "write:new_installed", "matches", "write:verified"}
+	if !reflect.DeepEqual(r.trace, want) {
+		t.Fatalf("order: %v", r.trace)
+	}
+}
+
+func TestRejectedTargetRestoresSourceBeforeSettledResult(t *testing.T) {
+	s, r := bindFixture(t, "apply")
+	r.match = false
+	result, err := s.Apply(context.Background(), ApplyCommand{})
+	if err != nil || result == nil || result.Result != (Result{Phase: "rolled_back", Code: "target_verification"}) || !r.reject || r.phase != "rolled_back" || len(r.trees) != 2 || r.trees[port.App].build != r.request.Source || r.trees[port.Failed].build != r.request.Target {
+		t.Fatalf("settlement=%#v err=%v state=%#v", result, err, r)
+	}
+	want := []string{"read", "entries", "verify:2:alpha-1", "write:rollback_started", "fence", "exchange:0:2", "fence", "rename:2:3", "reject", "verify:0:alpha-1", "write:rolled_back"}
+	if !reflect.DeepEqual(r.trace[10:], want) {
+		t.Fatalf("rejection order: %v", r.trace)
+	}
+}
+
+func TestTargetVerificationReadErrorRollsBackKnownPair(t *testing.T) {
+	s, r := bindFixture(t, "apply")
+	r.before = func(name string) error {
+		if name == "matches" {
+			return errors.New("verification I/O failure")
+		}
+		return nil
+	}
+	result, err := s.Apply(context.Background(), ApplyCommand{})
+	if err != nil || result == nil || result.Result.Phase != "rolled_back" || result.Result.Code != "apply_failed" || r.trees[port.App].build != r.request.Source || r.phase != "rolled_back" {
+		t.Fatal("known pair was not restored after verification error", result, err, r.trace)
+	}
+}
+
+func TestApplyPreflightRefusesWithoutEffects(t *testing.T) {
+	for _, kind := range []string{"app", "staged", "previous", "failed", "rejected", "device", "source-tree", "target-tree", "journal"} {
+		t.Run(kind, func(t *testing.T) {
+			s, r := bindFixture(t, "apply")
+			code := "operation_exists"
+			switch kind {
+			case "app":
+				delete(r.trees, port.App)
+				code = "app_missing"
+			case "staged":
+				delete(r.trees, port.Staged)
+				code = "staged_missing"
+			case "previous":
+				r.trees[port.Previous] = r.trees[port.App]
+			case "failed":
+				r.trees[port.Failed] = r.trees[port.Staged]
+			case "rejected":
+				r.reject = true
+			case "device":
+				tree := r.trees[port.Staged]
+				tree.identity.Device = "2"
+				r.trees[port.Staged] = tree
+				code = "exchange_unsupported"
+			case "source-tree", "target-tree":
+				entry := port.App
+				if kind == "target-tree" {
+					entry = port.Staged
+				}
+				tree := r.trees[entry]
+				tree.build.Digest = "different"
+				r.trees[entry] = tree
+				code = "tree"
+			case "journal":
+				r.phase = "prepared"
+			}
+			before := make(map[port.HelperRecoveryEntry]treeFixture)
+			for k, v := range r.trees {
+				before[k] = v
+			}
+			result, err := s.Apply(context.Background(), ApplyCommand{})
+			if result != nil {
+				t.Fatal("refusal returned result")
+			}
+			failureFixture(t, err, code, "refused", false, false)
+			if !reflect.DeepEqual(r.trees, before) || kind != "journal" && r.phase != "" {
+				t.Fatal("preflight changed policy state")
+			}
+		})
+	}
+}
