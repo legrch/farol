@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { QuitStage } from "../../../src/apps/desktop/quit-drain";
 import {
+  QUIT_FORCE_GRACE_MS,
   createQuitProgress,
   presentQuitProgress,
   reduceQuitProgress,
@@ -25,23 +26,23 @@ describe("Quit progress shows only what the drain reports", () => {
         result: "confirmed",
       },
     ]);
-    const view = presentQuitProgress(state, 41.2);
+    const view = presentQuitProgress(state, 1_000);
     expect(view.lines).toEqual([
       "ChatGPT connection is stopping",
       "Connection check is stopping",
     ]);
-    expect(view.footer).toContain("within 42 s");
+    expect(view.footer).not.toMatch(/within|\bs\b/u);
   });
 
   it("names an owner that failed to confirm and the preparation phase", () => {
     expect(
-      presentQuitProgress(run([{ stage: "preparation-begin" }]), 50).lines,
+      presentQuitProgress(run([{ stage: "preparation-begin" }]), 50_000).lines,
     ).toEqual(["Preparing the update"]);
     const failed = run([
       { stage: "closer-begin", closer: 0, name: "go-core" },
       { stage: "closer-end", closer: 0, name: "go-core", result: "failed" },
     ]);
-    expect(presentQuitProgress(failed, 3).lines).toEqual([
+    expect(presentQuitProgress(failed, 3_000).lines).toEqual([
       "Farol core did not confirm it stopped",
     ]);
   });
@@ -50,7 +51,7 @@ describe("Quit progress shows only what the drain reports", () => {
     const state = run([
       { stage: "closer-begin", closer: 0, name: "local-runtime-3" },
     ]);
-    expect(presentQuitProgress(state, 10).lines).toEqual([
+    expect(presentQuitProgress(state, 10_000).lines).toEqual([
       "Local helper is stopping",
     ]);
   });
@@ -70,6 +71,20 @@ describe("Quit progress shows only what the drain reports", () => {
       result: "confirmed",
     });
     expect(state.closers).toBe(closers);
-    expect(presentQuitProgress(state, 1).lines).toEqual(["Finishing up"]);
+    expect(presentQuitProgress(state, 1_000).lines).toEqual(["Finishing up"]);
+  });
+
+  it("offers Force Quit only after the grace period and promises no duration", () => {
+    const state = run([
+      { stage: "closer-begin", closer: 0, name: "connector" },
+    ]);
+    const early = presentQuitProgress(state, QUIT_FORCE_GRACE_MS - 1);
+    const late = presentQuitProgress(state, QUIT_FORCE_GRACE_MS);
+    expect(early.force).toBe(false);
+    expect(late.force).toBe(true);
+    // The old window told the owner Farol closes "within" about a minute.
+    expect(JSON.stringify([early, late])).not.toMatch(/within|minute/u);
+    expect(late.footer).toContain("Force Quit");
+    expect(late.lines).toEqual(["ChatGPT connection is stopping"]);
   });
 });

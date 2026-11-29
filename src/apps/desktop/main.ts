@@ -322,7 +322,11 @@ import {
   type QuitTrace,
   type QuitTracePhase,
 } from "../../../apps/desktop/quit/trace";
-import { createQuitProgressWindow } from "../../../apps/desktop/quit/panel";
+import {
+  QUIT_PANEL_SIZE,
+  createQuitProgressWindow,
+} from "../../../apps/desktop/quit/panel";
+import { createForceQuit } from "../../../apps/desktop/quit/force";
 import { removeRunMarker } from "./run-marker";
 import { quitClaim } from "../../../apps/desktop/host/claim";
 import { recordQuit } from "../../../apps/desktop/host/record";
@@ -3292,19 +3296,33 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   screen.on("display-removed", reconcileVisibleTestDisplay);
   screen.on("display-metrics-changed", reconcileVisibleTestDisplay);
   app.on("activate", reopenWindow);
-  // Quit waits, up to one deadline, for every owned child to confirm it
-  // stopped, then quits for real; what did not confirm is recorded instead
-  // of being reported as drained.
+  // Force Quit ends this process now, like a Force Quit from the Dock: no
+  // receipt, the run marker stays, and the next start checks what was left.
+  // It records that the owner forced it, then does not wait for any teardown.
+  const forceQuit = createForceQuit({
+    trace: () => quitTrace,
+    drained: () => quitDrained,
+    terminate: () => {
+      try {
+        process.kill(process.pid, "SIGKILL");
+      } catch {
+        app.exit(1);
+      }
+    },
+  });
   const quitProgress = createQuitProgressWindow({
-    deadlineMs: QUIT_DRAIN_DEADLINE_MS,
+    onForce: forceQuit,
     visible: () => windowMode !== "hidden",
     ...(windowMode === "secondary-visible"
       ? {
           placement: () =>
-            selectedVisibleTestPlacement({ width: 380, height: 220 }).bounds,
+            selectedVisibleTestPlacement({ ...QUIT_PANEL_SIZE }).bounds,
         }
       : {}),
   });
+  // Quit waits, up to one deadline, for every owned child to confirm it
+  // stopped, then quits for real; what did not confirm is recorded instead
+  // of being reported as drained.
   const quitDrain = createQuitDrain({
     deadlineMs: QUIT_DRAIN_DEADLINE_MS,
     observe: (stage) => {

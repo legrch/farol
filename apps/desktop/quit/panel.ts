@@ -7,15 +7,21 @@ import {
   presentQuitProgress,
   reduceQuitProgress,
   type QuitProgressState,
+  type QuitProgressView,
 } from "./progress";
 
-// One small inactive window that says what Quit is still waiting for. It is
-// strictly optional: nothing in the drain awaits it, it has no button that
-// changes Quit, closing it does not cancel Quit, and every callback after the
-// attempt ends is ignored. Electron's terminal exit destroys it directly.
+// One small window that says what Quit is still waiting for. It is strictly
+// optional: nothing in the drain awaits it, closing it does not cancel Quit,
+// and every callback after the attempt ends is ignored. Its one button, Force
+// Quit, appears after a short grace period and runs the owner-supplied
+// `onForce`; it never changes the drain itself. Electron's terminal exit
+// destroys the window directly.
 
 export const QUIT_PROGRESS_DELAY_MS = 1_500;
-const SIZE = { width: 380, height: 220 } as const;
+export const QUIT_PANEL_SIZE = { width: 380, height: 270 } as const;
+const SIZE = QUIT_PANEL_SIZE;
+/** The button is a link to this address; the window intercepts it. */
+export const QUIT_FORCE_URL = "farol-quit://force";
 
 const CSS = [
   ":root{color-scheme:light dark}",
@@ -23,7 +29,8 @@ const CSS = [
   "@media (prefers-color-scheme:dark){body{background:#1f1e22;color:#ece9f0}}",
   "h1{font-size:15px;font-weight:600;margin:0 0 12px}",
   "ul{margin:0 0 14px;padding-left:18px}li{margin:3px 0}",
-  "p{margin:0;opacity:.7;font-size:12px}",
+  "p{margin:0 0 14px;opacity:.7;font-size:12px}",
+  "a.force{display:inline-block;padding:6px 14px;border-radius:6px;background:#b3261e;color:#fff;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}",
 ].join("");
 const CSS_SHA256 = createHash("sha256").update(CSS).digest("base64");
 
@@ -37,22 +44,25 @@ function escape(text: string): string {
   );
 }
 
-export function quitProgressDocument(
-  view: ReturnType<typeof presentQuitProgress>,
-): string {
+export function quitProgressDocument(view: QuitProgressView): string {
   return [
     "<!doctype html><html><head><meta charset='utf-8'>",
     `<meta http-equiv='Content-Security-Policy' content="default-src 'none'; style-src 'sha256-${CSS_SHA256}'">`,
     `<title>${escape(view.title)}</title><style>${CSS}</style></head><body>`,
     `<h1>${escape(view.title)}</h1><ul>`,
     ...view.lines.map((line) => `<li>${escape(line)}</li>`),
-    `</ul><p>${escape(view.footer)}</p></body></html>`,
+    `</ul><p>${escape(view.footer)}</p>`,
+    view.force
+      ? `<a class='force' href='${QUIT_FORCE_URL}'>Force Quit</a>`
+      : "",
+    "</body></html>",
   ].join("");
 }
 
 export type QuitProgressWindowOptions = Readonly<{
-  deadlineMs: number;
   delayMs?: number;
+  /** Runs once when the owner presses Force Quit. Must not throw or block. */
+  onForce?: () => void;
   /** Hidden test launches never show it. */
   visible?: () => boolean;
   /** Bounds for test placement; the default centers on the active display. */
@@ -70,7 +80,9 @@ export function createQuitProgressWindow(
 ): QuitProgressWindow {
   const now = options.now ?? (() => Date.now());
   let state: QuitProgressState = createQuitProgress();
-  let deadlineAt: number | null = null;
+  let startedAt: number | null = null;
+  let lastDocument = "";
+  let forced = false;
   let disposed = false;
   let panel: BrowserWindow | null = null;
   let showTimer: NodeJS.Timeout | undefined;
@@ -96,13 +108,24 @@ export function createQuitProgressWindow(
     };
   };
   const render = () => {
-    if (disposed || !panel || panel.isDestroyed() || deadlineAt === null)
-      return;
-    const view = presentQuitProgress(state, (deadlineAt - now()) / 1000);
+    if (disposed || !panel || panel.isDestroyed() || startedAt === null) return;
+    const view = presentQuitProgress(state, now() - startedAt);
+    const document = quitProgressDocument(view);
+    // An unchanged document is not reloaded: a reload could swallow a click.
+    if (document === lastDocument) return;
+    lastDocument = document;
+    // The window starts non-focusable so it never takes focus by itself. A
+    // window that cannot become key may not take a click, so it can once the
+    // button is offered; showing it still does not activate it.
+    if (view.force) {
+      try {
+        panel.setFocusable(true);
+      } catch {
+        // The button is best effort; Quit itself is unchanged.
+      }
+    }
     void panel.webContents
-      .loadURL(
-        `data:text/html;charset=utf-8,${encodeURIComponent(quitProgressDocument(view))}`,
-      )
+      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(document)}`)
       .catch(() => undefined);
   };
   // Placement is checked again before the first show and whenever displays
@@ -167,6 +190,20 @@ export function createQuitProgressWindow(
       panel.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       panel.webContents.on("will-navigate", (event) => {
         // Only this module's own data documents load here.
+        if (event.url === QUIT_FORCE_URL) {
+          event.preventDefault();
+          // Offered only after the grace period; a stray address before that
+          // changes nothing.
+          if (!forced && !disposed && lastDocument.includes(QUIT_FORCE_URL)) {
+            forced = true;
+            try {
+              options.onForce?.();
+            } catch {
+              // Force Quit's own failure cannot be reported by this window.
+            }
+          }
+          return;
+        }
         if (!event.url.startsWith("data:text/html")) event.preventDefault();
       });
       panel.once("closed", () => {
@@ -192,8 +229,8 @@ export function createQuitProgressWindow(
     observe(stage) {
       if (disposed) return;
       try {
-        if (stage.stage === "drain-entered" && deadlineAt === null) {
-          deadlineAt = now() + options.deadlineMs;
+        if (stage.stage === "drain-entered" && startedAt === null) {
+          startedAt = now();
           showTimer = setTimeout(
             show,
             options.delayMs ?? QUIT_PROGRESS_DELAY_MS,

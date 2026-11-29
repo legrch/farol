@@ -28,7 +28,10 @@ export type QuitTraceEvent =
       signal: "SIGINT" | "SIGTERM";
       ignored: boolean;
     }>
-  | Readonly<{ stage: "marker"; result: "removed" | "kept" | "failed" }>;
+  | Readonly<{ stage: "marker"; result: "removed" | "kept" | "failed" }>
+  // The owner pressed Force Quit in the quit window. `drained` says whether
+  // the drain receipt had already confirmed that nothing was left.
+  | Readonly<{ stage: "force-quit"; drained: boolean }>;
 
 export type QuitTraceRecord = Readonly<
   {

@@ -8,14 +8,29 @@ const constructed = vi.hoisted(() => ({
   bounds: [] as { x: number }[],
   events: [] as string[],
   displays: new Map<string, () => void>(),
+  loaded: [] as string[],
+  navigate: null as
+    null | ((event: { url: string; preventDefault(): void }) => void),
+  focusable: [] as boolean[],
 }));
 vi.mock("electron", () => ({
   BrowserWindow: class {
     webContents = {
       setWindowOpenHandler: () => undefined,
-      on: () => undefined,
-      loadURL: () => Promise.resolve(),
+      on: (
+        event: string,
+        listener: (event: { url: string; preventDefault(): void }) => void,
+      ) => {
+        if (event === "will-navigate") constructed.navigate = listener;
+      },
+      loadURL: (url: string) => {
+        constructed.loaded.push(decodeURIComponent(url));
+        return Promise.resolve();
+      },
     };
+    setFocusable(value: boolean) {
+      constructed.focusable.push(value);
+    }
     constructor() {
       constructed.count++;
     }
@@ -52,7 +67,11 @@ vi.mock("electron", () => ({
   },
 }));
 
-import { createQuitProgressWindow, quitProgressDocument } from "./panel";
+import {
+  QUIT_FORCE_URL,
+  createQuitProgressWindow,
+  quitProgressDocument,
+} from "./panel";
 
 describe("Quit progress panel", () => {
   it("renders an inert, escaped document with a strict policy", () => {
@@ -60,10 +79,23 @@ describe("Quit progress panel", () => {
       title: "Farol is quitting",
       lines: ["<script>x</script>"],
       footer: "f",
+      force: false,
     });
     expect(html).toContain("default-src 'none'");
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("renders the Force Quit button only when the view asks for it", () => {
+    const base = { title: "t", lines: ["a"], footer: "f" };
+    expect(quitProgressDocument({ ...base, force: false })).not.toContain(
+      "Force Quit",
+    );
+    const html = quitProgressDocument({ ...base, force: true });
+    expect(html).toContain(
+      `<a class='force' href='${QUIT_FORCE_URL}'>Force Quit</a>`,
+    );
+    expect(html).toContain("default-src 'none'");
   });
 
   it("never opens a window for a Quit that finishes before the delay", () => {
@@ -71,7 +103,6 @@ describe("Quit progress panel", () => {
     constructed.count = 0;
     try {
       const panel = createQuitProgressWindow({
-        deadlineMs: 60_000,
         delayMs: 1_500,
       });
       panel.observe({ stage: "drain-entered" });
@@ -91,7 +122,6 @@ describe("Quit progress panel", () => {
     constructed.count = 0;
     try {
       const panel = createQuitProgressWindow({
-        deadlineMs: 60_000,
         delayMs: 1_500,
       });
       panel.observe({ stage: "drain-entered" });
@@ -108,7 +138,6 @@ describe("Quit progress panel", () => {
     constructed.count = 0;
     try {
       const panel = createQuitProgressWindow({
-        deadlineMs: 60_000,
         delayMs: 1_500,
         placement: () => {
           throw new Error("SECONDARY_DISPLAY_UNAVAILABLE");
@@ -135,7 +164,6 @@ describe("Quit progress panel", () => {
     let available = true;
     try {
       const panel = createQuitProgressWindow({
-        deadlineMs: 60_000,
         delayMs: 1_500,
         placement: () => {
           if (!available) throw new Error("DISPLAY_GONE");
@@ -171,7 +199,6 @@ describe("Quit progress panel", () => {
     let available = true;
     try {
       const panel = createQuitProgressWindow({
-        deadlineMs: 60_000,
         delayMs: 1_500,
         placement: () => {
           if (!available) throw new Error("DISPLAY_GONE");
@@ -205,7 +232,6 @@ describe("Quit progress panel", () => {
     let x = 10;
     try {
       const panel = createQuitProgressWindow({
-        deadlineMs: 60_000,
         delayMs: 1_500,
         placement: () => ({ x, y: 0, width: 380, height: 220 }),
       });
@@ -222,6 +248,85 @@ describe("Quit progress panel", () => {
         "show",
       ]);
       panel.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers Force Quit after a short grace, not at the start", () => {
+    vi.useFakeTimers();
+    Object.assign(constructed, { count: 0, loaded: [], navigate: null });
+    try {
+      const panel = createQuitProgressWindow({ delayMs: 1_500 });
+      panel.observe({ stage: "drain-entered" });
+      vi.advanceTimersByTime(1_600);
+      expect(constructed.count).toBe(1);
+      expect(constructed.loaded.at(-1)).not.toContain("Force Quit");
+      vi.advanceTimersByTime(3_000);
+      expect(constructed.loaded.at(-1)).toContain(`href='${QUIT_FORCE_URL}'`);
+      expect(constructed.loaded.at(-1)).not.toMatch(/within|minute/u);
+      panel.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not reload an unchanged document every second", () => {
+    vi.useFakeTimers();
+    Object.assign(constructed, { count: 0, loaded: [], navigate: null });
+    try {
+      const panel = createQuitProgressWindow({ delayMs: 1_500 });
+      panel.observe({ stage: "drain-entered" });
+      vi.advanceTimersByTime(20_000);
+      // One load before the grace period and one after it.
+      expect(constructed.loaded).toHaveLength(2);
+      panel.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("runs the Force Quit action once when the button is activated", () => {
+    vi.useFakeTimers();
+    Object.assign(constructed, { count: 0, loaded: [], navigate: null });
+    try {
+      const onForce = vi.fn();
+      const panel = createQuitProgressWindow({ delayMs: 1_500, onForce });
+      panel.observe({ stage: "drain-entered" });
+      vi.advanceTimersByTime(5_000);
+      const prevented: string[] = [];
+      const click = (url: string) =>
+        constructed.navigate?.({
+          url,
+          preventDefault: () => prevented.push(url),
+        });
+      click("https://example.com/");
+      click("data:text/html,ignored");
+      expect(onForce).not.toHaveBeenCalled();
+      click(QUIT_FORCE_URL);
+      click(QUIT_FORCE_URL);
+      expect(onForce).toHaveBeenCalledTimes(1);
+      expect(prevented).toContain(QUIT_FORCE_URL);
+      panel.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores Force Quit before the button is offered and after dispose", () => {
+    vi.useFakeTimers();
+    Object.assign(constructed, { count: 0, loaded: [], navigate: null });
+    try {
+      const onForce = vi.fn();
+      const panel = createQuitProgressWindow({ delayMs: 1_500, onForce });
+      panel.observe({ stage: "drain-entered" });
+      vi.advanceTimersByTime(1_600);
+      constructed.navigate?.({ url: QUIT_FORCE_URL, preventDefault() {} });
+      expect(onForce).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(4_000);
+      panel.dispose();
+      constructed.navigate?.({ url: QUIT_FORCE_URL, preventDefault() {} });
+      expect(onForce).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
