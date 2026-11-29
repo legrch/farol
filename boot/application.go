@@ -32,22 +32,11 @@ func serve(ctx context.Context, profileID string, launch *NativeLaunch, in io.Re
 	}
 	generation := hex.EncodeToString(bytes[:])
 	var native nativeApplication
-	methods := map[string]desktop.Method{}
-	methods = taskModelPolicyMethods()
-	for name, method := range taskModelCatalogueMethods() {
-		if _, exists := methods[name]; exists {
-			return errors.New("task_method_conflict")
-		}
-		methods[name] = method
-	}
-	for name, method := range taskCurrentSettingsMethods() {
-		if _, exists := methods[name]; exists {
-			return errors.New("task_method_conflict")
-		}
-		methods[name] = method
+	methods, err := taskMethods()
+	if err != nil {
+		return err
 	}
 	if launch != nil {
-		var err error
 		native, err = NewNativeRuntime(ctx, *launch, generation)
 		if err != nil {
 			return err
@@ -57,11 +46,9 @@ func serve(ctx context.Context, profileID string, launch *NativeLaunch, in io.Re
 		if err != nil {
 			return err
 		}
-		for name, method := range nativeMethods {
-			if _, exists := methods[name]; exists {
-				return errors.New("native_method_conflict")
-			}
-			methods[name] = method
+		methods, err = desktop.Merge(methods, nativeMethods)
+		if err != nil {
+			return errors.New("native_method_conflict")
 		}
 	}
 	server, err := desktop.New(desktop.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods})

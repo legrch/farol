@@ -1,0 +1,135 @@
+//go:build darwin
+
+package startup_test
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/legrch/farol/boot"
+)
+
+// The registered native desktop method set of each startup graph. A method that
+// is lost, added or silently overwritten while boot composes the runtime changes
+// one of these lists. Real private stores in a disposable profile root, with no
+// Electron host, provider, browser page or launched child process. The serve
+// path adds the Task catalogue, policy and settings methods; those are not
+// reachable through the exported runtime and are not claimed here.
+
+func fixtureID(t *testing.T) string {
+	t.Helper()
+	var value [16]byte
+	if _, err := rand.Read(value[:]); err != nil {
+		t.Fatal(err)
+	}
+	value[6] = value[6]&0x0f | 0x40
+	value[8] = value[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", value[:4], value[4:6], value[6:8], value[8:10], value[10:])
+}
+
+// launchFixture creates a private profile root under the repository's
+// _output/tmp, which the native profile policy accepts, unlike a world-writable
+// system temp ancestor.
+func launchFixture(t *testing.T, mutations bool) boot.NativeLaunch {
+	t.Helper()
+	parent, err := filepath.Abs(filepath.Join("..", "..", "..", "_output", "tmp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(parent, "startup-methods-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root, err = filepath.EvalSymlinks(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(root); err != nil {
+			t.Error(err)
+		}
+	})
+	children := []string{"computer", "chat", "task"}
+	if mutations {
+		children = append(children, filepath.Join("computer", "mutations"))
+	}
+	for _, child := range children {
+		if err := os.Mkdir(filepath.Join(root, child), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stat syscall.Stat_t
+	if err := syscall.Lstat(root, &stat); err != nil {
+		t.Fatal(err)
+	}
+	return boot.NativeLaunch{
+		Profile:    boot.ProfileBinding{ProfileID: fixtureID(t), Root: root, Device: uint64(stat.Dev), Inode: stat.Ino},
+		OwnerID:    "owner",
+		ComputerID: fixtureID(t),
+		Home:       root,
+		StoreMode:  "create",
+	}
+}
+
+func registeredMethods(t *testing.T, launch boot.NativeLaunch) []string {
+	t.Helper()
+	runtime, err := boot.NewNativeRuntime(context.Background(), launch, "startup-methods")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := runtime.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	methods, err := runtime.Methods()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(methods))
+	for name, method := range methods {
+		if method.Handle == nil {
+			t.Fatalf("method %s has no handler after the runtime's own wrapping", name)
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+func TestRegisteredMethodSetMatchesTheGolden(t *testing.T) {
+	cases := []struct {
+		name   string
+		launch func(*testing.T) boot.NativeLaunch
+		want   []string
+	}{
+		{"launch without a host lifetime", func(t *testing.T) boot.NativeLaunch { return launchFixture(t, false) }, legacyMethods},
+		{"retiring session with settings mutations", func(t *testing.T) boot.NativeLaunch {
+			launch := launchFixture(t, true)
+			launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "host-1", "child-1", true
+			return launch
+		}, retiringMethods},
+		{"fresh session with settings mutations", func(t *testing.T) boot.NativeLaunch {
+			launch := launchFixture(t, true)
+			launch.StartupMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "fresh", "host-1", "child-1", true
+			return launch
+		}, freshMethods},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := registeredMethods(t, tc.launch(t))
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("registered method set changed\nwant:\n%s\ngot:\n%s", strings.Join(tc.want, "\n"), strings.Join(got, "\n"))
+			}
+		})
+	}
+}
