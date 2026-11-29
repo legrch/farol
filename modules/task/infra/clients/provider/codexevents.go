@@ -10,7 +10,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // CodexEventSelection comes from the existing selected connection AFTER exact

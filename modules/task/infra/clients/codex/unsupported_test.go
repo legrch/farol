@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestNativeBoundaryIsUnavailableOffDarwin(t *testing.T) {

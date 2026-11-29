@@ -11,7 +11,7 @@ import (
 	taskport "github.com/legrch/farol/modules/task/app/port"
 	taskservice "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
 )
 

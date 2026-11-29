@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/modules/task/app/port"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/observation"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // Scripted storage port: only Read is reachable before the contract refuses.

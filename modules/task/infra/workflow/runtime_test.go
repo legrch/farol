@@ -17,7 +17,7 @@ import (
 	taskservice "github.com/legrch/farol/modules/task/app/services/task"
 	app "github.com/legrch/farol/modules/task/app/services/workflow"
 	"github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"

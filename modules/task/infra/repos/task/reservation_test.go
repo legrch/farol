@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/port"
 	reservationct "github.com/legrch/farol/modules/task/contracts/reservation"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func reservationOwner(t *testing.T, store port.AdmissionJournal) (*Owner, *Route, task.Intent, task.Task) {

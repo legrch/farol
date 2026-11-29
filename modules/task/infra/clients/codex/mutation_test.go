@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestSourceOnlyLostMutationAcknowledgementIsSticky(t *testing.T) {

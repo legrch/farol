@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestEveryByteFragmentationAndCRLFKeepsUsefulTextAndIdentity(t *testing.T) {

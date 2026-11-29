@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type EffortMapping struct{ Requested, Argument string }

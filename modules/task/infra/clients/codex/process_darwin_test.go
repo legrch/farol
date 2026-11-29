@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // Fixed bytes, shell builtins only: no descendants, external sleep or network.

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 const fixtureSession = "12345678-1234-1234-1234-123456789abc"

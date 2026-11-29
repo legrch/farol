@@ -5297,11 +5297,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/task/domain/events.go",
-      "detail": "File name outside the admitted vocabulary: events"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/task/infra/clients/provider/codexevents.go",
       "detail": "File name outside the admitted vocabulary: codexevents"
     },
@@ -6316,11 +6311,6 @@
       "detail": "Package clause release must equal domain"
     },
     {
-      "code": "GO_PACKAGE_DIR",
-      "file": "modules/task/domain",
-      "detail": "Package clause task must equal domain"
-    },
-    {
       "code": "GO_PACKAGE_NAME",
       "file": "cmd/faroldevcontrol",
       "detail": "Package name outside the admitted vocabulary: faroldevcontrol"
@@ -7332,11 +7322,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/task/domain/admission.go",
-      "detail": "Behavior without admission_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/task/infra/currentsettings/shape.go",
       "detail": "Behavior without shape_test.go"
     },
@@ -8104,11 +8089,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/task/app/services/currentsource/fixture_test.go",
       "detail": "No fixture.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/domain/workflow/audit_test.go",
-      "detail": "No audit.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
