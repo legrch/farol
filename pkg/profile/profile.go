@@ -2,6 +2,10 @@
 // exact, descriptor-anchored chain of directories whose fixed computer, chat and
 // task children are distinct, private and unchanged. It opens no state files and
 // creates, chmods, repairs or restores nothing.
+//
+// The kit has a single consumer, the composition root, by owner decision of
+// 2026-11-29: boot stays thin, so testable qualification logic lives here and
+// boot keeps only forwarders.
 package profile
 
 import (

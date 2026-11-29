@@ -25,6 +25,7 @@ type profileDouble struct {
 	openErr  map[int]error
 	statErr  map[int]error
 	onOpen   func(int)
+	swap     map[profileEntry]int // entry replaced between its stat and its open
 }
 
 var _ OS = (*profileDouble)(nil)
@@ -51,6 +52,12 @@ func (d *profileDouble) OpenDirectory(parent int, name string) (int, error) {
 	fd, ok := d.entries[profileEntry{parent, name}]
 	if !ok {
 		return -1, Fail(Unavailable)
+	}
+	if to, swapped := d.swap[profileEntry{parent, name}]; swapped {
+		d.entries[profileEntry{parent, name}] = to
+		d.parents[to] = parent
+		d.paths[to] = d.paths[fd]
+		fd = to
 	}
 	if err := d.openErr[fd]; err != nil {
 		return -1, err
@@ -340,5 +347,59 @@ func TestProfileZeroValueRoots(t *testing.T) {
 		if computer != (Root{}) || chat != (Root{}) || q.Close() != nil {
 			t.Fatal("zero value created roots or cleanup authority")
 		}
+	}
+}
+
+func TestProfileRefusesAnInvalidNamedEntryBeforeOpeningIt(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		fd     int
+		mutate func(*Metadata)
+	}{
+		{"ancestor writable", 1, func(m *Metadata) { m.Mode |= 0002 }},
+		{"child symlink", 3, func(m *Metadata) { m.Mode = 0120700 }},
+		{"task file", 5, func(m *Metadata) { m.Mode = 0100700 }},
+		{"child permissions", 4, func(m *Metadata) { m.Mode |= 0001 }},
+	} {
+		d, binding := newProfileDouble()
+		m := d.metadata[tc.fd]
+		tc.mutate(&m)
+		d.metadata[tc.fd] = m
+		q, err := qualify(binding, d)
+		if q != nil {
+			t.Fatalf("%s: qualified", tc.name)
+		}
+		requireProfileFailure(t, err, Refused)
+		for _, opened := range d.opened {
+			if opened == tc.fd {
+				t.Fatalf("%s: refused entry was opened", tc.name)
+			}
+		}
+		requireExactProfileCleanup(t, d)
+	}
+}
+
+func TestProfileRefusesAnEntryReplacedBetweenItsStatAndItsOpen(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fd   int
+		key  profileEntry
+	}{
+		{"ancestor", 1, profileEntry{0, "profiles"}},
+		{"profile root", 2, profileEntry{1, "selected"}},
+		{"computer", 3, profileEntry{2, "computer"}},
+		{"task", 5, profileEntry{2, "task"}},
+	} {
+		d, binding := newProfileDouble()
+		replacement := d.metadata[tc.fd]
+		replacement.Inode += 100
+		d.metadata[9] = replacement
+		d.swap = map[profileEntry]int{tc.key: 9}
+		q, err := qualify(binding, d)
+		if q != nil {
+			t.Fatalf("%s: replaced entry qualified", tc.name)
+		}
+		requireProfileFailure(t, err, Refused)
+		requireExactProfileCleanup(t, d)
 	}
 }
