@@ -306,9 +306,13 @@ export async function runExplicitConnectionCheck(
   const windowMs = () => timing.receiptWaitMs;
   for (;;) {
     if (sendOutcome) {
-      if (sendOutcome.threw) return unknown();
-      const result = sendOutcome.result;
+      // A Send that rejected is a Send that settled: once the dispatch was
+      // authorized it says nothing about the connector call either, so the
+      // receipt is still read until the window closes. Without a permit there
+      // was nothing to wait for.
+      const result = sendOutcome.threw ? undefined : sendOutcome.result;
       if (
+        result &&
         !dispatchRequested &&
         (result.state === "failed_before_submit" ||
           result.state === "not_authenticated")

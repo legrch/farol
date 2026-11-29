@@ -403,7 +403,12 @@ it("repeated browser dispatch callbacks do not obtain a second Go permit", async
   });
   expect((await f.run()).state).toBe("unknown");
   expect(f.sends()).toBe(1);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual(["dispatch"]);
+  // The Send rejected after a permit: the window closes with one unknown, and
+  // no second permit was ever taken.
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "unknown",
+  ]);
 });
 it("an unconfirmed original is observation-only after caller remount/recreation", async () => {
   const f = fixture();
@@ -585,4 +590,58 @@ it("publishes one unknown 90 s after the dispatch with the Send still pending, t
     "unknown",
   ]);
   expect(f.sends()).toBe(1);
+});
+
+// A Send that rejects after an authorized dispatch has settled; it does not end
+// the wait for the connector receipt.
+it("keeps reading the receipt after the Send rejected, and verifies when it appears", async () => {
+  vi.useFakeTimers();
+  const f = fixture("bootstrap");
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    throw new Error("PAGE_GONE");
+  });
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(settled).toBeUndefined();
+  f.proof(true);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await pending;
+  expect(settled).toMatchObject({ state: "verified", retained: false });
+  expect(f.sends()).toBe(1);
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+    "confirm",
+  ]);
+});
+it("publishes one unknown 90 s after the dispatch when the Send rejected and no receipt came", async () => {
+  vi.useFakeTimers();
+  const f = fixture("status");
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    throw new Error("PAGE_GONE");
+  });
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS - 1_000);
+  expect(settled).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(2_000);
+  await pending;
+  expect(settled).toEqual({
+    state: "unknown",
+    operationId: id,
+    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+  });
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+    "unknown",
+  ]);
 });
