@@ -86,6 +86,11 @@ const realTiming: ConnectionCheckTiming = {
   now: () => performance.now(),
   delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
+// Go settled the check as unknown because the connector slot could not record
+// the Send (boot/computercheck.go): a known terminal answer, not a lost reply.
+const sendUnrecorded = (error: unknown) =>
+  error instanceof BridgeError &&
+  error.code === "computer_connection_check_send_unrecorded";
 export const connectionCheckDigest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
@@ -193,9 +198,11 @@ export async function runExplicitConnectionCheck(
       // A lost Send acknowledgement, once the dispatch is authorized, says
       // nothing about the connector call: the receipt is still read (never the
       // acknowledgement again, and never a second Send) until the window
-      // closes. Every other lost reply leaves the record in a state only
-      // observation may settle.
-      if (stage !== "sent") rpcUncertain = true;
+      // closes. Go's classified answer that it could not record the Send is
+      // different: it has already settled the check as unknown, so the check
+      // ends at once with no further publication. Every other lost reply
+      // leaves the record in a state only observation may settle.
+      if (stage !== "sent" || sendUnrecorded(error)) rpcUncertain = true;
       throw error;
     }
   };

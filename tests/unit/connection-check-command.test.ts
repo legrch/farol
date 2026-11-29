@@ -704,3 +704,41 @@ it("publishes one unknown 90 s after the dispatch when the Send acknowledgement 
     "unknown",
   ]);
 });
+
+it("ends at once, with no further publication, on Go's classified send_unrecorded answer to the acknowledgement", async () => {
+  vi.useFakeTimers();
+  const f = fixture("status");
+  const original = f.go.advance.getMockImplementation()!;
+  f.go.advance.mockImplementation(async (input) => {
+    const result = await original(input);
+    if (input.stage === "sent")
+      throw new BridgeError(
+        "unknown",
+        "computer_connection_check_send_unrecorded",
+      );
+    return result;
+  });
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    return { state: "completed", code: null };
+  });
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(10);
+  await pending;
+  expect(settled).toEqual({
+    state: "unknown",
+    operationId: id,
+    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+  });
+  // A receipt after that, or the window closing, publishes nothing further.
+  f.proof(true);
+  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS);
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+  ]);
+  expect(f.sends()).toBe(1);
+});
