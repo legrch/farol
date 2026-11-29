@@ -301,7 +301,7 @@ The desktop selects it with no Python fallback.
 `/bin/cat` predecessor under `FAROL_LIVE_HELPER_NATIVE=1`. It has no apply or recover
 relaunch case on the compiled entry, since `/usr/bin/open` is the only launch seam.
 The launch is exercised in `infra/native/execution`:
-deterministic Milestone relaunch tests (`milestonerelaunch_test.go`, and for recovery `milestonerecover_test.go`) and, under
+deterministic Milestone relaunch tests (in `runtime_test.go`, which also holds the recovery ones) and, under
 `FAROL_RELAUNCH_NATIVE=1`, `TestNativeMilestoneRelaunchEndToEnd` over scratch bundles,
 which replaces `open` with a direct exec of a scratch executable and covers zero and nonzero open outcomes. Boot wiring
 tests (`releasehelperliverelaunch_test.go`) cover which capabilities each helper carries.
