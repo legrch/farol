@@ -87,13 +87,33 @@ func TestReadPipeRefusesEmptyStream(t *testing.T) {
 	}
 }
 
+// The deadline the caller supplies, not a fixed timeout or an early refusal
+// during descriptor setup, must end a stream whose peer never reaches EOF.
 func TestReadPipeBoundsAMissingEOF(t *testing.T) {
-	fd, writer := pipeWriter(t, true)
-	started := time.Now()
-	data, err := ReadPipe(fd, "test-pipe", started.Add(100*time.Millisecond), 8)
-	closeErr := writer.Close()
-	if err != io.ErrUnexpectedEOF || data != nil || closeErr != nil || time.Since(started) > 5*time.Second {
-		t.Fatal("missing EOF was not bounded", err, closeErr)
+	for _, c := range []struct {
+		name    string
+		payload []byte
+	}{
+		{"silent peer", nil},
+		{"bytes then silence", []byte(`{"synthetic":"partial"}`)},
+	} {
+		fd, writer := pipeWriter(t, true)
+		if c.payload != nil {
+			if _, err := writer.Write(c.payload); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const wait = 150 * time.Millisecond
+		started := time.Now()
+		data, err := ReadPipe(fd, "test-pipe", started.Add(wait), 64)
+		elapsed := time.Since(started)
+		closeErr := writer.Close()
+		if err != io.ErrUnexpectedEOF || data != nil || closeErr != nil {
+			t.Fatal(c.name, "missing EOF accepted", err, closeErr)
+		}
+		if elapsed < wait-30*time.Millisecond || elapsed >= time.Second {
+			t.Fatal(c.name, "supplied deadline not honoured", elapsed)
+		}
 	}
 }
 
