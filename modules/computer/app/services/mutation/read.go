@@ -21,59 +21,6 @@ func (s *Service) Read(ctx context.Context, r ReadRequest) (*ReadResponse, error
 	if _, err := s.Check(ctx, r); err != nil {
 		return nil, err
 	}
-	return s.observe(ctx, r, "")
-}
-
-// DigestQuery asks for the digest of one request.
-type DigestQuery struct{ Request CheckRequest }
-
-// DigestResult is the request digest that Read compares with the journal.
-type DigestResult struct{ Digest string }
-
-// Digest returns the request digest. A caller that retains it can drop the
-// payload and later call ReadDigest.
-func (s *Service) Digest(_ context.Context, q DigestQuery) (*DigestResult, error) {
-	if s == nil || s.digester == nil {
-		return nil, invalid()
-	}
-	digest, err := s.digester.Digest(digestInput(q.Request))
-	if err != nil || !state.SHA256(digest) {
-		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
-	}
-	return &DigestResult{Digest: digest}, nil
-}
-
-// ReadDigestQuery is a Read whose payload was dropped after Digest: Request
-// keeps its correlation fields and the target path and hash of its operation,
-// and Digest stands for the dropped payload.
-type ReadDigestQuery struct {
-	Request ReadRequest
-	Digest  string
-}
-
-// ReadDigestResult carries the same response Read returns.
-type ReadDigestResult struct{ Response *ReadResponse }
-
-// ReadDigest runs every authority, workspace and disclosure check Read runs;
-// only the payload digest is not recomputed.
-func (s *Service) ReadDigest(ctx context.Context, q ReadDigestQuery) (*ReadDigestResult, error) {
-	r := q.Request
-	if !s.matches(r) || r.Operation == nil || !state.SHA256(q.Digest) {
-		return nil, invalid()
-	}
-	if err := checkIdentity(r); err != nil {
-		return nil, err
-	}
-	out, err := s.observe(ctx, r, q.Digest)
-	if err != nil {
-		return nil, err
-	}
-	return &ReadDigestResult{Response: out}, nil
-}
-
-// observe is the shared tail of Read and ReadDigest. An empty digest is computed
-// from the request after the authority checks, exactly as Read always did.
-func (s *Service) observe(ctx context.Context, r ReadRequest, known string) (*ReadResponse, error) {
 	if _, err := s.current(ctx, r.WorkspaceID, convert(r.Operation).Path(), nil, nil); err != nil {
 		return nil, err
 	}
@@ -85,13 +32,9 @@ func (s *Service) observe(ctx context.Context, r ReadRequest, known string) (*Re
 	s.gate.Unlock()
 	// Execute's terminal observer must not be used: missing records must remain
 	// missing, and a read must never become a dispatch after restart.
-	digest := known
-	if digest == "" {
-		computed, err := s.Digest(ctx, DigestQuery{Request: r})
-		if err != nil {
-			return nil, err
-		}
-		digest = computed.Digest
+	digest, err := s.digester.Digest(digestInput(r))
+	if err != nil || !state.SHA256(digest) {
+		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}
 	expected := bindingFor(r, digest)
 	s.gate.Lock()

@@ -56,22 +56,14 @@ func cloneHash(v *string) *string {
 
 // Check returns only a content-free correlation summary. It observes no Task,
 // Computer, journal or filesystem and never admits or dispatches an operation.
-// checkIdentity validates the correlation fields of a request, not its payload.
-func checkIdentity(r CheckRequest) error {
+func (s *Service) Check(_ context.Context, r CheckRequest) (*CheckResponse, error) {
 	if !mutation.Identifier(r.OwnerID, 80) || r.TaskEpoch > mutation.MaxSafeInteger || r.Generation > mutation.MaxSafeInteger {
-		return authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
+		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	for _, id := range []string{r.OperationID, r.SessionID, r.TaskID, r.ParticipantID, r.TurnID, r.CallID, r.WorkspaceID} {
 		if !mutation.Identifier(id, 160) {
-			return authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
+			return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 		}
-	}
-	return nil
-}
-
-func (s *Service) Check(_ context.Context, r CheckRequest) (*CheckResponse, error) {
-	if err := checkIdentity(r); err != nil {
-		return nil, err
 	}
 	var op mutation.Operation
 	var summary Summary

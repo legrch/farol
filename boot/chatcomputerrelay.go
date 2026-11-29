@@ -148,9 +148,9 @@ func (s *ChatComputerIngress) returned(ctx context.Context, receipt wire.ChatCom
 		return err
 	}
 	s.mu.Lock()
-	// A settled call keeps its key, correlation and mutation observation owner
-	// (whose request already dropped its payload). The owner call and receipt are
-	// not needed again: another return is refused by the attempted flag.
+	// A settled call keeps its key, correlation and mutation observation owner.
+	// The owner call and receipt are not needed again: another return is refused
+	// by the attempted flag.
 	record.settled, record.call, record.receipt = true, nil, wire.ChatComputerReceipt{}
 	s.mu.Unlock()
 	return nil
