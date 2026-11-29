@@ -1,6 +1,6 @@
 package task
 
-import "github.com/legrch/farol/modules/task/domain"
+import "github.com/legrch/farol/modules/task/domain/task"
 
 // Count actual Task occupancy and original workflow callback reservations in
 // one image, deduplicated by coding Task. Unknown/missing work occupies a slot.

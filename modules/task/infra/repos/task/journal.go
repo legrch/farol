@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )

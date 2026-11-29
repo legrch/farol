@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 // clientProcess retains the original termination result even when proxy.fail

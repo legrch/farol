@@ -5,7 +5,7 @@ package codex
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type unavailableBoundary struct{}

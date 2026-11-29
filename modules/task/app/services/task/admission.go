@@ -2,7 +2,7 @@ package task
 
 import (
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // NewOwned is the production constructor seam. Boot supplies a selected route

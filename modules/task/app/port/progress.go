@@ -3,7 +3,7 @@ package port
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // Fingerprint returns the lowercase SHA-256 of the supplied canonical bytes.

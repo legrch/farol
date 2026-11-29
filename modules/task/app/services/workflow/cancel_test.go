@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/port"
 	app "github.com/legrch/farol/modules/task/app/services/workflow"
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
 

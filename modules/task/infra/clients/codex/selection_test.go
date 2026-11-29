@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	task "github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestSourceOnlyInvalidSelectionIsInert(t *testing.T) {

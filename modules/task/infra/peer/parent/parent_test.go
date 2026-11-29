@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type currentDouble struct {

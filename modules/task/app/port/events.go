@@ -3,7 +3,7 @@ package port
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/domain"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // EventJournal appends bounded metadata to the EXISTING operation atomically.
