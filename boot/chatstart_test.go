@@ -558,16 +558,13 @@ func TestChatStartRevokeMarkerAllowsExactlyOneAttemptPerAccountOwner(t *testing.
 }
 
 // A start the lifecycle queue refuses for capacity never produced a handle, so
-// its one-shot revoke marker could never be consumed. Without the old lifetime
-// cap these would pile up, one per refused start; the known before-effect
-// refusal releases its own marker and nothing else's.
-func TestChatStartCapacityRefusalReleasesOnlyItsOwnRevokeMarker(t *testing.T) {
+// nothing could ever consume a revoke marker for it. A refused start therefore
+// leaves no revoke state at all: with no lifetime cap, per-start markers would
+// otherwise pile up, one per refusal.
+func TestChatStartCapacityRefusalLeavesNoRevokeState(t *testing.T) {
 	ctx := context.Background()
 	f := newChatStartFixture(t)
 	started := f.startOrdinary(t, "marker-kept")
-	if len(f.ingress.withdrawals) != 1 {
-		t.Fatal("admitted start has no revoke marker", len(f.ingress.withdrawals))
-	}
 	// Fill the lifecycle queue. Enqueue refusals after admission still register a
 	// handle, so every call counts toward the request limit.
 	for n := 0; n < 1100; n++ {
@@ -581,27 +578,49 @@ func TestChatStartCapacityRefusalReleasesOnlyItsOwnRevokeMarker(t *testing.T) {
 			t.Fatal("full queue did not refuse the start with its capacity code", out, err)
 		}
 	}
-	if len(f.ingress.withdrawals) != 1 || len(f.ingress.handles) != handles || len(f.journal.entries) != entries {
-		t.Fatal("refused starts left markers or changed state", len(f.ingress.withdrawals), len(f.ingress.handles), len(f.journal.entries))
+	if len(f.ingress.revoked) != 0 || len(f.ingress.handles) != handles || len(f.journal.entries) != entries {
+		t.Fatal("refused starts left revoke state or changed state", len(f.ingress.revoked), len(f.ingress.handles), len(f.journal.entries))
 	}
-	if err := f.ingress.revokeAccount(ctx, "marker-kept-revoke", wire.ChatHandleRequest{HandleId: started.Handle.HandleId}); err != nil {
+	request := wire.ChatHandleRequest{HandleId: started.Handle.HandleId}
+	if err := f.ingress.revokeAccount(ctx, "marker-kept-revoke", request); err != nil {
 		t.Fatal("admitted account lost its revoke attempt", err)
+	}
+	if err := f.ingress.revokeAccount(ctx, "marker-kept-again", request); err == nil || len(f.ingress.revoked) != 1 {
+		t.Fatal("admitted account got a second revoke attempt", err)
 	}
 }
 
-// A lost journal outcome is not a known refusal: the admission may exist, so the
-// marker stays.
-func TestChatStartUnknownAdmissionKeepsItsRevokeMarker(t *testing.T) {
+// A lost journal outcome is not a refusal: when the handle was registered the
+// admission may exist, and its account keeps exactly one revoke attempt. When no
+// handle was registered there is nothing to revoke and no state is kept.
+func TestChatStartUnknownAdmissionKeepsOneRevokeAttemptPerRegisteredHandle(t *testing.T) {
 	for _, lost := range []string{"admit", "enqueue"} {
 		t.Run(lost, func(t *testing.T) {
+			ctx := context.Background()
 			f := newChatStartFixture(t)
 			f.journal.fail = lost
-			out, err := f.ingress.start(context.Background(), "unknown-start", chatStartInput())
+			out, err := f.ingress.start(ctx, "unknown-start", chatStartInput())
 			if err == nil || out != nil {
 				t.Fatal("lost journal outcome was admitted", out, err)
 			}
-			if len(f.ingress.withdrawals) != 1 {
-				t.Fatal("unknown admission released its revoke marker", len(f.ingress.withdrawals))
+			if len(f.ingress.revoked) != 0 {
+				t.Fatal("start left revoke state before any revoke", len(f.ingress.revoked))
+			}
+			f.journal.fail = ""
+			for id := range f.ingress.handles {
+				request := wire.ChatHandleRequest{HandleId: id}
+				if err := f.ingress.revokeAccount(ctx, "unknown-revoke", request); err != nil {
+					t.Fatal("registered handle of an unknown start lost its revoke attempt", err)
+				}
+				if err := f.ingress.revokeAccount(ctx, "unknown-revoke-again", request); err == nil {
+					t.Fatal("second revoke attempt admitted")
+				}
+			}
+			if lost == "admit" && len(f.ingress.handles) != 0 {
+				t.Fatal("lost admit registered a handle", len(f.ingress.handles))
+			}
+			if lost == "enqueue" && len(f.ingress.handles) != 1 {
+				t.Fatal("lost enqueue did not register its handle", len(f.ingress.handles))
 			}
 		})
 	}

@@ -190,12 +190,12 @@ func TestChatComputerMutationWireSettledCallDropsRequestPayload(t *testing.T) {
 	}
 	before := read(input.CallId)
 	record := joined.calls[chatComputerKey{h.id, input.CallId}]
-	if record.mutation == nil || record.result == nil {
+	if record.mutation == nil || len(record.terminal) == 0 {
 		t.Fatal("unsettled call lost its observation owner")
 	}
 	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "drop-return", chatComputerWireJSON(t, first.Receipt)), "Empty")
-	if record.mutation != nil || record.call != nil || record.receipt != (wire.ChatComputerReceipt{}) {
-		t.Fatal("settled write kept its request payload", record.mutation != nil)
+	if record.mutation != nil || record.call != nil || record.receipt != (wire.ChatComputerReceipt{}) || len(record.terminal) >= len(input.Content) {
+		t.Fatal("settled write kept its request payload", record.mutation != nil, len(record.terminal))
 	}
 	if after := read(input.CallId); !reflect.DeepEqual(after, before) {
 		t.Fatal("observation after settlement changed", after, before)

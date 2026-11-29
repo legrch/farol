@@ -165,10 +165,9 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 		return nil, errors.New("chat_computer_receipt_invalid")
 	}
 	s.mu.Lock()
-	record.receipt = receipt
-	// The known durable result is what a later observation of this call returns
-	// once the original request payload has been dropped at settlement.
-	record.result = result
+	// The known durable result bytes are what a later observation of this call
+	// returns once the original request payload is dropped at settlement.
+	record.receipt, record.terminal = receipt, raw
 	s.mu.Unlock()
 	return &wire.ChatComputerOutput{Receipt: receipt, Output: string(raw)}, nil
 }
@@ -184,32 +183,18 @@ func (s *ChatComputerIngress) observeMutation(ctx context.Context, input wire.Ch
 	s.mu.Lock()
 	record := s.calls[chatComputerKey{input.HandleId, input.CallId}]
 	var operation *computerMutationOperation
-	var settled *wire.ComputerMutationResponse
+	var terminal []byte
 	if record != nil && record.correlation.Binding == h.binding {
-		operation = record.mutation
-		if operation == nil && record.result != nil {
-			copied := *record.result
-			if copied.Receipt != nil {
-				receipt := *copied.Receipt
-				if receipt.BeforeSHA256 != nil {
-					before := *receipt.BeforeSHA256
-					receipt.BeforeSHA256 = &before
-				}
-				copied.Receipt = &receipt
-			}
-			if copied.Failure != nil {
-				failure := *copied.Failure
-				copied.Failure = &failure
-			}
-			settled = &copied
-		}
+		operation, terminal = record.mutation, record.terminal
 	}
 	s.mu.Unlock()
-	if settled != nil {
-		return &wire.ChatComputerMutationObservation{HandleId: input.HandleId, CallId: input.CallId, Result: *settled}, nil
-	}
 	if operation == nil {
-		return nil, computerUnavailable()
+		// A settled call dropped its request; serve the terminal result it kept.
+		var result wire.ComputerMutationResponse
+		if err := json.Unmarshal(terminal, &result); err != nil {
+			return nil, computerUnavailable()
+		}
+		return &wire.ChatComputerMutationObservation{HandleId: input.HandleId, CallId: input.CallId, Result: result}, nil
 	}
 	output, err := operation.read(ctx)
 	if err != nil {

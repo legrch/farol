@@ -49,16 +49,17 @@ type ChatIngress struct {
 	used         *fence.Fence
 	caller       *chatCallerIngress
 	accountClock chatport.AccountClock
-	// One revoke attempt per admitted account owner. All successor handles share
-	// this one-shot marker; it is not a capacity device.
-	withdrawals map[*accountapproval.Service]bool
+	// Account owners whose one revoke attempt is spent. All successor handles
+	// share one account owner, so one attempt covers them all. An entry exists
+	// only after a revoke through an admitted handle: a refused start leaves none.
+	revoked map[*accountapproval.Service]bool
 }
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
 	if facade == nil || validateIngress("Context", peer) != nil || !validIngressID(owner) {
 		return nil, errors.New("chat_ingress_invalid")
 	}
-	ingress := &ChatIngress{facade: facade, peer: peer, owner: owner, handles: make(map[string]chatHandle), used: fence.New(), withdrawals: make(map[*accountapproval.Service]bool)}
+	ingress := &ChatIngress{facade: facade, peer: peer, owner: owner, handles: make(map[string]chatHandle), used: fence.New(), revoked: make(map[*accountapproval.Service]bool)}
 	ingress.caller = newChatCallerIngress(ingress)
 	return ingress, nil
 }

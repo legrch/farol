@@ -8,7 +8,6 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
 	"github.com/legrch/farol/modules/chat/app/services/modelselection"
-	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/transport/desktop"
@@ -68,7 +67,6 @@ func (s *ChatIngress) start(ctx context.Context, operation string, in wire.ChatS
 	if err != nil {
 		return nil, readAccountRefusal("chat_start_model_capture_invalid")
 	}
-	s.withdrawals[owner] = true
 	selection := capture.Selection
 	resolved := wire.BrowserSelection{Provider: selection.Provider, Alias: selection.Alias, AccountId: selection.AccountID, ModelId: selection.ModelID, Effort: selection.Effort, Mode: selection.Mode, ToolsEnabled: selection.ToolsEnabled, ConnectorId: selection.ConnectorID, ConnectorGrantId: selection.ConnectorGrantID}
 	r := capture.Resolution
@@ -80,32 +78,12 @@ func (s *ChatIngress) start(ctx context.Context, operation string, in wire.ChatS
 	}
 	handle, err := s.createLocked(ctx, operation, input, account)
 	if err != nil {
-		s.releaseRefusedWithdrawal(owner, err)
 		return nil, err
 	}
 	if ctx.Err() != nil {
 		return nil, errors.New("chat_start_unconfirmed")
 	}
 	return &wire.ChatStarted{Handle: *handle, Selection: resolved, Resolution: resolution, Required: required}, nil
-}
-
-// releaseRefusedWithdrawal drops the one-shot revoke marker of an account whose
-// start was refused before any handle, journal write or browser IO existed: no
-// handle can ever consume it. Only the lifecycle's own queue-capacity refusal is
-// known to precede admission (the same classification PrepareNext relies on).
-// Any other error, including a lost journal outcome, keeps the marker, and so
-// does a registered handle. Caller holds mu.
-func (s *ChatIngress) releaseRefusedWithdrawal(owner *accountapproval.Service, err error) {
-	var failure *conversation.Failure
-	if !errors.As(err, &failure) || failure == nil || failure.Source != "chat-conversation" || failure.Retry != "never" || failure.Code != "CHAT_CAPACITY" {
-		return
-	}
-	for _, h := range s.handles {
-		if h.accountOwner == owner {
-			return
-		}
-	}
-	delete(s.withdrawals, owner)
 }
 
 // Every successor handle keeps the same account service. Revoking through an
@@ -120,12 +98,12 @@ func (s *ChatIngress) revokeAccount(ctx context.Context, operation string, in wi
 	if !ok || h.accountOwner == nil {
 		return readAccountRefusal("chat_account_not_owned")
 	}
-	if !validIngressID(operation) || !s.withdrawals[h.accountOwner] || ctx.Err() != nil || s.used.Claim(operation) != nil {
+	if !validIngressID(operation) || s.revoked[h.accountOwner] || ctx.Err() != nil || s.used.Claim(operation) != nil {
 		return readAccountRefusal("chat_account_revoke_refused")
 	}
-	// Consume this owner's one-shot marker before withdrawal so a late or
+	// Record this owner's one revoke attempt before withdrawal so a late or
 	// unknown result is never replayed.
-	delete(s.withdrawals, h.accountOwner)
+	s.revoked[h.accountOwner] = true
 	revision, err := h.accountOwner.Revision(ctx)
 	if err != nil {
 		return err
