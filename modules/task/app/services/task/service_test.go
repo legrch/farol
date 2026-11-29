@@ -2,6 +2,9 @@ package task
 
 // These providers and atomic in-memory journals prove application policy only.
 // They do not qualify durable filesystem publication, a native host or a provider.
+// CPU policy fixtures: real Task Service/Owner and atomic memory journal; no
+// native persistence, CLI/provider operation or actual parent Chat qualification.
+
 import (
 	"context"
 	"encoding/json"
@@ -10,9 +13,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/domain"
+	task "github.com/legrch/farol/modules/task/domain"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
+	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
 
 var ctx = context.Background()
@@ -218,8 +222,8 @@ func reference(p task.Provider, turn string) task.Reference {
 	}
 	return task.Reference{SessionID: "session", InvocationID: invocation}
 }
-func request(p task.Provider) CreateRequest {
-	return CreateRequest{OperationID: "create-1", TaskID: "task-1", Message: "bounded task", Selection: port.Selection{Provider: p, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
+func request(p task.Provider) CreateCommand {
+	return CreateCommand{OperationID: "create-1", TaskID: "task-1", Message: "bounded task", Selection: port.Selection{Provider: p, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 }
 func create(t *testing.T, s *Service, p task.Provider) {
 	t.Helper()
@@ -230,7 +234,7 @@ func create(t *testing.T, s *Service, p task.Provider) {
 }
 func complete(t *testing.T, s *Service) {
 	t.Helper()
-	r, err := s.Result(ctx, ResultRequest{"task-1"})
+	r, err := s.Result(ctx, ResultQuery{"task-1"})
 	if err != nil || !r.Retained || r.Text != "final" {
 		t.Fatalf("result: %+v %v", r, err)
 	}
@@ -318,7 +322,7 @@ func TestUnsupportedAndWrongProviderControlHaveNoEffect(t *testing.T) {
 	s, _, _, f, _ := setup(task.Claude)
 	create(t, s, task.Claude)
 	for _, action := range []task.Action{task.Message, task.Cancel, task.Continue} {
-		_, err := s.Control(ctx, MutationRequest{"control-" + string(action), "task-1", "follow-up", action})
+		_, err := s.Control(ctx, ControlCommand{"control-" + string(action), "task-1", "follow-up", action})
 		if err == nil {
 			t.Fatal(action)
 		}
@@ -326,7 +330,7 @@ func TestUnsupportedAndWrongProviderControlHaveNoEffect(t *testing.T) {
 	if f.calls != 1 {
 		t.Fatal(f.calls)
 	}
-	_, err := s.Control(ctx, MutationRequest{"resume", "task-1", "follow-up", task.Resume})
+	_, err := s.Control(ctx, ControlCommand{"resume", "task-1", "follow-up", task.Resume})
 	if !errors.Is(err, task.ErrState) {
 		t.Fatal(err)
 	}
@@ -342,7 +346,7 @@ func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 				action = task.Resume
 			}
 			f.receipt.Reference = reference(p, "turn-2")
-			r, err := s.Control(ctx, MutationRequest{"follow-up", "task-1", "next message", action})
+			r, err := s.Control(ctx, ControlCommand{"follow-up", "task-1", "next message", action})
 			if err != nil || r.Receipt.State != task.Known {
 				t.Fatalf("%+v %v", r, err)
 			}
@@ -362,11 +366,11 @@ func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 		create(t, s, task.Codex)
 		complete(t, s)
 		f.receipt.Reference = ref
-		r, err := s.Control(ctx, MutationRequest{"follow-up", "task-1", "next", task.Continue})
+		r, err := s.Control(ctx, ControlCommand{"follow-up", "task-1", "next", task.Continue})
 		if err != nil || r.Receipt.State != task.Uncertain {
 			t.Fatalf("%+v %v", r, err)
 		}
-		_, err = s.Control(ctx, MutationRequest{"new-key", "task-1", "next", task.Continue})
+		_, err = s.Control(ctx, ControlCommand{"new-key", "task-1", "next", task.Continue})
 		if !errors.Is(err, task.ErrUnknown) || f.calls != 2 {
 			t.Fatal(err, f.calls)
 		}
@@ -376,18 +380,18 @@ func TestCancelAcknowledgementIsNotTerminal(t *testing.T) {
 	s, _, _, f, _ := setup(task.Codex)
 	create(t, s, task.Codex)
 	f.receipt.CancelRequested = true
-	r, err := s.Control(ctx, MutationRequest{"cancel", "task-1", "", task.Cancel})
+	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
 	if err != nil || !r.Receipt.CancelRequested {
 		t.Fatal(r, err)
 	}
 	f.observation.Lifecycle = task.Running
 	f.observation.Result = ""
-	status, err := s.Status(ctx, StatusRequest{"task-1"})
+	status, err := s.Status(ctx, StatusQuery{"task-1"})
 	if err != nil || status.Task.Lifecycle != task.Running || !status.Task.CancelRequested {
 		t.Fatal(status, err)
 	}
 	f.observation.Lifecycle = task.Interrupted
-	result, err := s.Result(ctx, ResultRequest{"task-1"})
+	result, err := s.Result(ctx, ResultQuery{"task-1"})
 	if err != nil || result.Lifecycle != task.Interrupted || !result.Retained {
 		t.Fatal(result, err)
 	}
@@ -396,11 +400,11 @@ func TestMessageMustAcknowledgeExactActiveTurn(t *testing.T) {
 	s, _, _, f, _ := setup(task.Codex)
 	create(t, s, task.Codex)
 	f.receipt.Reference.TurnID = "foreign"
-	r, err := s.Control(ctx, MutationRequest{"steer", "task-1", "adjust task", task.Message})
+	r, err := s.Control(ctx, ControlCommand{"steer", "task-1", "adjust task", task.Message})
 	if err != nil || r.Receipt.State != task.Uncertain {
 		t.Fatal(r, err)
 	}
-	_, err = s.Control(ctx, MutationRequest{"another-steer", "task-1", "adjust task", task.Message})
+	_, err = s.Control(ctx, ControlCommand{"another-steer", "task-1", "adjust task", task.Message})
 	if !errors.Is(err, task.ErrUnknown) || f.calls != 2 {
 		t.Fatal(err, f.calls)
 	}
@@ -419,7 +423,7 @@ func TestAuthorityRevocationBeforeEffectAndBeforeDisclosure(t *testing.T) {
 	s, _, a, f, _ := setup(task.Codex)
 	create(t, s, task.Codex)
 	a.denied = true
-	_, err := s.Result(ctx, ResultRequest{"task-1"})
+	_, err := s.Result(ctx, ResultQuery{"task-1"})
 	if err == nil || f.reads != 0 {
 		t.Fatal("disclosed revoked task")
 	}
@@ -428,7 +432,7 @@ func TestObserveRejectsForeignTurnAndDoesNotPersistFalseTerminal(t *testing.T) {
 	s, j, _, f, _ := setup(task.Codex)
 	create(t, s, task.Codex)
 	f.observation.Reference.TurnID = "foreign"
-	_, err := s.Result(ctx, ResultRequest{"task-1"})
+	_, err := s.Result(ctx, ResultQuery{"task-1"})
 	if !errors.Is(err, task.ErrIdentity) {
 		t.Fatal(err)
 	}
@@ -442,7 +446,7 @@ func TestTerminalResultPersistsAcrossServiceReconnect(t *testing.T) {
 	create(t, s, task.Claude)
 	complete(t, s)
 	reconnect := newService(j, a, nil, nil)
-	r, err := reconnect.Result(ctx, ResultRequest{"task-1"})
+	r, err := reconnect.Result(ctx, ResultQuery{"task-1"})
 	if err != nil || !r.Retained || f.reads != 1 {
 		t.Fatal(r, err, f.reads)
 	}
@@ -451,7 +455,7 @@ func TestResultPersistenceLossRemainsUnknown(t *testing.T) {
 	s, j, _, _, _ := setup(task.Codex)
 	create(t, s, task.Codex)
 	j.failObserve = true
-	_, err := s.Result(ctx, ResultRequest{"task-1"})
+	_, err := s.Result(ctx, ResultQuery{"task-1"})
 	if !errors.Is(err, task.ErrUnknown) {
 		t.Fatal(err)
 	}
@@ -464,16 +468,16 @@ func TestDeliveryIsSeparateFromCompletionAndLostAckCannotResend(t *testing.T) {
 		t.Fatal("completion delivered implicitly")
 	}
 	d.err = errors.New("lost parent acknowledgement")
-	r, err := s.Deliver(ctx, DeliverRequest{"delivery", "task-1"})
+	r, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
 	if err != nil || r.Receipt.State != task.Uncertain {
 		t.Fatal(r, err)
 	}
 	reconnect := newService(j, a, map[task.Provider]port.Provider{task.Codex: f}, d)
-	r, err = reconnect.Deliver(ctx, DeliverRequest{"delivery", "task-1"})
+	r, err = reconnect.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
 	if err != nil || r.Receipt.State != task.Uncertain || d.calls != 1 {
 		t.Fatal(r, err, d.calls)
 	}
-	_, err = reconnect.Deliver(ctx, DeliverRequest{"other-delivery", "task-1"})
+	_, err = reconnect.Deliver(ctx, DeliverCommand{"other-delivery", "task-1"})
 	if !errors.Is(err, task.ErrUnknown) || d.calls != 1 || d.parent != (task.Parent{ThreadID: "parent", TurnID: "parent-turn"}) {
 		t.Fatal(err, d)
 	}
@@ -483,7 +487,7 @@ func TestDeliveryAcknowledgementReplaysWithoutSending(t *testing.T) {
 	create(t, s, task.Claude)
 	complete(t, s)
 	for n := 0; n < 2; n++ {
-		r, err := s.Deliver(ctx, DeliverRequest{"delivery", "task-1"})
+		r, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
 		if err != nil || r.Receipt.State != task.Known {
 			t.Fatal(r, err)
 		}
@@ -535,11 +539,11 @@ func TestDeliveredResultCannotBeSentWithAnotherKey(t *testing.T) {
 	s, _, _, _, d := setup(task.Codex)
 	create(t, s, task.Codex)
 	complete(t, s)
-	_, err := s.Deliver(ctx, DeliverRequest{"delivery", "task-1"})
+	_, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Deliver(ctx, DeliverRequest{"different-delivery", "task-1"})
+	_, err = s.Deliver(ctx, DeliverCommand{"different-delivery", "task-1"})
 	if !errors.Is(err, task.ErrState) || d.calls != 1 {
 		t.Fatal(err, d.calls)
 	}
@@ -549,7 +553,7 @@ func TestTerminalEvidenceSurvivesLaterFollowUp(t *testing.T) {
 	create(t, s, task.Codex)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
-	_, err := s.Control(ctx, MutationRequest{"follow-up", "task-1", "next", task.Continue})
+	_, err := s.Control(ctx, ControlCommand{"follow-up", "task-1", "next", task.Continue})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -603,7 +607,7 @@ func TestUntrustedParentCannotReceiveTaskResult(t *testing.T) {
 	create(t, s, task.Codex)
 	complete(t, s)
 	a.parentDenied = true
-	_, err = s.Deliver(ctx, DeliverRequest{"delivery", "task-1"})
+	_, err = s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
 	if err == nil || d.calls != 0 {
 		t.Fatal(err, d.calls)
 	}
@@ -624,7 +628,7 @@ func TestReconnectQueriesOperationWithoutSubmittingMutation(t *testing.T) {
 			_, _ = s.Create(ctx, request(task.Codex))
 			calls := f.calls
 			reconnect := newService(j, a, nil, nil)
-			r, err := reconnect.Operation(ctx, OperationRequest{"create-1"})
+			r, err := reconnect.Operation(ctx, OperationQuery{"create-1"})
 			if err != nil || r.Action != task.Create || f.calls != calls {
 				t.Fatal(r, err, f.calls)
 			}
@@ -652,7 +656,7 @@ func TestCancelReceiptCannotPretendTerminalProof(t *testing.T) {
 	create(t, s, task.Codex)
 	f.receipt.CancelRequested = true
 	f.receipt.Lifecycle = task.Interrupted
-	r, err := s.Control(ctx, MutationRequest{"cancel", "task-1", "", task.Cancel})
+	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
 	if err != nil || r.Receipt.State != task.Uncertain {
 		t.Fatal(r, err)
 	}
@@ -663,7 +667,7 @@ func TestClaudeCancelNeedsExplicitCapabilityAndSameInvocation(t *testing.T) {
 	create(t, s, task.Claude)
 	f.caps.Cancel = true
 	f.receipt.CancelRequested = true
-	r, err := s.Control(ctx, MutationRequest{"cancel", "task-1", "", task.Cancel})
+	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
 	if err != nil || r.Receipt.State != task.Known || r.Receipt.Reference.InvocationID != "create-1" {
 		t.Fatal(r, err)
 	}
@@ -681,7 +685,7 @@ func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 	if snapshot.Pending != "create-1" || j.lineage["create-1"].ThreadID != "thread" {
 		t.Fatal("lost uncertain lineage", snapshot)
 	}
-	query, err := s.Operation(ctx, OperationRequest{"create-1"})
+	query, err := s.Operation(ctx, OperationQuery{"create-1"})
 	if err != nil || query.Lineage.ThreadID != "thread" || query.Receipt.State != task.Uncertain {
 		t.Fatal("lost query lineage", query, err)
 	}
@@ -806,7 +810,7 @@ func TestContinueExactRejectsDifferentParentBeforeAnyProviderWork(t *testing.T) 
 			complete(t, s)
 			before, _ := j.Read(ctx, "task-1")
 			supports := p.supports
-			_, err := s.ContinueExact(ctx, ContinueExactRequest{"next", "task-1", "next", parent})
+			_, err := s.ContinueExact(ctx, ContinueExactCommand{"next", "task-1", "next", parent})
 			want := task.ErrIdentity
 			if !task.ID(parent) {
 				want = task.ErrInvalid
@@ -828,7 +832,7 @@ func TestContinueExactBindsRequestedParentInReplay(t *testing.T) {
 	create(t, s, task.Codex)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
-	req := ContinueExactRequest{"follow-up", "task-1", "next", "create-1"}
+	req := ContinueExactCommand{"follow-up", "task-1", "next", "create-1"}
 	out, err := s.ContinueExact(ctx, req)
 	if err != nil || out.Receipt.State != task.Known || out.Receipt.Reference != reference(task.Codex, "turn-2") {
 		t.Fatal(out, err)
@@ -850,7 +854,7 @@ func TestContinueExactBindsRequestedParentInReplay(t *testing.T) {
 	if _, err := s.ContinueExact(ctx, changed); !errors.Is(err, task.ErrConflict) {
 		t.Fatal(err)
 	}
-	if _, err := s.Control(ctx, MutationRequest{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, task.ErrConflict) {
+	if _, err := s.Control(ctx, ControlCommand{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, task.ErrConflict) {
 		t.Fatal("unguarded replay bypassed guard", err)
 	}
 	if f.calls != 2 {
@@ -877,12 +881,12 @@ func TestContinueExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 	loser := newService(j, a, map[task.Provider]port.Provider{task.Codex: blocked}, d)
 	done := make(chan error, 1)
 	go func() {
-		_, err := loser.ContinueExact(ctx, ContinueExactRequest{"loser", "task-1", "next", "create-1"})
+		_, err := loser.ContinueExact(ctx, ContinueExactCommand{"loser", "task-1", "next", "create-1"})
 		done <- err
 	}()
 	await(t, blocked.entered)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
-	if _, err := winner.ContinueExact(ctx, ContinueExactRequest{"winner", "task-1", "winner", "create-1"}); err != nil {
+	if _, err := winner.ContinueExact(ctx, ContinueExactCommand{"winner", "task-1", "winner", "create-1"}); err != nil {
 		t.Fatal(err)
 	}
 	f.observation.Reference = f.receipt.Reference
@@ -920,7 +924,7 @@ func TestContinueExactLostAcknowledgementsNeverReplayEffects(t *testing.T) {
 			case "rejected":
 				f.receipt = task.Receipt{State: task.Rejected, Code: "PROVIDER_REFUSED"}
 			}
-			req := ContinueExactRequest{"follow-up", "task-1", "next", "create-1"}
+			req := ContinueExactCommand{"follow-up", "task-1", "next", "create-1"}
 			first, err := s.ContinueExact(ctx, req)
 			if window == "admit" {
 				if !errors.Is(err, task.ErrUnknown) {
@@ -951,7 +955,7 @@ func TestContinueExactLostAcknowledgementsNeverReplayEffects(t *testing.T) {
 			if _, err := s.ContinueExact(ctx, changed); !errors.Is(err, task.ErrConflict) {
 				t.Fatal(err)
 			}
-			if _, err := s.Control(ctx, MutationRequest{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, task.ErrConflict) {
+			if _, err := s.Control(ctx, ControlCommand{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, task.ErrConflict) {
 				t.Fatal(err)
 			}
 			if f.calls != calls {
@@ -966,7 +970,7 @@ func TestContinueExactConcurrentSameOperationHasOneEffect(t *testing.T) {
 	create(t, s, task.Codex)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
-	req := ContinueExactRequest{"follow-up", "task-1", "next", "create-1"}
+	req := ContinueExactCommand{"follow-up", "task-1", "next", "create-1"}
 	start := make(chan struct{})
 	done := make(chan error, 2)
 	for n := 0; n < 2; n++ {
@@ -988,7 +992,7 @@ func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) 
 	create(t, s, task.Codex)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
-	req := MutationRequest{"follow-up", "task-1", "next", task.Continue}
+	req := ControlCommand{"follow-up", "task-1", "next", task.Continue}
 	if _, err := s.Control(ctx, req); err != nil {
 		t.Fatal(err)
 	}
@@ -1005,7 +1009,7 @@ func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) 
 	if _, err := s.Control(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ContinueExact(ctx, ContinueExactRequest{req.OperationID, req.TaskID, req.Message, "create-1"}); !errors.Is(err, task.ErrConflict) {
+	if _, err := s.ContinueExact(ctx, ContinueExactCommand{req.OperationID, req.TaskID, req.Message, "create-1"}); !errors.Is(err, task.ErrConflict) {
 		t.Fatal("legacy operation upgraded implicitly", err)
 	}
 	if f.calls != 2 {
@@ -1020,7 +1024,7 @@ func TestResumeExactRejectsHistoricalParentBeforeProviderWork(t *testing.T) {
 	create(t, s, task.Claude)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Claude, "turn-2")
-	if _, err := s.ResumeExact(ctx, ResumeExactRequest{"follow-up", "task-1", "next", "create-1"}); err != nil {
+	if _, err := s.ResumeExact(ctx, ResumeExactCommand{"follow-up", "task-1", "next", "create-1"}); err != nil {
 		t.Fatal(err)
 	}
 	f.observation.Reference = f.receipt.Reference
@@ -1029,7 +1033,7 @@ func TestResumeExactRejectsHistoricalParentBeforeProviderWork(t *testing.T) {
 		t.Run(parent, func(t *testing.T) {
 			before, _ := j.Read(ctx, "task-1")
 			supports, calls, reads := p.supports, f.calls, f.reads
-			_, err := s.ResumeExact(ctx, ResumeExactRequest{"third", "task-1", "next", parent})
+			_, err := s.ResumeExact(ctx, ResumeExactCommand{"third", "task-1", "next", parent})
 			want := task.ErrIdentity
 			if !task.ID(parent) {
 				want = task.ErrInvalid
@@ -1051,7 +1055,7 @@ func TestResumeExactReplayBindsPayloadParentAndAction(t *testing.T) {
 	create(t, s, task.Claude)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Claude, "turn-2")
-	req := ResumeExactRequest{"follow-up", "task-1", "next", "create-1"}
+	req := ResumeExactCommand{"follow-up", "task-1", "next", "create-1"}
 	out, err := s.ResumeExact(ctx, req)
 	if err != nil || out.Receipt.State != task.Known || out.Receipt.Reference != reference(task.Claude, "turn-2") {
 		t.Fatal(out, err)
@@ -1065,10 +1069,10 @@ func TestResumeExactReplayBindsPayloadParentAndAction(t *testing.T) {
 	if replay, err := s.ResumeExact(ctx, req); err != nil || *replay != *out {
 		t.Fatal(replay, err)
 	}
-	for _, mutate := range []func(*ResumeExactRequest){
-		func(r *ResumeExactRequest) { r.ExpectedDispatchID = "follow-up" },
-		func(r *ResumeExactRequest) { r.Message = "changed payload" },
-		func(r *ResumeExactRequest) { r.TaskID = "other-task" },
+	for _, mutate := range []func(*ResumeExactCommand){
+		func(r *ResumeExactCommand) { r.ExpectedDispatchID = "follow-up" },
+		func(r *ResumeExactCommand) { r.Message = "changed payload" },
+		func(r *ResumeExactCommand) { r.TaskID = "other-task" },
 	} {
 		changed := req
 		mutate(&changed)
@@ -1076,10 +1080,10 @@ func TestResumeExactReplayBindsPayloadParentAndAction(t *testing.T) {
 			t.Fatal("changed exact replay accepted", err)
 		}
 	}
-	if _, err := s.Control(ctx, MutationRequest{req.OperationID, req.TaskID, req.Message, task.Resume}); !errors.Is(err, task.ErrConflict) {
+	if _, err := s.Control(ctx, ControlCommand{req.OperationID, req.TaskID, req.Message, task.Resume}); !errors.Is(err, task.ErrConflict) {
 		t.Fatal("unguarded replay bypassed parent", err)
 	}
-	if _, err := s.ContinueExact(ctx, ContinueExactRequest{req.OperationID, req.TaskID, req.Message, req.ExpectedDispatchID}); !errors.Is(err, task.ErrConflict) {
+	if _, err := s.ContinueExact(ctx, ContinueExactCommand{req.OperationID, req.TaskID, req.Message, req.ExpectedDispatchID}); !errors.Is(err, task.ErrConflict) {
 		t.Fatal("ResumeExact aliased ContinueExact", err)
 	}
 	if f.calls != 2 {
@@ -1095,12 +1099,12 @@ func TestResumeExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 	loser := newService(j, a, map[task.Provider]port.Provider{task.Claude: blocked}, d)
 	done := make(chan error, 1)
 	go func() {
-		_, err := loser.ResumeExact(ctx, ResumeExactRequest{"loser", "task-1", "next", "create-1"})
+		_, err := loser.ResumeExact(ctx, ResumeExactCommand{"loser", "task-1", "next", "create-1"})
 		done <- err
 	}()
 	await(t, blocked.entered)
 	f.receipt.Reference = reference(task.Claude, "turn-2")
-	if _, err := winner.ResumeExact(ctx, ResumeExactRequest{"follow-up", "task-1", "winner", "create-1"}); err != nil {
+	if _, err := winner.ResumeExact(ctx, ResumeExactCommand{"follow-up", "task-1", "winner", "create-1"}); err != nil {
 		t.Fatal(err)
 	}
 	f.observation.Reference = f.receipt.Reference
@@ -1130,7 +1134,7 @@ func TestResumeExactRejectsCrossedClaudeSessionOrInvocation(t *testing.T) {
 			before, _ := j.Lookup(ctx, "create-1")
 			f.receipt.Reference = ref
 			f.progress = []task.Reference{ref}
-			req := ResumeExactRequest{"follow-up", "task-1", "next", "create-1"}
+			req := ResumeExactCommand{"follow-up", "task-1", "next", "create-1"}
 			out, err := s.ResumeExact(ctx, req)
 			if err != nil || out.Receipt.State != task.Uncertain {
 				t.Fatal("crossed lineage settled", out, err)
@@ -1144,5 +1148,242 @@ func TestResumeExactRejectsCrossedClaudeSessionOrInvocation(t *testing.T) {
 				t.Fatal("crossed session rewrote lineage or old result", op, old)
 			}
 		})
+	}
+}
+
+type parentWindowAuthority struct {
+	*fakeAuthority
+	parent       task.Parent
+	withdrawn    bool
+	parentChecks int
+}
+
+func (a *parentWindowAuthority) RecheckParent(_ context.Context, parent task.Parent) error {
+	a.parentChecks++
+	if a.withdrawn || parent != a.parent {
+		return task.ErrState
+	}
+	return nil
+}
+
+type parentWindowProvider struct {
+	*fakeProvider
+	afterSupports func()
+	supports      int
+}
+
+func (p *parentWindowProvider) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
+	p.supports++
+	caps, err := p.fakeProvider.Supports(ctx, b)
+	if p.afterSupports != nil {
+		p.afterSupports()
+	}
+	return caps, err
+}
+
+type parentWindowJournal struct {
+	*fakeJournal
+	afterAdmit, afterFinish func()
+	admits                  int
+}
+
+func (j *parentWindowJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*port.Admission, error) {
+	j.admits++
+	out, err := j.fakeJournal.Admit(ctx, i, revision, prepared)
+	if j.afterAdmit != nil {
+		j.afterAdmit()
+	}
+	return out, err
+}
+func (j *parentWindowJournal) Finish(ctx context.Context, id string, r task.Receipt, next task.Task) error {
+	err := j.fakeJournal.Finish(ctx, id, r, next)
+	if j.afterFinish != nil {
+		j.afterFinish()
+	}
+	return err
+}
+
+type parentWindowFixture struct {
+	service   *Service
+	journal   *parentWindowJournal
+	authority *parentWindowAuthority
+	provider  *parentWindowProvider
+	route     *taskrepo.Route
+	kind      task.Provider
+	action    task.Action
+}
+
+func parentWindowSetup(t *testing.T, kind task.Provider, action task.Action) *parentWindowFixture {
+	t.Helper()
+	_, _, baseAuthority, baseProvider, delivery := setup(kind)
+	f := &parentWindowFixture{journal: &parentWindowJournal{fakeJournal: journal()},
+		authority: &parentWindowAuthority{fakeAuthority: baseAuthority, parent: request(kind).Parent},
+		provider:  &parentWindowProvider{fakeProvider: baseProvider}, kind: kind, action: action}
+	owner, route := ownerRoute(t, f.journal)
+	f.route = route
+	selectService := func() {
+		var err error
+		f.service, err = NewOwned(f.route, f.authority, map[task.Provider]port.Provider{kind: f.provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	selectService()
+	if action != task.Create {
+		create(t, f.service, kind)
+		complete(t, f.service)
+		var err error
+		f.route, err = owner.Select(selection(2, "fresh-coding-turn"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		selectService()
+		f.provider.receipt.Reference = reference(kind, "turn-2")
+	}
+	return f
+}
+func (f *parentWindowFixture) operationID() string {
+	if f.action == task.Create {
+		return "create-1"
+	}
+	return "follow-up"
+}
+func (f *parentWindowFixture) mutate() (*ControlResult, error) {
+	if f.action == task.Create {
+		out, err := f.service.Create(ctx, request(f.kind))
+		if out == nil {
+			return nil, err
+		}
+		return &ControlResult{out.OperationID, out.TaskID, out.Receipt}, err
+	}
+	if f.action == task.Continue {
+		out, err := f.service.ContinueExact(ctx, ContinueExactCommand{"follow-up", "task-1", "next", "create-1"})
+		if out == nil {
+			return nil, err
+		}
+		return &ControlResult{out.OperationID, out.TaskID, out.Receipt}, err
+	}
+	out, err := f.service.ResumeExact(ctx, ResumeExactCommand{"follow-up", "task-1", "next", "create-1"})
+	if out == nil {
+		return nil, err
+	}
+	return &ControlResult{out.OperationID, out.TaskID, out.Receipt}, err
+}
+func parentWindowCases() []struct {
+	name   string
+	kind   task.Provider
+	action task.Action
+} {
+	return []struct {
+		name   string
+		kind   task.Provider
+		action task.Action
+	}{
+		{"codex create", task.Codex, task.Create}, {"claude create", task.Claude, task.Create},
+		{"codex continue", task.Codex, task.Continue}, {"claude resume", task.Claude, task.Resume},
+	}
+}
+func TestParentWithdrawalBeforeDispatch(t *testing.T) {
+	for _, c := range parentWindowCases() {
+		t.Run(c.name, func(t *testing.T) {
+			for _, window := range []string{"before-supports", "supports", "admit", "before-send"} {
+				t.Run(window, func(t *testing.T) {
+					f := parentWindowSetup(t, c.kind, c.action)
+					sends, admits, supports := f.provider.calls, f.journal.admits, f.provider.supports
+					withdraw := func() { f.authority.withdrawn = true }
+					switch window {
+					case "before-supports":
+						withdraw()
+					case "supports":
+						f.provider.afterSupports = withdraw
+					case "admit":
+						f.journal.afterAdmit = withdraw
+					case "before-send":
+						f.service.progress = func(record func(context.Context, task.Reference) error) port.Progress {
+							withdraw()
+							return providerclient.NewProgress(record)
+						}
+					}
+					out, err := f.mutate()
+					if f.provider.calls != sends {
+						t.Fatalf("parent withdrawn during %s reached Dispatch: sends=%d before=%d", window, f.provider.calls, sends)
+					}
+					if window == "before-supports" || window == "supports" {
+						if !errors.Is(err, task.ErrState) || out != nil || f.journal.admits != admits {
+							t.Fatalf("pre-admission withdrawal: out=%+v err=%v admits=%d", out, err, f.journal.admits)
+						}
+						if window == "before-supports" && f.provider.supports != supports {
+							t.Fatal("withdrawn parent reached Supports")
+						}
+					} else {
+						if err != nil || out == nil || out.Receipt.State != task.Uncertain || f.journal.admits != admits+1 {
+							t.Fatalf("post-admission withdrawal: out=%+v err=%v admits=%d", out, err, f.journal.admits)
+						}
+						op, _ := f.journal.Lookup(ctx, f.operationID())
+						if op == nil || op.Settled || op.Intent.Parent != f.authority.parent {
+							t.Fatal("withdrawal settled or changed the original intent")
+						}
+						requireAbsent(t, f.route, true)
+						beforeSends, beforeAdmits := f.provider.calls, f.journal.admits
+						_, _ = f.mutate()
+						opRead, err := f.service.Operation(ctx, OperationQuery{f.operationID()})
+						if err != nil || opRead.Receipt.State != task.Uncertain || f.provider.calls != beforeSends || f.journal.admits != beforeAdmits {
+							t.Fatal("retained unknown became another admission/send", err)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+func TestParentWithdrawalBlocksMutationDisclosureButKeepsHistoricalEvidence(t *testing.T) {
+	for _, c := range parentWindowCases() {
+		t.Run(c.name, func(t *testing.T) {
+			for _, window := range []string{"dispatch", "finish"} {
+				t.Run(window, func(t *testing.T) {
+					f := parentWindowSetup(t, c.kind, c.action)
+					sends := f.provider.calls
+					f.provider.receipt.Lifecycle, f.provider.receipt.Result = task.Completed, "known child result"
+					withdraw := func() { f.authority.withdrawn = true }
+					if window == "dispatch" {
+						f.provider.dispatch = func(func(task.Reference) error) { withdraw() }
+					} else {
+						f.journal.afterFinish = withdraw
+					}
+					out, err := f.mutate()
+					if !errors.Is(err, task.ErrState) || out != nil || f.provider.calls != sends+1 {
+						t.Fatalf("parent withdrawal disclosed mutation ACK: out=%+v err=%v sends=%d", out, err, f.provider.calls)
+					}
+					requireAbsent(t, f.route, true)
+					op, err := f.service.Operation(ctx, OperationQuery{f.operationID()})
+					if err != nil || op.Receipt.State != task.Known || op.Receipt.Result != "known child result" {
+						t.Fatal("discarded known durable receipt", op, err)
+					}
+					reads := f.provider.reads
+					result, err := f.service.Result(ctx, ResultQuery{"task-1"})
+					if err != nil || !result.Retained || result.Text != "known child result" || f.provider.reads != reads {
+						t.Fatal("historical read depends on a live parent or polls again", result, err)
+					}
+					_, err = f.service.Deliver(ctx, DeliverCommand{"delivery-blocked", "task-1"})
+					if !errors.Is(err, task.ErrState) {
+						t.Fatal("withdrawn parent delivery was allowed", err)
+					}
+					_, _ = f.mutate()
+					if f.provider.calls != sends+1 {
+						t.Fatal("disclosure refusal became retry")
+					}
+				})
+			}
+		})
+	}
+}
+func TestParentlessTaskDispatchDoesNotInventParentAuthority(t *testing.T) {
+	f := parentWindowSetup(t, task.Codex, task.Create)
+	req := request(task.Codex)
+	req.Parent = task.Parent{}
+	f.authority.withdrawn = true
+	out, err := f.service.Create(ctx, req)
+	if err != nil || out.Receipt.State != task.Known || f.authority.parentChecks != 0 || f.provider.calls != 1 {
+		t.Fatal(out, err, f.authority.parentChecks, f.provider.calls)
 	}
 }

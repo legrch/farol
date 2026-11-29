@@ -6,13 +6,13 @@ import (
 	"github.com/legrch/farol/modules/task/domain"
 )
 
-type StatusRequest struct{ TaskID string }
-type StatusResponse struct {
+type StatusQuery struct{ TaskID string }
+type StatusResult struct {
 	Task               task.Task
 	PendingOperationID string
 }
-type ResultRequest struct{ TaskID string }
-type ResultResponse struct {
+type ResultQuery struct{ TaskID string }
+type ResultResult struct {
 	TaskID, DispatchID string
 	Reference          task.Reference
 	Lifecycle          task.Lifecycle
@@ -20,7 +20,7 @@ type ResultResponse struct {
 	Retained           bool
 }
 
-func (s *Service) Status(ctx context.Context, req StatusRequest) (*StatusResponse, error) {
+func (s *Service) Status(ctx context.Context, req StatusQuery) (*StatusResult, error) {
 	if !task.ID(req.TaskID) {
 		return nil, task.ErrInvalid
 	}
@@ -56,10 +56,10 @@ func (s *Service) Status(ctx context.Context, req StatusRequest) (*StatusRespons
 	if err := s.recheck(ctx, current.Binding); err != nil {
 		return nil, err
 	}
-	return &StatusResponse{current, snapshot.Pending}, nil
+	return &StatusResult{current, snapshot.Pending}, nil
 }
-func (s *Service) Result(ctx context.Context, req ResultRequest) (*ResultResponse, error) {
-	status, err := s.Status(ctx, StatusRequest{req.TaskID})
+func (s *Service) Result(ctx context.Context, req ResultQuery) (*ResultResult, error) {
+	status, err := s.Status(ctx, StatusQuery{req.TaskID})
 	if err != nil {
 		return nil, err
 	}
@@ -67,11 +67,11 @@ func (s *Service) Result(ctx context.Context, req ResultRequest) (*ResultRespons
 	if status.PendingOperationID != "" {
 		return nil, task.ErrUnknown
 	}
-	return &ResultResponse{current.ID, current.DispatchID, current.Reference, current.Lifecycle, current.Result, current.Lifecycle.Terminal()}, nil
+	return &ResultResult{current.ID, current.DispatchID, current.Reference, current.Lifecycle, current.Result, current.Lifecycle.Terminal()}, nil
 }
 
-type OperationRequest struct{ OperationID string }
-type OperationResponse struct {
+type OperationQuery struct{ OperationID string }
+type OperationResult struct {
 	OperationID, TaskID string
 	Action              task.Action
 	Lineage             task.Reference
@@ -79,7 +79,7 @@ type OperationResponse struct {
 }
 
 // Operation is a read-only reconnect query. It never replays a mutation or calls a provider.
-func (s *Service) Operation(ctx context.Context, req OperationRequest) (*OperationResponse, error) {
+func (s *Service) Operation(ctx context.Context, req OperationQuery) (*OperationResult, error) {
 	if !task.ID(req.OperationID) {
 		return nil, task.ErrInvalid
 	}
@@ -102,5 +102,5 @@ func (s *Service) Operation(ctx context.Context, req OperationRequest) (*Operati
 	if !op.Settled {
 		receipt = task.Receipt{State: task.Uncertain}
 	}
-	return &OperationResponse{op.Intent.OperationID, op.Intent.TaskID, op.Intent.Action, op.Lineage, receipt}, nil
+	return &OperationResult{op.Intent.OperationID, op.Intent.TaskID, op.Intent.Action, op.Lineage, receipt}, nil
 }

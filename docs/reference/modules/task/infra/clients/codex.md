@@ -253,3 +253,13 @@ the root for Lead. Fresh cases do not retry any old unknown operation.
 This lane qualifies only exact owned proxy lifetime and physical selection.
 It does not qualify provider/schema/live T0, account/authentication, process
 groups/descendants, packaging, installed Farol, Dev or live outputs.
+
+## Source layout
+
+Files carry one admitted word each. `selection.go` owns the trusted `Selection`
+and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
+ports, `qualification.go` the follow-up schema witness, `client.go` the
+`Options`, limits and `Client`, `event.go` observed dispatch and notifications,
+`proxy.go` and `websocket.go` the App Server transport, `json.go` the strict
+parser and field accessors. Each file has its co-located unit test; exported
+names are unchanged.

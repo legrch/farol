@@ -202,11 +202,11 @@ func TestStartupActualTaskServiceRetainsDelayedInitWithoutUnknownFence(t *testin
 	if err != nil || created.Receipt.State != task.Known || created.Receipt.Lifecycle != task.Running {
 		t.Fatal("known empty-running became unknown admission", created, err)
 	}
-	result, err := svc.Result(hostTestCtx, tasksvc.ResultRequest{TaskID: "task"})
+	result, err := svc.Result(hostTestCtx, tasksvc.ResultQuery{TaskID: "task"})
 	if err != nil || !result.Retained || result.Text != "fixture final" {
 		t.Fatal(result, err)
 	}
-	events, err := svc.Execution(hostTestCtx, tasksvc.ExecutionRequest{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
+	events, err := svc.Execution(hostTestCtx, tasksvc.ExecutionQuery{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
 	if err != nil || events.Pending || !events.Retained || len(events.Page.Events) != 2 || events.Delivery != "not_observed" {
 		t.Fatal(events, err)
 	}

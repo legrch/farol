@@ -618,9 +618,9 @@ func hostTestService(t *testing.T, owner *taskrepo.Owner, s Selection, h *Host, 
 	}
 	return svc
 }
-func hostTestCreateRequest(s Selection) tasksvc.CreateRequest {
+func hostTestCreateRequest(s Selection) tasksvc.CreateCommand {
 	b := s.Binding
-	return tasksvc.CreateRequest{OperationID: "operation", TaskID: s.Scope.TaskID, Message: "bounded fixture", Selection: port.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
+	return tasksvc.CreateCommand{OperationID: "operation", TaskID: s.Scope.TaskID, Message: "bounded fixture", Selection: port.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
 }
 func TestHostActualTaskServiceRetainsEventsAndPriorExactSessionResult(t *testing.T) {
 	f := hostTestNew(t, hostTestFrame{data: fixtureInit}, hostTestFrame{data: fixtureResult, final: true})
@@ -636,15 +636,15 @@ func TestHostActualTaskServiceRetainsEventsAndPriorExactSessionResult(t *testing
 	if err != nil || created.Receipt.State != task.Known || created.Receipt.Lifecycle != task.Running {
 		t.Fatal(created, err)
 	}
-	started, err := svc.Execution(hostTestCtx, tasksvc.ExecutionRequest{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
+	started, err := svc.Execution(hostTestCtx, tasksvc.ExecutionQuery{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
 	if err != nil || len(started.Page.Events) != 1 || started.Retained || started.Delivery != "not_observed" {
 		t.Fatal(started, err)
 	}
-	result, err := svc.Result(hostTestCtx, tasksvc.ResultRequest{TaskID: "task"})
+	result, err := svc.Result(hostTestCtx, tasksvc.ResultQuery{TaskID: "task"})
 	if err != nil || !result.Retained || result.Text != "fixture final" {
 		t.Fatal(result, err)
 	}
-	retained, err := svc.Execution(hostTestCtx, tasksvc.ExecutionRequest{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
+	retained, err := svc.Execution(hostTestCtx, tasksvc.ExecutionQuery{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
 	if err != nil || len(retained.Page.Events) != 2 || !retained.Retained || retained.ResultEvidence != "task_journal" || retained.Delivery != "not_observed" {
 		t.Fatal(retained, err)
 	}
@@ -657,20 +657,20 @@ func TestHostActualTaskServiceRetainsEventsAndPriorExactSessionResult(t *testing
 	g.host = g.buildHost()
 	g.host.output = nil
 	resume := hostTestService(t, owner, g.selection, g.host, a)
-	followed, err := resume.Control(hostTestCtx, tasksvc.MutationRequest{OperationID: "resume-2", TaskID: "task", Action: task.Resume, Message: "bounded fixture"})
+	followed, err := resume.Control(hostTestCtx, tasksvc.ControlCommand{OperationID: "resume-2", TaskID: "task", Action: task.Resume, Message: "bounded fixture"})
 	if err != nil || followed.Receipt.State != task.Known || followed.Receipt.Reference.SessionID != oldRef.SessionID || followed.Receipt.Reference.InvocationID == oldRef.InvocationID {
 		t.Fatal(followed, err)
 	}
-	result2, err := resume.Result(hostTestCtx, tasksvc.ResultRequest{TaskID: "task"})
+	result2, err := resume.Result(hostTestCtx, tasksvc.ResultQuery{TaskID: "task"})
 	if err != nil || !result2.Retained || result2.Text != "resume final" {
 		t.Fatal(result2, err)
 	}
-	prior, err := resume.Execution(hostTestCtx, tasksvc.ExecutionRequest{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
+	prior, err := resume.Execution(hostTestCtx, tasksvc.ExecutionQuery{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
 	if err != nil || !prior.Retained || prior.Result != "fixture final" || prior.Reference != oldRef || len(prior.Page.Events) != 2 {
 		t.Fatal("follow-up overwrote retained result", prior, err)
 	}
 	reads, resolves := g.process.reads, a.resolves
-	op, err := svc.Operation(hostTestCtx, tasksvc.OperationRequest{OperationID: "operation"})
+	op, err := svc.Operation(hostTestCtx, tasksvc.OperationQuery{OperationID: "operation"})
 	if err != nil || op.Receipt.Result != "fixture final" || op.Receipt.Reference != oldRef || g.process.reads != reads || a.resolves != resolves || f.process.starts != 1 || g.process.starts != 1 {
 		t.Fatal("reconnect repeated provider work", op, err)
 	}
@@ -708,7 +708,7 @@ func TestHostTaskServiceLostAckReconnectDoesNotCallReconstructedHost(t *testing.
 			if err != nil || replay.Receipt.State != task.Uncertain || g.process.prepares+g.process.starts+g.process.reads != 0 || g.gateCalls != 0 || a.resolves != resolves {
 				t.Fatal("lost ACK reconstructed child", replay, err)
 			}
-			op, err := reconnected.Operation(hostTestCtx, tasksvc.OperationRequest{OperationID: "operation"})
+			op, err := reconnected.Operation(hostTestCtx, tasksvc.OperationQuery{OperationID: "operation"})
 			if err != nil || op.Receipt.State != task.Uncertain {
 				t.Fatal(op, err)
 			}
@@ -718,7 +718,7 @@ func TestHostTaskServiceLostAckReconnectDoesNotCallReconstructedHost(t *testing.
 			if where == "start-ack" && op.Lineage != (task.Reference{}) {
 				t.Fatal("Start echo invented provider identity", op)
 			}
-			retained, err := reconnected.Execution(hostTestCtx, tasksvc.ExecutionRequest{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
+			retained, err := reconnected.Execution(hostTestCtx, tasksvc.ExecutionQuery{TaskID: "task", DispatchID: "operation", Limit: 4, IncludeResult: true})
 			if err != nil || !retained.Pending || retained.Retained || retained.Result != "" {
 				t.Fatal("unknown fabricated retained terminal", retained, err)
 			}

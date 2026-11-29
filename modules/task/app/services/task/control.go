@@ -6,72 +6,129 @@ import (
 	"github.com/legrch/farol/modules/task/domain"
 )
 
-// ContinueExactRequest opts into dispatch-scoped completed-parent control.
-// MutationRequest remains unchanged for existing positional and legacy callers.
-type ContinueExactRequest struct {
+// ContinueExactCommand opts into dispatch-scoped completed-parent control.
+// ControlCommand remains unchanged for existing positional and legacy callers.
+type ContinueExactCommand struct {
 	OperationID, TaskID, Message, ExpectedDispatchID string
+}
+
+// ContinueExactResult is the receipt of one admitted ContinueExact operation.
+type ContinueExactResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
 }
 
 // ContinueExact binds the requested parent dispatch to the same snapshot whose
 // revision is admitted by the existing journal CAS. It never substitutes latest
 // state after an independent parent read, and never selects a new admission epoch.
-func (s *Service) ContinueExact(ctx context.Context, req ContinueExactRequest) (*MutationResponse, error) {
+func (s *Service) ContinueExact(ctx context.Context, req ContinueExactCommand) (*ContinueExactResult, error) {
 	if !task.ID(req.ExpectedDispatchID) {
 		return nil, task.ErrInvalid
 	}
-	return s.control(ctx, MutationRequest{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Action: task.Continue}, req.ExpectedDispatchID)
+	out, err := s.control(ctx, mutationCommand{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Action: task.Continue}, req.ExpectedDispatchID)
+	if err != nil {
+		return nil, err
+	}
+	return (*ContinueExactResult)(out), nil
 }
 
-// ResumeExactRequest is independent of ContinueExactRequest and legacy callers.
+// ResumeExactCommand is independent of ContinueExactCommand and legacy callers.
 // The trusted Root supplies the selected Claude invocation and admission route.
-type ResumeExactRequest struct {
+type ResumeExactCommand struct {
 	OperationID, TaskID, Message, ExpectedDispatchID string
+}
+
+// ResumeExactResult is the receipt of one admitted ResumeExact operation.
+type ResumeExactResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
 }
 
 // ResumeExact guards the selected terminal dispatch in the existing snapshot
 // and journal CAS. It resumes through task.Resume, never through ContinueExact.
-func (s *Service) ResumeExact(ctx context.Context, req ResumeExactRequest) (*MutationResponse, error) {
+func (s *Service) ResumeExact(ctx context.Context, req ResumeExactCommand) (*ResumeExactResult, error) {
 	if !task.ID(req.ExpectedDispatchID) {
 		return nil, task.ErrInvalid
 	}
-	return s.control(ctx, MutationRequest{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Action: task.Resume}, req.ExpectedDispatchID)
+	out, err := s.control(ctx, mutationCommand{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Action: task.Resume}, req.ExpectedDispatchID)
+	if err != nil {
+		return nil, err
+	}
+	return (*ResumeExactResult)(out), nil
 }
 
-// MessageExactRequest selects the existing active dispatch, not a new turn.
+// MessageExactCommand selects the existing active dispatch, not a new turn.
 // The owner captures its provider reference in the same snapshot/journal CAS.
-type MessageExactRequest struct {
+type MessageExactCommand struct {
 	OperationID, TaskID, Message, ExpectedDispatchID string
 }
 
-func (s *Service) MessageExact(ctx context.Context, req MessageExactRequest) (*MutationResponse, error) {
+// MessageExactResult is the receipt of one admitted MessageExact operation.
+type MessageExactResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
+}
+
+func (s *Service) MessageExact(ctx context.Context, req MessageExactCommand) (*MessageExactResult, error) {
 	if !task.ID(req.ExpectedDispatchID) {
 		return nil, task.ErrInvalid
 	}
-	return s.control(ctx, MutationRequest{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Action: task.Message}, req.ExpectedDispatchID)
+	out, err := s.control(ctx, mutationCommand{OperationID: req.OperationID, TaskID: req.TaskID, Message: req.Message, Action: task.Message}, req.ExpectedDispatchID)
+	if err != nil {
+		return nil, err
+	}
+	return (*MessageExactResult)(out), nil
 }
 
-// CancelExactRequest binds cancellation to the original dispatch and complete
+// CancelExactCommand binds cancellation to the original dispatch and complete
 // provider reference. It cannot select authority or a new admission epoch.
-type CancelExactRequest struct {
+type CancelExactCommand struct {
 	OperationID, TaskID, ExpectedDispatchID string
 	ExpectedReference                       task.Reference
 }
 
-func (s *Service) CancelExact(ctx context.Context, req CancelExactRequest) (*MutationResponse, error) {
+// CancelExactResult is the receipt of one admitted CancelExact operation.
+type CancelExactResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
+}
+
+func (s *Service) CancelExact(ctx context.Context, req CancelExactCommand) (*CancelExactResult, error) {
 	if !exactTargetValid(req.ExpectedDispatchID, req.ExpectedReference) {
 		return nil, task.ErrInvalid
 	}
-	return s.controlTarget(ctx, MutationRequest{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Cancel}, req.ExpectedDispatchID, &req.ExpectedReference)
+	out, err := s.controlTarget(ctx, mutationCommand{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Cancel}, req.ExpectedDispatchID, &req.ExpectedReference)
+	if err != nil {
+		return nil, err
+	}
+	return (*CancelExactResult)(out), nil
+}
+
+// ControlCommand selects Continue, Resume, Message or Cancel for a Task
+// through its legacy, unguarded target.
+type ControlCommand struct {
+	OperationID, TaskID, Message string
+	Action                       task.Action
+}
+
+// ControlResult is the receipt of one admitted Control operation.
+type ControlResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
 }
 
 // Control distinguishes active Message/Cancel from terminal Continue/Resume.
-func (s *Service) Control(ctx context.Context, req MutationRequest) (*MutationResponse, error) {
-	return s.control(ctx, req, "")
+func (s *Service) Control(ctx context.Context, req ControlCommand) (*ControlResult, error) {
+	out, err := s.control(ctx, mutationCommand(req), "")
+	if err != nil {
+		return nil, err
+	}
+	return (*ControlResult)(out), nil
 }
-func (s *Service) control(ctx context.Context, req MutationRequest, expectedDispatchID string) (*MutationResponse, error) {
+func (s *Service) control(ctx context.Context, req mutationCommand, expectedDispatchID string) (*mutationResult, error) {
 	return s.controlTarget(ctx, req, expectedDispatchID, nil)
 }
-func (s *Service) controlTarget(ctx context.Context, req MutationRequest, expectedDispatchID string, expectedReference *task.Reference) (*MutationResponse, error) {
+func (s *Service) controlTarget(ctx context.Context, req mutationCommand, expectedDispatchID string, expectedReference *task.Reference) (*mutationResult, error) {
 	if !validRequest(req) || (req.Action != task.Continue && req.Action != task.Resume && req.Action != task.Message && req.Action != task.Cancel) {
 		return nil, task.ErrInvalid
 	}

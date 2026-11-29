@@ -391,7 +391,7 @@ func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Create(filesystemCtx, tasksvc.CreateRequest{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
+	_, err = s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 	if err := r.WithCurrent(filesystemCtx, func(b *port.CurrentBinding) error { active = b != nil; return nil }); err != nil || !active {
 		t.Fatal("selected owner did not publish")
 	}
-	result, err := s.Result(filesystemCtx, tasksvc.ResultRequest{TaskID: "task"})
+	result, err := s.Result(filesystemCtx, tasksvc.ResultQuery{TaskID: "task"})
 	if err != nil || !result.Retained || result.Text != "final" {
 		t.Fatalf("result: %+v %v", result, err)
 	}
