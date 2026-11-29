@@ -90,11 +90,26 @@ export function quitProgressCategory(name: string): string {
   return CATEGORY[name] ?? "Local helper";
 }
 
-/** Plain lines for the window: what is still running, grouped. */
+/** How long Quit runs before the window offers Force Quit. */
+export const QUIT_FORCE_GRACE_MS = 3_000;
+
+export type QuitProgressView = Readonly<{
+  title: string;
+  lines: readonly string[];
+  footer: string;
+  /** True once Quit has run past the grace period: show the Force Quit button. */
+  force: boolean;
+}>;
+
+/**
+ * Plain lines for the window: what is still running, grouped. The window makes
+ * no promise about how long Quit takes; after the grace period it offers
+ * Force Quit instead.
+ */
 export function presentQuitProgress(
   state: QuitProgressState,
-  secondsLeft: number,
-): Readonly<{ title: string; lines: readonly string[]; footer: string }> {
+  elapsedMs: number,
+): QuitProgressView {
   const waiting = new Map<string, number>();
   const failed = new Set<string>();
   for (const closer of state.closers.values()) {
@@ -115,10 +130,13 @@ export function presentQuitProgress(
     if (!waiting.has(category))
       lines.push(`${category} did not confirm it stopped`);
   if (state.step === "recording") lines.push("Saving the quit record");
-  const left = Math.max(0, Math.ceil(secondsLeft));
+  const force = elapsedMs >= QUIT_FORCE_GRACE_MS;
   return {
     title: "Farol is quitting",
     lines: lines.length ? lines : ["Finishing up"],
-    footer: `Farol closes on its own within ${left} s. Nothing you started is repeated.`,
+    footer: force
+      ? "Taking too long? Force Quit closes Farol right now. Anything still running is checked the next time Farol starts."
+      : "Nothing you started is repeated.",
+    force,
   };
 }

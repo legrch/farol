@@ -22,7 +22,16 @@ export type RecordPorts = Readonly<{
   recordQuitReceipt: (receipt: QuitDrainReceipt) => Promise<void>;
   /** The owner write: lets the launcher end an exit teardown that hangs. */
   setQuitDrained: (drained: boolean) => void;
-  removeMarker: () => Promise<Readonly<{ removed: boolean }> | undefined>;
+  /**
+   * Set only when the whole record phase succeeded for a drained Quit: receipt
+   * written and run marker confirmed removed (an absent marker does not count).
+   * It alone permits the immediate hard exit; `setQuitDrained` keeps its earlier
+   * meaning.
+   */
+  setQuitRecorded: (recorded: boolean) => void;
+  removeMarker: () => Promise<
+    Readonly<{ removed: boolean; reason?: string }> | undefined
+  >;
   quitTrace: () => Pick<QuitTrace, "record"> | null;
 }>;
 
@@ -76,6 +85,9 @@ export function recordQuit(
           stage: "marker",
           result: marker?.removed === true ? "removed" : "kept",
         });
+        // Only a confirmed removal counts: a missing marker is not proof that
+        // this run's marker was removed, so it keeps the graceful exit.
+        ports.setQuitRecorded(marker?.removed === true);
       } catch (error) {
         ports.quitTrace()?.record({ stage: "marker", result: "failed" });
         throw error;

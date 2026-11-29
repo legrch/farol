@@ -28,7 +28,24 @@ export type QuitTraceEvent =
       signal: "SIGINT" | "SIGTERM";
       ignored: boolean;
     }>
-  | Readonly<{ stage: "marker"; result: "removed" | "kept" | "failed" }>;
+  | Readonly<{ stage: "marker"; result: "removed" | "kept" | "failed" }>
+  // The single terminal owner ran: `reason` is what asked for the end (the
+  // drained hard exit or the owner's Force Quit; both appear when both ran) and
+  // `drained` whether the drain receipt had already confirmed nothing was left.
+  | Readonly<{
+      stage: "terminal";
+      reason: "drained-exit" | "force" | "exit-after-force";
+      drained: boolean;
+    }>
+  // The last step of Quit began. `recorded` is true when the whole record phase
+  // succeeded (receipt written, marker removed) and `announced` when the
+  // launcher was told the Quit was drained; both permit the hard exit.
+  | Readonly<{
+      stage: "exit-begin";
+      drained: boolean;
+      recorded: boolean;
+      announced: boolean;
+    }>;
 
 export type QuitTraceRecord = Readonly<
   {

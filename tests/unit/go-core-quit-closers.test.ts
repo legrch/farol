@@ -92,6 +92,7 @@ describe("actual Quit record composition flushes final operation observations", 
       warn,
       recordQuitReceipt: receipt,
       setQuitDrained: () => {},
+      setQuitRecorded: () => {},
       removeMarker: marker,
       quitTrace: () => null,
     });

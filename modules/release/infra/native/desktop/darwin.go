@@ -229,6 +229,10 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 	// be reused: this owner alone may signal it, unlike an outside helper.
 	var quitAt time.Time
 	killed := false
+	// announced: the desktop sent the exact drained-Quit frame. A desktop that
+	// then ends itself by SIGKILL, to skip a teardown that can hang, finished
+	// the same drained Quit as the watchdog's kill would have.
+	announced := false
 	for {
 		select {
 		case sig := <-signals:
@@ -250,6 +254,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 				if !exited && quitAt.IsZero() {
 					quitAt = time.Now()
 				}
+				announced = true
 				break
 			}
 			b, err := parse(line, desktop.pid, time.Now().UnixMilli(), validate)
@@ -305,11 +310,30 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 			pid := int(event.Ident)
 			if pid == desktop.pid && !exited {
 				exited = true // disable all signal forwarding BEFORE reaping
+				// A frame written just before the desktop ended itself may still be
+				// in flight to this loop. Read what is already there, bounded, so a
+				// drained Quit is not mistaken for a crash.
+				if frames != nil && !announced {
+					accepted, refused := readExitFrames(frames, 250*time.Millisecond)
+					announced = accepted
+					if refused {
+						_, _ = io.WriteString(diagnostics, "desktop_launcher_binding_refused\n")
+						frames = nil
+						metadata.Close()
+						ack.Close()
+					}
+				}
 				err := command.Wait()
 				if err != nil {
 					status = 79
 					if command.ProcessState != nil && command.ProcessState.ExitCode() >= 0 {
 						status = command.ProcessState.ExitCode()
+					}
+					// An accepted drained Quit ended by SIGKILL (the watchdog's, or the
+					// desktop's own hard exit) is a clean desktop exit: report code 0
+					// so the packaged teardown contract sees the same receipt.
+					if (killed || announced) && killedByWatchdog(command) {
+						status = 0
 					}
 				}
 				if killed {
@@ -328,10 +352,6 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 			quitAt = time.Time{}
 		}
 		if exited && len(helpers) == 0 {
-			if killed && killedByWatchdog(command) {
-				// The desktop finished a drained Quit; only its teardown hung.
-				return 0
-			}
 			return status
 		}
 	}
@@ -382,6 +402,28 @@ func exactLines(data []byte, atEOF bool) (int, []byte, error) {
 		return len(data), nil, nil
 	}
 	return 0, nil, nil
+}
+
+// readExitFrames reads the frames already in flight when the desktop's exit is
+// observed, bounded by limit. Like the live path, the first line that is not the
+// exact drained-Quit frame closes admission: a quit frame after it is never
+// honored. accepted is true only for the quit frame read before any such line.
+func readExitFrames(frames <-chan []byte, limit time.Duration) (accepted, refused bool) {
+	grace := time.After(limit)
+	for {
+		select {
+		case line, ok := <-frames:
+			if !ok {
+				return accepted, refused
+			}
+			if !bytes.Equal(line, quitFrame) {
+				return accepted, true
+			}
+			accepted = true
+		case <-grace:
+			return accepted, refused
+		}
+	}
 }
 
 // killedByWatchdog reports whether the reaped child ended by SIGKILL, so an

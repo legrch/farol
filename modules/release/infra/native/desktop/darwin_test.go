@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -153,6 +154,10 @@ func TestLifetimeActor(t *testing.T) {
 			// Body without its newline, then the channel closes: never a frame.
 			_, _ = metadata.Write(quitFrame)
 			metadata.Close()
+		case "quit-desktop-badframe":
+			// An invalid line first, then the exact quit frame, in one write: the
+			// first invalid line closes admission, so the frame must not count.
+			_, _ = metadata.Write(append(append([]byte("not-a-binding\n"), quitFrame...), '\n'))
 		case "quit-desktop-crlf":
 			_, _ = metadata.Write(append(append([]byte(nil), quitFrame...), '\r', '\n'))
 		default:
@@ -167,6 +172,11 @@ func TestLifetimeActor(t *testing.T) {
 			// desktop itself rather than inferred from guardian timing.
 			time.Sleep(900 * time.Millisecond)
 			_ = os.WriteFile(filepath.Join(root, "alive"), nil, 0600)
+			time.Sleep(time.Hour)
+		}
+		if role == "quit-desktop-selfkill" || role == "quit-desktop-badframe" {
+			// The desktop's own hard exit after a drained Quit.
+			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 			time.Sleep(time.Hour)
 		}
 		if role == "quit-desktop-truncated" || role == "quit-desktop-crlf" {
@@ -510,12 +520,20 @@ func TestLifetimeNativeQuitExitWatchdog(t *testing.T) {
 	}
 	out, err, took := run("quit-guardian-hang", 10*time.Second)
 	hangRoot := lastRoot
-	if err != nil || !strings.Contains(out, "desktop_launcher_quit_watchdog") || !strings.Contains(out, "desktop_launcher_desktop_exit pid=") {
+	if err != nil || !strings.Contains(out, "desktop_launcher_quit_watchdog") || !regexp.MustCompile(`desktop_launcher_desktop_exit pid=[0-9]+ code=0\n`).MatchString(out) {
 		t.Fatalf("hung drained desktop was not finished: %v\n%s", err, out)
 	}
 	_ = took
 	if _, err := os.Stat(filepath.Join(hangRoot, "alive")); err != nil {
 		t.Fatalf("the desktop was killed before most of the grace had passed: %v\n%s", err, out)
+	}
+	out, err, _ = run("quit-guardian-selfkill", 10*time.Second)
+	if err != nil || strings.Contains(out, "quit_watchdog") || !regexp.MustCompile(`desktop_launcher_desktop_exit pid=[0-9]+ code=0\n`).MatchString(out) {
+		t.Fatalf("a desktop that ended itself after a drained Quit was not reported as a clean exit: %v\n%s", err, out)
+	}
+	out, err, _ = run("quit-guardian-badframe", 10*time.Second)
+	if err == nil || !regexp.MustCompile(`desktop_launcher_desktop_exit pid=[0-9]+ code=79\n`).MatchString(out) {
+		t.Fatalf("an invalid line before the quit frame still yielded a clean exit: %v\n%s", err, out)
 	}
 	out, err, _ = run("quit-guardian-exit", 10*time.Second)
 	if err != nil || strings.Contains(out, "quit_watchdog") {
@@ -525,6 +543,35 @@ func TestLifetimeNativeQuitExitWatchdog(t *testing.T) {
 		out, err, _ = run(role, 0)
 		if err == nil || err.Error() != "timeout" || strings.Contains(out, "quit_watchdog") {
 			t.Fatalf("%s: a desktop without an exact frame was killed: %v\n%s", role, err, out)
+		}
+	}
+}
+
+func TestReadExitFramesRefusesAtTheFirstInvalidLine(t *testing.T) {
+	feed := func(lines ...string) <-chan []byte {
+		c := make(chan []byte, len(lines))
+		for _, l := range lines {
+			c <- []byte(l)
+		}
+		close(c)
+		return c
+	}
+	frame := string(quitFrame)
+	cases := []struct {
+		name              string
+		lines             []string
+		accepted, refused bool
+	}{
+		{"quit frame alone", []string{frame}, true, false},
+		{"invalid line, then the quit frame", []string{"not-a-binding", frame}, false, true},
+		{"quit frame, then an invalid line", []string{frame, "not-a-binding"}, true, true},
+		{"carriage-return frame is not the frame", []string{frame + "\r"}, false, true},
+		{"nothing", nil, false, false},
+	}
+	for _, c := range cases {
+		accepted, refused := readExitFrames(feed(c.lines...), time.Second)
+		if accepted != c.accepted || refused != c.refused {
+			t.Fatalf("%s: accepted=%v refused=%v, want %v %v", c.name, accepted, refused, c.accepted, c.refused)
 		}
 	}
 }
