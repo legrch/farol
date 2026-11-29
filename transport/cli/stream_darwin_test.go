@@ -1,22 +1,19 @@
 //go:build darwin
 
-package boot
+package cli
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
-func TestNativeEmptyRecoveryDeadlineStreamsQualifyOwnedBlockingDescriptors(t *testing.T) {
-	if !*ingressNative {
-		t.Skip("Requires exclusive native lane and -ingress-native")
-	}
+func TestDeadlineStreamsQualifyOwnedBlockingDescriptors(t *testing.T) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -32,10 +29,10 @@ func TestNativeEmptyRecoveryDeadlineStreamsQualifyOwnedBlockingDescriptors(t *te
 	fd := -1
 	var nativeErr error
 	if err := raw.Control(func(original uintptr) {
-		fd, nativeErr = unix.Dup(int(original))
+		fd, nativeErr = syscall.Dup(int(original))
 		if nativeErr == nil {
-			unix.CloseOnExec(fd)
-			nativeErr = unix.SetNonblock(fd, false)
+			syscall.CloseOnExec(fd)
+			nativeErr = syscall.SetNonblock(fd, false)
 		}
 	}); err != nil || nativeErr != nil {
 		t.Fatal(err, nativeErr)
@@ -45,7 +42,7 @@ func TestNativeEmptyRecoveryDeadlineStreamsQualifyOwnedBlockingDescriptors(t *te
 	if inherited.SetReadDeadline(time.Now().Add(time.Second)) == nil {
 		t.Fatal("fixture did not reproduce nonpollable inherited descriptor")
 	}
-	in, _, closeStreams, err := emptyRecoveryDeadlineStreams(inherited, writer)
+	in, _, closeStreams, err := DeadlineStreams(inherited, writer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,16 +65,21 @@ func TestNativeEmptyRecoveryDeadlineStreamsQualifyOwnedBlockingDescriptors(t *te
 	}
 }
 
-func TestNativeEmptyRecoveryDeadlineStreamsRefuseRegularFile(t *testing.T) {
-	if !*ingressNative {
-		t.Skip("Requires exclusive native lane and -ingress-native")
-	}
+func TestDeadlineStreamsRefuseRegularFile(t *testing.T) {
 	f, err := os.Create(filepath.Join(t.TempDir(), "ordinary-file"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if _, _, closeStreams, err := emptyRecoveryDeadlineStreams(f, io.Discard); err == nil || closeStreams != nil {
+	if _, _, closeStreams, err := DeadlineStreams(f, io.Discard); err == nil || closeStreams != nil {
 		t.Fatal("regular file accepted as child pipe")
+	}
+}
+
+func TestDeadlineStreamsPassThroughPurePeers(t *testing.T) {
+	peer := bytes.NewReader([]byte("x"))
+	in, out, closeStreams, err := DeadlineStreams(peer, io.Discard)
+	if err != nil || in != peer || out != io.Discard || closeStreams() != nil {
+		t.Fatal("pure peers were not passed through", err)
 	}
 }
