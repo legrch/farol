@@ -802,13 +802,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
-      "amount": 29
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/application.go",
-      "detail": "for statements",
-      "amount": 3
+      "amount": 26
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1756,25 +1750,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeruntime.go",
       "detail": "conditions other than err != nil",
-      "amount": 45
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeruntime.go",
-      "detail": "for statements",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeruntime.go",
-      "detail": "lines beyond the 400-line budget",
-      "amount": 27
+      "amount": 38
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeruntime.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 2
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
