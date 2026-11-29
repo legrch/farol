@@ -58,6 +58,9 @@ type computerMutationOperation struct {
 	attempted bool
 	contract  *mutationct.Contract
 	request   mutationct.ExecuteRequest
+	// digest stands for the request payload once the one execution attempt is
+	// over and compact dropped the payload; empty until then.
+	digest string
 }
 
 func mutationInputCopy(input mutationct.Operation) mutationct.Operation {
@@ -116,14 +119,30 @@ func (o *computerMutationOperation) execute(ctx context.Context) (*mutationct.Ex
 	}
 	o.attempted = true
 	o.mu.Unlock()
-	return o.contract.Execute(ctx, o.request)
+	out, err := o.contract.Execute(ctx, o.request)
+	o.compact()
+	return out, err
+}
+
+// compact drops the file content or edits of the copied request after its one
+// execution attempt: the attempted flag forbids another, and observation needs
+// only the correlation fields, the path and the request digest. If the digest
+// cannot be computed the request stays whole and observation recomputes it.
+func (o *computerMutationOperation) compact() {
+	request, digest, err := o.contract.Retain(o.request)
+	if err != nil {
+		return
+	}
+	o.mu.Lock()
+	o.request, o.digest = request, digest
+	o.mu.Unlock()
 }
 
 func (o *computerMutationOperation) read(ctx context.Context) (*mutationct.ReadResponse, error) {
 	if o == nil || o.contract == nil || ctx == nil || ctx.Err() != nil {
 		return nil, mutationInvalid()
 	}
-	return o.contract.Read(ctx, o.request)
+	return o.contract.ReadRetained(ctx, o.request, o.digest)
 }
 
 type chatComputerMutation struct {

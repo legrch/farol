@@ -79,3 +79,75 @@ func TestMutationReadInvalidStoredStateIsUnavailable(t *testing.T) {
 		t.Fatal("invalid state caused effect")
 	}
 }
+
+// ReadDigest runs every check Read runs and differs only in taking the payload
+// digest from the caller: same disclosure, same refusals after authority loss,
+// and a wrong digest never reads another operation's record.
+func TestMutationReadDigestSharesReadAuthorityAndDisclosure(t *testing.T) {
+	f := newExecutionFixture(t)
+	if _, err := f.service.Execute(context.Background(), f.request); err != nil {
+		t.Fatal(err)
+	}
+	computed, err := f.service.Digest(context.Background(), DigestQuery{Request: f.request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := computed.Digest
+	stripped := f.request
+	write, ok := stripped.Operation.(Write)
+	if !ok {
+		t.Fatal("fixture request is not a write")
+	}
+	stripped.Operation = Write{RelativePath: write.RelativePath, ExpectedSHA256: write.ExpectedSHA256}
+	full, err := f.service.Read(context.Background(), f.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readDigest := func(s *Service, r ReadRequest, digest string) (*ReadResponse, error) {
+		out, err := s.ReadDigest(context.Background(), ReadDigestQuery{Request: r, Digest: digest})
+		if err != nil {
+			return nil, err
+		}
+		return out.Response, nil
+	}
+	got, err := readDigest(f.service, stripped, digest)
+	if err != nil || got.Phase != full.Phase || got.Publication != full.Publication || got.CallID != full.CallID || got.Receipt == nil || *got.Receipt != *full.Receipt {
+		t.Fatalf("%#v %v", got, err)
+	}
+	if f.native.calls != 1 || f.store.admissions != 1 || f.store.saves != 1 {
+		t.Fatal("digest read dispatched")
+	}
+	_, err = readDigest(f.service, stripped, "bad")
+	requireCode(t, err, "COMPUTER_INVALID_REQUEST")
+	other := make([]byte, len(digest))
+	for i := range other {
+		other[i] = 'b'
+	}
+	_, err = readDigest(f.service, stripped, string(other))
+	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+	for _, loss := range []string{"expiry", "generation"} {
+		g := newExecutionFixture(t)
+		if _, err := g.service.Execute(context.Background(), g.request); err != nil {
+			t.Fatal(err)
+		}
+		computed, err := g.service.Digest(context.Background(), DigestQuery{Request: g.request})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := computed.Digest
+		s := g.request
+		w := s.Operation.(Write)
+		s.Operation = Write{RelativePath: w.RelativePath, ExpectedSHA256: w.ExpectedSHA256}
+		switch loss {
+		case "expiry":
+			g.clock.now = g.lease.deadline
+		case "generation":
+			g.lease.a.Generation++
+		}
+		_, wantErr := g.service.Read(context.Background(), g.request)
+		_, gotErr := readDigest(g.service, s, d)
+		if wantErr == nil || gotErr == nil || gotErr.Error() != wantErr.Error() {
+			t.Fatalf("%s: Read=%v ReadDigest=%v", loss, wantErr, gotErr)
+		}
+	}
+}

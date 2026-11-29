@@ -44,6 +44,10 @@ fact in the same service as `memory_only`, without another Save. Restart sees th
 durable record (possibly Prepared/unknown), never execution permission. Known
 completion survives denied disclosure; a fresh selected reader may re-deliver it
 under current owners. Read never Admit/Save/Mutate and exposes no ACK method.
+A caller that already ran the one execution attempt may keep the request digest
+(`Digest`) instead of the file content or edits and observe through `ReadDigest`,
+which runs every authority, workspace and disclosure check `Read` runs and only
+takes the payload digest from the caller (the chat relay does this).
 
 Root/Core must map these independent in-process DTOs into the accepted wire
 contract, including local pending/not_found states. They are not advertised public
