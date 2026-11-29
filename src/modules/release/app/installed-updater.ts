@@ -277,6 +277,8 @@ export class InstalledUpdater {
       !this.scheduledChecking &&
       !this.preferenceWriting &&
       !this.noticeWriting &&
+      // A timed-out notice write may still land: do not hand the panel over.
+      !this.noticeWriteTimedOut &&
       this.automaticPreference.status === "confirmed" &&
       this.quitPreference.status === "confirmed" &&
       (view.phase === "idle" ||

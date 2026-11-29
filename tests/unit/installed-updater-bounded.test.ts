@@ -100,7 +100,7 @@ describe("an update check never leaves the updater stuck", () => {
     expect(f.writes).toHaveBeenCalledTimes(1);
   });
 
-  it("never runs the notice projection queued behind a stalled write", async () => {
+  it("does not dispatch the notice projection once the failure-notice write timed out", async () => {
     const notice = vi.fn(async (..._args: unknown[]) => ({
       key: "k",
       seen: false,
@@ -165,6 +165,19 @@ describe("an update check never leaves the updater stuck", () => {
         blockedBy: "UPDATE_NOTICE_OUTCOME_UNKNOWN",
       },
     });
+  });
+
+  it("refuses the owner handoff once a notice write timed out in this lifetime", async () => {
+    const f = laneFixture();
+    await f.updater.initialize();
+    expect(f.updater.ownerHandoffSafe()).toBe(true);
+    const check = f.updater.scheduledCheck();
+    await vi.advanceTimersByTimeAsync(UPDATE_NOTICE_TIMEOUT_MS + 1);
+    await check;
+    // The updater is idle and every other gate is quiet, but a notice write is
+    // still outstanding.
+    expect(f.published.at(-1)).toMatchObject({ phase: "idle" });
+    expect(f.updater.ownerHandoffSafe()).toBe(false);
   });
 
   it("reports the closer unconfirmed after a notice timeout instead of a clean drain", async () => {
