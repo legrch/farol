@@ -98,7 +98,7 @@ func registeredMethods(t *testing.T, launch boot.NativeLaunch) []string {
 	names := make([]string, 0, len(methods))
 	for name, method := range methods {
 		if method.Handle == nil {
-			t.Fatalf("method %s has no handler", name)
+			t.Fatalf("method %s has no handler after the runtime's own wrapping", name)
 		}
 		names = append(names, name)
 	}

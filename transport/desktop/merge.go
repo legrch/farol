@@ -38,11 +38,16 @@ func When(enabled bool, build func() map[string]Method) map[string]Method {
 // when admitted() is false before the call or after it returns. A handler's own
 // result or error is passed through only while the guard still holds on both
 // sides. Concurrent, AfterReply and every other field are kept as registered;
-// the input map is not changed.
+// the input map is not changed. A method with no handler stays without one, so
+// registration validation still refuses it instead of finding it wrapped.
 func Guard(methods map[string]Method, admitted func() bool, unavailable func() *Outcome) map[string]Method {
 	guarded := make(map[string]Method, len(methods))
 	for name, method := range methods {
 		original := method.Handle
+		if original == nil {
+			guarded[name] = method
+			continue
+		}
 		method.Handle = func(ctx context.Context, request Request) (*Outcome, error) {
 			if !admitted() {
 				return unavailable(), nil

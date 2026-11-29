@@ -140,3 +140,23 @@ func TestGuardOfNothingIsEmpty(t *testing.T) {
 		t.Fatalf("guard of nil: %v", got)
 	}
 }
+
+func TestGuardKeepsAMissingHandlerMissing(t *testing.T) {
+	guarded := Guard(map[string]Method{"core.none": {}, "core.some": method("x")}, func() bool { return true }, func() *Outcome { return nil })
+	if guarded["core.none"].Handle != nil {
+		t.Fatal("guard wrapped a nil handler, hiding it from registration validation")
+	}
+	if guarded["core.some"].Handle == nil {
+		t.Fatal("guard dropped a handler")
+	}
+	register := func(m Method) error {
+		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{"chat.retired.list": m}})
+		return err
+	}
+	if err := register(guarded["core.some"]); err != nil {
+		t.Fatalf("control registration failed: %v", err)
+	}
+	if err := register(guarded["core.none"]); err == nil {
+		t.Fatal("server accepted a guarded method with no handler")
+	}
+}
