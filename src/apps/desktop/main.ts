@@ -329,6 +329,8 @@ import {
 import { createForceQuit } from "../../../apps/desktop/quit/force";
 import { createQuitExit } from "../../../apps/desktop/quit/exit";
 import { createStorageFlush } from "../../../apps/desktop/quit/flush";
+import { createQuitTerminal } from "../../../apps/desktop/quit/terminal";
+import { createRecordGate } from "../../../apps/desktop/quit/gate";
 import { removeRunMarker } from "./run-marker";
 import { quitClaim } from "../../../apps/desktop/host/claim";
 import { recordQuit } from "../../../apps/desktop/host/record";
@@ -1332,9 +1334,10 @@ let quitTracePhase: QuitTracePhase = "startup";
 // Set once the drain receipt says nothing is left; lets the launcher end an
 // exit teardown that hangs (Electron 44, 2026-11-23).
 let quitDrained = false;
-// Set only after the whole record phase of a drained Quit succeeded (receipt
-// written and run marker removed); the hard exit needs it, not just `quitDrained`.
-let quitRecorded = false;
+// Whether the whole record phase of a drained Quit succeeded in time (record-end
+// "recorded" and the run marker removed); the hard exit needs it, not just
+// `quitDrained`.
+const quitRecordGate = createRecordGate();
 
 async function recordQuitReceipt(receipt: QuitDrainReceipt): Promise<void> {
   await writeQuitReceipt(statePaths().state, receipt, new Date().toISOString());
@@ -3301,9 +3304,10 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   screen.on("display-removed", reconcileVisibleTestDisplay);
   screen.on("display-metrics-changed", reconcileVisibleTestDisplay);
   app.on("activate", reopenWindow);
-  // Force Quit ends this process now, like a Force Quit from the Dock: no
-  // receipt, the run marker stays, and the next start checks what was left.
-  // It records that the owner forced it, then does not wait for any teardown.
+  // Ends this process now without any teardown. Force Quit uses it like a Force
+  // Quit from the Dock (no receipt, the run marker stays, the next start checks
+  // what was left); a fully recorded drained Quit uses it to skip Electron's
+  // exit teardown.
   const terminateNow = () => {
     try {
       process.kill(process.pid, "SIGKILL");
@@ -3315,34 +3319,29 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   const flushStorage = createStorageFlush({
     sessions: () => [
       // The main window's default session holds renderer preferences.
-      session.defaultSession,
-      session.fromPartition(activeDesktopIdentity.chatGptPartition),
-      session.fromPartition(activeDesktopIdentity.runtimePartition),
+      () => session.defaultSession,
+      () => session.fromPartition(activeDesktopIdentity.chatGptPartition),
+      () => session.fromPartition(activeDesktopIdentity.runtimePartition),
     ],
   });
-  // First terminal action wins: once Force Quit is accepted, the normal exit
-  // stands down and Force Quit alone ends the process.
-  let forceAccepted = false;
-  const forceQuit = createForceQuit({
+  // The one terminal owner: the drained hard exit and Force Quit both end the
+  // process through it, once; the graceful exit stands down after it starts.
+  const quitTerminal = createQuitTerminal({
     trace: () => quitTrace,
     drained: () => quitDrained,
-    accept: () => {
-      forceAccepted = true;
-    },
     flushStorage,
     terminate: terminateNow,
   });
-  // A drained Quit ends at once when the launcher was told, instead of
-  // entering Electron's exit teardown, which can hang (see quit/exit.ts).
+  const forceQuit = createForceQuit({ terminal: quitTerminal });
+  // A fully recorded drained Quit ends at once when the launcher was told,
+  // instead of entering Electron's exit teardown, which can hang.
   const quitExit = createQuitExit({
     trace: () => quitTrace,
     drained: () => quitDrained,
-    recorded: () => quitRecorded,
-    forceAccepted: () => forceAccepted,
+    recorded: () => quitRecordGate.complete(),
     announce: () => announceDrainedQuit(),
     gracefulExit: () => app.exit(0),
-    flushStorage,
-    terminate: terminateNow,
+    terminal: quitTerminal,
   });
   const quitProgress = createQuitProgressWindow({
     onForce: forceQuit,
@@ -3361,6 +3360,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     deadlineMs: QUIT_DRAIN_DEADLINE_MS,
     observe: (stage) => {
       quitTrace?.record(stage);
+      quitRecordGate.observe(stage);
       quitProgress.observe(stage);
     },
     // Latched once, after the attempt is claimed and before the first
@@ -3396,9 +3396,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       setQuitDrained: (drained) => {
         quitDrained = drained;
       },
-      setQuitRecorded: (recorded) => {
-        quitRecorded = recorded;
-      },
+      setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
       removeMarker: () => removeRunMarker(statePaths().state, process.pid),
       quitTrace: () => quitTrace,
     }),

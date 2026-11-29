@@ -13,8 +13,11 @@ type FlushableSession = Readonly<{
 }>;
 
 export type StorageFlushPorts = Readonly<{
-  /** Every session whose storage should be written; duplicates are flushed once. */
-  sessions: () => readonly FlushableSession[];
+  /**
+   * One resolver per session whose storage should be written. Each resolver is
+   * called in its own try, so a lookup failure skips only that session.
+   */
+  sessions: () => readonly (() => FlushableSession)[];
 }>;
 
 /** Resolves when every flush settled; never rejects, may never resolve. */
@@ -23,14 +26,18 @@ export function createStorageFlush(
 ): () => Promise<void> {
   return async () => {
     const pending: Promise<unknown>[] = [];
-    let sessions: readonly FlushableSession[] = [];
+    let resolvers: readonly (() => FlushableSession)[] = [];
     try {
-      sessions = ports.sessions();
+      resolvers = ports.sessions();
     } catch {
       return;
     }
-    for (const target of new Set(sessions)) {
+    const seen = new Set<FlushableSession>();
+    for (const resolve of resolvers) {
       try {
+        const target = resolve();
+        if (seen.has(target)) continue;
+        seen.add(target);
         target.flushStorageData();
         pending.push(
           Promise.resolve()
@@ -38,7 +45,7 @@ export function createStorageFlush(
             .catch(() => undefined),
         );
       } catch {
-        // One session that cannot flush does not stop the others.
+        // One session that cannot be resolved or flushed does not stop the others.
       }
     }
     await Promise.allSettled(pending);

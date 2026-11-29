@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createQuitDrain } from "../../../src/apps/desktop/quit-drain";
+import { createQuitExit } from "./exit";
+import { createRecordGate } from "./gate";
+
+describe("record gate", () => {
+  it("is complete only for a recorded result with the marker removed", () => {
+    const gate = createRecordGate();
+    expect(gate.complete()).toBe(false);
+    gate.observe({ stage: "record-end", result: "recorded" });
+    expect(gate.complete()).toBe(false);
+    gate.markerRemoved(true);
+    expect(gate.complete()).toBe(true);
+    for (const result of ["timed-out", "failed"] as const) {
+      const other = createRecordGate();
+      other.markerRemoved(true);
+      other.observe({ stage: "record-end", result });
+      expect(other.complete()).toBe(false);
+    }
+  });
+
+  it("a marker removal that resolves after the deadline never announces and takes the graceful path", async () => {
+    vi.useFakeTimers();
+    try {
+      const gate = createRecordGate();
+      const announce = vi.fn(() => true);
+      const gracefulExit = vi.fn();
+      const run = vi.fn();
+      let drainedFlag = false;
+      const exit = createQuitExit({
+        trace: () => null,
+        drained: () => drainedFlag,
+        recorded: () => gate.complete(),
+        announce,
+        gracefulExit,
+        terminal: { run, started: () => false },
+      });
+      const done = new Promise<void>((resolve) => {
+        const drain = createQuitDrain({
+          deadlineMs: 1_000,
+          recordReserveMs: 500,
+          collect: () => [],
+          observe: (stage) => gate.observe(stage),
+          record: async (receipt) => {
+            drainedFlag = receipt.drained;
+            // The receipt is written, but marker removal outlives the deadline.
+            await new Promise((r) => setTimeout(r, 5_000));
+            gate.markerRemoved(true);
+          },
+          quit: () => {
+            exit();
+            resolve();
+          },
+        });
+        drain.onBeforeQuit({ preventDefault: () => undefined });
+      });
+      await vi.advanceTimersByTimeAsync(2_000);
+      await done;
+      expect(drainedFlag).toBe(true);
+      expect(announce).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+      expect(gracefulExit).toHaveBeenCalledTimes(1);
+      // The late completion changes nothing afterwards.
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(gate.complete()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a marker removal inside the deadline lets the hard exit run", async () => {
+    vi.useFakeTimers();
+    try {
+      const gate = createRecordGate();
+      const announce = vi.fn(() => true);
+      const gracefulExit = vi.fn();
+      const run = vi.fn();
+      let drainedFlag = false;
+      const exit = createQuitExit({
+        trace: () => null,
+        drained: () => drainedFlag,
+        recorded: () => gate.complete(),
+        announce,
+        gracefulExit,
+        terminal: { run, started: () => false },
+      });
+      const done = new Promise<void>((resolve) => {
+        const drain = createQuitDrain({
+          deadlineMs: 1_000,
+          recordReserveMs: 500,
+          collect: () => [],
+          observe: (stage) => gate.observe(stage),
+          record: async (receipt) => {
+            drainedFlag = receipt.drained;
+            gate.markerRemoved(true);
+          },
+          quit: () => {
+            exit();
+            resolve();
+          },
+        });
+        drain.onBeforeQuit({ preventDefault: () => undefined });
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      await done;
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(run).toHaveBeenCalledWith("drained-exit");
+      expect(gracefulExit).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

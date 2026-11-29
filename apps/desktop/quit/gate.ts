@@ -1,0 +1,27 @@
+import type { QuitStage } from "../../../src/apps/desktop/quit-drain";
+
+// Whether the whole record phase of a Quit succeeded in time: the drain's own
+// `record-end` result is "recorded" (a late settlement is classified
+// "timed-out" by the drain) AND the run marker was removed. Only then may the
+// desktop end itself without Electron's teardown.
+
+export type RecordGate = Readonly<{
+  observe(stage: QuitStage): void;
+  /** Called by the record step after the marker removal succeeded. */
+  markerRemoved(removed: boolean): void;
+  complete(): boolean;
+}>;
+
+export function createRecordGate(): RecordGate {
+  let result: string | null = null;
+  let marker = false;
+  return {
+    observe(stage) {
+      if (stage.stage === "record-end") result = stage.result;
+    },
+    markerRemoved(removed) {
+      marker = removed;
+    },
+    complete: () => result === "recorded" && marker,
+  };
+}

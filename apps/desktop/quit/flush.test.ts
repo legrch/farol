@@ -20,7 +20,11 @@ describe("storage flush before a hard exit", () => {
     const calls: string[] = [];
     const defaults = fake("default", calls);
     const flush = createStorageFlush({
-      sessions: () => [defaults, fake("chatgpt", calls), defaults],
+      sessions: () => [
+        () => defaults,
+        () => fake("chatgpt", calls),
+        () => defaults,
+      ],
     });
     await flush();
     expect(calls.sort()).toEqual([
@@ -35,17 +39,17 @@ describe("storage flush before a hard exit", () => {
     const calls: string[] = [];
     const flush = createStorageFlush({
       sessions: () => [
-        {
+        () => ({
           flushStorageData: () => {
             throw new Error("x");
           },
           cookies: { flushStore: () => Promise.resolve() },
-        },
-        {
+        }),
+        () => ({
           flushStorageData: () => undefined,
           cookies: { flushStore: () => Promise.reject(new Error("y")) },
-        },
-        fake("good", calls),
+        }),
+        () => fake("good", calls),
       ],
     });
     await expect(flush()).resolves.toBeUndefined();
@@ -58,10 +62,10 @@ describe("storage flush before a hard exit", () => {
       let settled = false;
       void createStorageFlush({
         sessions: () => [
-          {
+          () => ({
             flushStorageData: () => undefined,
             cookies: { flushStore: () => new Promise<void>(() => {}) },
-          },
+          }),
         ],
       })().then(() => (settled = true));
       await vi.advanceTimersByTimeAsync(60_000);
@@ -75,9 +79,29 @@ describe("storage flush before a hard exit", () => {
   it("settles once every flush answered", async () => {
     let settled = false;
     void createStorageFlush({
-      sessions: () => [fake("a", [])],
+      sessions: () => [() => fake("a", [])],
     })().then(() => (settled = true));
     await settle();
     expect(settled).toBe(true);
+  });
+
+  it("a lookup that throws skips only that session: default and ChatGPT are still flushed", async () => {
+    const calls: string[] = [];
+    const flush = createStorageFlush({
+      sessions: () => [
+        () => fake("default", calls),
+        () => fake("chatgpt", calls),
+        () => {
+          throw new Error("runtime partition lookup failed");
+        },
+      ],
+    });
+    await expect(flush()).resolves.toBeUndefined();
+    expect(calls.sort()).toEqual([
+      "cookies:chatgpt",
+      "cookies:default",
+      "storage:chatgpt",
+      "storage:default",
+    ]);
   });
 });
