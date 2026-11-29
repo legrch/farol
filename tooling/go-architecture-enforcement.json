@@ -280,11 +280,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoverypipesunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/emptyrecoverypreparation.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1553,18 +1548,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverypipesnative.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverypipesnative.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/emptyrecoverypreparation.go",
       "detail": "conditions other than err != nil",
       "amount": 4
@@ -1657,7 +1640,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/installedslotbinding.go",
       "detail": "conditions other than err != nil",
-      "amount": 15
+      "amount": 11
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2477,12 +2460,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/shelllaunchpipe.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/taskclaude.go",
       "detail": "conditions other than err != nil",
       "amount": 20
@@ -3145,11 +3122,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/emptyrecoverypipesnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/emptyrecoverypreparationnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -3601,11 +3573,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/shelllaunch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/shelllaunchpipenative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -4102,11 +4069,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/emptyrecoverypipesnative.go",
       "detail": "File name outside the admitted vocabulary: emptyrecoverypipesnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoverypipesunsupported.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoverypipesunsupported"
     },
     {
       "code": "GO_FILE_WORD",

@@ -10,7 +10,7 @@ import (
 	releaseport "github.com/legrch/farol/modules/release/app/port"
 	slotapp "github.com/legrch/farol/modules/release/app/services/slotbinding"
 	slotnative "github.com/legrch/farol/modules/release/infra/native/slotbinding"
-	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/transport/cli"
 	"golang.org/x/sys/unix"
 )
 
@@ -62,33 +62,8 @@ func publishInheritedSlotBinding(args []string, build string, inputFD, directory
 	return code
 }
 
-func consumeSlotBindingInput(fd int, deadline time.Time) (data []byte, result error) {
-	var file *os.File
-	defer func() {
-		var err error
-		if file == nil {
-			err = unix.Close(fd)
-		} else {
-			err = file.Close()
-		}
-		if err != nil {
-			data, result = nil, io.ErrClosedPipe
-		}
-	}()
-	var stat unix.Stat_t
-	if unix.Fstat(fd, &stat) != nil || (stat.Mode&unix.S_IFMT != unix.S_IFIFO && stat.Mode&unix.S_IFMT != unix.S_IFSOCK) || unix.SetNonblock(fd, true) != nil {
-		return nil, io.ErrUnexpectedEOF
-	}
-	unix.CloseOnExec(fd)
-	file = os.NewFile(uintptr(fd), "farol-slot-binding-input")
-	if file == nil || file.SetReadDeadline(deadline) != nil {
-		return nil, io.ErrUnexpectedEOF
-	}
-	data, err := limit.Read(file, 8192)
-	if err != nil || len(data) < 1 {
-		return nil, io.ErrUnexpectedEOF
-	}
-	return data, nil
+func consumeSlotBindingInput(fd int, deadline time.Time) ([]byte, error) {
+	return cli.ReadPipe(fd, "farol-slot-binding-input", deadline, 8192)
 }
 
 func hexText(value string, length int) bool {
