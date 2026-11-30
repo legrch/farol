@@ -272,6 +272,7 @@ func TestRetentionClockBytesAreCanonicalAndStrict(t *testing.T) {
 		"trailing":             append(append([]byte{}, raw...), ' '),
 		"unknown":              []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-12-01T09:00:00Z","open":true,"x":1}` + "\n"),
 		"missing":              []byte(`{"wall":"2026-12-01T09:00:00Z","open":true}` + "\n"),
+		"missing-open":         []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-12-01T09:00:00Z"}` + "\n"),
 		"closed-first-earlier": []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-11-30T09:00:00Z","open":false}` + "\n"),
 		"trusted-above-wall":   []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T10:00:00Z","first":"2026-12-01T09:00:00Z","open":true}` + "\n"),
 		"zero-first":           []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"0001-01-01T00:00:00Z","open":true}` + "\n"),
