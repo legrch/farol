@@ -38,6 +38,7 @@ import { taskSurfaces } from "../../../apps/desktop/window/surface";
 import { guardDiagnosticPipes } from "./diagnostic-pipes";
 import { openStartupSplash, type StartupSplash } from "./startup-splash";
 import { preventEmbeddedWindowDrag } from "./embedded-web-drag";
+import { refuseProfileNewerThanBuild } from "../../../apps/desktop/bridge/profile-storage";
 import { prepareConnectorCheckDocument } from "../../../apps/desktop/bridge/connector-check-readiness";
 import type { SeparateAppVerificationScope } from "../../pkg/product-settings/contract";
 import {
@@ -2883,6 +2884,11 @@ function disposeChatGptRoutes(): void {
 }
 
 async function main(quitSignals: GracefulQuitSignals): Promise<void> {
+  // Read-only and first: a profile written by a newer build must be refused
+  // before admission, staging cleanup, settings or any other startup write.
+  await runDesktopStartupBoundary("go-core", () =>
+    refuseProfileNewerThanBuild(statePaths().state),
+  );
   // First listener of the process, so startup and recovery Quits are traced
   // too. Observational: it never prevents, delays or changes a Quit.
   try {

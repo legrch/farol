@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   openNativeProfileStorage,
+  refuseProfileNewerThanBuild,
   openExistingNativeProfileStorage,
 } from "../../apps/desktop/bridge/profile-storage.ts";
 
@@ -293,6 +294,7 @@ it("provisions Go storage beside retained desktop state without importing its au
 it.each([
   ["farol-native-profile/3", true],
   ["farol-native-profile/10", true],
+  ["farol-native-profile/99999999999999999999999", true],
   ["farol-native-profile/3", false],
 ])(
   "refuses profile schema %s from a newer build with its own code and never rewrites it",
@@ -322,6 +324,52 @@ it.each([
     expect(fixture.closed).toEqual(fixture.opened);
   },
 );
+
+const writeProfile = (schema: unknown): void => {
+  fixture.existing();
+  fixture.node("/fixture/state/go-core/profile.json").content =
+    JSON.stringify({ schema, profileId: "p", computerId: "computer" }) + "\n";
+};
+
+it.each([
+  "farol-native-profile/3",
+  "farol-native-profile/12345678901234567890",
+])(
+  "the early read-only probe refuses %s before anything is written",
+  (schema) => {
+    writeProfile(schema);
+    const snapshot = (): string =>
+      JSON.stringify([...fixture.nodes], (_key, value: unknown) =>
+        typeof value === "bigint" ? String(value) : value,
+      );
+    const before = snapshot();
+    expect(() => refuseProfileNewerThanBuild("/fixture/state")).toThrow(
+      expect.objectContaining({
+        state: "refused",
+        code: "FAROL_PROFILE_NEWER_THAN_BUILD",
+      }),
+    );
+    expect(fixture.writes).toEqual([]);
+    expect(fixture.mkdirs).toEqual([]);
+    expect(snapshot()).toBe(before);
+    expect(fixture.closed).toEqual(fixture.opened);
+  },
+);
+
+it.each(["farol-native-profile/1", "farol-native-profile/2", "other/9", 7])(
+  "the early probe leaves schema %s to the full check",
+  (schema) => {
+    writeProfile(schema);
+    expect(() => refuseProfileNewerThanBuild("/fixture/state")).not.toThrow();
+  },
+);
+
+it("the early probe ignores an absent or unreadable profile", () => {
+  expect(() => refuseProfileNewerThanBuild("/fixture/state")).not.toThrow();
+  fixture.existing();
+  fixture.node("/fixture/state/go-core/profile.json").content = "{not json";
+  expect(() => refuseProfileNewerThanBuild("/fixture/state")).not.toThrow();
+});
 
 it.each(["farol-native-profile/0", "farol-native-profile/03", "other/3"])(
   "keeps the generic refusal for the unrecognised schema %s",

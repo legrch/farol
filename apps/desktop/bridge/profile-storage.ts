@@ -13,7 +13,12 @@ const ID = /^[A-Za-z0-9._:/-]{1,120}$/u;
 // The highest profile schema this build reads. A higher one was written by a
 // newer Farol: it is refused with its own code and never rewritten.
 const NEWEST_PROFILE_SCHEMA = 2;
-const PROFILE_SCHEMA = /^farol-native-profile\/([1-9][0-9]{0,8})$/u;
+// Canonical decimal, any number of digits: a huge version is still newer.
+const PROFILE_SCHEMA = /^farol-native-profile\/([1-9][0-9]*)$/u;
+function schemaIsNewer(schema: unknown): boolean {
+  const match = typeof schema === "string" ? PROFILE_SCHEMA.exec(schema) : null;
+  return match !== null && BigInt(match[1]!) > BigInt(NEWEST_PROFILE_SCHEMA);
+}
 function refused(): never {
   throw new BridgeError("refused", "native_profile_storage_invalid");
 }
@@ -35,6 +40,37 @@ function privateDirectory(directory: string): fs.BigIntStats {
 function unchanged(directory: string, before: fs.BigIntStats): void {
   const after = privateDirectory(directory);
   if (before.dev !== after.dev || before.ino !== after.ino) refused();
+}
+
+// Read-only probe for the very start of desktop startup, before any admission
+// or write. It only refuses a profile written by a newer build; every other
+// state (absent, unreadable, unusual) is left to the full check that follows.
+export function refuseProfileNewerThanBuild(stateRoot: string): void {
+  let fd: number;
+  try {
+    fd = fs.openSync(
+      path.join(stateRoot, "go-core", "profile.json"),
+      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+    );
+  } catch {
+    return;
+  }
+  let schema: unknown;
+  try {
+    const bytes = Buffer.alloc(4097);
+    const count = fs.readSync(fd, bytes, 0, bytes.length, 0);
+    if (count > 4096) return;
+    schema = (
+      JSON.parse(bytes.subarray(0, count).toString("utf8")) as {
+        schema?: unknown;
+      } | null
+    )?.schema;
+  } catch {
+    return;
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (schemaIsNewer(schema)) newerThanBuild();
 }
 
 // Host resource provisioning only, below the already selected private desktop
@@ -182,12 +218,7 @@ function selectNativeProfileStorage(
       if (value === null || typeof value !== "object" || Array.isArray(value))
         refused();
       const record = value as Record<string, unknown>;
-      const schema =
-        typeof record.schema === "string"
-          ? PROFILE_SCHEMA.exec(record.schema)
-          : null;
-      if (schema !== null && Number(schema[1]) > NEWEST_PROFILE_SCHEMA)
-        newerThanBuild();
+      if (schemaIsNewer(record.schema)) newerThanBuild();
       if (
         Object.keys(record).sort().join(",") !==
           "computerId,profileId,schema" ||

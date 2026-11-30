@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   DESKTOP_LAUNCH_RESULT_PREFIX,
@@ -322,6 +323,26 @@ describe("desktop startup failure boundary", () => {
       "FAROL_STARTUP_FAILURE:FAROL_PROFILE_NEWER_THAN_BUILD",
     );
     expect(write.mock.calls[0]?.[0]).toContain("newer version of Farol");
+  });
+
+  it("probes the profile schema before any admission, staging or settings write", () => {
+    // Order is the contract: main() must refuse a newer profile first. This
+    // reads the real source because main.ts cannot be started in a unit test.
+    const source = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
+    const body = source.slice(
+      source.indexOf("async function main(quitSignals"),
+    );
+    const probe = body.indexOf("refuseProfileNewerThanBuild(");
+    expect(probe).toBeGreaterThan(0);
+    for (const write of [
+      "createQuitTrace(",
+      "createStartup(",
+      "startup.admit",
+      "openNativeProfileStorage",
+    ]) {
+      const at = body.indexOf(write);
+      if (at >= 0) expect(probe).toBeLessThan(at);
+    }
   });
 
   describe("first-launch adoption failures reach the user", () => {
