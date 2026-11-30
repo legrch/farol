@@ -243,9 +243,44 @@ describe("early newer-profile probe on a real filesystem", () => {
     const goCore = path.join(root, "go-core");
     fs.mkdirSync(goCore, { mode: 0o700 });
     execFileSync("/usr/bin/mkfifo", [path.join(goCore, "profile.json")]);
-    const started = Date.now();
-    expect(() => refuseProfileNewerThanBuild(root)).not.toThrow();
-    expect(Date.now() - started).toBeLessThan(2000);
+    // A child process with a timeout: a regression that blocks on the FIFO
+    // fails this test instead of hanging the worker.
+    const bundle = path.join(root, "probe.cjs");
+    execFileSync(
+      path.resolve("node_modules/.bin/esbuild"),
+      [
+        path.resolve("apps/desktop/bridge/profile-storage.ts"),
+        "--bundle",
+        "--platform=node",
+        "--format=cjs",
+        "--external:electron",
+        `--outfile=${bundle}`,
+        "--log-level=error",
+      ],
+      { timeout: 30000 },
+    );
+    const out = execFileSync(
+      process.execPath,
+      [
+        "-e",
+        `require(${JSON.stringify(bundle)}).refuseProfileNewerThanBuild(process.argv[1]); console.log("returned")`,
+        root,
+      ],
+      { timeout: 10000, encoding: "utf8" },
+    );
+    expect(out.trim()).toBe("returned");
+  });
+  it("still refuses a newer marker when the directories are not private", () => {
+    const root = fixture();
+    const goCore = profile(
+      root,
+      JSON.stringify({ schema: "farol-native-profile/3" }),
+    );
+    fs.chmodSync(root, 0o755);
+    fs.chmodSync(goCore, 0o755);
+    expect(() => refuseProfileNewerThanBuild(root)).toThrow(
+      expect.objectContaining({ code: "FAROL_PROFILE_NEWER_THAN_BUILD" }),
+    );
   });
   it("does not trust a symlinked go-core directory", () => {
     const root = fixture();

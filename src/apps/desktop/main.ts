@@ -517,14 +517,10 @@ const instanceRequest = createInstanceRequest(
   ownerBackgroundOnly,
 );
 // Read-only, and before the single-instance lock, the E2E stage marker and any
-// other userData write: a profile written by a newer build (or a marker larger
-// than the full check accepts) is refused by main() before admission.
-let profileRefusal: unknown = null;
-try {
-  refuseProfileNewerThanBuild(statePaths().state);
-} catch (error) {
-  profileRefusal = error;
-}
+// other userData write. A profile written by a newer build (or a marker larger
+// than the full check accepts) throws here: main.ts is imported behind a handled
+// dynamic import, so desktop-entry reports it and exits, and nothing is written.
+refuseProfileNewerThanBuild(statePaths().state);
 const startupStage = createStartupStage({
   env: process.env,
   writeStderr: (line) => process.stderr.write(line),
@@ -2893,12 +2889,6 @@ function disposeChatGptRoutes(): void {
 }
 
 async function main(quitSignals: GracefulQuitSignals): Promise<void> {
-  // The probe below ran before any userData write; refuse here, first, so the
-  // failure reaches the ordinary startup report and exit.
-  if (profileRefusal !== null)
-    await runDesktopStartupBoundary("go-core", () => {
-      throw profileRefusal;
-    });
   // First listener of the process, so startup and recovery Quits are traced
   // too. Observational: it never prevents, delays or changes a Quit.
   try {

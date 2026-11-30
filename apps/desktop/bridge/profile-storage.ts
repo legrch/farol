@@ -48,12 +48,22 @@ function unchanged(directory: string, before: fs.BigIntStats): void {
 // regular file, not reachable without following a link) is left to the full
 // check that follows; the probe never blocks on a special file.
 const PROFILE_MARKER_MAX = 4096;
+function plainDirectory(directory: string): void {
+  const stat = fs.lstatSync(directory, { bigint: true });
+  if (
+    !stat.isDirectory() ||
+    stat.isSymbolicLink() ||
+    fs.realpathSync(directory) !== directory
+  )
+    refused();
+}
 export function refuseProfileNewerThanBuild(stateRoot: string): void {
   let fd: number;
   try {
-    // The same per-component no-follow checks the full open uses.
-    privateDirectory(stateRoot);
-    privateDirectory(path.join(stateRoot, "go-core"));
+    // No link anywhere on the way. Ownership and mode are not required here:
+    // a newer marker is refused even after a restore left loose permissions.
+    plainDirectory(stateRoot);
+    plainDirectory(path.join(stateRoot, "go-core"));
     fd = fs.openSync(
       path.join(stateRoot, "go-core", "profile.json"),
       fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,

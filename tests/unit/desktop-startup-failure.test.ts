@@ -343,13 +343,12 @@ describe("desktop startup failure boundary", () => {
       expect(at, write).toBeGreaterThan(0);
       expect(probe, write).toBeLessThan(at);
     }
-    const main = source.slice(
+    // A top-level throw is reported by desktop-entry's handled import; it must
+    // not sit inside main() or behind a stored result.
+    expect(probe).toBeLessThan(
       source.indexOf("async function main(quitSignals"),
     );
-    expect(main.indexOf("profileRefusal")).toBeGreaterThan(0);
-    expect(main.indexOf("profileRefusal")).toBeLessThan(
-      main.indexOf("createQuitTrace("),
-    );
+    expect(source).not.toContain("profileRefusal");
   });
 
   describe("first-launch adoption failures reach the user", () => {
