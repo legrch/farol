@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -185,6 +186,28 @@ func TestReadIntentExplicitWithdrawalClosesCapturedAdmission(t *testing.T) {
 	}
 	if h, err := computer.promoteRead(ctx, "late-send", readIntentPromotion(a)); err == nil || h != nil || f.physical.sends != 0 {
 		t.Fatal("withdrawn preview promoted", h, err)
+	}
+}
+
+// Withdrawal needs no reserved slot: with 10,000 settled claims present the
+// real read-intent withdrawal, a repeated one and a Deactivate all work.
+func TestReadIntentWithdrawalWorksWithManySettledClaims(t *testing.T) {
+	f, computer, a := readIntentFixture(t)
+	ctx := context.Background()
+	for i := range 10000 {
+		if err := computer.claim(fmt.Sprint("settled-", i)); err != nil {
+			t.Fatal("claim refused", i, err)
+		}
+	}
+	r, err := computer.withdrawRead(ctx, "withdraw-with-many", wire.ChatReadIntentWithdraw{Admission: a})
+	if err != nil || r == nil || r.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
+		t.Fatal("withdrawal refused with settled claims present", r, err)
+	}
+	if v, err := computer.withdrawRead(ctx, "withdraw-again", wire.ChatReadIntentWithdraw{Admission: a}); err != nil || v == nil || *v != *r {
+		t.Fatal("known withdrawal replay refused", v, err)
+	}
+	if got, err := computer.Deactivate(ctx, "deactivate-with-many"); err != nil || got == nil {
+		t.Fatal("Deactivate refused with settled claims present", got, err)
 	}
 }
 

@@ -463,23 +463,3 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 		})
 	}
 }
-
-// The connector process ledger had the same 4,096-entry lifetime ceiling and
-// reported a wrong-class UNKNOWN before any spawn. Past it the next Start is
-// admitted and spawns exactly once; a reused operation ID stays refused.
-func TestConnectorProcessLedgerOutlivesFormerLifetimeBudget(t *testing.T) {
-	s, _, journal, native, _ := connectorProcessFixture(t)
-	for n := range 4096 {
-		s.mutations.operations[fmt.Sprint("settled-", n)] = &settingsMutationOperation{settled: true, connectorScope: true}
-	}
-	out := startConnectorProcessFixture(t, s, native)
-	if out.OperationID != "process-operation" || native.spawns != 1 || journal.reserves != 1 {
-		t.Fatal("start past the former ledger ceiling did not spawn once", out, native.spawns)
-	}
-	if len(s.mutations.operations) != 4097 {
-		t.Fatal("ledger entry count changed", len(s.mutations.operations))
-	}
-	if again, err := s.startProcess(context.Background(), s.current, "process-operation", "another-call", native.selectLaunch); again != nil || err == nil || native.spawns != 1 {
-		t.Fatal("reused operation ID spawned again", again, err)
-	}
-}

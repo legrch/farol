@@ -120,9 +120,14 @@ lifetime in a compact `fence` set with no eviction and no count bound, so a
 late or lost reply can never mint replacement work, and connector Close,
 read-intent withdrawal and authority Deactivate need no reserved slots (a
 durable operation-ID record is deferred; a restart empties the set as before).
-The connector mutation and process ledgers likewise keep every operation for
-the lifetime and refuse only a reused ID, a frozen ledger or a recovery
-reserve. Durable participants grow
+The connector mutation, process, Settings and scratch ledgers also keep every
+operation for the lifetime and refuse only for these reasons: a reused
+operation ID, a frozen ledger, a recovery reservation, a pending scratch
+admission, a draining process owner, and a ceiling of 4,096 entries (reported as the existing UNKNOWN outcome). That
+ceiling stays until mutation-history retention (doc 39) bounds the on-disk
+inventory: each entry can be a durable mutation file, and a lifetime that
+wrote more would leave the next fresh-session startup unable to confirm
+process safety. Durable participants grow
 by one per backend lifetime or connector generation, within the access Store
 bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
 with read-only scope. The external attachment cannot issue authority or open another

@@ -467,8 +467,8 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 }
 
 // Repeated Settings saves send Deactivate before each Publish. Each claims one
-// ID like any other call; with no capacity to reach, connector Close and
-// read-intent withdrawal keep working however many saves came before.
+// ID like any other call; with no capacity to reach, every Deactivate and the
+// connector Close keep working however many saves and settled claims came before.
 func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T) {
 	f := newParticipantConnectorFixture(t)
 	s, _ := f.connector(t, "backend")
@@ -483,23 +483,31 @@ func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T)
 		}
 	}
 	// The first Deactivate withdraws the live publication the connector uses.
-	if _, err = s.root.Deactivate(context.Background(), "deactivate-live"); err != nil {
-		t.Fatal("withdrawal of live authority refused", err)
+	first, err := s.root.Deactivate(context.Background(), "deactivate-live")
+	if err != nil || first == nil {
+		t.Fatal("withdrawal of live authority refused", first, err)
 	}
+	claims := s.root.used.Len()
 	for i := range 300 {
-		_, _ = s.root.Deactivate(context.Background(), fmt.Sprint("save-", i))
+		got, err := s.root.Deactivate(context.Background(), fmt.Sprint("save-", i))
+		if err != nil || got == nil {
+			t.Fatal("repeated Deactivate refused", i, got, err)
+		}
+	}
+	if s.root.used.Len() != claims+300 {
+		t.Fatal("repeated Deactivate did not claim one ID each", s.root.used.Len()-claims)
+	}
+	if _, err = s.root.Deactivate(context.Background(), "deactivate-live"); err == nil {
+		t.Fatal("reused Deactivate operation ID admitted")
 	}
 	if _, err = s.Close(context.Background(), "close-after-saves", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil {
 		t.Fatal("connector Close refused after repeated Deactivate", err)
-	}
-	if err = s.root.claim("read-intent-withdraw"); err != nil {
-		t.Fatal("read-intent withdrawal claim refused after repeated Deactivate", err)
 	}
 	// An actually active guard is live authority: its Deactivate still works.
 	s.root.guard.mu.Lock()
 	s.root.guard.active = true
 	s.root.guard.mu.Unlock()
-	if _, err = s.root.Deactivate(context.Background(), "deactivate-active"); err != nil {
-		t.Fatal("withdrawal of an active guard refused", err)
+	if got, err := s.root.Deactivate(context.Background(), "deactivate-active"); err != nil || got == nil {
+		t.Fatal("withdrawal of an active guard refused", got, err)
 	}
 }

@@ -169,7 +169,8 @@ func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slo
 			return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 		}
 	}
-	if ledger.frozen || ledger.processDraining || ledger.recoveryReserved || ledger.operations[operation] != nil {
+	// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
+	if ledger.frozen || ledger.processDraining || ledger.recoveryReserved || ledger.operations[operation] != nil || len(ledger.operations) >= 4096 {
 		ledger.mu.Unlock()
 		return nil, connectorProcessUnknown()
 	}
