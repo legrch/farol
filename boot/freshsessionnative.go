@@ -173,7 +173,7 @@ func acquireFreshSession(ctx context.Context, original NativeRoot, generation st
 	id := sha256.Sum256([]byte(generation))
 	parent := filepath.Join(original.Path, "fresh-"+hex.EncodeToString(id[:]))
 	// Exclusive append-only names: failed initialization is retained, never reused.
-	if os.Mkdir(parent, 0700) != nil {
+	if session.Create(parent) != nil {
 		return fail()
 	}
 	chat := filepath.Join(parent, "chat")

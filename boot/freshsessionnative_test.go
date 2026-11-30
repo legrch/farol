@@ -481,9 +481,77 @@ func TestFreshSessionRetentionPrunesPastTheOldWall(t *testing.T) {
 	if n := freshSessionCount(t, chatRoot); n != 1025-256+1 {
 		t.Fatal("expected one batch of 256 removed and the new directory", n)
 	}
+	// The next start removes the first run directory under its own bound.
 	state := filepath.Dir(launch.Profile.Root)
-	if left, err := os.ReadDir(filepath.Join(state, "retention", "sessions")); err != nil || len(left) != 0 {
-		t.Fatal("run directory not removed", left, err)
+	first, err := filepath.Glob(filepath.Join(state, "retention", "sessions", "run-*"))
+	if err != nil || len(first) != 1 {
+		t.Fatal("expected one run directory after the first start", first, err)
+	}
+	if err := startFreshSession(t, launch, "past-wall-2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(first[0]); !os.IsNotExist(err) {
+		t.Fatal("run directory not removed by the next start", err)
+	}
+}
+
+// A pruned generation is refused exactly like an existing one: the exclusive
+// creation guard survives pruning through a tombstone.
+func TestFreshSessionRetentionNeverReusesAPrunedGeneration(t *testing.T) {
+	launch, old := retirementStorageFixtureAt(t, false, true)
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	chatRoot := filepath.Join(launch.Profile.Root, "chat")
+	id := sha256.Sum256([]byte("reused-generation"))
+	existing := filepath.Join(chatRoot, "fresh-"+hex.EncodeToString(id[:]))
+	if err := os.MkdirAll(filepath.Join(existing, "chat"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := startFreshSession(t, launch, "reused-generation"); err == nil {
+		t.Fatal("an existing generation was reused")
+	}
+	when := time.Now().Add(-40 * 24 * time.Hour)
+	for _, p := range []string{filepath.Join(existing, "chat"), existing} {
+		if err := os.Chtimes(p, when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// This start prunes it; the generation must stay refused afterwards.
+	if err := startFreshSession(t, launch, "another-generation"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(existing); !os.IsNotExist(err) {
+		t.Fatal("old generation was not pruned", err)
+	}
+	if err := startFreshSession(t, launch, "reused-generation"); err == nil {
+		t.Fatal("a pruned generation was reused")
+	}
+}
+
+func TestFreshSessionRetentionNeverFollowsASymlinkedStaging(t *testing.T) {
+	launch, old := retirementStorageFixtureAt(t, false, true)
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "run-victim", "keep")
+	if err := os.MkdirAll(victim, 0700); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Dir(launch.Profile.Root)
+	if err := os.Symlink(outside, filepath.Join(state, "retention")); err != nil {
+		t.Fatal(err)
+	}
+	seedFreshSessions(t, filepath.Join(launch.Profile.Root, "chat"), 3, 40*24*time.Hour, "link")
+	if err := startFreshSession(t, launch, "symlinked"); err != nil {
+		t.Fatal("an unsafe staging path blocked the start", err)
+	}
+	if _, err := os.Lstat(victim); err != nil {
+		t.Fatal("pruning deleted outside the profile", err)
+	}
+	if n := freshSessionCount(t, filepath.Join(launch.Profile.Root, "chat")); n != 4 {
+		t.Fatal("pruned through a symlink", n)
 	}
 }
 
@@ -496,7 +564,7 @@ func TestFreshSessionRetentionValues(t *testing.T) {
 		"inside the one-day floor nothing goes": {600, 12 * time.Hour, 600},
 		"under the trigger nothing goes":        {511, 5 * 24 * time.Hour, 511},
 		"over the trigger goes down to 384":     {600, 5 * 24 * time.Hour, 384},
-		"older than 30 days always goes":        {100, 31 * 24 * time.Hour, 100},
+		"older than 30 days goes at any count":  {100, 31 * 24 * time.Hour, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			launch, old := retirementStorageFixtureAt(t, false, true)

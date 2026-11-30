@@ -58,22 +58,27 @@ func TestRetainValues(t *testing.T) {
 		count, left int
 		age         time.Duration
 	}{
-		"under the trigger nothing goes":    {511, 511, 40 * 24 * time.Hour * 1},
-		"inside the one-day floor":          {600, 600, 12 * time.Hour},
-		"older than 30 days goes":           {512, 512 - 256, 31 * 24 * time.Hour},
-		"over the trigger goes to 384":      {600, 384, 5 * 24 * time.Hour},
-		"29 days is kept below the trigger": {100, 100, 29 * 24 * time.Hour},
+		"under the trigger young stay":       {511, 511, 5 * 24 * time.Hour},
+		"under the trigger old still go":     {100, 0, 40 * 24 * time.Hour},
+		"inside the one-day floor":           {600, 600, 12 * time.Hour},
+		"older than 30 days goes in batches": {512, 512 - 256, 31 * 24 * time.Hour},
+		"over the trigger goes to 384":       {600, 384, 5 * 24 * time.Hour},
+		"29 days is kept below the trigger":  {100, 100, 29 * 24 * time.Hour},
 	} {
 		t.Run(name, func(t *testing.T) {
 			chat, sessions := layout(t)
 			seed(t, chat, tc.count, tc.age, name)
 			Retain(chat, time.Now())
-			// "under the trigger" keeps everything whatever its age.
 			if got := count(t, chat); got != tc.left {
 				t.Fatalf("left %d, want %d", got, tc.left)
 			}
-			if left, err := os.ReadDir(sessions); err == nil && len(left) != 0 {
-				t.Fatal("run directory left behind", left)
+			Retain(chat, time.Now())
+			if left, err := os.ReadDir(sessions); err == nil {
+				for _, e := range left {
+					if e.Name() != "pruned" {
+						t.Fatal("run directory left behind", e.Name())
+					}
+				}
 			}
 		})
 	}
@@ -143,6 +148,99 @@ func TestRetainFailsOpenAndRecoversStrayRuns(t *testing.T) {
 		t.Fatal("stray run directory kept", err)
 	}
 	if got := count(t, chat); got != 384 {
-		t.Fatal("pruning did not resume", got)
+		t.Fatal("pruning did not resume after cleanup", got)
+	}
+}
+
+func TestRetainNeverFollowsASymlinkedStagingPath(t *testing.T) {
+	for _, link := range []string{"retention", "sessions", "run"} {
+		t.Run(link, func(t *testing.T) {
+			chat, sessions := layout(t)
+			state := filepath.Dir(filepath.Dir(chat))
+			outside := t.TempDir()
+			victim := filepath.Join(outside, "run-victim", "keep")
+			if err := os.MkdirAll(victim, 0700); err != nil {
+				t.Fatal(err)
+			}
+			seed(t, chat, 5, 40*24*time.Hour, link)
+			switch link {
+			case "retention":
+				if err := os.Symlink(outside, filepath.Join(state, "retention")); err != nil {
+					t.Fatal(err)
+				}
+			case "sessions":
+				if err := os.MkdirAll(filepath.Dir(sessions), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(outside, sessions); err != nil {
+					t.Fatal(err)
+				}
+			case "run":
+				if err := os.MkdirAll(sessions, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.Join(outside, "run-victim"), filepath.Join(sessions, "run-link")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			Retain(chat, time.Now())
+			if _, err := os.Lstat(victim); err != nil {
+				t.Fatal("deleted outside the profile", err)
+			}
+			if got := count(t, chat); got != 5 {
+				t.Fatal("pruned through an unsafe path", got)
+			}
+		})
+	}
+}
+
+func TestPrunedGenerationCanNeverBeCreatedAgain(t *testing.T) {
+	chat, _ := layout(t)
+	seed(t, chat, 3, 40*24*time.Hour, "gen")
+	seed(t, chat, 1, time.Hour, "young")
+	Retain(chat, time.Now())
+	for n := 0; n < 3; n++ {
+		sum := sha256.Sum256([]byte(fmt.Sprintf("gen-%d", n)))
+		parent := filepath.Join(chat, "fresh-"+hex.EncodeToString(sum[:]))
+		if _, err := os.Lstat(parent); !os.IsNotExist(err) {
+			t.Fatal("not pruned", err)
+		}
+		if err := Create(parent); err == nil {
+			t.Fatal("pruned generation recreated")
+		}
+	}
+	young := sha256.Sum256([]byte("young-0"))
+	if err := Create(filepath.Join(chat, "fresh-"+hex.EncodeToString(young[:]))); err == nil {
+		t.Fatal("existing directory recreated")
+	}
+	fresh := sha256.Sum256([]byte("brand-new"))
+	if err := Create(filepath.Join(chat, "fresh-"+hex.EncodeToString(fresh[:]))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRetainBoundsWorkAndTreatsUnreadableTreeAsYoung(t *testing.T) {
+	chat, _ := layout(t)
+	seed(t, chat, 20, 40*24*time.Hour, "bound")
+	oldExamined := maxExamined
+	maxExamined = 7
+	t.Cleanup(func() { maxExamined = oldExamined })
+	Retain(chat, time.Now())
+	if got := count(t, chat); got != 13 {
+		t.Fatal("only the examined directories may leave", got)
+	}
+	maxExamined = oldExamined
+	// An unreadable chat subtree is young, never the parent mtime.
+	chat2, _ := layout(t)
+	seed(t, chat2, 1, 40*24*time.Hour, "locked")
+	sum := sha256.Sum256([]byte("locked-0"))
+	locked := filepath.Join(chat2, "fresh-"+hex.EncodeToString(sum[:]))
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0700) })
+	Retain(chat2, time.Now())
+	if got := count(t, chat2); got != 1 {
+		t.Fatal("an unreadable tree was pruned", got)
 	}
 }
