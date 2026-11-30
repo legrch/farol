@@ -1342,4 +1342,39 @@ func TestRetainAuditIsDurableBeforeTheSwapAndARetriedPassAppendsNothingTwice(t *
 	}
 }
 
+func TestRetainNoPathDeletesTheRunDirectoryAfterTheSwapReturns(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 35, 60))
+	original := g.stored()
+	var before unix.Stat_t
+	if err := unix.Lstat(g.dir(), &before); err != nil {
+		t.Fatal(err)
+	}
+	g.start(at(0), eagerPolicy)
+	if !g.killAt("post-swap", 1, at(secondStart), 0) {
+		t.Fatal("not killed")
+	}
+	dirs := runDirs(g)
+	if len(dirs) != 1 {
+		t.Fatalf("the run directory was deleted after the swap returned: %v", dirs)
+	}
+	run := g.retentionPath("mutations", dirs[0])
+	old, err := os.ReadDir(filepath.Join(run, "tree"))
+	if err != nil || len(old) != len(original) {
+		t.Fatalf("the old tree is not intact beside the swapped store: %d of %d (%v)", len(old), len(original), err)
+	}
+	var now, stage unix.Stat_t
+	if unix.Lstat(g.dir(), &now) != nil || unix.Lstat(filepath.Join(run, "tree"), &stage) != nil || now.Ino == before.Ino || stage.Ino != before.Ino {
+		t.Fatal("mutations and the run tree were not swapped")
+	}
+	if _, err := os.Stat(filepath.Join(run, "plan.json")); err != nil {
+		t.Fatal("plan.json is gone before S5")
+	}
+	// The next start finishes S5 only: the store is untouched by recovery.
+	after := g.stored()
+	g.start(at(2*secondStart), noPasses)
+	if !equalStores(after, g.stored()) || len(runDirs(g)) != 0 {
+		t.Fatal("recovery must retire the old tree and leave the store as it is")
+	}
+}
+
 var _ = sync.Mutex{}
