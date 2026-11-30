@@ -238,7 +238,7 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 				t.Fatal("authorized history lost original result", err)
 			}
 		}
-		if len(next.conversations.handles) != 0 || len(next.conversations.used) != 0 {
+		if len(next.conversations.handles) != 0 || next.conversations.used.Len() != 0 {
 			t.Fatal("historical read reconstructed live handles")
 		}
 		store := any(next.results).(port.DurableResults)

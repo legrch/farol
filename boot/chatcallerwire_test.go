@@ -244,3 +244,34 @@ func TestChatCallerWireFreezeBlocksDispatchButAllowsOriginalReturn(t *testing.T)
 		})
 	}
 }
+
+// The former 1,024-record ceiling refused every later caller round of a
+// backend lifetime. Records are retained, never counted against a bound.
+func TestChatCallerWireOutlivesFormerLifetimeRecordBudget(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "budget-caller", chatComputerInput(true))
+	computer, _, _, _ := f.computer(t)
+	p := chatComputerWireConnect(t, f, computer)
+	for n := range 1500 {
+		f.ingress.caller.records[fmt.Sprintf("settled-%d", n)] = &chatCallerRecord{}
+		f.ingress.caller.handles[fmt.Sprintf("settled-handle-%d", n)] = true
+	}
+	in := chatCallerInput(h)
+	token := taskWireTestData[wire.ChatCallerHandle](t, p.call("chat.caller.begin", "begin", chatComputerWireJSON(t, in)), "ChatCallerHandle")
+	if token.TicketId == "" || token.HandleId != h.id {
+		t.Fatal("round past the former budget was refused", token)
+	}
+	// Settle a real record past the former budget. The record keeps its key and
+	// every later step on the ticket behaves as it always did.
+	taskWireTestData[wire.Empty](t, p.call("chat.caller.claim", "claim", chatComputerWireJSON(t, token)), "Empty")
+	out := taskWireTestData[wire.ChatCallerOutput](t, p.call("chat.caller.output", "output", chatComputerWireJSON(t, chatCallerAccept(token, in))), "ChatCallerOutput")
+	taskWireTestData[wire.Empty](t, p.call("chat.caller.return", "return", chatComputerWireJSON(t, out.Receipt)), "Empty")
+	if f.ingress.caller.records[token.TicketId] == nil || len(f.ingress.caller.records) != 1501 {
+		t.Fatal("returned record left the table", len(f.ingress.caller.records))
+	}
+	chatComputerWireNotOK(t, p.call("chat.caller.return", "return-again", chatComputerWireJSON(t, out.Receipt)))
+	chatComputerWireNotOK(t, p.call("chat.caller.check", "", chatComputerWireJSON(t, token)))
+	// The one-call-per-handle tombstone is unchanged.
+	in.ProducerOperationId = "replacement"
+	chatComputerWireNotOK(t, p.call("chat.caller.begin", "replacement", chatComputerWireJSON(t, in)))
+}

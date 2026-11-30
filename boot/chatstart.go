@@ -29,7 +29,7 @@ func (s *ChatIngress) start(ctx context.Context, operation string, in wire.ChatS
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.claimChatOperationCapacity(ctx, operation, 1); err != nil {
+	if err := s.claimChatOperation(ctx, operation); err != nil {
 		return nil, err
 	}
 	policy, profiles, err := chatModelPolicy(in.Policy, in.Profiles)
@@ -67,7 +67,6 @@ func (s *ChatIngress) start(ctx context.Context, operation string, in wire.ChatS
 	if err != nil {
 		return nil, readAccountRefusal("chat_start_model_capture_invalid")
 	}
-	s.withdrawals[owner] = true
 	selection := capture.Selection
 	resolved := wire.BrowserSelection{Provider: selection.Provider, Alias: selection.Alias, AccountId: selection.AccountID, ModelId: selection.ModelID, Effort: selection.Effort, Mode: selection.Mode, ToolsEnabled: selection.ToolsEnabled, ConnectorId: selection.ConnectorID, ConnectorGrantId: selection.ConnectorGrantID}
 	r := capture.Resolution
@@ -99,13 +98,12 @@ func (s *ChatIngress) revokeAccount(ctx context.Context, operation string, in wi
 	if !ok || h.accountOwner == nil {
 		return readAccountRefusal("chat_account_not_owned")
 	}
-	if !validIngressID(operation) || s.used[operation] || !s.withdrawals[h.accountOwner] || len(s.used) >= 1024 || ctx.Err() != nil {
+	if !validIngressID(operation) || s.revoked[h.accountOwner] || ctx.Err() != nil || s.used.Claim(operation) != nil {
 		return readAccountRefusal("chat_account_revoke_refused")
 	}
-	// Convert only this owner's reserved slot into an operation entry. Consume
-	// it before withdrawal so a late or unknown result is never replayed.
-	s.used[operation] = true
-	delete(s.withdrawals, h.accountOwner)
+	// Record this owner's one revoke attempt before withdrawal so a late or
+	// unknown result is never replayed.
+	s.revoked[h.accountOwner] = true
 	revision, err := h.accountOwner.Revision(ctx)
 	if err != nil {
 		return err

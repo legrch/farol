@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -145,4 +146,25 @@ func TestChatComputerMutationWireReadOnlyCompositionDoesNotActivate(t *testing.T
 	if _, err := h.handle.ComputerContext(context.Background()); err != nil {
 		t.Fatal("unselected route altered Chat", err)
 	}
+}
+
+// Same as the read relay: the mutation relay shares the call ledger and has no
+// lifetime count bound either.
+func TestChatComputerMutationWireOutlivesFormerLifetimeCallBudget(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "budget-mutable", chatComputerInput(true))
+	computer, _, _, _ := f.writableComputer(t)
+	deps, _, _ := chatMutationDependencies()
+	joined, err := chatComputerMutationIngress(f.ingress, computer, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range 1500 {
+		joined.calls[chatComputerKey{"settled-handle", fmt.Sprint(n)}] = &chatComputerReturn{settled: true}
+	}
+	p := chatComputerWireConnectRelay(t, f, computer, joined)
+	input := chatMutationWireWrite(h, "budget-call")
+	first := chatMutationWireOutput(t, p.call("chat.computer.write", "budget-op", chatComputerWireJSON(t, input)), "budget-op", input.CallId)
+	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "budget-return", chatComputerWireJSON(t, first.Receipt)), "Empty")
+	chatComputerWireNotOK(t, p.call("chat.computer.write", "budget-op-again", chatComputerWireJSON(t, input)))
 }

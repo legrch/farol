@@ -10,11 +10,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -438,7 +440,10 @@ func TestChatStartRevocationCannotCrossIndependentOwners(t *testing.T) {
 	}
 }
 
-func TestChatStartWithdrawalSurvivesAdmissionCapacity(t *testing.T) {
+// The former 1,024-entry lifetime ledger refused work and then needed a
+// reserved slot for withdrawal. Nothing is bounded by count now: 10,000 settled
+// claims later every kind of admission still works and withdrawal is unchanged.
+func TestChatStartOutlivesFormerLifetimeAdmissionBudget(t *testing.T) {
 	for _, via := range []string{"original", "successor"} {
 		t.Run(via, func(t *testing.T) {
 			ctx := context.Background()
@@ -457,37 +462,165 @@ func TestChatStartWithdrawalSurvivesAdmissionCapacity(t *testing.T) {
 			}
 			invalid := chatStartInput()
 			invalid.Profiles[0].Executor = "unsupported"
-			for n := range 1024 {
-				if out, err := f.ingress.start(ctx, fmt.Sprintf("capacity-invalid-%d", n), invalid); err == nil || out != nil {
-					t.Fatal("invalid model admitted", out, err)
+			_, refusal := f.ingress.start(ctx, "capacity-invalid-first", invalid)
+			if refusal == nil || refusal.Error() == "chat_ingress_refused" {
+				t.Fatal("invalid model was not admitted far enough to be refused for its model", refusal)
+			}
+			const claims = 10000
+			for n := range claims {
+				if out, err := f.ingress.start(ctx, fmt.Sprintf("capacity-invalid-%d", n), invalid); err == nil || out != nil || err.Error() != refusal.Error() {
+					t.Fatal("claim past the former budget was not admitted like the first", n, out, err)
 				}
 			}
-			// Start requires a new withdrawal slot too. Fill any final ordinary
-			// slot with a refused legacy follow before testing its capacity fence.
+			if f.ingress.used.Len() < claims {
+				t.Fatal("settled claims were evicted", f.ingress.used.Len())
+			}
+			// A legacy follow with an unknown predecessor is admitted and then
+			// refused for its predecessor, not for the ledger.
 			badPrevious := "missing-previous"
 			legacy := chatComputerInput(false)
 			legacy.PreviousHandle = &badPrevious
-			if out, err := f.ingress.create(ctx, "capacity-invalid-legacy", legacy); err == nil || out != nil {
-				t.Fatal("unknown legacy predecessor admitted", out, err)
+			if out, err := f.ingress.create(ctx, "capacity-invalid-legacy", legacy); err == nil || out != nil || err.Error() != "chat_previous_handle_refused" {
+				t.Fatal("legacy predecessor refusal changed", out, err)
 			}
-			// Legacy creation shares the budget and cannot consume withdrawal slots.
-			if out, err := f.ingress.create(ctx, "capacity-legacy", chatComputerInput(false)); err == nil || out != nil {
-				t.Fatal("legacy creation bypassed reserved capacity", out, err)
+			late := f.startOrdinary(t, "capacity-late-start")
+			if late.Handle.HandleId == started.Handle.HandleId {
+				t.Fatal("late start reused an owner")
 			}
 			before := f.effects()
 			request := wire.ChatHandleRequest{HandleId: selected.HandleId}
 			if err := f.ingress.revokeAccount(ctx, "capacity-withdraw", request); err != nil || f.effects() != before {
-				t.Fatal("admission capacity prevented withdrawal", err, f.effects())
+				t.Fatal("settled claims prevented withdrawal", err, f.effects())
 			}
 			if err := f.ingress.revokeAccount(ctx, "capacity-withdraw", request); err == nil {
 				t.Fatal("duplicate withdrawal operation accepted")
+			}
+			if err := f.ingress.revokeAccount(ctx, "capacity-withdraw-again", request); err == nil || err.Error() != readAccountRefusal("chat_account_revoke_refused").Error() {
+				t.Fatal("second revoke attempt for one account owner was admitted", err)
 			}
 			if err := target.send(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			chatAccountAuthorizationRefused(t, f.chatComputerFixture, target.handle, target.binding, 1)
-			if f.physical.sends != before[2] || len(f.ingress.used) > 1024 {
-				t.Fatal("withdrawal disclosed or exceeded bounded ledger", f.effects(), len(f.ingress.used))
+			if f.physical.sends != before[2] {
+				t.Fatal("withdrawal disclosed", f.effects())
+			}
+		})
+	}
+}
+
+// A used ID is refused for the whole lifetime: a successful start whose reply
+// was lost cannot be admitted again, however many operations came after it.
+func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpent(t *testing.T) {
+	ctx := context.Background()
+	f := newChatStartFixture(t)
+	started := f.startOrdinary(t, "lost-reply-start")
+	invalid := chatStartInput()
+	invalid.Profiles[0].Executor = "unsupported"
+	for n := range 1500 {
+		if _, err := f.ingress.start(ctx, fmt.Sprintf("later-%d", n), invalid); err == nil {
+			t.Fatal("invalid model admitted")
+		}
+	}
+	handles, entries, effects := len(f.ingress.handles), len(f.journal.entries), f.effects()
+	for _, id := range []string{"lost-reply-start", "later-0", "later-1499"} {
+		if out, err := f.ingress.start(ctx, id, chatStartInput()); err == nil || out != nil || err.Error() != "chat_ingress_refused" {
+			t.Fatal("reused operation ID admitted", id, out, err)
+		}
+		if out, err := f.ingress.create(ctx, id, chatStartFollowInput(started, started.Handle)); err == nil || out != nil || err.Error() != "chat_ingress_refused" {
+			t.Fatal("reused operation ID admitted by create", id, out, err)
+		}
+	}
+	if len(f.ingress.handles) != handles || len(f.journal.entries) != entries || f.effects() != effects {
+		t.Fatal("refused reuse minted work", f.effects())
+	}
+}
+
+// Each admitted account owner has one revoke attempt, whatever its history.
+func TestChatStartRevokeMarkerAllowsExactlyOneAttemptPerAccountOwner(t *testing.T) {
+	ctx := context.Background()
+	f := newChatStartFixture(t)
+	started := f.startOrdinary(t, "marker-start")
+	other := f.startOrdinary(t, "marker-other")
+	request := wire.ChatHandleRequest{HandleId: started.Handle.HandleId}
+	if err := f.ingress.revokeAccount(ctx, "", request); err == nil {
+		t.Fatal("empty operation ID admitted")
+	}
+	if err := f.ingress.revokeAccount(ctx, "marker-revoke", request); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ingress.revokeAccount(ctx, "marker-revoke-again", request); err == nil {
+		t.Fatal("second revoke attempt admitted for one account owner")
+	}
+	if err := f.ingress.revokeAccount(ctx, "marker-revoke-other", wire.ChatHandleRequest{HandleId: other.Handle.HandleId}); err != nil {
+		t.Fatal("another account owner lost its revoke attempt", err)
+	}
+}
+
+// A start the lifecycle queue refuses for capacity never produced a handle, so
+// nothing could ever consume a revoke marker for it. A refused start therefore
+// leaves no revoke state at all: with no lifetime cap, per-start markers would
+// otherwise pile up, one per refusal.
+func TestChatStartCapacityRefusalLeavesNoRevokeState(t *testing.T) {
+	ctx := context.Background()
+	f := newChatStartFixture(t)
+	started := f.startOrdinary(t, "marker-kept")
+	// Fill the lifecycle queue. Enqueue refusals after admission still register a
+	// handle, so every call counts toward the request limit.
+	for n := 0; n < 1100; n++ {
+		_, _ = f.ingress.create(ctx, fmt.Sprintf("fill-%d", n), chatComputerInput(false))
+	}
+	handles, entries := len(f.ingress.handles), len(f.journal.entries)
+	for n := range 5 {
+		out, err := f.ingress.start(ctx, fmt.Sprintf("refused-start-%d", n), chatStartInput())
+		var failure *conversation.Failure
+		if err == nil || out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_CAPACITY" {
+			t.Fatal("full queue did not refuse the start with its capacity code", out, err)
+		}
+	}
+	if len(f.ingress.revoked) != 0 || len(f.ingress.handles) != handles || len(f.journal.entries) != entries {
+		t.Fatal("refused starts left revoke state or changed state", len(f.ingress.revoked), len(f.ingress.handles), len(f.journal.entries))
+	}
+	request := wire.ChatHandleRequest{HandleId: started.Handle.HandleId}
+	if err := f.ingress.revokeAccount(ctx, "marker-kept-revoke", request); err != nil {
+		t.Fatal("admitted account lost its revoke attempt", err)
+	}
+	if err := f.ingress.revokeAccount(ctx, "marker-kept-again", request); err == nil || len(f.ingress.revoked) != 1 {
+		t.Fatal("admitted account got a second revoke attempt", err)
+	}
+}
+
+// A lost journal outcome is not a refusal: when the handle was registered the
+// admission may exist, and its account keeps exactly one revoke attempt. When no
+// handle was registered there is nothing to revoke and no state is kept.
+func TestChatStartUnknownAdmissionKeepsOneRevokeAttemptPerRegisteredHandle(t *testing.T) {
+	for _, lost := range []string{"admit", "enqueue"} {
+		t.Run(lost, func(t *testing.T) {
+			ctx := context.Background()
+			f := newChatStartFixture(t)
+			f.journal.fail = lost
+			out, err := f.ingress.start(ctx, "unknown-start", chatStartInput())
+			if err == nil || out != nil {
+				t.Fatal("lost journal outcome was admitted", out, err)
+			}
+			if len(f.ingress.revoked) != 0 {
+				t.Fatal("start left revoke state before any revoke", len(f.ingress.revoked))
+			}
+			f.journal.fail = ""
+			for id := range f.ingress.handles {
+				request := wire.ChatHandleRequest{HandleId: id}
+				if err := f.ingress.revokeAccount(ctx, "unknown-revoke", request); err != nil {
+					t.Fatal("registered handle of an unknown start lost its revoke attempt", err)
+				}
+				if err := f.ingress.revokeAccount(ctx, "unknown-revoke-again", request); err == nil {
+					t.Fatal("second revoke attempt admitted")
+				}
+			}
+			if lost == "admit" && len(f.ingress.handles) != 0 {
+				t.Fatal("lost admit registered a handle", len(f.ingress.handles))
+			}
+			if lost == "enqueue" && len(f.ingress.handles) != 1 {
+				t.Fatal("lost enqueue did not register its handle", len(f.ingress.handles))
 			}
 		})
 	}
