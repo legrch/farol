@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -549,8 +550,669 @@ func auditBytes(t *testing.T, g *retainRig) map[string][]byte {
 	return out
 }
 
-var _ = errors.New
-var _ = exec.Command
+func eagerPolicy(o *RetainOptions) { o.policy = retentionPolicy{groups: 1} }
+
+// noPasses runs recovery and housekeeping but never triggers a pass.
+func noPasses(o *RetainOptions) {
+	o.policy = retentionPolicy{groups: 1 << 30, bytes: 1 << 60, overdue: 100000 * day}
+}
+
+func TestRetainReplayShellRecordIsGuardedForSevenDaysThenPrunedAndReserveTakesTheKey(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		age      time.Duration
+		reserved bool
+	}{{"6 days", 6 * day, false}, {"8 days", 8 * day, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRig(t, newEmptyStore(t, 7))
+			_, _, scope, intent := processFixture()
+			intent.OperationID = "replayed-operation"
+			intent.Seal.Write = true
+			reserve := func() (*processReservationResult, error) {
+				r, err := New(context.Background(), g.root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer r.Close()
+				a, err := r.ConnectorProcessReservation(scope)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err := a.Reserve(context.Background(), intent)
+				return &processReservationResult{out != nil && out.Status == processsvc.Reserved}, err
+			}
+			if out, err := reserve(); err != nil || !out.reserved {
+				t.Fatalf("first reserve: %+v %v", out, err)
+			}
+			r, err := New(context.Background(), g.root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			value := terminalValue([]byte("done"), nil)
+			value.Intent = intent
+			if _, err := r.PublishProcessTerminal(context.Background(), value); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+			// Settle the whole group at the age under test, trusted time at start 2.
+			trusted := at(24 * time.Hour)
+			entries, _ := os.ReadDir(g.dir())
+			for _, e := range entries {
+				m := trusted.Add(-tc.age)
+				if err := os.Chtimes(filepath.Join(g.dir(), e.Name()), m, m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			g.start(at(0), eagerPolicy)
+			g.start(at(secondStart), eagerPolicy)
+			out, err := reserve()
+			if tc.reserved != (err == nil && out.reserved) {
+				t.Fatalf("at %s: reserved=%v err=%v, want reserved=%v", tc.name, out != nil && out.reserved, err, tc.reserved)
+			}
+			if !tc.reserved && len(g.stored()) == 0 {
+				t.Fatal("the settled group was deleted inside the replay floor")
+			}
+		})
+	}
+}
+
+type processReservationResult struct{ reserved bool }
+
+func TestRetainClockForwardJumpsExpireNothingAndAClockBehindSkips(t *testing.T) {
+	for _, jump := range []time.Duration{7 * day, 40 * day} {
+		t.Run(fmt.Sprint(jump/day), func(t *testing.T) {
+			store := newEmptyStore(t, 8)
+			store.addAged(5*day, false, store.settledMutation(1))
+			store.addAged(28*day+12*time.Hour, true, store.outputTerminalUnknown(2)...)
+			g := newRig(t, store)
+			before := g.stored()
+			g.start(at(0), eagerPolicy)
+			result := g.start(at(jump), eagerPolicy)
+			if result.Gate != "" {
+				t.Fatalf("gate %q", result.Gate)
+			}
+			if !equalStores(before, g.stored()) {
+				t.Fatalf("a forward jump of %d days deleted or expired a record", jump/day)
+			}
+			// A clock behind the highest wall time seen skips every prune.
+			result = g.start(at(jump-time.Hour), eagerPolicy)
+			if result.Gate != "behind" || !equalStores(before, g.stored()) {
+				t.Fatalf("clock behind: %+v", result)
+			}
+		})
+	}
+}
+
+// outputTerminalUnknown is a write terminal whose process group is unconfirmed.
+func (s *retentionStore) outputTerminalUnknown(i int) []retentionRecord {
+	value := terminalValue([]byte("x"), nil)
+	value.Intent.OperationID = fmt.Sprintf("unknown-%d", i)
+	value.Intent.Seal.Write = true
+	value.Observation.Supervisor = processsvc.SupervisorExited
+	value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+	raw, chunks, err := encodeProcessTerminal(value)
+	s.must(err)
+	key, err := recordKey(processIdentity(value.Scope, value.Intent.OperationID))
+	s.must(err)
+	records := []retentionRecord{{key: key, raw: raw}}
+	for _, chunk := range chunks {
+		records = append(records, retentionRecord{key: chunk.key, raw: chunk.raw, links: []string{key}})
+	}
+	return records
+}
+
+func TestRetainMtimesOlderThanProfileCreationOrInTheFutureAreKept(t *testing.T) {
+	store := newEmptyStore(t, 9)
+	store.addAged(40*day, false, store.settledMutation(1)) // older than the profile
+	store.addAged(-3*day, false, store.settledMutation(2)) // in the future
+	store.addAged(20*day, false, store.settledMutation(3)) // a normal old record
+	g := newRig(t, store)
+	keep := func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.born = func() (time.Time, bool) { return at(-30 * day), true }
+	}
+	g.start(at(0), keep)
+	g.start(at(secondStart), keep)
+	after := g.stored()
+	if len(after) != 2 {
+		t.Fatalf("%d records left, want the two clamped ones", len(after))
+	}
+	for _, i := range []int{0, 1} {
+		if _, ok := after[store.entries[i].key]; !ok {
+			t.Fatalf("clamped record %d was deleted", i)
+		}
+	}
+}
+
+func TestRetainUnreadableBirthTimeClosesTheGate(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 10, 40))
+	before := g.stored()
+	tune := func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.born = func() (time.Time, bool) { return time.Time{}, false }
+	}
+	g.start(at(0), tune)
+	result := g.start(at(secondStart), tune)
+	if result.Gate != "birth" || !equalStores(before, g.stored()) {
+		t.Fatalf("unknown profile creation pruned: %+v", result)
+	}
+}
+
+// ---- fault injection --------------------------------------------------
+
+// TestRetainKillChild is the helper process of the fault-injection tests: it
+// runs one lifetime of retention on the store named by the environment and kills
+// itself, with SIGKILL, at the n-th hit of one named point.
+func TestRetainKillChild(t *testing.T) {
+	path := os.Getenv("RETAIN_KILL_ROOT")
+	if path == "" {
+		t.Skip("helper process of the fault-injection tests")
+	}
+	var s unix.Stat_t
+	if err := unix.Lstat(path, &s); err != nil {
+		t.Fatal(err)
+	}
+	var wall int64
+	var nth, capacity int
+	fmt.Sscan(os.Getenv("RETAIN_KILL_WALL"), &wall)
+	fmt.Sscan(os.Getenv("RETAIN_KILL_NTH"), &nth)
+	fmt.Sscan(os.Getenv("RETAIN_KILL_CAP"), &capacity)
+	point := os.Getenv("RETAIN_KILL_POINT")
+	hits := 0
+	r, err := New(context.Background(), Root{Path: path, Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := RetainOptions{
+		Selection: SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
+		policy:    retentionPolicy{groups: 1},
+		now:       func() time.Time { return time.Unix(0, wall) },
+		born:      func() (time.Time, bool) { return clockBorn, true },
+		delay:     -1, interval: time.Millisecond, capacity: capacity,
+		fault: func(p string) {
+			if p == point {
+				hits++
+				if hits == nth {
+					_ = syscall.Kill(syscall.Getpid(), syscall.SIGKILL)
+					select {}
+				}
+			}
+		},
+	}
+	<-r.Retain(context.Background(), opts)
+	_ = r.Close()
+}
+
+// killAt runs one lifetime in a child that dies at the n-th hit of point and
+// reports whether it did.
+func (g *retainRig) killAt(point string, nth int, wall time.Time, capacity int) bool {
+	g.t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRetainKillChild$")
+	cmd.Env = append(os.Environ(), "RETAIN_KILL_ROOT="+g.root.Path, "RETAIN_KILL_POINT="+point,
+		fmt.Sprintf("RETAIN_KILL_NTH=%d", nth), fmt.Sprintf("RETAIN_KILL_WALL=%d", wall.UnixNano()), fmt.Sprintf("RETAIN_KILL_CAP=%d", capacity))
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		if ws, ok := exit.Sys().(syscall.WaitStatus); ok && ws.Signaled() && ws.Signal() == syscall.SIGKILL {
+			return true
+		}
+		g.t.Fatalf("child failed: %v", err)
+	}
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return false
+}
+
+// hitCounts runs one lifetime in this process and counts every point it passes.
+func hitCounts(t *testing.T, seed uint64, groups int, capacity int) map[string]int {
+	g := newRig(t, newRetentionStore(t, seed, groups))
+	g.start(at(0), eagerPolicy)
+	counts := map[string]int{}
+	g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.capacity = capacity
+		o.fault = func(p string) { counts[p]++ }
+	})
+	return counts
+}
+
+func keySet(m map[string][]byte) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// requireSubstore checks that after is original minus whole records only, every
+// survivor byte-identical, and that an old build accepts it.
+func requireSubstore(t *testing.T, g *retainRig, original, after map[string][]byte, label string) {
+	t.Helper()
+	for k, v := range after {
+		if !bytes.Equal(original[k], v) {
+			t.Fatalf("%s: record %s is not an original", label, k[:8])
+		}
+	}
+	if err := oldBuildAccepts(g.dir(), g.selection); err != nil {
+		t.Fatalf("%s: an old build refuses the store: %v", label, err)
+	}
+}
+
+func runDirs(g *retainRig) []string {
+	entries, _ := os.ReadDir(g.retentionPath("mutations"))
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+func TestRetainKilledAtEveryStepLeavesTheOriginalOrTheVerifiedSetAndTheNextStartFinishes(t *testing.T) {
+	const seed, groups = 21, 60
+	counts := hitCounts(t, seed, groups, 0)
+	for _, point := range []string{"s1", "clone", "backup-clone", "backup", "audit-append", "audit-written", "audit", "verified", "delta", "pre-swap", "post-swap", "post-flush"} {
+		if counts[point] == 0 {
+			t.Fatalf("the swap path never reached %q: %v", point, counts)
+		}
+	}
+	var scenarios []string
+	for point, n := range counts {
+		for _, nth := range slices.Compact([]int{1, (n + 1) / 2, n}) {
+			scenarios = append(scenarios, fmt.Sprintf("%s#%d", point, nth))
+		}
+	}
+	slices.Sort(scenarios)
+	for _, sc := range scenarios {
+		t.Run(sc, func(t *testing.T) {
+			var point string
+			var nth int
+			fmt.Sscanf(strings.Replace(sc, "#", " ", 1), "%s %d", &point, &nth)
+			g := newRig(t, newRetentionStore(t, seed, groups))
+			original := g.stored()
+			g.start(at(0), eagerPolicy)
+			t2 := retentionTrust{now: at(24 * time.Hour), born: clockBorn, gate: retentionOpen}
+			t3 := retentionTrust{now: at(48 * time.Hour), born: clockBorn, gate: retentionOpen}
+			gone2 := settleExpected(t, g.store.members, t2, retentionPolicy{groups: 1})
+			if !g.killAt(point, nth, at(secondStart), 0) {
+				t.Fatalf("the child was not killed at %s", sc)
+			}
+			after := g.stored()
+			swapped := len(after) == len(original)-len(gone2)
+			if len(after) != len(original) && !swapped {
+				t.Fatalf("%s: the store is neither the original (%d) nor the verified set (%d): %d", sc, len(original), len(original)-len(gone2), len(after))
+			}
+			for k := range gone2 {
+				if _, ok := after[k]; ok == swapped {
+					t.Fatalf("%s: a pruned record is in the wrong state", sc)
+				}
+			}
+			requireSubstore(t, g, original, after, sc)
+			// The next start on this build recovers and finishes.
+			g.start(at(2*secondStart), eagerPolicy)
+			final := g.stored()
+			requireSubstore(t, g, original, final, sc+" next start")
+			gone3 := settleExpected(t, g.store.members, t3, retentionPolicy{groups: 1})
+			rest := slices.DeleteFunc(slices.Clone(g.store.members), func(m retentionMember) bool { return gone2[m.key] })
+			both := settleExpected(t, rest, t3, retentionPolicy{groups: 1})
+			wantA, wantB := len(original)-len(gone3), len(original)-len(gone2)-len(both)
+			if len(final) != wantA && len(final) != wantB {
+				t.Fatalf("%s: final store has %d records, want %d or %d", sc, len(final), wantA, wantB)
+			}
+			if dirs := runDirs(g); len(dirs) != 0 {
+				t.Fatalf("%s: run directories remain: %v", sc, dirs)
+			}
+		})
+	}
+}
+
+func TestRetainRecoveryOfAbsentCorruptAndMismatchedPlans(t *testing.T) {
+	const seed, groups = 22, 60
+	for _, tc := range []struct {
+		name, point string
+		tamper      func(t *testing.T, run string)
+		quarantined bool
+	}{
+		{"absent plan", "clone", func(t *testing.T, run string) {
+			if err := os.Remove(filepath.Join(run, "plan.json")); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"corrupt plan", "clone", func(t *testing.T, run string) {
+			if err := os.WriteFile(filepath.Join(run, "plan.json"), []byte("{not a plan"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		{"mismatched plan after the swap", "post-swap", func(t *testing.T, run string) {
+			raw, err := encodeRetainPlan(retainPlanFile{Version: 1, Class: retainClass, Original: retainInode{1, 1}, Stage: retainInode{2, 2}, Deleted: []string{}, Expired: []string{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(run, "plan.json"), raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRig(t, newRetentionStore(t, seed, groups))
+			original := g.stored()
+			g.start(at(0), eagerPolicy)
+			if !g.killAt(tc.point, 1, at(secondStart), 0) {
+				t.Fatal("not killed")
+			}
+			dirs := runDirs(g)
+			if len(dirs) != 1 {
+				t.Fatalf("run dirs %v", dirs)
+			}
+			run := g.retentionPath("mutations", dirs[0])
+			held := 0
+			if entries, err := os.ReadDir(filepath.Join(run, "tree")); err == nil {
+				held = len(entries)
+			}
+			tc.tamper(t, run)
+			before := g.stored()
+			// Recovery alone, with no pass: a delay that never ends.
+			g.start(at(2*secondStart), noPasses)
+			if !equalStores(before, g.stored()) {
+				t.Fatal("recovery wrote into the store")
+			}
+			quarantine, _ := os.ReadDir(g.retentionPath("quarantine"))
+			if tc.quarantined != (len(quarantine) == 1) {
+				t.Fatalf("quarantine holds %v, want quarantined=%v", quarantine, tc.quarantined)
+			}
+			if len(runDirs(g)) != 0 {
+				t.Fatal("the run directory was not settled")
+			}
+			if tc.quarantined && held > 0 {
+				// Nothing was deleted without proof: the stage or old tree is intact.
+				entries, err := os.ReadDir(filepath.Join(g.retentionPath("quarantine"), quarantine[0].Name(), "tree"))
+				if err != nil || len(entries) != held {
+					t.Fatalf("the quarantined tree lost files: %d of %d (%v)", len(entries), held, err)
+				}
+			}
+			// The next start still prunes: a quarantined plan does not switch retention off.
+			g.start(at(3*secondStart), eagerPolicy)
+			requireSubstore(t, g, original, g.stored(), tc.name)
+			if len(g.stored()) >= len(original) {
+				t.Fatalf("retention stopped after %s", tc.name)
+			}
+		})
+	}
+}
+
+func TestRetainOccupiedQuarantineSkipsThisStartOnly(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 23, 60))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	if !g.killAt("clone", 1, at(secondStart), 0) {
+		t.Fatal("not killed")
+	}
+	run := g.retentionPath("mutations", runDirs(g)[0])
+	if err := os.WriteFile(filepath.Join(run, "plan.json"), []byte("garbage"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	slot := g.retentionPath("quarantine", "run-held")
+	if err := os.MkdirAll(slot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	m := at(secondStart)
+	if err := os.Chtimes(slot, m, m); err != nil {
+		t.Fatal(err)
+	}
+	result := g.start(at(2*secondStart), eagerPolicy)
+	if !equalStores(original, g.stored()) || len(runDirs(g)) != 1 {
+		t.Fatalf("an occupied slot must skip retention and keep the run: %+v", result)
+	}
+}
+
+// ---- the mutants of doc 39 ---------------------------------------------
+
+func TestRetainCorruptStageIsNeverSwappedIn(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 24, 60))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	result := g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.passes = 1
+		hits := 0
+		o.fault = func(point string) {
+			if point != "clone" {
+				return
+			}
+			if hits++; hits != 3 {
+				return
+			}
+			dirs := runDirs(g)
+			entries, _ := os.ReadDir(filepath.Join(g.retentionPath("mutations", dirs[0]), "tree"))
+			victim := filepath.Join(g.retentionPath("mutations", dirs[0]), "tree", entries[0].Name())
+			f, err := os.OpenFile(victim, os.O_WRONLY, 0)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_, _ = f.WriteAt([]byte("{corrupt"), 0)
+			f.Close()
+		}
+	})
+	if !equalStores(original, g.stored()) {
+		t.Fatalf("a stage that fails the qualifier was swapped in: %+v", result)
+	}
+	if len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_PASS_ABORTED" || len(runDirs(g)) != 0 {
+		t.Fatalf("fail-open: %+v runs=%v", result.Reports, runDirs(g))
+	}
+}
+
+func TestRetainRecordWrittenBetweenListingAndWindowSurvivesTheSwap(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 25, 60))
+	g.start(at(0), eagerPolicy)
+	var written [][]string
+	var r *Repository
+	var done <-chan RetainResult
+	r, done = g.open(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.passes = 1
+		o.fault = func(point string) {
+			if point != "verified" {
+				return
+			}
+			// Outside the mutex, after the stage was cloned and qualified.
+			_, _, scope, intent := processFixture()
+			a, err := r.ConnectorProcessReservation(scope)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			for n := 0; n < 5; n++ {
+				intent.OperationID = fmt.Sprintf("late-%d", n)
+				out, err := a.Reserve(context.Background(), intent)
+				if err != nil || out.Status != processsvc.Reserved {
+					t.Errorf("late reserve: %v", err)
+				}
+				key, _ := recordKey(processIdentity(scope, intent.OperationID))
+				written = append(written, []string{key})
+			}
+		}
+	})
+	result := <-done
+	if len(result.Reports) != 1 || result.Reports[0].Err != "" || result.Reports[0].Path != "swap" {
+		t.Fatalf("pass: %+v", result.Reports)
+	}
+	after := g.stored()
+	for _, w := range written {
+		if _, ok := after[w[0]]; !ok {
+			t.Fatalf("record %s written during the pass is lost", w[0][:8])
+		}
+	}
+	// The repository keeps working on the swapped store: pins reopened.
+	_, _, scope, intent := processFixture()
+	a, _ := r.ConnectorProcessReservation(scope)
+	intent.OperationID = "after-swap"
+	if out, err := a.Reserve(context.Background(), intent); err != nil || out.Status != processsvc.Reserved {
+		t.Fatalf("write after swap: %v", err)
+	}
+	if out, err := a.Reserve(context.Background(), intent); err != nil || out.Status != processsvc.Existing {
+		t.Fatalf("read back after swap: %v", err)
+	}
+}
+
+func TestRetainMoreThanSixtyFourNewRecordsAbortTheSwap(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 26, 60))
+	g.start(at(0), eagerPolicy)
+	var r *Repository
+	var done <-chan RetainResult
+	r, done = g.open(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.passes = 1
+		o.fault = func(point string) {
+			if point != "verified" {
+				return
+			}
+			_, _, scope, intent := processFixture()
+			a, _ := r.ConnectorProcessReservation(scope)
+			for n := 0; n < retainDelta+1; n++ {
+				intent.OperationID = fmt.Sprintf("flood-%d", n)
+				if _, err := a.Reserve(context.Background(), intent); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+	})
+	result := <-done
+	if len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_PASS_ABORTED" || len(runDirs(g)) != 0 {
+		t.Fatalf("overflow: %+v", result.Reports)
+	}
+}
+
+func TestRetainStageFileAndOrphanChunkAbortWithoutWriting(t *testing.T) {
+	for _, name := range []string{".0123456789abcdef.json.tmp-0000000000000000", ""} {
+		g := newRig(t, newRetentionStore(t, 27, 60))
+		if name == "" {
+			// An orphan output chunk: a chunk whose terminal is absent.
+			store := g.store
+			for n, e := range store.entries {
+				var env processOutputEnvelope
+				if decodeStrict(e.raw, &env) == nil && env.Kind == "workspace_connector_process_output" && validProcessParent(env.Record.Parent) {
+					name = e.key
+					_ = os.Remove(filepath.Join(g.dir(), env.Record.Parent))
+					_ = n
+					break
+				}
+			}
+			if name == "" {
+				t.Skip("no chunk in the fixture")
+			}
+		} else if err := os.WriteFile(filepath.Join(g.dir(), name), []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		before := g.stored()
+		g.start(at(0), eagerPolicy)
+		result := g.start(at(secondStart), eagerPolicy)
+		if !equalStores(before, g.stored()) || len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_STORE_NOT_CLOSED" {
+			t.Fatalf("%q: %+v", name, result.Reports)
+		}
+	}
+}
+
+// ---- the unlink path ---------------------------------------------------
+
+func TestRetainUnlinkPathKeepsOutputGroupsAndEveryIntermediateStateQualifies(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		capacity int
+		noClone  bool
+	}{{"above capacity", 1, false}, {"volume does not clone", 0, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRig(t, newRetentionStore(t, 28, 120))
+			original := g.stored()
+			g.start(at(0), eagerPolicy)
+			unlinks := 0
+			result := g.start(at(secondStart), func(o *RetainOptions) {
+				eagerPolicy(o)
+				o.capacity, o.noClone = tc.capacity, tc.noClone
+				o.fault = func(point string) {
+					if point != "unlink" {
+						return
+					}
+					// After every single unlink the store is one every build accepts.
+					unlinks++
+					if err := oldBuildAccepts(g.dir(), g.selection); err != nil {
+						t.Errorf("intermediate state %d: %v", unlinks, err)
+					}
+				}
+			})
+			if unlinks == 0 || len(result.Reports) == 0 || result.Reports[0].Path != "unlink" || result.Reports[0].Err != "" {
+				t.Fatalf("unlink path: unlinks=%d %+v", unlinks, result)
+			}
+			// Output groups (terminals with chunks) were all kept.
+			after := g.stored()
+			for n, e := range g.store.entries {
+				kind, ok := retainKindOf(g.store, n)
+				if ok && kind.swapOnly() && after[e.key] == nil {
+					t.Fatalf("an output record %s was unlinked", e.key[:8])
+				}
+			}
+			requireSubstore(t, g, original, after, tc.name)
+			// No swap ran: no run directory was ever needed.
+			if len(runDirs(g)) != 0 {
+				t.Fatal("run directory left")
+			}
+		})
+	}
+}
+
+// retainKindOf classifies stored entry n.
+func retainKindOf(s *retentionStore, n int) (retainKind, bool) {
+	rec, err := classifyRetained(s.selection, s.entries[n].key, s.entries[n].raw, func(string) bool { return true })
+	return rec.kind, err == nil
+}
+
+// ---- the swap and the writer window -----------------------------------
+
+func TestRetainCloseJoinsTheGoroutineAndStartsOnce(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 29, 40))
+	g.start(at(0), eagerPolicy)
+	r, err := New(context.Background(), g.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := r.Retain(context.Background(), g.options(at(secondStart), eagerPolicy, func(o *RetainOptions) { o.delay = time.Hour }))
+	if res := <-r.Retain(context.Background(), g.options(at(secondStart))); res.Gate != "started" {
+		t.Fatalf("second Retain: %+v", res)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-first:
+	default:
+		t.Fatal("Close returned before the retention goroutine ended")
+	}
+}
+
+func TestRetainWrongLayoutIsRefused(t *testing.T) {
+	g := newRig(t, newEmptyStore(t, 30))
+	other := filepath.Join(filepath.Dir(g.root.Path), "elsewhere")
+	if err := os.Mkdir(other, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(other, "mutations"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var s unix.Stat_t
+	if err := unix.Lstat(other, &s); err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(context.Background(), Root{Path: other, Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if res := <-r.Retain(context.Background(), g.options(at(0))); res.Gate != "layout" {
+		t.Fatalf("%+v", res)
+	}
+}
+
 var _ = sync.Mutex{}
-var _ = syscall.Getpid
-var _ = strings.Contains
