@@ -43,30 +43,41 @@ function unchanged(directory: string, before: fs.BigIntStats): void {
 }
 
 // Read-only probe for the very start of desktop startup, before any admission
-// or write. It only refuses a profile written by a newer build; every other
-// state (absent, unreadable, unusual) is left to the full check that follows.
+// or write. It refuses a profile written by a newer build, and a marker larger
+// than the full check accepts. Every other state (absent, unusual, not a
+// regular file, not reachable without following a link) is left to the full
+// check that follows; the probe never blocks on a special file.
+const PROFILE_MARKER_MAX = 4096;
 export function refuseProfileNewerThanBuild(stateRoot: string): void {
   let fd: number;
   try {
+    // The same per-component no-follow checks the full open uses.
+    privateDirectory(stateRoot);
+    privateDirectory(path.join(stateRoot, "go-core"));
     fd = fs.openSync(
       path.join(stateRoot, "go-core", "profile.json"),
-      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
     );
   } catch {
     return;
   }
   let schema: unknown;
   try {
-    const bytes = Buffer.alloc(4097);
+    const before = fs.fstatSync(fd, { bigint: true });
+    if (!before.isFile()) return;
+    if (before.size > BigInt(PROFILE_MARKER_MAX)) refused();
+    const bytes = Buffer.alloc(PROFILE_MARKER_MAX + 1);
     const count = fs.readSync(fd, bytes, 0, bytes.length, 0);
-    if (count > 4096) return;
-    schema = (
-      JSON.parse(bytes.subarray(0, count).toString("utf8")) as {
-        schema?: unknown;
-      } | null
-    )?.schema;
-  } catch {
-    return;
+    if (count > PROFILE_MARKER_MAX) refused();
+    try {
+      schema = (
+        JSON.parse(bytes.subarray(0, count).toString("utf8")) as {
+          schema?: unknown;
+        } | null
+      )?.schema;
+    } catch {
+      return;
+    }
   } finally {
     fs.closeSync(fd);
   }

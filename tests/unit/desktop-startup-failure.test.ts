@@ -325,24 +325,31 @@ describe("desktop startup failure boundary", () => {
     expect(write.mock.calls[0]?.[0]).toContain("newer version of Farol");
   });
 
-  it("probes the profile schema before any admission, staging or settings write", () => {
-    // Order is the contract: main() must refuse a newer profile first. This
-    // reads the real source because main.ts cannot be started in a unit test.
+  it("probes the profile schema before the instance lock, stage marker and any admission", () => {
+    // Order is the contract. main.ts cannot be started in a unit test, so this
+    // reads the real source: the probe runs at module level before the first
+    // userData writer, and main() rethrows its result before anything else.
     const source = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
-    const body = source.slice(
-      source.indexOf("async function main(quitSignals"),
-    );
-    const probe = body.indexOf("refuseProfileNewerThanBuild(");
+    const probe = source.indexOf("refuseProfileNewerThanBuild(statePaths()");
     expect(probe).toBeGreaterThan(0);
     for (const write of [
+      "createStartupStage(",
+      "requestSingleInstanceLock(",
       "createQuitTrace(",
       "createStartup(",
       "startup.admit",
-      "openNativeProfileStorage",
     ]) {
-      const at = body.indexOf(write);
-      if (at >= 0) expect(probe).toBeLessThan(at);
+      const at = source.indexOf(write);
+      expect(at, write).toBeGreaterThan(0);
+      expect(probe, write).toBeLessThan(at);
     }
+    const main = source.slice(
+      source.indexOf("async function main(quitSignals"),
+    );
+    expect(main.indexOf("profileRefusal")).toBeGreaterThan(0);
+    expect(main.indexOf("profileRefusal")).toBeLessThan(
+      main.indexOf("createQuitTrace("),
+    );
   });
 
   describe("first-launch adoption failures reach the user", () => {
