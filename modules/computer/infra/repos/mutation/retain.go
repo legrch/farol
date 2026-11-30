@@ -31,6 +31,8 @@ const (
 	// timing test: 17,200 files took a 10 s pass with an 82 ms writer window, and
 	// the cost is linear, about 0.55 ms per file (see the module page).
 	retainCapacity = 16384
+	// retainNames bounds the listing one pass holds; a larger store is reported.
+	retainNames = 1 << 19
 	// retainBatch bounds the files one unlink batch removes under the mutex.
 	retainBatch = 64
 	// The audit log: segments of 4 MiB, at most eight, entries kept 180 days.

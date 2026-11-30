@@ -397,9 +397,6 @@ func (p *retainer) quarantine(ctx context.Context, cls int, name string) bool {
 
 // ---- one pass ---------------------------------------------------------
 
-// retainNames bounds the listing one pass holds; a larger store is not served.
-const retainNames = 1 << 19
-
 // retainInfo is what a pass keeps per record: its classification and the digest
 // of the exact bytes that were decoded.
 type retainInfo struct {
