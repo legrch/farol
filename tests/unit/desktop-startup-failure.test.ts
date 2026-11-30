@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   DESKTOP_LAUNCH_RESULT_PREFIX,
@@ -308,8 +309,54 @@ describe("desktop startup failure boundary", () => {
     expect(write.mock.calls[0]?.[0]).not.toContain("/Users/");
   });
 
+  it("reports a profile from a newer build by its own code, not a generic refusal", () => {
+    const error = new BridgeError("refused", "FAROL_PROFILE_NEWER_THAN_BUILD");
+    expect(desktopStartupFailureCode(error)).toBe(
+      "FAROL_PROFILE_NEWER_THAN_BUILD",
+    );
+    const write = vi.fn<(message: string) => void>();
+    terminateDesktopStartup(error, "preview", {
+      write,
+      exit: () => undefined,
+    });
+    expect(write.mock.calls[0]?.[0]).toContain(
+      "FAROL_STARTUP_FAILURE:FAROL_PROFILE_NEWER_THAN_BUILD",
+    );
+    expect(write.mock.calls[0]?.[0]).toContain("newer version of Farol");
+  });
+
+  it("probes the profile schema before the instance lock, stage marker and any admission", () => {
+    // Order is the contract. main.ts cannot be started in a unit test, so this
+    // reads the real source: the probe runs at module level before the first
+    // userData writer, and main() rethrows its result before anything else.
+    const source = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
+    const probe = source.indexOf("refuseProfileNewerThanBuild(statePaths()");
+    expect(probe).toBeGreaterThan(0);
+    for (const write of [
+      "createStartupStage(",
+      "requestSingleInstanceLock(",
+      "createQuitTrace(",
+      "createStartup(",
+      "startup.admit",
+    ]) {
+      const at = source.indexOf(write);
+      expect(at, write).toBeGreaterThan(0);
+      expect(probe, write).toBeLessThan(at);
+    }
+    // A top-level throw is reported by desktop-entry's handled import; it must
+    // not sit inside main() or behind a stored result.
+    expect(probe).toBeLessThan(
+      source.indexOf("async function main(quitSignals"),
+    );
+    expect(source).not.toContain("profileRefusal");
+  });
+
   describe("first-launch adoption failures reach the user", () => {
     const notices = [
+      [
+        "FAROL_PROFILE_NEWER_THAN_BUILD",
+        "The saved Farol data was written by a newer version of Farol than this one. Open it with that newer version. This version did not change the data.",
+      ],
       [
         "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
         "Farol cannot confirm the previous installation result. Keep the installed app and saved installation files. Do not run the installer again until this result is reviewed.",

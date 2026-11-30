@@ -37,6 +37,7 @@ const BRIDGE_FAILURE_CODES = new Set([
   "shell_runtime_unqualified",
   "shell_runtime_deadline_expired",
 ]);
+const PROFILE_NEWER_THAN_BUILD_CODE = "FAROL_PROFILE_NEWER_THAN_BUILD";
 class StartupBoundaryFailure extends Error {
   constructor(
     readonly phase: StartupPhase,
@@ -94,6 +95,14 @@ const USER_NOTICES: ReadonlyMap<
   Readonly<{ title: string; message: string }>
 > = new Map([
   [
+    PROFILE_NEWER_THAN_BUILD_CODE,
+    {
+      title: "Farol data is from a newer version",
+      message:
+        "The saved Farol data was written by a newer version of Farol than this one. Open it with that newer version. This version did not change the data.",
+    },
+  ],
+  [
     "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
     {
       title: "Farol installation needs review",
@@ -144,6 +153,7 @@ export function desktopStartupFailureNotice(
 
 export function desktopStartupFailureCode(error: unknown): string {
   if (error instanceof BridgeError) {
+    if (error.code === PROFILE_NEWER_THAN_BUILD_CODE) return error.code;
     if (BRIDGE_FAILURE_CODES.has(error.code))
       return `GO_CORE_${error.code.toUpperCase()}`;
     switch (error.state) {

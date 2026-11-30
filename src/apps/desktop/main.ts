@@ -38,6 +38,7 @@ import { taskSurfaces } from "../../../apps/desktop/window/surface";
 import { guardDiagnosticPipes } from "./diagnostic-pipes";
 import { openStartupSplash, type StartupSplash } from "./startup-splash";
 import { preventEmbeddedWindowDrag } from "./embedded-web-drag";
+import { refuseProfileNewerThanBuild } from "../../../apps/desktop/bridge/profile-storage";
 import { prepareConnectorCheckDocument } from "../../../apps/desktop/bridge/connector-check-readiness";
 import type { SeparateAppVerificationScope } from "../../pkg/product-settings/contract";
 import {
@@ -515,6 +516,11 @@ const instanceRequest = createInstanceRequest(
   launchIdentity,
   ownerBackgroundOnly,
 );
+// Read-only, and before the single-instance lock, the E2E stage marker and any
+// other userData write. A profile written by a newer build (or a marker larger
+// than the full check accepts) throws here: main.ts is imported behind a handled
+// dynamic import, so desktop-entry reports it and exits, and nothing is written.
+refuseProfileNewerThanBuild(statePaths().state);
 const startupStage = createStartupStage({
   env: process.env,
   writeStderr: (line) => process.stderr.write(line),

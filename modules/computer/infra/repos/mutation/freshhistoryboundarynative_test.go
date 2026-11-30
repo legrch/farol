@@ -6,12 +6,16 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // Disposable native storage only. Reservations model retained history, not
@@ -184,25 +188,18 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	for _, chunk := range chunks {
 		entries = append(entries, settledBytes{key: chunk.key, raw: chunk.raw})
 	}
-	keys := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		keys = append(keys, entry.key)
-	}
-	sort.Strings(keys)
-	first, last := sort.SearchStrings(keys, parent), sort.SearchStrings(keys, parent)
+	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	// The parent and its chunks must lie far apart in the directory's own listing
+	// order, so a page-wise reader would see them on different pages.
+	listed := listedKeys(t, root)
+	position := func(key string) int { return slices.Index(listed, key) }
+	first, last := position(parent), position(parent)
 	for _, chunk := range chunks {
-		position := sort.SearchStrings(keys, chunk.key)
-		if position < first {
-			first = position
-		}
-		if position > last {
-			last = position
-		}
+		first, last = min(first, position(chunk.key)), max(last, position(chunk.key))
 	}
 	if last-first < 256 {
-		t.Fatal("fixture did not span a full inventory page")
+		t.Skipf("this volume lists the fixture's parent and chunks within %d names of each other", last-first)
 	}
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
 	before := settledNativeSnapshot(t, root.Path)
 	r, err := New(context.Background(), root)
 	if err != nil {
@@ -333,5 +330,263 @@ func TestFreshHistoryCancellationDuringCloseReleasesFilesAndKeepsLock(t *testing
 			_ = other.Close()
 		}
 		t.Fatal("writer lock was released during record close")
+	}
+}
+
+// oldFileWall is the count at which fresh inspection used to refuse a store.
+// The wall is gone; the tests keep its value to prove they run past it.
+const oldFileWall = 4096
+
+// settledHistoryFixture returns settled history of the three common shapes in
+// equal parts: read-only reservations, terminals with two output chunks, and
+// completed file mutations. Every key is distinct and nothing is unsettled.
+func settledHistoryFixture(t *testing.T, records int) (SettledSelection, []settledBytes) {
+	t.Helper()
+	// Encoding thousands of records dominates the cost, so a size is built once.
+	// The entries are shared and read-only; callers receive their own slice.
+	settledHistoryMu.Lock()
+	defer settledHistoryMu.Unlock()
+	cached, ok := settledHistoryCache[records]
+	if !ok {
+		selection, entries := buildSettledHistory(t, records)
+		cached = settledHistoryEntries{selection, entries}
+		settledHistoryCache[records] = cached
+	}
+	return cached.selection, slices.Clone(cached.entries)
+}
+
+type settledHistoryEntries struct {
+	selection SettledSelection
+	entries   []settledBytes
+}
+
+var (
+	settledHistoryMu    sync.Mutex
+	settledHistoryCache = map[int]settledHistoryEntries{}
+)
+
+func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settledBytes) {
+	t.Helper()
+	_, _, scope, intent := processFixture()
+	selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+	_, _, prepared := connectorV3Fixture(t)
+	entries := make([]settledBytes, 0, records+records/3)
+	add := func(key string, raw []byte) { entries = append(entries, settledBytes{key: key, raw: raw}) }
+	for n := 0; n < records; n++ {
+		switch n % 3 {
+		case 0:
+			intent.OperationID = fmt.Sprintf("settled-reservation-%d", n)
+			intent.Seal.Write = false
+			raw, err := encodeProcess(scope, intent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key, err := recordKey(processIdentity(scope, intent.OperationID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			add(key, raw)
+		case 1:
+			b := prepared.Binding()
+			b.Identity.OperationID = fmt.Sprintf("settled-write-%d", n)
+			receipt := domain.Receipt{Operation: domain.WriteKind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+			state, err := domain.Restore(b, domain.Completed, &receipt, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := encode(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key, err := recordKey(b.Identity)
+			if err != nil {
+				t.Fatal(err)
+			}
+			add(key, raw)
+		default:
+			result := terminalValue([]byte(fmt.Sprintf("out-%d", n)), []byte("err"))
+			result.Intent.OperationID = fmt.Sprintf("settled-terminal-%d", n)
+			raw, chunks, err := encodeProcessTerminal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key, err := recordKey(processIdentity(result.Scope, result.Intent.OperationID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			add(key, raw)
+			for _, chunk := range chunks {
+				add(chunk.key, chunk.raw)
+			}
+		}
+	}
+	return selection, entries
+}
+
+// unsettledWrite returns a write-capable reservation: the one UNKNOWN bit. The
+// verdict does not depend on where it lands in a listing.
+func unsettledWrite(t *testing.T) settledBytes {
+	t.Helper()
+	_, _, scope, intent := processFixture()
+	intent.OperationID = "unsettled-write"
+	intent.Seal.Write = true
+	key, err := recordKey(processIdentity(scope, intent.OperationID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := encodeProcess(scope, intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return settledBytes{key: key, raw: raw}
+}
+
+// listedKeys returns the names of a store in the order the directory lists
+// them, which is not sorted and differs between volumes.
+func listedKeys(t *testing.T, root Root) []string {
+	t.Helper()
+	dir, err := os.Open(filepath.Join(root.Path, "mutations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+func freshStoreOver(t *testing.T, selection SettledSelection, entries []settledBytes) (*Repository, Root) {
+	t.Helper()
+	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	r, err := New(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	return r, root
+}
+
+// Doc 37 test 1. Over 4,096 files the old inspection refused the whole start.
+func TestFreshHistoryPastOldFileWallQualifies(t *testing.T) {
+	selection, entries := settledHistoryFixture(t, 5000)
+	if len(entries) <= oldFileWall {
+		t.Fatalf("fixture has %d files, not past the old wall", len(entries))
+	}
+	r, root := freshStoreOver(t, selection, entries)
+	before := settledNativeSnapshot(t, root.Path)
+	unknown, err := r.InspectFreshProcesses(context.Background(), selection)
+	if err != nil || unknown {
+		t.Fatalf("settled history past the file wall: unknown=%v err=%v", unknown, err)
+	}
+	settledNativePreserved(t, root.Path, before)
+}
+
+// Doc 37 test 2. One unsettled write among 5,000 records yields the one UNKNOWN
+// bit, wherever the listing puts it.
+func TestFreshHistoryPastOldFileWallKeepsUnsettledWrite(t *testing.T) {
+	selection, entries := settledHistoryFixture(t, 5000)
+	entries = append(entries, unsettledWrite(t))
+	if len(entries) <= oldFileWall {
+		t.Fatalf("fixture has %d files, not past the old wall", len(entries))
+	}
+	r, root := freshStoreOver(t, selection, entries)
+	before := settledNativeSnapshot(t, root.Path)
+	unknown, err := r.InspectFreshProcesses(context.Background(), selection)
+	if err != nil || !unknown {
+		t.Fatalf("unsettled write past the file wall: unknown=%v err=%v", unknown, err)
+	}
+	settledNativePreserved(t, root.Path, before)
+}
+
+// Doc 37 test 3. A malformed record deep in the listing still refuses with the
+// preserved-store code, never an unknown bit and never a pass.
+func TestFreshHistoryPastOldFileWallRefusesMalformedRecord(t *testing.T) {
+	selection, entries := settledHistoryFixture(t, 5000)
+	r, root := freshStoreOver(t, selection, entries)
+	// The record at position 4,500 of the directory's own listing order.
+	if err := os.WriteFile(filepath.Join(root.Path, "mutations", listedKeys(t, root)[4500]), []byte(`{"schemaVersion":`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := settledNativeSnapshot(t, root.Path)
+	unknown, err := r.InspectFreshProcesses(context.Background(), selection)
+	if unknown {
+		t.Fatal("malformed history reported an unknown bit")
+	}
+	code(t, err, "COMPUTER_MUTATION_STORE_NOT_PRESERVED")
+	settledNativePreserved(t, root.Path, before)
+}
+
+// largeOutputTerminals returns settled terminals with full-size output chunks
+// until their records total more than over bytes. One real encoding is shared:
+// the operation ID and the parent key are replaced inside it. That keeps the
+// canonical bytes valid and costs a hash per chunk instead of a re-encode.
+func largeOutputTerminals(t *testing.T, over int64) (SettledSelection, []settledBytes, int64) {
+	t.Helper()
+	random := rand.New(rand.NewSource(1))
+	stdout := make([]byte, 1<<20)
+	random.Read(stdout)
+	template := terminalValue(stdout, nil)
+	templateID := fmt.Sprintf("large-output-%06d", 0)
+	template.Intent.OperationID = templateID
+	templateRaw, templateChunks, err := encodeProcessTerminal(template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	templateKey, err := recordKey(processIdentity(template.Scope, templateID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := SettledSelection{OwnerID: template.Scope.OwnerID, ProfileID: template.Scope.Host.ProfileID, ComputerID: template.Scope.ComputerID}
+	var entries []settledBytes
+	var total int64
+	for n := 0; total <= over; n++ {
+		id := fmt.Sprintf("large-output-%06d", n)
+		key, err := recordKey(processIdentity(template.Scope, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := bytes.ReplaceAll(templateRaw, []byte(templateID), []byte(id))
+		entries = append(entries, settledBytes{key: key, raw: raw})
+		total += int64(len(raw))
+		for _, chunk := range templateChunks {
+			raw := bytes.ReplaceAll(chunk.raw, []byte(templateKey), []byte(key))
+			var envelope processOutputEnvelope
+			if err := decodeStrict(raw, &envelope); err != nil {
+				t.Fatal(err)
+			}
+			r := envelope.Record
+			digest := processOutputDigest{Offset: r.Offset, Bytes: uint32(len(r.Data)), SHA256: r.SHA256}
+			entries = append(entries, settledBytes{key: processOutputKey(key, r.Stream, digest), raw: raw})
+			total += int64(len(raw))
+		}
+	}
+	return selection, entries, total
+}
+
+// Doc 37 test 4. Output records beyond the old 64 MiB content wall qualify. That
+// the inspection holds none of their bytes is checked deterministically by
+// TestStreamRetainsStateNotRecordBytes.
+func TestFreshHistoryPastOldByteWallQualifies(t *testing.T) {
+	selection, entries, total := largeOutputTerminals(t, freshInventoryBytes+freshInventoryBytes/16)
+	r, root := freshStoreOver(t, selection, entries)
+	entries = nil
+	unknown, err := r.InspectFreshProcesses(context.Background(), selection)
+	if err != nil || unknown {
+		t.Fatalf("%d bytes of settled output: unknown=%v err=%v", total, unknown, err)
+	}
+	// Only names and sizes are compared here: a snapshot of the bytes would hold
+	// the whole store in memory.
+	var sum int64
+	for _, name := range listedKeys(t, root) {
+		info, err := os.Stat(filepath.Join(root.Path, "mutations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum += info.Size()
+	}
+	if sum != total || sum <= freshInventoryBytes {
+		t.Fatalf("store holds %d bytes, fixture said %d, old wall %d", sum, total, int64(freshInventoryBytes))
 	}
 }
