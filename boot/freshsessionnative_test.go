@@ -417,3 +417,180 @@ func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T)
 		})
 	}
 }
+
+// Session-directory retention: a fresh start prunes closed directories, and
+// no failure of that pruning ever blocks the start.
+func seedFreshSessions(t *testing.T, chatRoot string, count int, age time.Duration, label string) {
+	t.Helper()
+	when := time.Now().Add(-age)
+	for n := 0; n < count; n++ {
+		sum := sha256.Sum256([]byte(fmt.Sprintf("%s-%d", label, n)))
+		dir := filepath.Join(chatRoot, "fresh-"+hex.EncodeToString(sum[:]))
+		chat := filepath.Join(dir, "chat")
+		if err := os.MkdirAll(chat, 0700); err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(chat, "journal")
+		if err := os.WriteFile(file, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []string{file, chat, dir} {
+			if err := os.Chtimes(p, when, when); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func freshSessionCount(t *testing.T, chatRoot string) int {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(chatRoot, "fresh-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, m := range matches {
+		if info, err := os.Lstat(m); err == nil && info.IsDir() {
+			n++
+		}
+	}
+	return n
+}
+
+func startFreshSession(t *testing.T, launch NativeLaunch, generation string) error {
+	t.Helper()
+	launch.StoreMode, launch.StartupMode, launch.SettingsMutations = "open", "fresh", false
+	r, err := NewNativeRuntime(context.Background(), launch, generation)
+	if err != nil {
+		return err
+	}
+	return r.Close()
+}
+
+func TestFreshSessionRetentionPrunesPastTheOldWall(t *testing.T) {
+	launch, old := retirementStorageFixtureAt(t, false, true)
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	chatRoot := filepath.Join(launch.Profile.Root, "chat")
+	seedFreshSessions(t, chatRoot, 1025, 40*24*time.Hour, "old")
+	// Old code refuses above 1,024 entries; retention takes the 256-rename batch first.
+	if err := startFreshSession(t, launch, "past-wall"); err != nil {
+		t.Fatal("1,025 old directories blocked the start", err)
+	}
+	if n := freshSessionCount(t, chatRoot); n != 1025-256+1 {
+		t.Fatal("expected one batch of 256 removed and the new directory", n)
+	}
+	state := filepath.Dir(launch.Profile.Root)
+	if left, err := os.ReadDir(filepath.Join(state, "retention", "sessions")); err != nil || len(left) != 0 {
+		t.Fatal("run directory not removed", left, err)
+	}
+}
+
+func TestFreshSessionRetentionValues(t *testing.T) {
+	for name, tc := range map[string]struct {
+		count     int
+		age       time.Duration
+		remaining int
+	}{
+		"inside the one-day floor nothing goes": {600, 12 * time.Hour, 600},
+		"under the trigger nothing goes":        {511, 5 * 24 * time.Hour, 511},
+		"over the trigger goes down to 384":     {600, 5 * 24 * time.Hour, 384},
+		"older than 30 days always goes":        {100, 31 * 24 * time.Hour, 100},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launch, old := retirementStorageFixtureAt(t, false, true)
+			if err := old.Close(); err != nil {
+				t.Fatal(err)
+			}
+			chatRoot := filepath.Join(launch.Profile.Root, "chat")
+			seedFreshSessions(t, chatRoot, tc.count, tc.age, "values")
+			if err := startFreshSession(t, launch, "values"); err != nil {
+				t.Fatal(err)
+			}
+			if n := freshSessionCount(t, chatRoot); n != tc.remaining+1 {
+				t.Fatal("unexpected retained count", n, tc.remaining+1)
+			}
+		})
+	}
+	t.Run("old ones go while young ones stay", func(t *testing.T) {
+		launch, old := retirementStorageFixtureAt(t, false, true)
+		if err := old.Close(); err != nil {
+			t.Fatal(err)
+		}
+		chatRoot := filepath.Join(launch.Profile.Root, "chat")
+		seedFreshSessions(t, chatRoot, 100, 31*24*time.Hour, "aged")
+		seedFreshSessions(t, chatRoot, 450, 2*time.Hour, "young")
+		if err := startFreshSession(t, launch, "mixed"); err != nil {
+			t.Fatal(err)
+		}
+		if n := freshSessionCount(t, chatRoot); n != 450+1 {
+			t.Fatal("expected only the young directories and the new one", n)
+		}
+	})
+}
+
+func TestFreshSessionRetentionNeverBlocksAStart(t *testing.T) {
+	for _, kind := range []string{"stray-run", "crash-after-rename", "failed-rename", "mutation-class"} {
+		t.Run(kind, func(t *testing.T) {
+			launch, old := retirementStorageFixtureAt(t, false, true)
+			if err := old.Close(); err != nil {
+				t.Fatal(err)
+			}
+			chatRoot := filepath.Join(launch.Profile.Root, "chat")
+			state := filepath.Dir(launch.Profile.Root)
+			sessions := filepath.Join(state, "retention", "sessions")
+			seedFreshSessions(t, chatRoot, 600, 5*24*time.Hour, kind)
+			if err := os.MkdirAll(sessions, 0700); err != nil {
+				t.Fatal(err)
+			}
+			switch kind {
+			case "stray-run":
+				// A run directory with unreadable content: deleted or ignored, never blocking.
+				if err := os.MkdirAll(filepath.Join(sessions, "run-stray", "nested"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			case "crash-after-rename":
+				// A directory already renamed out of the original, run directory left behind.
+				moved := filepath.Join(sessions, "run-crashed")
+				if err := os.Mkdir(moved, 0700); err != nil {
+					t.Fatal(err)
+				}
+				seedFreshSessions(t, moved, 3, 5*24*time.Hour, "moved")
+			case "failed-rename":
+				// Staging is not writable: pruning aborts, the start still succeeds under the wall.
+				if err := os.Chmod(sessions, 0500); err != nil {
+					t.Fatal(err)
+				}
+				defer os.Chmod(sessions, 0700)
+			case "mutation-class":
+				stray := filepath.Join(state, "retention", "mutations", "run-stray")
+				if err := os.MkdirAll(stray, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := startFreshSession(t, launch, "never-blocks"); err != nil {
+				t.Fatal("session retention blocked the start", err)
+			}
+			switch kind {
+			case "failed-rename":
+				if n := freshSessionCount(t, chatRoot); n != 601 {
+					t.Fatal("a failed prune changed the directories", n)
+				}
+			case "crash-after-rename":
+				if _, err := os.Lstat(filepath.Join(sessions, "run-crashed")); !os.IsNotExist(err) {
+					t.Fatal("leftover run directory kept", err)
+				}
+			case "mutation-class":
+				if _, err := os.Lstat(filepath.Join(state, "retention", "mutations", "run-stray")); err != nil {
+					t.Fatal("session retention touched the mutation class", err)
+				}
+			}
+			if kind != "failed-rename" {
+				if n := freshSessionCount(t, chatRoot); n != 384+1 {
+					t.Fatal("expected pruning down to the target", n)
+				}
+			}
+		})
+	}
+}

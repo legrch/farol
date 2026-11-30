@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
+	session "github.com/legrch/farol/modules/chat/infra/repos/session"
 	"golang.org/x/sys/unix"
 )
 
@@ -152,6 +154,7 @@ func acquireFreshSession(ctx context.Context, original NativeRoot, generation st
 	if present != 0 && present != len(claims) {
 		return fail()
 	}
+	session.Retain(original.Path, time.Now())
 	entries, e := os.ReadDir(original.Path)
 	if e != nil || len(entries) > 1024 {
 		return fail()
