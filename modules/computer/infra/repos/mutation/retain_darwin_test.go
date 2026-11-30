@@ -2196,7 +2196,9 @@ func TestRetainUnreadableAuditLogDoesNotBlockAPassWithNoExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := g.start(at(secondStart), eagerPolicy)
-	if len(g.stored()) != 0 || len(result.Reports) == 0 || result.Reports[0].Err != "" {
+	// Housekeeping may report the unreadable log; the pass itself must not care.
+	passes := slices.DeleteFunc(slices.Clone(result.Reports), func(r RetainReport) bool { return r.Pass == 0 })
+	if len(g.stored()) != 0 || len(passes) == 0 || passes[0].Err != "" {
 		t.Fatalf("an unreadable audit log blocked a settled-only pass: %+v", result.Reports)
 	}
 }
