@@ -116,6 +116,9 @@ type retentionSpec struct {
 	id, parent string
 	expires    time.Time
 	revoked    bool
+	// paths gives a root an exact-path policy of that many entries (about 130
+	// bytes each), to make large participants.
+	paths int
 }
 
 // retentionSnapshot replaces the closed Store's bytes with a canonical snapshot
@@ -137,6 +140,13 @@ func retentionSnapshot(t *testing.T, f *stateFixture, approvalExpires time.Time,
 			admission := f.admission
 			admission.AuthorityID = "authority-" + v.id
 			admission.Policy.ExpiresAt = v.expires
+			if v.paths > 0 {
+				scope := authority.Scope{WorkspaceID: "work", Root: f.workspace, Mode: authority.Exact, Access: authority.ReadAccess}
+				for i := range v.paths {
+					scope.Paths = append(scope.Paths, fmt.Sprintf("%s/policy-entry-%03d-%s.md", f.workspace, i, "padding-padding-padding-padding"))
+				}
+				admission.Policy.Workspaces = []authority.Scope{scope}
+			}
 			var g *authority.Grant
 			if g, err = authority.Derive(approved, admission, v.expires.Add(-time.Minute)); err == nil {
 				p, err = authority.Create(*g, authority.ParticipantAdmission{ParticipantID: v.id, Role: authority.Main, MutationOwnership: authority.NoOwnership})
@@ -216,12 +226,12 @@ func TestRetainLetsAStoreAboveTheWallAdmitAgain(t *testing.T) {
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	before := readState(t, f)
 
-	dropped, err := store.Retain(context.Background())
+	res, err := store.Retain(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dropped != 251 || len(store.current.Participants) != 6 || status(t, store).Revision != 10 {
-		t.Fatalf("dropped=%d kept=%d revision=%d", dropped, len(store.current.Participants), status(t, store).Revision)
+	if res.Dropped != 251 || res.Eligible != 251 || len(store.current.Participants) != 6 || status(t, store).Revision != 10 {
+		t.Fatalf("dropped=%d kept=%d revision=%d", res.Dropped, len(store.current.Participants), status(t, store).Revision)
 	}
 	for _, id := range []string{"recent-revoked", "recent-open", "live-a", "live-b", "live-parent", "live-child"} {
 		if _, ok := store.current.Participants[id]; !ok {
@@ -240,7 +250,7 @@ func TestRetainLetsAStoreAboveTheWallAdmitAgain(t *testing.T) {
 	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
 		t.Fatal("predecessor refused the pruned snapshot", err)
 	}
-	if again, err := store.Retain(context.Background()); err != nil || again != 0 || status(t, store).Revision != 10 {
+	if again, err := store.Retain(context.Background()); err != nil || again.Dropped != 0 || again.Eligible != 0 || status(t, store).Revision != 10 {
 		t.Fatal("a pass below the floor wrote", again, err)
 	}
 	// The wall is gone and the next admission goes through, after a restart too.
@@ -370,14 +380,14 @@ func TestRetainKeepsAJournaledContinuityReceiptValidAcrossRestart(t *testing.T) 
 
 	// Mid-transition custody is untouched: Retain does nothing, even at 140.
 	pending := readState(t, f)
-	if dropped, err := store.Retain(ctx); err != nil || dropped != 0 || !bytes.Equal(readState(t, f), pending) {
+	if dropped, err := store.Retain(ctx); err != nil || dropped.Dropped != 0 || dropped.Eligible == 0 || !bytes.Equal(readState(t, f), pending) {
 		t.Fatal("retention touched unresolved continuity custody", dropped, err)
 	}
 	if err = store.Close(); err != nil {
 		t.Fatal(err)
 	}
 	store = openAt(t, f)
-	if dropped, err := store.Retain(ctx); err != nil || dropped != 0 {
+	if dropped, err := store.Retain(ctx); err != nil || dropped.Dropped != 0 || dropped.Eligible == 0 {
 		t.Fatal("retention after a restart touched unresolved custody", dropped, err)
 	}
 	for _, phase := range []transition.Phase{transition.SettingsIntent, transition.SettingsAcknowledged, transition.PublishIntent, transition.PublishAcknowledged, transition.CloseIntent, transition.CloseAcknowledged} {
@@ -400,7 +410,7 @@ func TestRetainKeepsAJournaledContinuityReceiptValidAcrossRestart(t *testing.T) 
 	store = openAt(t, f)
 	revision := store.current.Revision
 	dropped, err := store.Retain(ctx)
-	if err != nil || dropped == 0 || store.current.Revision != revision+1 {
+	if err != nil || dropped.Dropped == 0 || dropped.Dropped != dropped.Eligible || store.current.Revision != revision+1 {
 		t.Fatal("prune on a committed-continuity profile", dropped, err)
 	}
 	for range 2 {
@@ -433,7 +443,7 @@ func TestRetainSkipsWhileAnOriginalStopIsPending(t *testing.T) {
 	f.store = store
 	admittedStop(t, f, 1)
 	before := readState(t, f)
-	if dropped, err := store.Retain(context.Background()); err != nil || dropped != 0 || !bytes.Equal(readState(t, f), before) {
+	if dropped, err := store.Retain(context.Background()); err != nil || dropped.Dropped != 0 || dropped.Eligible == 0 || !bytes.Equal(readState(t, f), before) {
 		t.Fatal("retention touched a pending Stop", dropped, err)
 	}
 }
@@ -458,5 +468,80 @@ func TestRetainReportsAnUnusableStoreAndWritesNothingWhenCancelled(t *testing.T)
 	}
 	if _, err := store.Status(context.Background()); err == nil {
 		t.Fatal("a Store with an unknown publication kept serving")
+	}
+}
+
+// The reviewer's byte-bound case: 200 recent participants with large policies
+// (more than 1 MiB together) and 57 old ones. The writer's own bound would refuse
+// any result of at most 256 participants above 1 MiB, so a prune bound by it
+// would skip silently forever. The snapshot was already unreadable by 0.5.24, so
+// Retain writes with the read bound alone, still readable by 0.5.29 and later
+// (16 MiB, any count), and reports what it did.
+func TestRetainMakesProgressWhenTheResultStaysAboveTheWriterByteBound(t *testing.T) {
+	f := fixtureState(t)
+	now := f.clock.Now().Add(8 * day)
+	var specs []retentionSpec
+	for i := range 200 {
+		specs = append(specs, retentionSpec{id: fmt.Sprintf("recent-%03d", i), expires: now.Add(-6 * day), revoked: true, paths: 45})
+	}
+	for i := range 57 {
+		specs = append(specs, retentionSpec{id: fmt.Sprintf("old-%03d", i), expires: now.Add(-9 * day), revoked: true})
+	}
+	retentionSnapshot(t, &f, now.Add(2*time.Hour), specs)
+	f.clock.ms.Store(now.UnixMilli())
+	store := openAt(t, f)
+	before := readState(t, f)
+	if len(before) <= maxStateBytes || len(before) > maxReadStateBytes || predecessorAcceptsState(f.root, testBinding) == nil {
+		t.Fatalf("fixture is not the reviewer's case: %d bytes", len(before))
+	}
+	previous, err := decodeState(testBinding, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := store.Retain(context.Background())
+	if err != nil || res.Eligible != 57 || res.Dropped != 57 || len(store.current.Participants) != 200 || status(t, store).Revision != 10 {
+		t.Fatalf("no progress: %+v %v", res, err)
+	}
+	// The writer's own encoding refuses exactly this result: the control that a
+	// prune bound by it would have skipped everything.
+	if _, err = encodeNextState(testBinding, previous, store.current); err == nil {
+		t.Fatal("the writer bound no longer refuses this case; the fixture lost its point")
+	}
+	after := readState(t, f)
+	if len(after) <= maxStateBytes || len(after) >= len(before) || len(after) > maxReadStateBytes {
+		t.Fatalf("size %d -> %d", len(before), len(after))
+	}
+	canonical, err := marshalDocument(stateDocument(testBinding, store.current))
+	if err != nil || !bytes.Equal(canonical, after) {
+		t.Fatal("not canonical", err)
+	}
+	// 0.5.29 and 0.5.30 read with the same decoder and the 16 MiB guard only.
+	if _, err = decodeState(testBinding, after); err != nil {
+		t.Fatal("a 0.5.29 reader refuses the pruned snapshot", err)
+	}
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if reopened := openAt(t, f); len(reopened.current.Participants) != 200 {
+		t.Fatal("prune not durable")
+	}
+}
+
+// A snapshot the 0.5.24 reader opens stays one it opens: the prune uses the
+// writer's own bounds, not the wider read bound.
+func TestRetainKeepsASnapshotWithinThePredecessorBoundsReadableByIt(t *testing.T) {
+	f := fixtureState(t)
+	now := f.clock.Now().Add(8 * day)
+	retentionSnapshot(t, &f, now.Add(2*time.Hour), manyParticipants(now, 200))
+	f.clock.ms.Store(now.UnixMilli())
+	store := openAt(t, f)
+	if predecessorAcceptsState(f.root, testBinding) != nil {
+		t.Fatal("fixture should start within the 0.5.24 bounds")
+	}
+	if res, err := store.Retain(context.Background()); err != nil || res.Dropped == 0 {
+		t.Fatal(res, err)
+	}
+	if err := predecessorAcceptsState(f.root, testBinding); err != nil {
+		t.Fatal("prune left a snapshot the 0.5.24 reader refuses", err)
 	}
 }

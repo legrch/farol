@@ -445,6 +445,17 @@ func storedParticipants(t *testing.T, root string) int {
 // lifetime, and then runs the full publish-then-admit chain on the same Store.
 // Without the prune the admission below is refused at the wall.
 func TestFreshSessionPrunesDeadParticipantsBeforeTheFirstAdmission(t *testing.T) {
+	testFreshSessionPrunesDeadParticipants(t, true)
+}
+
+// The profile/1 launch has no Settings mutations and still exposes Computer
+// ingress, so its fresh start must prune too.
+func TestFreshSessionWithoutSettingsMutationsPrunesDeadParticipants(t *testing.T) {
+	testFreshSessionPrunesDeadParticipants(t, false)
+}
+
+func testFreshSessionPrunesDeadParticipants(t *testing.T, mutations bool) {
+	t.Helper()
 	launch, workspace, _ := recoveryNativeFixture(t)
 	const workspaceID = "00000000-0000-4000-8000-000000000004"
 	binding := accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
@@ -498,7 +509,7 @@ func TestFreshSessionPrunesDeadParticipantsBeforeTheFirstAdmission(t *testing.T)
 		t.Fatal("fixture is not at the wall")
 	}
 
-	launch.StartupMode, launch.SettingsMutations = "fresh", true
+	launch.StartupMode, launch.SettingsMutations = "fresh", mutations
 	r, err := NewNativeRuntime(context.Background(), launch, "fresh-prune-1")
 	if err != nil {
 		t.Fatal(err)
@@ -507,7 +518,9 @@ func TestFreshSessionPrunesDeadParticipantsBeforeTheFirstAdmission(t *testing.T)
 	if left := storedParticipants(t, launch.Profile.Root); left != 0 {
 		t.Fatalf("%d dead participants survived the fresh start", left)
 	}
-	r.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}
+	if mutations != (r.mutations != nil) {
+		t.Fatal("launch did not select the requested composition")
+	}
 	publication := nativeSettingsPublication(t, r, workspace, 2)
 	admitted, err := r.ingress.Admit(context.Background(), "admit-after-prune", wire.ChatComputerAdmissionRequest{Publication: publication, SessionId: "prune-session", TaskId: "prune-task", TurnId: "prune-turn", WorkspaceIds: []string{workspaceID}})
 	if err != nil || admitted == nil || admitted.ParticipantId == "" {

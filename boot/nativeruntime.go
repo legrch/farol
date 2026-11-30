@@ -117,6 +117,13 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if err != nil {
 			return fail(err)
 		}
+		// Dead participant subtrees go before any publish or admission of this
+		// lifetime, so the 256-participant wall counts live ones only. Every
+		// fresh start does this, with or without Settings mutations.
+		_, err = runtime.store.Retain(ctx)
+		if err != nil {
+			return fail(err)
+		}
 		chat = runtime.fresh.root
 	}
 	journalRoot := chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
@@ -198,12 +205,6 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 			runtime.historicalProcessUnknown, err = runtime.mutationStore.InspectFreshProcesses(ctx, mutationrepo.SettledSelection{OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID})
 			if err != nil {
 				return fail(errors.Join(errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED"), err))
-			}
-			// Dead participant subtrees go before any publish or admission of
-			// this lifetime, so the 256-participant wall counts live ones only.
-			_, err = runtime.store.Retain(ctx)
-			if err != nil {
-				return fail(err)
 			}
 		}
 		// The baseline is captured under the original writer before any runtime

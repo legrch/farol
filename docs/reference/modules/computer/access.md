@@ -100,21 +100,38 @@ fails closed before publication; identities or exclusions are never dropped.
 The internal encoding has exactly one form: unknown, duplicate, missing,
 differently cased keys, invalid enums/counters and trailing data are refused.
 
-`Retain` bounds that history. At a fresh start, before the lifetime's first
-publish or admission, it drops every whole participant subtree whose members'
-grants all expired more than 7 days ago, and only while the snapshot holds more
-than 128 participants. Age is the grant expiry: no revocation time is stored,
-so a revoked participant with a later expiry stays until then, and an active or
-recently ended participant is never touched. The rewrite is the ordinary
-protected commit with the same schema, so it advances the revision by one and
-the 0.5.24 reader still opens it. Nothing else durable names a participant: the
-stop ledger, continuity journal and connection-check journal carry none, and a
-mutation record keeps one only as binding data compared with the live caller, so
-a pruned participant is observed exactly as a revoked one. The revision is a
-compare-and-swap token inside one lifetime; a journaled continuity receipt that
-embeds it is stored but never recomputed. An unresolved continuity transition or
-pending original Stop leaves the snapshot unchanged. A pruned identifier can be
-admitted again only by presenting that same random identifier.
+`Retain` bounds that history. At every fresh start (with or without Settings
+mutations), before the lifetime's first publish or admission, it drops every
+whole participant subtree whose members' grants all expired more than 7 days
+ago, and only while the snapshot holds more than 128 participants. Age is the
+grant expiry: no revocation time is stored, so a revoked participant with a
+later expiry stays until then, and an active or recently ended participant is
+never touched. The rewrite is the ordinary protected commit with the same
+schema, so it advances the revision by one. It returns how many participants
+were eligible and how many it dropped; fewer dropped than eligible means a
+later start retries.
+
+Readability: builds from 0.5.29 on (0.5.29 and 0.5.30 checked) read a snapshot
+of any participant count up to 16 MiB. The 0.5.24 reader refuses more than 256
+participants or 1 MiB. `Retain` writes within the 256 participant and 1 MiB
+bounds whenever the previous snapshot met them, so 0.5.24 keeps opening it. A
+snapshot that already exceeded them, which 0.5.24 could not open, is rewritten
+smaller under the 16 MiB read bound alone, so a prune is never refused only
+because the remaining live policies are large. Nothing is committed while an
+unresolved continuity transition or pending original Stop holds custody.
+
+Pruning an expired participant is safe for what still names it. The stop
+ledger, continuity journal and connection-check journal carry no participant
+identity. A mutation record and a chat turn binding persist the identifier, but
+only as binding data compared with the live caller; neither is read back to
+grant. The one object that authorizes a read is the in-memory read intent that
+`Admit` builds in the current lifetime, and a restart never rebuilds it from the
+journal. Authorization asks the Store for the live participant, and an expired
+grant is refused before that, so a pruned participant is refused exactly as it
+was. The revision is a compare-and-swap token inside one lifetime; a journaled
+continuity receipt that embeds it is stored but never recomputed. A pruned
+identifier can be admitted again only by presenting that same random
+identifier.
 
 Native checks bind the directory and lock by descriptors and device/inode;
 files are regular, single-link, owner-owned, mode 0600 and opened no-follow.

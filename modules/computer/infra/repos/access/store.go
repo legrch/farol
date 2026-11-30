@@ -212,10 +212,16 @@ func (s *Store) commit(ctx context.Context, n state) error {
 }
 
 func (s *Store) commitWithPublication(ctx context.Context, n state, withPublication func(func() error) error) error {
+	return s.commitEncoded(ctx, n, withPublication, encodeNextState)
+}
+
+// commitEncoded is the one protected write; only the encoding of the next
+// snapshot varies. Every encoding still passes the same decoder and publication.
+func (s *Store) commitEncoded(ctx context.Context, n state, withPublication func(func() error) error, encode func(Binding, state, state) ([]byte, error)) error {
 	if ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}
-	raw, err := encodeNextState(s.binding, s.current, n)
+	raw, err := encode(s.binding, s.current, n)
 	if err != nil {
 		return err
 	}
