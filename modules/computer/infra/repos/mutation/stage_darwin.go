@@ -18,8 +18,18 @@ import (
 // run directory and the store is untouched. After it returns, no path but S5
 // may delete the run directory.
 func (p *retainer) swap(ctx context.Context, set *retainSet, plan retentionPlan, rep *RetainReport) (err error) {
+	// A group that expires needs a verified audit entry first. When the log
+	// cannot take it, only those groups wait; settled groups still go.
+	if plan, err = p.expire(set, plan, rep); err != nil {
+		return err
+	}
+	p.opt.fault("audit")
+	if len(plan.groups) == 0 {
+		return nil
+	}
 	deleted := map[string]bool{}
 	var expired, gone []string
+	expiredGroups := 0
 	for _, g := range plan.groups {
 		for _, key := range g.keys {
 			deleted[key] = true
@@ -27,7 +37,7 @@ func (p *retainer) swap(ctx context.Context, set *retainSet, plan retentionPlan,
 		}
 		if g.expire {
 			expired = append(expired, g.keys...)
-			rep.Expired++
+			expiredGroups++
 		}
 	}
 	retained := make([]string, 0, len(set.names)-len(gone))
@@ -103,19 +113,16 @@ func (p *retainer) swap(ctx context.Context, set *retainSet, plan retentionPlan,
 		return err
 	}
 	p.opt.fault("backup")
-	if err = p.expire(set, plan); err != nil {
-		return err
-	}
-	p.opt.fault("audit")
-	// S3: qualify the stage with the unchanged qualifier, outside the mutex.
-	if err = p.verifyTree(ctx, tree, retained); err != nil {
+	// S3: qualify the stage with the unchanged qualifier, outside the mutex, and
+	// require every surviving record to be byte-identical to what S0 read.
+	if err = p.verifyTree(ctx, tree, retained, set); err != nil {
 		return err
 	}
 	p.opt.fault("verified")
 	// The writer-mutex window: close the delta, flush once, swap, reopen.
 	p.r.mu.Lock()
 	opened := time.Now()
-	swapped, err = p.closeAndSwap(ctx, set, deleted, tree, run, cls, original, stage)
+	swapped, err = p.closeAndSwap(ctx, set, deleted, tree, run, cls, original, stage, opened)
 	rep.Window = time.Since(opened)
 	p.r.mu.Unlock()
 	if !swapped {
@@ -128,9 +135,11 @@ func (p *retainer) swap(ctx context.Context, set *retainSet, plan retentionPlan,
 		// Swapped, but this writer is fenced: the next start retires the old tree.
 		return err
 	}
-	rep.Groups, rep.Records = len(plan.groups), len(gone)
+	rep.Groups, rep.Records, rep.Expired, rep.Retained = len(plan.groups), len(gone), expiredGroups, len(retained)
 	for _, key := range gone {
 		p.passBytes += set.snap[key].Size
+		delete(set.snap, key)
+		delete(set.infos, key)
 	}
 	p.opt.fault("post-swap")
 	// S4's flush, then S5: unlink the old tree child first and the run
@@ -155,12 +164,12 @@ func orEmpty(list []string) []string {
 // only what was written since the first listing (at most 64, else the pass
 // aborts), re-validates the whole graph in memory, flushes once and swaps. It
 // reports whether the stage tree is now the store.
-func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map[string]bool, tree, run, cls int, original, stage unix.Stat_t) (swapped bool, err error) {
+func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map[string]bool, tree, run, cls int, original, stage unix.Stat_t, opened time.Time) (swapped bool, err error) {
 	if err = p.r.ready(ctx); err != nil {
 		return false, err
 	}
 	p.opt.hold()
-	live, err := p.listLocked()
+	live, err := p.listLocked(opened)
 	if err != nil {
 		return false, err
 	}
@@ -206,10 +215,21 @@ func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map
 		if cerr = cloneFile(p.d.dir, name, tree, s, p.uid); cerr != nil {
 			return false, errRetainAbort
 		}
+		if p.over(opened) {
+			return false, errRetainAbort
+		}
+		// The clone must hold exactly the bytes just read.
+		var cs unix.Stat_t
+		if unix.Fstatat(tree, name, &cs, unix.AT_SYMLINK_NOFOLLOW) != nil {
+			return false, errRetainAbort
+		}
+		if got, rerr := p.readRecord(tree, name, cs); rerr != nil || sha256.Sum256(got) != sha256.Sum256(raw) {
+			return false, errRetainAbort
+		}
 		set.snap[name] = s
 		set.infos[name] = retainInfo{retainRecord: rec, sum: sha256.Sum256(raw)}
 	}
-	if !closedUnder(set, live, deleted) {
+	if !closedUnder(set, live, deleted) || p.over(opened) {
 		return false, errRetainAbort
 	}
 	p.opt.fault("delta")
@@ -219,6 +239,9 @@ func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map
 		return false, errRetainAbort
 	}
 	p.opt.fault("pre-swap")
+	if p.over(opened) {
+		return false, errRetainAbort
+	}
 	renameErr := p.rename(run)
 	if renameErr != nil {
 		// The rename's result is not known from its error: a failure can follow
@@ -246,6 +269,15 @@ func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map
 		return true, unavailable()
 	}
 	return true, nil
+}
+
+// over reports whether the writer-mutex window has used its time budget.
+func (p *retainer) over(opened time.Time) bool {
+	budget := retainWindow
+	if p.opt.window > 0 {
+		budget = p.opt.window
+	}
+	return time.Since(opened) > budget
 }
 
 // errSwapUnknown is a swap whose outcome could not be read back. It fences the
@@ -307,7 +339,7 @@ func closedUnder(set *retainSet, live map[string]unix.Stat_t, deleted map[string
 // verifyTree is S3: the stage must hold exactly the retained names, every one a
 // private regular file, and the unchanged fresh qualifier must accept the whole
 // set. It runs outside the writer mutex.
-func (p *retainer) verifyTree(ctx context.Context, tree int, retained []string) error {
+func (p *retainer) verifyTree(ctx context.Context, tree int, retained []string, set *retainSet) error {
 	names, err := readNames(tree)
 	if err != nil {
 		return errRetainAbort
@@ -331,6 +363,11 @@ func (p *retainer) verifyTree(ctx context.Context, tree int, retained []string) 
 		raw, err := p.readRecord(tree, name, s)
 		if err != nil {
 			return err
+		}
+		// A record that survives must be the very bytes S0 read, not merely
+		// bytes the qualifier accepts.
+		if info, ok := set.infos[name]; !ok || sha256.Sum256(raw) != info.sum {
+			return errRetainAbort
 		}
 		if q.add(name, raw) != nil {
 			return errRetainAbort

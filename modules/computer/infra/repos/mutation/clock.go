@@ -11,6 +11,9 @@ const (
 	retentionStep = 24 * time.Hour
 	// retentionFuture is how far past trusted now an mtime may sit.
 	retentionFuture = 5 * time.Minute
+	// retentionMargin widens the rollback floor below the lowest wall time a
+	// sample saw: records were written between the rollback and the sample.
+	retentionMargin = 2 * time.Minute
 )
 
 // retentionGate says whether any age prune or expiry may run at this start.
@@ -51,6 +54,16 @@ type retentionClock struct {
 	// a start whose wall clock is strictly above it. A state written without
 	// the field is not canonical and restarts the rule from the wall clock.
 	Open bool `json:"open"`
+	// Floor and Mark bound the wall times a clock that was rolled back may have
+	// stamped: Floor is the lowest wall time seen while behind (less a margin the
+	// caller allows for the sampling interval) and Mark the high-water mark it
+	// fell below. Reopen is the trusted time of the first start after it was
+	// restored. A record whose mtime lies in [Floor, Mark] was written at an
+	// unknown real time, so it counts as written at Reopen until it ages normally.
+	// All three are zero when no rollback is being remembered.
+	Floor  time.Time `json:"floor"`
+	Mark   time.Time `json:"mark"`
+	Reopen time.Time `json:"reopen"`
 }
 
 // valid also rejects a closed state whose First differs from Trusted: every
@@ -59,7 +72,10 @@ func (c retentionClock) valid() bool {
 	if c.Wall.IsZero() || c.Trusted.IsZero() || c.First.IsZero() || c.First.After(c.Trusted) || c.Trusted.After(c.Wall) {
 		return false
 	}
-	return c.Open || c.First.Equal(c.Trusted)
+	if c.Floor.IsZero() != c.Mark.IsZero() || c.Floor.After(c.Mark) || !c.Reopen.IsZero() && c.Floor.IsZero() || c.Reopen.After(c.Trusted) {
+		return false
+	}
+	return c.Open || c.First.Equal(c.Trusted) && c.Reopen.IsZero()
 }
 
 // retentionTrust is what one start may rely on.
@@ -67,6 +83,9 @@ type retentionTrust struct {
 	now  time.Time
 	born time.Time
 	gate retentionGate
+	// floor, mark and reopen are the remembered rollback window (see
+	// retentionClock); zero when none.
+	floor, mark, reopen time.Time
 }
 
 // age measures a record's mtime against trusted now. An mtime in the future by
@@ -74,6 +93,14 @@ type retentionTrust struct {
 // it counts as trusted now, so its record is kept. Anything newer than trusted
 // now, within the allowance, is also age zero.
 func (t retentionTrust) age(mtime time.Time) time.Duration {
+	if !t.floor.IsZero() && !mtime.Before(t.floor) && !mtime.After(t.mark) {
+		// Stamped by a clock that was behind: its real time is unknown, so it is
+		// as old as the time since the clock was restored.
+		if t.reopen.IsZero() {
+			return 0
+		}
+		return max(t.now.Sub(t.reopen), 0)
+	}
 	if mtime.Before(t.born) || mtime.After(t.now.Add(retentionFuture)) {
 		return 0
 	}
@@ -113,6 +140,22 @@ func advanceRetentionClock(prev *retentionClock, wall, born time.Time) (retentio
 			next.First = next.Trusted
 		}
 	}
+	if prev != nil && prev.valid() {
+		next.Floor, next.Mark, next.Reopen = prev.Floor, prev.Mark, prev.Reopen
+		switch {
+		case closed:
+			// Behind again: remember the lowest wall and the mark it fell below,
+			// and wait for the next restore.
+			next.Floor = minNonZero(prev.Floor, wall.Add(-retentionMargin))
+			next.Mark = laterOf(prev.Mark, prev.Wall)
+			next.Reopen = time.Time{}
+		case !prev.Open && !next.Floor.IsZero():
+			next.Reopen = next.Trusted
+		case !next.Reopen.IsZero() && next.Trusted.Sub(next.Reopen) > retentionUnknown+retentionStep:
+			// Every record the window could hide has aged out on its own.
+			next.Floor, next.Mark, next.Reopen = time.Time{}, time.Time{}, time.Time{}
+		}
+	}
 	gate := retentionOpen
 	switch {
 	case closed:
@@ -122,7 +165,7 @@ func advanceRetentionClock(prev *retentionClock, wall, born time.Time) (retentio
 	case next.Trusted.Sub(next.First) < retentionStep:
 		gate = retentionFirst
 	}
-	return next, retentionTrust{now: next.Trusted, born: born, gate: gate}
+	return next, retentionTrust{now: next.Trusted, born: born, gate: gate, floor: next.Floor, mark: next.Mark, reopen: next.Reopen}
 }
 
 func encodeRetentionClock(c retentionClock) ([]byte, error) {
@@ -141,4 +184,31 @@ func decodeRetentionClock(raw []byte) *retentionClock {
 		return nil
 	}
 	return &c
+}
+
+func minNonZero(a, b time.Time) time.Time {
+	if a.IsZero() || b.Before(a) {
+		return b
+	}
+	return a
+}
+
+// rolledBack returns the state after a lifetime saw its wall clock below the
+// high-water mark: the window is remembered and the gate closes again, as a
+// closed start writes it. It is what a later start reads.
+func rolledBack(c retentionClock, wall time.Time) retentionClock {
+	wall = wall.UTC().Round(0)
+	c.Floor = minNonZero(c.Floor, wall.Add(-retentionMargin))
+	c.Mark = laterOf(c.Mark, c.Wall)
+	c.Reopen = time.Time{}
+	c.Open = false
+	c.First = c.Trusted
+	return c
+}
+
+func laterOf(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }

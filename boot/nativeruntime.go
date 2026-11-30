@@ -6,6 +6,7 @@ import (
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	"github.com/legrch/farol/transport/desktop"
+	"io"
 	"sync"
 	"sync/atomic"
 
@@ -38,6 +39,8 @@ type NativeLaunch struct {
 	CodexRead                     *NativeCodexReadSelection
 	// Only Run's bounded inherited-host decoder constructs this selection.
 	shell *connectorShellConfig
+	// diagnostics receives the one-line retention summaries; never stdout.
+	diagnostics io.Writer
 }
 type NativeRuntime struct {
 	cancel                   context.CancelFunc
@@ -201,7 +204,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 			}
 			// Retention runs in its own goroutine, after this start: it never
 			// blocks the start and its failures never fail it.
-			runtime.mutationStore.Retain(lifetime, mutationrepo.RetainOptions{Selection: mutationrepo.SettledSelection{OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID}})
+			runtime.mutationStore.Retain(lifetime, mutationrepo.RetainOptions{Selection: mutationrepo.SettledSelection{OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID}, Diagnostics: launch.diagnostics})
 		}
 		// The baseline is captured under the original writer before any runtime
 		// methods are exposed. Failure withholds only the optional self-test.

@@ -1144,6 +1144,9 @@ func TestRetainUnlinkPathKeepsOutputGroupsAndEveryIntermediateStateQualifies(t *
 			result := g.start(at(secondStart), func(o *RetainOptions) {
 				eagerPolicy(o)
 				o.capacity, o.noClone = tc.capacity, tc.noClone
+				// The hook qualifies the whole store after every unlink, which is the
+				// test's cost, not the executor's: its window budget is lifted here.
+				o.window = time.Hour
 				o.fault = func(point string) {
 					if point != "unlink" {
 						return
@@ -1789,6 +1792,412 @@ func TestRetainAuditNeverHoldsTheSameEntryTwiceAcrossAKillAndARetry(t *testing.T
 		if n != 1 {
 			t.Fatalf("entry %s appears on %d lines", id[:8], n)
 		}
+	}
+}
+
+// ---- second review ----------------------------------------------------
+
+func TestRetainRollbackSeenInOneLifetimeIsRememberedAcrossLaunches(t *testing.T) {
+	store := newEmptyStore(t, 60)
+	for i := 0; i < 3; i++ {
+		store.addAged(day, false, store.outputTerminal(i, 100)...)
+	}
+	g := newRig(t, store)
+	g.start(at(0), eagerPolicy)
+	g.start(at(secondStart), eagerPolicy)
+	// A lifetime whose wall clock is rolled back 40 days after it started: the
+	// pass sees it and writes the window; Shell operations completed while it was
+	// behind carry mtimes from the rolled-back clock.
+	third := at(2 * secondStart)
+	calls := 0
+	g.start(third, func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.now = func() time.Time {
+			if calls++; calls == 1 {
+				return third
+			}
+			return third.Add(-40 * day)
+		}
+	})
+	stamp := third.Add(-40 * day).Add(time.Minute)
+	for key := range g.stored() {
+		if err := os.Chtimes(filepath.Join(g.dir(), key), stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	original := g.stored()
+	// The clock is restored; every later start is honest and a day apart.
+	survived := 0
+	for k := 0; k < 14; k++ {
+		g.start(third.Add(time.Hour+time.Duration(k)*secondStart), eagerPolicy)
+		if len(g.stored()) < len(original) {
+			break
+		}
+		survived++
+	}
+	// Trusted time moves at most a day per start: seven days of it is at least
+	// seven starts after the gate reopened, not the first start after the restore.
+	if survived < 7 {
+		t.Fatalf("operations written under a rolled-back clock were pruned after %d starts", survived)
+	}
+	if len(g.stored()) >= len(original) {
+		t.Fatal("the records never aged out: the rollback window must expire")
+	}
+}
+
+func TestRetainClockStateRemembersTheRollbackWindowStrictly(t *testing.T) {
+	state, _ := clockStart(t, nil, clockOrigin)
+	state, _ = clockStart(t, state, clockOrigin.Add(25*time.Hour))
+	behind := rolledBack(*state, clockOrigin.Add(25*time.Hour).Add(-40*day))
+	if behind.Open || behind.Floor.IsZero() || !behind.Mark.Equal(state.Wall) || !behind.valid() {
+		t.Fatalf("rolled back state: %+v", behind)
+	}
+	raw, err := encodeRetentionClock(behind)
+	if err != nil || decodeRetentionClock(raw) == nil {
+		t.Fatalf("not canonical: %v", err)
+	}
+	// An older clock.json without the fields is treated as absent.
+	legacy := []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-12-01T09:00:00Z","open":true}` + "\n")
+	if decodeRetentionClock(legacy) != nil {
+		t.Fatal("a state without the rollback fields was accepted")
+	}
+	_, trust := clockStart(t, &behind, clockOrigin.Add(26*time.Hour))
+	if trust.reopen.IsZero() || trust.floor.IsZero() {
+		t.Fatalf("restore did not reopen the window: %+v", trust)
+	}
+	mtime := behind.Floor.Add(time.Minute)
+	if age := trust.age(mtime); age > time.Hour {
+		t.Fatalf("a record stamped inside the window looks %v old", age)
+	}
+	if age := trust.age(behind.Floor.Add(-time.Hour)); age < 30*day {
+		t.Fatalf("a record from before the window is younger than it is: %v", age)
+	}
+}
+
+func TestRetainSurvivorChangedInTheStageIsNeverSwappedInEvenIfItQualifies(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 61, 80))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	changed := false
+	result := g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.passes = 1
+		o.fault = func(point string) {
+			if point != "backup" || changed {
+				return
+			}
+			dirs := runDirs(g)
+			tree := filepath.Join(g.retentionPath("mutations", dirs[0]), "tree")
+			entries, _ := os.ReadDir(tree)
+			want := []byte(strings.Repeat("b", 64))
+			for _, e := range entries {
+				path := filepath.Join(tree, e.Name())
+				raw, _ := os.ReadFile(path)
+				if !bytes.Contains(raw, want) {
+					continue
+				}
+				// One hex digit of a receipt digest: still canonical, still the same record.
+				flipped := bytes.Replace(raw, want, []byte("c"+strings.Repeat("b", 63)), 1)
+				if _, err := qualifyProcessHistoryBoundedContext(context.Background(), []settledBytes{{key: e.Name(), raw: flipped}}, g.selection, 1); err != nil {
+					continue
+				}
+				if err := os.WriteFile(path, flipped, 0600); err != nil {
+					t.Error(err)
+					return
+				}
+				changed = true
+				return
+			}
+		}
+	})
+	if !changed {
+		t.Skip("no qualifier-valid record to alter in this fixture")
+	}
+	if !equalStores(original, g.stored()) || len(result.Reports) == 0 || result.Reports[0].Err != "RETENTION_PASS_ABORTED" {
+		t.Fatalf("a changed survivor was swapped in: %+v", result.Reports)
+	}
+}
+
+func replaceLast(s, old, new string) string {
+	i := strings.LastIndex(s, old)
+	return s[:i] + new + s[i+len(old):]
+}
+
+func TestAuditDamagedDigestOnlyEntryIsNotEvidence(t *testing.T) {
+	line := fakeLine(t, 7, 200, clockOrigin)
+	short := string(line.short)
+	member := line.entry.Group[0]
+	damage := map[string]string{
+		"digest": strings.Replace(short, member.SHA256, strings.Repeat("a", 64), 1),
+		"key":    strings.Replace(short, member.Key, strings.Repeat("a", 64)+".json", 1),
+		"size":   strings.Replace(short, `"size":200`, `"size":201`, 1),
+		"mtime":  replaceLast(short, clockOrigin.UTC().Format(time.RFC3339Nano), clockOrigin.Add(time.Hour).UTC().Format(time.RFC3339Nano)),
+	}
+	for name, bad := range damage {
+		t.Run(name, func(t *testing.T) {
+			if bad == short {
+				t.Fatal("fixture")
+			}
+			p, base := auditRetainer(t)
+			if err := os.Mkdir(filepath.Join(base, "audit"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(base, "audit", auditCurrent)
+			if err := os.WriteFile(path, []byte(bad), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := p.auditAppend(sliceLines([]auditLine{line})); err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := os.ReadFile(path)
+			if !bytes.HasSuffix(raw, line.full) {
+				t.Fatalf("a damaged digest-only entry suppressed the replacement (%s)", name)
+			}
+		})
+	}
+	// An intact digest-only entry is evidence: nothing is appended again.
+	p, base := auditRetainer(t)
+	if err := os.Mkdir(filepath.Join(base, "audit"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(base, "audit", auditCurrent)
+	if err := os.WriteFile(path, line.short, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.auditAppend(sliceLines([]auditLine{line})); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(path); !bytes.Equal(raw, line.short) {
+		t.Fatal("an intact digest-only entry was not accepted as evidence")
+	}
+}
+
+func TestRetainUnlinkFailureMidBatchIsCountedExactly(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 62, 100))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	var locked string
+	result := g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.passes = 1
+		o.capacity = 1
+		o.fault = func(point string) {
+			if point != "pre-unlink" || locked != "" {
+				return
+			}
+			gone := keptAfter(t, g, at(24*time.Hour), retentionPolicy{groups: 1})
+			var keys []string
+			for k := range gone {
+				if kind, ok := retainKindOf(g.store, indexOf(g.store, k)); ok && !kind.swapOnly() {
+					keys = append(keys, k)
+				}
+			}
+			slices.Sort(keys)
+			// An immutable file cannot be unlinked: a batch fails part way.
+			locked = keys[len(keys)/2]
+			if err := unix.Chflags(filepath.Join(g.dir(), locked), unix.UF_IMMUTABLE); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	t.Cleanup(func() { _ = unix.Chflags(filepath.Join(g.dir(), locked), 0) })
+	after := g.stored()
+	removed := len(original) - len(after)
+	records := 0
+	for _, rep := range result.Reports {
+		records += rep.Records
+	}
+	if removed == 0 || records != removed {
+		t.Fatalf("reported %d records removed, %d actually left: %+v", records, removed, result.Reports)
+	}
+}
+
+func indexOf(s *retentionStore, key string) int {
+	for n, e := range s.entries {
+		if e.key == key {
+			return n
+		}
+	}
+	return -1
+}
+
+func TestRetainFallbackFromSwapCountsExpiredGroupsOnceAndReportsActualWork(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 63, 80))
+	g.start(at(0), eagerPolicy)
+	var diag bytes.Buffer
+	result := g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.rename = func(int, int) error { return unix.ENOTSUP }
+		o.Diagnostics = &diag
+	})
+	t2 := retentionTrust{now: at(24 * time.Hour), born: clockBorn, gate: retentionOpen}
+	plan := mustPlan(t, eager(), t2, g.store.members)
+	var swapOnly, expiring int
+	for _, grp := range plan.groups {
+		held := false
+		for _, k := range grp.keys {
+			if kind, ok := retainKindOf(g.store, indexOf(g.store, k)); ok && kind.swapOnly() {
+				held = true
+			}
+		}
+		if grp.expire && !held {
+			expiring++
+		}
+		if held {
+			swapOnly++
+		}
+	}
+	got := 0
+	for _, rep := range result.Reports {
+		got += rep.Expired
+	}
+	if got != expiring {
+		t.Fatalf("expired groups reported %d times, %d actually removed on the unlink path", got, expiring)
+	}
+	if !strings.Contains(diag.String(), "retention: pass=1 path=unlink") || strings.Contains(diag.String(), "/") && strings.Contains(diag.String(), g.state) {
+		t.Fatalf("diagnostics: %q", diag.String())
+	}
+}
+
+func TestRetainWindowBudgetIsEnforcedOnBothPaths(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		capacity int
+	}{{"swap", 0}, {"unlink", 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRig(t, newRetentionStore(t, 64, 80))
+			original := g.stored()
+			g.start(at(0), eagerPolicy)
+			result := g.start(at(secondStart), func(o *RetainOptions) {
+				eagerPolicy(o)
+				o.passes = 1
+				o.capacity = tc.capacity
+				o.window = time.Nanosecond
+			})
+			if !equalStores(original, g.stored()) || len(runDirs(g)) != 0 {
+				t.Fatalf("a window over budget still changed the store: %+v", result.Reports)
+			}
+			if len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_PASS_ABORTED" || result.Reports[0].Expired != 0 || result.Reports[0].Groups != 0 || result.Reports[0].Records != 0 || result.Reports[0].PlannedGroups == 0 {
+				t.Fatalf("an aborted pass must report planned work only: %+v", result.Reports)
+			}
+		})
+	}
+}
+
+func TestRetainUnlinkFallbackPrunesEveryEligibleSettledGroupBelowTheTrigger(t *testing.T) {
+	store := newEmptyStore(t, 65)
+	for i := 0; i < 255; i++ {
+		store.addAged(8*day, false, store.settledMutation(i))
+	}
+	store.addAged(8*day, false, store.outputTerminal(1000, 100)...)
+	g := newRig(t, store)
+	g.start(at(0), func(*RetainOptions) {})
+	result := g.start(at(secondStart), func(o *RetainOptions) { o.noClone = true })
+	after := g.stored()
+	outputKeys := 0
+	for n, e := range store.entries {
+		if kind, ok := retainKindOf(store, n); ok && kind.swapOnly() {
+			outputKeys++
+			if after[e.key] == nil {
+				t.Fatal("an output record was unlinked")
+			}
+		}
+	}
+	if len(after) != outputKeys {
+		t.Fatalf("%d records remain, want only the %d of the output group: %+v", len(after), outputKeys, result.Reports)
+	}
+	if len(result.Reports) == 0 || result.Reports[0].Held != 1 || result.Reports[0].Err == "RETENTION_OUTPUT_GROUPS_HELD" {
+		t.Fatalf("report: %+v", result.Reports)
+	}
+}
+
+func TestRetainAuditFailureHoldsOnlyTheExpiringGroups(t *testing.T) {
+	for _, path := range []string{"swap", "unlink"} {
+		t.Run(path, func(t *testing.T) {
+			g := newRig(t, newRetentionStore(t, 66, 80))
+			original := g.stored()
+			g.start(at(0), eagerPolicy)
+			// A file where the audit directory belongs: the log cannot be opened.
+			if err := os.MkdirAll(g.retentionPath(), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(g.retentionPath("audit"), []byte("x"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			result := g.start(at(secondStart), func(o *RetainOptions) {
+				eagerPolicy(o)
+				o.passes = 1
+				if path == "unlink" {
+					o.capacity = 1
+				}
+			})
+			t2 := retentionTrust{now: at(24 * time.Hour), born: clockBorn, gate: retentionOpen}
+			plan := mustPlan(t, eager(), t2, g.store.members)
+			after := g.stored()
+			for _, grp := range plan.groups {
+				for _, k := range grp.keys {
+					_, kept := after[k]
+					if grp.expire && !kept {
+						t.Fatalf("an expiring group was deleted without an audit entry")
+					}
+				}
+			}
+			if len(after) >= len(original) {
+				t.Fatalf("settled groups were blocked by the audit failure: %+v", result.Reports)
+			}
+			failed := false
+			for _, rep := range result.Reports {
+				failed = failed || rep.Err == "RETENTION_AUDIT_UNAVAILABLE"
+			}
+			if !failed {
+				t.Fatalf("the audit failure is not reported: %+v", result.Reports)
+			}
+		})
+	}
+}
+
+func TestRetainQuarantineCustodyStartsWhenTheRunEntersIt(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 67, 30))
+	g.start(at(0), eagerPolicy)
+	old := at(secondStart).Add(-40 * day)
+	for _, name := range []string{"run-aaaaaaaaaaaa", "run-bbbbbbbbbbbb"} {
+		dir := g.retentionPath("mutations", name)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "plan.json"), []byte("garbage"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(dir, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.start(at(secondStart), noPasses)
+	held, _ := os.ReadDir(g.retentionPath("quarantine"))
+	if len(held) != 1 || held[0].Name() != "run-aaaaaaaaaaaa" {
+		t.Fatalf("the first run was not kept in custody: %v", held)
+	}
+	if _, err := os.Stat(g.retentionPath("mutations", "run-bbbbbbbbbbbb")); err != nil {
+		t.Fatal("the second run was settled although the slot was occupied")
+	}
+}
+
+func TestRetainUnreadableAuditLogDoesNotBlockAPassWithNoExpiry(t *testing.T) {
+	store := newEmptyStore(t, 68)
+	for i := 0; i < 40; i++ {
+		store.addAged(9*day, false, store.settledMutation(i))
+	}
+	g := newRig(t, store)
+	g.start(at(0), eagerPolicy)
+	if err := os.MkdirAll(g.retentionPath(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(g.retentionPath("audit"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result := g.start(at(secondStart), eagerPolicy)
+	if len(g.stored()) != 0 || len(result.Reports) == 0 || result.Reports[0].Err != "" {
+		t.Fatalf("an unreadable audit log blocked a settled-only pass: %+v", result.Reports)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"runtime/debug"
@@ -79,10 +80,11 @@ func (r *Repository) Retain(ctx context.Context, opts RetainOptions) <-chan Reta
 	go func() {
 		defer close(done)
 		defer cancel()
+		defer func() { _ = unix.Close(p.ret) }()
 		result := p.run(runCtx)
-		_ = unix.Close(p.ret)
 		out <- result
 		close(out)
+		p.watch(runCtx)
 	}()
 	return out
 }
@@ -173,6 +175,33 @@ func (p *retainer) run(ctx context.Context) (result RetainResult) {
 	return result
 }
 
+// observeClock reads the wall clock and, when it is below the start's high-water
+// mark, writes the rollback window durably (Floor, Mark, closed gate), so a later
+// start that finds the clock restored still knows which mtimes cannot be trusted.
+// It reports whether the clock is behind.
+func (p *retainer) observeClock() bool {
+	wall := p.opt.now()
+	if !wall.Before(p.clock.Wall) {
+		return false
+	}
+	next := rolledBack(p.clock, wall)
+	if next.Floor.Equal(p.clock.Floor) && !p.clock.Open {
+		return true
+	}
+	if raw, err := encodeRetentionClock(next); err == nil && next.valid() && writeFileAt(p.ret, "clock.json", raw) == nil {
+		p.clock = next
+	}
+	return true
+}
+
+// watch keeps sampling the clock for the rest of the lifetime, after the passes
+// are done, so a rollback that no pass saw is still remembered.
+func (p *retainer) watch(ctx context.Context) {
+	for p.sleep(ctx, p.opt.interval) {
+		p.observeClock()
+	}
+}
+
 func (p *retainer) sleep(ctx context.Context, d time.Duration) bool {
 	if d <= 0 {
 		return ctx.Err() == nil
@@ -189,6 +218,11 @@ func (p *retainer) sleep(ctx context.Context, d time.Duration) bool {
 
 func (p *retainer) report(rep RetainReport) {
 	p.reports = append(p.reports, rep)
+	if w := p.opt.Diagnostics; w != nil {
+		// One line, no path and no record content.
+		fmt.Fprintf(w, "retention: pass=%d path=%s groups=%d/%d records=%d/%d expired=%d held=%d retained=%d unknown=%t backup=%s err=%s\n",
+			rep.Pass, rep.Path, rep.Groups, rep.PlannedGroups, rep.Records, rep.PlannedRecords, rep.Expired, rep.Held, rep.Retained, rep.Unknown, rep.Backup, rep.Err)
+	}
 	if p.opt.Report != nil {
 		p.opt.Report(rep)
 	}
@@ -388,7 +422,13 @@ func (p *retainer) quarantine(ctx context.Context, cls int, name string) bool {
 			return false
 		}
 	}
-	if unix.Renameat(cls, name, slot, name) != nil || fullSync(slot) != nil || unix.Fsync(cls) != nil {
+	if unix.Renameat(cls, name, slot, name) != nil {
+		return false
+	}
+	// Custody starts now, on the retention clock: the slot expires 30 days from
+	// here, not from whenever the run directory was last written.
+	now := unix.NsecToTimespec(p.trust.now.UnixNano())
+	if unix.UtimesNanoAt(slot, name, []unix.Timespec{now, now}, unix.AT_SYMLINK_NOFOLLOW) != nil || fullSync(slot) != nil || unix.Fsync(cls) != nil {
 		return false
 	}
 	p.report(RetainReport{Err: "RETENTION_RUN_QUARANTINED"})
@@ -419,9 +459,11 @@ func (p *retainer) recordOK(name string, s unix.Stat_t) bool {
 	return validRetainKey(name) && descriptor.Private(s, unix.S_IFREG, 0600, p.uid) && s.Size >= 1 && s.Size <= maxRecordBytes
 }
 
-// listLocked stats every name of the live directory. The caller holds the
-// repository mutex, so no writer is between a stage file and its link.
-func (p *retainer) listLocked() (map[string]unix.Stat_t, error) {
+// listLocked stats every name of the live directory. When opened is set the
+// caller holds the repository mutex and the listing stops with errRetainAbort once
+// the window's time budget is spent; with a zero opened it runs outside the
+// mutex and the caller checks the names it needs to be records.
+func (p *retainer) listLocked(opened time.Time) (map[string]unix.Stat_t, error) {
 	if p.d.check() != nil {
 		return nil, unavailable()
 	}
@@ -433,7 +475,10 @@ func (p *retainer) listLocked() (map[string]unix.Stat_t, error) {
 		return nil, errRetainTooLarge
 	}
 	out := make(map[string]unix.Stat_t, len(names))
-	for _, name := range names {
+	for n, name := range names {
+		if !opened.IsZero() && n%256 == 0 && p.over(opened) {
+			return nil, errRetainAbort
+		}
 		var s unix.Stat_t
 		if unix.Fstatat(p.d.dir, name, &s, unix.AT_SYMLINK_NOFOLLOW) != nil {
 			return nil, errRetainAbort
@@ -441,6 +486,30 @@ func (p *retainer) listLocked() (map[string]unix.Stat_t, error) {
 		out[name] = s
 	}
 	return out, nil
+}
+
+// snapshot lists the store outside the writer mutex. A name that is not a record
+// is retried a few times, because a writer's stage file exists only between its
+// creation and its link; one that stays is a real leftover and aborts the plan.
+func (p *retainer) snapshot(ctx context.Context) (map[string]unix.Stat_t, error) {
+	var snap map[string]unix.Stat_t
+	for try := 0; try < 4; try++ {
+		var err error
+		if snap, err = p.listLocked(time.Time{}); err != nil {
+			return nil, err
+		}
+		transient := false
+		for name, s := range snap {
+			if !p.recordOK(name, s) {
+				transient = true
+				break
+			}
+		}
+		if !transient || !p.sleep(ctx, 20*time.Millisecond) {
+			break
+		}
+	}
+	return snap, nil
 }
 
 // readRecord reads one live record and requires it to be exactly the file the
@@ -468,21 +537,23 @@ func (p *retainer) readRecord(dir int, name string, want unix.Stat_t) ([]byte, e
 // it. Every record is decoded, not only the old ones: a young file-cleanup child
 // binds an old file mutation, and only decoding it shows the link.
 func (p *retainer) load(ctx context.Context) (*retainSet, error) {
+	// The listing runs outside the writer mutex; only the readiness check and
+	// the copy of the written-key set, taken after it, hold it.
 	p.r.mu.Lock()
 	err := p.r.ready(ctx)
-	var snap map[string]unix.Stat_t
-	var touched map[string]struct{}
-	var touchedFull bool
-	if err == nil {
-		snap, err = p.listLocked()
-		touched, touchedFull = maps.Clone(p.d.written), p.d.writtenFull
-	}
 	p.r.mu.Unlock()
-	if err == nil && touchedFull {
-		err = errRetainAbort
-	}
 	if err != nil {
 		return nil, err
+	}
+	snap, err := p.snapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.r.mu.Lock()
+	touched, touchedFull := maps.Clone(p.d.written), p.d.writtenFull
+	p.r.mu.Unlock()
+	if touchedFull {
+		return nil, errRetainAbort
 	}
 	set := &retainSet{snap: snap, infos: make(map[string]retainInfo, len(snap))}
 	for name := range snap {
@@ -561,26 +632,31 @@ func (set *retainSet) groupSwapOnly(g retentionGroup) bool {
 // planUnlink plans for the unlink path: the groups only a verified copy can drop
 // are held back, whole, and the planner is asked again until its selection holds
 // none. Membership stays closed under links, so every intermediate state of a
-// child-first removal is accepted by every build.
-func (p *retainer) planUnlink(set *retainSet) (retentionPlan, error) {
+// child-first removal is accepted by every build. The pass was already triggered
+// by the full plan, so the trigger thresholds are not asked again of the smaller
+// one; held counts the groups left for a swap.
+func (p *retainer) planUnlink(set *retainSet) (plan retentionPlan, held int, err error) {
 	members := slices.Clone(set.members)
+	policy := p.opt.policy
+	policy.groups = 1
 	for {
-		plan, err := planRetention(p.opt.policy, p.trust, members)
+		plan, err = planRetention(policy, p.trust, members)
 		if err != nil || !plan.pass {
-			return plan, err
+			return plan, held, err
 		}
-		held := map[string]bool{}
+		drop := map[string]bool{}
 		for _, g := range plan.groups {
 			if set.groupSwapOnly(g) {
+				held++
 				for _, key := range g.keys {
-					held[key] = true
+					drop[key] = true
 				}
 			}
 		}
-		if len(held) == 0 {
-			return plan, nil
+		if len(drop) == 0 {
+			return plan, held, nil
 		}
-		members = slices.DeleteFunc(members, func(m retentionMember) bool { return held[m.key] })
+		members = slices.DeleteFunc(members, func(m retentionMember) bool { return drop[m.key] })
 	}
 }
 
@@ -607,7 +683,7 @@ func (p *retainer) pass(ctx context.Context, n int) (more bool) {
 	// the start that wrote it: a wall clock below that mark means it was rolled
 	// back since, and records written under it would look old. Skip; the clock may
 	// recover before the next pass.
-	if p.opt.now().Before(p.clock.Wall) {
+	if p.observeClock() {
 		return finish("RETENTION_CLOCK_BEHIND", true)
 	}
 	p.opt.fault("pass")
@@ -635,40 +711,53 @@ func (p *retainer) pass(ctx context.Context, n int) (more bool) {
 		}
 		return false
 	}
-	names, total := len(set.names), p.storeBytes(set)
 	deleted := 0
 	for _, g := range plan.groups {
 		deleted += len(g.keys)
 	}
-	rep.Retained = names - deleted
+	planned := func(pl retentionPlan) {
+		rep.PlannedGroups, rep.PlannedRecords = len(pl.groups), 0
+		for _, g := range pl.groups {
+			rep.PlannedRecords += len(g.keys)
+		}
+	}
+	planned(plan)
 	p.passBytes = 0
-	if rep.Retained <= p.opt.capacity && !p.noClone {
+	if len(set.names)-deleted <= p.opt.capacity && !p.noClone {
 		rep.Path = "swap"
 		err = p.swap(ctx, set, plan, &rep)
 		if errors.Is(err, errNoClone) {
+			// Nothing of the swap pass counts: it was only a stage.
 			p.noClone, err = true, nil
 			rep.Path = ""
+			rep.Expired, rep.Groups, rep.Records = 0, 0, 0
 		}
 	}
 	if rep.Path == "" {
-		if plan, err = p.planUnlink(set); err == nil && !plan.pass {
+		var held int
+		if plan, held, err = p.planUnlink(set); err == nil && !plan.pass {
 			// Every group the ages release is an output group, which only a swap
 			// can remove, and this pass cannot swap.
+			rep.Held = held
 			return finish("RETENTION_OUTPUT_GROUPS_HELD", false)
-		}
-		if err == nil {
+		} else if err == nil {
+			rep.Held = held
+			planned(plan)
 			rep.Path = "unlink"
 			err = p.unlink(ctx, set, plan, &rep)
 		}
 	}
-	rep.Unknown = names-rep.Records > retentionWallNames || total-p.passBytes > retentionWallBytes
+	rep.Retained = len(set.snap)
+	rep.Unknown = len(set.snap) > retentionWallNames || p.storeBytes(set) > retentionWallBytes
 	if err != nil {
 		if errors.Is(err, errSwapUnknown) {
 			p.halt = true
 		}
 		return finish(retainCode(err), errors.Is(err, errRetainAbort))
 	}
-	return finish("", plan.prunable > len(plan.groups))
+	// More to do when the plan held more than this pass completed (a batch limit,
+	// an expiry the audit log could not take, a group left for a swap).
+	return finish("", plan.prunable > rep.Groups)
 }
 
 func (p *retainer) storeBytes(set *retainSet) (total int64) {

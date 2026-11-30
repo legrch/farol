@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -66,6 +68,10 @@ type RetainOptions struct {
 	// that removed or expired groups and when a pass failed. It must return
 	// quickly and never call back into the repository.
 	Report func(RetainReport)
+	// Diagnostics, when set, receives one line per report: counts and classified
+	// codes only, never a path or record content. Composition passes its
+	// diagnostics writer, so the outcomes are not discarded.
+	Diagnostics io.Writer
 
 	// Test seams. Zero values select the production behavior.
 	policy     retentionPolicy
@@ -83,6 +89,7 @@ type RetainOptions struct {
 	rename     func(computer, run int) error
 	probeFails func() bool
 	names      int
+	window     time.Duration
 }
 
 // RetainReport describes what one retention step did. It carries no path and
@@ -102,7 +109,12 @@ type RetainReport struct {
 	Path string
 	// Duration is the whole pass, Window the writer-mutex time it held.
 	Duration, Window time.Duration
-	// Retained is the number of records that stayed.
+	// PlannedGroups and PlannedRecords are what the plan selected; Groups and
+	// Records, Expired above, are what was actually removed.
+	PlannedGroups, PlannedRecords int
+	// Held counts groups left for a swap by the unlink path.
+	Held int
+	// Retained is the number of records in the store after the pass.
 	Retained int
 	// Backup is "", "partial", "skipped" or "failed" for the pass that wrote the
 	// one-time backup.
@@ -281,20 +293,34 @@ const (
 	auditEvent   = "event"
 )
 
+// auditEntryID is the id of a group: the digest of every member's key, size,
+// mtime and the SHA-256 of its bytes. It is computed from digests, so a
+// digest-only entry reproduces it exactly like a full one, and a damaged key,
+// size, mtime or digest changes it.
+func auditEntryID(group []auditMember) string {
+	h := sha256.New()
+	for _, m := range group {
+		h.Write([]byte(m.Key))
+		h.Write([]byte{0})
+		h.Write([]byte(m.SHA256))
+		h.Write([]byte{0})
+		h.Write([]byte(strconv.FormatInt(m.Size, 10)))
+		h.Write([]byte{0})
+		h.Write([]byte(m.MTime.UTC().Format(time.RFC3339Nano)))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // newAuditEntry builds the full entry of one expiring group. members are the
 // group's records in key order with their exact stored bytes.
 func newAuditEntry(written time.Time, keys []string, sizes []int64, mtimes []time.Time, raws [][]byte) (auditEntry, []byte) {
-	h := sha256.New()
 	e := auditEntry{Version: 1, Event: auditExpired, Written: written.UTC().Round(0), Retained: true}
 	for n, key := range keys {
 		digest := sha256.Sum256(raws[n])
-		h.Write([]byte(key))
-		h.Write([]byte{0})
-		h.Write(raws[n])
-		h.Write([]byte{0})
 		e.Group = append(e.Group, auditMember{Key: key, Size: sizes[n], MTime: mtimes[n].UTC().Round(0), SHA256: hex.EncodeToString(digest[:]), Raw: raws[n]})
 	}
-	e.ID = hex.EncodeToString(h.Sum(nil))
+	e.ID = auditEntryID(e.Group)
 	line, _ := json.Marshal(e)
 	return e, append(line, '\n')
 }

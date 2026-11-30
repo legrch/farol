@@ -252,7 +252,14 @@ are only under `retention/`.
   (`RETENTION_CLOCK_BEHIND`). The repository also remembers every record it
   publishes after `Retain` starts and judges those as age zero, whatever their
   mtime says, so a clock rolled back mid-lifetime cannot make fresh replay
-  evidence look old.
+  evidence look old. The lifetime keeps sampling the clock after its passes, and
+  the lowest wall time seen while behind is written to `clock.json` as a rollback
+  window (`floor`, `mark`, closed gate; the floor is lowered by a two-minute
+  margin for the sampling gap). After the clock is restored, a record whose mtime
+  lies in the window counts as written when the gate reopened (`reopen`), so it
+  ages normally from there; the window is forgotten once that is more than 31
+  days behind. The `clock.json` format carries the three fields strictly; an
+  older file without them is treated as absent.
 - **Swap path** (retained names at or below 16,384, volume clones): S1 publishes
   `plan.json` (original and stage inode, deleted and expired keys) in
   `retention/mutations/run-<id>/`; S2 clones every retained record
@@ -263,7 +270,9 @@ are only under `retention/`.
   (`F_FULLFSYNC`) and `RENAME_SWAP`s the stage over `mutations`; the repository
   re-pins the new directory (the writer lock lives in the computer root and does
   not move). A second flush follows outside the mutex, then S5 unlinks the old
-  tree and the run directory. Before the rename returns, any error, cancellation
+  tree and the run directory. Every surviving record must be byte-identical to
+  what S0 read (SHA-256), not merely qualify, in the stage and again for any
+  delta clone. Before the rename returns, any error, cancellation
   or overflow deletes the run directory; after it returns nothing but S5 may.
   A rename that returns an error is not taken at its word: the inode named
   `mutations` is read back, five times if need be. The stage means the exchange
@@ -273,11 +282,18 @@ are only under `retention/`.
   fenced as outcome unknown, the lifetime's passes stop (`RETENTION_SWAP_UNKNOWN`)
   and the next start resolves it read-only from the inodes. A flush or retirement
   that fails after the swap is reported (`RETENTION_RETIRE_PENDING`).
+- **Windows are bounded by time.** The first listing runs outside the writer
+  mutex (a stage file that appears is retried a few times). Inside it the listing,
+  the delta, the flush and each unlink batch check a 500 ms budget and abort the
+  pass past it (`RETENTION_PASS_ABORTED`); an unlink batch re-reads names only and
+  stats just its own members and the new names. The reported window is the time
+  the mutex was held.
 - **Unlink path** (more retained names than capacity, or the volume does not
   clone): groups leave one record at a time, children before parents, 64 files
   per mutex hold, so every intermediate state is a store every build accepts.
   Output groups (a terminal with chunks) are held back whole and wait for the
-  swap path.
+  swap path; the pass was already triggered by the full plan, so the smaller plan
+  does not ask for the trigger again, and `Held` reports how many groups wait.
 - **Recovery** runs first at every start, without decoding a record, by the
   table in doc 39: no run directory or no `plan.json` deletes the run; a plan
   whose original inode is `mutations` deletes the run; the stage inode finishes
@@ -289,11 +305,17 @@ are only under `retention/`.
   the first unlink and are durable at the flush; the id is the digest of keys and
   bytes. A retried pass skips an entry only when it verified: every segment is
   fsynced and every line checked (the id reproduced from the bytes, each member's
-  digest) before its id counts, a damaged whole line is ignored and never
+  digest) before its id counts. The id is the digest of each member's key, size,
+  mtime and SHA-256, so a digest-only entry is verified exactly like a full one;
+  an unverifiable line is evidence of nothing, a damaged whole line is ignored and never
   rewritten, and a torn final line is cut at the last whole line; a failed append
   is cut back to its start. The current segment may pass 4 MiB by 1 MiB of
   digest-only entries once eight segments exist; past that an expiry is refused
-  (`RETENTION_AUDIT_FULL`) rather than deleted unrecorded. Segments close at 4 MiB, at most 8; with 8 segments
+  (`RETENTION_AUDIT_FULL`) rather than deleted unrecorded. Only a group that
+  expires needs the log: a pass with none never opens it, and when the log cannot
+  take an expiry (unreadable, full, failing) just those groups wait
+  (`RETENTION_AUDIT_UNAVAILABLE` or `RETENTION_AUDIT_FULL`) while the settled
+  groups go. Segments close at 4 MiB, at most 8; with 8 segments
   and none expired, or an entry above 4 MiB, the entry is digest-only and the
   group is still deleted; a segment is deleted only when its newest entry is
   older than 180 days.
@@ -310,6 +332,16 @@ are only under `retention/`.
   with a key gone (a deletion began) is marked verified and kept.
   The backup's files are released once it is more than 30 days old and three
   later starts found it.
+- **Reports** separate planned from actual work: `PlannedGroups` and
+  `PlannedRecords` are what the plan selected, `Groups`, `Records` and `Expired`
+  what actually left the store (an unlink that fails part way counts the files it
+  did remove; an aborted swap counts nothing, and a swap that falls back to unlink
+  counts the unlink only), `Retained` the store after the pass. Composition passes
+  its diagnostics writer, and every report is one line there (counts and
+  classified codes, no path or content); the user-visible notice is row M.
+- **Quarantine** custody starts when a run directory enters the slot: its mtime
+  is set to the retention clock, so a second unresolved run cannot expire the
+  first in the same recovery.
 - Stage files and orphan chunks are never touched; they abort the plan.
 
 Measured on this Mac's APFS volume (`TestRetainTimingAtTwoAndFiveThousandRetainedRecordsWithLiveWrites`,

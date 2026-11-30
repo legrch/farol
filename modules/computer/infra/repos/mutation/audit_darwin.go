@@ -24,7 +24,7 @@ const (
 	// auditSlack is how far the current segment may pass 4 MiB with digest-only
 	// entries once eight segments exist; beyond it an expiry is refused, never
 	// deleted unrecorded.
-	auditSlack = auditSegment
+	auditSlack = 1 << 20
 )
 
 var (
@@ -64,21 +64,11 @@ type auditSegmentInfo struct {
 	ids []string
 }
 
-// auditEntryID is the id of a retained group: the digest of its keys and bytes.
-func auditEntryID(group []auditMember) string {
-	h := sha256.New()
-	for _, m := range group {
-		h.Write([]byte(m.Key))
-		h.Write([]byte{0})
-		h.Write(m.Raw)
-		h.Write([]byte{0})
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
-
 // verifyAuditEntry reports whether a decoded line is an intact entry. A visible
-// id alone is not evidence: a retained entry must reproduce its id from its bytes
-// and every member must match its digest.
+// id alone is not evidence: the id must be reproduced from the members' keys,
+// sizes, mtimes and digests, and a retained member's bytes must match its digest
+// and size. A digest-only entry is checked the same way, so a damaged key, size,
+// mtime or digest makes it evidence of nothing.
 func verifyAuditEntry(e auditEntry) bool {
 	if e.Version != 1 || len(e.ID) != 64 || e.Written.IsZero() {
 		return false
@@ -91,7 +81,7 @@ func verifyAuditEntry(e auditEntry) bool {
 			return false
 		}
 		for _, m := range e.Group {
-			if !validRetainKey(m.Key) || len(m.SHA256) != 64 {
+			if !validRetainKey(m.Key) || len(m.SHA256) != 64 || m.Size < 1 {
 				return false
 			}
 			if e.Retained {
@@ -103,7 +93,7 @@ func verifyAuditEntry(e auditEntry) bool {
 				return false
 			}
 		}
-		return !e.Retained || auditEntryID(e.Group) == e.ID
+		return auditEntryID(e.Group) == e.ID
 	}
 	return false
 }
@@ -350,13 +340,19 @@ func sliceLines(lines []auditLine) func() (auditLine, bool, error) {
 // expire appends the full bytes of every group that expires at this pass to the
 // audit log, durably, before anything is deleted, one group at a time. A retried
 // pass appends nothing twice, because an entry is identified by the digest of its
-// keys and bytes and counts only once it verified.
-func (p *retainer) expire(set *retainSet, plan retentionPlan) error {
+// keys and bytes and counts only once it verified. Only groups that expire need
+// the log: with none, it is not touched; when it cannot take them (unreadable,
+// full or failing), those groups are held back with the code in the report and the
+// settled groups still go. A record that changed since it was read aborts the pass.
+func (p *retainer) expire(set *retainSet, plan retentionPlan, rep *RetainReport) (retentionPlan, error) {
 	groups := make([]retentionGroup, 0, len(plan.groups))
 	for _, g := range plan.groups {
 		if g.expire {
 			groups = append(groups, g)
 		}
+	}
+	if len(groups) == 0 {
+		return plan, nil
 	}
 	n := 0
 	err := p.auditAppend(func() (auditLine, bool, error) {
@@ -383,9 +379,16 @@ func (p *retainer) expire(set *retainSet, plan retentionPlan) error {
 	})
 	switch {
 	case err == nil:
-		return nil
-	case errors.Is(err, errAuditFull), errors.Is(err, errRetainAbort):
-		return err
+		return plan, nil
+	case errors.Is(err, errRetainAbort):
+		return plan, err
 	}
-	return errRetainAbort
+	// The log cannot take an expiry: those groups wait, the rest go.
+	rep.Err = "RETENTION_AUDIT_UNAVAILABLE"
+	if errors.Is(err, errAuditFull) {
+		rep.Err = "RETENTION_AUDIT_FULL"
+	}
+	held := plan
+	held.groups = slices.DeleteFunc(slices.Clone(plan.groups), func(g retentionGroup) bool { return g.expire })
+	return held, nil
 }
