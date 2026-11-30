@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -73,13 +74,13 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 		t.Fatal("promotion replaced owner or sent", h)
 	}
 	entries := len(f.journal.entries)
-	claims := len(computer.used)
+	claims := computer.used.Len()
 	exactAgain, err := computer.promoteRead(ctx, "explicit-send", in)
-	if err != nil || !reflect.DeepEqual(h, exactAgain) || len(f.journal.entries) != entries || len(computer.used) != claims {
+	if err != nil || !reflect.DeepEqual(h, exactAgain) || len(f.journal.entries) != entries || computer.used.Len() != claims {
 		t.Fatal("same-command known replay changed ownership", exactAgain, err)
 	}
 	again, err := computer.promoteRead(ctx, "duplicate-ui-command", in)
-	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || len(computer.used) != claims {
+	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || computer.used.Len() != claims {
 		t.Fatal("known replay created another owner or write", again, err)
 	}
 	p, err := f.ingress.facade.PrepareNext(ctx, 10000)
@@ -176,15 +177,37 @@ func TestReadIntentExplicitWithdrawalClosesCapturedAdmission(t *testing.T) {
 	if err != nil || r == nil || r.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 		t.Fatal("withdraw", r, err)
 	}
-	claims, entries := len(computer.used), len(f.journal.entries)
+	claims, entries := computer.used.Len(), len(f.journal.entries)
 	for _, command := range []string{"explicit-discard", "duplicate-discard"} {
 		v, err := computer.withdrawRead(ctx, command, wire.ChatReadIntentWithdraw{Admission: a})
-		if err != nil || v == nil || *v != *r || len(computer.used) != claims || len(f.journal.entries) != entries {
+		if err != nil || v == nil || *v != *r || computer.used.Len() != claims || len(f.journal.entries) != entries {
 			t.Fatal("known withdrawal replay mutated claims or owner", v, err)
 		}
 	}
 	if h, err := computer.promoteRead(ctx, "late-send", readIntentPromotion(a)); err == nil || h != nil || f.physical.sends != 0 {
 		t.Fatal("withdrawn preview promoted", h, err)
+	}
+}
+
+// Withdrawal needs no reserved slot: with 10,000 settled claims present the
+// real read-intent withdrawal, a repeated one and a Deactivate all work.
+func TestReadIntentWithdrawalWorksWithManySettledClaims(t *testing.T) {
+	f, computer, a := readIntentFixture(t)
+	ctx := context.Background()
+	for i := range 10000 {
+		if err := computer.claim(fmt.Sprint("settled-", i)); err != nil {
+			t.Fatal("claim refused", i, err)
+		}
+	}
+	r, err := computer.withdrawRead(ctx, "withdraw-with-many", wire.ChatReadIntentWithdraw{Admission: a})
+	if err != nil || r == nil || r.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
+		t.Fatal("withdrawal refused with settled claims present", r, err)
+	}
+	if v, err := computer.withdrawRead(ctx, "withdraw-again", wire.ChatReadIntentWithdraw{Admission: a}); err != nil || v == nil || *v != *r {
+		t.Fatal("known withdrawal replay refused", v, err)
+	}
+	if got, err := computer.Deactivate(ctx, "deactivate-with-many"); err != nil || got == nil {
+		t.Fatal("Deactivate refused with settled claims present", got, err)
 	}
 }
 

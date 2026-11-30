@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -69,7 +70,7 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*computerConnector, *connectorEndpointFixture) {
 	t.Helper()
 	root := &ComputerIngress{store: f.store, native: &settingsNativeFixture{}, clock: f.clock, ownerID: "owner", computerID: "computer",
-		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}, used: make(map[string]bool),
+		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}, used: fence.New(),
 		publication: &knownComputerPublication{receipt: f.receipt, approval: f.approval.Clone()}}
 	if _, err := root.guard.deactivate(); err != nil {
 		t.Fatal(err)
@@ -318,57 +319,72 @@ func TestComputerConnectorUnknownRetainedRevocationNeverRetries(t *testing.T) {
 }
 
 // The ingress claim set is a per-backend-lifetime record of consumed operation
-// IDs and is never pruned; a durable operation-ID record is deferred. This pins
-// the remaining bound so the deferred fix is visible: one reused-participant
-// Open/Close cycle costs exactly two claims, ordinary claims stop at
-// claimCapacity-claimWithdrawalReserve, and the reserve keeps the calls that
-// REMOVE authority (connector Close, authority Deactivate) working after that.
-func TestComputerConnectorClaimSetBoundKeepsWithdrawalWorking(t *testing.T) {
-	if claimCapacity != 4096 || claimWithdrawalReserve != 64 {
-		t.Fatal("claim bound moved; update this pin with the deferred durable record")
-	}
+// IDs. It is never pruned and has no count bound: one reused-participant
+// Open/Close cycle still costs exactly two claims, and 10,000 settled claims
+// later (far past the former 4,032 ordinary bound) every kind of claim, the
+// connector Open, Close and authority Deactivate included, still works. A
+// claimed ID stays refused for the whole lifetime.
+func TestComputerConnectorClaimSetHasNoCapacityBound(t *testing.T) {
 	f := newParticipantConnectorFixture(t)
 	s, _ := f.connector(t, "backend")
 	in := f.open("4")
 	participantCycle(t, s, f.clock, in, "warm")
 	for i := range 3 {
-		before := len(s.root.used)
+		before := s.root.used.Len()
 		participantCycle(t, s, f.clock, in, fmt.Sprint("cycle-", i))
-		if spent := len(s.root.used) - before; spent != 2 {
+		if spent := s.root.used.Len() - before; spent != 2 {
 			t.Fatalf("one Open/Close cycle spent %d claims", spent)
 		}
 	}
 	f.clock.now = f.clock.now.Add(connectorOpenWindow / connectorOpenBurst)
-	out, err := s.Open(context.Background(), "open-before-full", in)
+	out, err := s.Open(context.Background(), "open-before-many", in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Exhaust the ordinary claims as a long backend lifetime would.
-	for i := 0; len(s.root.used) < claimCapacity-claimWithdrawalReserve; i++ {
+	const claims = 10000
+	for i := range claims {
 		if err = s.root.claim(fmt.Sprint("filler-", i)); err != nil {
-			t.Fatal("ordinary claim refused below the bound", len(s.root.used), err)
+			t.Fatal("claim refused past the former bound", i, err)
 		}
 	}
-	if err = s.root.claim("ordinary-over-bound"); err == nil {
-		t.Fatal("ordinary claim entered the withdrawal reserve")
+	if s.root.used.Len() < claims {
+		t.Fatal("claims were evicted", s.root.used.Len())
 	}
-	if _, err = s.Close(context.Background(), "close-when-full", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil {
-		t.Fatal("connector Close starved by the claim set", err)
-	}
-	if _, err = s.root.Deactivate(context.Background(), "deactivate-when-full"); err != nil {
-		t.Fatal("authority Deactivate starved by the claim set", err)
-	}
-	f.clock.now = f.clock.now.Add(connectorOpenWindow)
-	if _, err = s.Open(context.Background(), "open-when-full", in); err == nil {
-		t.Fatal("Open used the withdrawal reserve")
-	}
-	for i := 0; len(s.root.used) < claimCapacity; i++ {
-		if err = s.root.claimWithdrawal(fmt.Sprint("withdraw-", i)); err != nil {
-			t.Fatal("withdrawal claim refused below capacity", len(s.root.used), err)
+	// An ID is refused for the whole lifetime, however long ago it was claimed.
+	for _, id := range []string{"open-before-many", "filler-0", "filler-4031", "filler-4032", "filler-4095", "filler-9999"} {
+		if s.root.claim(id) == nil {
+			t.Fatal("reused operation ID admitted", id)
 		}
 	}
-	if err = s.root.claimWithdrawal("withdraw-over-capacity"); err == nil {
-		t.Fatal("claim set exceeded its lifetime capacity")
+	if _, err = s.Close(context.Background(), "close-with-many", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil {
+		t.Fatal("connector Close refused with settled claims present", err)
+	}
+	// A new Open is still admitted past the former bound.
+	participantCycle(t, s, f.clock, in, "late")
+	if _, err = s.root.Deactivate(context.Background(), "deactivate-with-many"); err != nil {
+		t.Fatal("authority Deactivate refused with settled claims present", err)
+	}
+	if s.root.claim("filler-0") == nil {
+		t.Fatal("a Deactivate released a claimed operation ID")
+	}
+}
+
+// Unknown poison is the one lifetime state that still refuses every claim: no
+// settled count, and no withdrawal, can reopen it.
+func TestComputerConnectorClaimSetUnknownPoisonStillRefuses(t *testing.T) {
+	f := newParticipantConnectorFixture(t)
+	s, _ := f.connector(t, "backend")
+	if err := s.root.claim("before-poison"); err != nil {
+		t.Fatal(err)
+	}
+	s.root.poison()
+	for _, id := range []string{"after-poison", "before-poison"} {
+		if err := s.root.claim(id); err == nil {
+			t.Fatal("claim admitted after unknown poison", id)
+		}
+	}
+	if _, err := s.root.Deactivate(context.Background(), "deactivate-after-poison"); err == nil {
+		t.Fatal("Deactivate admitted after unknown poison")
 	}
 }
 
@@ -450,12 +466,10 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 	}
 }
 
-// Repeated Settings saves send Deactivate before each Publish. Once ordinary
-// claims are exhausted, only a Deactivate that withdraws live authority (an
-// active guard or the current publication's fence) may spend the reserve, so
-// repeated saves cannot drain it and connector Close and read-intent
-// withdrawal keep their slots.
-func TestComputerConnectorRepeatedDeactivateCannotDrainWithdrawalReserve(t *testing.T) {
+// Repeated Settings saves send Deactivate before each Publish. Each claims one
+// ID like any other call; with no capacity to reach, every Deactivate and the
+// connector Close keep working however many saves and settled claims came before.
+func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T) {
 	f := newParticipantConnectorFixture(t)
 	s, _ := f.connector(t, "backend")
 	f.clock.now = f.clock.now.Add(connectorOpenWindow / connectorOpenBurst)
@@ -463,33 +477,37 @@ func TestComputerConnectorRepeatedDeactivateCannotDrainWithdrawalReserve(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; len(s.root.used) < claimCapacity-claimWithdrawalReserve; i++ {
+	for i := range 10000 {
 		if err = s.root.claim(fmt.Sprint("filler-", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// The first Deactivate withdraws the live publication the connector uses.
-	if _, err = s.root.Deactivate(context.Background(), "deactivate-live"); err != nil {
-		t.Fatal("withdrawal of live authority refused", err)
+	first, err := s.root.Deactivate(context.Background(), "deactivate-live")
+	if err != nil || first == nil {
+		t.Fatal("withdrawal of live authority refused", first, err)
 	}
-	spent := len(s.root.used)
-	for i := range 3 * claimWithdrawalReserve {
-		_, _ = s.root.Deactivate(context.Background(), fmt.Sprint("save-", i))
+	claims := s.root.used.Len()
+	for i := range 300 {
+		got, err := s.root.Deactivate(context.Background(), fmt.Sprint("save-", i))
+		if err != nil || got == nil {
+			t.Fatal("repeated Deactivate refused", i, got, err)
+		}
 	}
-	if len(s.root.used) != spent {
-		t.Fatalf("repeated Deactivate with nothing to withdraw spent %d reserved claims", len(s.root.used)-spent)
+	if s.root.used.Len() != claims+300 {
+		t.Fatal("repeated Deactivate did not claim one ID each", s.root.used.Len()-claims)
+	}
+	if _, err = s.root.Deactivate(context.Background(), "deactivate-live"); err == nil {
+		t.Fatal("reused Deactivate operation ID admitted")
 	}
 	if _, err = s.Close(context.Background(), "close-after-saves", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil {
-		t.Fatal("connector Close starved by repeated Deactivate", err)
-	}
-	if err = s.root.claimWithdrawal("read-intent-withdraw"); err != nil {
-		t.Fatal("read-intent withdrawal starved by repeated Deactivate", err)
+		t.Fatal("connector Close refused after repeated Deactivate", err)
 	}
 	// An actually active guard is live authority: its Deactivate still works.
 	s.root.guard.mu.Lock()
 	s.root.guard.active = true
 	s.root.guard.mu.Unlock()
-	if _, err = s.root.Deactivate(context.Background(), "deactivate-active"); err != nil {
-		t.Fatal("withdrawal of an active guard refused", err)
+	if got, err := s.root.Deactivate(context.Background(), "deactivate-active"); err != nil || got == nil {
+		t.Fatal("withdrawal of an active guard refused", got, err)
 	}
 }

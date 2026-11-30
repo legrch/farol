@@ -92,6 +92,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 		return nil, err
 	}
 	s.mu.Lock()
+	// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
 	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.stageClosed || s.stagePending || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || s.operations == nil || s.operations[operation] != nil || len(s.operations) >= 4096 || s.selfTestRun != run || (run != nil && (run.ledger != s || run.operation != operation || run.workspace != workspace || run.ctx.Err() != nil)) {
 		s.mu.Unlock()
 		return nil, computerUnavailable()

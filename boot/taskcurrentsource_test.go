@@ -139,12 +139,12 @@ func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
 				p.approval, _ = json.Marshal(approval)
 			}
 			request := sourcePublicationRequest(t, p, facts)
-			claims, revision := len(p.ingress.used), p.store.revision
+			claims, revision := p.ingress.used.Len(), p.store.revision
 			result, err := p.ingress.Publish(ctx, "refused-source-publish", request)
 			if result != nil || err == nil || p.store.updates != 0 || p.store.revision != revision || p.ingress.publication != nil || p.ingress.guard.active {
 				t.Fatal("failed derivation published or changed approval", result, err)
 			}
-			if fault != "withdrawn-during-resolve" && len(p.ingress.used) != claims {
+			if fault != "withdrawn-during-resolve" && p.ingress.used.Len() != claims {
 				t.Fatal("failed derivation consumed an effect claim")
 			}
 			assertTaskReadMetadataHasNoEffects(t, p)

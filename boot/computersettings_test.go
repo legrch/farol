@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -66,7 +67,7 @@ func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *se
 	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	native := &settingsNativeFixture{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-	root := &ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, used: make(map[string]bool), publication: &knownComputerPublication{receipt: publication, approval: a.Clone()}}
+	root := &ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, used: fence.New(), publication: &knownComputerPublication{receipt: publication, approval: a.Clone()}}
 	if _, err := root.guard.deactivate(); err != nil {
 		t.Fatal(err)
 	}

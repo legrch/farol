@@ -6,6 +6,7 @@ import (
 
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 )
 
 // Test-only synthetic Go access owner. No live native process or Mac setup.
@@ -35,7 +36,7 @@ func TestContinuityWithdrawalMustUseOriginalProtectedIntentNotOrdinaryStatus(t *
 	original := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 	planned := journal.Receipt{EffectID: "withdraw-effect", Digest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 	access := &continuityReadFixture{original: original, planned: planned}
-	ingress := &ComputerIngress{store: access, used: make(map[string]bool)}
+	ingress := &ComputerIngress{store: access, used: fence.New()}
 	fence, err := ingress.guard.deactivate()
 	if err != nil || ingress.guard.activate(fence) != nil {
 		t.Fatal("initial test activation failed")

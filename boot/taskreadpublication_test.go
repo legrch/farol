@@ -153,7 +153,7 @@ func TestTaskReadPublicationRejectsBeforeStoreUpdate(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%q", field, id), func(t *testing.T) {
 				p := newTaskPublicationFixture(t)
 				p.publish(t, &p.metadata)
-				old, updates, revision, claims := p.ingress.publication, p.store.updates, p.store.revision, len(p.ingress.used)
+				old, updates, revision, claims := p.ingress.publication, p.store.updates, p.store.revision, p.ingress.used.Len()
 				selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
 				if field == "thread" {
 					selected.ThreadId = id
@@ -166,7 +166,7 @@ func TestTaskReadPublicationRejectsBeforeStoreUpdate(t *testing.T) {
 				if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err == nil {
 					t.Fatal("malformed or partial pair published")
 				}
-				if p.store.updates != updates || p.store.revision != revision || p.ingress.publication != old || len(p.ingress.used) != claims+1 {
+				if p.store.updates != updates || p.store.revision != revision || p.ingress.publication != old || p.ingress.used.Len() != claims+1 {
 					t.Fatal("invalid metadata reached claim, Store write or publication replacement")
 				}
 				assertTaskReadMetadataHasNoEffects(t, p)
@@ -179,7 +179,7 @@ func TestTaskReadPublicationRejectsBeforeStoreUpdate(t *testing.T) {
 		if parsed, err := p.ingress.parsePublishedCodexRead(&selected, nil); !errors.Is(err, task.ErrUnavailable) || parsed != nil {
 			t.Fatal("pure parser accepted read without parsed source", parsed, err)
 		}
-		if err := publishTaskReadMetadata(t, p, nil, &selected); err == nil || p.store.updates != 0 || p.store.revision != 1 || p.ingress.publication != nil || len(p.ingress.used) != 1 {
+		if err := publishTaskReadMetadata(t, p, nil, &selected); err == nil || p.store.updates != 0 || p.store.revision != 1 || p.ingress.publication != nil || p.ingress.used.Len() != 1 {
 			t.Fatal("read without source reached claim or Store write", err)
 		}
 		assertTaskReadMetadataHasNoEffects(t, p)

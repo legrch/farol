@@ -114,14 +114,21 @@ retained participant once before admitting a new one, and an unacknowledged
 revocation refuses every later Open. `owner_stop`, an original Stop, a failed
 or uncertain slot and shutdown revoke as before. A restart is a new backend
 lifetime and admits one new participant. Open attempts are limited to 32 per rolling ten
-minutes, but finite pools remain behind them: each Open and each Close claims
-one ingress operation ID, and that claim set holds 4096 IDs per backend
-lifetime and is never pruned (a durable operation-ID record is deferred). So
-about 2,000 Open/Close cycles end reconnects in one backend lifetime. Its last
-64 slots are reserved for connector Close, read-intent withdrawal and an
-authority Deactivate that withdraws a live fence (an active guard or the
-current publication), so repeated Settings saves cannot drain them and a full
-set refuses new authority but never its withdrawal. Durable participants grow
+minutes, a rate limit and not a count cap. Each Open and each Close claims
+one ingress operation ID. The claim set keeps every ID for the whole backend
+lifetime in a compact `fence` set with no eviction and no count bound, so a
+late or lost reply can never mint replacement work, and connector Close,
+read-intent withdrawal and authority Deactivate need no reserved slots (a
+durable operation-ID record is deferred; a restart empties the set as before).
+The connector mutation, process, Settings and scratch ledgers also keep every
+operation for the lifetime. Their admission refusals include a reused
+operation ID, a frozen ledger, a recovery reservation, a pending scratch
+admission, a draining process owner, the scratch stage checks (missing
+staging baseline, expired lifetime, closed stage, prior retirement error), and a ceiling of 4,096 entries (reported as the existing UNKNOWN outcome). That
+ceiling stays until mutation-history retention (doc 39) bounds the on-disk
+inventory: each entry can be a durable mutation file, and a lifetime that
+wrote more would leave the next fresh-session startup unable to confirm
+process safety. Durable participants grow
 by one per backend lifetime or connector generation, within the access Store
 bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
 with read-only scope. The external attachment cannot issue authority or open another

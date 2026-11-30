@@ -23,6 +23,7 @@ import (
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 )
 
 // ComputerIngress belongs to trusted root composition. It never restores live
@@ -47,7 +48,7 @@ type ComputerIngress struct {
 	accountClock        chatport.AccountClock
 	peer                wire.Context
 	ownerID, computerID string
-	used                map[string]bool
+	used                *fence.Fence // every claimed operation ID of this lifetime; mu serialises it
 	tasks               map[string]bool
 	turns               map[string]bool
 	unknown             bool
@@ -93,7 +94,7 @@ func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, pee
 	if store == nil || native == nil || !validIngressID(ownerID) || !validIngressID(computerID) || validateIngress("Context", peer) != nil {
 		return nil, computerUnavailable()
 	}
-	return &ComputerIngress{store: store, native: native, peer: peer, ownerID: ownerID, computerID: computerID, used: make(map[string]bool), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
+	return &ComputerIngress{store: store, native: native, peer: peer, ownerID: ownerID, computerID: computerID, used: fence.New(), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
 }
 func validIngressID(id string) bool { return len(id) <= 120 && validateIngress("id", id) == nil }
 func validateIngress(name string, v any) error {
@@ -111,33 +112,19 @@ func randomIngressID() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// The claim set records every consumed operation ID for this backend lifetime
-// and is never pruned; a durable operation-ID record is deferred. Ordinary
-// claims stop short of capacity so the last slots stay with the calls that
-// only REMOVE authority (connector Close, read-intent withdrawal, and an
-// authority Deactivate that withdraws a live fence): a full set can refuse
-// new authority, never its withdrawal. A reserved claim grants nothing, and
-// once ordinary claims are refused no new authority can follow, so Deactivate
-// spends the reserve at most once. Process cancel and continuity withdrawal stay ordinary:
-// a refused cancel can be repeated, and continuity is a multi-step transition.
-const (
-	claimCapacity          = 4096
-	claimWithdrawalReserve = 64
-)
-
+// The claim set records every consumed operation ID for this backend lifetime.
+// Nothing is evicted and no count refuses a claim: an ID stays claimed until the
+// process exits, so a late or lost reply can never mint replacement work. Each
+// entry is a fixed-size digest plus one state byte. A durable operation-ID
+// record is deferred; a restart empties the set exactly as before. Connector
+// Close, read-intent withdrawal and authority Deactivate claim like any other
+// call: with no capacity to reach they need no reserve.
 func (s *ComputerIngress) claim(operation string) error {
-	return s.claimWithin(operation, claimCapacity-claimWithdrawalReserve)
-}
-func (s *ComputerIngress) claimWithdrawal(operation string) error {
-	return s.claimWithin(operation, claimCapacity)
-}
-func (s *ComputerIngress) claimWithin(operation string, limit int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.unknown || !validIngressID(operation) || s.used[operation] || len(s.used) >= limit {
+	if s.unknown || !validIngressID(operation) || s.used.Claim(operation) != nil {
 		return computerUnavailable()
 	}
-	s.used[operation] = true
 	return nil
 }
 func (s *ComputerIngress) poison() {
@@ -148,27 +135,11 @@ func (s *ComputerIngress) poison() {
 	s.unknown = true
 	s.mu.Unlock()
 }
-func (s *ComputerIngress) liveFence() bool {
-	s.guard.mu.Lock()
-	defer s.guard.mu.Unlock()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.guard.active || s.publication != nil && s.publication.receipt.Fence == strconv.FormatUint(s.guard.revision, 10)
-}
 func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, computerUnavailable()
 	}
-	// Only a Deactivate that withdraws live authority (an active guard, or the
-	// current publication's fence that connectors and Settings are bound to)
-	// may spend the withdrawal reserve. Repeated Settings saves after that
-	// find nothing to withdraw and use an ordinary claim, so they cannot
-	// drain the reserve that connector Close and read-intent withdrawal need.
-	claim := s.claim
-	if s.liveFence() {
-		claim = s.claimWithdrawal
-	}
-	if e := claim(operation); e != nil {
+	if e := s.claim(operation); e != nil {
 		return nil, e
 	}
 	fence, e := s.guard.deactivate()
