@@ -208,10 +208,12 @@ func TestRetentionClockRestartsFromTheWallClockWhenUnreadable(t *testing.T) {
 	state, _ := clockStart(t, nil, clockOrigin)
 	state, _ = clockStart(t, state, clockOrigin.Add(5*24*time.Hour))
 	for name, prev := range map[string]*retentionClock{
-		"missing":     nil,
-		"zero":        {},
-		"first-later": {Wall: state.Wall, Trusted: state.Trusted, First: state.Trusted.Add(time.Hour)},
-		"no-first":    {Wall: state.Wall, Trusted: state.Trusted},
+		"missing":              nil,
+		"zero":                 {},
+		"first-later":          {Wall: state.Wall, Trusted: state.Trusted, First: state.Trusted.Add(time.Hour), Open: true},
+		"closed-first-earlier": {Wall: state.Wall, Trusted: state.Trusted, First: state.Trusted.Add(-time.Hour)},
+		"trusted-above-wall":   {Wall: state.Wall, Trusted: state.Wall.Add(time.Hour), First: state.First, Open: true},
+		"no-first":             {Wall: state.Wall, Trusted: state.Trusted, Open: true},
 	} {
 		wall := clockOrigin.Add(90 * 24 * time.Hour)
 		next, trust := advanceRetentionClock(prev, wall, clockBorn)
@@ -263,16 +265,18 @@ func TestRetentionClockBytesAreCanonicalAndStrict(t *testing.T) {
 		t.Fatalf("roundtrip lost state: %+v", got)
 	}
 	for name, bad := range map[string][]byte{
-		"empty":       nil,
-		"garbage":     []byte("{"),
-		"no-newline":  raw[:len(raw)-1],
-		"legacy":      []byte(`{"wall":"2026-12-02T11:00:00Z","trusted":"2026-12-02T11:00:00Z","first":"2026-12-01T09:00:00Z"}` + "\n"),
-		"trailing":    append(append([]byte{}, raw...), ' '),
-		"unknown":     []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-12-01T09:00:00Z","x":1}` + "\n"),
-		"missing":     []byte(`{"wall":"2026-12-01T09:00:00Z"}` + "\n"),
-		"zero-first":  []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"0001-01-01T00:00:00Z"}` + "\n"),
-		"not-a-time":  []byte(`{"wall":"x","trusted":"x","first":"x"}` + "\n"),
-		"first-later": []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-12-02T09:00:00Z"}` + "\n"),
+		"empty":                nil,
+		"garbage":              []byte("{"),
+		"no-newline":           raw[:len(raw)-1],
+		"legacy":               []byte(`{"wall":"2026-12-02T11:00:00Z","trusted":"2026-12-02T11:00:00Z","first":"2026-12-01T09:00:00Z"}` + "\n"),
+		"trailing":             append(append([]byte{}, raw...), ' '),
+		"unknown":              []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-12-01T09:00:00Z","open":true,"x":1}` + "\n"),
+		"missing":              []byte(`{"wall":"2026-12-01T09:00:00Z","open":true}` + "\n"),
+		"closed-first-earlier": []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-11-30T09:00:00Z","open":false}` + "\n"),
+		"trusted-above-wall":   []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T10:00:00Z","first":"2026-12-01T09:00:00Z","open":true}` + "\n"),
+		"zero-first":           []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"0001-01-01T00:00:00Z","open":true}` + "\n"),
+		"not-a-time":           []byte(`{"wall":"x","trusted":"x","first":"x","open":true}` + "\n"),
+		"first-later":          []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-12-02T09:00:00Z","open":true}` + "\n"),
 	} {
 		if decodeRetentionClock(bad) != nil {
 			t.Fatalf("%s was accepted", name)

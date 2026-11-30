@@ -29,7 +29,9 @@ const (
 )
 
 // retentionClock is the content of retention/clock.json, written at every
-// fresh start. Trusted time advances only by wall time above the high-water
+// fresh start. The format is new in this release; no earlier build wrote it, and
+// a file in any earlier or non-canonical format is treated as absent, which
+// restarts the two-start rule. Trusted time advances only by wall time above the high-water
 // mark, at most one day per start, so a clock that jumps forward by J days
 // moves it by one day, never by J, and a clock that runs backwards and forwards
 // credits nothing twice. Trusted time never exceeds the wall clock of the start
@@ -51,8 +53,13 @@ type retentionClock struct {
 	Open bool `json:"open"`
 }
 
+// valid also rejects a closed state whose First differs from Trusted: every
+// closed start resets First, so a corrupted First cannot skip the renewed wait.
 func (c retentionClock) valid() bool {
-	return !c.Wall.IsZero() && !c.Trusted.IsZero() && !c.First.IsZero() && !c.First.After(c.Trusted) && !c.Trusted.After(c.Wall)
+	if c.Wall.IsZero() || c.Trusted.IsZero() || c.First.IsZero() || c.First.After(c.Trusted) || c.Trusted.After(c.Wall) {
+		return false
+	}
+	return c.Open || c.First.Equal(c.Trusted)
 }
 
 // retentionTrust is what one start may rely on.

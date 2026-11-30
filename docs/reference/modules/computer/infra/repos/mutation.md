@@ -164,7 +164,9 @@ nothing calls them yet.
   never delete anything; a store still above them after the selected groups are
   gone (none when no pass starts) is reported as `unknown`. Policy floors (7 and
   30 days) are enforced by `bounded()`.
-- `retention/clock.json` (`retentionClock`) keeps the highest wall clock any start
+- `retention/clock.json` (`retentionClock`) is a new format in this release: no
+  earlier build wrote it, and a file in any earlier or non-canonical format is
+  treated as absent, which restarts the two-start rule. It keeps the highest wall clock any start
   has seen and credits only wall time above it, at most 24 hours of trusted time
   per start, so a forward jump of J days moves it by one day and a clock that
   alternates between two times credits nothing twice. Trusted time never exceeds
