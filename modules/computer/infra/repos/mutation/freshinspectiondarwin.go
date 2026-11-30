@@ -12,13 +12,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// This is a resource budget, not permission to remove retained history.
-// All record descriptors remain open through the final observation.
-const (
-	freshInventoryBytes = 64 * 1024 * 1024
-	// This bounds retained descriptors; exceeding it never prunes history.
-	freshInventoryMaxFiles = 4096
-)
+// This is a resource budget, not permission to remove retained history. It
+// bounds the staging inspection, which holds every descriptor and record in
+// memory; fresh startup streams its records and has no count or size budget.
+const freshInventoryBytes = 64 * 1024 * 1024
 
 func closeFreshFiles(ctx context.Context, files []settledFile, closeFile func(*os.File) error) error {
 	failed := false
@@ -35,11 +32,11 @@ func closeFreshFiles(ctx context.Context, files []settledFile, closeFile func(*o
 
 // InspectFreshProcesses borrows this already-held writer lock and existing
 // record reader. It performs no recovery, PID lookup, write or state transition.
-// The fresh-history bound and final byte/root checks remain.
+// It streams the namespace twice, one record descriptor at a time, so neither
+// the number nor the size of retained records can refuse it; every record is
+// still decoded and bound to its group, and the final byte/root checks remain.
 func (r *Repository) InspectFreshProcesses(ctx context.Context, selection SettledSelection) (bool, error) {
-	return r.inspectProcessHistory(ctx, selection, freshInventoryMaxFiles, freshInventoryBytes, func(entries []settledBytes, selection SettledSelection) (bool, error) {
-		return qualifyProcessHistoryBoundedContext(ctx, entries, selection, len(entries))
-	})
+	return r.inspectProcessHistoryStream(ctx, selection, nil)
 }
 
 // InspectStagingProcesses is read-only and borrows the same writer and pinned
@@ -48,20 +45,78 @@ func (r *Repository) InspectStagingProcesses(ctx context.Context, selection Sett
 	return r.inspectProcessHistory(ctx, selection, maxPreservedRecords, freshInventoryBytes, qualifyStagingHistory)
 }
 
+// borrowDisk returns a copy of the repository's already-held disk, with the
+// pins of the state root and mutations directory captured now, after the
+// writer's own allowed lock creation. The copy owns no descriptor. The caller
+// holds r.mu.
+func (r *Repository) borrowDisk(ctx context.Context) (*disk, error) {
+	if err := r.ready(ctx); err != nil {
+		return nil, err
+	}
+	d, ok := r.disk.(*disk)
+	if !ok {
+		return nil, unavailable()
+	}
+	// Borrow the same descriptors. Capture current versions after the writer's
+	// own allowed lock creation; identity/mode continuity was checked by ready.
+	copy := *d
+	copy.pins = slices.Clone(d.pins)
+	for n := len(copy.pins) - 2; n < len(copy.pins); n++ {
+		var err error
+		copy.pins[n].initial, err = descriptor.Stat(copy.pins[n].fd)
+		if err != nil {
+			return nil, unavailable()
+		}
+	}
+	return &copy, nil
+}
+
+// inspectProcessHistoryStream qualifies the whole retained namespace without
+// holding more than one record descriptor or one record's bytes at a time.
+// qualified, when set, runs after qualification and before the final recheck.
+func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (unknown bool, err error) {
+	if r == nil || ctx == nil {
+		return false, unavailable()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	borrowed, err := r.borrowDisk(ctx)
+	if err != nil {
+		return false, err
+	}
+	q, err := newHistoryQualifier(ctx, selection)
+	if err != nil {
+		return false, err
+	}
+	observation := &nativeSettledObservation{d: borrowed, ctx: ctx}
+	witnesses, err := observation.stream(q.add)
+	if err != nil {
+		return false, err
+	}
+	unknown, err = q.finish()
+	if err != nil {
+		return false, err
+	}
+	if qualified != nil {
+		qualified()
+	}
+	if observation.restream(witnesses) != nil || ctx.Err() != nil {
+		return unknown, unavailable()
+	}
+	return unknown, nil
+}
+
 func (r *Repository) inspectProcessHistory(ctx context.Context, selection SettledSelection, maxEntries int, maxBytes int64, qualify func([]settledBytes, SettledSelection) (bool, error)) (unknown bool, err error) {
 	if r == nil || ctx == nil || maxBytes <= 0 {
 		return false, unavailable()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := r.ready(ctx); err != nil {
+	borrowed, err := r.borrowDisk(ctx)
+	if err != nil {
 		return false, err
 	}
-	d, ok := r.disk.(*disk)
-	if !ok {
-		return false, unavailable()
-	}
-	fd, err := unix.Openat(d.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(borrowed.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false, unavailable()
 	}
@@ -96,17 +151,7 @@ func (r *Repository) inspectProcessHistory(ctx context.Context, selection Settle
 	if closeErr != nil || readErr != io.EOF {
 		return false, unavailable()
 	}
-	// Borrow the same descriptors. Capture current versions after the writer's
-	// own allowed lock creation; identity/mode continuity was checked by ready.
-	copy := *d
-	copy.pins = slices.Clone(d.pins)
-	for n := len(copy.pins) - 2; n < len(copy.pins); n++ {
-		copy.pins[n].initial, err = descriptor.Stat(copy.pins[n].fd)
-		if err != nil {
-			return false, unavailable()
-		}
-	}
-	observation := &nativeSettledObservation{d: &copy, recordCount: len(names), maxBytes: maxBytes, ctx: ctx}
+	observation := &nativeSettledObservation{d: borrowed, recordCount: len(names), maxBytes: maxBytes, ctx: ctx}
 	defer func() {
 		if closeFreshFiles(ctx, observation.files, (*os.File).Close) != nil {
 			err = unavailable()

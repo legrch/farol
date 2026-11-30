@@ -80,9 +80,23 @@ shell/process execution, Task/provider activation and packaging remain unactivat
 Known limitation: the separately selected preserved-record inspection and its
 IPC contract remain limited to 128 records. Fresh-start history inspection does
 not change that recovery limit or grant permission to replay an unknown effect.
-The fresh inspection also fails closed above 4,096 retained files or its byte
-budget. Further native qualification should cover the 4,096/4,097 boundaries,
-partial directory reads, individual close failures and cold-start performance.
+The fresh inspection streams the namespace and has no limit on the number or
+size of retained files. It lists the directory in batches, opens one record at a
+time, decodes it, keeps no record bytes and closes it, so it stays within a
+descriptor limit of 128 and its memory follows the count of records, not their
+size. Each record keeps a witness (its stat and the digest of its bytes) and
+every group check (a cleanup child with its scratch parent, an output chunk with
+the terminal that names it) runs after the last record, so the verdict does not
+depend on the order of the listing. A second pass reads every record again and
+requires the same names, stat and bytes, and a final stat of every name catches
+a record that changed after its own second read. Every refusal other than the
+two former limits is unchanged: a malformed record, a record that is not private
+or not a regular file, a name that is not a record key (including a leftover
+stage file), a foreign identity, an orphan or incomplete output publication and
+cancellation. Native qualification covers a store past 4,096 files and 64 MiB at
+a descriptor limit of 128, and agreement of the inspection with the earlier
+hold-everything inspection on stores under those walls. Cold-start time grows
+linearly: 3,332 files took about 0.3 s, 33,332 files about 3.3 s on one Mac.
 The separate staging baseline still inspects at most 128 records; beyond that,
 the optional Deep test is unavailable. Historical writable processes without
 confirmed descendant cleanup can independently withhold that test. Supporting

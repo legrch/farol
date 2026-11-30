@@ -6924,11 +6924,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/computer/infra/repos/mutation/freshinspectiondarwin.go",
-      "detail": "Behavior without freshinspectiondarwin_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/computer/infra/repos/mutation/freshinspectionunsupported.go",
       "detail": "Behavior without freshinspectionunsupported_test.go"
     },
@@ -6966,11 +6961,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/computer/infra/repos/mutation/selftestmarkerstatus.go",
       "detail": "Behavior without selftestmarkerstatus_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/infra/repos/mutation/settledinspectiondarwin.go",
-      "detail": "Behavior without settledinspectiondarwin_test.go"
     },
     {
       "code": "GO_TEST_MISSING",

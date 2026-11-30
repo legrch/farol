@@ -1,0 +1,230 @@
+//go:build darwin
+
+package mutation
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+)
+
+type historyCorpus struct {
+	name      string
+	selection SettledSelection
+	entries   []settledBytes
+}
+
+func historyKind(entry settledBytes, kind string) bool {
+	return bytes.Contains(entry.raw, []byte(`"kind":"`+kind+`"`))
+}
+
+// historyCorpora builds one valid store under the old walls and the single-fault
+// variants a qualifier must tell apart: every cross-record check has a case.
+func historyCorpora(t *testing.T) []historyCorpus {
+	t.Helper()
+	selection, base := settledHistoryFixture(t, 60)
+	clone := func() []settledBytes {
+		entries := make([]settledBytes, len(base))
+		for n, entry := range base {
+			entries[n] = settledBytes{key: entry.key, raw: bytes.Clone(entry.raw)}
+		}
+		return entries
+	}
+	indexes := func(entries []settledBytes, kind string) []int {
+		var found []int
+		for n, entry := range entries {
+			if historyKind(entry, kind) {
+				found = append(found, n)
+			}
+		}
+		return found
+	}
+	corpora := []historyCorpus{{"valid", selection, clone()}}
+	entries := clone()
+	corpora = append(corpora, historyCorpus{"unsettled-write", selection, append(entries, unsettledWriteBeyond(t, entries))})
+	foreign := selection
+	foreign.OwnerID = "other-owner"
+	corpora = append(corpora, historyCorpus{"foreign-selection", foreign, clone()})
+
+	entries = clone()
+	chunk := indexes(entries, "workspace_connector_process_output")[0]
+	entries[chunk].raw = bytes.Replace(entries[chunk].raw, []byte(`"data":"`), []byte(`"data":"A`), 1)
+	corpora = append(corpora, historyCorpus{"chunk-altered", selection, entries})
+
+	entries = clone()
+	chunk = indexes(entries, "workspace_connector_process_output")[0]
+	corpora = append(corpora, historyCorpus{"chunk-missing", selection, slices.Delete(entries, chunk, chunk+1)})
+
+	entries = clone()
+	terminal := indexes(entries, "workspace_connector_process_terminal")[0]
+	corpora = append(corpora, historyCorpus{"terminal-missing", selection, slices.Delete(entries, terminal, terminal+1)})
+
+	entries = clone()
+	chunks := indexes(entries, "workspace_connector_process_output")
+	entries[chunks[0]].raw, entries[chunks[len(chunks)-1]].raw = entries[chunks[len(chunks)-1]].raw, entries[chunks[0]].raw
+	corpora = append(corpora, historyCorpus{"chunks-swapped", selection, entries})
+
+	entries = clone()
+	entries = append(entries, settledBytes{key: strings.Repeat("a", 64) + ".json", raw: []byte(`{"schemaVersion":9,"kind":"unknown","record":{}}`)})
+	corpora = append(corpora, historyCorpus{"unknown-kind", selection, entries})
+
+	entries = clone()
+	reservation := indexes(entries, "workspace_connector_process")[0]
+	entries[reservation].raw = []byte(`not json`)
+	corpora = append(corpora, historyCorpus{"malformed", selection, entries})
+	return corpora
+}
+
+func verdict(unknown bool, err error) string {
+	if err != nil {
+		return fmt.Sprintf("unknown=%v err=%s", unknown, err)
+	}
+	return fmt.Sprintf("unknown=%v ok", unknown)
+}
+
+// The qualifier reaches the verdict of the frozen one-pass original on every
+// corpus, in every order its records may arrive in.
+func TestHistoryQualifierMatchesOnePassOriginalInAnyOrder(t *testing.T) {
+	for _, corpus := range historyCorpora(t) {
+		t.Run(corpus.name, func(t *testing.T) {
+			ctx := context.Background()
+			want := verdict(legacyQualifyFreshProcessHistory(ctx, corpus.entries, corpus.selection, len(corpus.entries)))
+			orders := [][]settledBytes{slices.Clone(corpus.entries)}
+			sorted := slices.Clone(corpus.entries)
+			sort.Slice(sorted, func(i, j int) bool { return sorted[i].key < sorted[j].key })
+			reversed := slices.Clone(sorted)
+			slices.Reverse(reversed)
+			orders = append(orders, sorted, reversed)
+			random := rand.New(rand.NewSource(7))
+			for n := 0; n < 20; n++ {
+				shuffled := slices.Clone(corpus.entries)
+				random.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+				orders = append(orders, shuffled)
+			}
+			for n, order := range orders {
+				got := verdict(qualifyProcessHistoryBoundedContext(ctx, order, corpus.selection, len(order)))
+				if got != want {
+					t.Fatalf("order %d: got %q, one pass gave %q", n, got, want)
+				}
+			}
+			if corpus.name == "valid" && want != "unknown=false ok" || corpus.name == "unsettled-write" && want != "unknown=true ok" ||
+				corpus.name != "valid" && corpus.name != "unsettled-write" && !strings.Contains(want, "COMPUTER_MUTATION_STORE_NOT_PRESERVED") {
+				t.Fatalf("corpus %s reached an unexpected original verdict: %s", corpus.name, want)
+			}
+		})
+	}
+}
+
+func inspectOriginal(r *Repository, selection SettledSelection) (bool, error) {
+	ctx := context.Background()
+	return r.inspectProcessHistory(ctx, selection, 4096, freshInventoryBytes, func(entries []settledBytes, selection SettledSelection) (bool, error) {
+		return legacyQualifyFreshProcessHistory(ctx, entries, selection, len(entries))
+	})
+}
+
+// On a real store under the old walls the streaming inspection and the original
+// hold-everything inspection agree on the verdict, for the qualifier corpora and
+// for the faults that only a real directory has.
+func TestFreshInspectionMatchesHoldEverythingOriginalUnderOldWalls(t *testing.T) {
+	type damage struct {
+		name  string
+		apply func(t *testing.T, mutations string, entries []settledBytes)
+	}
+	damages := []damage{
+		{"stage-file", func(t *testing.T, mutations string, _ []settledBytes) {
+			write(t, filepath.Join(mutations, "."+strings.Repeat("a", 64)+".json.tmp-1"), []byte("x"), 0600)
+		}},
+		{"group-readable-record", func(t *testing.T, mutations string, entries []settledBytes) {
+			if err := os.Chmod(filepath.Join(mutations, entries[0].key), 0640); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"empty-record", func(t *testing.T, mutations string, entries []settledBytes) {
+			write(t, filepath.Join(mutations, entries[0].key), nil, 0600)
+		}},
+		{"symlink-record", func(t *testing.T, mutations string, entries []settledBytes) {
+			path := filepath.Join(mutations, entries[0].key)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(entries[1].key, path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"directory-record", func(t *testing.T, mutations string, entries []settledBytes) {
+			path := filepath.Join(mutations, entries[0].key)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"hard-linked-record", func(t *testing.T, mutations string, entries []settledBytes) {
+			if err := os.Link(filepath.Join(mutations, entries[0].key), filepath.Join(mutations, "..", "second-link")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, corpus := range historyCorpora(t) {
+		t.Run(corpus.name, func(t *testing.T) {
+			compareStores(t, corpus.selection, corpus.entries, nil)
+		})
+	}
+	selection, base := settledHistoryFixture(t, 60)
+	for _, d := range damages {
+		t.Run(d.name, func(t *testing.T) {
+			compareStores(t, selection, base, d.apply)
+		})
+	}
+}
+
+func write(t *testing.T, path string, raw []byte, mode os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, raw, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func compareStores(t *testing.T, selection SettledSelection, entries []settledBytes, apply func(*testing.T, string, []settledBytes)) {
+	t.Helper()
+	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	if apply != nil {
+		apply(t, filepath.Join(root.Path, "mutations"), entries)
+	}
+	r, err := New(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	before := settledNativeSnapshot(t, root.Path)
+	want := verdict(inspectOriginal(r, selection))
+	got := verdict(r.InspectFreshProcesses(context.Background(), selection))
+	if got != want {
+		t.Fatalf("streaming gave %q, the original gave %q", got, want)
+	}
+	settledNativePreserved(t, root.Path, before)
+}
+
+// Staging keeps its own bound: the 128-record limit is not a fresh-start wall
+// and was not lifted with it.
+func TestStagingInspectionKeepsItsRecordBound(t *testing.T) {
+	selection, entries := settledHistoryFixture(t, 129)
+	r, root := freshStoreOver(t, selection, entries)
+	before := settledNativeSnapshot(t, root.Path)
+	unknown, err := r.InspectFreshProcesses(context.Background(), selection)
+	if err != nil || unknown {
+		t.Fatalf("fresh: unknown=%v err=%v", unknown, err)
+	}
+	if eligible, err := r.InspectStagingProcesses(context.Background(), selection); err == nil || eligible {
+		t.Fatalf("staging past its bound: eligible=%v err=%v", eligible, err)
+	}
+	settledNativePreserved(t, root.Path, before)
+}
