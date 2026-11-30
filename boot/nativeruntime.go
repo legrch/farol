@@ -199,6 +199,9 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 			if err != nil {
 				return fail(errors.Join(errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED"), err))
 			}
+			// Retention runs in its own goroutine, after this start: it never
+			// blocks the start and its failures never fail it.
+			runtime.mutationStore.Retain(lifetime, mutationrepo.RetainOptions{Selection: mutationrepo.SettledSelection{OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID}})
 		}
 		// The baseline is captured under the original writer before any runtime
 		// methods are exposed. Failure withholds only the optional self-test.

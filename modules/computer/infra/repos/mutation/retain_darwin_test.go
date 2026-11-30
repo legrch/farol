@@ -1309,4 +1309,37 @@ func TestRetainTimingAtTwoAndFiveThousandRetainedRecordsWithLiveWrites(t *testin
 	})
 }
 
+func TestRetainAuditIsDurableBeforeTheSwapAndARetriedPassAppendsNothingTwice(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 34, 80))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	if !g.killAt("verified", 1, at(secondStart), 0) {
+		t.Fatal("not killed after S3")
+	}
+	if !equalStores(original, g.stored()) {
+		t.Fatal("the store changed before the swap")
+	}
+	t2 := retentionTrust{now: at(24 * time.Hour), born: clockBorn, gate: retentionOpen}
+	var want []string
+	for _, grp := range mustPlan(t, eager(), t2, g.store.members).groups {
+		if grp.expire {
+			want = append(want, grp.keys...)
+		}
+	}
+	if len(want) == 0 {
+		t.Fatal("the fixture expires nothing")
+	}
+	logged := auditBytes(t, g)
+	for _, key := range want {
+		if !bytes.Equal(logged[key], original[key]) {
+			t.Fatalf("expiring record %s is not in the audit log before the swap", key[:8])
+		}
+	}
+	lines := bytes.Count(auditRaw(t, g), []byte("\n"))
+	g.start(at(2*secondStart), eagerPolicy)
+	if after := bytes.Count(auditRaw(t, g), []byte("\n")); after < lines || len(auditBytes(t, g)) != len(logged) {
+		t.Fatalf("audit grew from %d to %d lines or re-logged records", lines, after)
+	}
+}
+
 var _ = sync.Mutex{}
