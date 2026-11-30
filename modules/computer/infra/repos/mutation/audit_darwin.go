@@ -66,7 +66,12 @@ func scanSegment(dir int, name string) (auditSegmentInfo, error) {
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 64<<10), 2*auditSegment)
 	for scanner.Scan() {
-		var e auditEntry
+		// Only the header is read: the raw bytes of an entry are never needed here.
+		var e struct {
+			Version int       `json:"version"`
+			ID      string    `json:"id"`
+			Written time.Time `json:"written"`
+		}
 		if err := json.Unmarshal(scanner.Bytes(), &e); err != nil || e.ID == "" || e.Version != 1 {
 			return info, errAuditCorrupt
 		}

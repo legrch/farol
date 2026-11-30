@@ -215,3 +215,90 @@ nothing calls them yet.
 - The property test builds random stores of every group kind from real encoded
   records and requires the unchanged fresh qualifier to accept what remains after
   every plan.
+
+## Retention executor (asynchronous)
+
+`Repository.Retain(ctx, RetainOptions)` starts one goroutine per repository
+lifetime and returns at once; composition calls it once after the fresh start's
+inspection (`boot/nativeruntime.go`), with the lifetime context. The goroutine
+borrows the repository's pinned descriptors and owns only
+`<stateRoot>/retention/` (`farol-state/retention`, beside `go-core/`, private
+0700, same device). `Close` cancels and joins it before any descriptor is
+released. Any failure leaves the store as it was or as a fully verified smaller
+store and never fails the start; the next pass or start retries. Off Darwin
+`Retain` reports `unsupported`. No on-disk record format changes; the new files
+are only under `retention/`.
+
+- **Clock.** `retention/clock.json` is advanced once per `Retain` call with the
+  planner's clock and written temp file, fsync, rename, directory fsync before
+  anything uses it. The profile birth time is the birth time of `go-core/`;
+  when it cannot be read the gate stays closed.
+- **Pass.** Up to eight passes per lifetime (the first after a 5 s delay, then
+  at least a minute apart), each at most 512 groups, oldest first. A pass lists
+  names and stats them under the writer mutex, decodes every record outside it
+  (every record, not only the old ones, because a young file-cleanup child binds
+  an old file mutation and only decoding shows the link), plans with the pure
+  planner and picks a path. A listing that is not a closed set of records (a stage
+  file, an orphan chunk, an undecodable record, another owner) writes nothing.
+- **Swap path** (retained names at or below 16,384, volume clones): S1 publishes
+  `plan.json` (original and stage inode, deleted and expired keys) in
+  `retention/mutations/run-<id>/`; S2 clones every retained record
+  (`clonefileat`, mtime kept and checked); S3 qualifies the stage with the
+  unchanged fresh qualifier outside the mutex, then inside the mutex re-lists,
+  clones only names new or changed since the first listing (at most 64, else the
+  pass aborts), re-validates the link graph in memory, flushes once
+  (`F_FULLFSYNC`) and `RENAME_SWAP`s the stage over `mutations`; the repository
+  re-pins the new directory (the writer lock lives in the computer root and does
+  not move). A second flush follows outside the mutex, then S5 unlinks the old
+  tree and the run directory. Before the rename returns, any error, cancellation
+  or overflow deletes the run directory; after it returns nothing but S5 may.
+- **Unlink path** (more retained names than capacity, or the volume does not
+  clone): groups leave one record at a time, children before parents, 64 files
+  per mutex hold, so every intermediate state is a store every build accepts.
+  Output groups (a terminal with chunks) are held back whole and wait for the
+  swap path.
+- **Recovery** runs first at every start, without decoding a record, by the
+  table in doc 39: no run directory or no `plan.json` deletes the run; a plan
+  whose original inode is `mutations` deletes the run; the stage inode finishes
+  the flush and S5; an unreadable plan or an inode matching neither goes to the
+  one quarantine slot (30 days); an occupied, unexpired slot skips retention for
+  this start.
+- **Audit** (`retention/audit/audit.jsonl`, 0600): the full bytes of every
+  expiring protected group are appended before the swap or the first unlink and
+  are durable at the flush; the id is the digest of keys and bytes, so a retried
+  pass appends nothing twice. Segments close at 4 MiB, at most 8; with 8 segments
+  and none expired, or an entry above 4 MiB, the entry is digest-only and the
+  group is still deleted; a segment is deleted only when its newest entry is
+  older than 180 days.
+- **Backup** (`retention/backup/mutations/`): written once, in the first
+  destructive pass, before the swap or the first unlink: clones of the deleted
+  groups in plan order up to 256 MiB, and `manifest.json`. The cap bounds the
+  backup, never the prune: a plan above it is backed up as a prefix
+  (`RETENTION_BACKUP_PARTIAL`), and below 1 GiB free it is skipped
+  (`RETENTION_BACKUP_SKIPPED`); the manifest and the audit log record the reason.
+  The backup's files are released once it is more than 30 days old and three
+  later starts found it.
+- Stage files and orphan chunks are never touched; they abort the plan.
+
+Measured on this Mac's APFS volume (`TestRetainTimingAtTwoAndFiveThousandRetainedRecordsWithLiveWrites`,
+with `RETAIN_TIMING_LARGE=1` for the two larger rows; one live reservation every
+150 ms during the pass, none lost or duplicated). The fixture has 1.48 files and
+about 7.6 KiB per record. The cost is linear, about 0.55 ms per retained file;
+the writer window stays far below 500 ms, so the capacity is set by the pass
+length and the 64-record delta, at 16,384 files.
+
+| retained records | files  | MiB   | path   | pass   | writer window |
+| ---------------- | ------ | ----- | ------ | ------ | ------------- |
+| 2,000            | 3,200  | 22.2  | swap   | 2.35 s | 25 ms         |
+| 5,000            | 7,400  | 55.2  | swap   | 5.34 s | 64 ms         |
+| 8,000            | 11,600 | 88.2  | swap   | 7.52 s | 63 ms         |
+| 12,000           | 17,200 | 132.2 | swap   | 9.94 s | 82 ms         |
+| 5,000 (forced)   | 7,400  | 55.2  | unlink | 0.92 s | 34 ms         |
+
+The fault-injection tests kill a child process (SIGKILL) at every step and clone
+of a swap pass, at the backup and audit, between the swap and its flush, and in
+the unlink path; after each kill the store is the original or the verified set,
+accepted by the unchanged qualifier under the old 4,096-file and 64 MiB walls,
+and the next start finishes. The "old build" check is that frozen qualifier run
+in this process; the 0.5.29 and 0.5.30 binaries themselves are covered by the
+upgrade matrix (row X), not here.

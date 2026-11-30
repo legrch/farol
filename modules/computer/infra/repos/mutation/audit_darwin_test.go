@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -88,10 +87,8 @@ func TestAuditRotatesAtFourMiBAndKeepsEveryEntry(t *testing.T) {
 	for n := 0; n < 30; n++ {
 		lines = append(lines, fakeLine(t, n, 300<<10, clockOrigin))
 	}
-	for _, l := range lines {
-		if err := p.auditAppend([]auditLine{l}); err != nil {
-			t.Fatal(err)
-		}
+	if err := p.auditAppend(lines); err != nil {
+		t.Fatal(err)
 	}
 	files := auditFiles(t, base)
 	if len(files) < 2 {
@@ -130,42 +127,46 @@ func openAudit(t *testing.T, base string) int {
 
 func TestAuditEightUnexpiredSegmentsMakeNewEntriesDigestOnlyAndDiscardNothing(t *testing.T) {
 	p, base := auditRetainer(t)
-	for n := 0; n < 200 && len(auditFilesIfAny(base)) < auditSegments; n++ {
-		if err := p.auditAppend([]auditLine{fakeLine(t, n, 400<<10, clockOrigin)}); err != nil {
-			t.Fatal(err)
-		}
+	var lines []auditLine
+	for n := 0; n < 90; n++ {
+		lines = append(lines, fakeLine(t, n, 400<<10, clockOrigin))
 	}
-	if got := len(auditFiles(t, base)); got != auditSegments {
-		t.Fatalf("%d segments", got)
-	}
-	before := map[string]int64{}
-	for _, f := range auditFiles(t, base) {
-		info, _ := os.Stat(filepath.Join(base, "audit", f))
-		before[f] = info.Size()
-	}
-	full := fakeLine(t, 1000, 400<<10, clockOrigin)
-	// Fill the current segment, then the overflow entry must be digest-only.
-	for n := 0; n < 20; n++ {
-		if err := p.auditAppend([]auditLine{fakeLine(t, 2000+n, 400<<10, clockOrigin)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := p.auditAppend([]auditLine{full}); err != nil {
+	if err := p.auditAppend(lines); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(auditFiles(t, base)); got != auditSegments {
-		t.Fatalf("the ninth segment was created: %d", got)
+		t.Fatalf("%d segments, want exactly %d", got, auditSegments)
 	}
-	for f, size := range before {
-		info, _ := os.Stat(filepath.Join(base, "audit", f))
-		if f != auditCurrent && info.Size() != size {
-			t.Fatalf("closed segment %s changed", f)
+	segments, _, err := auditSegmentsOf(openAudit(t, base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, s := range segments {
+		for _, id := range s.ids {
+			ids[id] = true
 		}
 	}
-	raw, _ := os.ReadFile(filepath.Join(base, "audit", auditCurrent))
-	last := raw[bytes.LastIndexByte(bytes.TrimRight(raw, "\n"), '\n')+1:]
-	if !strings.Contains(string(last), `"bytes_retained":false`) || strings.Contains(string(last), `"raw"`) || !strings.Contains(string(last), full.entry.Group[0].SHA256) {
-		t.Fatalf("overflow entry is not digest-only: %.200s", last)
+	if len(ids) != len(lines) {
+		t.Fatalf("%d entries kept of %d: an entry was discarded", len(ids), len(lines))
+	}
+	// The closed segments hold full entries; the overflow went digest-only.
+	for _, f := range auditFiles(t, base) {
+		raw, _ := os.ReadFile(filepath.Join(base, "audit", f))
+		digestOnly := bytes.Count(raw, []byte(`"bytes_retained":false`))
+		if f != auditCurrent && digestOnly != 0 {
+			t.Fatalf("closed segment %s holds a digest-only entry", f)
+		}
+		if f == auditCurrent {
+			if digestOnly == 0 {
+				t.Fatal("no overflow entry is digest-only")
+			}
+			for _, line := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+				if bytes.Contains(line, []byte(`"bytes_retained":false`)) && bytes.Contains(line, []byte(`"raw"`)) {
+					t.Fatal("a digest-only entry kept its bytes")
+				}
+			}
+		}
 	}
 }
 
