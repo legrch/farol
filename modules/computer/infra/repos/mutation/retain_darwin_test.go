@@ -105,6 +105,17 @@ func (g *retainRig) start(wall time.Time, tune ...func(*RetainOptions)) RetainRe
 	return result
 }
 
+// repo opens the repository without starting retention, so a fault hook can use it.
+func (g *retainRig) repo() *Repository {
+	g.t.Helper()
+	r, err := New(context.Background(), g.root)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	g.t.Cleanup(func() { _ = r.Close() })
+	return r
+}
+
 // open returns a repository with retention already started, for tests that
 // write while a pass runs.
 func (g *retainRig) open(wall time.Time, tune ...func(*RetainOptions)) (*Repository, <-chan RetainResult) {
@@ -1009,9 +1020,8 @@ func TestRetainRecordWrittenBetweenListingAndWindowSurvivesTheSwap(t *testing.T)
 	g := newRig(t, newRetentionStore(t, 25, 60))
 	g.start(at(0), eagerPolicy)
 	var written [][]string
-	var r *Repository
-	var done <-chan RetainResult
-	r, done = g.open(at(secondStart), func(o *RetainOptions) {
+	r := g.repo()
+	done := r.Retain(context.Background(), g.options(at(secondStart), func(o *RetainOptions) {
 		eagerPolicy(o)
 		o.passes = 1
 		o.fault = func(point string) {
@@ -1035,7 +1045,7 @@ func TestRetainRecordWrittenBetweenListingAndWindowSurvivesTheSwap(t *testing.T)
 				written = append(written, []string{key})
 			}
 		}
-	})
+	}))
 	result := <-done
 	if len(result.Reports) != 1 || result.Reports[0].Err != "" || result.Reports[0].Path != "swap" {
 		t.Fatalf("pass: %+v", result.Reports)
@@ -1061,9 +1071,8 @@ func TestRetainRecordWrittenBetweenListingAndWindowSurvivesTheSwap(t *testing.T)
 func TestRetainMoreThanSixtyFourNewRecordsAbortTheSwap(t *testing.T) {
 	g := newRig(t, newRetentionStore(t, 26, 60))
 	g.start(at(0), eagerPolicy)
-	var r *Repository
-	var done <-chan RetainResult
-	r, done = g.open(at(secondStart), func(o *RetainOptions) {
+	r := g.repo()
+	done := r.Retain(context.Background(), g.options(at(secondStart), func(o *RetainOptions) {
 		eagerPolicy(o)
 		o.passes = 1
 		o.fault = func(point string) {
@@ -1079,7 +1088,7 @@ func TestRetainMoreThanSixtyFourNewRecordsAbortTheSwap(t *testing.T) {
 				}
 			}
 		}
-	})
+	}))
 	result := <-done
 	if len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_PASS_ABORTED" || len(runDirs(g)) != 0 {
 		t.Fatalf("overflow: %+v", result.Reports)
