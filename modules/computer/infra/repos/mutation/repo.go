@@ -43,6 +43,9 @@ type Repository struct {
 	closed   bool
 	fenced   bool
 	closeErr error
+	// retain is the asynchronous retention started by Retain. Close stops and
+	// joins it before the descriptors it borrows are released.
+	retain retainLife
 }
 
 var _ port.MutationRepository = (*Repository)(nil)
@@ -225,6 +228,7 @@ func (r *Repository) Close() error {
 	if r == nil {
 		return nil
 	}
+	r.retain.stop()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {

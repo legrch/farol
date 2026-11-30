@@ -294,3 +294,29 @@ func (d *disk) replace(key string, raw, previous []byte) error {
 	}
 	return nil
 }
+
+// reopenMutations pins the directory now named `mutations` after a retention
+// swap replaced it: check() fences a changed inode, so the pin and the descriptor
+// follow the swap. The caller holds the repository mutex. The writer lock lives
+// in the computer root and does not move; no descriptor of it changes.
+func (d *disk) reopenMutations() error {
+	last := len(d.pins) - 1
+	if last < 1 || d.pins[last].name != "mutations" {
+		return unavailable()
+	}
+	parent := d.pins[last].parent
+	fd, err := unix.Openat(parent, "mutations", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return unavailable()
+	}
+	s, err := descriptor.Stat(fd)
+	if err != nil || !descriptor.Private(s, unix.S_IFDIR, 0700, d.root.OwnerUID) {
+		_ = unix.Close(fd)
+		return unavailable()
+	}
+	old := d.pins[last].fd
+	d.pins[last] = pin{fd: fd, parent: parent, name: "mutations", initial: s}
+	d.dir = fd
+	_ = unix.Close(old)
+	return d.check()
+}
