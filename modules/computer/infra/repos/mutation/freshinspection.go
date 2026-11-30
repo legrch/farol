@@ -2,8 +2,6 @@ package mutation
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -23,138 +21,225 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 	if ctx == nil || ctx.Err() != nil {
 		return false, unavailable()
 	}
-	if len(entries) > limit || !domain.Identifier(selection.OwnerID, 160) || !domain.Identifier(selection.ProfileID, 160) || !domain.Identifier(selection.ComputerID, 160) {
+	if len(entries) > limit {
 		return false, preservedRefusal()
 	}
-	unknownWrite := false
-	parents := map[string]domain.Identity{}
-	scratchParents := map[string]*domain.State{}
-	cleanupChildren := map[string]*domain.ScratchCleanupState{}
-	fileCleanupChildren := map[string]*domain.ScratchFileCleanupState{}
-	mutationParents := map[string]*domain.State{}
-	selfTestParents := map[string]*domain.SelfTestState{}
-	selfTestMarkers := map[string]*domain.SelfTestMarker{}
-	seen := map[string]bool{}
-	expected := make([]ExpectedPreservedRecord, len(entries))
-	for n, entry := range entries {
-		if ctx.Err() != nil {
-			return false, unavailable()
-		}
-		if seen[entry.key] {
-			return false, preservedRefusal()
-		}
-		seen[entry.key] = true
-		var header struct {
-			Version uint8           `json:"schemaVersion"`
-			Kind    string          `json:"kind"`
-			Record  json.RawMessage `json:"record"`
-		}
-		if decodeStrict(entry.raw, &header) != nil {
-			return false, preservedRefusal()
-		}
-		digest := sha256.Sum256(entry.raw)
-		expected[n] = ExpectedPreservedRecord{Key: entry.key, SHA256: hex.EncodeToString(digest[:])}
-		var identity domain.Identity
-		var cleanupKey string
-		switch {
-		case header.Version == 2 && header.Kind == "workspace_owner_mutation", header.Version == 3 && header.Kind == "workspace_connector_mutation", header.Version == scratchVersion && header.Kind == scratchKind:
-			state, err := decode(entry.raw)
-			if err != nil {
-				return false, preservedRefusal()
-			}
-			identity = state.Binding().Identity
-			mutationParents[entry.key] = state
-			if header.Version == scratchVersion && header.Kind == scratchKind {
-				scratchParents[entry.key] = state
-			}
-		case header.Version == scratchCleanupVersion && header.Kind == scratchCleanupKind:
-			state, err := decodeScratchCleanup(entry.raw)
-			if err != nil || state == nil {
-				return false, preservedRefusal()
-			}
-			identity = state.Binding().Creation.Identity
-			cleanupKey, err = scratchCleanupKey(identity)
-			if err != nil {
-				return false, preservedRefusal()
-			}
-			cleanupChildren[entry.key] = state
-		case header.Version == scratchFileCleanupVersion && header.Kind == scratchFileCleanupKind:
-			state, err := decodeScratchFileCleanup(entry.raw)
-			if err != nil || state == nil {
-				return false, preservedRefusal()
-			}
-			identity = state.Inventory().Creation.Creation.Identity
-			cleanupKey, err = scratchCleanupKey(identity)
-			if err != nil {
-				return false, preservedRefusal()
-			}
-			fileCleanupChildren[entry.key] = state
-		case header.Version == selfTestVersion && header.Kind == selfTestKind:
-			state, err := decodeSelfTest(entry.raw)
-			if err != nil || state == nil {
-				return false, preservedRefusal()
-			}
-			identity = state.Binding().Identity
-			selfTestParents[entry.key] = state
-			cleanupKey, err = selfTestKey(identity)
-			if err != nil {
-				return false, preservedRefusal()
-			}
-		case header.Version == selfTestMarkerVersion && header.Kind == selfTestMarkerKind:
-			marker, err := decodeSelfTestMarker(entry.raw)
-			if err != nil || marker == nil {
-				return false, preservedRefusal()
-			}
-			identity = marker.Binding().Identity
-			cleanupKey, err = selfTestMarkerKey(marker.Binding())
-			if err != nil {
-				return false, preservedRefusal()
-			}
-			selfTestMarkers[entry.key] = marker
-		case header.Version == 4 && header.Kind == "workspace_connector_process":
-			scope, intent, err := decodeProcess(entry.raw)
-			if err != nil {
-				return false, preservedRefusal()
-			}
-			identity = processIdentity(scope, intent.OperationID)
-			if intent.Seal.Write {
-				unknownWrite = true
-			}
-		case (header.Version == 5 || header.Version == 6) && header.Kind == "workspace_connector_process_terminal":
-			result, _, err := decodeProcessTerminal(entry.raw)
-			if err != nil || result == nil {
-				return false, preservedRefusal()
-			}
-			identity = processIdentity(result.Scope, result.Intent.OperationID)
-			parents[entry.key] = identity
-			if result.Intent.Seal.Write && !processTerminalGroupConfirmed(result) {
-				unknownWrite = true
-			}
-		case header.Version == 5 && header.Kind == "workspace_connector_process_output":
-			// The existing terminal/output validator below binds every chunk to
-			// its complete parent result, digest and original identity.
-			continue
-		default:
-			return false, preservedRefusal()
-		}
-		key, err := recordKey(identity)
-		if cleanupKey != "" {
-			key = cleanupKey
-		}
-		if err != nil || key != entry.key || identity.OwnerID != selection.OwnerID || identity.ProfileID != selection.ProfileID || identity.ComputerID != selection.ComputerID {
-			return false, preservedRefusal()
-		}
-		expected[n].Identity = identity
+	q, err := newHistoryQualifier(ctx, selection)
+	if err != nil {
+		return false, err
 	}
-	for _, marker := range selfTestMarkers {
-		if ctx.Err() != nil {
+	for _, entry := range entries {
+		if err := q.add(entry.key, entry.raw); err != nil {
+			return false, err
+		}
+	}
+	return q.finish()
+}
+
+// historyQualifier is the one qualifier of retained process history. It takes
+// records one at a time and keeps only what a later cross-record check needs: a
+// decoded parent or child, a terminal identity and the description of each
+// output chunk. It never keeps record bytes, so memory follows the number of
+// records and not their size. Whatever order the records arrive in, finish
+// reaches the verdict that one pass over all of them would reach.
+type historyQualifier struct {
+	ctx                 context.Context
+	selection           SettledSelection
+	unknownWrite        bool
+	seen                map[string]bool
+	parents             map[string]domain.Identity
+	scratchParents      map[string]*domain.State
+	cleanupChildren     map[string]*domain.ScratchCleanupState
+	fileCleanupChildren map[string]*domain.ScratchFileCleanupState
+	mutationParents     map[string]*domain.State
+	selfTestParents     map[string]*domain.SelfTestState
+	selfTestMarkers     map[string]*domain.SelfTestMarker
+	claims              map[string]processOutputPart
+	chunks              map[string]processOutputPart
+}
+
+// processOutputPart is one output chunk as a terminal names it (claims) or as
+// the chunk record describes itself (chunks). The two must agree exactly.
+type processOutputPart struct {
+	parent, stream string
+	digest         processOutputDigest
+}
+
+func newHistoryQualifier(ctx context.Context, selection SettledSelection) (*historyQualifier, error) {
+	if ctx == nil || ctx.Err() != nil {
+		return nil, unavailable()
+	}
+	if !domain.Identifier(selection.OwnerID, 160) || !domain.Identifier(selection.ProfileID, 160) || !domain.Identifier(selection.ComputerID, 160) {
+		return nil, preservedRefusal()
+	}
+	return &historyQualifier{
+		ctx:                 ctx,
+		selection:           selection,
+		seen:                map[string]bool{},
+		parents:             map[string]domain.Identity{},
+		scratchParents:      map[string]*domain.State{},
+		cleanupChildren:     map[string]*domain.ScratchCleanupState{},
+		fileCleanupChildren: map[string]*domain.ScratchFileCleanupState{},
+		mutationParents:     map[string]*domain.State{},
+		selfTestParents:     map[string]*domain.SelfTestState{},
+		selfTestMarkers:     map[string]*domain.SelfTestMarker{},
+		claims:              map[string]processOutputPart{},
+		chunks:              map[string]processOutputPart{},
+	}, nil
+}
+
+// add qualifies one record on its own. Checks that need another record wait
+// for finish.
+func (q *historyQualifier) add(key string, raw []byte) error {
+	if q.ctx.Err() != nil {
+		return unavailable()
+	}
+	if q.seen[key] {
+		return preservedRefusal()
+	}
+	q.seen[key] = true
+	var header struct {
+		Version uint8           `json:"schemaVersion"`
+		Kind    string          `json:"kind"`
+		Record  json.RawMessage `json:"record"`
+	}
+	if decodeStrict(raw, &header) != nil {
+		return preservedRefusal()
+	}
+	var identity domain.Identity
+	var cleanupKey string
+	switch {
+	case header.Version == 2 && header.Kind == "workspace_owner_mutation", header.Version == 3 && header.Kind == "workspace_connector_mutation", header.Version == scratchVersion && header.Kind == scratchKind:
+		state, err := decode(raw)
+		if err != nil {
+			return preservedRefusal()
+		}
+		identity = state.Binding().Identity
+		q.mutationParents[key] = state
+		if header.Version == scratchVersion && header.Kind == scratchKind {
+			q.scratchParents[key] = state
+		}
+	case header.Version == scratchCleanupVersion && header.Kind == scratchCleanupKind:
+		state, err := decodeScratchCleanup(raw)
+		if err != nil || state == nil {
+			return preservedRefusal()
+		}
+		identity = state.Binding().Creation.Identity
+		cleanupKey, err = scratchCleanupKey(identity)
+		if err != nil {
+			return preservedRefusal()
+		}
+		q.cleanupChildren[key] = state
+	case header.Version == scratchFileCleanupVersion && header.Kind == scratchFileCleanupKind:
+		state, err := decodeScratchFileCleanup(raw)
+		if err != nil || state == nil {
+			return preservedRefusal()
+		}
+		identity = state.Inventory().Creation.Creation.Identity
+		cleanupKey, err = scratchCleanupKey(identity)
+		if err != nil {
+			return preservedRefusal()
+		}
+		q.fileCleanupChildren[key] = state
+	case header.Version == selfTestVersion && header.Kind == selfTestKind:
+		state, err := decodeSelfTest(raw)
+		if err != nil || state == nil {
+			return preservedRefusal()
+		}
+		identity = state.Binding().Identity
+		q.selfTestParents[key] = state
+		cleanupKey, err = selfTestKey(identity)
+		if err != nil {
+			return preservedRefusal()
+		}
+	case header.Version == selfTestMarkerVersion && header.Kind == selfTestMarkerKind:
+		marker, err := decodeSelfTestMarker(raw)
+		if err != nil || marker == nil {
+			return preservedRefusal()
+		}
+		identity = marker.Binding().Identity
+		cleanupKey, err = selfTestMarkerKey(marker.Binding())
+		if err != nil {
+			return preservedRefusal()
+		}
+		q.selfTestMarkers[key] = marker
+	case header.Version == 4 && header.Kind == "workspace_connector_process":
+		scope, intent, err := decodeProcess(raw)
+		if err != nil {
+			return preservedRefusal()
+		}
+		identity = processIdentity(scope, intent.OperationID)
+		if intent.Seal.Write {
+			q.unknownWrite = true
+		}
+	case (header.Version == 5 || header.Version == 6) && header.Kind == "workspace_connector_process_terminal":
+		result, terminal, err := decodeProcessTerminal(raw)
+		if err != nil || result == nil {
+			return preservedRefusal()
+		}
+		identity = processIdentity(result.Scope, result.Intent.OperationID)
+		q.parents[key] = identity
+		if result.Intent.Seal.Write && !processTerminalGroupConfirmed(result) {
+			q.unknownWrite = true
+		}
+		// Name every chunk this terminal publishes. A chunk may be named once.
+		for _, stream := range []struct {
+			name   string
+			chunks []processOutputDigest
+		}{{"stdout", terminal.Record.Stdout}, {"stderr", terminal.Record.Stderr}} {
+			for _, chunk := range stream.chunks {
+				if q.ctx.Err() != nil {
+					return unavailable()
+				}
+				chunkKey := processOutputKey(key, stream.name, chunk)
+				if _, named := q.claims[chunkKey]; named {
+					return preservedRefusal()
+				}
+				q.claims[chunkKey] = processOutputPart{parent: key, stream: stream.name, digest: chunk}
+			}
+		}
+	case header.Version == 5 && header.Kind == "workspace_connector_process_output":
+		// A chunk is validated against its own description here, and finish binds
+		// that description to the terminal that names it.
+		var envelope processOutputEnvelope
+		if decodeStrict(raw, &envelope) != nil {
+			return preservedRefusal()
+		}
+		r := envelope.Record
+		d := processOutputDigest{Offset: r.Offset, Bytes: uint32(len(r.Data)), SHA256: r.SHA256}
+		if _, err := decodeProcessOutput(raw, r.Parent, r.Stream, d); err != nil {
+			return preservedRefusal()
+		}
+		q.chunks[key] = processOutputPart{parent: r.Parent, stream: r.Stream, digest: d}
+		return nil
+	default:
+		return preservedRefusal()
+	}
+	want, err := recordKey(identity)
+	if cleanupKey != "" {
+		want = cleanupKey
+	}
+	if err != nil || want != key || identity.OwnerID != q.selection.OwnerID || identity.ProfileID != q.selection.ProfileID || identity.ComputerID != q.selection.ComputerID {
+		return preservedRefusal()
+	}
+	return nil
+}
+
+// finish runs the checks that span records and reports whether any retained
+// write-capable process is still unsettled.
+func (q *historyQualifier) finish() (bool, error) {
+	if q.ctx.Err() != nil {
+		return false, unavailable()
+	}
+	for _, marker := range q.selfTestMarkers {
+		if q.ctx.Err() != nil {
 			return false, unavailable()
 		}
 		key, err := selfTestKey(marker.Binding().Identity)
 		if err != nil {
 			return false, preservedRefusal()
 		}
-		parent := selfTestParents[key]
+		parent := q.selfTestParents[key]
 		if parent != nil && parent.Binding() != marker.Binding() {
 			return false, preservedRefusal()
 		}
@@ -165,8 +250,8 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 			return false, preservedRefusal()
 		}
 	}
-	for _, cleanup := range cleanupChildren {
-		if ctx.Err() != nil {
+	for _, cleanup := range q.cleanupChildren {
+		if q.ctx.Err() != nil {
 			return false, unavailable()
 		}
 		binding := cleanup.Binding()
@@ -174,13 +259,13 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 		if err != nil {
 			return false, preservedRefusal()
 		}
-		parent := scratchParents[parentKey]
+		parent := q.scratchParents[parentKey]
 		if parent == nil || parent.Phase() != domain.Completed || parent.Binding() != binding.Creation || parent.Receipt() == nil || parent.Receipt().Operation != domain.ScratchKind || parent.Receipt().Directory != binding.Directory {
 			return false, preservedRefusal()
 		}
 	}
-	for _, cleanup := range fileCleanupChildren {
-		if ctx.Err() != nil {
+	for _, cleanup := range q.fileCleanupChildren {
+		if q.ctx.Err() != nil {
 			return false, unavailable()
 		}
 		inventory := cleanup.Inventory()
@@ -192,39 +277,34 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 		if err != nil {
 			return false, preservedRefusal()
 		}
-		witness, err := domain.NewScratchFileInventory(scratchParents[parentKey], mutationParents[fileKey], inventory.File)
+		witness, err := domain.NewScratchFileInventory(q.scratchParents[parentKey], q.mutationParents[fileKey], inventory.File)
 		if err != nil || witness == nil || *witness != inventory {
 			return false, preservedRefusal()
 		}
 	}
-	for n, entry := range entries {
-		if ctx.Err() != nil {
+	// Every chunk is named by exactly one terminal and describes itself exactly
+	// as that terminal names it. Orphans and partial publications refuse.
+	for key, claim := range q.claims {
+		if q.ctx.Err() != nil {
 			return false, unavailable()
 		}
-		if expected[n].Identity.OwnerID != "" {
-			continue
-		}
-		var envelope processOutputEnvelope
-		if decodeStrict(entry.raw, &envelope) != nil {
+		if q.chunks[key] != claim {
 			return false, preservedRefusal()
 		}
-		identity, ok := parents[envelope.Record.Parent]
-		if !ok {
-			return false, preservedRefusal()
-		}
-		expected[n].Identity, expected[n].OutputParent = identity, envelope.Record.Parent
 	}
-	if err := qualifyRetainedProcessOutputsContext(ctx, entries, expected, true); err != nil {
-		if ctx.Err() != nil {
+	for key, chunk := range q.chunks {
+		if q.ctx.Err() != nil {
 			return false, unavailable()
 		}
-		return false, preservedRefusal()
+		if _, named := q.claims[key]; !named {
+			return false, preservedRefusal()
+		}
+		if _, ok := q.parents[chunk.parent]; !ok {
+			return false, preservedRefusal()
+		}
 	}
-	if ctx.Err() != nil {
+	if q.ctx.Err() != nil {
 		return false, unavailable()
 	}
-	if unknownWrite {
-		return true, nil
-	}
-	return false, nil
+	return q.unknownWrite, nil
 }
