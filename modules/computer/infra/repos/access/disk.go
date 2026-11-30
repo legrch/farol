@@ -187,6 +187,40 @@ func (d *disk) write(raw []byte, expected [32]byte) error {
 	return d.writeWithPublication(raw, expected, nil)
 }
 
+// probe stages and removes a temporary file of the next snapshot's exact size,
+// as writeWithPublication would, without touching the snapshot, the descriptors'
+// cleanup state or the owner's health. It exists for the best-effort retention
+// pass: a failure while staging poisons the owner on the real write path even
+// though nothing was published, so the pass checks the room first. It returns
+// the first failure and never classifies it.
+func (d *disk) probe(raw []byte) (err error) {
+	if err = d.check(); err != nil {
+		return err
+	}
+	name, err := descriptor.Name(".computer-access-", 16, ".tmp")
+	if err != nil {
+		return err
+	}
+	fd, err := unix.Openat(d.dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		err = errors.Join(err, unix.Close(fd))
+		if removed := unix.Unlinkat(d.dir, name, 0); removed != nil && !errors.Is(removed, unix.ENOENT) {
+			err = errors.Join(err, removed)
+		}
+	}()
+	for written := 0; written < len(raw); {
+		n, werr := unix.Write(fd, raw[written:])
+		if werr != nil {
+			return werr
+		}
+		written += n
+	}
+	return d.syncSnapshot(fd)
+}
+
 // A current-consent refusal before rename is known and leaves Store usable for
 // safe observation/retirement. This classification never covers an attempted
 // publication or an error after it.

@@ -515,8 +515,10 @@ func testFreshSessionPrunesDeadParticipants(t *testing.T, mutations bool) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	if left := storedParticipants(t, launch.Profile.Root); left != 0 {
-		t.Fatalf("%d dead participants survived the fresh start", left)
+	// 230 revoked participants went; the 26 that expired a month ago without a
+	// revocation stay, because execution can reissue a grant for them.
+	if left := storedParticipants(t, launch.Profile.Root); left != 26 {
+		t.Fatalf("%d participants after the fresh start, want the 26 unrevoked", left)
 	}
 	if mutations != (r.mutations != nil) {
 		t.Fatal("launch did not select the requested composition")
@@ -526,8 +528,8 @@ func testFreshSessionPrunesDeadParticipants(t *testing.T, mutations bool) {
 	if err != nil || admitted == nil || admitted.ParticipantId == "" {
 		t.Fatal("publish-then-admit refused after the prune", err)
 	}
-	if storedParticipants(t, launch.Profile.Root) != 1 {
-		t.Fatal("the new admission is not the only stored participant")
+	if storedParticipants(t, launch.Profile.Root) != 27 {
+		t.Fatal("the new admission is not the 27th stored participant")
 	}
 	if err = r.Close(); err != nil {
 		t.Fatal(err)

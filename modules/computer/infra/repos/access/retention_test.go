@@ -19,11 +19,13 @@ import (
 
 const day = 24 * time.Hour
 
-// pure builds a bare participant: prunable reads only the id, the parent link
-// and the grant expiry.
+// pure builds a bare revoked participant: prunable reads only the id, the parent
+// link, the revoked flag and the grant expiry.
 func pure(id, parent string, expires time.Time) retainedParticipant {
-	return retainedParticipant{Value: authority.Participant{ParticipantID: id, ParentParticipantID: parent, Grant: authority.Grant{Policy: authority.Policy{ExpiresAt: expires}}}}
+	return retainedParticipant{Value: authority.Participant{ParticipantID: id, ParentParticipantID: parent, Grant: authority.Grant{Policy: authority.Policy{ExpiresAt: expires}}}, Revoked: true}
 }
+
+func unrevoked(p retainedParticipant) retainedParticipant { p.Revoked = false; return p }
 
 // pad adds n participants that are dead by any rule, to cross the floor.
 func pad(s state, n int, now time.Time) state {
@@ -60,17 +62,16 @@ func TestPrunableTakesOnlyDeadSubtreesAboveTheFloor(t *testing.T) {
 			t.Fatalf("boundary: exact=%v younger=%v older=%v", got["exact"], got["younger"], got["older"])
 		}
 	})
-	t.Run("active and recently ended participants stay, revoked or not", func(t *testing.T) {
+	t.Run("only revoked participants go: active, recent and expired-unrevoked stay", func(t *testing.T) {
 		s := pad(fresh(0), retentionFloor, now)
-		s.Participants["live"] = pure("live", "", now.Add(time.Hour))
-		six := pure("six-days", "", now.Add(-6*day))
-		six.Revoked = true
-		s.Participants["six-days"] = six
-		future := pure("revoked-future", "", now.Add(day))
-		future.Revoked = true
-		s.Participants["revoked-future"] = future
+		s.Participants["live"] = unrevoked(pure("live", "", now.Add(time.Hour)))
+		s.Participants["six-days"] = pure("six-days", "", now.Add(-6*day))
+		s.Participants["revoked-future"] = pure("revoked-future", "", now.Add(day))
+		// Execution reissues a grant from the current approval, so an expired
+		// participant that was never revoked can come back and is never pruned.
+		s.Participants["expired-open"] = unrevoked(pure("expired-open", "", now.Add(-90*day)))
 		got := prunable(s, now)
-		for _, id := range []string{"live", "six-days", "revoked-future"} {
+		for _, id := range []string{"live", "six-days", "revoked-future", "expired-open"} {
 			if got[id] {
 				t.Fatalf("%s pruned", id)
 			}
@@ -83,15 +84,16 @@ func TestPrunableTakesOnlyDeadSubtreesAboveTheFloor(t *testing.T) {
 		s := pad(fresh(0), retentionFloor, now)
 		old := now.Add(-9 * day)
 		for _, p := range []retainedParticipant{pure("dead-root", "", old), pure("dead-mid", "dead-root", old), pure("dead-leaf", "dead-mid", old),
-			pure("mixed-root", "", old), pure("mixed-leaf", "mixed-root", now.Add(time.Hour))} {
+			pure("mixed-root", "", old), pure("mixed-leaf", "mixed-root", now.Add(time.Hour)),
+			pure("open-root", "", old), unrevoked(pure("open-leaf", "open-root", old))} {
 			s.Participants[p.Value.ParticipantID] = p
 		}
 		got := prunable(s, now)
 		if !got["dead-root"] || !got["dead-mid"] || !got["dead-leaf"] {
 			t.Fatal("dead subtree kept")
 		}
-		if got["mixed-root"] || got["mixed-leaf"] {
-			t.Fatal("subtree with a live member pruned")
+		if got["mixed-root"] || got["mixed-leaf"] || got["open-root"] || got["open-leaf"] {
+			t.Fatal("subtree with a live or unrevoked member pruned")
 		}
 		for id := range got {
 			if parent := s.Participants[id].Value.ParentParticipantID; parent != "" && !got[parent] {
@@ -230,10 +232,10 @@ func TestRetainLetsAStoreAboveTheWallAdmitAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Dropped != 251 || res.Eligible != 251 || len(store.current.Participants) != 6 || status(t, store).Revision != 10 {
+	if res.Dropped != 225 || res.Eligible != 225 || len(store.current.Participants) != 32 || status(t, store).Revision != 10 {
 		t.Fatalf("dropped=%d kept=%d revision=%d", res.Dropped, len(store.current.Participants), status(t, store).Revision)
 	}
-	for _, id := range []string{"recent-revoked", "recent-open", "live-a", "live-b", "live-parent", "live-child"} {
+	for _, id := range []string{"recent-revoked", "recent-open", "live-a", "live-b", "live-parent", "live-child", "old-000"} {
 		if _, ok := store.current.Participants[id]; !ok {
 			t.Fatalf("%s pruned", id)
 		}
@@ -258,7 +260,7 @@ func TestRetainLetsAStoreAboveTheWallAdmitAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	store = openAt(t, f)
-	if len(store.current.Participants) != 6 {
+	if len(store.current.Participants) != 32 {
 		t.Fatal("prune not durable")
 	}
 	if _, err = store.Admit(context.Background(), status(t, store).Revision, f.admission, f.participant); err != nil {
@@ -279,7 +281,7 @@ func TestRetainLeavesSurvivorsExactAndRecentRevocationsRefused(t *testing.T) {
 	store := openAt(t, f)
 	survivors := map[string]participantValue{}
 	for id, p := range store.current.Participants {
-		if id[:3] != "old" {
+		if id[:3] != "old" || !p.Revoked {
 			survivors[id] = encodeParticipant(p.Value, p.Revoked)
 		}
 	}
@@ -472,12 +474,12 @@ func TestRetainReportsAnUnusableStoreAndWritesNothingWhenCancelled(t *testing.T)
 }
 
 // The reviewer's byte-bound case: 200 recent participants with large policies
-// (more than 1 MiB together) and 57 old ones. The writer's own bound would refuse
-// any result of at most 256 participants above 1 MiB, so a prune bound by it
-// would skip silently forever. The snapshot was already unreadable by 0.5.24, so
-// Retain writes with the read bound alone, still readable by 0.5.29 and later
-// (16 MiB, any count), and reports what it did.
-func TestRetainMakesProgressWhenTheResultStaysAboveTheWriterByteBound(t *testing.T) {
+// (more than 1 MiB together) and 57 old revoked ones. The normal writer refuses
+// any result of at most 256 participants above 1 MiB, so no writer-acceptable
+// prune exists. Retain must not write a snapshot that would block a later
+// publish or revoke: it skips, reports the undone work, and leaves the Store
+// usable.
+func TestRetainSkipsAndReportsWhenNoWriterAcceptablePruneExists(t *testing.T) {
 	f := fixtureState(t)
 	now := f.clock.Now().Add(8 * day)
 	var specs []retentionSpec
@@ -491,39 +493,66 @@ func TestRetainMakesProgressWhenTheResultStaysAboveTheWriterByteBound(t *testing
 	f.clock.ms.Store(now.UnixMilli())
 	store := openAt(t, f)
 	before := readState(t, f)
-	if len(before) <= maxStateBytes || len(before) > maxReadStateBytes || predecessorAcceptsState(f.root, testBinding) == nil {
+	if len(before) <= maxStateBytes || len(before) > maxReadStateBytes {
 		t.Fatalf("fixture is not the reviewer's case: %d bytes", len(before))
 	}
 	previous, err := decodeState(testBinding, before)
 	if err != nil {
 		t.Fatal(err)
 	}
+	after := previous
+	after.Participants = map[string]retainedParticipant{}
+	for id, p := range previous.Participants {
+		if id[:3] != "old" {
+			after.Participants[id] = p
+		}
+	}
+	if _, err = encodeNextState(testBinding, previous, after); err == nil {
+		t.Fatal("the writer accepts this result; the fixture lost its point")
+	}
 	res, err := store.Retain(context.Background())
-	if err != nil || res.Eligible != 57 || res.Dropped != 57 || len(store.current.Participants) != 200 || status(t, store).Revision != 10 {
-		t.Fatalf("no progress: %+v %v", res, err)
+	if err != nil || res.Eligible != 57 || res.Dropped != 0 {
+		t.Fatalf("want a reported skip, got %+v %v", res, err)
 	}
-	// The writer's own encoding refuses exactly this result: the control that a
-	// prune bound by it would have skipped everything.
-	if _, err = encodeNextState(testBinding, previous, store.current); err == nil {
-		t.Fatal("the writer bound no longer refuses this case; the fixture lost its point")
+	if !bytes.Equal(readState(t, f), before) || status(t, store).Revision != 9 {
+		t.Fatal("a skipped prune changed the snapshot")
 	}
-	after := readState(t, f)
-	if len(after) <= maxStateBytes || len(after) >= len(before) || len(after) > maxReadStateBytes {
-		t.Fatalf("size %d -> %d", len(before), len(after))
+	// The Store is healthy: an ordinary write still goes through.
+	if err = store.RevokeParticipant(context.Background(), 9, "recent-000"); err != nil {
+		t.Fatal("ordinary writer blocked after a skipped prune", err)
 	}
-	canonical, err := marshalDocument(stateDocument(testBinding, store.current))
-	if err != nil || !bytes.Equal(canonical, after) {
-		t.Fatal("not canonical", err)
+}
+
+// A known failure while staging the snapshot poisons the owner on the ordinary
+// write path although nothing was published. Retain probes first, so a full disk
+// at that point skips the pass and leaves the Store usable and startup going; the
+// next pass, with room again, prunes.
+func TestRetainStagingFailureLeavesTheStoreUsableAndRetriesLater(t *testing.T) {
+	f := fixtureState(t)
+	now := f.clock.Now().Add(8 * day)
+	retentionSnapshot(t, &f, now.Add(2*time.Hour), manyParticipants(now, 140))
+	f.clock.ms.Store(now.UnixMilli())
+	store := openAt(t, f)
+	before := readState(t, f)
+	sync := store.disk.syncSnapshot
+	store.disk.syncSnapshot = func(int) error { return unix.ENOSPC }
+	res, err := store.Retain(context.Background())
+	if err != nil || res.Eligible == 0 || res.Dropped != 0 {
+		t.Fatalf("a failed probe must skip without error: %+v %v", res, err)
 	}
-	// 0.5.29 and 0.5.30 read with the same decoder and the 16 MiB guard only.
-	if _, err = decodeState(testBinding, after); err != nil {
-		t.Fatal("a 0.5.29 reader refuses the pruned snapshot", err)
+	if store.poisoned || !bytes.Equal(readState(t, f), before) {
+		t.Fatal("a failed probe poisoned the Store or changed the snapshot")
 	}
-	if err = store.Close(); err != nil {
-		t.Fatal(err)
+	if left, err := filepath.Glob(filepath.Join(f.root, ".computer-access-*")); err != nil || len(left) != 0 {
+		t.Fatal("probe left a temporary file", left, err)
 	}
-	if reopened := openAt(t, f); len(reopened.current.Participants) != 200 {
-		t.Fatal("prune not durable")
+	if _, err = store.Status(context.Background()); err != nil {
+		t.Fatal("Store unusable after a skipped prune", err)
+	}
+	store.disk.syncSnapshot = sync
+	res, err = store.Retain(context.Background())
+	if err != nil || res.Dropped == 0 || res.Dropped != res.Eligible {
+		t.Fatalf("the next pass did not prune: %+v %v", res, err)
 	}
 }
 
