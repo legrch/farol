@@ -1119,7 +1119,10 @@ func TestRetainStageFileAndOrphanChunkAbortWithoutWriting(t *testing.T) {
 		before := g.stored()
 		g.start(at(0), eagerPolicy)
 		result := g.start(at(secondStart), eagerPolicy)
-		if !equalStores(before, g.stored()) || len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_STORE_NOT_CLOSED" {
+		// A stage file is not a record (the plan aborts); an orphan chunk is refused
+		// by the unchanged qualifier before any plan is made.
+		code := result.Reports[0].Err
+		if !equalStores(before, g.stored()) || len(result.Reports) != 1 || (code != "RETENTION_STORE_NOT_CLOSED" && code != "RETENTION_STORE_NOT_QUALIFIED") {
 			t.Fatalf("%q: %+v", name, result.Reports)
 		}
 	}
@@ -1308,8 +1311,14 @@ func TestRetainTimingAtTwoAndFiveThousandRetainedRecordsWithLiveWrites(t *testin
 	for _, n := range sizes {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			rep, _, _ := timingRow(t, n, nil)
-			if rep.Path != "swap" {
-				t.Fatalf("%d retained records did not take the swap path: %s", n, rep.Path)
+			// The path follows the capacity in files: 12,000 records are 16,800
+			// retained files, above the 16,384 cutoff.
+			want := "swap"
+			if rep.Retained > retainCapacity {
+				want = "unlink"
+			}
+			if rep.Path != want {
+				t.Fatalf("%d retained records (%d files) took the %s path, want %s", n, rep.Retained, rep.Path, want)
 			}
 			if rep.Duration > 60*time.Second {
 				t.Fatalf("pass took %v", rep.Duration)
@@ -1389,6 +1398,397 @@ func TestRetainNoPathDeletesTheRunDirectoryAfterTheSwapReturns(t *testing.T) {
 	g.start(at(2*secondStart), noPasses)
 	if !equalStores(after, g.stored()) || len(runDirs(g)) != 0 {
 		t.Fatal("recovery must retire the old tree and leave the store as it is")
+	}
+}
+
+// ---- review findings ---------------------------------------------------
+
+// swapRenamer performs the real exchange and then reports the error, as a call
+// that fails after it took effect would.
+func swapThenFail(computer, run int) error {
+	if err := unix.RenameatxNp(computer, "mutations", run, "tree", unix.RENAME_SWAP); err != nil {
+		return err
+	}
+	return unix.EIO
+}
+
+func TestRetainSwapErrorAfterTheExchangeIsReadBackByInodeAndContinues(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 40, 60))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	result := g.start(at(secondStart), func(o *RetainOptions) { eagerPolicy(o); o.rename = swapThenFail })
+	gone := keptAfter(t, g, at(24*time.Hour), retentionPolicy{groups: 1})
+	if len(result.Reports) == 0 || result.Reports[0].Err != "" || len(g.stored()) != len(original)-len(gone) || len(runDirs(g)) != 0 {
+		t.Fatalf("a swap that failed after taking effect was not continued: %+v", result.Reports)
+	}
+}
+
+func TestRetainSwapOutcomeUnknownKeepsBothTreesFencesTheWriterAndTheNextStartResolvesIt(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 41, 60))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	r := g.repo()
+	result := <-r.Retain(context.Background(), g.options(at(secondStart), eagerPolicy, func(o *RetainOptions) {
+		o.rename = swapThenFail
+		o.probeFails = func() bool { return true }
+	}))
+	if len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_SWAP_UNKNOWN" {
+		t.Fatalf("report: %+v", result.Reports)
+	}
+	dirs := runDirs(g)
+	if len(dirs) != 1 {
+		t.Fatalf("the run directory was deleted though the swap took effect: %v", dirs)
+	}
+	run := g.retentionPath("mutations", dirs[0])
+	old, err := os.ReadDir(filepath.Join(run, "tree"))
+	if err != nil || len(old) != len(original) {
+		t.Fatalf("the original tree is not intact: %d of %d %v", len(old), len(original), err)
+	}
+	// The writer is fenced: it cannot say which tree it has pinned.
+	_, _, scope, intent := processFixture()
+	a, _ := r.ConnectorProcessReservation(scope)
+	intent.OperationID = "after-unknown-swap"
+	var failure *Failure
+	if out, err := a.Reserve(context.Background(), intent); !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || (out != nil && out.Status == processsvc.Reserved) {
+		t.Fatalf("the writer is not fenced as unknown: %+v %v", out, err)
+	}
+	_ = r.Close()
+	// The next start settles it from the inodes, read-only: the stage is live, so
+	// only the old tree is retired and the store is not touched.
+	live := g.stored()
+	g.start(at(2*secondStart), noPasses)
+	if !equalStores(live, g.stored()) || len(runDirs(g)) != 0 {
+		t.Fatal("recovery changed the store or left the run directory")
+	}
+	requireSubstore(t, g, original, g.stored(), "after an unknown swap")
+}
+
+func TestRetainSwapFailureWithTheOriginalStillLiveAbortsAndDeletesTheStageOnly(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 42, 60))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	result := g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.passes = 1
+		o.rename = func(int, int) error { return unix.EIO }
+	})
+	if !equalStores(original, g.stored()) || len(runDirs(g)) != 0 || len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_PASS_ABORTED" {
+		t.Fatalf("%+v", result.Reports)
+	}
+}
+
+func TestRetainVolumeThatClonesButCannotSwapFallsBackToTheUnlinkPath(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 43, 80))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	result := g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.rename = func(int, int) error { return unix.ENOTSUP }
+	})
+	if len(result.Reports) == 0 || result.Reports[0].Path != "unlink" || result.Reports[0].Err != "" || len(g.stored()) >= len(original) || len(runDirs(g)) != 0 {
+		t.Fatalf("no fallback: %+v", result.Reports)
+	}
+}
+
+func TestRetainWallClockBelowTheStartMarkSkipsEveryPass(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 44, 60))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	calls := 0
+	result := g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		wall := at(secondStart)
+		o.now = func() time.Time {
+			if calls++; calls == 1 {
+				return wall
+			}
+			return wall.Add(-15 * day) // rolled back after the start
+		}
+	})
+	if !equalStores(original, g.stored()) || len(result.Reports) == 0 {
+		t.Fatalf("a pass ran under a rolled-back clock: %+v", result.Reports)
+	}
+	for _, rep := range result.Reports {
+		if rep.Err != "RETENTION_CLOCK_BEHIND" {
+			t.Fatalf("report %+v", rep)
+		}
+	}
+}
+
+func TestRetainRecordWrittenInThisLifetimeIsYoungWhateverItsMtimeSays(t *testing.T) {
+	g := newRig(t, newEmptyStore(t, 45))
+	g.start(at(0), eagerPolicy)
+	r := g.repo()
+	_, _, scope, intent := processFixture()
+	var key string
+	result := <-r.Retain(context.Background(), g.options(at(secondStart), eagerPolicy, func(o *RetainOptions) {
+		o.fault = func(point string) {
+			if point != "pass" || key != "" {
+				return
+			}
+			// A wall clock rolled back 40 days stamps the new record's mtime.
+			a, err := r.ConnectorProcessReservation(scope)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			intent.OperationID = "written-under-a-rolled-back-clock"
+			if out, err := a.Reserve(context.Background(), intent); err != nil || out.Status != processsvc.Reserved {
+				t.Errorf("reserve: %v", err)
+				return
+			}
+			key, _ = recordKey(processIdentity(scope, intent.OperationID))
+			old := at(24 * time.Hour).Add(-40 * day)
+			if err := os.Chtimes(filepath.Join(g.dir(), key), old, old); err != nil {
+				t.Error(err)
+			}
+		}
+	}))
+	if key == "" {
+		t.Fatalf("the hook never ran: %+v", result)
+	}
+	if _, ok := g.stored()[key]; !ok {
+		t.Fatal("fresh replay evidence was expired by a rolled-back mtime")
+	}
+}
+
+func TestRetainTamperedOrUnclaimedChunkAbortsBeforeAnyDeletion(t *testing.T) {
+	for _, tc := range []string{"damaged payload", "unclaimed chunk"} {
+		t.Run(tc, func(t *testing.T) {
+			store := newEmptyStore(t, 46)
+			for i := 0; i < 4; i++ {
+				store.addAged(10*day, false, store.outputTerminal(i, 100)...)
+			}
+			store.addAged(20*day, false, store.settledMutation(99))
+			g := newRig(t, store)
+			var chunkKey string
+			var chunk []byte
+			for n, e := range store.entries {
+				var env processOutputEnvelope
+				if decodeStrict(e.raw, &env) == nil && env.Kind == "workspace_connector_process_output" {
+					chunkKey, chunk = e.key, store.entries[n].raw
+					break
+				}
+			}
+			path := filepath.Join(g.dir(), chunkKey)
+			switch tc {
+			case "damaged payload":
+				// Same length, valid envelope, wrong bytes: flip one base64 character of the data.
+				i := bytes.Index(chunk, []byte(`"data":"`)) + len(`"data":"`)
+				damaged := bytes.Clone(chunk)
+				if damaged[i] == 'A' {
+					damaged[i] = 'B'
+				} else {
+					damaged[i] = 'A'
+				}
+				if err := os.WriteFile(path, damaged, 0600); err != nil {
+					t.Fatal(err)
+				}
+				m := store.members[0].mtime
+				_ = os.Chtimes(path, m, m)
+			case "unclaimed chunk":
+				var env processOutputEnvelope
+				_ = decodeStrict(chunk, &env)
+				env.Record.Stream = "stderr"
+				env.Record.Offset = 32768
+				raw, err := processCanonical(env)
+				if err != nil {
+					t.Fatal(err)
+				}
+				d := processOutputDigest{Offset: env.Record.Offset, Bytes: uint32(len(env.Record.Data)), SHA256: env.Record.SHA256}
+				extra := processOutputKey(env.Record.Parent, "stderr", d)
+				if err := os.WriteFile(filepath.Join(g.dir(), extra), raw, 0600); err != nil {
+					t.Fatal(err)
+				}
+				m := store.members[0].mtime
+				_ = os.Chtimes(filepath.Join(g.dir(), extra), m, m)
+			}
+			before := g.stored()
+			g.start(at(0), eagerPolicy)
+			result := g.start(at(secondStart), eagerPolicy)
+			if !equalStores(before, g.stored()) || len(result.Reports) == 0 || result.Reports[0].Err != "RETENTION_STORE_NOT_QUALIFIED" {
+				t.Fatalf("an unqualified output group reached deletion: %+v", result.Reports)
+			}
+		})
+	}
+}
+
+func TestRetainRetireFailureAfterTheSwapIsReported(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 47, 60))
+	g.start(at(0), eagerPolicy)
+	result := g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.passes = 1
+		o.fault = func(point string) {
+			if point == "post-swap" {
+				dirs := runDirs(g)
+				_ = os.WriteFile(filepath.Join(g.retentionPath("mutations", dirs[0]), "stray"), nil, 0600)
+			}
+		}
+	})
+	if len(result.Reports) != 1 || result.Reports[0].Err != "RETENTION_RETIRE_PENDING" || result.Reports[0].Groups == 0 {
+		t.Fatalf("a failed retirement was reported as success: %+v", result.Reports)
+	}
+}
+
+func TestRetainAStoreAboveTheListingBoundIsReportedNotTrimmed(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 48, 60))
+	before := g.stored()
+	g.start(at(0), eagerPolicy)
+	result := g.start(at(secondStart), func(o *RetainOptions) { eagerPolicy(o); o.names = 20 })
+	if !equalStores(before, g.stored()) || len(result.Reports) == 0 || result.Reports[0].Err != "RETENTION_STORE_TOO_LARGE" {
+		t.Fatalf("%+v", result.Reports)
+	}
+}
+
+func TestRetainCloseRacingRetainNeverLeavesAWorkerOnReleasedDescriptors(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 49, 20))
+	g.start(at(0), eagerPolicy)
+	for i := 0; i < 40; i++ {
+		r, err := New(context.Background(), g.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		var done <-chan RetainResult
+		wg.Add(2)
+		go func() { defer wg.Done(); done = r.Retain(context.Background(), g.options(at(secondStart), noPasses)) }()
+		go func() { defer wg.Done(); _ = r.Close() }()
+		wg.Wait()
+		// Whichever won, the worker is finished or refused before Close returned.
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("a retention worker outlived Close")
+		}
+	}
+}
+
+func TestRetainRefusedOnceCloseHasBegunEvenBeforeItJoins(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 54, 20))
+	g.start(at(0), eagerPolicy)
+	r, err := New(context.Background(), g.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var late RetainResult
+	r.closeHook = func() { late = <-r.Retain(context.Background(), g.options(at(secondStart), eagerPolicy)) }
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if late.Gate == "" || len(late.Reports) != 0 {
+		t.Fatalf("a Retain that arrived after Close began started a worker: %+v", late)
+	}
+}
+
+func TestRetainBackupFailureNeverBlocksThePruneAndAnAbortedPlanReplacesIt(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 50, 60))
+	original := g.stored()
+	g.start(at(0), eagerPolicy)
+	// A file where the backup directory belongs: every backup step fails.
+	if err := os.MkdirAll(g.retentionPath(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(g.retentionPath("backup"), []byte("not a directory"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result := g.start(at(secondStart), eagerPolicy)
+	gone := keptAfter(t, g, at(24*time.Hour), retentionPolicy{groups: 1})
+	passes := slices.DeleteFunc(slices.Clone(result.Reports), func(r RetainReport) bool { return r.Pass == 0 })
+	if len(passes) == 0 || passes[0].Backup != "failed" || len(g.stored()) != len(original)-len(gone) {
+		t.Fatalf("a broken backup blocked the prune: %+v", result.Reports)
+	}
+}
+
+func TestRetainUnverifiedBackupOfAnAbortedPassIsReplacedNotAccepted(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 51, 60))
+	g.start(at(0), eagerPolicy)
+	// First pass aborts after the backup (a corrupt stage): the manifest is unverified.
+	g.start(at(secondStart), func(o *RetainOptions) {
+		eagerPolicy(o)
+		o.passes = 1
+		hits := 0
+		o.fault = func(point string) {
+			if point != "backup" {
+				return
+			}
+			if hits++; hits == 1 {
+				dirs := runDirs(g)
+				tree := filepath.Join(g.retentionPath("mutations", dirs[0]), "tree")
+				entries, _ := os.ReadDir(tree)
+				_ = os.WriteFile(filepath.Join(tree, entries[0].Name()), []byte("{corrupt"), 0600)
+			}
+		}
+	})
+	first := readManifest(t, g)
+	if first.Verified || len(first.Keys) == 0 {
+		t.Fatalf("manifest of an aborted pass: %+v", first)
+	}
+	g.start(at(2*secondStart), eagerPolicy)
+	after := readManifest(t, g)
+	if !after.Verified {
+		t.Fatalf("the backup was never verified: %+v", after)
+	}
+	for _, key := range after.Keys {
+		if _, err := os.Stat(g.retentionPath("backup", "mutations", "files", key)); err != nil {
+			t.Fatalf("the manifest lists %s but the backup lacks it", key[:8])
+		}
+	}
+	if _, kept := g.stored()[after.Keys[0]]; kept {
+		t.Fatal("a backed-up key is still live: the deletion did not happen")
+	}
+}
+
+func TestRetainKilledInTheUnlinkPathLeavesAStoreEveryBuildAcceptsAndTheNextStartFinishes(t *testing.T) {
+	const seed, groups = 52, 100
+	counts := hitCounts(t, seed, groups, 1)
+	for _, point := range []string{"pre-unlink", "unlink", "backup", "audit"} {
+		if counts[point] == 0 {
+			t.Fatalf("the unlink path never reached %q: %v", point, counts)
+		}
+	}
+	for _, point := range []string{"pre-unlink", "unlink"} {
+		for _, nth := range slices.Compact([]int{1, (counts[point] + 1) / 2, counts[point]}) {
+			t.Run(fmt.Sprintf("%s#%d", point, nth), func(t *testing.T) {
+				g := newRig(t, newRetentionStore(t, seed, groups))
+				original := g.stored()
+				g.start(at(0), eagerPolicy)
+				if !g.killAt(point, nth, at(secondStart), 1) {
+					t.Fatal("not killed")
+				}
+				requireSubstore(t, g, original, g.stored(), "killed in the unlink path")
+				// Reopen on this build: the unlink path again, to the same end.
+				g.start(at(2*secondStart), func(o *RetainOptions) { eagerPolicy(o); o.capacity = 1 })
+				requireSubstore(t, g, original, g.stored(), "next start")
+				if len(g.stored()) >= len(original) {
+					t.Fatal("the next start pruned nothing")
+				}
+			})
+		}
+	}
+}
+
+func TestRetainAuditNeverHoldsTheSameEntryTwiceAcrossAKillAndARetry(t *testing.T) {
+	g := newRig(t, newRetentionStore(t, 53, 80))
+	g.start(at(0), eagerPolicy)
+	for _, point := range []string{"audit-written", "verified"} {
+		if !g.killAt(point, 1, at(secondStart), 0) {
+			t.Fatalf("not killed at %s", point)
+		}
+	}
+	g.start(at(2*secondStart), eagerPolicy)
+	seen := map[string]int{}
+	for _, line := range bytes.Split(bytes.TrimSpace(auditRaw(t, g)), []byte("\n")) {
+		var e auditEntry
+		if err := json.Unmarshal(line, &e); err != nil || !verifyAuditEntry(e) {
+			t.Fatalf("a line of the audit log is not a verified entry: %v", err)
+		}
+		seen[e.ID]++
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Fatalf("entry %s appears on %d lines", id[:8], n)
+		}
 	}
 }
 

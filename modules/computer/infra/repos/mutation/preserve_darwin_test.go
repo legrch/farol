@@ -128,7 +128,7 @@ func TestBackupIsReleasedAfterThirtyDaysAndThreeStartsNeverSooner(t *testing.T) 
 			if err := os.WriteFile(filepath.Join(dir, "files", "x"), []byte("x"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			raw, _ := encodeManifest(backupManifest{Version: 1, Class: retainClass, Created: clockOrigin.Add(-tc.age), Starts: tc.starts})
+			raw, _ := encodeManifest(backupManifest{Version: 1, Class: retainClass, Created: clockOrigin.Add(-tc.age), Starts: tc.starts, Keys: []string{}})
 			if err := os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0600); err != nil {
 				t.Fatal(err)
 			}

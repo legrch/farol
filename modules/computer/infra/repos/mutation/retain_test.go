@@ -79,7 +79,7 @@ func TestAuditEntryIdsAreStableAndDigestOnlyDropsTheBytes(t *testing.T) {
 }
 
 func TestBackupManifestIsCanonical(t *testing.T) {
-	m := backupManifest{Version: 1, Class: retainClass, Created: clockOrigin, Groups: 3, Covered: 2, Digest: keysDigest([]string{"b", "a"}), Reason: backupPartial}
+	m := backupManifest{Version: 1, Class: retainClass, Created: clockOrigin, Groups: 3, Covered: 2, Keys: []string{}, Digest: keysDigest([]string{"b", "a"}), Reason: backupPartial}
 	raw, err := encodeManifest(m)
 	if err != nil {
 		t.Fatal(err)
@@ -97,13 +97,17 @@ func TestBackupManifestIsCanonical(t *testing.T) {
 
 func TestRetainLifeStartsOnceAndStopJoins(t *testing.T) {
 	var l retainLife
-	l.stop()
+	l.stop() // nothing registered: returns, and refuses any later start
+	if l.begin(func() {}, nil) {
+		t.Fatal("a stopped lifetime accepted a worker")
+	}
+	var m retainLife
 	done := make(chan struct{})
 	stopped := false
-	if !l.begin(func() { stopped = true; close(done) }, done) || l.begin(func() {}, nil) {
+	if !m.begin(func() { stopped = true; close(done) }, done) || m.begin(func() {}, nil) {
 		t.Fatal("begin must succeed exactly once")
 	}
-	l.stop()
+	m.stop()
 	if !stopped {
 		t.Fatal("stop did not cancel")
 	}

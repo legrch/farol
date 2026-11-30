@@ -28,7 +28,7 @@ func (p *retainer) unlink(ctx context.Context, set *retainSet, plan retentionPla
 		}
 	}
 	// Backup and audit are durable before the first unlink.
-	if err := p.backup(ctx, set, plan); err != nil {
+	if err := p.backup(ctx, set, plan, rep); err != nil {
 		return err
 	}
 	p.opt.fault("backup")
@@ -54,6 +54,9 @@ func (p *retainer) unlink(ctx context.Context, set *retainSet, plan retentionPla
 		rep.Window = max(rep.Window, window)
 		if err != nil {
 			return err
+		}
+		if rep.Groups == 0 {
+			p.backupVerify()
 		}
 		for _, g := range batch {
 			rep.Groups++

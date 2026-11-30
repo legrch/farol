@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 )
@@ -67,18 +66,21 @@ type RetainOptions struct {
 	Report func(RetainReport)
 
 	// Test seams. Zero values select the production behavior.
-	policy    retentionPolicy
-	now       func() time.Time
-	born      func() (time.Time, bool)
-	delay     time.Duration
-	interval  time.Duration
-	passes    int
-	capacity  int
-	backupCap int64
-	free      func() (uint64, bool)
-	fault     func(point string)
-	hold      func()
-	noClone   bool
+	policy     retentionPolicy
+	now        func() time.Time
+	born       func() (time.Time, bool)
+	delay      time.Duration
+	interval   time.Duration
+	passes     int
+	capacity   int
+	backupCap  int64
+	free       func() (uint64, bool)
+	fault      func(point string)
+	hold       func()
+	noClone    bool
+	rename     func(computer, run int) error
+	probeFails func() bool
+	names      int
 }
 
 // RetainReport describes what one retention step did. It carries no path and
@@ -100,6 +102,9 @@ type RetainReport struct {
 	Duration, Window time.Duration
 	// Retained is the number of records that stayed.
 	Retained int
+	// Backup is "", "partial", "skipped" or "failed" for the pass that wrote the
+	// one-time backup.
+	Backup string
 	// Err is a classified failure code, empty on success. A failed pass never
 	// fails the start and is retried by the next pass or start.
 	Err string
@@ -132,6 +137,9 @@ func (o RetainOptions) defaulted() RetainOptions {
 	if o.capacity <= 0 {
 		o.capacity = retainCapacity
 	}
+	if o.names <= 0 {
+		o.names = retainNames
+	}
 	if o.backupCap <= 0 {
 		o.backupCap = backupBytes
 	}
@@ -151,6 +159,7 @@ func (o RetainOptions) defaulted() RetainOptions {
 type retainLife struct {
 	mu      sync.Mutex
 	started bool
+	stopped bool
 	cancel  context.CancelFunc
 	done    chan struct{}
 }
@@ -159,7 +168,7 @@ type retainLife struct {
 func (l *retainLife) begin(cancel context.CancelFunc, done chan struct{}) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.started {
+	if l.started || l.stopped {
 		return false
 	}
 	l.started, l.cancel, l.done = true, cancel, done
@@ -168,6 +177,7 @@ func (l *retainLife) begin(cancel context.CancelFunc, done chan struct{}) bool {
 
 func (l *retainLife) stop() {
 	l.mu.Lock()
+	l.stopped = true
 	cancel, done := l.cancel, l.done
 	l.mu.Unlock()
 	if cancel != nil {
@@ -303,7 +313,8 @@ func (e auditEntry) digestOnly() (auditEntry, []byte) {
 
 // newAuditEvent is the entry of a retention event with no group bytes.
 func newAuditEvent(written time.Time, reason string, detail string) (auditEntry, []byte) {
-	sum := sha256.Sum256([]byte(auditEvent + "\x00" + reason + "\x00" + detail + "\x00" + strconv.FormatInt(written.UnixNano(), 10)))
+	// The id carries no time, so a retried pass records the same event once.
+	sum := sha256.Sum256([]byte(auditEvent + "\x00" + reason + "\x00" + detail))
 	e := auditEntry{Version: 1, Event: auditEvent, ID: hex.EncodeToString(sum[:]), Written: written.UTC().Round(0), Reason: reason}
 	line, _ := json.Marshal(e)
 	return e, append(line, '\n')
@@ -328,6 +339,11 @@ type backupManifest struct {
 	// Starts counts fresh starts that found this manifest.
 	Starts   int  `json:"starts"`
 	Released bool `json:"released"`
+	// Keys are the covered records and Verified says the deletion they were
+	// cloned for has begun: an unverified manifest whose keys are all still in
+	// the store belongs to a pass that aborted, and is replaced.
+	Keys     []string `json:"keys"`
+	Verified bool     `json:"verified"`
 }
 
 func encodeManifest(m backupManifest) ([]byte, error) {
@@ -337,7 +353,7 @@ func encodeManifest(m backupManifest) ([]byte, error) {
 
 func decodeManifest(raw []byte) *backupManifest {
 	var m backupManifest
-	if decodeStrict(raw, &m) != nil || m.Version != 1 || m.Class != retainClass || m.Created.IsZero() || m.Starts < 0 {
+	if decodeStrict(raw, &m) != nil || m.Version != 1 || m.Class != retainClass || m.Created.IsZero() || m.Starts < 0 || m.Keys == nil {
 		return nil
 	}
 	if again, err := encodeManifest(m); err != nil || !bytes.Equal(again, raw) {

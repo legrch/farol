@@ -238,8 +238,21 @@ are only under `retention/`.
   names and stats them under the writer mutex, decodes every record outside it
   (every record, not only the old ones, because a young file-cleanup child binds
   an old file mutation and only decoding shows the link), plans with the pure
-  planner and picks a path. A listing that is not a closed set of records (a stage
-  file, an orphan chunk, an undecodable record, another owner) writes nothing.
+  planner and picks a path. Every record also goes through the unchanged fresh
+  qualifier while it is read, before any plan is made: a chunk whose payload
+  digest is wrong, a chunk its terminal does not claim or any other record the
+  builds refuse aborts the pass (`RETENTION_STORE_NOT_QUALIFIED`), so nothing
+  unqualified is ever a deletion candidate. A listing that is not a closed set of
+  records (a stage file, an undecodable record, another owner) writes nothing.
+  One pass lists at most 524,288 names; a larger store is reported
+  (`RETENTION_STORE_TOO_LARGE`) and not trimmed, because a partial listing cannot
+  prove a group closed. That is a known limit, not a design goal.
+- **Clock.** Trusted time is fixed for the lifetime. Before every pass the wall
+  clock is read again: below the start's high-water mark the pass is skipped
+  (`RETENTION_CLOCK_BEHIND`). The repository also remembers every record it
+  publishes after `Retain` starts and judges those as age zero, whatever their
+  mtime says, so a clock rolled back mid-lifetime cannot make fresh replay
+  evidence look old.
 - **Swap path** (retained names at or below 16,384, volume clones): S1 publishes
   `plan.json` (original and stage inode, deleted and expired keys) in
   `retention/mutations/run-<id>/`; S2 clones every retained record
@@ -252,6 +265,14 @@ are only under `retention/`.
   not move). A second flush follows outside the mutex, then S5 unlinks the old
   tree and the run directory. Before the rename returns, any error, cancellation
   or overflow deletes the run directory; after it returns nothing but S5 may.
+  A rename that returns an error is not taken at its word: the inode named
+  `mutations` is read back, five times if need be. The stage means the exchange
+  happened and the pass goes on; the original means it did not (an unsupported
+  exchange falls back to the unlink path, any other error aborts and deletes only
+  the stage); if it cannot be read, both trees and the plan stay, the writer is
+  fenced as outcome unknown, the lifetime's passes stop (`RETENTION_SWAP_UNKNOWN`)
+  and the next start resolves it read-only from the inodes. A flush or retirement
+  that fails after the swap is reported (`RETENTION_RETIRE_PENDING`).
 - **Unlink path** (more retained names than capacity, or the volume does not
   clone): groups leave one record at a time, children before parents, 64 files
   per mutex hold, so every intermediate state is a store every build accepts.
@@ -264,18 +285,29 @@ are only under `retention/`.
   one quarantine slot (30 days); an occupied, unexpired slot skips retention for
   this start.
 - **Audit** (`retention/audit/audit.jsonl`, 0600): the full bytes of every
-  expiring protected group are appended before the swap or the first unlink and
-  are durable at the flush; the id is the digest of keys and bytes, so a retried
-  pass appends nothing twice. Segments close at 4 MiB, at most 8; with 8 segments
+  expiring protected group are appended, one group at a time, before the swap or
+  the first unlink and are durable at the flush; the id is the digest of keys and
+  bytes. A retried pass skips an entry only when it verified: every segment is
+  fsynced and every line checked (the id reproduced from the bytes, each member's
+  digest) before its id counts, a damaged whole line is ignored and never
+  rewritten, and a torn final line is cut at the last whole line; a failed append
+  is cut back to its start. The current segment may pass 4 MiB by 1 MiB of
+  digest-only entries once eight segments exist; past that an expiry is refused
+  (`RETENTION_AUDIT_FULL`) rather than deleted unrecorded. Segments close at 4 MiB, at most 8; with 8 segments
   and none expired, or an entry above 4 MiB, the entry is digest-only and the
   group is still deleted; a segment is deleted only when its newest entry is
   older than 180 days.
 - **Backup** (`retention/backup/mutations/`): written once, in the first
   destructive pass, before the swap or the first unlink: clones of the deleted
   groups in plan order up to 256 MiB, and `manifest.json`. The cap bounds the
-  backup, never the prune: a plan above it is backed up as a prefix
+  backup, never the prune, and neither does a backup error (reported as
+  `Backup: "failed"`): a plan above it is backed up as a prefix
   (`RETENTION_BACKUP_PARTIAL`), and below 1 GiB free it is skipped
   (`RETENTION_BACKUP_SKIPPED`); the manifest and the audit log record the reason.
+  The manifest lists its keys and is written unverified; it is marked verified
+  only after the swap or the first unlink batch. A retry finds an unverified
+  manifest whose keys are all still live (an aborted pass) and replaces it; one
+  with a key gone (a deletion began) is marked verified and kept.
   The backup's files are released once it is more than 30 days old and three
   later starts found it.
 - Stage files and orphan chunks are never touched; they abort the plan.
@@ -294,6 +326,10 @@ length and the 64-record delta, at 16,384 files.
 | 8,000            | 11,600 | 88.2  | swap   | 7.52 s | 63 ms         |
 | 12,000           | 17,200 | 132.2 | swap   | 9.94 s | 82 ms         |
 | 5,000 (forced)   | 7,400  | 55.2  | unlink | 0.92 s | 34 ms         |
+
+The timing rows 8,000 and 12,000 were measured with the capacity raised; at the
+default cutoff of 16,384 files the 12,000-record case (16,800 files) takes the
+unlink path, and the test expects exactly that.
 
 The fault-injection tests kill a child process (SIGKILL) at every step and clone
 of a swap pass, at the backup and audit, between the swap and its flush, and in

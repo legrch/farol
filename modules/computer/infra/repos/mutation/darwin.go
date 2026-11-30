@@ -28,6 +28,31 @@ type disk struct {
 	root         Root
 	dir, lock    int
 	lockIdentity unix.Stat_t
+	// written remembers, once retention started, every record this lifetime
+	// published, so its age cannot be judged from an mtime a rolled-back wall
+	// clock may have stamped. It is only touched under the repository mutex.
+	written     map[string]struct{}
+	writtenFull bool
+}
+
+const maxWritten = 1 << 17
+
+// track starts remembering published records. The caller holds the repository mutex.
+func (d *disk) track() {
+	if d.written == nil {
+		d.written = map[string]struct{}{}
+	}
+}
+
+func (d *disk) note(key string) {
+	if d.written == nil {
+		return
+	}
+	if len(d.written) >= maxWritten {
+		d.writtenFull = true
+		return
+	}
+	d.written[key] = struct{}{}
 }
 
 func (d *disk) add(parent int, name string) error {
@@ -272,6 +297,7 @@ func (d *disk) create(key string, raw []byte) error {
 	if err != nil || !bytes.Equal(observed, raw) {
 		return unknown()
 	}
+	d.note(key)
 	return nil
 }
 func (d *disk) replace(key string, raw, previous []byte) error {
@@ -292,6 +318,7 @@ func (d *disk) replace(key string, raw, previous []byte) error {
 	if err != nil || !bytes.Equal(observed, raw) {
 		return unknown()
 	}
+	d.note(key)
 	return nil
 }
 

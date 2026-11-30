@@ -4,6 +4,7 @@ package mutation
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -67,7 +68,7 @@ func TestAuditAppendSkipsAnIdThatIsAlreadyPresent(t *testing.T) {
 	p, base := auditRetainer(t)
 	line := fakeLine(t, 1, 100, clockOrigin)
 	for i := 0; i < 3; i++ {
-		if err := p.auditAppend([]auditLine{line}); err != nil {
+		if err := p.auditAppend(sliceLines([]auditLine{line})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -87,7 +88,7 @@ func TestAuditRotatesAtFourMiBAndKeepsEveryEntry(t *testing.T) {
 	for n := 0; n < 30; n++ {
 		lines = append(lines, fakeLine(t, n, 300<<10, clockOrigin))
 	}
-	if err := p.auditAppend(lines); err != nil {
+	if err := p.auditAppend(sliceLines(lines)); err != nil {
 		t.Fatal(err)
 	}
 	files := auditFiles(t, base)
@@ -131,7 +132,7 @@ func TestAuditEightUnexpiredSegmentsMakeNewEntriesDigestOnlyAndDiscardNothing(t 
 	for n := 0; n < 90; n++ {
 		lines = append(lines, fakeLine(t, n, 400<<10, clockOrigin))
 	}
-	if err := p.auditAppend(lines); err != nil {
+	if err := p.auditAppend(sliceLines(lines)); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(auditFiles(t, base)); got != auditSegments {
@@ -184,7 +185,7 @@ func TestAuditPurgesOnlySegmentsWhoseNewestEntryIsOlderThanOneHundredEightyDays(
 	old := fakeLine(t, 1, 2<<20, clockOrigin.Add(-181*day))
 	young := fakeLine(t, 2, 2<<20, clockOrigin.Add(-179*day))
 	for _, l := range []auditLine{old, young, fakeLine(t, 3, 2<<20, clockOrigin)} {
-		if err := p.auditAppend([]auditLine{l}); err != nil {
+		if err := p.auditAppend(sliceLines([]auditLine{l})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -203,7 +204,7 @@ func TestAuditPurgesOnlySegmentsWhoseNewestEntryIsOlderThanOneHundredEightyDays(
 	}
 }
 
-func TestAuditRefusesToAppendToAFileThatIsNotALog(t *testing.T) {
+func TestAuditIgnoresADamagedWholeLineAndNeverRewritesIt(t *testing.T) {
 	p, base := auditRetainer(t)
 	if err := os.Mkdir(filepath.Join(base, "audit"), 0700); err != nil {
 		t.Fatal(err)
@@ -212,10 +213,76 @@ func TestAuditRefusesToAppendToAFileThatIsNotALog(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not json\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.auditAppend([]auditLine{fakeLine(t, 1, 10, clockOrigin)}); err == nil {
-		t.Fatal("appended to an unknown file")
+	line := fakeLine(t, 1, 10, clockOrigin)
+	if err := p.auditAppend(sliceLines([]auditLine{line})); err != nil {
+		t.Fatal(err)
 	}
-	if raw, _ := os.ReadFile(path); string(raw) != "not json\n" {
-		t.Fatal("the unknown file was modified")
+	raw, _ := os.ReadFile(path)
+	if !bytes.HasPrefix(raw, []byte("not json\n")) || !bytes.HasSuffix(raw, line.full) {
+		t.Fatalf("the damaged line was rewritten or the entry is missing: %.80q", raw)
+	}
+}
+
+func TestAuditTornTailIsCutAtTheLastWholeLineAndLaterAppendsWork(t *testing.T) {
+	p, base := auditRetainer(t)
+	first, second := fakeLine(t, 1, 50, clockOrigin), fakeLine(t, 2, 50, clockOrigin)
+	if err := p.auditAppend(sliceLines([]auditLine{first})); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(base, "audit", auditCurrent)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.Write(second.full[:len(second.full)/2]) // a short append: no newline
+	f.Close()
+	if err := p.auditAppend(sliceLines([]auditLine{second})); err != nil {
+		t.Fatalf("a torn tail blocked the log: %v", err)
+	}
+	raw, _ := os.ReadFile(path)
+	if !bytes.Equal(raw, append(append([]byte{}, first.full...), second.full...)) {
+		t.Fatalf("log is not exactly the two whole entries: %d bytes", len(raw))
+	}
+}
+
+func TestAuditDoesNotTrustAnIdWhoseBytesAreDamaged(t *testing.T) {
+	p, base := auditRetainer(t)
+	line := fakeLine(t, 1, 100, clockOrigin)
+	bad := bytes.Replace(line.full, []byte(`"raw":"`), []byte(`"raw":"AAAA`), 1)
+	if bytes.Equal(bad, line.full) {
+		t.Fatal("fixture")
+	}
+	if err := os.Mkdir(filepath.Join(base, "audit"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(base, "audit", auditCurrent)
+	if err := os.WriteFile(path, bad, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.auditAppend(sliceLines([]auditLine{line})); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	if !bytes.HasSuffix(raw, line.full) {
+		t.Fatal("a damaged copy of the same id suppressed the replacement entry")
+	}
+}
+
+func TestAuditRefusesAnExpiryWhenTheCurrentSegmentIsPastItsHardBound(t *testing.T) {
+	p, _ := auditRetainer(t)
+	var lines []auditLine
+	for n := 0; n < 90; n++ {
+		lines = append(lines, fakeLine(t, n, 400<<10, clockOrigin))
+	}
+	if err := p.auditAppend(sliceLines(lines)); err != nil {
+		t.Fatal(err)
+	}
+	// Digest-only entries are small; enough of them pass the slack and are refused.
+	var many []auditLine
+	for n := 0; n < 20000; n++ {
+		many = append(many, fakeLine(t, 100000+n, 1, clockOrigin))
+	}
+	if err := p.auditAppend(sliceLines(many)); !errors.Is(err, errAuditFull) {
+		t.Fatalf("an unbounded audit log: %v", err)
 	}
 }

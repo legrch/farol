@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"maps"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -27,6 +28,11 @@ type retainer struct {
 	uid   uint32
 	dev   int32
 	trust retentionTrust
+	// clock is the state this start wrote; its high-water mark is the lowest wall
+	// time a later pass may run at.
+	clock retentionClock
+	// halt ends the lifetime's passes after an outcome that needs the next start.
+	halt bool
 	// Borrowed from the repository's pins: the state root, go-core and the
 	// computer root that holds `mutations` and the writer lock.
 	state, gocore, computer int
@@ -60,16 +66,15 @@ func (r *Repository) Retain(ctx context.Context, opts RetainOptions) <-chan Reta
 		return refuse("unavailable")
 	}
 	opts = opts.defaulted()
-	p, err := r.newRetainer(opts)
-	if err != nil {
-		return refuse("layout")
-	}
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	if !r.retain.begin(cancel, done) {
+	p, err := r.newRetainer(opts, cancel, done)
+	if err != nil {
 		cancel()
-		_ = unix.Close(p.ret)
-		return refuse("started")
+		if errors.Is(err, errRetainStarted) {
+			return refuse("started")
+		}
+		return refuse("layout")
 	}
 	go func() {
 		defer close(done)
@@ -82,13 +87,26 @@ func (r *Repository) Retain(ctx context.Context, opts RetainOptions) <-chan Reta
 	return out
 }
 
-// newRetainer binds the pinned descriptors and opens the retention directory
-// beside go-core, creating it private on the first run. Only the layout
-// farol-state/go-core/computer is served.
-func (r *Repository) newRetainer(opts RetainOptions) (*retainer, error) {
+// errRetainTooLarge means the store has more names than one pass can hold; the
+// report says so every pass, and nothing is deleted from a listing that is not whole.
+var errRetainTooLarge = errors.New("retention: more names than one pass can list")
+
+// errUnqualified means the unchanged qualifier refuses the live store, so no group
+// of it is a deletion candidate.
+var errUnqualified = errors.New("retention: the live store does not qualify")
+
+var errRetainStarted = errors.New("retention: already started")
+
+// newRetainer binds the pinned descriptors, opens the retention directory
+// beside go-core (creating it private on the first run) and registers the worker,
+// all under the repository mutex: Close sets closing under the same mutex before
+// it joins, so it either refuses this Retain or joins the registered worker, and
+// the borrowed descriptors are never released under a worker that has not
+// registered. Only the layout farol-state/go-core/computer is served.
+func (r *Repository) newRetainer(opts RetainOptions, cancel context.CancelFunc, done chan struct{}) (*retainer, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed || r.fenced {
+	if r.closed || r.closing || r.fenced {
 		return nil, unavailable()
 	}
 	d, ok := r.disk.(*disk)
@@ -107,6 +125,13 @@ func (r *Repository) newRetainer(opts RetainOptions) (*retainer, error) {
 		return nil, unavailable()
 	}
 	p.ret, p.device = fd, computer.Dev
+	if !r.retain.begin(cancel, done) {
+		_ = unix.Close(fd)
+		return nil, errRetainStarted
+	}
+	// From now on every record this lifetime writes is remembered, so a wall clock
+	// that is rolled back cannot make fresh replay evidence look old.
+	d.track()
 	return p, nil
 }
 
@@ -141,7 +166,7 @@ func (p *retainer) run(ctx context.Context) (result RetainResult) {
 	}
 	for n := 1; n <= p.opt.passes; n++ {
 		more := p.pass(ctx, n)
-		if !more || ctx.Err() != nil || n == p.opt.passes || !p.sleep(ctx, p.opt.interval) {
+		if !more || p.halt || ctx.Err() != nil || n == p.opt.passes || !p.sleep(ctx, p.opt.interval) {
 			break
 		}
 	}
@@ -189,7 +214,7 @@ func (p *retainer) advance() bool {
 	if err != nil || writeFileAt(p.ret, "clock.json", raw) != nil {
 		return false
 	}
-	p.trust = trust
+	p.trust, p.clock = trust, next
 	return true
 }
 
@@ -373,7 +398,7 @@ func (p *retainer) quarantine(ctx context.Context, cls int, name string) bool {
 // ---- one pass ---------------------------------------------------------
 
 // retainNames bounds the listing one pass holds; a larger store is not served.
-const retainNames = 1 << 16
+const retainNames = 1 << 19
 
 // retainInfo is what a pass keeps per record: its classification and the digest
 // of the exact bytes that were decoded.
@@ -404,8 +429,11 @@ func (p *retainer) listLocked() (map[string]unix.Stat_t, error) {
 		return nil, unavailable()
 	}
 	names, err := readNames(p.d.dir)
-	if err != nil || len(names) > retainNames {
+	if err != nil {
 		return nil, errRetainAbort
+	}
+	if len(names) > p.opt.names {
+		return nil, errRetainTooLarge
 	}
 	out := make(map[string]unix.Stat_t, len(names))
 	for _, name := range names {
@@ -446,10 +474,16 @@ func (p *retainer) load(ctx context.Context) (*retainSet, error) {
 	p.r.mu.Lock()
 	err := p.r.ready(ctx)
 	var snap map[string]unix.Stat_t
+	var touched map[string]struct{}
+	var touchedFull bool
 	if err == nil {
 		snap, err = p.listLocked()
+		touched, touchedFull = maps.Clone(p.d.written), p.d.writtenFull
 	}
 	p.r.mu.Unlock()
+	if err == nil && touchedFull {
+		err = errRetainAbort
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -470,12 +504,24 @@ func (p *retainer) load(ctx context.Context) (*retainSet, error) {
 		return set, nil
 	}
 	exists := func(name string) bool { _, ok := snap[name]; return ok }
+	// The unchanged qualifier sees every record before the planner does: a chunk
+	// whose payload digest is wrong, an unclaimed chunk or any other record the
+	// builds refuse makes the whole pass abort, never a deletion candidate.
+	q, err := newHistoryQualifier(ctx, p.opt.Selection)
+	if err != nil {
+		return nil, errUnqualified
+	}
 	for n, name := range set.names {
 		if n%64 == 0 && ctx.Err() != nil {
 			return nil, errRetainAbort
 		}
 		s := snap[name]
 		m := retentionMember{key: name, size: s.Size, mtime: time.Unix(s.Mtim.Unix())}
+		if _, fresh := touched[name]; fresh {
+			// Written in this lifetime: its mtime may come from a wall clock that
+			// was rolled back, so it is as young as anything can be.
+			m.mtime = p.trust.now
+		}
 		if !p.recordOK(name, s) {
 			m.foreign = true
 			set.members = append(set.members, m)
@@ -484,6 +530,9 @@ func (p *retainer) load(ctx context.Context) (*retainSet, error) {
 		raw, err := p.readRecord(p.d.dir, name, s)
 		if err != nil {
 			return nil, err
+		}
+		if q.add(name, raw) != nil {
+			return nil, errUnqualified
 		}
 		rec, err := classifyRetained(p.opt.Selection, name, raw, exists)
 		if err != nil {
@@ -494,6 +543,9 @@ func (p *retainer) load(ctx context.Context) (*retainSet, error) {
 		m.protected, m.links = rec.protected, rec.links
 		set.infos[name] = retainInfo{retainRecord: rec, sum: sha256.Sum256(raw)}
 		set.members = append(set.members, m)
+	}
+	if _, err := q.finish(); err != nil {
+		return nil, errUnqualified
 	}
 	return set, nil
 }
@@ -542,8 +594,11 @@ func (p *retainer) pass(ctx context.Context, n int) (more bool) {
 	started := time.Now()
 	rep := RetainReport{Pass: n}
 	finish := func(code string, again bool) bool {
-		rep.Err, rep.Duration = code, time.Since(started)
-		if code != "" || rep.Groups > 0 {
+		if code != "" {
+			rep.Err = code
+		}
+		rep.Duration = time.Since(started)
+		if rep.Err != "" || rep.Groups > 0 {
 			p.report(rep)
 		}
 		return again
@@ -551,9 +606,18 @@ func (p *retainer) pass(ctx context.Context, n int) (more bool) {
 	if p.trust.gate != retentionOpen {
 		return false
 	}
+	// Trusted time is fixed for the lifetime and never exceeds the wall clock of
+	// the start that wrote it: a wall clock below that mark means it was rolled
+	// back since, and records written under it would look old. Skip; the clock may
+	// recover before the next pass.
+	if p.opt.now().Before(p.clock.Wall) {
+		return finish("RETENTION_CLOCK_BEHIND", true)
+	}
+	p.opt.fault("pass")
 	set, err := p.load(ctx)
 	if err != nil {
-		return finish(retainCode(err), errors.Is(err, errRetainAbort))
+		code := retainCode(err)
+		return finish(code, errors.Is(err, errRetainAbort))
 	}
 	if set.idle {
 		// Nothing is old enough to prune. A store still above the old builds'
@@ -574,11 +638,12 @@ func (p *retainer) pass(ctx context.Context, n int) (more bool) {
 		}
 		return false
 	}
+	names, total := len(set.names), p.storeBytes(set)
 	deleted := 0
 	for _, g := range plan.groups {
 		deleted += len(g.keys)
 	}
-	rep.Retained = len(set.names) - deleted
+	rep.Retained = names - deleted
 	p.passBytes = 0
 	if rep.Retained <= p.opt.capacity && !p.noClone {
 		rep.Path = "swap"
@@ -590,15 +655,20 @@ func (p *retainer) pass(ctx context.Context, n int) (more bool) {
 	}
 	if rep.Path == "" {
 		if plan, err = p.planUnlink(set); err == nil && !plan.pass {
-			return false
+			// Every group the ages release is an output group, which only a swap
+			// can remove, and this pass cannot swap.
+			return finish("RETENTION_OUTPUT_GROUPS_HELD", false)
 		}
 		if err == nil {
 			rep.Path = "unlink"
 			err = p.unlink(ctx, set, plan, &rep)
 		}
 	}
-	rep.Unknown = len(set.names)-rep.Records > retentionWallNames || p.storeBytes(set)-p.passBytes > retentionWallBytes
+	rep.Unknown = names-rep.Records > retentionWallNames || total-p.passBytes > retentionWallBytes
 	if err != nil {
+		if errors.Is(err, errSwapUnknown) {
+			p.halt = true
+		}
 		return finish(retainCode(err), errors.Is(err, errRetainAbort))
 	}
 	return finish("", plan.prunable > len(plan.groups))
@@ -617,6 +687,14 @@ func retainCode(err error) string {
 	switch {
 	case errors.Is(err, errRetainAbort):
 		return "RETENTION_PASS_ABORTED"
+	case errors.Is(err, errRetainTooLarge):
+		return "RETENTION_STORE_TOO_LARGE"
+	case errors.Is(err, errAuditFull):
+		return "RETENTION_AUDIT_FULL"
+	case errors.Is(err, errUnqualified):
+		return "RETENTION_STORE_NOT_QUALIFIED"
+	case errors.Is(err, errSwapUnknown):
+		return "RETENTION_SWAP_UNKNOWN"
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return "RETENTION_PASS_CANCELLED"
 	}

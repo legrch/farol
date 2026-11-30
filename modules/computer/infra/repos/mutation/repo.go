@@ -38,11 +38,16 @@ type storage interface {
 }
 
 type Repository struct {
-	mu       sync.Mutex
-	disk     storage
-	closed   bool
-	fenced   bool
-	closeErr error
+	mu     sync.Mutex
+	disk   storage
+	closed bool
+	// closing is set by Close before it stops retention, so a Retain that has not
+	// registered yet is refused while a registered one is joined.
+	closing bool
+	// closeHook is a test seam run between setting closing and joining retention.
+	closeHook func()
+	fenced    bool
+	closeErr  error
 	// retain is the asynchronous retention started by Retain. Close stops and
 	// joins it before the descriptors it borrows are released.
 	retain retainLife
@@ -228,6 +233,19 @@ func (r *Repository) Close() error {
 	if r == nil {
 		return nil
 	}
+	r.mu.Lock()
+	if r.closed {
+		defer r.mu.Unlock()
+		return r.closeErr
+	}
+	r.closing = true
+	hook := r.closeHook
+	r.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	// Retain registers its worker under r.mu and refuses once closing is set, so
+	// everything stop waits for is registered; the descriptors are released after.
 	r.retain.stop()
 	r.mu.Lock()
 	defer r.mu.Unlock()

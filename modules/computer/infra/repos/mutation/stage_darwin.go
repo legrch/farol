@@ -99,7 +99,7 @@ func (p *retainer) swap(ctx context.Context, set *retainSet, plan retentionPlan,
 		}
 		p.opt.fault("clone")
 	}
-	if err = p.backup(ctx, set, plan); err != nil {
+	if err = p.backup(ctx, set, plan, rep); err != nil {
 		return err
 	}
 	p.opt.fault("backup")
@@ -115,7 +115,7 @@ func (p *retainer) swap(ctx context.Context, set *retainSet, plan retentionPlan,
 	// The writer-mutex window: close the delta, flush once, swap, reopen.
 	p.r.mu.Lock()
 	opened := time.Now()
-	swapped, err = p.closeAndSwap(ctx, set, deleted, tree, run, cls, stage)
+	swapped, err = p.closeAndSwap(ctx, set, deleted, tree, run, cls, original, stage)
 	rep.Window = time.Since(opened)
 	p.r.mu.Unlock()
 	if !swapped {
@@ -135,10 +135,11 @@ func (p *retainer) swap(ctx context.Context, set *retainSet, plan retentionPlan,
 	p.opt.fault("post-swap")
 	// S4's flush, then S5: unlink the old tree child first and the run
 	// directory last, never before the flush.
+	p.backupVerify()
 	if ferr := p.finishSwap(ctx, cls, id, run, "post-flush"); ferr != nil {
-		// The store is already the verified smaller one; recovery retires the
-		// old tree at the next start.
-		return nil
+		// The store is already the verified smaller one; the old tree and the run
+		// directory stay and recovery retires them at the next start.
+		rep.Err = "RETENTION_RETIRE_PENDING"
 	}
 	return nil
 }
@@ -154,7 +155,7 @@ func orEmpty(list []string) []string {
 // only what was written since the first listing (at most 64, else the pass
 // aborts), re-validates the whole graph in memory, flushes once and swaps. It
 // reports whether the stage tree is now the store.
-func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map[string]bool, tree, run, cls int, stage unix.Stat_t) (swapped bool, err error) {
+func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map[string]bool, tree, run, cls int, original, stage unix.Stat_t) (swapped bool, err error) {
 	if err = p.r.ready(ctx); err != nil {
 		return false, err
 	}
@@ -218,12 +219,25 @@ func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map
 		return false, errRetainAbort
 	}
 	p.opt.fault("pre-swap")
-	if err = unix.RenameatxNp(p.computer, "mutations", run, "tree", unix.RENAME_SWAP); err != nil {
-		// The rename's result is unknown: the store itself says which tree is
-		// the truth.
-		var cur unix.Stat_t
-		if unix.Fstatat(p.computer, "mutations", &cur, unix.AT_SYMLINK_NOFOLLOW) != nil || inodeOf(cur) != inodeOf(stage) {
+	renameErr := p.rename(run)
+	if renameErr != nil {
+		// The rename's result is not known from its error: a failure can follow
+		// the exchange. Only the inode now named mutations says which tree is the
+		// store, and it is asked more than once.
+		switch p.liveTree(original, stage) {
+		case treeOriginal:
+			if errors.Is(renameErr, unix.ENOTSUP) || errors.Is(renameErr, unix.EINVAL) || errors.Is(renameErr, unix.ENOSYS) {
+				// The volume clones but cannot exchange: only the unlink path runs.
+				return false, errNoClone
+			}
 			return false, errRetainAbort
+		case treeStage:
+			// The exchange happened; carry on as if the call had returned.
+		default:
+			// Unknown: both trees stay as they are, this writer can no longer say
+			// which one it has pinned, and the next start resolves it read-only.
+			p.r.fenced = true
+			return true, errSwapUnknown
 		}
 	}
 	if err = p.d.reopenMutations(); err != nil {
@@ -232,6 +246,44 @@ func (p *retainer) closeAndSwap(ctx context.Context, set *retainSet, deleted map
 		return true, unavailable()
 	}
 	return true, nil
+}
+
+// errSwapUnknown is a swap whose outcome could not be read back. It fences the
+// writer and keeps the run directory; recovery settles it at the next start.
+var errSwapUnknown = errors.New("retention: the swap outcome is unknown")
+
+type liveTreeState uint8
+
+const (
+	treeUnknown liveTreeState = iota
+	treeOriginal
+	treeStage
+)
+
+// rename exchanges the stage tree with the live store.
+func (p *retainer) rename(run int) error {
+	if p.opt.rename != nil {
+		return p.opt.rename(p.computer, run)
+	}
+	return unix.RenameatxNp(p.computer, "mutations", run, "tree", unix.RENAME_SWAP)
+}
+
+// liveTree reads which tree is named mutations by inode, retrying a failed read
+// before it gives up.
+func (p *retainer) liveTree(original, stage unix.Stat_t) liveTreeState {
+	for try := 0; try < 5; try++ {
+		var cur unix.Stat_t
+		if (p.opt.probeFails == nil || !p.opt.probeFails()) && unix.Fstatat(p.computer, "mutations", &cur, unix.AT_SYMLINK_NOFOLLOW) == nil {
+			switch inodeOf(cur) {
+			case inodeOf(stage):
+				return treeStage
+			case inodeOf(original):
+				return treeOriginal
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return treeUnknown
 }
 
 // closedUnder reports whether the records in the listing form a closed set
