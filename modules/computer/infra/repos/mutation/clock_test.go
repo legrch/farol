@@ -83,10 +83,55 @@ func TestRetentionClockBehindWallCreditsNothingAndKeepsTheHighWaterMark(t *testi
 			t.Fatalf("below the mark at +%v: %+v %+v", wall, next, tr)
 		}
 	}
+	// Equality with the mark never reopens the gate and credits nothing.
+	next, trust = clockStart(t, next, mark)
+	if trust.gate != retentionBehind || !next.Trusted.Equal(behind) || next.Open || !next.First.Equal(next.Trusted) {
+		t.Fatalf("a wall clock equal to the mark reopened the gate: %+v %+v", next, trust)
+	}
 	// Only the part above the mark counts, and two starts a day apart come first.
 	next, trust = clockStart(t, next, mark.Add(6*time.Hour))
 	if trust.gate != retentionFirst || next.Trusted.Sub(behind) != 6*time.Hour || !next.Wall.Equal(mark.Add(6*time.Hour)) {
 		t.Fatalf("recovery credited more than the part above the mark: %+v %+v", next, trust)
+	}
+}
+
+// The review sequences: after the rollback no later start up to and including
+// the one that returns to the mark may open the gate.
+func TestRetentionClockReturnToTheMarkNeverOpensTheGate(t *testing.T) {
+	h := func(hours int) time.Duration { return time.Duration(hours) * time.Hour }
+	for name, tc := range map[string]struct {
+		walls    []time.Duration
+		rollback int // index of the first start below the mark
+	}{
+		"T, T+30d, T+20d, T+30d":          {[]time.Duration{0, h(720), h(480), h(720)}, 2},
+		"T, T+48h, T+25h, T+48h":          {[]time.Duration{0, h(48), h(25), h(48)}, 2},
+		"T, T+24h, T+48h, T+36h, T+48h":   {[]time.Duration{0, h(24), h(48), h(36), h(48)}, 3},
+		"rollback then repeated equality": {[]time.Duration{0, h(48), h(25), h(48), h(48), h(48)}, 2},
+	} {
+		var state *retentionClock
+		for n, wall := range tc.walls {
+			var trust retentionTrust
+			state, trust = clockStart(t, state, clockOrigin.Add(wall))
+			if n >= tc.rollback && trust.gate == retentionOpen {
+				t.Fatalf("%s: the gate opened at start %d", name, n)
+			}
+			if n >= tc.rollback && state.Open {
+				t.Fatalf("%s: start %d cleared the rollback without passing the mark", name, n)
+			}
+			if n >= tc.rollback && !state.First.Equal(state.Trusted) {
+				t.Fatalf("%s: start %d did not restart the two-start wait", name, n)
+			}
+		}
+		// Above the mark the state reopens but the two-start wait still applies.
+		var trust retentionTrust
+		state, trust = clockStart(t, state, state.Wall.Add(time.Hour))
+		if !state.Open || trust.gate != retentionFirst {
+			t.Fatalf("%s: passing the mark: %+v %+v", name, state, trust)
+		}
+		state, trust = clockStart(t, state, state.Wall.Add(24*time.Hour))
+		if trust.gate != retentionOpen {
+			t.Fatalf("%s: a day later the gate is still closed: %+v", name, trust)
+		}
 	}
 }
 
@@ -221,6 +266,7 @@ func TestRetentionClockBytesAreCanonicalAndStrict(t *testing.T) {
 		"empty":       nil,
 		"garbage":     []byte("{"),
 		"no-newline":  raw[:len(raw)-1],
+		"legacy":      []byte(`{"wall":"2026-12-02T11:00:00Z","trusted":"2026-12-02T11:00:00Z","first":"2026-12-01T09:00:00Z"}` + "\n"),
 		"trailing":    append(append([]byte{}, raw...), ' '),
 		"unknown":     []byte(`{"wall":"2026-12-01T09:00:00Z","trusted":"2026-12-01T09:00:00Z","first":"2026-12-01T09:00:00Z","x":1}` + "\n"),
 		"missing":     []byte(`{"wall":"2026-12-01T09:00:00Z"}` + "\n"),

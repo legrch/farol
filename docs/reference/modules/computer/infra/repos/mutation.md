@@ -169,11 +169,13 @@ nothing calls them yet.
   per start, so a forward jump of J days moves it by one day and a clock that
   alternates between two times credits nothing twice. Trusted time never exceeds
   the wall clock of the start that wrote it. A wall clock below the mark credits
-  nothing, keeps the mark, closes the gate, and pulls trusted time (and the
-  first-start anchor) down to the wall clock when it is below them, so records
+  nothing, keeps the mark, closes the gate, pulls trusted time down to the wall
+  clock when it is below it and resets the first-start anchor, so records
   written under a clock that is behind never look older than the trusted time
-  that has passed since; the gate stays closed until the wall passes the mark
-  again, which can be a long delay after a large forward jump. An unreadable or
+  that has passed since; the gate stays closed until a start whose wall is strictly above
+  the mark (equality never reopens it; the state carries an `open` flag, and a
+  state written without it restarts the rule), which can be a long delay after a
+  large forward jump. Every rollback also restarts the two-start wait. An unreadable or
   missing file, or an unknown profile creation time, closes the gate; no prune or
   expiry runs until trusted time is 24 hours past the first recorded start. An
   mtime in the future by more than five minutes or older than the profile's

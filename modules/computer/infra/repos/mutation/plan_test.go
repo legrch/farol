@@ -358,9 +358,13 @@ func TestRetentionForwardJumpAtOneStartDeletesAndExpiresNothing(t *testing.T) {
 		var seen []int
 		for n := 1; n <= 40; n++ {
 			next, trust = advanceRetentionClock(&next, wall.Add(time.Duration(n)*day), born)
-			seen = append(seen, mustPlan(t, eager(), trust, store).prunable)
+			plan := mustPlan(t, eager(), trust, store)
+			if n == 1 && (len(plan.groups) != 1 || plan.groups[0].keys[0] != "week") {
+				t.Fatalf("jump %v: the first catch-up pass must take exactly the settled week: %+v", jump, plan.groups)
+			}
+			seen = append(seen, plan.prunable)
 		}
-		if seen[0] > 1 || !slices.Contains(seen, 1) || seen[len(seen)-1] < 2 || !slices.IsSorted(seen) {
+		if seen[0] != 1 || !slices.Contains(seen, 1) || seen[len(seen)-1] < 2 || !slices.IsSorted(seen) {
 			t.Fatalf("jump %v: catch-up is not gradual: %v", jump, seen)
 		}
 	}

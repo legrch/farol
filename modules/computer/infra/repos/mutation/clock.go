@@ -43,8 +43,12 @@ type retentionClock struct {
 	// Trusted is the time every age is measured against. Trusted <= Wall.
 	Trusted time.Time `json:"trusted"`
 	// First is the trusted time of the first recorded start, or of the last
-	// start that found the wall clock below Trusted (two starts are needed again).
+	// start that found the clock rolled back (two starts are needed again).
 	First time.Time `json:"first"`
+	// Open is false from a start that found the wall clock below the mark until
+	// a start whose wall clock is strictly above it. A state written without
+	// the field is not canonical and restarts the rule from the wall clock.
+	Open bool `json:"open"`
 }
 
 func (c retentionClock) valid() bool {
@@ -72,34 +76,39 @@ func (t retentionTrust) age(mtime time.Time) time.Duration {
 // advanceRetentionClock records one fresh start. A missing or invalid previous
 // state restarts the two-start rule from the wall clock. Only the part of the
 // wall clock above the high-water mark is credited, capped at one day. A wall
-// clock below the high-water mark credits nothing, keeps the mark, closes the
-// gate, and pulls trusted time (and the first-start anchor) down to the wall
-// clock if it is below them, so records written under that clock are never
-// older than the trusted time that follows. The gate stays closed until the wall
-// clock passes the mark again and two starts a day apart have been credited.
+// clock below the mark credits nothing, keeps the mark, closes the gate, pulls
+// trusted time down to the wall clock if it is below it, and resets the
+// first-start anchor to trusted time, so two starts a day apart are needed
+// again. The gate then stays closed, at every start with the wall clock at or
+// below the mark, until a start whose wall clock is strictly above it: equality
+// never reopens it. Records written under that clock are then never older than
+// the trusted time that follows.
 func advanceRetentionClock(prev *retentionClock, wall, born time.Time) (retentionClock, retentionTrust) {
 	wall, born = wall.UTC().Round(0), born.UTC().Round(0)
-	next := retentionClock{Wall: wall, Trusted: wall, First: wall}
-	behind := false
+	next := retentionClock{Wall: wall, Trusted: wall, First: wall, Open: true}
+	closed := false
 	if prev != nil && prev.valid() {
-		behind = wall.Before(prev.Wall)
-		credit := min(max(wall.Sub(prev.Wall), 0), retentionStep)
+		above := wall.After(prev.Wall)
+		closed = wall.Before(prev.Wall) || !prev.Open && !above
 		next.Wall = prev.Wall
-		if wall.After(prev.Wall) {
+		if above {
 			next.Wall = wall
 		}
-		next.Trusted = prev.Trusted.Add(credit)
+		next.Trusted = prev.Trusted
+		if !closed {
+			next.Trusted = prev.Trusted.Add(min(wall.Sub(prev.Wall), retentionStep))
+		}
 		if next.Trusted.After(wall) {
 			next.Trusted = wall
 		}
-		next.First = prev.First
-		if next.First.After(next.Trusted) {
+		next.First, next.Open = prev.First, !closed
+		if closed || next.First.After(next.Trusted) {
 			next.First = next.Trusted
 		}
 	}
 	gate := retentionOpen
 	switch {
-	case behind:
+	case closed:
 		gate = retentionBehind
 	case born.IsZero():
 		gate = retentionBirth
