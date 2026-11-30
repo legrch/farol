@@ -48,7 +48,7 @@ func historyCorpora(t *testing.T) []historyCorpus {
 	}
 	corpora := []historyCorpus{{"valid", selection, clone()}}
 	entries := clone()
-	corpora = append(corpora, historyCorpus{"unsettled-write", selection, append(entries, unsettledWriteBeyond(t, entries))})
+	corpora = append(corpora, historyCorpus{"unsettled-write", selection, append(entries, unsettledWrite(t))})
 	foreign := selection
 	foreign.OwnerID = "other-owner"
 	corpora = append(corpora, historyCorpus{"foreign-selection", foreign, clone()})
@@ -211,6 +211,96 @@ func compareStores(t *testing.T, selection SettledSelection, entries []settledBy
 		t.Fatalf("streaming gave %q, the original gave %q", got, want)
 	}
 	settledNativePreserved(t, root.Path, before)
+}
+
+func listNames(t *testing.T, mutations string) []string {
+	t.Helper()
+	dir, err := os.Open(mutations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+// placeStage adds a leftover writer stage file that the directory lists before
+// target (stageBefore) or after it, trying names until the listing agrees.
+func placeStage(t *testing.T, mutations, target string, stageBefore bool) {
+	t.Helper()
+	for n := 0; n < 4096; n++ {
+		path := filepath.Join(mutations, fmt.Sprintf(".%s.json.tmp-%d", strings.Repeat("a", 64), n))
+		write(t, path, []byte("x"), 0600)
+		listed := listNames(t, mutations)
+		if (slices.Index(listed, filepath.Base(path)) < slices.Index(listed, target)) == stageBefore {
+			return
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Fatalf("no stage file name lists on the wanted side of %s", target)
+}
+
+// With more than one fault in a store the hold-everything inspection refused in
+// a fixed order: a name that is not a record key first, then a record that
+// cannot be observed, then a record that fails qualification. The streaming
+// inspection gives the same code whichever fault the directory's own listing
+// reaches first, so each pair is built in both listing orders.
+func TestFreshInspectionRefusalCodeParityUnderMultipleFaults(t *testing.T) {
+	selection, base := settledHistoryFixture(t, 60)
+	malform := func(t *testing.T, mutations, key string) {
+		write(t, filepath.Join(mutations, key), []byte(`{"schemaVersion":`), 0600)
+	}
+	unobservable := func(t *testing.T, mutations, key string) {
+		if err := os.Chmod(filepath.Join(mutations, key), 0640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := base[0].key
+	cases := []struct {
+		name string
+		want string
+		run  func(t *testing.T, mutations string, stageFirst bool)
+	}{
+		{"stage-file-and-malformed-record", "COMPUTER_MUTATION_STORE_NOT_SETTLED", func(t *testing.T, mutations string, stageFirst bool) {
+			malform(t, mutations, target)
+			placeStage(t, mutations, target, stageFirst)
+		}},
+		{"stage-file-and-unobservable-record", "COMPUTER_MUTATION_STORE_NOT_SETTLED", func(t *testing.T, mutations string, stageFirst bool) {
+			unobservable(t, mutations, target)
+			placeStage(t, mutations, target, stageFirst)
+		}},
+		{"unobservable-record-and-malformed-record", "COMPUTER_MUTATION_STORE_UNAVAILABLE", func(t *testing.T, mutations string, malformedFirst bool) {
+			listed := listNames(t, mutations)
+			first, last := listed[0], listed[len(listed)-1]
+			if !malformedFirst {
+				first, last = last, first
+			}
+			malform(t, mutations, first)
+			unobservable(t, mutations, last)
+		}},
+	}
+	for _, c := range cases {
+		for _, firstFault := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/first-listed=%v", c.name, firstFault), func(t *testing.T) {
+				root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, base)
+				c.run(t, filepath.Join(root.Path, "mutations"), firstFault)
+				r, err := New(context.Background(), root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer r.Close()
+				_, oldErr := inspectOriginal(r, selection)
+				_, newErr := r.InspectFreshProcesses(context.Background(), selection)
+				code(t, oldErr, c.want)
+				code(t, newErr, c.want)
+			})
+		}
+	}
 }
 
 // Staging keeps its own bound: the 128-record limit is not a fresh-start wall

@@ -38,7 +38,7 @@ func TestFreshInventoryLowDescriptorLimitStreamsHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 		selection, entries := settledHistoryFixture(t, count)
-		entries = append(entries, unsettledWriteBeyond(t, entries))
+		entries = append(entries, unsettledWrite(t))
 		root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
 		before := settledNativeSnapshot(t, root.Path)
 		r, err := New(context.Background(), root)

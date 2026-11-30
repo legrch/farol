@@ -9,13 +9,10 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -191,25 +188,18 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	for _, chunk := range chunks {
 		entries = append(entries, settledBytes{key: chunk.key, raw: chunk.raw})
 	}
-	keys := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		keys = append(keys, entry.key)
-	}
-	sort.Strings(keys)
-	first, last := sort.SearchStrings(keys, parent), sort.SearchStrings(keys, parent)
+	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	// The parent and its chunks must lie far apart in the directory's own listing
+	// order, so a page-wise reader would see them on different pages.
+	listed := listedKeys(t, root)
+	position := func(key string) int { return slices.Index(listed, key) }
+	first, last := position(parent), position(parent)
 	for _, chunk := range chunks {
-		position := sort.SearchStrings(keys, chunk.key)
-		if position < first {
-			first = position
-		}
-		if position > last {
-			last = position
-		}
+		first, last = min(first, position(chunk.key)), max(last, position(chunk.key))
 	}
 	if last-first < 256 {
-		t.Fatal("fixture did not span a full inventory page")
+		t.Skipf("this volume lists the fixture's parent and chunks within %d names of each other", last-first)
 	}
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
 	before := settledNativeSnapshot(t, root.Path)
 	r, err := New(context.Background(), root)
 	if err != nil {
@@ -433,32 +423,38 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 	return selection, entries
 }
 
-// unsettledWriteBeyond returns a write-capable reservation whose key sorts after
-// every given key: the last position of a sorted inventory.
-func unsettledWriteBeyond(t *testing.T, entries []settledBytes) settledBytes {
+// unsettledWrite returns a write-capable reservation: the one UNKNOWN bit. The
+// verdict does not depend on where it lands in a listing.
+func unsettledWrite(t *testing.T) settledBytes {
 	t.Helper()
 	_, _, scope, intent := processFixture()
-	last := ""
-	for _, entry := range entries {
-		last = max(last, entry.key)
+	intent.OperationID = "unsettled-write"
+	intent.Seal.Write = true
+	key, err := recordKey(processIdentity(scope, intent.OperationID))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for n := 0; n < 1_000_000; n++ {
-		intent.OperationID = fmt.Sprintf("unsettled-write-%d", n)
-		intent.Seal.Write = true
-		key, err := recordKey(processIdentity(scope, intent.OperationID))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if key > last {
-			raw, err := encodeProcess(scope, intent)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return settledBytes{key: key, raw: raw}
-		}
+	raw, err := encodeProcess(scope, intent)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("no key sorts last")
-	return settledBytes{}
+	return settledBytes{key: key, raw: raw}
+}
+
+// listedKeys returns the names of a store in the order the directory lists
+// them, which is not sorted and differs between volumes.
+func listedKeys(t *testing.T, root Root) []string {
+	t.Helper()
+	dir, err := os.Open(filepath.Join(root.Path, "mutations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
 }
 
 func freshStoreOver(t *testing.T, selection SettledSelection, entries []settledBytes) (*Repository, Root) {
@@ -487,11 +483,11 @@ func TestFreshHistoryPastOldFileWallQualifies(t *testing.T) {
 	settledNativePreserved(t, root.Path, before)
 }
 
-// Doc 37 test 2. The unsettled write is the last key of 5,000 records and still
-// yields the one UNKNOWN bit.
+// Doc 37 test 2. One unsettled write among 5,000 records yields the one UNKNOWN
+// bit, wherever the listing puts it.
 func TestFreshHistoryPastOldFileWallKeepsUnsettledWrite(t *testing.T) {
 	selection, entries := settledHistoryFixture(t, 5000)
-	entries = append(entries, unsettledWriteBeyond(t, entries))
+	entries = append(entries, unsettledWrite(t))
 	if len(entries) <= oldFileWall {
 		t.Fatalf("fixture has %d files, not past the old wall", len(entries))
 	}
@@ -504,17 +500,13 @@ func TestFreshHistoryPastOldFileWallKeepsUnsettledWrite(t *testing.T) {
 	settledNativePreserved(t, root.Path, before)
 }
 
-// Doc 37 test 3. A malformed record deep in the store still refuses with the
+// Doc 37 test 3. A malformed record deep in the listing still refuses with the
 // preserved-store code, never an unknown bit and never a pass.
 func TestFreshHistoryPastOldFileWallRefusesMalformedRecord(t *testing.T) {
 	selection, entries := settledHistoryFixture(t, 5000)
-	keys := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		keys = append(keys, entry.key)
-	}
-	sort.Strings(keys)
 	r, root := freshStoreOver(t, selection, entries)
-	if err := os.WriteFile(filepath.Join(root.Path, "mutations", keys[4500]), []byte(`{"schemaVersion":`), 0600); err != nil {
+	// The record at position 4,500 of the directory's own listing order.
+	if err := os.WriteFile(filepath.Join(root.Path, "mutations", listedKeys(t, root)[4500]), []byte(`{"schemaVersion":`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	before := settledNativeSnapshot(t, root.Path)
@@ -573,40 +565,28 @@ func largeOutputTerminals(t *testing.T, over int64) (SettledSelection, []settled
 	return selection, entries, total
 }
 
-// Doc 37 test 4. Output records beyond the old 64 MiB content wall qualify, and
-// the inspection holds none of their bytes: the heap grows by a fraction of the
-// store, where the old inspection kept every record in memory.
+// Doc 37 test 4. Output records beyond the old 64 MiB content wall qualify. That
+// the inspection holds none of their bytes is checked deterministically by
+// TestStreamRetainsStateNotRecordBytes.
 func TestFreshHistoryPastOldByteWallQualifies(t *testing.T) {
 	selection, entries, total := largeOutputTerminals(t, freshInventoryBytes+freshInventoryBytes/16)
-	r, _ := freshStoreOver(t, selection, entries)
-	// No snapshot of the profile is kept here: it would hold the whole store in
-	// memory and stretch the collector's headroom past what is being measured.
+	r, root := freshStoreOver(t, selection, entries)
 	entries = nil
-	runtime.GC()
-	var base runtime.MemStats
-	runtime.ReadMemStats(&base)
-	var peak uint64
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		var stats runtime.MemStats
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(5 * time.Millisecond):
-				runtime.ReadMemStats(&stats)
-				peak = max(peak, stats.HeapAlloc)
-			}
-		}
-	}()
 	unknown, err := r.InspectFreshProcesses(context.Background(), selection)
-	close(stop)
-	<-done
 	if err != nil || unknown {
 		t.Fatalf("%d bytes of settled output: unknown=%v err=%v", total, unknown, err)
 	}
-	if grown := int64(peak) - int64(base.HeapAlloc); grown > total/4 {
-		t.Fatalf("heap grew by %d bytes while inspecting %d bytes of records", grown, total)
+	// Only names and sizes are compared here: a snapshot of the bytes would hold
+	// the whole store in memory.
+	var sum int64
+	for _, name := range listedKeys(t, root) {
+		info, err := os.Stat(filepath.Join(root.Path, "mutations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum += info.Size()
+	}
+	if sum != total || sum <= freshInventoryBytes {
+		t.Fatalf("store holds %d bytes, fixture said %d, old wall %d", sum, total, int64(freshInventoryBytes))
 	}
 }

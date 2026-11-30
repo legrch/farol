@@ -300,8 +300,18 @@ func (o *nativeSettledObservation) load(key string) ([]byte, unix.Stat_t, error)
 
 // stream hands every record to visit, one at a time, with at most one record
 // descriptor open. It returns a witness per record for restream.
+//
+// Error precedence is the one the hold-everything inspection had. A names-only
+// listing runs first and refuses a name that is not a record key before any
+// record is opened. Then a record that cannot be observed (unavailable) outranks
+// a record that fails qualification, so visit is not called again after its
+// first error but the remaining records are still read.
 func (o *nativeSettledObservation) stream(visit func(key string, raw []byte) error) (map[string]recordWitness, error) {
+	if err := o.each(func(string) error { return nil }); err != nil {
+		return nil, err
+	}
 	witnesses := make(map[string]recordWitness)
+	var visitErr error
 	err := o.each(func(key string) error {
 		if _, duplicate := witnesses[key]; duplicate {
 			return settledRefusal()
@@ -311,10 +321,16 @@ func (o *nativeSettledObservation) stream(visit func(key string, raw []byte) err
 			return err
 		}
 		witnesses[key] = recordWitness{stat: initial, digest: sha256.Sum256(raw)}
-		return visit(key, raw)
+		if visitErr == nil {
+			visitErr = visit(key, raw)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if visitErr != nil {
+		return nil, visitErr
 	}
 	return witnesses, nil
 }

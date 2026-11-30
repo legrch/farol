@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -155,7 +156,9 @@ func TestStreamCancellationStopsAndReleasesDescriptors(t *testing.T) {
 	}
 }
 
-func TestStreamVisitorErrorStopsAtOnceAndReleasesDescriptors(t *testing.T) {
+// A qualification error is kept, the visitor is not called again, and the rest
+// of the store is still read so an unobservable record can outrank it.
+func TestStreamVisitorErrorIsKeptAndDescriptorsReleased(t *testing.T) {
 	o, _, _, _ := streamFixture(t, 600)
 	baseline := openDescriptors(t)
 	visits := 0
@@ -175,7 +178,7 @@ func TestStreamVisitorErrorStopsAtOnceAndReleasesDescriptors(t *testing.T) {
 // caller still sees it next to the refusal.
 func TestFreshStreamLateCancellationKeepsUnknown(t *testing.T) {
 	selection, entries := settledHistoryFixture(t, 90)
-	entries = append(entries, unsettledWriteBeyond(t, entries))
+	entries = append(entries, unsettledWrite(t))
 	r, root := freshStoreOver(t, selection, entries)
 	before := settledNativeSnapshot(t, root.Path)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -221,5 +224,45 @@ func TestFreshStreamKeepsTheWriterLock(t *testing.T) {
 			_ = other.Close()
 		}
 		t.Fatal("the inspection released the writer lock")
+	}
+}
+
+// The inspection keeps state, not records. After a stream of 24 MiB of output
+// records and a full collection, what is still live is far below the size of
+// the store. The qualifier and the witnesses are held to the end so the
+// measurement is of exactly what the inspection retains, and it does not depend
+// on when the collector happens to run.
+func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
+	selection, entries, total := largeOutputTerminals(t, 24<<20)
+	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	files := len(entries)
+	entries = nil
+	d, err := openNativeMode(root, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.close()
+	o := &nativeSettledObservation{d: d, ctx: context.Background()}
+	q, err := newHistoryQualifier(context.Background(), selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime.GC()
+	var base runtime.MemStats
+	runtime.ReadMemStats(&base)
+	witnesses, err := o.stream(q.add)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime.GC()
+	var live runtime.MemStats
+	runtime.ReadMemStats(&live)
+	if grown := int64(live.HeapAlloc) - int64(base.HeapAlloc); grown > total/32 {
+		t.Fatalf("%d bytes stay live after streaming %d files totalling %d bytes", grown, files, total)
+	}
+	unknown, err := q.finish()
+	runtime.KeepAlive(witnesses)
+	if err != nil || unknown {
+		t.Fatalf("unknown=%v err=%v", unknown, err)
 	}
 }

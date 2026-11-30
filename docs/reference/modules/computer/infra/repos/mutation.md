@@ -80,23 +80,39 @@ shell/process execution, Task/provider activation and packaging remain unactivat
 Known limitation: the separately selected preserved-record inspection and its
 IPC contract remain limited to 128 records. Fresh-start history inspection does
 not change that recovery limit or grant permission to replay an unknown effect.
-The fresh inspection streams the namespace and has no limit on the number or
-size of retained files. It lists the directory in batches, opens one record at a
-time, decodes it, keeps no record bytes and closes it, so it stays within a
-descriptor limit of 128 and its memory follows the count of records, not their
-size. Each record keeps a witness (its stat and the digest of its bytes) and
-every group check (a cleanup child with its scratch parent, an output chunk with
-the terminal that names it) runs after the last record, so the verdict does not
-depend on the order of the listing. A second pass reads every record again and
-requires the same names, stat and bytes, and a final stat of every name catches
-a record that changed after its own second read. Every refusal other than the
-two former limits is unchanged: a malformed record, a record that is not private
-or not a regular file, a name that is not a record key (including a leftover
-stage file), a foreign identity, an orphan or incomplete output publication and
-cancellation. Native qualification covers a store past 4,096 files and 64 MiB at
-a descriptor limit of 128, and agreement of the inspection with the earlier
-hold-everything inspection on stores under those walls. Cold-start time grows
-linearly: 3,332 files took about 0.3 s, 33,332 files about 3.3 s on one Mac.
+The fresh inspection streams the namespace. Three limits are separate:
+
+- **Aggregate.** There is no limit on the number of retained files or on their
+  total size. Memory follows the count of records (a witness and a decoded
+  parent or child per record), never their bytes: a store of 24 MiB of output
+  records keeps under 1/32 of that live after a full collection.
+- **Per record.** Each record is still capped at 64 KiB (`maxRecordBytes`),
+  must be a private (mode 0600, owner, one link) regular file of at least one
+  byte, and is read once per pass under a stable stat. A larger or malformed
+  record refuses.
+- **Descriptors.** One record descriptor is open at a time, plus the directory
+  being listed, so it runs within a descriptor limit of 128. The earlier
+  inspection held one descriptor per record.
+
+It lists the directory in batches. A first listing only validates names, so a
+name that is not a record key (a leftover stage file, for example) refuses
+before any record is opened. A second listing opens one record at a time,
+decodes it, keeps no record bytes and closes it. Each record keeps a witness (its
+stat and the digest of its bytes), and every group check (a cleanup child with its
+scratch parent, an output chunk with the terminal that names it) runs after the
+last record, so the verdict does not depend on listing order. A record that
+cannot be observed outranks one that fails qualification, as before. A third
+listing reads every record again and requires the same names, stat and bytes,
+and a final stat of every name catches a record that changed after its own second
+read. Every refusal other than the two former aggregate limits is unchanged: a
+malformed record, a record that is not private or not a regular file, a foreign
+identity, an orphan or incomplete output publication and cancellation. Native
+qualification covers a store past 4,096 files and 64 MiB at a descriptor limit
+of 128, agreement with the earlier hold-everything inspection under those walls,
+and the refusal order under several faults. Cold-start time grows linearly:
+3,332 files took about 0.3 s, 33,332 files about 3.3 s on one Mac. The 15 s
+startup handshake still bounds how large a store can be inspected synchronously;
+a later retention executor and time budget address that.
 The separate staging baseline still inspects at most 128 records; beyond that,
 the optional Deep test is unavailable. Historical writable processes without
 confirmed descendant cleanup can independently withhold that test. Supporting
