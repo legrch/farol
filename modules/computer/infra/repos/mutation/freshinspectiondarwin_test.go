@@ -228,7 +228,8 @@ func listNames(t *testing.T, mutations string) []string {
 }
 
 // placeStage adds a leftover writer stage file that the directory lists before
-// target (stageBefore) or after it, trying names until the listing agrees.
+// target (stageBefore) or after it, trying names until the listing agrees. The
+// test skips on a volume whose enumeration order cannot give that placement.
 func placeStage(t *testing.T, mutations, target string, stageBefore bool) {
 	t.Helper()
 	for n := 0; n < 4096; n++ {
@@ -242,7 +243,7 @@ func placeStage(t *testing.T, mutations, target string, stageBefore bool) {
 			t.Fatal(err)
 		}
 	}
-	t.Fatalf("no stage file name lists on the wanted side of %s", target)
+	t.Skipf("this volume lists no candidate stage file name on the wanted side of %s", target)
 }
 
 // With more than one fault in a store the hold-everything inspection refused in
@@ -300,6 +301,42 @@ func TestFreshInspectionRefusalCodeParityUnderMultipleFaults(t *testing.T) {
 				code(t, newErr, c.want)
 			})
 		}
+	}
+}
+
+// The names are checked before the selection, as the original did: a stage file
+// refuses as not settled even when the selection is invalid, and an invalid
+// selection on a clean store (empty included) refuses as not preserved.
+func TestFreshInspectionChecksNamesBeforeSelection(t *testing.T) {
+	_, base := settledHistoryFixture(t, 30)
+	invalid := SettledSelection{ProfileID: "profile", ComputerID: "computer"}
+	cases := []struct {
+		name    string
+		entries []settledBytes
+		stage   bool
+		want    string
+	}{
+		{"stage-file", base, true, "COMPUTER_MUTATION_STORE_NOT_SETTLED"},
+		{"clean-store", base, false, "COMPUTER_MUTATION_STORE_NOT_PRESERVED"},
+		{"empty-store", nil, false, "COMPUTER_MUTATION_STORE_NOT_PRESERVED"},
+		{"empty-store-stage-file", nil, true, "COMPUTER_MUTATION_STORE_NOT_SETTLED"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root, _, _, _ := settledNativeFixtureForRecords(t, invalid, nil, c.entries)
+			if c.stage {
+				write(t, filepath.Join(root.Path, "mutations", "."+strings.Repeat("a", 64)+".json.tmp-1"), []byte("x"), 0600)
+			}
+			r, err := New(context.Background(), root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			_, oldErr := inspectOriginal(r, invalid)
+			_, newErr := r.InspectFreshProcesses(context.Background(), invalid)
+			code(t, oldErr, c.want)
+			code(t, newErr, c.want)
+		})
 	}
 }
 

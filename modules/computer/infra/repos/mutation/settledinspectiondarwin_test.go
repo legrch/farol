@@ -4,6 +4,7 @@ package mutation
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -264,5 +265,36 @@ func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
 	runtime.KeepAlive(witnesses)
 	if err != nil || unknown {
 		t.Fatalf("unknown=%v err=%v", unknown, err)
+	}
+}
+
+// A failed directory read is unavailable even when the batch it returned holds a
+// name that is not a record key, and a later failure is not masked either.
+func TestWalkFailedReadOutranksInvalidName(t *testing.T) {
+	o := &nativeSettledObservation{ctx: context.Background()}
+	valid := strings.Repeat("a", 64) + ".json"
+	cases := map[string][]struct {
+		names []string
+		err   error
+	}{
+		"invalid-name-with-failed-read": {{[]string{"notes.txt"}, errors.New("EIO")}},
+		"valid-name-then-failed-read":   {{[]string{valid}, nil}, {nil, errors.New("EIO")}},
+		"invalid-name-without-failure":  {{[]string{"notes.txt"}, nil}},
+	}
+	want := map[string]string{
+		"invalid-name-with-failed-read": "COMPUTER_MUTATION_STORE_UNAVAILABLE",
+		"valid-name-then-failed-read":   "COMPUTER_MUTATION_STORE_UNAVAILABLE",
+		"invalid-name-without-failure":  "COMPUTER_MUTATION_STORE_NOT_SETTLED",
+	}
+	for name, batches := range cases {
+		t.Run(name, func(t *testing.T) {
+			next := 0
+			err := o.walk(func(int) ([]string, error) {
+				b := batches[next]
+				next++
+				return b.names, b.err
+			}, func(string) error { return nil })
+			code(t, err, want[name])
+		})
 	}
 }

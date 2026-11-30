@@ -171,7 +171,11 @@ total size of retained records is limited (each record keeps its 64 KiB cap);
 the 128-record bound now applies only to the optional staging baseline.
 Corruption, unsupported records, a name that is not a record key, changed roots
 or a record that changes during inspection refuse as
-`FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED`.
+`FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED`. A second pass re-reads every record
+and requires the same names, metadata and bytes; a final stat of every name then
+catches a metadata or size change after that record's own re-read. It does not
+detect a write that changes nothing the stat shows, or one made after the final
+stat; the writer lock excludes cooperating writers only.
 
 After the existing core and MCP owner locks exclude the old owners, a canonical
 writable process reservation without a terminal, or a terminal without confirmed

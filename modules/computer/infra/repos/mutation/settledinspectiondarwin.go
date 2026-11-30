@@ -247,36 +247,44 @@ func (o *nativeSettledObservation) each(visit func(name string) error) error {
 		return unavailable()
 	}
 	f := os.NewFile(uintptr(fd), "settled-mutation-inventory")
-	var walkErr error
-	for walkErr == nil {
+	walkErr := o.walk(f.Readdirnames, visit)
+	closeErr := f.Close()
+	if walkErr != nil {
+		return walkErr
+	}
+	if closeErr != nil {
+		return unavailable()
+	}
+	return o.check()
+}
+
+// walk reads names in batches through read until its end and calls visit for
+// each. A failed read outranks every name in the batch it returned, so an
+// invalid name cannot mask a failed directory read.
+func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit func(name string) error) error {
+	for {
 		if o.ctx != nil && o.ctx.Err() != nil {
-			walkErr = unavailable()
-			break
+			return unavailable()
 		}
-		batch, readErr := f.Readdirnames(256)
+		batch, readErr := read(256)
+		if readErr != nil && readErr != io.EOF {
+			return unavailable()
+		}
 		for _, name := range batch {
 			if !validKey(name) {
-				walkErr = settledRefusal()
-				break
+				return settledRefusal()
 			}
-			if walkErr = visit(name); walkErr != nil {
-				break
+			if err := visit(name); err != nil {
+				return err
 			}
 		}
 		switch {
-		case walkErr != nil:
 		case readErr == io.EOF:
-			closeErr := f.Close()
-			if closeErr != nil {
-				return unavailable()
-			}
-			return o.check()
-		case readErr != nil || len(batch) == 0:
-			walkErr = unavailable()
+			return nil
+		case len(batch) == 0:
+			return unavailable()
 		}
 	}
-	_ = f.Close()
-	return walkErr
 }
 
 // load opens one record, reads and verifies it exactly as read does, and closes
@@ -307,11 +315,25 @@ func (o *nativeSettledObservation) load(key string) ([]byte, unix.Stat_t, error)
 // a record that fails qualification, so visit is not called again after its
 // first error but the remaining records are still read.
 func (o *nativeSettledObservation) stream(visit func(key string, raw []byte) error) (map[string]recordWitness, error) {
-	if err := o.each(func(string) error { return nil }); err != nil {
+	if err := o.streamNames(); err != nil {
 		return nil, err
 	}
+	return o.streamRecords(visit, nil)
+}
+
+// streamNames is the names-only listing: it refuses a name that is not a record
+// key before any record is opened.
+func (o *nativeSettledObservation) streamNames() error {
+	return o.each(func(string) error { return nil })
+}
+
+// streamRecords is the record pass of stream. late, when set, is an error the
+// caller could only learn after the names pass (an invalid selection); it ranks
+// with a qualification error, below an unobservable record, and is returned even
+// when there is no record to visit.
+func (o *nativeSettledObservation) streamRecords(visit func(key string, raw []byte) error, late error) (map[string]recordWitness, error) {
 	witnesses := make(map[string]recordWitness)
-	var visitErr error
+	visitErr := late
 	err := o.each(func(key string) error {
 		if _, duplicate := witnesses[key]; duplicate {
 			return settledRefusal()

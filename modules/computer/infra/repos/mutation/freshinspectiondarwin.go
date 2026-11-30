@@ -84,12 +84,18 @@ func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection 
 	if err != nil {
 		return false, err
 	}
-	q, err := newHistoryQualifier(ctx, selection)
-	if err != nil {
+	observation := &nativeSettledObservation{d: borrowed, ctx: ctx}
+	// Names are checked before the selection, as the hold-everything inspection
+	// did: a stage file refuses as not settled even for an invalid selection.
+	if err := observation.streamNames(); err != nil {
 		return false, err
 	}
-	observation := &nativeSettledObservation{d: borrowed, ctx: ctx}
-	witnesses, err := observation.stream(q.add)
+	q, selectionErr := newHistoryQualifier(ctx, selection)
+	visit := func(string, []byte) error { return nil }
+	if selectionErr == nil {
+		visit = q.add
+	}
+	witnesses, err := observation.streamRecords(visit, selectionErr)
 	if err != nil {
 		return false, err
 	}
