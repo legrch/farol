@@ -5,6 +5,7 @@ package mutation
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
@@ -264,8 +266,282 @@ func TestRetainSecondStartPrunesSettledGroupsAndKeepsEverythingElseByteIdentical
 	}
 }
 
+// addAged stores one group whose newest member is exactly age old.
+func (s *retentionStore) addAged(age time.Duration, protected bool, records ...retentionRecord) {
+	truth := retentionTruth{protected: protected, age: age}
+	for _, r := range records {
+		s.entries = append(s.entries, settledBytes{key: r.key, raw: bytes.Clone(r.raw)})
+		s.members = append(s.members, retentionMember{key: r.key, size: int64(len(r.raw)), mtime: clockOrigin.Add(-age), protected: protected, links: r.links})
+		truth.keys = append(truth.keys, r.key)
+	}
+	slices.Sort(truth.keys)
+	s.groups = append(s.groups, truth)
+}
+
+func newEmptyStore(t *testing.T, seed uint64) *retentionStore {
+	s := newRetentionStore(t, seed, 0)
+	return s
+}
+
+// settledMutation is one completed owner mutation: a group of one record.
+func (s *retentionStore) settledMutation(i int) retentionRecord {
+	_, _, owner := ownerFixture(s.t)
+	b := owner.Binding()
+	b.Identity.OperationID = fmt.Sprintf("bulk-%d", i)
+	state, err := domain.NewPrepared(b)
+	s.must(err)
+	state, err = state.Complete(domain.Receipt{Operation: domain.WriteKind, RelativePath: "file.md", Bytes: 12, AfterSHA256: strings.Repeat("b", 64)})
+	s.must(err)
+	raw, err := encode(state)
+	s.must(err)
+	key, err := recordKey(b.Identity)
+	s.must(err)
+	return retentionRecord{key: key, raw: raw}
+}
+
+// outputTerminal is a settled Shell terminal with one output chunk.
+func (s *retentionStore) outputTerminal(i, size int) []retentionRecord {
+	value := terminalValue(bytes.Repeat([]byte{byte(i)}, size), nil)
+	value.Intent.OperationID = fmt.Sprintf("terminal-%d", i)
+	raw, chunks, err := encodeProcessTerminal(value)
+	s.must(err)
+	key, err := recordKey(processIdentity(value.Scope, value.Intent.OperationID))
+	s.must(err)
+	records := []retentionRecord{{key: key, raw: raw}}
+	for _, chunk := range chunks {
+		records = append(records, retentionRecord{key: chunk.key, raw: chunk.raw, links: []string{key}})
+	}
+	return records
+}
+
+// bulkStore is a store of the owner's observed shape: about 1.2 files and 9 KiB
+// per record. retained records are young; old settled single records are the
+// prunable ones.
+func bulkStore(t *testing.T, retained, old int) *retentionStore {
+	s := newEmptyStore(t, 99)
+	for i := 0; i < retained; i++ {
+		age := time.Hour + time.Duration(i%1000)*time.Minute
+		if i%5 == 0 {
+			s.addAged(age, false, s.outputTerminal(i, 40000)...)
+		} else {
+			s.addAged(age, false, s.settledMutation(i))
+		}
+	}
+	for i := 0; i < old; i++ {
+		s.addAged(20*day+time.Duration(i)*time.Minute, false, s.settledMutation(retained+i))
+	}
+	return s
+}
+
+func TestRetainSkipVersionFiveThousandRecordsOverSixtyDays(t *testing.T) {
+	store := newRetentionStore(t, 41, 2600)
+	// The protected groups the fixture must prove survive stay under 30 days.
+	for i := range store.members {
+		if m := &store.members[i]; m.protected && clockOrigin.Sub(m.mtime) > 27*day {
+			m.mtime = clockOrigin.Add(-20 * day)
+		}
+	}
+	if n := len(store.entries); n < 5000 {
+		t.Fatalf("fixture has %d records, want at least 5,000", n)
+	}
+	g := newRig(t, store)
+	before := g.stored()
+	policy := retentionPolicy{}
+	var trusted time.Time
+	for start := 0; start < 8; start++ {
+		wall := at(time.Duration(start) * secondStart)
+		result := g.start(wall, func(o *RetainOptions) { o.policy = policy })
+		trusted = at(time.Duration(start) * 24 * time.Hour)
+		if start >= 1 && len(result.Reports) == 0 {
+			break
+		}
+		for _, rep := range result.Reports {
+			if rep.Err != "" {
+				t.Fatalf("start %d: %+v", start, rep)
+			}
+		}
+	}
+	gone := keptAfter(t, g, trusted, policy)
+	after := g.stored()
+	if len(gone) < 1000 {
+		t.Fatalf("only %d records prunable: the fixture does not exercise the passes", len(gone))
+	}
+	for key, raw := range before {
+		if gone[key] {
+			if _, ok := after[key]; ok {
+				t.Fatalf("settled record %s older than 7 days survived", key[:8])
+			}
+			continue
+		}
+		if !bytes.Equal(after[key], raw) {
+			t.Fatalf("record %s changed or vanished", key[:8])
+		}
+	}
+	if err := oldBuildAccepts(g.dir(), g.selection); err != nil {
+		t.Fatalf("old build refuses the pruned store: %v", err)
+	}
+	// Every protected group, the unknown write terminal, the v4 intent and the
+	// outcome_unknown records among them, is byte-identical.
+	protected := 0
+	for n, e := range store.entries {
+		if store.members[n].protected {
+			protected++
+			if !bytes.Equal(after[e.key], e.raw) {
+				t.Fatalf("protected record %s is not byte-identical", e.key[:8])
+			}
+		}
+	}
+	if protected == 0 {
+		t.Fatal("the fixture holds no protected record")
+	}
+	t.Logf("records %d -> %d, protected kept %d", len(before), len(after), protected)
+}
+
+// protectedKinds are the kinds doc 39 lists as outliving settled history.
+func protectedKinds(t *testing.T, store *retentionStore) map[string]bool {
+	t.Helper()
+	seen := map[string]bool{}
+	exists := func(string) bool { return true }
+	for n, e := range store.entries {
+		if !store.members[n].protected {
+			continue
+		}
+		var header struct {
+			Version uint8  `json:"schemaVersion"`
+			Kind    string `json:"kind"`
+		}
+		var skip struct {
+			Record any `json:"record"`
+		}
+		_ = skip
+		raw := e.raw
+		if err := decodeStrict(raw, &struct {
+			Version uint8           `json:"schemaVersion"`
+			Kind    string          `json:"kind"`
+			Record  json.RawMessage `json:"record"`
+		}{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &header); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := classifyRetained(store.selection, e.key, raw, exists)
+		if err != nil || !rec.protected {
+			continue
+		}
+		seen[fmt.Sprintf("%d/%s", header.Version, header.Kind)] = true
+	}
+	return seen
+}
+
+func TestRetainProtectedKindsSurviveTwentyNineDaysAndExpireWithAuditAtThirtyOne(t *testing.T) {
+	store := newRetentionStore(t, 5, 500)
+	kinds := protectedKinds(t, store)
+	for _, want := range []string{"4/workspace_connector_process", "6/workspace_connector_process_terminal", "2/workspace_owner_mutation", "3/workspace_connector_mutation", "7/workspace_owner_selftest_scratch"} {
+		if !kinds[want] {
+			t.Fatalf("the fixture has no protected %s (have %v)", want, kinds)
+		}
+	}
+	trusted := at(24 * time.Hour)
+	setAge := func(g *retainRig, age time.Duration) {
+		for n, e := range store.entries {
+			if !store.members[n].protected {
+				continue
+			}
+			m := trusted.Add(-age)
+			if err := os.Chtimes(filepath.Join(g.dir(), e.key), m, m); err != nil {
+				t.Fatal(err)
+			}
+			store.members[n].mtime = m
+		}
+	}
+	// Only the protected groups; settled ones would drive the passes themselves.
+	var protectedOnly []settledBytes
+	var members []retentionMember
+	for n, e := range store.entries {
+		if store.members[n].protected {
+			protectedOnly = append(protectedOnly, e)
+			members = append(members, store.members[n])
+		}
+	}
+	store.entries, store.members = protectedOnly, members
+	for _, tc := range []struct {
+		name    string
+		age     time.Duration
+		expired bool
+	}{{"29 days", 29 * day, false}, {"31 days", 31 * day, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRig(t, store)
+			setAge(g, tc.age)
+			before := g.stored()
+			policy := retentionPolicy{groups: 1}
+			// The first start never prunes or expires, whatever the age.
+			g.start(at(0), func(o *RetainOptions) { o.policy = policy })
+			if !equalStores(before, g.stored()) {
+				t.Fatal("the first start touched protected records")
+			}
+			// Under 24 h of trusted time since the first start: still closed.
+			g.start(at(23*time.Hour), func(o *RetainOptions) { o.policy = policy })
+			if !equalStores(before, g.stored()) {
+				t.Fatal("expiry ran before two starts a day apart")
+			}
+			result := g.start(at(secondStart), func(o *RetainOptions) { o.policy = policy })
+			after := g.stored()
+			if !tc.expired {
+				if !equalStores(before, after) || len(result.Reports) != 0 {
+					t.Fatalf("a protected record at %s was touched: %+v", tc.name, result)
+				}
+				if _, err := os.Stat(g.retentionPath("audit")); err == nil {
+					t.Fatal("an audit log exists though nothing expired")
+				}
+				return
+			}
+			if len(after) != 0 {
+				t.Fatalf("%d protected records survived 31 days", len(after))
+			}
+			if len(result.Reports) == 0 || result.Reports[0].Expired == 0 || result.Reports[0].Err != "" {
+				t.Fatalf("no expiry reported: %+v", result)
+			}
+			logged := auditBytes(t, g)
+			for key, raw := range before {
+				if got, ok := logged[key]; !ok || !bytes.Equal(got, raw) {
+					t.Fatalf("expired record %s is not in the audit log byte for byte", key[:8])
+				}
+			}
+		})
+	}
+}
+
+// auditBytes reads every audit segment and returns the retained bytes by key.
+func auditBytes(t *testing.T, g *retainRig) map[string][]byte {
+	t.Helper()
+	out := map[string][]byte{}
+	entries, err := os.ReadDir(g.retentionPath("audit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range entries {
+		raw, err := os.ReadFile(g.retentionPath("audit", f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+			var e auditEntry
+			if err := json.Unmarshal(line, &e); err != nil {
+				t.Fatalf("audit line: %v", err)
+			}
+			for _, m := range e.Group {
+				if e.Retained {
+					out[m.Key] = m.Raw
+				}
+			}
+		}
+	}
+	return out
+}
+
 var _ = errors.New
 var _ = exec.Command
-var _ = strings.Contains
 var _ = sync.Mutex{}
 var _ = syscall.Getpid
+var _ = strings.Contains

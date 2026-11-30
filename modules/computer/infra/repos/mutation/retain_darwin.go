@@ -99,7 +99,7 @@ func (r *Repository) newRetainer(opts RetainOptions) (*retainer, error) {
 	if n < 5 || d.pins[n-1].name != "mutations" || d.pins[n-2].name != "computer" || d.pins[n-3].name != "go-core" {
 		return nil, unavailable()
 	}
-	p := &retainer{r: r, d: d, opt: opts, uid: d.root.OwnerUID, state: d.pins[n-4].fd, gocore: d.pins[n-3].fd, computer: d.pins[n-2].fd}
+	p := &retainer{r: r, d: d, opt: opts, noClone: opts.noClone, uid: d.root.OwnerUID, state: d.pins[n-4].fd, gocore: d.pins[n-3].fd, computer: d.pins[n-2].fd}
 	computer := d.pins[n-2].initial
 	p.dev = computer.Dev
 	fd, err := ensureDir(p.state, "retention", p.uid, computer.Dev)
@@ -556,6 +556,11 @@ func (p *retainer) pass(ctx context.Context, n int) (more bool) {
 		return finish(retainCode(err), errors.Is(err, errRetainAbort))
 	}
 	if set.idle {
+		// Nothing is old enough to prune. A store still above the old builds'
+		// walls inside the floor is reported, never trimmed.
+		if len(set.names) > retentionWallNames || p.storeBytes(set) > retentionWallBytes {
+			p.report(RetainReport{Pass: n, Unknown: true})
+		}
 		return false
 	}
 	plan, err := planRetention(p.opt.policy, p.trust, set.members)

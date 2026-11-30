@@ -164,7 +164,9 @@ func (p *retainer) auditAppend(lines []auditLine) error {
 			return err
 		}
 		f := os.NewFile(uintptr(fd), auditCurrent)
+		p.opt.fault("audit-append")
 		_, writeErr := f.Write(batch.Bytes())
+		p.opt.fault("audit-written")
 		syncErr := f.Sync()
 		closeErr := f.Close()
 		batch.Reset()

@@ -77,6 +77,7 @@ type RetainOptions struct {
 	free      func() (uint64, bool)
 	fault     func(point string)
 	hold      func()
+	noClone   bool
 }
 
 // RetainReport describes what one retention step did. It carries no path and
