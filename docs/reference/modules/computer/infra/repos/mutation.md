@@ -139,3 +139,37 @@ refusal, and preservation without writes/fences/repair. Every owner-inspection
 fixture is retained under `/private/tmp/farol-owner-inspection-*`, including
 failed/unknown cases. These synthetic records are neither successful app
 publications nor process, ACK, recovery or installed-route evidence.
+
+## Retention planner (pure)
+
+`policy.go`, `plan.go` and `clock.go` decide which retained groups a cleanup
+pass would prune or expire. They read metadata and a trusted clock and have no
+filesystem, process or ambient-clock effect; nothing here deletes a record and
+nothing calls them yet.
+
+- A group is a connected set of records (a terminal and its output chunks, a
+  scratch parent with its cleanup child and file mutation, a self-test parent
+  and its marker). It is deleted whole or not at all. Group age is trusted now
+  minus the newest clamped mtime among its members.
+- Settled groups are prunable when older than 7 days, which is also the Shell
+  replay floor. A group with any protected member (a v4 intent, an unconfirmed
+  write terminal, a prepared or `outcome_unknown` record) is prunable only at 30
+  days and is then marked `expire`, so its bytes go to the audit log first. The
+  caller decides which members are protected and which records link; the planner
+  trusts that metadata and refuses an undecodable record, a stage file, an orphan
+  chunk, a link to a missing key or a repeated key (`errRetentionStore`).
+- A pass starts when 256 groups or 4 MiB are prunable, or any prunable group is
+  older than 14 days. It selects at most 512 groups, oldest first. The size walls
+  of the old builds (4,096 names, 64 MiB) never delete anything; a store still
+  above them after every prunable group is gone is reported as `unknown`.
+  Policy floors (7 and 30 days) are enforced by `bounded()`.
+- `retention/clock.json` (`retentionClock`) adds at most 24 hours of trusted time
+  per start, so a forward wall-clock jump of J days moves it by one day. A wall
+  clock behind the previous start leaves trusted time unchanged and skips pruning
+  for that start; an unreadable or missing file, or an unknown profile creation
+  time, closes the gate; no prune or expiry runs until trusted time is 24 hours
+  past the first recorded start. An mtime in the future by more than five
+  minutes or older than the profile's creation counts as trusted now.
+- The property test builds random stores of every group kind from real encoded
+  records and requires the unchanged fresh qualifier to accept what remains after
+  every plan.
