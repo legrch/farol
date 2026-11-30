@@ -28,6 +28,9 @@ func TestRetentionPolicyFloorsCannotBeShortened(t *testing.T) {
 	if long.settled != 40*24*time.Hour || long.unknown != long.settled {
 		t.Fatalf("expiry may not come before the settled age: %+v", long)
 	}
+	if big := (retentionPolicy{batch: 1 << 20}).bounded(); big.batch != retentionBatch {
+		t.Fatalf("a batch above 512 was kept: %d", big.batch)
+	}
 	if neg := (retentionPolicy{overdue: -1, groups: -1, bytes: -1, batch: -1}).bounded(); neg != defaultRetentionPolicy() {
 		t.Fatalf("negative values were kept: %+v", neg)
 	}

@@ -206,6 +206,19 @@ func TestRetentionPlanBatchTakesTheOldestGroupsFirst(t *testing.T) {
 	}
 }
 
+func TestRetentionPlanBatchNeverExceedsFiveHundredTwelve(t *testing.T) {
+	members := make([]retentionMember, 1300)
+	for i := range members {
+		members[i] = aged(fmt.Sprintf("g%05d", i), 9*day, 1, false)
+	}
+	for _, batch := range []int{0, 512, 513, 1 << 20} {
+		p := mustPlan(t, retentionPolicy{groups: 1, batch: batch}, openTrust(), members)
+		if len(p.groups) != 512 || p.prunable != 1300 {
+			t.Fatalf("batch %d selected %d of %d", batch, len(p.groups), p.prunable)
+		}
+	}
+}
+
 func TestRetentionPlanAbortsOnAnythingThatIsNotAClosedRecordSet(t *testing.T) {
 	base := func() []retentionMember {
 		return []retentionMember{aged("a", 10*day, 1, false, "b"), aged("b", 10*day, 1, false)}
@@ -255,6 +268,21 @@ func TestRetentionPlanSizeWallsOnlyFlagUnknown(t *testing.T) {
 		if p.unknown != tc.unknown || p.pass || len(p.groups) != 0 || p.prunable != 0 {
 			t.Fatalf("%s: young records beyond the walls were touched or not flagged: %+v", name, p)
 		}
+	}
+	// Unknown follows what the plan really removes: nothing when no pass starts,
+	// and only one batch when more is prunable than a pass may take.
+	old := func(n int) []retentionMember {
+		out := make([]retentionMember, n)
+		for i := range out {
+			out[i] = aged(fmt.Sprintf("o%05d", i), 9*day, 1, false)
+		}
+		return out
+	}
+	if p := mustPlan(t, retentionPolicy{}, openTrust(), append(young(4000, 1), old(200)...)); p.pass || !p.unknown || p.prunable != 200 {
+		t.Fatalf("a pass that did not start was counted as removing groups: %+v", p)
+	}
+	if p := mustPlan(t, retentionPolicy{groups: 1, batch: 100}, openTrust(), append(young(4000, 1), old(200)...)); !p.pass || len(p.groups) != 100 || !p.unknown {
+		t.Fatalf("groups left for a later pass were counted as removed: %+v", p)
 	}
 	// Prunable groups leave first: a store over the wall only by old groups is
 	// not unknown once the plan removes them.
@@ -311,7 +339,7 @@ func TestRetentionForwardJumpAtOneStartDeletesAndExpiresNothing(t *testing.T) {
 			{key: "unknown-fresh", size: 10, mtime: start, protected: true},
 		}
 		wall := start.Add(jump)
-		_, trust = advanceRetentionClock(&state, wall, born)
+		jumped, trust := advanceRetentionClock(&state, wall, born)
 		if trust.gate != retentionOpen || trust.now.Sub(start) != day {
 			t.Fatalf("jump %v: trusted time moved by %v", jump, trust.now.Sub(start))
 		}
@@ -326,13 +354,13 @@ func TestRetentionForwardJumpAtOneStartDeletesAndExpiresNothing(t *testing.T) {
 			t.Fatalf("jump %v: the control does not show the hazard: %+v", jump, p)
 		}
 		// Ages then catch up one day per start, never at once.
-		next := state
+		next := jumped
 		var seen []int
 		for n := 1; n <= 40; n++ {
 			next, trust = advanceRetentionClock(&next, wall.Add(time.Duration(n)*day), born)
 			seen = append(seen, mustPlan(t, eager(), trust, store).prunable)
 		}
-		if seen[0] != 0 || !slices.Contains(seen, 1) || seen[len(seen)-1] < 2 || !slices.IsSorted(seen) {
+		if seen[0] > 1 || !slices.Contains(seen, 1) || seen[len(seen)-1] < 2 || !slices.IsSorted(seen) {
 			t.Fatalf("jump %v: catch-up is not gradual: %v", jump, seen)
 		}
 	}
@@ -601,6 +629,34 @@ func (s *retentionStore) qualify(t *testing.T, drop map[string]bool) error {
 	return err
 }
 
+// pruneAll applies passes of the largest batch the planner allows until it
+// finds nothing more, as the executor does across passes.
+func pruneAll(t *testing.T, members []retentionMember) (map[string]bool, []retentionMember) {
+	t.Helper()
+	drop := map[string]bool{}
+	for {
+		plan := mustPlan(t, retentionPolicy{groups: 1, batch: 1 << 20}, openTrust(), members)
+		if len(plan.groups) == 0 {
+			return drop, members
+		}
+		if len(plan.groups) > retentionBatch {
+			t.Fatalf("a pass selected %d groups", len(plan.groups))
+		}
+		for _, g := range plan.groups {
+			for _, key := range g.keys {
+				drop[key] = true
+			}
+		}
+		var rest []retentionMember
+		for _, m := range members {
+			if !drop[m.key] {
+				rest = append(rest, m)
+			}
+		}
+		members = rest
+	}
+}
+
 func TestRetentionPlanQualifierPassesAfterEveryPlanOnRandomGroupGraphs(t *testing.T) {
 	policies := []retentionPolicy{eager(), {groups: 1, batch: 1}, {groups: 1, batch: 3}, {}, {groups: 2, bytes: 1 << 10, batch: 5}}
 	planned, deleted := 0, 0
@@ -650,23 +706,11 @@ func TestRetentionPlanQualifierPassesAfterEveryPlanOnRandomGroupGraphs(t *testin
 			}
 		}
 		// Repeating the plan on what is left converges and keeps qualifying.
-		all := mustPlan(t, retentionPolicy{groups: 1, batch: 1 << 20}, openTrust(), store.members)
-		drop := map[string]bool{}
-		for _, g := range all.groups {
-			for _, key := range g.keys {
-				drop[key] = true
-			}
-		}
+		drop, rest := pruneAll(t, store.members)
 		if err := store.qualify(t, drop); err != nil {
 			t.Fatalf("seed %d: the full prune left an unqualified store: %v", seed, err)
 		}
-		var rest []retentionMember
-		for _, m := range store.members {
-			if !drop[m.key] {
-				rest = append(rest, m)
-			}
-		}
-		if again := mustPlan(t, retentionPolicy{groups: 1, batch: 1 << 20}, openTrust(), rest); again.prunable != 0 || len(again.groups) != 0 {
+		if again := mustPlan(t, retentionPolicy{groups: 1}, openTrust(), rest); again.prunable != 0 || len(again.groups) != 0 {
 			t.Fatalf("seed %d: a second plan found more to delete: %+v", seed, again)
 		}
 	}
@@ -685,11 +729,7 @@ func TestRetentionPlanPropertyDetectsGroupsSplitByMissingLinks(t *testing.T) {
 		for i := range unlinked {
 			unlinked[i].links = nil
 		}
-		plan := mustPlan(t, retentionPolicy{groups: 1, batch: 1 << 20}, openTrust(), unlinked)
-		drop := map[string]bool{}
-		for _, g := range plan.groups {
-			drop[g.keys[0]] = true
-		}
+		drop, _ := pruneAll(t, unlinked)
 		if store.qualify(t, drop) != nil {
 			failures++
 		}

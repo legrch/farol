@@ -33,7 +33,7 @@ type retentionPolicy struct {
 	// groups and bytes start a pass once that much is prunable.
 	groups int
 	bytes  int64
-	// batch bounds the groups one pass may select.
+	// batch bounds the groups one pass may select, never above 512.
 	batch int
 }
 
@@ -64,5 +64,6 @@ func (p retentionPolicy) bounded() retentionPolicy {
 	if p.batch <= 0 {
 		p.batch = d.batch
 	}
+	p.batch = min(p.batch, d.batch)
 	return p
 }

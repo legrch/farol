@@ -29,20 +29,26 @@ const (
 )
 
 // retentionClock is the content of retention/clock.json, written at every
-// fresh start. Trusted time advances by the real time between starts, at most
-// one day per start, so a clock that jumps forward by J days moves it by one
-// day, never by J. Pruning and expiry are driven by Trusted only.
+// fresh start. Trusted time advances only by wall time above the high-water
+// mark, at most one day per start, so a clock that jumps forward by J days
+// moves it by one day, never by J, and a clock that runs backwards and forwards
+// credits nothing twice. Trusted time never exceeds the wall clock of the start
+// that wrote it, so a record written under a clock that is behind cannot look
+// older than the trusted time that has really passed since. Pruning and expiry
+// are driven by Trusted only.
 type retentionClock struct {
-	// Wall is the wall clock seen at the last start.
+	// Wall is the high-water mark: the highest wall clock any start has seen.
+	// It is never lowered.
 	Wall time.Time `json:"wall"`
-	// Trusted is the time every age is measured against.
+	// Trusted is the time every age is measured against. Trusted <= Wall.
 	Trusted time.Time `json:"trusted"`
-	// First is the trusted time of the first recorded start.
+	// First is the trusted time of the first recorded start, or of the last
+	// start that found the wall clock below Trusted (two starts are needed again).
 	First time.Time `json:"first"`
 }
 
 func (c retentionClock) valid() bool {
-	return !c.Wall.IsZero() && !c.Trusted.IsZero() && !c.First.IsZero() && !c.First.After(c.Trusted)
+	return !c.Wall.IsZero() && !c.Trusted.IsZero() && !c.First.IsZero() && !c.First.After(c.Trusted) && !c.Trusted.After(c.Wall)
 }
 
 // retentionTrust is what one start may rely on.
@@ -64,18 +70,32 @@ func (t retentionTrust) age(mtime time.Time) time.Duration {
 }
 
 // advanceRetentionClock records one fresh start. A missing or invalid previous
-// state restarts the two-start rule from the wall clock. A wall clock behind
-// the previous start leaves trusted time unchanged and closes the gate for
-// this start only, because the new wall value is recorded as seen.
+// state restarts the two-start rule from the wall clock. Only the part of the
+// wall clock above the high-water mark is credited, capped at one day. A wall
+// clock below the high-water mark credits nothing, keeps the mark, closes the
+// gate, and pulls trusted time (and the first-start anchor) down to the wall
+// clock if it is below them, so records written under that clock are never
+// older than the trusted time that follows. The gate stays closed until the wall
+// clock passes the mark again and two starts a day apart have been credited.
 func advanceRetentionClock(prev *retentionClock, wall, born time.Time) (retentionClock, retentionTrust) {
 	wall, born = wall.UTC().Round(0), born.UTC().Round(0)
 	next := retentionClock{Wall: wall, Trusted: wall, First: wall}
 	behind := false
 	if prev != nil && prev.valid() {
-		elapsed := wall.Sub(prev.Wall)
-		behind = elapsed < 0
-		next.Trusted = prev.Trusted.Add(min(max(elapsed, 0), retentionStep))
+		behind = wall.Before(prev.Wall)
+		credit := min(max(wall.Sub(prev.Wall), 0), retentionStep)
+		next.Wall = prev.Wall
+		if wall.After(prev.Wall) {
+			next.Wall = wall
+		}
+		next.Trusted = prev.Trusted.Add(credit)
+		if next.Trusted.After(wall) {
+			next.Trusted = wall
+		}
 		next.First = prev.First
+		if next.First.After(next.Trusted) {
+			next.First = next.Trusted
+		}
 	}
 	gate := retentionOpen
 	switch {

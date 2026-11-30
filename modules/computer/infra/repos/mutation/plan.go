@@ -53,9 +53,10 @@ type retentionPlan struct {
 	// names and bytes describe the store as listed.
 	names int
 	bytes int64
-	// unknown reports that the store still exceeds the old walls after every
-	// prunable group is gone. The walls are a guard: they never delete anything
-	// the ages keep, so the start reports unknown and continues.
+	// unknown reports that the store still exceeds the old walls after the
+	// groups this plan selects are gone (none when no pass starts). The walls
+	// are a guard: they never delete anything the ages keep, so the start
+	// reports unknown and continues.
 	unknown bool
 }
 
@@ -129,20 +130,18 @@ func planRetention(policy retentionPolicy, trust retentionTrust, members []reten
 		plan.prunable++
 		overdue = overdue || g.age > policy.overdue
 	}
-	retainedNames := len(members)
-	retainedBytes := plan.bytes
-	for _, g := range prunable {
+	plan.pass = plan.prunable >= policy.groups || plan.prunableBytes >= policy.bytes || overdue
+	if plan.pass {
+		slices.SortFunc(prunable, func(a, b retentionGroup) int {
+			return cmp.Or(cmp.Compare(b.age, a.age), slices.Compare(a.keys, b.keys))
+		})
+		plan.groups = prunable[:min(len(prunable), policy.batch)]
+	}
+	retainedNames, retainedBytes := len(members), plan.bytes
+	for _, g := range plan.groups {
 		retainedNames -= len(g.keys)
 		retainedBytes -= g.size
 	}
 	plan.unknown = retainedNames > retentionWallNames || retainedBytes > retentionWallBytes
-	plan.pass = plan.prunable >= policy.groups || plan.prunableBytes >= policy.bytes || overdue
-	if !plan.pass {
-		return plan, nil
-	}
-	slices.SortFunc(prunable, func(a, b retentionGroup) int {
-		return cmp.Or(cmp.Compare(b.age, a.age), slices.Compare(a.keys, b.keys))
-	})
-	plan.groups = prunable[:min(len(prunable), policy.batch)]
 	return plan, nil
 }

@@ -59,25 +59,103 @@ func TestRetentionClockSmallGapsAdvanceByTheRealGap(t *testing.T) {
 	state, _ := clockStart(t, nil, clockOrigin)
 	_, trust := clockStart(t, state, clockOrigin.Add(90*time.Minute))
 	if trust.now.Sub(clockOrigin) != 90*time.Minute {
-		t.Fatalf("real elapsed time was not followed: %v", trust.now)
+		t.Fatalf("realTime elapsed time was not followed: %v", trust.now)
 	}
 }
 
-func TestRetentionClockBehindWallSkipsAndKeepsTrustedTime(t *testing.T) {
+func TestRetentionClockBehindWallCreditsNothingAndKeepsTheHighWaterMark(t *testing.T) {
 	state, _ := clockStart(t, nil, clockOrigin)
 	state, _ = clockStart(t, state, clockOrigin.Add(48*time.Hour))
+	mark := state.Wall
 	behind := clockOrigin.Add(10 * time.Hour)
 	next, trust := clockStart(t, state, behind)
-	if trust.gate != retentionBehind || !trust.now.Equal(state.Trusted) || !next.Trusted.Equal(state.Trusted) || !next.First.Equal(state.First) {
-		t.Fatalf("a clock behind changed trusted time or pruned: %+v %+v", next, trust)
+	if trust.gate != retentionBehind || !next.Wall.Equal(mark) {
+		t.Fatalf("a clock behind lowered the mark or pruned: %+v %+v", next, trust)
 	}
-	if !next.Wall.Equal(behind) {
-		t.Fatal("the wall clock seen was not recorded")
+	if !next.Trusted.Equal(behind) || next.First.After(next.Trusted) || !trust.now.Equal(behind) {
+		t.Fatalf("trusted time stayed above the wall clock: %+v", next)
 	}
-	// The next honest start works from the value just recorded.
-	_, trust = clockStart(t, next, behind.Add(6*time.Hour))
-	if trust.gate != retentionOpen || trust.now.Sub(state.Trusted) != 6*time.Hour {
-		t.Fatalf("recovery after a clock behind: %+v", trust)
+	// Every start below the mark stays closed and credits nothing.
+	for _, wall := range []time.Duration{11 * time.Hour, 40 * time.Hour, 47 * time.Hour} {
+		var tr retentionTrust
+		next, tr = clockStart(t, next, clockOrigin.Add(wall))
+		if tr.gate != retentionBehind || !next.Trusted.Equal(behind) || !next.Wall.Equal(mark) {
+			t.Fatalf("below the mark at +%v: %+v %+v", wall, next, tr)
+		}
+	}
+	// Only the part above the mark counts, and two starts a day apart come first.
+	next, trust = clockStart(t, next, mark.Add(6*time.Hour))
+	if trust.gate != retentionFirst || next.Trusted.Sub(behind) != 6*time.Hour || !next.Wall.Equal(mark.Add(6*time.Hour)) {
+		t.Fatalf("recovery credited more than the part above the mark: %+v %+v", next, trust)
+	}
+}
+
+func TestRetentionClockRollbackSequencesNeverOpenTheGate(t *testing.T) {
+	// T, T+23h, T, T+1h: the clock shows 24 h of progress, none of it new.
+	state, trust := clockStart(t, nil, clockOrigin)
+	for _, wall := range []time.Duration{23 * time.Hour, 0, time.Hour} {
+		state, trust = clockStart(t, state, clockOrigin.Add(wall))
+		if trust.gate == retentionOpen {
+			t.Fatalf("the gate opened at +%v", wall)
+		}
+	}
+	// Alternating T and T+24h credits one day once and then nothing.
+	state, trust = clockStart(t, nil, clockOrigin)
+	for n := 1; n <= 100; n++ {
+		wall := clockOrigin
+		if n%2 == 1 {
+			wall = clockOrigin.Add(24 * time.Hour)
+		}
+		state, trust = clockStart(t, state, wall)
+		if state.Trusted.Before(clockOrigin) || state.Trusted.After(clockOrigin.Add(24*time.Hour)) {
+			t.Fatalf("start %d: trusted time left [T, T+24h]: %v", n, state.Trusted.Sub(clockOrigin))
+		}
+		if n >= 2 && trust.gate == retentionOpen {
+			t.Fatalf("start %d: the gate opened again", n)
+		}
+	}
+}
+
+// After a rollback, a record written under any clock must never look older than
+// the realTime time since it was written, beyond the one day a single start may
+// credit. The test keeps the realTime timeline apart from the wall clock.
+func TestRetentionClockRollbackDoesNotAgeNewRecords(t *testing.T) {
+	realTime := func(hours int) time.Time { return clockOrigin.Add(time.Duration(hours) * time.Hour) }
+	state, trust := clockStart(t, nil, realTime(0))
+	for n := 1; n <= 30; n++ {
+		state, trust = clockStart(t, state, realTime(24*n))
+	}
+	if trust.gate != retentionOpen {
+		t.Fatal("setup: the honest profile never opened")
+	}
+	type written struct{ mtime, at time.Time }
+	var records []written
+	// The wall clock is set 40 days back for three starts, an hour apart; each
+	// start writes a record stamped with that wall clock.
+	for n := 1; n <= 3; n++ {
+		at, wall := realTime(24*30+n), realTime(24*30+n).Add(-40*24*time.Hour)
+		state, trust = clockStart(t, state, wall)
+		if trust.gate == retentionOpen {
+			t.Fatal("the gate was open under a clock 40 days behind")
+		}
+		records = append(records, written{mtime: wall, at: at})
+	}
+	// The clock is corrected a day later; daily starts follow, each writing too.
+	for n := 0; n < 15; n++ {
+		at := realTime(24*31 + 24*n)
+		state, trust = clockStart(t, state, at)
+		for _, r := range records {
+			if age := trust.age(r.mtime); age > at.Sub(r.at)+retentionStep {
+				t.Fatalf("start %d: a record written %v ago looks %v old", n, at.Sub(r.at), age)
+			}
+		}
+		if trust.gate == retentionOpen {
+			store := []retentionMember{{key: "a", size: 1, mtime: records[0].mtime}, {key: "b", size: 1, mtime: records[2].mtime, protected: true}}
+			if plan := mustPlan(t, eager(), trust, store); at.Sub(records[0].at) < 6*24*time.Hour && plan.prunable != 0 {
+				t.Fatalf("start %d: records written %v ago became eligible", n, at.Sub(records[0].at))
+			}
+		}
+		records = append(records, written{mtime: at, at: at})
 	}
 }
 
@@ -112,7 +190,7 @@ func TestRetentionTrustClampsImpossibleMtimes(t *testing.T) {
 		mtime time.Time
 		age   time.Duration
 	}{
-		"real":             {clockOrigin.Add(-8 * 24 * time.Hour), 8 * 24 * time.Hour},
+		"realTime":         {clockOrigin.Add(-8 * 24 * time.Hour), 8 * 24 * time.Hour},
 		"born":             {trust.born, 100 * 24 * time.Hour},
 		"before-born":      {trust.born.Add(-time.Nanosecond), 0},
 		"ancient":          {time.Unix(0, 0), 0},
