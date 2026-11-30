@@ -1,5 +1,8 @@
-import { app } from "electron";
-import { terminateDesktopStartup } from "./desktop-startup-failure";
+import { app, dialog } from "electron";
+import {
+  startupNoticeAllowed,
+  terminateDesktopStartup,
+} from "./desktop-startup-failure";
 
 // Keep main.ts behind a handled dynamic import. A synchronous failure while
 // its build/configuration contracts are evaluated is therefore a classified
@@ -11,6 +14,13 @@ void import("./main").catch((error: unknown) => {
     {
       write: (message) => process.stderr.write(message),
       exit: (code) => app.exit(code),
+      // The existing startup failure dialog; no userData is touched to show it.
+      ...(startupNoticeAllowed(process.env)
+        ? {
+            notify: (title: string, message: string) =>
+              dialog.showErrorBox(title, message),
+          }
+        : {}),
     },
   );
 });
