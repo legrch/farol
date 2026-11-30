@@ -90,7 +90,8 @@ revocation and approval renewal are never blocked; admission is refused while
 it is above. Reads have no participant count limit, only a 16 MiB
 corruption guard, so a later release's larger snapshot opens here. The write
 bound is lifted in the release after next, once the rollback predecessor reads
-larger snapshots. Revoked participants are kept. Connector reconnects within
+larger snapshots. Revoked participants are kept until retention drops them
+(next paragraph). Connector reconnects within
 one backend lifetime and connector generation resume one participant, so the
 bound counts generations, backend lifetimes and other admissions, not
 reconnects. Workspace,
@@ -98,6 +99,22 @@ exclusion and exact-path bounds retain the existing admission limits. Saturation
 fails closed before publication; identities or exclusions are never dropped.
 The internal encoding has exactly one form: unknown, duplicate, missing,
 differently cased keys, invalid enums/counters and trailing data are refused.
+
+`Retain` bounds that history. At a fresh start, before the lifetime's first
+publish or admission, it drops every whole participant subtree whose members'
+grants all expired more than 7 days ago, and only while the snapshot holds more
+than 128 participants. Age is the grant expiry: no revocation time is stored,
+so a revoked participant with a later expiry stays until then, and an active or
+recently ended participant is never touched. The rewrite is the ordinary
+protected commit with the same schema, so it advances the revision by one and
+the 0.5.24 reader still opens it. Nothing else durable names a participant: the
+stop ledger, continuity journal and connection-check journal carry none, and a
+mutation record keeps one only as binding data compared with the live caller, so
+a pruned participant is observed exactly as a revoked one. The revision is a
+compare-and-swap token inside one lifetime; a journaled continuity receipt that
+embeds it is stored but never recomputed. An unresolved continuity transition or
+pending original Stop leaves the snapshot unchanged. A pruned identifier can be
+admitted again only by presenting that same random identifier.
 
 Native checks bind the directory and lock by descriptors and device/inode;
 files are regular, single-link, owner-owned, mode 0600 and opened no-follow.

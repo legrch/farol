@@ -199,6 +199,12 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 			if err != nil {
 				return fail(errors.Join(errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED"), err))
 			}
+			// Dead participant subtrees go before any publish or admission of
+			// this lifetime, so the 256-participant wall counts live ones only.
+			_, err = runtime.store.Retain(ctx)
+			if err != nil {
+				return fail(err)
+			}
 		}
 		// The baseline is captured under the original writer before any runtime
 		// methods are exposed. Failure withholds only the optional self-test.

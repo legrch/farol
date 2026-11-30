@@ -19,6 +19,7 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
@@ -415,5 +416,114 @@ func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T)
 				t.Fatal("contradictory selection reached fresh claim creation", err)
 			}
 		})
+	}
+}
+
+// deadClock writes the history of a long-lived profile: grants issued and ended
+// a month ago, which no live clock could admit.
+type deadClock struct{ at time.Time }
+
+func (c deadClock) Now() time.Time { return c.at }
+
+func storedParticipants(t *testing.T, root string) int {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, "computer", "computer-access.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Participants map[string]json.RawMessage `json:"participants"`
+	}
+	if err = json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	return len(document.Participants)
+}
+
+// A profile at the 256-participant wall, nearly all revoked and ended a month
+// ago, starts fresh, prunes its dead subtrees before the first publish of the
+// lifetime, and then runs the full publish-then-admit chain on the same Store.
+// Without the prune the admission below is refused at the wall.
+func TestFreshSessionPrunesDeadParticipantsBeforeTheFirstAdmission(t *testing.T) {
+	launch, workspace, _ := recoveryNativeFixture(t)
+	const workspaceID = "00000000-0000-4000-8000-000000000004"
+	binding := accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
+	past := time.Now().Add(-30 * 24 * time.Hour).Truncate(time.Millisecond)
+	store, err := accessrepo.Open(filepath.Join(launch.Profile.Root, "computer"), binding, deadClock{past})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var filePolicy authority.FilePolicy
+	if err = store.WithOwnerApproval(context.Background(), func(_ accessrepo.Status, current *authority.Approval) error {
+		filePolicy = current.FilePolicy
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	admission := func(n int) (authority.Admission, authority.ParticipantAdmission) {
+		return authority.Admission{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: fmt.Sprintf("old-task-%d", n), TaskEpoch: 1}, AuthorityID: fmt.Sprintf("old-authority-%d", n), ComputerID: launch.ComputerID, ComputerGeneration: 1,
+				Policy: authority.Policy{FilePolicy: filePolicy, Workspaces: []authority.Scope{{WorkspaceID: workspaceID, Root: workspace, Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: past.Add(time.Minute)}},
+			authority.ParticipantAdmission{ParticipantID: fmt.Sprintf("old-participant-%d", n), Role: authority.Main, MutationOwnership: authority.NoOwnership}
+	}
+	for n := range 256 {
+		status, err := store.Status(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, p := admission(n)
+		if _, err = store.Admit(context.Background(), status.Revision, a, p); err != nil {
+			t.Fatal(n, err)
+		}
+		if n%10 != 0 {
+			if status, err = store.Status(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if err = store.RevokeParticipant(context.Background(), status.Revision, p.ParticipantID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	status, err := store.Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, p := admission(256)
+	if _, err = store.Admit(context.Background(), status.Revision, a, p); err == nil {
+		t.Fatal("the 256-participant wall did not hold before the start")
+	}
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if storedParticipants(t, launch.Profile.Root) != 256 {
+		t.Fatal("fixture is not at the wall")
+	}
+
+	launch.StartupMode, launch.SettingsMutations = "fresh", true
+	r, err := NewNativeRuntime(context.Background(), launch, "fresh-prune-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if left := storedParticipants(t, launch.Profile.Root); left != 0 {
+		t.Fatalf("%d dead participants survived the fresh start", left)
+	}
+	r.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}
+	publication := nativeSettingsPublication(t, r, workspace, 2)
+	admitted, err := r.ingress.Admit(context.Background(), "admit-after-prune", wire.ChatComputerAdmissionRequest{Publication: publication, SessionId: "prune-session", TaskId: "prune-task", TurnId: "prune-turn", WorkspaceIds: []string{workspaceID}})
+	if err != nil || admitted == nil || admitted.ParticipantId == "" {
+		t.Fatal("publish-then-admit refused after the prune", err)
+	}
+	if storedParticipants(t, launch.Profile.Root) != 1 {
+		t.Fatal("the new admission is not the only stored participant")
+	}
+	if err = r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := NewNativeRuntime(context.Background(), launch, "fresh-prune-2")
+	if err != nil {
+		t.Fatal("restart after the prune", err)
+	}
+	if err = again.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
