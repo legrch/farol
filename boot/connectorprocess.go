@@ -169,7 +169,7 @@ func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slo
 			return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 		}
 	}
-	if ledger.frozen || ledger.processDraining || ledger.recoveryReserved || ledger.operations[operation] != nil || len(ledger.operations) >= 4096 {
+	if ledger.frozen || ledger.processDraining || ledger.recoveryReserved || ledger.operations[operation] != nil {
 		ledger.mu.Unlock()
 		return nil, connectorProcessUnknown()
 	}

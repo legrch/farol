@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/results"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 )
 
 type chatComputerJournal struct {
@@ -321,7 +322,7 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	native := &computerWorkspaceFixture{}
-	ingress := &ComputerIngress{store: store, chat: f.service, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer", used: make(map[string]bool), tasks: make(map[string]bool), turns: make(map[string]bool), publication: &knownComputerPublication{receipt: wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval: approval}}
+	ingress := &ComputerIngress{store: store, chat: f.service, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer", used: fence.New(), tasks: make(map[string]bool), turns: make(map[string]bool), publication: &knownComputerPublication{receipt: wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval: approval}}
 	if _, err := ingress.guard.deactivate(); err != nil {
 		t.Fatal(err)
 	}

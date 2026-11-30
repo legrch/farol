@@ -1108,7 +1108,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "lines beyond the 400-line budget",
-      "amount": 298
+      "amount": 297
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1156,19 +1156,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 51
+      "amount": 50
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "for statements",
       "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeringress.go",
-      "detail": "lines beyond the 400-line budget",
-      "amount": 17
     },
     {
       "code": "GO_BOOT_LOGIC",

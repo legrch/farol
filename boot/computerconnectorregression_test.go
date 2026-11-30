@@ -9,6 +9,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -54,7 +55,7 @@ func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "connector_open_refused_before_publication" || len(out.Data) != 0 {
 		t.Fatal("pure constructor refusal lost exact phase", out, err)
 	}
-	if journal.publications != 0 || endpoint.methods != nil || s.current != nil || !s.root.used[request.OperationID] {
+	if journal.publications != 0 || endpoint.methods != nil || s.current != nil || s.root.used.State(request.OperationID) == fence.Absent {
 		t.Fatal("constructor refusal published or discarded its consumed operation")
 	}
 	if duplicate, err := method.Handle(context.Background(), request); err == nil && duplicate != nil && (duplicate.Status == "ok" || duplicate.Code == "connector_open_refused_before_publication") {

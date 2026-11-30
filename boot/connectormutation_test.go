@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -299,5 +300,26 @@ func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *test
 		if out != nil || !errors.As(err, &classified) || classified.Code != code || journal.admits != 1 || journal.loads != 1 || native.calls != 1 {
 			t.Fatal("cold observation ignored a new ledger owner", out, err, code)
 		}
+	}
+}
+
+// The connector mutation ledger had a 4,096-entry lifetime ceiling that
+// reported a wrong-class UNKNOWN before any effect. Entries are retained, never
+// counted against a bound: past the former ceiling the next mutation is
+// admitted and its effect happens, while a reused operation ID stays refused.
+func TestConnectorMutationLedgerOutlivesFormerLifetimeBudget(t *testing.T) {
+	s, _, journal, native, _ := connectorMutationFixture(t)
+	for n := range 4096 {
+		s.mutations.operations[fmt.Sprint("settled-", n)] = &settingsMutationOperation{settled: true, connectorScope: true}
+	}
+	out, err := s.mutate(context.Background(), s.current, "past-the-former-ceiling", "call", connectorWriteFixture())
+	if err != nil || out == nil || out.Phase != "completed" || native.calls != 1 || journal.admits != 1 {
+		t.Fatal("mutation past the former ledger ceiling refused", out, err)
+	}
+	if len(s.mutations.operations) != 4097 {
+		t.Fatal("ledger entry count changed", len(s.mutations.operations))
+	}
+	if out, err = s.mutate(context.Background(), s.current, "past-the-former-ceiling", "call-again", connectorWriteFixture()); err == nil || out != nil || native.calls != 1 {
+		t.Fatal("reused operation ID executed again", out, err)
 	}
 }

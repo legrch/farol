@@ -31,19 +31,19 @@ func resolveReadSelectionFixture(t *testing.T, s *ComputerIngress, a wire.ChatCo
 }
 func TestReadIntentSelectionRequiresApprovalAndCannotBeInventedByPromotion(t *testing.T) {
 	f, s, a := readIntentUnapprovedFixture(t)
-	entries, claims := len(f.journal.entries), len(s.used)
+	entries, claims := len(f.journal.entries), s.used.Len()
 	if out, err := s.resolveRead(context.Background(), "unapproved-selection", readSelectionInput(a)); err == nil || out != nil {
 		t.Fatal("unapproved resolved", out, err)
 	}
-	if len(s.used) != claims || len(f.journal.entries) != entries {
+	if s.used.Len() != claims || len(f.journal.entries) != entries {
 		t.Fatal("unapproved selection changed owner")
 	}
 	approveReadAccountFixture(t, s, a)
-	entries, claims = len(f.journal.entries), len(s.used)
+	entries, claims = len(f.journal.entries), s.used.Len()
 	if out, err := s.promoteRead(context.Background(), "invented-selection", readIntentPromotion(a)); err == nil || out != nil {
 		t.Fatal("unowned selection promoted", out, err)
 	}
-	if len(s.used) != claims || len(f.journal.entries) != entries || f.physical.sends != 0 {
+	if s.used.Len() != claims || len(f.journal.entries) != entries || f.physical.sends != 0 {
 		t.Fatal("missing capture performed effect")
 	}
 }
@@ -76,7 +76,7 @@ func TestReadIntentSelectionPinsDetachedPolicyAndExactReplay(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	want := *got
-	claims := len(s.used)
+	claims := s.used.Len()
 	got.Selection.ModelId = "changed-by-caller"
 	in.Policy.Harnesses[0].Models[0].Model = "new-config-model"
 	in.Profiles[0].ModelId = "new-profile"
@@ -84,7 +84,7 @@ func TestReadIntentSelectionPinsDetachedPolicyAndExactReplay(t *testing.T) {
 		t.Fatal("silently re-resolved configuration")
 	}
 	replay, err := s.resolveRead(context.Background(), "duplicate-ui-request", readSelectionInput(a))
-	if err != nil || replay == nil || *replay != want || len(s.used) != claims || len(f.journal.entries) != before || f.physical.sends != 0 {
+	if err != nil || replay == nil || *replay != want || s.used.Len() != claims || len(f.journal.entries) != before || f.physical.sends != 0 {
 		t.Fatal("capture not exact/detached", replay, err)
 	}
 	h, err := s.promoteRead(context.Background(), "first-send", readIntentPromotion(a))
@@ -122,8 +122,8 @@ func TestReadIntentSelectionRefusesCrossedPromotion(t *testing.T) {
 			case "requested":
 				in.Resolution.RequestedEffort = "high"
 			}
-			entries, claims := len(f.journal.entries), len(s.used)
-			if out, err := s.promoteRead(context.Background(), "crossed-promotion", in); err == nil || out != nil || len(f.journal.entries) != entries || len(s.used) != claims || f.physical.sends != 0 {
+			entries, claims := len(f.journal.entries), s.used.Len()
+			if out, err := s.promoteRead(context.Background(), "crossed-promotion", in); err == nil || out != nil || len(f.journal.entries) != entries || s.used.Len() != claims || f.physical.sends != 0 {
 				t.Fatal("crossed selection reached lifecycle", out, err)
 			}
 		})
@@ -172,8 +172,8 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 			case "cancelled":
 				cancel()
 			}
-			entries, claims := len(f.journal.entries), len(s.used)
-			if out, err := s.resolveRead(ctx, "invalid-selection", in); err == nil || out != nil || len(f.journal.entries) != entries || len(s.used) != claims || f.physical.sends != 0 {
+			entries, claims := len(f.journal.entries), s.used.Len()
+			if out, err := s.resolveRead(ctx, "invalid-selection", in); err == nil || out != nil || len(f.journal.entries) != entries || s.used.Len() != claims || f.physical.sends != 0 {
 				t.Fatal("invalid selection had effects", out, err)
 			}
 			c, err := s.capturedRead(a)

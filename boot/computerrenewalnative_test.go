@@ -24,6 +24,7 @@ import (
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -112,7 +113,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := &ComputerIngress{store: store, native: fileOwners, clock: clock, peer: wire.Context{ProfileId: profileID, BackendGeneration: id("backend")}, ownerID: ownerID, computerID: computerID, used: make(map[string]bool)}
+	root := &ComputerIngress{store: store, native: fileOwners, clock: clock, peer: wire.Context{ProfileId: profileID, BackendGeneration: id("backend")}, ownerID: ownerID, computerID: computerID, used: fence.New()}
 	fence, err := root.Deactivate(ctx, id("withdraw-initial"))
 	if err != nil {
 		t.Fatal(err)

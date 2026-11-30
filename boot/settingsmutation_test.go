@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -346,5 +347,22 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 	}
 	if err := s.freezeForRetirement(); err != nil {
 		t.Fatal("pure refusal blocked retirement", err)
+	}
+}
+
+// The Settings mutation ledger shares the connector ledger and had the same
+// 4,096-entry lifetime ceiling. Past it the next edit is admitted once; a reused
+// operation ID stays refused.
+func TestSettingsMutationLedgerOutlivesFormerLifetimeBudget(t *testing.T) {
+	s, _, j, n, in := settingsEditFixture(t)
+	for i := range 4096 {
+		s.operations[fmt.Sprint("settled-", i)] = &settingsMutationOperation{settled: true}
+	}
+	out, err := s.edit(context.Background(), "past-the-former-ceiling", in)
+	if err != nil || out == nil || out.Phase != "completed" || n.calls != 1 || j.admits != 1 {
+		t.Fatal("edit past the former ledger ceiling refused", out, err)
+	}
+	if _, err = s.edit(context.Background(), "past-the-former-ceiling", in); err == nil || n.calls != 1 {
+		t.Fatal("reused operation ID executed again", err)
 	}
 }

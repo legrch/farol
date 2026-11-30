@@ -100,7 +100,7 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 		return nil, mutationInvalid()
 	}
 	s.mu.Lock()
-	if s.frozen || s.recoveryReserved || s.scratchAdmissionPendingLocked() || s.operations[operation] != nil || len(s.operations) >= 4096 {
+	if s.frozen || s.recoveryReserved || s.scratchAdmissionPendingLocked() || s.operations[operation] != nil {
 		s.mu.Unlock()
 		return nil, errors.New("settings_mutation_attempt_consumed")
 	}
