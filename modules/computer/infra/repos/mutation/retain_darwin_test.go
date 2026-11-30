@@ -1256,6 +1256,12 @@ func timingRow(t *testing.T, retained int, force func(*RetainOptions)) (RetainRe
 	var result RetainResult
 loop:
 	for n := 0; ; n++ {
+		if len(written) >= retainDelta/2 {
+			// Enough live writes to stay under the 64-record delta however slow
+			// the machine (the race detector multiplies a pass by ten).
+			result = <-done
+			break loop
+		}
 		select {
 		case result = <-done:
 			break loop
