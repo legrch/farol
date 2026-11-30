@@ -10,8 +10,15 @@ export type NativeProfileStorage = Readonly<{
   settingsMutations: boolean;
 }>;
 const ID = /^[A-Za-z0-9._:/-]{1,120}$/u;
+// The highest profile schema this build reads. A higher one was written by a
+// newer Farol: it is refused with its own code and never rewritten.
+const NEWEST_PROFILE_SCHEMA = 2;
+const PROFILE_SCHEMA = /^farol-native-profile\/([1-9][0-9]{0,8})$/u;
 function refused(): never {
   throw new BridgeError("refused", "native_profile_storage_invalid");
+}
+function newerThanBuild(): never {
+  throw new BridgeError("refused", "FAROL_PROFILE_NEWER_THAN_BUILD");
 }
 function privateDirectory(directory: string): fs.BigIntStats {
   const stat = fs.lstatSync(directory, { bigint: true });
@@ -175,6 +182,12 @@ function selectNativeProfileStorage(
       if (value === null || typeof value !== "object" || Array.isArray(value))
         refused();
       const record = value as Record<string, unknown>;
+      const schema =
+        typeof record.schema === "string"
+          ? PROFILE_SCHEMA.exec(record.schema)
+          : null;
+      if (schema !== null && Number(schema[1]) > NEWEST_PROFILE_SCHEMA)
+        newerThanBuild();
       if (
         Object.keys(record).sort().join(",") !==
           "computerId,profileId,schema" ||

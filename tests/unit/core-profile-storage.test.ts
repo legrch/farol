@@ -290,6 +290,55 @@ it("provisions Go storage beside retained desktop state without importing its au
   expect(fixture.closed).toEqual(fixture.opened);
 });
 
+it.each([
+  ["farol-native-profile/3", true],
+  ["farol-native-profile/10", true],
+  ["farol-native-profile/3", false],
+])(
+  "refuses profile schema %s from a newer build with its own code and never rewrites it",
+  (schema, extraField) => {
+    fixture.existing();
+    const profile = fixture.node("/fixture/state/go-core/profile.json");
+    profile.content =
+      JSON.stringify({
+        schema,
+        profileId: "existing-profile",
+        computerId: "computer",
+        ...(extraField ? { addedByNewerBuild: "x" } : {}),
+      }) + "\n";
+    const before = profile.content;
+    expect(() =>
+      openNativeProfileStorage("/fixture/state", "computer"),
+    ).toThrow(
+      expect.objectContaining({
+        state: "refused",
+        code: "FAROL_PROFILE_NEWER_THAN_BUILD",
+      }),
+    );
+    expect(fixture.node("/fixture/state/go-core/profile.json").content).toBe(
+      before,
+    );
+    expect(fixture.writes).toEqual([]);
+    expect(fixture.closed).toEqual(fixture.opened);
+  },
+);
+
+it.each(["farol-native-profile/0", "farol-native-profile/03", "other/3"])(
+  "keeps the generic refusal for the unrecognised schema %s",
+  (schema) => {
+    fixture.existing();
+    fixture.node("/fixture/state/go-core/profile.json").content =
+      JSON.stringify({
+        schema,
+        profileId: "existing-profile",
+        computerId: "computer",
+      }) + "\n";
+    expect(() =>
+      openNativeProfileStorage("/fixture/state", "computer"),
+    ).toThrow("native_profile_storage_invalid");
+  },
+);
+
 it("opens an existing exact profile without provisioning children or changing its identity", () => {
   fixture.existing();
   expect(openNativeProfileStorage("/fixture/state", "computer")).toEqual({
