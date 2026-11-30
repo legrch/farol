@@ -29,8 +29,9 @@ const (
 	// retainCapacity is the most retained records a swap pass takes: its cost
 	// grows with them (S2 clones and S3 qualifies every one). Above it the
 	// unlink path prunes whatever it can delete child first. Measured by the
-	// timing test (docs/reference/modules/computer/infra/repos/mutation.md).
-	retainCapacity = 6000
+	// timing test: 17,200 files took a 10 s pass with an 82 ms writer window, and
+	// the cost is linear, about 0.55 ms per file (see the module page).
+	retainCapacity = 16384
 	// retainBatch bounds the files one unlink batch removes under the mutex.
 	retainBatch = 64
 	// The audit log: segments of 4 MiB, at most eight, entries kept 180 days.

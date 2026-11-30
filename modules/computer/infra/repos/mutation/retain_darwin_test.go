@@ -1215,4 +1215,98 @@ func TestRetainWrongLayoutIsRefused(t *testing.T) {
 	}
 }
 
+// ---- timing ------------------------------------------------------------
+
+// timingRow runs one swap pass over a store of n retained records while a writer
+// reserves new process keys, and returns the pass report. It fails when the
+// writer window reaches 500 ms or a live write is lost or duplicated.
+func timingRow(t *testing.T, retained int, force func(*RetainOptions)) (RetainReport, int, int64) {
+	t.Helper()
+	g := newRig(t, bulkStore(t, retained, 400))
+	files := len(g.stored())
+	var bytesTotal int64
+	for _, v := range g.stored() {
+		bytesTotal += int64(len(v))
+	}
+	g.start(at(0))
+	_, _, scope, intent := processFixture()
+	var r *Repository
+	var done <-chan RetainResult
+	tune := func(o *RetainOptions) {
+		o.passes = 1
+		if force != nil {
+			force(o)
+		}
+	}
+	r, done = g.open(at(secondStart), tune)
+	a, err := r.ConnectorProcessReservation(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written []string
+	var result RetainResult
+loop:
+	for n := 0; ; n++ {
+		select {
+		case result = <-done:
+			break loop
+		case <-time.After(150 * time.Millisecond):
+		}
+		intent.OperationID = fmt.Sprintf("live-%d", n)
+		out, err := a.Reserve(context.Background(), intent)
+		if err != nil || out.Status != processsvc.Reserved {
+			t.Fatalf("live write %d: %+v %v", n, out, err)
+		}
+		key, _ := recordKey(processIdentity(scope, intent.OperationID))
+		written = append(written, key)
+	}
+	if len(result.Reports) != 1 || result.Reports[0].Err != "" {
+		t.Fatalf("pass: %+v", result.Reports)
+	}
+	rep := result.Reports[0]
+	if rep.Window >= retainWindow {
+		t.Fatalf("writer window %v at %d records", rep.Window, retained)
+	}
+	after := g.stored()
+	seen := map[string]bool{}
+	for _, key := range written {
+		if seen[key] {
+			t.Fatalf("duplicate live write %s", key[:8])
+		}
+		seen[key] = true
+		if _, ok := after[key]; !ok {
+			t.Fatalf("live write %s lost", key[:8])
+		}
+	}
+	if len(after) != files-rep.Records+len(written) {
+		t.Fatalf("store has %d files, want %d - %d + %d", len(after), files, rep.Records, len(written))
+	}
+	t.Logf("TIMING records=%d files=%d MiB=%.1f path=%s pass=%v window=%v live-writes=%d retained=%d", retained, files, float64(bytesTotal)/(1<<20), rep.Path, rep.Duration, rep.Window, len(written), rep.Retained)
+	return rep, len(written), bytesTotal
+}
+
+func TestRetainTimingAtTwoAndFiveThousandRetainedRecordsWithLiveWrites(t *testing.T) {
+	sizes := []int{2000, 5000}
+	if os.Getenv("RETAIN_TIMING_LARGE") != "" {
+		sizes = append(sizes, 8000, 12000)
+	}
+	for _, n := range sizes {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			rep, _, _ := timingRow(t, n, nil)
+			if rep.Path != "swap" {
+				t.Fatalf("%d retained records did not take the swap path: %s", n, rep.Path)
+			}
+			if rep.Duration > 60*time.Second {
+				t.Fatalf("pass took %v", rep.Duration)
+			}
+		})
+	}
+	t.Run("unlink path at 5000", func(t *testing.T) {
+		rep, _, _ := timingRow(t, 5000, func(o *RetainOptions) { o.capacity = 1 })
+		if rep.Path != "unlink" {
+			t.Fatalf("path %s", rep.Path)
+		}
+	})
+}
+
 var _ = sync.Mutex{}
