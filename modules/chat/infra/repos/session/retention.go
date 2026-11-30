@@ -4,13 +4,16 @@
 // bounded. Closed directories are kept 30 days. A store that still holds 512
 // or more is pruned down to 384, oldest first, never below a one-day floor.
 //
-// A pruned directory name is recorded as a 32-byte tombstone, so a pruned
-// generation can never be created again: Create refuses it exactly as the
-// exclusive mkdir refuses an existing directory.
+// A pruned directory name is recorded as one empty tombstone file per
+// generation under <state>/retention/sessions/pruned, so a pruned generation
+// can never be created again: Create refuses it exactly as the exclusive mkdir
+// refuses an existing directory, and fails closed on anything it cannot read.
+//
+// Every deletion goes through an os.Root, which never follows a path out of
+// its root, and only removes entries this package staged.
 package session
 
 import (
-	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -19,7 +22,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
+
+	"crypto/rand"
 
 	"golang.org/x/sys/unix"
 )
@@ -30,15 +36,19 @@ const (
 	pruneTrigger = 512
 	pruneTarget  = 384
 	clockSlack   = 5 * time.Minute
-	tombstoneLen = 32
-	tombstoneCap = 4 << 20
+	batchSize    = 64
+	maxDepth     = 64
+	maxRunNames  = 1024
+	maxScanNames = 8192
 )
 
 // Per-start work bounds. They are variables only so tests can lower them.
 var (
-	// maxRemoved bounds every deletion of one start: leftover-run cleanup and
-	// renames together.
-	maxRemoved = 256
+	// maxRenames bounds the directories moved out in one start.
+	maxRenames = 256
+	// maxEntries bounds every entry visited or removed by leftover cleanup,
+	// empty run directories included.
+	maxEntries = 65536
 	// maxExamined bounds the directories whose age is read; the rest count as young.
 	maxExamined = 2048
 	// maxVisits bounds the tree entries visited while reading ages.
@@ -55,58 +65,92 @@ func sessionName(name string) bool {
 	return err == nil
 }
 
-func paths(chat string) (retention, sessions, tombstones string) {
-	state := filepath.Dir(filepath.Dir(chat))
-	retention = filepath.Join(state, "retention")
-	sessions = filepath.Join(retention, "sessions")
-	return retention, sessions, filepath.Join(sessions, "pruned")
-}
-
 // Create makes one new fresh-session directory exclusively. A name that was
-// pruned earlier is refused like an existing one.
+// pruned earlier is refused like an existing one. The refusal is closed: a
+// tombstone that exists in any form, or a record area that cannot be read, is
+// a refusal, never a fall-through to mkdir.
 func Create(parent string) error {
 	name := filepath.Base(parent)
-	if sessionName(name) {
-		if set, ok := readTombstones(filepath.Dir(parent)); ok {
-			var id [tombstoneLen]byte
-			raw, _ := hex.DecodeString(name[6:])
-			copy(id[:], raw)
-			if _, found := set[id]; found {
-				return errPruned
-			}
-		}
+	if !sessionName(name) {
+		return os.Mkdir(parent, 0700)
 	}
-	return os.Mkdir(parent, 0700)
+	state := filepath.Dir(filepath.Dir(filepath.Dir(parent)))
+	root, err := os.OpenRoot(state)
+	if err != nil {
+		return errPruned
+	}
+	defer root.Close()
+	_, err = root.Lstat(filepath.Join("retention", "sessions", "pruned", name[6:]))
+	switch {
+	case err == nil:
+		return errPruned
+	case errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR):
+		return os.Mkdir(parent, 0700)
+	default:
+		return errPruned
+	}
 }
 
-// readTombstones reads the record under the chat root's profile. An absent
-// record is an empty set; an unsafe or malformed one is not usable.
-func readTombstones(chat string) (map[[tombstoneLen]byte]struct{}, bool) {
-	_, _, path := paths(chat)
-	set := map[[tombstoneLen]byte]struct{}{}
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
-	if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR) {
-		return set, true
+func privateDirInfo(info fs.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.IsDir() && info.Mode()&fs.ModeSymlink == 0 && st.Uid == uint32(os.Geteuid()) && info.Mode().Perm()&0o077 == 0
+}
+
+// lstatDir reports whether name under root is a real owner-private directory.
+// A missing name is (false, nil); anything unusual is an error.
+func lstatDir(root *os.Root, name string) (bool, error) {
+	info, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
 	}
 	if err != nil {
-		return nil, false
+		return false, err
 	}
-	f := os.NewFile(uintptr(fd), "pruned")
-	defer f.Close()
-	var st unix.Stat_t
-	if unix.Fstat(fd, &st) != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 || st.Size > tombstoneCap || st.Size%tombstoneLen != 0 {
-		return nil, false
+	if !privateDirInfo(info) {
+		return false, errors.New("unsafe directory")
 	}
-	data, err := io.ReadAll(io.LimitReader(f, tombstoneCap+1))
-	if err != nil || int64(len(data)) != st.Size {
-		return nil, false
+	return true, nil
+}
+
+// openStaging opens retention/sessions below the state root without creating
+// anything. It returns nil, nil when the area does not exist yet.
+func openStaging(state *os.Root) (*os.Root, error) {
+	for _, name := range []string{"retention", filepath.Join("retention", "sessions")} {
+		ok, err := lstatDir(state, name)
+		if err != nil || !ok {
+			return nil, err
+		}
 	}
-	for n := 0; n < len(data); n += tombstoneLen {
-		var id [tombstoneLen]byte
-		copy(id[:], data[n:n+tombstoneLen])
-		set[id] = struct{}{}
+	return state.OpenRoot(filepath.Join("retention", "sessions"))
+}
+
+// ensureStaging creates retention, retention/sessions and sessions/pruned as
+// private directories, syncing each parent after each creation.
+func ensureStaging(state *os.Root, stateDir string) (*os.Root, error) {
+	chain := []struct{ name, parent string }{
+		{"retention", stateDir},
+		{filepath.Join("retention", "sessions"), filepath.Join(stateDir, "retention")},
+		{filepath.Join("retention", "sessions", "pruned"), filepath.Join(stateDir, "retention", "sessions")},
 	}
-	return set, true
+	for _, link := range chain {
+		ok, err := lstatDir(state, link.name)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			continue
+		}
+		if err := state.Mkdir(link.name, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		if ok, err := lstatDir(state, link.name); err != nil || !ok {
+			return nil, errors.Join(errors.New("staging unavailable"), err)
+		}
+		if err := syncPath(link.parent); err != nil {
+			return nil, err
+		}
+	}
+	return state.OpenRoot(filepath.Join("retention", "sessions"))
 }
 
 // Retain is best effort and fail-open: it returns no error, and any failure
@@ -116,21 +160,29 @@ func readTombstones(chat string) (map[[tombstoneLen]byte]struct{}, bool) {
 // Each directory leaves by one rename into <state>/retention/sessions/run-<id>
 // after its tombstone is durable. The rename is the commit point. A leftover
 // run directory only holds directories already removed from the original, so
-// the next start deletes it, under the same per-start bound. Every path under
-// the state root is checked as a real owner-private directory before anything
-// is deleted; a symlink or foreign entry stops pruning and is never followed.
+// the next start deletes it, under one entry budget, and only entries that
+// carry a tombstone.
 func Retain(chat string, now time.Time) {
-	retention, sessions, tombstones := paths(chat)
-	removed := 0
-	if !retireRuns(retention, sessions, &removed) {
-		return
-	}
-	known, ok := readTombstones(chat)
-	if !ok || len(known) >= tombstoneCap/tombstoneLen-maxRemoved {
-		return
-	}
-	entries, err := os.ReadDir(chat)
+	stateDir := filepath.Dir(filepath.Dir(chat))
+	state, err := os.OpenRoot(stateDir)
 	if err != nil {
+		return
+	}
+	defer state.Close()
+	staging, err := openStaging(state)
+	if err != nil {
+		return
+	}
+	if staging != nil {
+		budget := maxEntries
+		ok := retireRuns(staging, &budget)
+		staging.Close()
+		if !ok {
+			return
+		}
+	}
+	names, ok := scanChat(chat)
+	if !ok {
 		return
 	}
 	type closed struct {
@@ -139,11 +191,7 @@ func Retain(chat string, now time.Time) {
 	}
 	var all []closed
 	examined, visits := 0, 0
-	for _, entry := range entries {
-		name := entry.Name()
-		if !entry.IsDir() || !sessionName(name) {
-			continue
-		}
+	for _, name := range names {
 		var age time.Duration
 		if examined < maxExamined {
 			examined++
@@ -157,10 +205,9 @@ func Retain(chat string, now time.Time) {
 		}
 		return all[a].name < all[b].name
 	})
-	limit := maxRemoved - removed
 	var selected []string
 	for _, c := range all {
-		if len(selected) < limit && c.age > keepAge {
+		if len(selected) < maxRenames && c.age > keepAge {
 			selected = append(selected, c.name)
 		}
 	}
@@ -168,106 +215,237 @@ func Retain(chat string, now time.Time) {
 	// target, never younger than the floor.
 	if len(all)-len(selected) >= pruneTrigger {
 		for _, c := range all[len(selected):] {
-			if len(all)-len(selected) <= pruneTarget || len(selected) >= limit || c.age < floorAge {
+			if len(all)-len(selected) <= pruneTarget || len(selected) >= maxRenames || c.age < floorAge {
 				break
 			}
 			selected = append(selected, c.name)
 		}
 	}
-	if len(selected) == 0 || !privateDir(retention) || !privateDir(sessions) {
+	if len(selected) == 0 {
 		return
 	}
-	if appendTombstones(tombstones, sessions, selected) != nil {
+	staging, err = ensureStaging(state, stateDir)
+	if err != nil {
 		return
 	}
-	run := filepath.Join(sessions, "run-"+randomHex(8))
-	if unix.Mkdir(run, 0700) != nil || syncDir(sessions) != nil {
+	defer staging.Close()
+	if writeTombstones(staging, selected) != nil {
 		return
 	}
+	runName := "run-" + randomHex(8)
+	if staging.Mkdir(runName, 0700) != nil {
+		return
+	}
+	run, err := staging.Open(runName)
+	if err != nil {
+		return
+	}
+	defer run.Close()
+	if info, err := run.Stat(); err != nil || !privateDirInfo(info) {
+		return
+	}
+	chatDir, err := os.OpenFile(chat, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return
+	}
+	defer chatDir.Close()
 	for _, name := range selected {
-		if os.Rename(filepath.Join(chat, name), filepath.Join(run, name)) != nil {
+		if unix.Renameat(int(chatDir.Fd()), name, int(run.Fd()), name) != nil {
 			break
 		}
 	}
-	if syncDir(chat) != nil || syncDir(run) != nil {
+	if chatDir.Sync() != nil || run.Sync() != nil {
 		return
 	}
 	// The next start removes the run directory under its own bound.
 }
 
-func appendTombstones(path, sessions string, names []string) error {
-	buf := make([]byte, 0, len(names)*tombstoneLen)
-	for _, name := range names {
-		raw, err := hex.DecodeString(name[6:])
-		if err != nil || len(raw) != tombstoneLen {
-			return errors.New("invalid name")
-		}
-		buf = append(buf, raw...)
+// scanChat lists the real fresh-session directories in bounded batches.
+func scanChat(chat string) ([]string, bool) {
+	dir, err := os.Open(chat)
+	if err != nil {
+		return nil, false
 	}
-	fd, err := unix.Open(path, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	defer dir.Close()
+	var names []string
+	scanned := 0
+	for scanned < maxScanNames {
+		batch, err := dir.ReadDir(batchSize)
+		for _, entry := range batch {
+			scanned++
+			if entry.IsDir() && sessionName(entry.Name()) {
+				names = append(names, entry.Name())
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, false
+		}
+	}
+	return names, true
+}
+
+// writeTombstones records every name as its own file, created exclusively and
+// synced, then syncs the directory. A torn write can damage only its own file,
+// and a damaged tombstone still refuses its generation.
+func writeTombstones(staging *os.Root, names []string) error {
+	for _, name := range names {
+		path := filepath.Join("pruned", name[6:])
+		f, err := staging.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if errors.Is(err, fs.ErrExist) {
+			if info, e := staging.Lstat(path); e == nil && info.Mode().IsRegular() {
+				continue
+			}
+			return err
+		}
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(f.Sync(), f.Close()); err != nil {
+			return err
+		}
+	}
+	dir, err := staging.Open("pruned")
 	if err != nil {
 		return err
 	}
-	f := os.NewFile(uintptr(fd), "pruned")
-	var st unix.Stat_t
-	if unix.Fstat(fd, &st) != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 || st.Size%tombstoneLen != 0 || st.Size+int64(len(buf)) > tombstoneCap {
-		return errors.Join(errors.New("unsafe record"), f.Close())
-	}
-	if n, err := f.Write(buf); err != nil || n != len(buf) {
-		return errors.Join(errors.New("short write"), err, f.Close())
-	}
-	if err := f.Sync(); err != nil {
-		return errors.Join(err, f.Close())
-	}
-	return errors.Join(f.Close(), syncDir(sessions))
+	return errors.Join(dir.Sync(), dir.Close(), syncRoot(staging))
 }
 
-// retireRuns deletes leftover run directories, counting every top-level
-// removal against the per-start bound. It reports false when pruning must not
-// continue: an unsafe path, a failure, or an exhausted bound.
-func retireRuns(retention, sessions string, removed *int) bool {
-	for _, dir := range []string{retention, sessions} {
-		var st unix.Stat_t
-		if err := unix.Lstat(dir, &st); err != nil {
-			if errors.Is(err, unix.ENOENT) {
-				return true
-			}
-			return false
-		}
-		if !ownedPrivateDir(dir) {
-			return false
-		}
+func batchNames(root *os.Root) ([]string, error) {
+	dir, err := root.Open(".")
+	if err != nil {
+		return nil, err
 	}
-	entries, err := os.ReadDir(sessions)
+	defer dir.Close()
+	entries, err := dir.ReadDir(batchSize)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names, nil
+}
+
+// retireRuns deletes leftover run directories through the staging root. Every
+// visited or removed entry counts against budget; it reports false when
+// pruning must not continue: an unsafe or foreign entry, a failure, or an
+// exhausted budget.
+func retireRuns(staging *os.Root, budget *int) bool {
+	dir, err := staging.Open(".")
 	if err != nil {
 		return false
 	}
-	for _, entry := range entries {
-		if !strings.HasPrefix(entry.Name(), "run-") {
-			continue
+	var runs []string
+	for scanned := 0; scanned < maxRunNames; {
+		batch, err := dir.ReadDir(batchSize)
+		for _, entry := range batch {
+			scanned++
+			if strings.HasPrefix(entry.Name(), "run-") {
+				runs = append(runs, entry.Name())
+			}
 		}
-		run := filepath.Join(sessions, entry.Name())
-		if !entry.IsDir() || !ownedPrivateDir(run) {
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			_ = dir.Close()
 			return false
 		}
-		inside, err := os.ReadDir(run)
+	}
+	_ = dir.Close()
+	for _, name := range runs {
+		if *budget <= 0 {
+			return false
+		}
+		*budget--
+		if ok, err := lstatDir(staging, name); err != nil || !ok {
+			return false
+		}
+		run, err := staging.OpenRoot(name)
 		if err != nil {
 			return false
 		}
-		for _, item := range inside {
-			if *removed >= maxRemoved {
+		for {
+			children, err := batchNames(run)
+			if err != nil {
+				run.Close()
 				return false
 			}
-			*removed++
-			if os.RemoveAll(filepath.Join(run, item.Name())) != nil {
-				return false
+			if len(children) == 0 {
+				break
+			}
+			for _, child := range children {
+				// Only what was staged: a generation name with its tombstone.
+				if !sessionName(child) {
+					run.Close()
+					return false
+				}
+				if info, err := staging.Lstat(filepath.Join("pruned", child[6:])); err != nil || !info.Mode().IsRegular() {
+					run.Close()
+					return false
+				}
+				if !removeTree(run, child, budget, 0) {
+					run.Close()
+					return false
+				}
 			}
 		}
-		if os.Remove(run) != nil {
+		run.Close()
+		if *budget <= 0 {
+			return false
+		}
+		*budget--
+		if staging.Remove(name) != nil {
 			return false
 		}
 	}
 	return true
+}
+
+// removeTree removes name below root, counting every entry against budget.
+// It never leaves root: a symlink is removed as a link, never followed.
+func removeTree(root *os.Root, name string, budget *int, depth int) bool {
+	if *budget <= 0 || depth > maxDepth {
+		return false
+	}
+	*budget--
+	info, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	if !info.IsDir() {
+		return root.Remove(name) == nil
+	}
+	sub, err := root.OpenRoot(name)
+	if err != nil {
+		return false
+	}
+	for {
+		children, err := batchNames(sub)
+		if err != nil {
+			sub.Close()
+			return false
+		}
+		if len(children) == 0 {
+			break
+		}
+		for _, child := range children {
+			if !removeTree(sub, child, budget, depth+1) {
+				sub.Close()
+				return false
+			}
+		}
+	}
+	sub.Close()
+	return root.Remove(name) == nil
 }
 
 // sessionAge is now minus the newest mtime in <dir>/chat, or the directory's
@@ -302,7 +480,7 @@ func sessionAge(dir string, now time.Time, visits *int) time.Duration {
 		if walk != nil {
 			return 0
 		}
-	} else if !errors.Is(err, unix.ENOENT) {
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return 0
 	}
 	if newest.After(now.Add(clockSlack)) {
@@ -314,27 +492,21 @@ func sessionAge(dir string, now time.Time, visits *int) time.Duration {
 	return 0
 }
 
-func ownedPrivateDir(path string) bool {
-	var st unix.Stat_t
-	return unix.Lstat(path, &st) == nil && uint32(st.Mode)&unix.S_IFMT == unix.S_IFDIR && st.Uid == uint32(os.Geteuid()) && uint32(st.Mode)&0o077 == 0
-}
-
-// privateDir creates one private directory level when it is absent.
-func privateDir(path string) bool {
-	if err := unix.Mkdir(path, 0700); err != nil && !errors.Is(err, unix.EEXIST) {
-		return false
-	}
-	return ownedPrivateDir(path)
-}
-
-func syncDir(path string) error {
+func syncPath(path string) error {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}
 	f := os.NewFile(uintptr(fd), "session-retention")
-	err = f.Sync()
-	return errors.Join(err, f.Close())
+	return errors.Join(f.Sync(), f.Close())
+}
+
+func syncRoot(root *os.Root) error {
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
 }
 
 func randomHex(n int) string {

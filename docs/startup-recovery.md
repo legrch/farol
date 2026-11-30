@@ -153,15 +153,16 @@ permanent restriction on future capabilities. Busy, partial or changed claims
 refuse. Each new `chat/fresh-<generation-hash>/chat` is created exclusively and
 never reopened. Under the held claim, a start first prunes closed `fresh-*` directories: those
 older than 30 days go at any count, and a store still at 512 or more goes down
-to 384, oldest first, never younger than one day. Deletions per start are
-bounded (256, leftover cleanup included), as are the directories examined and
-tree entries visited. Each directory leaves by one rename into
-`retention/sessions/run-<id>` beside `go-core/`, after a 32-byte tombstone in
-`retention/sessions/pruned` is durable, so a pruned generation is refused like
-an existing one. The next start deletes leftover run directories, and only
-after every path under the state root is checked as a real private directory;
-a symlink or foreign entry stops pruning and is never followed. A failed prune
-never blocks a start. Original Chat, mutation and Task journals remain in
+to 384, oldest first, never younger than one day, at most 256 per start. Each
+directory leaves by one rename into `retention/sessions/run-<id>` beside
+`go-core/`, after an empty tombstone file named by its generation hash is
+durable in `retention/sessions/pruned/`. Creating a generation refuses any name
+whose tombstone exists in any form, and also refuses when that area cannot be
+read, so a pruned generation is refused like an existing one. The next start
+deletes leftover run directories through a no-follow root, only entries that
+carry a tombstone, within one entry budget that counts every visited or removed
+entry; anything foreign stops pruning for that start. A failed prune never
+blocks a start by itself. Original Chat, mutation and Task journals remain in
 place. Historical UNKNOWN stays UNKNOWN. Every native request rechecks retained claims.
 
 Desktop holds the existing MCP exclusive lifetime lock through Go admission.

@@ -544,13 +544,15 @@ func TestFreshSessionRetentionNeverFollowsASymlinkedStaging(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedFreshSessions(t, filepath.Join(launch.Profile.Root, "chat"), 3, 40*24*time.Hour, "link")
-	if err := startFreshSession(t, launch, "symlinked"); err != nil {
-		t.Fatal("an unsafe staging path blocked the start", err)
+	// Tombstone state that cannot be trusted fails closed: the start is refused
+	// like a reused generation. Nothing outside the profile is touched.
+	if err := startFreshSession(t, launch, "symlinked"); err == nil {
+		t.Fatal("an escaping tombstone path was trusted")
 	}
 	if _, err := os.Lstat(victim); err != nil {
 		t.Fatal("pruning deleted outside the profile", err)
 	}
-	if n := freshSessionCount(t, filepath.Join(launch.Profile.Root, "chat")); n != 4 {
+	if n := freshSessionCount(t, filepath.Join(launch.Profile.Root, "chat")); n != 3 {
 		t.Fatal("pruned through a symlink", n)
 	}
 }
@@ -625,6 +627,15 @@ func TestFreshSessionRetentionNeverBlocksAStart(t *testing.T) {
 					t.Fatal(err)
 				}
 				seedFreshSessions(t, moved, 3, 5*24*time.Hour, "moved")
+				if err := os.Mkdir(filepath.Join(sessions, "pruned"), 0700); err != nil {
+					t.Fatal(err)
+				}
+				for n := 0; n < 3; n++ {
+					sum := sha256.Sum256([]byte(fmt.Sprintf("moved-%d", n)))
+					if err := os.WriteFile(filepath.Join(sessions, "pruned", hex.EncodeToString(sum[:])), nil, 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
 			case "failed-rename":
 				// Staging is not writable: pruning aborts, the start still succeeds under the wall.
 				if err := os.Chmod(sessions, 0500); err != nil {
@@ -654,7 +665,12 @@ func TestFreshSessionRetentionNeverBlocksAStart(t *testing.T) {
 					t.Fatal("session retention touched the mutation class", err)
 				}
 			}
-			if kind != "failed-rename" {
+			if kind == "stray-run" {
+				// A foreign entry in a run directory stops pruning for the start, never the start.
+				if n := freshSessionCount(t, chatRoot); n != 601 {
+					t.Fatal("foreign run content did not stop pruning", n)
+				}
+			} else if kind != "failed-rename" {
 				if n := freshSessionCount(t, chatRoot); n != 384+1 {
 					t.Fatal("expected pruning down to the target", n)
 				}

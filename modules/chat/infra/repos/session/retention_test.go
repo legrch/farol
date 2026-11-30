@@ -72,12 +72,11 @@ func TestRetainValues(t *testing.T) {
 			if got := count(t, chat); got != tc.left {
 				t.Fatalf("left %d, want %d", got, tc.left)
 			}
+			firstRuns, _ := filepath.Glob(filepath.Join(sessions, "run-*"))
 			Retain(chat, time.Now())
-			if left, err := os.ReadDir(sessions); err == nil {
-				for _, e := range left {
-					if e.Name() != "pruned" {
-						t.Fatal("run directory left behind", e.Name())
-					}
+			for _, run := range firstRuns {
+				if _, err := os.Lstat(run); !os.IsNotExist(err) {
+					t.Fatal("leftover run directory kept", run)
 				}
 			}
 		})
@@ -126,19 +125,40 @@ func TestRetainKeepsFutureMtimeAndLiveJournalAge(t *testing.T) {
 	}
 }
 
+func genName(label string) string {
+	sum := sha256.Sum256([]byte(label))
+	return "fresh-" + hex.EncodeToString(sum[:])
+}
+
+// stage builds a leftover run directory holding staged generations, each with
+// its tombstone, as a crashed pass would leave them.
+func stage(t *testing.T, sessions, run string, labels ...string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(sessions, "pruned"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range labels {
+		name := genName(label)
+		if err := os.MkdirAll(filepath.Join(sessions, run, name, "chat"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sessions, "pruned", name[6:]), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestRetainFailsOpenAndRecoversStrayRuns(t *testing.T) {
 	chat, sessions := layout(t)
 	seed(t, chat, 600, 5*24*time.Hour, "fail")
-	if err := os.MkdirAll(filepath.Join(sessions, "run-crashed", "fresh-x"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	stage(t, sessions, "run-crashed", "crashed-a", "crashed-b")
 	if err := os.Chmod(sessions, 0500); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(sessions, 0700) })
 	Retain(chat, time.Now())
 	if got := count(t, chat); got != 600 {
-		t.Fatal("a failed stage changed the directories", got)
+		t.Fatal("a failed cleanup must stop pruning", got)
 	}
 	if err := os.Chmod(sessions, 0700); err != nil {
 		t.Fatal(err)
@@ -150,6 +170,81 @@ func TestRetainFailsOpenAndRecoversStrayRuns(t *testing.T) {
 	if got := count(t, chat); got != 384 {
 		t.Fatal("pruning did not resume after cleanup", got)
 	}
+}
+
+func TestRetainOnlyDeletesWhatItStaged(t *testing.T) {
+	chat, sessions := layout(t)
+	seed(t, chat, 600, 5*24*time.Hour, "foreign")
+	stage(t, sessions, "run-mixed", "mixed")
+	foreign := filepath.Join(sessions, "run-mixed", "not-ours")
+	if err := os.WriteFile(foreign, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// A staged-looking name without a tombstone is foreign too.
+	if err := os.Mkdir(filepath.Join(sessions, "run-mixed", genName("untombed")), 0700); err != nil {
+		t.Fatal(err)
+	}
+	Retain(chat, time.Now())
+	if _, err := os.Lstat(foreign); err != nil {
+		t.Fatal("a foreign entry was deleted", err)
+	}
+	if _, err := os.Lstat(filepath.Join(sessions, "run-mixed", genName("untombed"))); err != nil {
+		t.Fatal("an untombstoned entry was deleted", err)
+	}
+	if got := count(t, chat); got != 600 {
+		t.Fatal("a foreign entry must stop pruning for the start", got)
+	}
+}
+
+func TestRetainRemovesALinkWithoutFollowingIt(t *testing.T) {
+	chat, sessions := layout(t)
+	outside := t.TempDir()
+	keep := filepath.Join(outside, "keep")
+	if err := os.WriteFile(keep, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stage(t, sessions, "run-link")
+	if err := os.MkdirAll(filepath.Join(sessions, "run-link"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	name := genName("linked")
+	if err := os.WriteFile(filepath.Join(sessions, "pruned", name[6:]), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(sessions, "run-link", name)); err != nil {
+		t.Fatal(err)
+	}
+	Retain(chat, time.Now())
+	if _, err := os.Lstat(keep); err != nil {
+		t.Fatal("the link target was followed", err)
+	}
+	if _, err := os.Lstat(filepath.Join(sessions, "run-link")); !os.IsNotExist(err) {
+		t.Fatal("run directory with a link kept", err)
+	}
+}
+
+func TestRetainBoundsCleanupByEveryEntry(t *testing.T) {
+	chat, sessions := layout(t)
+	stage(t, sessions, "run-big", "big")
+	deep := filepath.Join(sessions, "run-big", genName("big"), "chat")
+	for n := 0; n < 40; n++ {
+		if err := os.WriteFile(filepath.Join(deep, fmt.Sprintf("f%d", n)), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := maxEntries
+	maxEntries = 10
+	t.Cleanup(func() { maxEntries = old })
+	for pass := 0; pass < 20; pass++ {
+		Retain(chat, time.Now())
+		if _, err := os.Lstat(filepath.Join(sessions, "run-big")); os.IsNotExist(err) {
+			if pass == 0 {
+				t.Fatal("one start exceeded its entry budget")
+			}
+			return
+		}
+	}
+	t.Fatal("cleanup never completed across starts")
 }
 
 func TestRetainNeverFollowsASymlinkedStagingPath(t *testing.T) {
@@ -243,4 +338,57 @@ func TestRetainBoundsWorkAndTreatsUnreadableTreeAsYoung(t *testing.T) {
 	if got := count(t, chat2); got != 1 {
 		t.Fatal("an unreadable tree was pruned", got)
 	}
+}
+
+func TestCreateFailsClosedOnAnyTombstoneState(t *testing.T) {
+	for name, damage := range map[string]func(sessions string){
+		"tombstone file": func(sessions string) {
+			_ = os.WriteFile(filepath.Join(sessions, "pruned", genName("g")[6:]), nil, 0600)
+		},
+		"torn tombstone": func(sessions string) {
+			_ = os.WriteFile(filepath.Join(sessions, "pruned", genName("g")[6:]), []byte("partial"), 0600)
+		},
+		"tombstone symlink": func(sessions string) {
+			_ = os.Symlink("/nonexistent", filepath.Join(sessions, "pruned", genName("g")[6:]))
+		},
+		"tombstone directory": func(sessions string) { _ = os.Mkdir(filepath.Join(sessions, "pruned", genName("g")[6:]), 0700) },
+		"pruned is a file": func(sessions string) {
+			_ = os.Remove(filepath.Join(sessions, "pruned"))
+			_ = os.WriteFile(filepath.Join(sessions, "pruned"), nil, 0600)
+		},
+		"pruned unreadable": func(sessions string) { _ = os.Chmod(filepath.Join(sessions, "pruned"), 0) },
+		"retention is a file": func(sessions string) {
+			retention := filepath.Dir(sessions)
+			_ = os.RemoveAll(retention)
+			_ = os.WriteFile(retention, nil, 0600)
+		},
+		"retention escapes by symlink": func(sessions string) {
+			retention := filepath.Dir(sessions)
+			outside, _ := os.MkdirTemp("", "outside")
+			_ = os.RemoveAll(retention)
+			_ = os.Symlink(outside, retention)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			chat, sessions := layout(t)
+			if err := os.MkdirAll(filepath.Join(sessions, "pruned"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			damage(sessions)
+			t.Cleanup(func() { _ = os.Chmod(filepath.Join(sessions, "pruned"), 0700) })
+			parent := filepath.Join(chat, genName("g"))
+			if err := Create(parent); err == nil {
+				t.Fatal("Create fell through to mkdir")
+			}
+			if _, err := os.Lstat(parent); !os.IsNotExist(err) {
+				t.Fatal("directory was created", err)
+			}
+		})
+	}
+	t.Run("absent record area creates", func(t *testing.T) {
+		chat, _ := layout(t)
+		if err := Create(filepath.Join(chat, genName("g"))); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
