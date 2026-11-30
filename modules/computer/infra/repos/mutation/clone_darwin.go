@@ -68,7 +68,7 @@ func fullSync(fd int) error {
 	return nil
 }
 
-func listNames(fd int) ([]string, error) {
+func readNames(fd int) ([]string, error) {
 	again, err := unix.Openat(fd, ".", dirFlags, 0)
 	if err != nil {
 		return nil, err
@@ -160,7 +160,7 @@ func removeTree(ctx context.Context, parent int, name string, depth int) error {
 		}
 		return err
 	}
-	names, err := listNames(fd)
+	names, err := readNames(fd)
 	if err != nil {
 		_ = unix.Close(fd)
 		return err

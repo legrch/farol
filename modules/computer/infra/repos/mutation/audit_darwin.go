@@ -82,7 +82,7 @@ var errAuditCorrupt = errors.New("retention: audit log is not a log of entries")
 
 // auditSegmentsOf lists the log's files, current last.
 func auditSegmentsOf(dir int) ([]auditSegmentInfo, int, error) {
-	names, err := listNames(dir)
+	names, err := readNames(dir)
 	if err != nil {
 		return nil, 0, err
 	}

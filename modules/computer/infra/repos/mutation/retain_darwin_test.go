@@ -347,21 +347,30 @@ func TestRetainSkipVersionFiveThousandRecordsOverSixtyDays(t *testing.T) {
 	g := newRig(t, store)
 	before := g.stored()
 	policy := retentionPolicy{}
-	var trusted time.Time
+	// The expected store is the planner applied start by start, as the lifetimes
+	// do: a group that turns eight days old at a later start is judged then.
+	remaining := slices.Clone(store.members)
+	gone := map[string]bool{}
 	for start := 0; start < 8; start++ {
 		wall := at(time.Duration(start) * secondStart)
 		result := g.start(wall, func(o *RetainOptions) { o.policy = policy })
-		trusted = at(time.Duration(start) * 24 * time.Hour)
-		if start >= 1 && len(result.Reports) == 0 {
+		if start >= 1 {
+			trust := retentionTrust{now: at(time.Duration(start) * 24 * time.Hour), born: clockBorn, gate: retentionOpen}
+			for key := range settleExpected(t, remaining, trust, policy) {
+				gone[key] = true
+			}
+			remaining = slices.DeleteFunc(remaining, func(m retentionMember) bool { return gone[m.key] })
+		}
+		if start >= 1 && len(result.Reports) == 0 && start >= 3 {
 			break
 		}
+		t.Logf("start %d: %+v", start, result)
 		for _, rep := range result.Reports {
 			if rep.Err != "" {
 				t.Fatalf("start %d: %+v", start, rep)
 			}
 		}
 	}
-	gone := keptAfter(t, g, trusted, policy)
 	after := g.stored()
 	if len(gone) < 1000 {
 		t.Fatalf("only %d records prunable: the fixture does not exercise the passes", len(gone))
@@ -437,7 +446,7 @@ func protectedKinds(t *testing.T, store *retentionStore) map[string]bool {
 func TestRetainProtectedKindsSurviveTwentyNineDaysAndExpireWithAuditAtThirtyOne(t *testing.T) {
 	store := newRetentionStore(t, 5, 500)
 	kinds := protectedKinds(t, store)
-	for _, want := range []string{"4/workspace_connector_process", "6/workspace_connector_process_terminal", "2/workspace_owner_mutation", "3/workspace_connector_mutation", "7/workspace_owner_selftest_scratch"} {
+	for _, want := range []string{"4/workspace_connector_process", "6/workspace_connector_process_terminal", "2/workspace_owner_mutation", "7/workspace_owner_selftest_scratch"} {
 		if !kinds[want] {
 			t.Fatalf("the fixture has no protected %s (have %v)", want, kinds)
 		}

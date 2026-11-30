@@ -235,7 +235,7 @@ func (p *retainer) recoverRuns(ctx context.Context) {
 		return
 	}
 	defer unix.Close(cls)
-	names, err := listNames(cls)
+	names, err := readNames(cls)
 	if err != nil {
 		p.skip = true
 		p.report(RetainReport{Err: "RETENTION_RUN_UNREADABLE"})
@@ -323,7 +323,7 @@ func (p *retainer) finishSwap(ctx context.Context, cls int, name string, run int
 	if err := unix.Unlinkat(run, "plan.json", 0); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
 	}
-	entries, err := listNames(run)
+	entries, err := readNames(run)
 	if err != nil {
 		return err
 	}
@@ -349,7 +349,7 @@ func (p *retainer) quarantine(ctx context.Context, cls int, name string) bool {
 		return false
 	}
 	defer unix.Close(slot)
-	held, err := listNames(slot)
+	held, err := readNames(slot)
 	if err != nil {
 		return false
 	}
@@ -403,7 +403,7 @@ func (p *retainer) listLocked() (map[string]unix.Stat_t, error) {
 	if p.d.check() != nil {
 		return nil, unavailable()
 	}
-	names, err := listNames(p.d.dir)
+	names, err := readNames(p.d.dir)
 	if err != nil || len(names) > retainNames {
 		return nil, errRetainAbort
 	}

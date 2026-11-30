@@ -256,7 +256,7 @@ func closedUnder(set *retainSet, live map[string]unix.Stat_t, deleted map[string
 // private regular file, and the unchanged fresh qualifier must accept the whole
 // set. It runs outside the writer mutex.
 func (p *retainer) verifyTree(ctx context.Context, tree int, retained []string) error {
-	names, err := listNames(tree)
+	names, err := readNames(tree)
 	if err != nil {
 		return errRetainAbort
 	}
@@ -264,7 +264,10 @@ func (p *retainer) verifyTree(ctx context.Context, tree int, retained []string) 
 	if !slices.Equal(names, retained) {
 		return errRetainAbort
 	}
-	entries := make([]settledBytes, 0, len(names))
+	q, err := newHistoryQualifier(ctx, p.opt.Selection)
+	if err != nil {
+		return errRetainAbort
+	}
 	for _, name := range names {
 		if ctx.Err() != nil {
 			return errRetainAbort
@@ -277,9 +280,11 @@ func (p *retainer) verifyTree(ctx context.Context, tree int, retained []string) 
 		if err != nil {
 			return err
 		}
-		entries = append(entries, settledBytes{key: name, raw: raw})
+		if q.add(name, raw) != nil {
+			return errRetainAbort
+		}
 	}
-	if _, err := qualifyProcessHistoryBoundedContext(ctx, entries, p.opt.Selection, len(entries)); err != nil {
+	if _, err := q.finish(); err != nil {
 		return errRetainAbort
 	}
 	return nil
