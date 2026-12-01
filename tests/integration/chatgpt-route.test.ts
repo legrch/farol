@@ -7221,6 +7221,555 @@ describe("ChatGPT sign-in return", () => {
     },
   );
 
+  it("never reveals a sign-in surface that the open timeout failed to destroy", async () => {
+    vi.useFakeTimers();
+    try {
+      const base = embeddedSurface();
+      const surface = {
+        ...base,
+        loadURL: vi.fn(() => new Promise<void>(() => undefined)),
+        destroy: vi.fn(() => {
+          throw new Error("TEARDOWN_FAILED");
+        }),
+      };
+      const candidate = new ChatGptRoute({
+        homeUrl: "https://chatgpt.com/",
+        initialUrl: "https://chatgpt.com/",
+        e2eOrigin: null,
+        parent: () => null,
+        surfaceFactory: (() =>
+          surface) as unknown as ChatGptRouteSurfaceFactory,
+        requiredAppName: "Farol Dev",
+        requireAppForManualMessages: true,
+      });
+      const gate = vi.fn(async () => "installed" as const);
+      Reflect.set(candidate, "installCurrentRouteAppSubmissionGate", gate);
+
+      const opening = candidate.openForSignIn("Sign in to ChatGPT — Farol Dev");
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(opening).resolves.toEqual({ status: "unreachable" });
+      expect(surface.destroy).toHaveBeenCalledTimes(1);
+      expect(surface.hide).toHaveBeenCalledTimes(1);
+
+      // The same contents later commit an allowed page and finish loading.
+      const url = "https://chatgpt.com/";
+      surface.webContents.emit("did-start-navigation", {}, url, false, true);
+      surface.webContents.emit("did-navigate", {}, url);
+      surface.webContents.emit("did-finish-load");
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(gate).not.toHaveBeenCalled();
+      expect(surface.reveal).not.toHaveBeenCalled();
+      expect(Reflect.get(candidate, "load")).toBe("failed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe("a surface whose teardown failed at the open deadline", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // A protected embedded surface that never finishes loading and whose
+    // destroy throws `failures` times before it works. With `asyncClose` a
+    // working destroy only requests the close: it notifies "closed" while
+    // `isDestroyed()` stays false until `finish()` (the native `destroyed`).
+    function stubbornSurface(failures: number, asyncClose = false) {
+      const mode = { asyncClose };
+      const base = embeddedSurface();
+      const contents = base.webContents;
+      let destroyed = false;
+      let remaining = failures;
+      let notified = false;
+      Reflect.set(contents, "isDestroyed", () => destroyed);
+      const finish = () => {
+        if (destroyed) return;
+        destroyed = true;
+        contents.emit("destroyed");
+      };
+      const surface = {
+        ...base,
+        isDestroyed: vi.fn(() => destroyed),
+        loadURL: vi.fn(() => new Promise<void>(() => undefined)),
+        retire: vi.fn(),
+        destroy: vi.fn(() => {
+          if (remaining > 0) {
+            remaining -= 1;
+            throw new Error("TEARDOWN_FAILED");
+          }
+          if (mode.asyncClose) {
+            if (!notified) {
+              notified = true;
+              base.destroy();
+            }
+            return;
+          }
+          destroyed = true;
+          base.destroy();
+          contents.emit("destroyed");
+        }),
+      };
+      return { surface, base, finish, mode };
+    }
+
+    // A popup window the page opened. Its hide and destroy can throw, and
+    // its destroy can be asynchronous: only `finish()` confirms it.
+    function fakePopup(
+      options: {
+        destroyThrows?: boolean;
+        hideThrows?: boolean;
+        asyncDestroy?: boolean;
+      } = {},
+    ) {
+      let destroyed = false;
+      const popup = Object.assign(new EventEmitter(), {
+        webContents: Object.assign(new EventEmitter(), {
+          getURL: () => "https://chatgpt.com/auth",
+          isDestroyed: () => destroyed,
+          executeJavaScript: vi.fn(async () => true),
+          setWindowOpenHandler: vi.fn(),
+        }),
+        isDestroyed: vi.fn(() => destroyed),
+        hide: vi.fn(() => {
+          if (options.hideThrows) throw new Error("POPUP_HIDE_FAILED");
+        }),
+        show: vi.fn(),
+        showInactive: vi.fn(),
+        setBounds: vi.fn(),
+        destroy: vi.fn(() => {
+          if (options.destroyThrows) throw new Error("POPUP_TEARDOWN_FAILED");
+          if (options.asyncDestroy) return;
+          destroyed = true;
+          popup.emit("closed");
+        }),
+        finish: () => {
+          if (destroyed) return;
+          destroyed = true;
+          popup.emit("closed");
+        },
+      });
+      return popup;
+    }
+
+    async function timedOutRoute(
+      surfaces: unknown[],
+      extra: Partial<ConstructorParameters<typeof ChatGptRoute>[0]> = {},
+    ) {
+      const factory = vi.fn(() => surfaces.shift());
+      const candidate = new ChatGptRoute({
+        homeUrl: "https://chatgpt.com/",
+        initialUrl: "https://chatgpt.com/",
+        e2eOrigin: null,
+        parent: () => null,
+        surfaceFactory: factory as unknown as ChatGptRouteSurfaceFactory,
+        requiredAppName: "Farol Dev",
+        requireAppForManualMessages: true,
+        ...extra,
+      });
+      Reflect.set(
+        candidate,
+        "installCurrentRouteAppSubmissionGate",
+        vi.fn(async () => "installed" as const),
+      );
+      const opening = candidate.openForSignIn("Sign in to ChatGPT — Farol Dev");
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(opening).resolves.toEqual({ status: "unreachable" });
+      return { candidate, factory };
+    }
+
+    it.each(["dispose", "resetConversation"] as const)(
+      "keeps custody, counts as open for an update, and is destroyed by %s",
+      async (method) => {
+        const stubborn = stubbornSurface(1);
+        const { candidate } = await timedOutRoute([stubborn.surface]);
+        expect(stubborn.surface.destroy).toHaveBeenCalledTimes(1);
+        expect(stubborn.surface.retire).toHaveBeenCalledTimes(1);
+        expect(candidate.hasOpenUpdateSurface()).toBe(true);
+
+        candidate[method]();
+
+        expect(stubborn.surface.destroy).toHaveBeenCalledTimes(2);
+        expect(candidate.hasOpenUpdateSurface()).toBe(false);
+        expect(stubborn.surface.reveal).not.toHaveBeenCalled();
+      },
+    );
+
+    it("does not admit an idle update while the surface is alive", async () => {
+      const stubborn = stubbornSurface(1);
+      const { candidate } = await timedOutRoute([stubborn.surface]);
+      const admission = await candidate.acquireUpdateIdle();
+      expect(admission.ok).toBe(false);
+    });
+
+    it("destroys it when update consent closes the browser and waits for the native destruction", async () => {
+      const stubborn = stubbornSurface(1, true);
+      const { candidate } = await timedOutRoute([stubborn.surface]);
+      const closing = candidate.acquireUpdateClose();
+      expect(stubborn.surface.destroy).toHaveBeenCalledTimes(2);
+      stubborn.finish();
+      const admission = await closing;
+      expect(admission.ok).toBe(true);
+      expect(candidate.hasOpenUpdateSurface()).toBe(false);
+    });
+
+    it("refuses the update close when the native destruction is never confirmed", async () => {
+      const stubborn = stubbornSurface(1, true);
+      const { candidate } = await timedOutRoute([stubborn.surface]);
+      const closing = candidate.acquireUpdateClose();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(closing).resolves.toEqual({
+        ok: false,
+        code: "UPDATE_BROWSER_RELEASE_UNCONFIRMED",
+      });
+      expect(candidate.hasOpenUpdateSurface()).toBe(true);
+    });
+
+    it("refuses a replacement while it lives and opens one once it is gone", async () => {
+      const stubborn = stubbornSurface(2);
+      const replacement = embeddedSurface();
+      const { candidate, factory } = await timedOutRoute([
+        stubborn.surface,
+        replacement,
+      ]);
+      await expect(candidate.open()).resolves.toEqual({
+        status: "unreachable",
+      });
+      expect(stubborn.surface.destroy).toHaveBeenCalledTimes(2);
+      expect(factory).toHaveBeenCalledTimes(1);
+      await expect(candidate.open()).resolves.toEqual({ status: "opened" });
+      expect(stubborn.surface.destroy).toHaveBeenCalledTimes(3);
+      expect(factory).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps custody through a close notification until the destruction is confirmed", async () => {
+      const stubborn = stubbornSurface(1, true);
+      const replacement = embeddedSurface();
+      const { candidate, factory } = await timedOutRoute([
+        stubborn.surface,
+        replacement,
+      ]);
+
+      // The retry requests the close, which notifies "closed" at once while
+      // the contents are still alive.
+      await expect(candidate.open()).resolves.toEqual({
+        status: "unreachable",
+      });
+      expect(stubborn.surface.destroy).toHaveBeenCalledTimes(2);
+      expect(stubborn.surface.isDestroyed()).toBe(false);
+      expect(candidate.hasOpenUpdateSurface()).toBe(true);
+      expect((await candidate.acquireUpdateIdle()).ok).toBe(false);
+      await expect(candidate.open()).resolves.toEqual({
+        status: "unreachable",
+      });
+      expect(factory).toHaveBeenCalledTimes(1);
+
+      stubborn.finish();
+      expect(candidate.hasOpenUpdateSurface()).toBe(false);
+      await expect(candidate.open()).resolves.toEqual({ status: "opened" });
+      expect(factory).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignores a late close of it after custody ended, with no route window", async () => {
+      const stubborn = stubbornSurface(1);
+      const onClosed = vi.fn();
+      const onConversationChanged = vi.fn();
+      const { candidate } = await timedOutRoute([stubborn.surface], {
+        onClosed,
+        onConversationChanged,
+      });
+      candidate.resetConversation();
+      expect(candidate.hasOpenUpdateSurface()).toBe(false);
+      onClosed.mockClear();
+      onConversationChanged.mockClear();
+      const stop = vi.spyOn(Reflect.get(candidate, "activity"), "stop");
+      const load = Reflect.get(candidate, "load");
+
+      for (const [listener] of stubborn.base.onClosing.mock.calls) listener();
+      for (const [listener] of stubborn.base.onClosed.mock.calls) listener();
+
+      expect(Reflect.get(candidate, "routeWindow")).toBeNull();
+      expect(Reflect.get(candidate, "load")).toBe(load);
+      expect(stop).not.toHaveBeenCalled();
+      expect(onClosed).not.toHaveBeenCalled();
+      expect(onConversationChanged).not.toHaveBeenCalled();
+    });
+
+    it("lets a late close of it leave a replacement route untouched", async () => {
+      const stubborn = stubbornSurface(99);
+      const replacement = embeddedSurface();
+      const onClosed = vi.fn();
+      const { candidate, factory } = await timedOutRoute(
+        [stubborn.surface, replacement],
+        { onClosed },
+      );
+      stubborn.finish();
+      await expect(candidate.open()).resolves.toEqual({ status: "opened" });
+      expect(factory).toHaveBeenCalledTimes(2);
+      const stop = vi.spyOn(Reflect.get(candidate, "activity"), "stop");
+
+      for (const [listener] of stubborn.base.onClosing.mock.calls) listener();
+      for (const [listener] of stubborn.base.onClosed.mock.calls) listener();
+
+      expect(stop).not.toHaveBeenCalled();
+      expect(onClosed).not.toHaveBeenCalled();
+    });
+
+    it("keeps the route discoverable for update admission while dispose leaves a survivor", async () => {
+      const stubborn = stubbornSurface(1, true);
+      const onDisposed = vi.fn();
+      const { candidate } = await timedOutRoute([stubborn.surface], {
+        onDisposed,
+      });
+
+      candidate.dispose();
+      expect(stubborn.surface.destroy).toHaveBeenCalledTimes(2);
+      expect(onDisposed).not.toHaveBeenCalled();
+      expect(candidate.hasOpenUpdateSurface()).toBe(true);
+
+      stubborn.finish();
+      expect(onDisposed).toHaveBeenCalledTimes(1);
+      expect(candidate.hasOpenUpdateSurface()).toBe(false);
+    });
+
+    it("reports a clean dispose at once", async () => {
+      const stubborn = stubbornSurface(1);
+      const onDisposed = vi.fn();
+      const { candidate } = await timedOutRoute([stubborn.surface], {
+        onDisposed,
+      });
+      candidate.dispose();
+      expect(onDisposed).toHaveBeenCalledTimes(1);
+    });
+
+    it("revokes a popup adopted before retirement and refuses a late adoption", async () => {
+      const stubborn = stubbornSurface(1);
+      const factory = vi.fn(() => stubborn.surface);
+      const candidate = new ChatGptRoute({
+        homeUrl: "https://chatgpt.com/",
+        initialUrl: "https://chatgpt.com/",
+        e2eOrigin: null,
+        parent: () => null,
+        surfaceFactory: factory as unknown as ChatGptRouteSurfaceFactory,
+        requiredAppName: "Farol Dev",
+        requireAppForManualMessages: true,
+      });
+      const opening = candidate.openForSignIn("Sign in to ChatGPT — Farol Dev");
+      const adopted = fakePopup({ destroyThrows: true });
+      stubborn.base.webContents.emit("did-create-window", adopted);
+      expect(
+        (Reflect.get(candidate, "popupWindows") as Set<unknown>).has(adopted),
+      ).toBe(true);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(opening).resolves.toEqual({ status: "unreachable" });
+
+      // The adopted popup survived its destroy but lost every authority.
+      expect(adopted.destroy).toHaveBeenCalled();
+      const handler = adopted.webContents.setWindowOpenHandler.mock
+        .calls[0]![0] as (details: { url: string }) => unknown;
+      expect(handler({ url: "https://chatgpt.com/auth" })).toEqual({
+        action: "deny",
+      });
+      adopted.emit("ready-to-show");
+      expect(adopted.show).not.toHaveBeenCalled();
+      expect(adopted.showInactive).not.toHaveBeenCalled();
+
+      // A request accepted before retirement is not adopted after it.
+      const late = fakePopup();
+      stubborn.base.webContents.emit("did-create-window", late);
+      expect(late.destroy).toHaveBeenCalledTimes(1);
+      late.emit("ready-to-show");
+      expect(late.show).not.toHaveBeenCalled();
+    });
+
+    it("keeps custody of a surface whose destroy returned and notified close without confirming", async () => {
+      const stubborn = stubbornSurface(0, true);
+      const replacement = embeddedSurface();
+      const onClosed = vi.fn();
+      const { candidate, factory } = await timedOutRoute(
+        [stubborn.surface, replacement],
+        { onClosed },
+      );
+
+      expect(stubborn.surface.destroy).toHaveBeenCalledTimes(1);
+      expect(stubborn.surface.retire).toHaveBeenCalledTimes(1);
+      expect(stubborn.surface.isDestroyed()).toBe(false);
+      // The close notification the attempt provoked cleared nothing.
+      expect(onClosed).not.toHaveBeenCalled();
+      expect(Reflect.get(candidate, "routeWindow")).toBeNull();
+      expect(candidate.hasOpenUpdateSurface()).toBe(true);
+      expect((await candidate.acquireUpdateIdle()).ok).toBe(false);
+      await expect(candidate.open()).resolves.toEqual({
+        status: "unreachable",
+      });
+      expect(factory).toHaveBeenCalledTimes(1);
+
+      stubborn.finish();
+      expect(candidate.hasOpenUpdateSurface()).toBe(false);
+      await expect(candidate.open()).resolves.toEqual({ status: "opened" });
+    });
+
+    it("still applies the close of a surface whose destruction the deadline confirmed", async () => {
+      const stubborn = stubbornSurface(0);
+      const onClosed = vi.fn();
+      const { candidate } = await timedOutRoute([stubborn.surface], {
+        onClosed,
+      });
+      expect(stubborn.surface.retire).not.toHaveBeenCalled();
+      expect(onClosed).toHaveBeenCalledTimes(1);
+      expect(Reflect.get(candidate, "routeWindow")).toBeNull();
+      expect(candidate.hasOpenUpdateSurface()).toBe(false);
+    });
+
+    describe("popups of its lineage", () => {
+      // An open that never finishes, with one popup adopted before the deadline.
+      async function withAdoptedPopups(
+        popups: ReturnType<typeof fakePopup>[],
+        stubborn: ReturnType<typeof stubbornSurface>,
+        extra: Partial<ConstructorParameters<typeof ChatGptRoute>[0]> = {},
+      ) {
+        const candidate = new ChatGptRoute({
+          homeUrl: "https://chatgpt.com/",
+          initialUrl: "https://chatgpt.com/",
+          e2eOrigin: null,
+          parent: () => null,
+          surfaceFactory: (() =>
+            stubborn.surface) as unknown as ChatGptRouteSurfaceFactory,
+          requiredAppName: "Farol Dev",
+          requireAppForManualMessages: true,
+          ...extra,
+        });
+        const opening = candidate.openForSignIn(
+          "Sign in to ChatGPT — Farol Dev",
+        );
+        for (const popup of popups)
+          stubborn.base.webContents.emit("did-create-window", popup);
+        await vi.advanceTimersByTimeAsync(30_000);
+        await expect(opening).resolves.toEqual({ status: "unreachable" });
+        return candidate;
+      }
+
+      it("keeps a refused late popup in custody when hide fails and destroy is asynchronous", async () => {
+        const stubborn = stubbornSurface(1);
+        const candidate = await withAdoptedPopups([], stubborn);
+        stubborn.finish();
+        expect(candidate.hasOpenUpdateSurface()).toBe(false);
+
+        const late = fakePopup({ hideThrows: true, asyncDestroy: true });
+        stubborn.base.webContents.emit("did-create-window", late);
+
+        // The failed hide did not skip the destroy; the survivor is counted,
+        // revoked and unable to open descendants.
+        expect(late.hide).toHaveBeenCalledTimes(1);
+        expect(late.destroy).toHaveBeenCalledTimes(1);
+        expect(candidate.hasOpenUpdateSurface()).toBe(true);
+        const handler = late.webContents.setWindowOpenHandler.mock
+          .calls[0]![0] as (details: { url: string }) => unknown;
+        expect(handler({ url: "https://chatgpt.com/auth" })).toEqual({
+          action: "deny",
+        });
+        late.emit("ready-to-show");
+        expect(late.show).not.toHaveBeenCalled();
+
+        // Dispose and reset retry it; only a confirmed destruction ends custody.
+        candidate.resetConversation();
+        expect(late.destroy).toHaveBeenCalledTimes(2);
+        expect(candidate.hasOpenUpdateSurface()).toBe(true);
+        late.finish();
+        expect(candidate.hasOpenUpdateSurface()).toBe(false);
+      });
+
+      it("gives a revoked popup no gate script", async () => {
+        const stubborn = stubbornSurface(1);
+        const adopted = fakePopup({ asyncDestroy: true });
+        await withAdoptedPopups([adopted], stubborn);
+
+        adopted.webContents.emit("did-finish-load");
+        adopted.webContents.emit(
+          "did-navigate-in-page",
+          {},
+          "https://chatgpt.com/auth",
+          true,
+        );
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        expect(adopted.webContents.executeJavaScript).not.toHaveBeenCalled();
+        expect(adopted.show).not.toHaveBeenCalled();
+        expect(adopted.showInactive).not.toHaveBeenCalled();
+      });
+
+      it("goes on cleaning up when one popup fails, and keeps the survivor in custody", async () => {
+        const stubborn = stubbornSurface(1, true);
+        const stuck = fakePopup({ destroyThrows: true });
+        const fine = fakePopup();
+        const onDisposed = vi.fn();
+        const candidate = await withAdoptedPopups([stuck, fine], stubborn, {
+          onDisposed,
+        });
+        expect(fine.destroy).toHaveBeenCalledTimes(1);
+
+        candidate.dispose();
+
+        expect(stuck.destroy.mock.calls.length).toBeGreaterThanOrEqual(2);
+        // The retired surface was retried although the popup threw.
+        expect(stubborn.surface.destroy).toHaveBeenCalledTimes(2);
+        expect(onDisposed).not.toHaveBeenCalled();
+        stubborn.finish();
+        expect(onDisposed).not.toHaveBeenCalled();
+        expect(candidate.hasOpenUpdateSurface()).toBe(true);
+        stuck.destroy.mockImplementation(() => undefined);
+        stuck.finish();
+        expect(onDisposed).toHaveBeenCalledTimes(1);
+        expect(candidate.hasOpenUpdateSurface()).toBe(false);
+      });
+
+      it("goes on to the retired surface when update close meets a failing popup", async () => {
+        const stubborn = stubbornSurface(1, true);
+        const stuck = fakePopup({ destroyThrows: true });
+        const candidate = await withAdoptedPopups([stuck], stubborn);
+        const closing = candidate.acquireUpdateClose();
+        await vi.advanceTimersByTimeAsync(2_000);
+        await expect(closing).resolves.toEqual({
+          ok: false,
+          code: "UPDATE_BROWSER_RELEASE_UNCONFIRMED",
+        });
+        expect(stubborn.surface.destroy).toHaveBeenCalledTimes(2);
+        expect(candidate.hasOpenUpdateSurface()).toBe(true);
+      });
+    });
+
+    it("reports a disposal once even when a repeated dispose destroys synchronously", async () => {
+      const stubborn = stubbornSurface(1, true);
+      const onDisposed = vi.fn();
+      const { candidate } = await timedOutRoute([stubborn.surface], {
+        onDisposed,
+      });
+      candidate.dispose();
+      expect(onDisposed).not.toHaveBeenCalled();
+
+      // The next destroy completes before it returns and emits `destroyed`
+      // from inside the repeated dispose.
+      stubborn.mode.asyncClose = false;
+      candidate.dispose();
+      expect(onDisposed).toHaveBeenCalledTimes(1);
+      candidate.dispose();
+      expect(onDisposed).toHaveBeenCalledTimes(1);
+    });
+
+    it("denies a popup requested by it", async () => {
+      const stubborn = stubbornSurface(1);
+      await timedOutRoute([stubborn.surface]);
+      const handler = stubborn.base.webContents.setWindowOpenHandler.mock
+        .calls[0]![0] as (details: { url: string }) => unknown;
+      expect(handler({ url: "https://chatgpt.com/auth" })).toEqual({
+        action: "deny",
+      });
+    });
+  });
+
   it("keeps an ordinary slow sign-in browser alive past the observation deadline", async () => {
     vi.useFakeTimers();
     const surface = embeddedSurface();

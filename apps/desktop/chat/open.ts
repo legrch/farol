@@ -30,6 +30,13 @@ export type OpenStepRacePorts<Surface extends OpenStepSurface> = Readonly<{
   protectedSurface: () => boolean;
   // The route's own write: sign-in mode ends because its surface is retired.
   leaveSignIn: () => void;
+  // The teardown attempt begins: the route holds back close notifications the
+  // attempt itself provokes, because they do not prove a destruction.
+  teardownStarted: (candidate: Surface) => void;
+  // The attempt is over. Only a confirmed destruction lets the route treat the
+  // surface as closed; otherwise the route revokes it and keeps custody until
+  // `isDestroyed()` confirms, whether destroy threw, returned or notified.
+  teardownSettled: (candidate: Surface, confirmed: boolean) => void;
 }>;
 
 export type OpenStepRace<Surface> = <T>(
@@ -41,7 +48,7 @@ export type OpenStepRace<Surface> = <T>(
 /**
  * Races one open step against the absolute `deadline`. At the deadline a
  * protected surface that is still the route's own is taken out of sign-in mode
- * and destroyed; a slow ordinary browser keeps its original visible
+ * and destroyed (or, when destruction is not confirmed, revoked and held); a slow ordinary browser keeps its original visible
  * navigation. Either way the step rejects with `RouteOpenTimedOut`, and the
  * timer is cleared whichever side wins.
  */
@@ -60,11 +67,20 @@ export function createOpenStepRace<Surface extends OpenStepSurface>(
       (): never => {
         if (ports.owned(candidate) && ports.protectedSurface()) {
           ports.leaveSignIn();
+          ports.teardownStarted(candidate);
           try {
             if (!candidate.isDestroyed()) candidate.destroy();
           } catch {
-            // The failed surface is hidden in the caller's catch path.
+            // Whether it worked is decided by the confirmation below,
+            // never by whether this threw.
           }
+          let confirmed = false;
+          try {
+            confirmed = candidate.isDestroyed();
+          } catch {
+            // An unreadable state is not a confirmation.
+          }
+          ports.teardownSettled(candidate, confirmed);
         }
         throw new RouteOpenTimedOut("CHATGPT_ROUTE_OPEN_TIMEOUT");
       },

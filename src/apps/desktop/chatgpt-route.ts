@@ -350,7 +350,29 @@ export type ChatGptRouteSurface = Readonly<{
   // `destroy`'s immediate teardown. Optional: only a real window (not an
   // embedded task view) can offer it, and only the sign-in flow needs it.
   close?: () => void;
+  // Takes every reveal path away from a surface that could not be destroyed:
+  // the host stops selecting it for layout and keeps it hidden, while
+  // `destroy` stays callable for a later retry.
+  retire?: () => void;
 }>;
+
+// A popup whose liveness cannot be read still counts as alive.
+function popupGone(popup: BrowserWindow): boolean {
+  try {
+    return popup.isDestroyed();
+  } catch {
+    return false;
+  }
+}
+
+// A surface whose liveness cannot be read still counts as alive.
+function surfaceGone(surface: ChatGptRouteSurface): boolean {
+  try {
+    return surface.isDestroyed();
+  } catch {
+    return false;
+  }
+}
 
 export type ChatGptRouteSurfaceFactory = (input: {
   title: string;
@@ -592,6 +614,18 @@ export class ChatGptRoute {
           if (activeSignInRoute === this) activeSignInRoute = null;
         }
       },
+      teardownStarted: (candidate) => {
+        this.retiring.add(candidate);
+      },
+      teardownSettled: (candidate, confirmed) => {
+        this.retiring.delete(candidate);
+        const held = this.heldCloses.get(candidate);
+        this.heldCloses.delete(candidate);
+        // A confirmed destruction is an ordinary close. Anything else is
+        // revoked at once and held until `isDestroyed()` says otherwise.
+        if (confirmed) held?.();
+        else this.retireSurface(candidate);
+      },
     },
   );
   private readonly runTaskScript = createTaskScriptRunner<WebContents>({
@@ -707,13 +741,12 @@ export class ChatGptRoute {
         this.disposing = disposing;
       },
       stopActivity: () => this.activity.stop(),
-      popups: () => this.popupWindows,
-      forgetPopups: () => {
-        this.popupWindows.clear();
-        this.readyPopupWindows.clear();
-        this.submissionGatedPopupWindows.clear();
+      destroyPopups: () => this.destroyPopups(),
+      destroySurface: () => {
+        this.destroyRouteWindow();
+        this.routeWindow = null;
+        this.destroyRetiredSurfaces();
       },
-      surface: () => this.routeWindow,
       release: () => {
         this.routeWindow = null;
         this.load = "failed";
@@ -746,12 +779,130 @@ export class ChatGptRoute {
       : this.load;
   }
 
+  // Revocation and custody are two separate books. `revoked` is never pruned:
+  // a surface, or a popup of its lineage, that is in it can never again reveal,
+  // open a popup or speak for the route, whatever the route holds afterwards.
+  // `retiredSurfaces` is custody of a surface whose teardown failed at the open
+  // deadline; it ends only when `isDestroyed()` confirms the destruction (a
+  // close notification can precede it), and until then update admission counts
+  // the surface, a replacement open is refused and dispose stays pending.
+  private readonly revoked = new WeakSet<object>();
+  private readonly retiredSurfaces = new Set<ChatGptRouteSurface>();
+  private disposalPending = false;
+
+  // Surfaces whose teardown attempt is running, and the close notification the
+  // attempt provoked: held, because only a confirmed destruction applies it.
+  private readonly retiring = new Set<ChatGptRouteSurface>();
+  private readonly heldCloses = new Map<ChatGptRouteSurface, () => void>();
+  private disposalReported = false;
+
+  private retireSurface(candidate: ChatGptRouteSurface): void {
+    this.revoked.add(candidate);
+    this.revoked.add(candidate.webContents);
+    if (this.routeWindow === candidate) this.routeWindow = null;
+    this.retiredSurfaces.add(candidate);
+    try {
+      candidate.retire?.();
+    } catch {
+      // The surface is already out of the route; the host keeps it hidden.
+    }
+    // The popups the page opened belong to the revoked lineage.
+    for (const popup of this.popupWindows) this.quarantinePopup(popup);
+    try {
+      // The native destruction is what ends custody and a pending disposal.
+      candidate.webContents.once("destroyed", () => this.finishDisposal());
+    } catch {
+      // Later retries still confirm destruction through isDestroyed().
+    }
+  }
+
+  // A popup that lost its authority: revoked first, then hidden and destroyed
+  // independently, so a failed hide never skips the destroy. A survivor stays
+  // in `popupWindows`, counted and retried, and can never be revealed.
+  private quarantinePopup(popup: BrowserWindow): void {
+    this.revoked.add(popup);
+    try {
+      popup.hide();
+    } catch {
+      // Destruction is still attempted.
+    }
+    try {
+      if (!popupGone(popup)) popup.destroy();
+    } catch {
+      // Confirmed by popupGone() on the next retry.
+    }
+  }
+
+  /** Destroys every popup, each on its own, and forgets only confirmed ones. */
+  private destroyPopups(): void {
+    for (const popup of [...this.popupWindows]) {
+      this.quarantinePopup(popup);
+      if (popupGone(popup)) {
+        this.popupWindows.delete(popup);
+        this.readyPopupWindows.delete(popup);
+        this.submissionGatedPopupWindows.delete(popup);
+      } else {
+        popup.once("closed", () => this.finishDisposal());
+      }
+    }
+  }
+
+  /** Retries every retired destroy; true only once all are confirmed gone. */
+  private destroyRetiredSurfaces(): boolean {
+    for (const retired of [...this.retiredSurfaces]) {
+      if (!surfaceGone(retired)) {
+        try {
+          retired.destroy();
+        } catch {
+          // Stays retired and counted until a later retry succeeds.
+        }
+      }
+      if (surfaceGone(retired)) this.retiredSurfaces.delete(retired);
+    }
+    return this.retiredSurfaces.size === 0;
+  }
+
+  // The active surface's destroy, tolerant: one that cannot be torn down is
+  // retired into custody instead of aborting the cleanup around it.
+  private destroyRouteWindow(): void {
+    const surface = this.routeWindow;
+    if (!surface || surfaceGone(surface)) return;
+    try {
+      surface.destroy();
+    } catch {
+      this.retireSurface(surface);
+    }
+  }
+
+  private custodyEmpty(): boolean {
+    const surfaces = this.destroyRetiredSurfaces();
+    return surfaces && ![...this.popupWindows].some((p) => !popupGone(p));
+  }
+
+  // Disposal reports to its owner at most once, and only when nothing is left
+  // alive, so the owner keeps the route discoverable for update admission
+  // until then. Re-entry from a synchronous `destroyed` is harmless.
+  private finishDisposal(): void {
+    if (!this.disposalPending) return;
+    const clear = this.custodyEmpty();
+    if (!clear || !this.disposalPending) return;
+    this.disposalPending = false;
+    this.notifyDisposed();
+  }
+
+  private notifyDisposed(): void {
+    if (this.disposalReported) return;
+    this.disposalReported = true;
+    this.options.onDisposed?.();
+  }
+
   /** Open browser documents may contain work outside Farol's task journal. */
   hasOpenUpdateSurface(): boolean {
     return (
       this.opening !== null ||
       this.taskInFlight ||
       (this.routeWindow !== null && !this.routeWindow.isDestroyed()) ||
+      [...this.retiredSurfaces].some((retired) => !surfaceGone(retired)) ||
       [...this.popupWindows].some((popup) => !popup.isDestroyed())
     );
   }
@@ -772,6 +923,7 @@ export class ChatGptRoute {
   private beginUpdateClose(): UpdateClosing {
     const surface = this.routeWindow;
     const popups = [...this.popupWindows];
+    const retired = [...this.retiredSurfaces];
     this.activity.stop();
     if (surface && !surface.isDestroyed()) {
       this.entryUrl =
@@ -779,17 +931,22 @@ export class ChatGptRoute {
     }
     const contents = [
       ...(surface ? [surface.webContents] : []),
+      ...retired.map((leftover) => leftover.webContents),
       ...popups.map((popup) => popup.webContents),
     ];
     // Suppress ordinary window-close navigation while the update owns input.
     this.disposing = true;
-    for (const popup of popups) if (!popup.isDestroyed()) popup.destroy();
-    if (surface && !surface.isDestroyed()) surface.destroy();
+    for (const popup of popups) this.quarantinePopup(popup);
+    // Earlier retirees are retried first: a surface this close retires is not
+    // sent a second destroy, because an uncertain close never retries.
+    this.destroyRetiredSurfaces();
+    this.destroyRouteWindow();
     return {
       contents,
       settled: () =>
         !(
           (surface && !surface.isDestroyed()) ||
+          retired.some((leftover) => !surfaceGone(leftover)) ||
           popups.some((popup) => !popup.isDestroyed())
         ),
       forget: () => {
@@ -1207,6 +1364,9 @@ export class ChatGptRoute {
   }
 
   private async openRouteWindow(reveal = true): Promise<ChatGptOpenResult> {
+    // A replacement never coexists with a surface that could not be destroyed.
+    if (!this.destroyRetiredSurfaces()) return { status: "unreachable" };
+    this.disposalReported = false;
     const parent = this.options.parent();
     const restoreParent = parent?.isVisible() ?? false;
     const routeSession = session.fromPartition(
@@ -1238,6 +1398,7 @@ export class ChatGptRoute {
       candidate.setTitle(this.displayTitle);
     });
     candidate.onClosing(() => {
+      if (this.revoked.has(candidate)) return;
       closingConversationObserved = true;
       closingConversationUrl = this.captureConversationUrl(
         candidate.webContents,
@@ -1255,7 +1416,7 @@ export class ChatGptRoute {
         );
       }
     });
-    candidate.onClosed(() => {
+    const handleClosed = () => {
       this.activity.stop();
       const ownsRoute = this.routeWindow === candidate;
       if (ownsRoute) this.routeWindow = null;
@@ -1309,6 +1470,17 @@ export class ChatGptRoute {
           parent.focus();
         }
       }, 100);
+    };
+    candidate.onClosed(() => {
+      // A revoked surface closes without touching the route. Custody is not
+      // released here: only a confirmed destruction ends it.
+      if (this.revoked.has(candidate)) return;
+      // A close the open deadline's own teardown provoked proves nothing yet.
+      if (this.retiring.has(candidate)) {
+        this.heldCloses.set(candidate, handleClosed);
+        return;
+      }
+      handleClosed();
     });
 
     if (reveal && this.options.requireAppForManualMessages !== true) {
@@ -3449,18 +3621,14 @@ export class ChatGptRoute {
   dispose(): void {
     this.disposing = true;
     this.activity.stop();
-    for (const popup of this.popupWindows) {
-      if (!popup.isDestroyed()) popup.destroy();
-    }
-    this.popupWindows.clear();
-    this.readyPopupWindows.clear();
-    this.submissionGatedPopupWindows.clear();
-    if (this.routeWindow && !this.routeWindow.isDestroyed()) {
-      this.routeWindow.destroy();
-    }
+    this.destroyPopups();
+    this.destroyRouteWindow();
     this.routeWindow = null;
     this.routeSession = null;
-    this.options.onDisposed?.();
+    if (this.custodyEmpty()) {
+      this.disposalPending = false;
+      this.notifyDisposed();
+    } else this.disposalPending = true;
   }
 
   private hardenSession(routeSession: Session): void {
@@ -3490,6 +3658,7 @@ export class ChatGptRoute {
   private hardenContents(
     contents: WebContents,
     tracksRouteReadiness: boolean,
+    popup?: BrowserWindow,
   ): void {
     const allowed = (url: string) =>
       allowedChatGptPageUrl(url, this.options.e2eOrigin);
@@ -3514,6 +3683,12 @@ export class ChatGptRoute {
         requiredAppName: () => this.options.requiredAppName,
         title: () => this.displayTitle,
         webPreferences: () => this.remoteWebPreferences(),
+        refuse: (late) => this.refuseLatePopup(late),
+        openerOwned: () =>
+          popup === undefined
+            ? !tracksRouteReadiness ||
+              (this.ownsRouteContents(contents) && !this.revoked.has(contents))
+            : this.popupWindows.has(popup) && !this.revoked.has(popup),
         adopt: (popup) => this.adoptPopupWindow(popup),
       },
     });
@@ -3609,7 +3784,8 @@ export class ChatGptRoute {
           this.submissionGatedPopupWindows.add(candidate);
         },
       },
-      harden: (candidate) => this.hardenContents(candidate.webContents, false),
+      harden: (candidate) =>
+        this.hardenContents(candidate.webContents, false, candidate),
       hiddenFirst: () =>
         this.options.windowPresentation !== undefined ||
         this.options.requiredAppName !== undefined,
@@ -3620,8 +3796,29 @@ export class ChatGptRoute {
     });
   }
 
+  // A window accepted before its opener lost authority. It is never adopted,
+  // but it is kept in custody until destruction is confirmed: counted by
+  // update admission, retried by dispose, reset and update-close, and unable
+  // to open descendants.
+  private refuseLatePopup(popup: BrowserWindow): void {
+    this.revoked.add(popup);
+    this.popupWindows.add(popup);
+    try {
+      this.hardenContents(popup.webContents, false, popup);
+    } catch {
+      // Revoked and hidden regardless.
+    }
+    popup.on("closed", () => {
+      this.popupWindows.delete(popup);
+      this.readyPopupWindows.delete(popup);
+      this.submissionGatedPopupWindows.delete(popup);
+    });
+    this.quarantinePopup(popup);
+  }
+
   private reconcilePopupWindow(popup: BrowserWindow): void {
     popup.hide();
+    if (this.revoked.has(popup)) return;
     const presentation = this.options.windowPresentation;
     if (!this.readyPopupWindows.has(popup)) {
       return;
@@ -3701,6 +3898,8 @@ export class ChatGptRoute {
   private async installPopupAppSubmissionGate(
     popup: BrowserWindow,
   ): Promise<boolean> {
+    // A revoked popup gets no gate script and, being refused, no reveal.
+    if (this.revoked.has(popup)) return false;
     if (this.options.requireAppForManualMessages !== true) {
       return this.popupWindows.has(popup) && !popup.isDestroyed();
     }
@@ -3734,6 +3933,7 @@ export class ChatGptRoute {
   private async installCurrentPopupAppSubmissionGate(
     popup: BrowserWindow,
   ): Promise<"installed" | "failed" | "stale"> {
+    if (this.revoked.has(popup)) return "stale";
     const generation = this.popupDocumentGenerations.get(popup) ?? 0;
     const contents = popup.webContents;
     const url = contents.getURL();

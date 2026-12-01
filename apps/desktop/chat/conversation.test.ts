@@ -2511,25 +2511,12 @@ describe("window title", () => {
 describe("resetting the route", () => {
   it("forgets the conversation in order and tells the owner", () => {
     const log: string[] = [];
-    const livePopup = {
-      isDestroyed: () => false,
-      destroy: () => log.push("destroy live popup"),
-    };
-    const deadPopup = {
-      isDestroyed: () => true,
-      destroy: () => log.push("destroy dead popup"),
-    };
-    const window = {
-      isDestroyed: () => false,
-      destroy: () => log.push("destroy window"),
-    };
     const reset = createRouteReset(HOME, {
       setEntryUrl: (url) => log.push(`entry ${url}`),
       setDisposing: (value) => log.push(`disposing ${value}`),
       stopActivity: () => log.push("stop activity"),
-      popups: () => [livePopup, deadPopup],
-      forgetPopups: () => log.push("forget popups"),
-      surface: () => window,
+      destroyPopups: () => log.push("destroy popups"),
+      destroySurface: () => log.push("destroy window"),
       release: () => log.push("release"),
       changed: () => (url) => log.push(`changed ${String(url)}`),
     });
@@ -2538,8 +2525,7 @@ describe("resetting the route", () => {
       `entry ${HOME}`,
       "disposing true",
       "stop activity",
-      "destroy live popup",
-      "forget popups",
+      "destroy popups",
       "destroy window",
       "release",
       "disposing false",
@@ -2547,26 +2533,18 @@ describe("resetting the route", () => {
     ]);
   });
 
-  it("copes with no window and no listener, and leaves a destroyed window", () => {
+  it("copes with no listener", () => {
     const log: string[] = [];
-    const base = {
+    createRouteReset(HOME, {
       setEntryUrl: () => undefined,
       setDisposing: () => undefined,
       stopActivity: () => undefined,
-      popups: () => [],
-      forgetPopups: () => undefined,
+      destroyPopups: () => undefined,
+      destroySurface: () => undefined,
       release: () => log.push("release"),
       changed: () => undefined,
-    };
-    createRouteReset(HOME, { ...base, surface: () => null })();
-    createRouteReset(HOME, {
-      ...base,
-      surface: () => ({
-        isDestroyed: () => true,
-        destroy: () => log.push("destroy"),
-      }),
     })();
-    expect(log).toEqual(["release", "release"]);
+    expect(log).toEqual(["release"]);
   });
 });
 

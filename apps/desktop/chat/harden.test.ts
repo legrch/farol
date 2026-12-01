@@ -688,6 +688,7 @@ function contentsHarness(options: ContentsOptions = {}) {
     generation: options.generation ?? 7,
     url: options.url ?? PAGE,
     title: options.title ?? "ChatGPT",
+    openerOwned: true,
   };
   const log: string[] = [];
   const listeners = new Map<string, Listener[]>();
@@ -718,6 +719,7 @@ function contentsHarness(options: ContentsOptions = {}) {
     log.push("readiness");
   });
   const adopt = vi.fn<(popup: BrowserWindow) => void>();
+  const refuse = vi.fn<(popup: BrowserWindow) => void>();
   const ports: RouteContentsPorts<RouteContentsTarget> = {
     allowedUrl:
       options.allow ??
@@ -745,6 +747,8 @@ function contentsHarness(options: ContentsOptions = {}) {
       requiredAppName: () => options.requiredAppName,
       title: () => state.title,
       webPreferences: () => popupPreferences,
+      openerOwned: () => state.openerOwned,
+      refuse,
       adopt,
     },
   };
@@ -762,6 +766,7 @@ function contentsHarness(options: ContentsOptions = {}) {
     history,
     trackReadiness,
     adopt,
+    refuse,
     listeners,
     emit,
     windowOpen: (url: string) => {
@@ -911,6 +916,15 @@ describe("hardening a route contents", () => {
   });
 
   describe("popups", () => {
+    it("denies every popup from an opener that is not the route's own surface", () => {
+      const h = contentsHarness();
+      h.state.openerOwned = false;
+      expect(h.windowOpen("https://chatgpt.com/auth")).toEqual({
+        action: "deny",
+      });
+      expect(h.blocked).toEqual([]);
+    });
+
     it("refuses a popup to an off-allowlist URL and reports its host", () => {
       const h = contentsHarness();
       expect(h.windowOpen("https://evil.example/x")).toEqual({
@@ -1023,6 +1037,15 @@ describe("hardening a route contents", () => {
       const popup = {} as BrowserWindow;
       h.emit("did-create-window", popup, { url: "https://chatgpt.com/auth" });
       expect(h.adopt.mock.calls).toEqual([[popup]]);
+    });
+
+    it("hands a created window whose opener lost authority to the route's refusal, never to adoption", () => {
+      const h = contentsHarness();
+      h.state.openerOwned = false;
+      const popup = {} as BrowserWindow;
+      h.emit("did-create-window", popup);
+      expect(h.refuse.mock.calls).toEqual([[popup]]);
+      expect(h.adopt).not.toHaveBeenCalled();
     });
   });
 });

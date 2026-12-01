@@ -638,15 +638,10 @@ export type RouteResetPorts = Readonly<{
   setEntryUrl: (url: string) => void;
   setDisposing: (disposing: boolean) => void;
   stopActivity: () => void;
-  popups: () => Iterable<
-    Readonly<{ isDestroyed: () => boolean; destroy: () => void }>
-  >;
-  // The route's own write: no popup is tracked any more.
-  forgetPopups: () => void;
-  surface: () => Readonly<{
-    isDestroyed: () => boolean;
-    destroy: () => void;
-  }> | null;
+  // The route's own teardown of every popup and of the window. Each destroy is
+  // tolerated by the route: one that cannot be confirmed stays in its custody.
+  destroyPopups: () => void;
+  destroySurface: () => void;
   // The route's own write: no window, and the load is failed.
   release: () => void;
   changed: () => ((conversationUrl: string | null) => void) | undefined;
@@ -665,14 +660,8 @@ export function createRouteReset(
     ports.setEntryUrl(homeUrl);
     ports.setDisposing(true);
     ports.stopActivity();
-    for (const popup of ports.popups()) {
-      if (!popup.isDestroyed()) popup.destroy();
-    }
-    ports.forgetPopups();
-    const surface = ports.surface();
-    if (surface && !surface.isDestroyed()) {
-      surface.destroy();
-    }
+    ports.destroyPopups();
+    ports.destroySurface();
     ports.release();
     ports.setDisposing(false);
     ports.changed()?.(null);

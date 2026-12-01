@@ -248,6 +248,10 @@ export type RoutePopupPorts = Readonly<{
   requiredAppName: () => string | undefined;
   title: () => string;
   webPreferences: () => Electron.WebPreferences;
+  // The opener is the route's own surface, not a retired or displaced one.
+  openerOwned: () => boolean;
+  // Takes a window created for a request the opener could no longer make.
+  refuse: (popup: BrowserWindow) => void;
   // The popup's bookkeeping, its own hardening and its presentation.
   adopt: (popup: BrowserWindow) => void;
 }>;
@@ -307,6 +311,7 @@ export function hardenRouteContents<Contents extends RouteContentsTarget>(
   });
   if (tracking !== null) tracking.trackReadiness();
   contents.setWindowOpenHandler(({ url }) => {
+    if (!popups.openerOwned()) return { action: "deny" };
     if (!allowed(url)) {
       ports.blocked({ kind: "popup-blocked", host: hostOf(url) });
       return { action: "deny" };
@@ -339,5 +344,13 @@ export function hardenRouteContents<Contents extends RouteContentsTarget>(
       },
     };
   });
-  contents.on("did-create-window", (popup) => popups.adopt(popup));
+  contents.on("did-create-window", (popup) => {
+    // A request accepted before the opener lost authority is never adopted;
+    // the route keeps the refused window in custody until it is destroyed.
+    if (!popups.openerOwned()) {
+      popups.refuse(popup);
+      return;
+    }
+    popups.adopt(popup);
+  });
 }
