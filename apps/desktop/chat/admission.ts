@@ -193,7 +193,13 @@ export function createUpdateAdmission<Surface extends UpdateSurface>(
               contents.removeListener("destroyed", closed);
               reject(new Error("UPDATE_BROWSER_CLOSE_UNCONFIRMED"));
             }, UPDATE_CLOSE_CONFIRMATION_MS);
-            contents.once("destroyed", closed);
+            try {
+              contents.once("destroyed", closed);
+            } catch (error) {
+              // No observer was attached, so the timer has nothing to confirm.
+              cancel();
+              reject(error);
+            }
           });
         }),
       );
