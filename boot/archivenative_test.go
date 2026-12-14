@@ -8,13 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
-	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	"github.com/legrch/farol/transport/desktop"
@@ -108,12 +108,10 @@ type pausedStore struct {
 	reached, resume chan struct{}
 }
 
+// hold continues only on the test's own signal; it never releases itself.
 func (s *pausedStore) hold() {
 	close(s.reached)
-	select {
-	case <-s.resume:
-	case <-time.After(30 * time.Second):
-	}
+	<-s.resume
 }
 func (s *pausedStore) ListStoredReplies(ctx context.Context, q chatport.ArchiveListSelection) (*chatport.ArchivePage, error) {
 	page, err := s.inner.ListStoredReplies(ctx, q)
@@ -155,6 +153,15 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Every exit, a failed assertion included, releases the held store.
+			release := sync.OnceFunc(func() { close(store.resume) })
+			t.Cleanup(release)
+			// Serve through the runtime's own registration, not a fresh adapter map.
+			current.retiredArchive = service
+			registered, err := current.Methods()
+			if err != nil {
+				t.Fatal(err)
+			}
 			body := json.RawMessage(`{"after":""}`)
 			if method == "chat.retired.read" {
 				body, _ = json.Marshal(wire.ChatArchiveReadRequest{Key: entry.Key, Digest: entry.Digest})
@@ -166,13 +173,12 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			}
 			done := make(chan result, 1)
 			go func() {
-				out, err := archivedesktop.Methods(service)[method].Handle(context.Background(), desktop.Request{Body: body})
+				out, err := registered[method].Handle(context.Background(), desktop.Request{Body: body})
 				done <- result{out, err}
 			}()
 			select {
 			case <-store.reached:
 			case <-time.After(30 * time.Second):
-				close(store.resume)
 				t.Fatal("store I/O never completed")
 			}
 			closed := make(chan error, 1)
@@ -180,14 +186,12 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			select {
 			case err := <-closed:
 				if err != nil {
-					close(store.resume)
 					t.Fatal("reader close failed", err)
 				}
 			case <-time.After(30 * time.Second):
-				close(store.resume)
 				t.Fatal("reader close waited for an in-flight retired read")
 			}
-			close(store.resume)
+			release()
 			var got result
 			select {
 			case got = <-done:
