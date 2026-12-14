@@ -4,9 +4,13 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  compareScopeEvidence,
+  compareScopeEvidence as compareLanes,
   scopeRecords,
 } from "../../tooling/compare-scope-evidence.mjs";
+
+// Most cases compare one lane; the fail-closed cases below use the defaults.
+const compareScopeEvidence = (a, b, lanes = ["linux:cloud"]) =>
+  compareLanes(a, b, lanes);
 
 const owned = [];
 afterEach(() => {
@@ -64,6 +68,7 @@ function job(platform, content = baseline(), extra = {}) {
     JSON.stringify({
       status: extra.status ?? "PASS",
       platform,
+      scope: platform === "darwin" ? "native" : "cloud",
       deferredFiles: extra.deferred ?? [{ file: "tests/deferred.test.ts" }],
       mixedSelections: [{ file: "tests/mixed.test.ts", excludedTests: ["x"] }],
       suites,
@@ -112,9 +117,7 @@ describe("scope evidence coverage parity", () => {
         .filter((r) => !r.includes("(deferred)") && !r.includes("(mixed)"))
         .sort();
     expect(filtered(split)).toEqual(filtered([whole]));
-    expect(compareScopeEvidence([whole], [job("linux")]).differences).toEqual(
-      [],
-    );
+    expect(compareScopeEvidence([whole], [job("linux")]).status).toBe("SAME");
   });
 
   it.each([
@@ -210,6 +213,8 @@ describe("scope evidence coverage parity", () => {
         [
           "tooling/compare-scope-evidence.mjs",
           ...roots.flatMap(([side, root]) => [side, root]),
+          "--lane",
+          "linux:cloud",
         ],
         { encoding: "utf8" },
       );
@@ -222,5 +227,124 @@ describe("scope evidence coverage parity", () => {
     );
     expect(changed.status).toBe(1);
     expect(changed.stdout).toContain("DIFFERENT");
+  });
+});
+
+describe("scope evidence comparison fails closed", () => {
+  const full = () => [job("linux"), job("darwin")];
+  const empty = () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "farol-scope-empty-"));
+    owned.push(root);
+    return root;
+  };
+  // Every suite NOT RUN: a report exists but no test executed.
+  const noTests = (platform) =>
+    job(platform, baseline(), { notRun: ["vitest-01", "go-01", "node-01"] });
+  const compare = (a, b) => compareLanes(a, b);
+
+  it("is SAME only for two complete sides", () => {
+    expect(compare(full(), full()).status).toBe("SAME");
+  });
+
+  it("does not call empty versus empty SAME", () => {
+    const result = compare([empty()], [empty()]);
+    expect(result.status).toBe("INCOMPLETE");
+    expect(result.problems.join("\n")).toContain("SCOPE_EVIDENCE_EMPTY");
+  });
+
+  it("does not call empty versus full SAME", () => {
+    const result = compare([empty()], full());
+    expect(result.status).toBe("INCOMPLETE");
+    expect(result.problems.some((p) => p.startsWith("old:"))).toBe(true);
+  });
+
+  it("does not call full versus empty SAME", () => {
+    const result = compare(full(), [empty()]);
+    expect(result.status).toBe("INCOMPLETE");
+    expect(result.problems.some((p) => p.startsWith("new:"))).toBe(true);
+  });
+
+  it("does not call a missing results directory SAME", () => {
+    const result = compare(["/nonexistent-scope-evidence"], full());
+    expect(result.status).toBe("INCOMPLETE");
+    expect(result.problems.join("\n")).toContain("SCOPE_EVIDENCE_MISSING");
+  });
+
+  it("does not call reports without any executed test SAME", () => {
+    const result = compare(
+      [noTests("linux"), noTests("darwin")],
+      [noTests("linux"), noTests("darwin")],
+    );
+    expect(result.status).toBe("INCOMPLETE");
+    expect(result.problems.join("\n")).toContain(
+      "SCOPE_EVIDENCE_NO_EXECUTED_TESTS",
+    );
+  });
+
+  it("does not call a platform missing on both sides SAME", () => {
+    const result = compare([job("linux")], [job("linux")]);
+    expect(result.status).toBe("INCOMPLETE");
+    expect(result.problems).toEqual([
+      "old: SCOPE_EVIDENCE_LANE_MISSING darwin:native",
+      "new: SCOPE_EVIDENCE_LANE_MISSING darwin:native",
+    ]);
+  });
+
+  it("does not call a platform missing on one side SAME", () => {
+    const result = compare(full(), [job("linux")]);
+    expect(result.status).toBe("INCOMPLETE");
+    expect(result.problems).toEqual([
+      "new: SCOPE_EVIDENCE_LANE_MISSING darwin:native",
+    ]);
+    expect(result.differences.length).toBeGreaterThan(0);
+  });
+
+  it("does not count a lane whose suites did not run as executed", () => {
+    const result = compare(full(), [job("linux"), noTests("darwin")]);
+    expect(result.status).toBe("INCOMPLETE");
+  });
+
+  it("still counts SKIP as executed and counts retried attempts separately", () => {
+    // A lane whose only tests are skipped is executed-but-skipped.
+    const skipped = {
+      vitest: vitestTests(["only", "skipped"]),
+      go: goEvents(["TestOnly", "skip"]),
+      node: tap("ok 1 - waits # SKIP"),
+    };
+    expect(
+      compare(
+        [job("linux", skipped), job("darwin", skipped)],
+        [job("linux", skipped), job("darwin", skipped)],
+      ).status,
+    ).toBe("SAME");
+    // A retried attempt is another report: its records add, never merge.
+    const retried = job("linux");
+    const again = path.join(retried, "22222222");
+    fs.cpSync(path.join(retried, "11111111"), again, { recursive: true });
+    const result = compare(
+      [job("linux"), job("darwin")],
+      [retried, job("darwin")],
+    );
+    expect(result.status).toBe("DIFFERENT");
+    expect(result.differences.every((d) => d.old === 1 && d.new === 2)).toBe(
+      true,
+    );
+  });
+
+  it("exits with a distinct non-zero code from the command line", () => {
+    const run = (args) =>
+      spawnSync(
+        process.execPath,
+        ["tooling/compare-scope-evidence.mjs", ...args],
+        { encoding: "utf8" },
+      );
+    const [lin, dar] = [job("linux"), job("darwin")];
+    const both = ["--old", lin, "--old", dar, "--new", lin, "--new", dar];
+    const complete = run(both);
+    expect(complete.status).toBe(0);
+    const emptyBoth = run(["--old", empty(), "--new", empty()]);
+    expect(emptyBoth.status).toBe(2);
+    expect(emptyBoth.stdout).toContain("INCOMPLETE");
+    expect(run(["--old", lin, "--new", lin]).status).toBe(2);
   });
 });

@@ -55,7 +55,11 @@ executed test is checked on the evidence the gates write:
 `node tooling/compare-scope-evidence.mjs --old DIR... --new DIR...` takes the
 `_output/evidence/test-scopes` directories of the jobs of two graphs and fails
 when the multiset of (platform, suite, test, result) differs, including a test
-that vanishes or changes from pass to skip or not run. Only `tooling/test-scopes.mjs` suites
+that vanishes or changes from pass to skip or not run (exit 1). It fails closed
+with `INCOMPLETE` (exit 2), never `SAME`, when either side has an empty or
+missing directory, executed no test, or lacks a required lane (`linux:cloud` and
+`darwin:native` unless `--lane` names others), even if both sides lost it
+identically. A retried attempt is a separate report and adds its records. Only `tooling/test-scopes.mjs` suites
 write per-test evidence; `task test:core`, `task test:tooling`, `task vm:test`,
 the Electron lanes and the secret scan do not, so for them command parity is the
 evidence. Node TAP evidence does not name the test file.
