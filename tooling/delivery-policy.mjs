@@ -6,6 +6,7 @@ import {
   CHANGES_STEPS,
   CHECKS_STEPS,
   REQUIRED_RUN,
+  REVIEWED_JOBS,
   SETUP_CI,
 } from "./reviewed-ci-steps.mjs";
 
@@ -20,7 +21,15 @@ export function readWorkflow(file) {
 const OWNER_GUARD = "/usr/bin/python3 -I scripts/assert-owner-untouched.py --";
 const CLEAN_TREE_GUARD = `git diff --check
 test -z "$(git status --porcelain=v1)"
+test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 `;
+// For a pull_request the checkout leaves HEAD detached at github.sha. This
+// detects revision drift in the working tree only; it does not make code of
+// the candidate trustworthy.
+const IDENTITY_STEP = {
+  name: "Require the checked-out candidate",
+  run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+};
 const FAILED_SCOPE_PRINT =
   "node tooling/print-failed-scope.mjs _output/evidence/test-scopes";
 const HEAVY_JOBS = ["portable", "portable_core", "native", "native_core"];
@@ -84,7 +93,8 @@ export function jobCommands(job, taskfile) {
   const commands = [];
   for (const step of job.steps) {
     if (!step.run || step.if) continue;
-    if (step.run === CLEAN_TREE_GUARD) continue;
+    if (step.run === CLEAN_TREE_GUARD || step.run === IDENTITY_STEP.run)
+      continue;
     for (const raw of step.run.split("\n")) {
       const line = raw.trim();
       if (!line || line.startsWith("#")) continue;
@@ -359,6 +369,29 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
   assert.equal(pr.jobs.checks.needs, undefined, "checks needs");
   assert.deepEqual(pr.jobs.checks.steps, CHECKS_STEPS, "checks steps");
   assert.equal(pr.jobs.required.steps[0].run, REQUIRED_RUN, "required script");
+  // BEGIN R3 candidate identity: the checked-out HEAD is github.sha before any
+  // workload runs, and the final guard repeats the comparison afterwards.
+  for (const id of ["checks", ...HEAVY_JOBS]) {
+    assert.deepEqual(pr.jobs[id].steps[2], IDENTITY_STEP, `${id} identity`);
+    assert.equal(
+      pr.jobs[id].steps.filter((step) => step.name === IDENTITY_STEP.name)
+        .length,
+      1,
+      `${id} identity count`,
+    );
+    assert.ok(
+      pr.jobs[id].steps
+        .at(-1)
+        .run.endsWith('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n'),
+      `${id} guard identity`,
+    );
+  }
+  // END R3 candidate identity
+  // BEGIN R3 exact jobs: every job of the workflow equals its reviewed copy.
+  assert.deepEqual(Object.keys(pr.jobs), Object.keys(REVIEWED_JOBS), "job set");
+  for (const [id, reviewed] of Object.entries(REVIEWED_JOBS))
+    assert.deepEqual(pr.jobs[id], reviewed, `${id} reviewed definition`);
+  // END R3 exact jobs
   // Actions appear only where reviewed: the checkout first, then the setup
   // action in every job that builds or tests, and nowhere else.
   const usesAt = (id) =>
@@ -452,11 +485,11 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     pr.jobs.portable.steps
       .filter((step) => step.run && !step.if)
       .map((s) => s.run),
-    ["task ci:cloud:portable", CLEAN_TREE_GUARD],
+    [IDENTITY_STEP.run, "task ci:cloud:portable", CLEAN_TREE_GUARD],
   );
   assert.deepEqual(
     pr.jobs.portable_core.steps.filter((step) => step.run).map((s) => s.run),
-    ["task test:core", CLEAN_TREE_GUARD],
+    [IDENTITY_STEP.run, "task test:core", CLEAN_TREE_GUARD],
   );
   assert.deepEqual(
     pr.jobs.native.steps
@@ -465,16 +498,22 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       .map((line) => line.trim())
       .filter((line) => line && !line.startsWith("#")),
     [
+      IDENTITY_STEP.run,
       `${OWNER_GUARD} node tooling/ci-native.mjs`,
       "task test:e2e:chatgpt-startup-readiness",
       `${OWNER_GUARD} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
       "git diff --check",
       'test -z "$(git status --porcelain=v1)"',
+      'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
     ],
   );
   assert.deepEqual(
     pr.jobs.native_core.steps.filter((step) => step.run).map((s) => s.run),
-    ["task test:core\ntask test:witness-inputs\n", CLEAN_TREE_GUARD],
+    [
+      IDENTITY_STEP.run,
+      "task test:core\ntask test:witness-inputs\n",
+      CLEAN_TREE_GUARD,
+    ],
   );
   assert.ok(
     work("native_core").some((line) => line.includes("--check-witness-inputs")),

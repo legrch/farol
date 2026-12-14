@@ -43,13 +43,20 @@ allowlist.
 - `native_core` runs on `macos-26` with the Darwin tools and Electron runtime
   and executes `task test:core` and `task test:witness-inputs`.
 
-Every job that checks out source ends by requiring an unchanged tree. The
-`portable` and `native` jobs print the failed test-scope cases on failure.
+`checks` and the four heavy jobs require, right after `setup-ci`, that the
+checked-out `HEAD` is `GITHUB_SHA` (for a pull request, the commit the checkout
+leaves detached) and end with a guard that requires an unchanged tree and the
+same `HEAD` again. These checks detect revision drift in the working tree; they
+do not make the candidate's own code trustworthy, which still needs independent
+review. The `portable` and `native` jobs print the failed test-scope cases on
+failure.
 
 Parity is machine-checked: `tests/tooling/delivery-policy.test.mjs` expands each
 job's commands through `Taskfile.yml` and requires the same commands on the same
 platform as the reviewed list of the single-job graph, and the delivery policy
-pins the job graph, runners, `needs`, guards and the `required` script. It also
+pins the job graph, runners, `needs`, guards and the `required` script, and
+compares every job of `pr.yml` with its reviewed definition in
+`tooling/reviewed-ci-steps.mjs` (steps, names, order, run text, timeouts). It also
 requires that nothing changes how jobs execute: an unconditional aggregate
 step, no `continue-on-error`, `defaults`, `shell` or `strategy`, exactly one
 unconditional first checkout per job with only `fetch-depth: 0` and

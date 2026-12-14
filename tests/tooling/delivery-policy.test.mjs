@@ -1,5 +1,7 @@
 import fs from "node:fs";
-import { spawnSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
 import { describe, it, expect } from "vitest";
 import {
   assertDeliveryPolicy,
@@ -708,7 +710,7 @@ describe("parallel pull request graph", () => {
     [
       "R2-1 checks check command softened",
       (p) =>
-        (p.jobs.checks.steps[2].run = p.jobs.checks.steps[2].run.replace(
+        (p.jobs.checks.steps[3].run = p.jobs.checks.steps[3].run.replace(
           "npm run lint\n",
           "npm run lint || true\n",
         )),
@@ -775,6 +777,118 @@ describe("parallel pull request graph", () => {
     [
       "R2-3 setup-ci missing from a heavy job",
       (p) => p.jobs.portable_core.steps.splice(1, 1),
+    ],
+    // R3-1: the working tree is the candidate before and after the workload.
+    [
+      "R3-1 identity step removed from portable_core",
+      (p) => p.jobs.portable_core.steps.splice(2, 1),
+    ],
+    [
+      "R3-1 identity step removed from checks",
+      (p) => p.jobs.checks.steps.splice(2, 1),
+    ],
+    [
+      "R3-1 identity step removed from native",
+      (p) => p.jobs.native.steps.splice(2, 1),
+    ],
+    [
+      "R3-1 identity step moved after the workload",
+      (p) => {
+        const steps = p.jobs.portable.steps;
+        const [identity] = steps.splice(2, 1);
+        steps.splice(steps.length - 1, 0, identity);
+      },
+    ],
+    [
+      "R3-1 identity step weakened to non-empty",
+      (p) =>
+        (p.jobs.native_core.steps[2].run = 'test -n "$(git rev-parse HEAD)"'),
+    ],
+    [
+      "R3-1 identity step compares against another variable",
+      (p) =>
+        (p.jobs.portable_core.steps[2].run =
+          'test "$(git rev-parse HEAD)" = "$GITHUB_BASE_REF"'),
+    ],
+    [
+      "R3-1 identity step made conditional",
+      (p) => (p.jobs.native.steps[2].if = "false"),
+    ],
+    [
+      "R3-1 guard comparison removed from checks",
+      (p) =>
+        (p.jobs.checks.steps.at(-1).run =
+          'git diff --check\ntest -z "$(git status --porcelain=v1)"\n'),
+    ],
+    [
+      "R3-1 guard comparison removed from native_core",
+      (p) =>
+        (p.jobs.native_core.steps.at(-1).run =
+          'git diff --check\ntest -z "$(git status --porcelain=v1)"\n'),
+    ],
+    // R3-2 and R3-3: every job equals its reviewed definition.
+    [
+      "R3-2 comment with a pull request expression in a native run block",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("ci-native"),
+        );
+        step.run = "# ${{ github.event.pull_request.body }}\n" + step.run;
+      },
+    ],
+    [
+      "R3-2 comment with a pull request expression appended to a native run",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("deep-test"),
+        );
+        step.run += "# ${{ github.event.pull_request.title }}\n";
+      },
+    ],
+    [
+      "R3-2 failure print moved directly after setup in portable",
+      (p) => {
+        const steps = p.jobs.portable.steps;
+        const index = steps.findIndex((s) => s.if === "failure()");
+        steps.splice(2, 0, ...steps.splice(index, 1));
+      },
+    ],
+    [
+      "R3-2 failure print moved after identity in portable",
+      (p) => {
+        const steps = p.jobs.portable.steps;
+        const index = steps.findIndex((s) => s.if === "failure()");
+        steps.splice(3, 0, ...steps.splice(index, 1));
+      },
+    ],
+    [
+      "R3-2 failure print moved directly after setup in native",
+      (p) => {
+        const steps = p.jobs.native.steps;
+        const index = steps.findIndex((s) => s.if === "failure()");
+        steps.splice(3, 0, ...steps.splice(index, 1));
+      },
+    ],
+    [
+      "R3-2 native run lines reordered",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("deep-test"),
+        );
+        step.run = step.run.split("\n").reverse().join("\n");
+      },
+    ],
+    [
+      "R3-2 step name changed",
+      (p) => (p.jobs.native_core.steps[3].name = "Run something else"),
+    ],
+    [
+      "R3-3 timeout changed",
+      (p) => (p.jobs.portable_core["timeout-minutes"] = 60),
+    ],
+    [
+      "R3-3 checks step name changed",
+      (p) => (p.jobs.checks.steps[3].name = "Check some candidates"),
     ],
     ["step removed from native", (p) => p.jobs.native.steps.splice(1, 1)],
   ])("rejects: %s", (_name, mutate) => {
@@ -900,5 +1014,66 @@ describe("required gate script matrix", () => {
       ({ wanted, status }) => status === 0 && !wanted,
     );
     expect(leaks.length).toBeGreaterThan(0);
+  });
+});
+
+describe("candidate identity checks in real bash and git", () => {
+  const identity = pr.jobs.portable.steps[2];
+  const guard = pr.jobs.portable.steps.at(-1);
+  const sh = (cwd, script, env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      cwd,
+      env: { PATH: process.env.PATH, ...env },
+      encoding: "utf8",
+    }).status;
+  const repository = () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "farol-identity-"));
+    const git = (...args) =>
+      execFileSync("git", args, {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          PATH: process.env.PATH,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_AUTHOR_NAME: "Fixture",
+          GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+          GIT_COMMITTER_NAME: "Fixture",
+          GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+        },
+      }).trim();
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(root, "a"), "one\n");
+    git("add", "a");
+    git("commit", "-q", "-m", "first");
+    const first = git("rev-parse", "HEAD");
+    fs.writeFileSync(path.join(root, "a"), "two\n");
+    git("commit", "-q", "-am", "second");
+    return { root, first, second: git("rev-parse", "HEAD") };
+  };
+
+  it("fails when HEAD is not github.sha and passes when they match", () => {
+    const { root, first, second } = repository();
+    try {
+      expect(identity.run).toBe('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
+      expect(sh(root, identity.run, { GITHUB_SHA: first })).not.toBe(0);
+      expect(sh(root, identity.run, { GITHUB_SHA: second })).toBe(0);
+      expect(sh(root, identity.run, {})).not.toBe(0);
+      expect(sh(root, identity.run, { GITHUB_SHA: "" })).not.toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true });
+    }
+  });
+
+  it("makes the final guard fail on a moved HEAD or a dirty tree", () => {
+    const { root, first, second } = repository();
+    try {
+      expect(sh(root, guard.run, { GITHUB_SHA: second })).toBe(0);
+      expect(sh(root, guard.run, { GITHUB_SHA: first })).not.toBe(0);
+      fs.writeFileSync(path.join(root, "a"), "dirty\n");
+      expect(sh(root, guard.run, { GITHUB_SHA: second })).not.toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true });
+    }
   });
 });

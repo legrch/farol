@@ -46,6 +46,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Check every candidate including docs-only changes
         run: |
           npm run typecheck
@@ -60,6 +62,7 @@ jobs:
         run: |
           git diff --check
           test -z "$(git status --porcelain=v1)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   # The heavy work runs as four parallel jobs so a pull request waits for the
   # slowest one, not their sum. Together they run every command that the
@@ -77,6 +80,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run the portable source profile without the core gate
         run: task ci:cloud:portable
       - name: Show the failed portable cases
@@ -86,6 +91,7 @@ jobs:
         run: |
           git diff --check
           test -z "$(git status --porcelain=v1)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   portable_core:
     needs: changes
@@ -98,12 +104,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run the portable core gate
         run: task test:core
       - name: Require unchanged source
         run: |
           git diff --check
           test -z "$(git status --porcelain=v1)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   native:
     needs: changes
@@ -118,6 +127,8 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           native: "true"
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run deferred Darwin cases
         run: |
           /usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs
@@ -136,6 +147,7 @@ jobs:
         run: |
           git diff --check
           test -z "$(git status --porcelain=v1)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   native_core:
     needs: changes
@@ -150,6 +162,8 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           native: "true"
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run the Darwin core gate and witness inputs
         run: |
           task test:core
@@ -158,6 +172,7 @@ jobs:
         run: |
           git diff --check
           test -z "$(git status --porcelain=v1)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   required:
     if: always()

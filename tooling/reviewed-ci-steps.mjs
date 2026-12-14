@@ -1,43 +1,195 @@
-// Reviewed text of the steps whose exact content decides what the pull request
-// graph runs and skips. tests/tooling/delivery-policy.test.mjs compares the
-// workflow and the setup action with these byte for byte; change them only in a
+// Reviewed text of the pull request graph and the setup action. The delivery
+// policy compares the workflow and the action with these byte for byte: every
+// job with each step, name, order, run string (comments inside run blocks
+// included), timeout, `needs`, `if` and runner. Change them only in a
 // reviewed change that also explains the new behaviour.
 
-export const CHANGES_OUTPUTS = {
-  docs_only: "${{ steps.paths.outputs.docs_only }}",
+export const REVIEWED_JOBS = {
+  changes: {
+    "runs-on": "ubuntu-24.04",
+    "timeout-minutes": 10,
+    outputs: { docs_only: "${{ steps.paths.outputs.docs_only }}" },
+    steps: [
+      {
+        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+        with: { "fetch-depth": 0, "persist-credentials": false },
+      },
+      {
+        id: "paths",
+        name: "Classify the complete merge candidate with the base classifier",
+        env: { PR_BASE_SHA: "${{ github.event.pull_request.base.sha }}" },
+        run: 'if git cat-file -e "$PR_BASE_SHA:tooling/ci-paths.mjs" 2>/dev/null; then\n  git show "$PR_BASE_SHA:tooling/ci-paths.mjs" > "$RUNNER_TEMP/ci-paths.mjs"\n  node "$RUNNER_TEMP/ci-paths.mjs"\nelse\n  echo "docs_only=false" >> "$GITHUB_OUTPUT"\nfi\n',
+      },
+    ],
+  },
+  checks: {
+    "runs-on": "ubuntu-24.04",
+    "timeout-minutes": 10,
+    steps: [
+      {
+        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+        with: { "fetch-depth": 0, "persist-credentials": false },
+      },
+      { uses: "./.github/actions/setup-ci" },
+      {
+        name: "Require the checked-out candidate",
+        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+      },
+      {
+        name: "Check every candidate including docs-only changes",
+        run: "npm run typecheck\nnpm run lint\nnpm run format:check\nnpm run architecture\nnpm run runtime:check\nnpm run docs:check\nnode node_modules/vitest/vitest.mjs run tests/tooling/delivery-policy.test.mjs tests/tooling/ci-policy.test.mjs\ntask scan:secrets\n",
+      },
+      {
+        name: "Require unchanged source",
+        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+      },
+    ],
+  },
+  portable: {
+    needs: "changes",
+    if: "needs.changes.outputs.docs_only != 'true'",
+    "runs-on": "ubuntu-24.04",
+    "timeout-minutes": 20,
+    steps: [
+      {
+        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+        with: { "fetch-depth": 0, "persist-credentials": false },
+      },
+      { uses: "./.github/actions/setup-ci" },
+      {
+        name: "Require the checked-out candidate",
+        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+      },
+      {
+        name: "Run the portable source profile without the core gate",
+        run: "task ci:cloud:portable",
+      },
+      {
+        name: "Show the failed portable cases",
+        if: "failure()",
+        run: "node tooling/print-failed-scope.mjs _output/evidence/test-scopes",
+      },
+      {
+        name: "Require unchanged source",
+        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+      },
+    ],
+  },
+  portable_core: {
+    needs: "changes",
+    if: "needs.changes.outputs.docs_only != 'true'",
+    "runs-on": "ubuntu-24.04",
+    "timeout-minutes": 20,
+    steps: [
+      {
+        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+        with: { "fetch-depth": 0, "persist-credentials": false },
+      },
+      { uses: "./.github/actions/setup-ci" },
+      {
+        name: "Require the checked-out candidate",
+        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+      },
+      { name: "Run the portable core gate", run: "task test:core" },
+      {
+        name: "Require unchanged source",
+        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+      },
+    ],
+  },
+  native: {
+    needs: "changes",
+    if: "needs.changes.outputs.docs_only != 'true'",
+    "runs-on": "macos-26",
+    "timeout-minutes": 25,
+    steps: [
+      {
+        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+        with: { "fetch-depth": 0, "persist-credentials": false },
+      },
+      { uses: "./.github/actions/setup-ci", with: { native: "true" } },
+      {
+        name: "Require the checked-out candidate",
+        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+      },
+      {
+        name: "Run deferred Darwin cases",
+        run: "/usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs\n",
+      },
+      {
+        name: "Run the hermetic hidden Electron e2e lanes",
+        run: "task test:e2e:chatgpt-startup-readiness\n/usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tests/e2e/deep-test-ipc-order.e2e.mjs\n",
+      },
+      {
+        name: "Show the failed native cases",
+        if: "failure()",
+        run: "node tooling/print-failed-scope.mjs _output/evidence/test-scopes",
+      },
+      {
+        name: "Require unchanged source",
+        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+      },
+    ],
+  },
+  native_core: {
+    needs: "changes",
+    if: "needs.changes.outputs.docs_only != 'true'",
+    "runs-on": "macos-26",
+    "timeout-minutes": 25,
+    steps: [
+      {
+        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+        with: { "fetch-depth": 0, "persist-credentials": false },
+      },
+      { uses: "./.github/actions/setup-ci", with: { native: "true" } },
+      {
+        name: "Require the checked-out candidate",
+        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+      },
+      {
+        name: "Run the Darwin core gate and witness inputs",
+        run: "task test:core\ntask test:witness-inputs\n",
+      },
+      {
+        name: "Require unchanged source",
+        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+      },
+    ],
+  },
+  required: {
+    if: "always()",
+    needs: [
+      "changes",
+      "checks",
+      "portable",
+      "portable_core",
+      "native",
+      "native_core",
+    ],
+    "runs-on": "ubuntu-24.04",
+    "timeout-minutes": 2,
+    steps: [
+      {
+        name: "Require successful checks or verified docs-only skips",
+        env: {
+          CHANGES: "${{ needs.changes.result }}",
+          CHECKS: "${{ needs.checks.result }}",
+          DOCS_ONLY: "${{ needs.changes.outputs.docs_only }}",
+          PORTABLE: "${{ needs.portable.result }}",
+          PORTABLE_CORE: "${{ needs.portable_core.result }}",
+          NATIVE: "${{ needs.native.result }}",
+          NATIVE_CORE: "${{ needs.native_core.result }}",
+        },
+        run: 'test "$CHANGES" = success\ntest "$CHECKS" = success\ncase "$DOCS_ONLY" in\n  true) heavy=skipped ;;\n  false) heavy=success ;;\n  *) exit 1 ;;\nesac\ntest "$PORTABLE" = "$heavy"\ntest "$PORTABLE_CORE" = "$heavy"\ntest "$NATIVE" = "$heavy"\ntest "$NATIVE_CORE" = "$heavy"\n',
+      },
+    ],
+  },
 };
 
-export const CHANGES_STEPS = [
-  {
-    uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-    with: { "fetch-depth": 0, "persist-credentials": false },
-  },
-  {
-    id: "paths",
-    name: "Classify the complete merge candidate with the base classifier",
-    env: { PR_BASE_SHA: "${{ github.event.pull_request.base.sha }}" },
-    run: 'if git cat-file -e "$PR_BASE_SHA:tooling/ci-paths.mjs" 2>/dev/null; then\n  git show "$PR_BASE_SHA:tooling/ci-paths.mjs" > "$RUNNER_TEMP/ci-paths.mjs"\n  node "$RUNNER_TEMP/ci-paths.mjs"\nelse\n  echo "docs_only=false" >> "$GITHUB_OUTPUT"\nfi\n',
-  },
-];
-
-export const CHECKS_STEPS = [
-  {
-    uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-    with: { "fetch-depth": 0, "persist-credentials": false },
-  },
-  { uses: "./.github/actions/setup-ci" },
-  {
-    name: "Check every candidate including docs-only changes",
-    run: "npm run typecheck\nnpm run lint\nnpm run format:check\nnpm run architecture\nnpm run runtime:check\nnpm run docs:check\nnode node_modules/vitest/vitest.mjs run tests/tooling/delivery-policy.test.mjs tests/tooling/ci-policy.test.mjs\ntask scan:secrets\n",
-  },
-  {
-    name: "Require unchanged source",
-    run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\n',
-  },
-];
-
-export const REQUIRED_RUN =
-  'test "$CHANGES" = success\ntest "$CHECKS" = success\ncase "$DOCS_ONLY" in\n  true) heavy=skipped ;;\n  false) heavy=success ;;\n  *) exit 1 ;;\nesac\ntest "$PORTABLE" = "$heavy"\ntest "$PORTABLE_CORE" = "$heavy"\ntest "$NATIVE" = "$heavy"\ntest "$NATIVE_CORE" = "$heavy"\n';
+export const CHANGES_OUTPUTS = REVIEWED_JOBS.changes.outputs;
+export const CHANGES_STEPS = REVIEWED_JOBS.changes.steps;
+export const CHECKS_STEPS = REVIEWED_JOBS.checks.steps;
+export const REQUIRED_RUN = REVIEWED_JOBS.required.steps[0].run;
 
 export const SETUP_CI = {
   name: "Locked CI tools",
