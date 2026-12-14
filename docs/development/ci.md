@@ -54,27 +54,16 @@ requires that nothing changes how jobs execute: an unconditional aggregate
 step, no `continue-on-error`, `defaults`, `shell` or `strategy`, exactly one
 unconditional first checkout per job with only `fetch-depth: 0` and
 `persist-credentials: false`, and only the Taskfile keys (`desc`, `cmds`,
-`platforms`) that the command expansion models. Moving
-a command between jobs is therefore a reviewed change to that list. Coverage by
-executed test is checked on the evidence the gates write:
-`node tooling/compare-scope-evidence.mjs --old DIR... --new DIR...` takes the
-`_output/evidence/test-scopes` directories of the jobs of two graphs and fails
-when the multiset of (platform, suite, test, result) differs, including a test
-that vanishes or changes from pass to skip or not run (exit 1). It fails closed
-with `INCOMPLETE` (exit 2), never `SAME`, when either side has an empty or
-missing directory, a lane (`linux:cloud` and `darwin:native` unless `--lane`
-names others) with no executed test, or any partial evidence, even if both
-sides lost it identically. Executed means a passed or failed test; skipped and
-todo tests stay in the compared set but never satisfy the minimum, and Go
-package summary events are not tests. Partial evidence is a report that is not
-completed (`PASS` or `FAIL`), was cancelled or has scope errors; a suite
-without counts; reported counts that disagree with the parsed log; duplicated
-or unplanned result ids; and a truncated log (a Go package without its
-terminal event, a TAP stream without its plan). Suites are validated with the
-producer's own count checks from `tooling/test-scopes.mjs`. A retried attempt is a separate report and adds its records. Only `tooling/test-scopes.mjs` suites
-write per-test evidence; `task test:core`, `task test:tooling`, `task vm:test`,
-the Electron lanes and the secret scan do not, so for them command parity is the
-evidence. Node TAP evidence does not name the test file.
+`platforms`) that the command expansion models. The policy also pins the
+`changes` job (the base-branch classifier and the `docs_only` output), the
+`checks` steps, the exact text of the `required` script and the `setup-ci`
+action, and allows actions in source-consuming jobs only as the checkout first
+and `setup-ci` second; `setup-ci` may not check out or fetch other revisions.
+Moving a command between jobs is therefore a reviewed change to that list.
+Coverage by executed test is not machine-compared here: only
+`tooling/test-scopes.mjs` suites write per-test evidence, so for the core gate,
+tooling, VM tests, the Electron lanes and the secret scan command parity is the
+evidence.
 
 After the selection the `native` job runs two hermetic hidden-Electron e2e
 lanes, reusing the Electron runtime that the setup action installed (no build
