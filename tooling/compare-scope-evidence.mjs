@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { goCounts, nodeCounts, vitestCounts } from "./test-scopes.mjs";
 
 const VITEST_RESULT = {
   passed: "PASS",
@@ -23,60 +24,64 @@ const VITEST_RESULT = {
   todo: "TODO",
 };
 const GO_RESULT = { pass: "PASS", fail: "FAIL", skip: "SKIP" };
+// The statuses of a report that ran to its end; BLOCKED, RUNNING and anything
+// else is partial evidence.
+const COMPLETED = ["PASS", "FAIL"];
+const COUNT_FIELDS = ["total", "passed", "failed", "skipped", "todo"];
 
-function record(platform, suite, test, result) {
-  return `${platform}\t${suite}\t${test}\t${result}`;
-}
+const record = (platform, suite, test, result) =>
+  `${platform}\t${suite}\t${test}\t${result}`;
+
+class Invalid extends Error {}
+const invalid = (code, detail) => new Invalid(`${code}: ${detail}`);
 
 function relativeTo(files, name) {
   const matches = files.filter(
     (file) => name === file || name.endsWith("/" + file),
   );
   if (matches.length === 0)
-    throw Error(`SCOPE_EVIDENCE_FILE_UNPLANNED: ${name}`);
+    throw invalid("SCOPE_EVIDENCE_FILE_UNPLANNED", name);
   return matches.sort((a, b) => b.length - a.length)[0];
 }
 
-export function vitestRecords(report, suite, platform) {
-  const records = [];
+// Each parser returns test items: { test, result, summary }, where `summary`
+// marks a Go package event. Summary events are compared but never counted as
+// tests or as executed.
+function vitestItems(report, suite) {
+  const items = [];
   for (const file of report.testResults ?? []) {
     const relative = relativeTo(suite.files, file.name);
     for (const assertion of file.assertionResults ?? []) {
       const result = VITEST_RESULT[assertion.status];
       if (!result)
-        throw Error(`SCOPE_EVIDENCE_STATUS_UNKNOWN: ${assertion.status}`);
-      records.push(
-        record(
-          platform,
-          suite.id,
-          `${relative} > ${assertion.fullName}`,
-          result,
-        ),
-      );
+        throw invalid("SCOPE_EVIDENCE_STATUS_UNKNOWN", assertion.status);
+      items.push({ test: `${relative} > ${assertion.fullName}`, result });
     }
   }
-  return records;
+  return items;
 }
 
-export function goRecords(output, suite, platform) {
+function goItems(output) {
   const tests = new Map();
   for (const line of output.split("\n").filter(Boolean)) {
     const event = JSON.parse(line);
     const result = GO_RESULT[event.Action];
     if (!result || typeof event.Package !== "string") continue;
-    const id = event.Test
-      ? `${event.Package} ${event.Test}`
-      : `${event.Package} (package)`;
-    tests.set(id, result); // The last terminal action of a test wins.
+    const summary = !event.Test;
+    const test = summary
+      ? `${event.Package} (package)`
+      : `${event.Package} ${event.Test}`;
+    tests.set(test, { test, result, summary }); // Last terminal action wins.
   }
-  return [...tests].map(([id, result]) =>
-    record(platform, suite.id, id, result),
-  );
+  return [...tests.values()];
 }
 
-export function nodeRecords(output, suite, platform) {
+function nodeItems(output) {
   const entries = [];
+  let plan;
   for (const line of output.split("\n")) {
+    const planned = /^1\.\.(\d+)\s*$/u.exec(line);
+    if (planned) plan = Number(planned[1]);
     const match = /^(\s*)(not ok|ok) \d+ - (.*)$/u.exec(line);
     if (!match) continue;
     const directive = /\s#\s*(SKIP|TODO)\b.*$/iu.exec(match[3]);
@@ -91,6 +96,15 @@ export function nodeRecords(output, suite, platform) {
             : "PASS",
     });
   }
+  // A TAP stream that ends before its top-level plan was cut short.
+  if (plan === undefined)
+    throw invalid("SCOPE_EVIDENCE_LOG_TRUNCATED", "no TAP plan");
+  const topLevel = entries.filter((entry) => entry.indent === 0).length;
+  if (plan !== topLevel)
+    throw invalid(
+      "SCOPE_EVIDENCE_LOG_TRUNCATED",
+      `TAP plan 1..${plan} but ${topLevel} top-level results`,
+    );
   // A subtest prints before its parent's line, one indent level deeper.
   return entries.map((entry, index) => {
     const names = [entry.name];
@@ -100,16 +114,88 @@ export function nodeRecords(output, suite, platform) {
         names.unshift(entries[next].name);
         depth = entries[next].indent;
       }
-    return record(platform, suite.id, names.join(" > "), entry.result);
+    return { test: names.join(" > "), result: entry.result };
   });
 }
 
-// The records of one `_output/evidence/test-scopes` directory, plus how many
-// tests each lane (`platform:scope`) actually executed. A missing directory or
-// one without a single report is an error, never an empty set of records.
+const tally = (items) => {
+  const counts = { total: 0, passed: 0, failed: 0, skipped: 0, todo: 0 };
+  for (const item of items) {
+    if (item.summary) continue;
+    counts.total++;
+    if (item.result === "PASS") counts.passed++;
+    else if (item.result === "FAIL") counts.failed++;
+    else if (item.result === "SKIP") counts.skipped++;
+    else counts.todo++;
+  }
+  return counts;
+};
+
+// Parse one suite's evidence with the producer's own validators, and require
+// the parsed tests, the validated counts and the reported counts to agree.
+function suiteItems(suite, result, directory) {
+  const read = (name) =>
+    fs.readFileSync(path.join(directory, `${suite.id}.${name}`), "utf8");
+  let items;
+  let counts;
+  try {
+    if (suite.runner === "go") {
+      const module =
+        suite.cwd === "." ? "github.com/legrch/farol" : "farol.local/native";
+      const output = read("stdout.log");
+      counts = goCounts(
+        output,
+        suite.packages.map((name) => module + name.slice(1)),
+      );
+      items = goItems(output);
+    } else if (suite.runner === "node") {
+      const output = read("stdout.log");
+      items = nodeItems(output);
+      counts = nodeCounts(output);
+    } else {
+      const report = JSON.parse(read("json"));
+      items = vitestItems(report, suite);
+      // The report names absolute files of the machine that ran it.
+      const first = report.testResults?.[0]?.name;
+      const prefix = first
+        ? first.slice(0, first.length - relativeTo(suite.files, first).length)
+        : "";
+      counts = vitestCounts(
+        report,
+        suite.files.map((file) => prefix + file),
+      );
+    }
+  } catch (error) {
+    if (error instanceof Invalid) throw error;
+    throw invalid(
+      error.code === "ENOENT"
+        ? "SCOPE_EVIDENCE_LOG_MISSING"
+        : "SCOPE_EVIDENCE_LOG_INVALID",
+      `${suite.id} ${error.message}`,
+    );
+  }
+  const parsed = tally(items);
+  for (const [name, source] of [
+    ["parsed tests", parsed],
+    ["reported counts", result.counts],
+  ])
+    for (const field of COUNT_FIELDS)
+      if (source[field] !== counts[field])
+        throw invalid(
+          "SCOPE_EVIDENCE_COUNT_MISMATCH",
+          `${suite.id} ${field}: validated ${counts[field]}, ${name} ${source[field]}`,
+        );
+  return items;
+}
+
+// The records of one `_output/evidence/test-scopes` directory; how many tests
+// each lane (`platform:scope`) executed (PASS or FAIL, never SKIP, TODO or a
+// Go package event); and every reason the evidence is partial. A missing
+// directory or one without a single report is an error.
 export function scopeEvidence(root) {
   const records = [];
   const executed = new Map();
+  const problems = [];
   if (!fs.existsSync(root)) throw Error(`SCOPE_EVIDENCE_MISSING: ${root}`);
   let reports = 0;
   for (const run of fs.readdirSync(root).sort()) {
@@ -118,11 +204,31 @@ export function scopeEvidence(root) {
     if (!fs.existsSync(reportPath)) continue;
     reports++;
     const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
-    if (report.status === "RUNNING")
-      throw Error(`SCOPE_EVIDENCE_UNFINISHED: ${run}`);
+    const problem = (code, detail) =>
+      problems.push(`${code}: ${run} ${detail}`);
+    if (report.status === "RUNNING") {
+      problem("SCOPE_EVIDENCE_UNFINISHED", "");
+      continue;
+    }
+    if (!COMPLETED.includes(report.status))
+      problem("SCOPE_EVIDENCE_STATUS", String(report.status));
+    if (report.cancelled)
+      problem("SCOPE_EVIDENCE_CANCELLED", String(report.cancelled));
+    if (report.scopeErrors?.length)
+      problem("SCOPE_EVIDENCE_SCOPE_ERRORS", report.scopeErrors.join(", "));
     const platform = report.platform;
-    if (!platform) throw Error(`SCOPE_EVIDENCE_PLATFORM_MISSING: ${run}`);
+    if (!platform) {
+      problem("SCOPE_EVIDENCE_PLATFORM_MISSING", "");
+      continue;
+    }
     const lane = `${platform}:${report.scope}`;
+    const planned = new Set((report.suites ?? []).map((suite) => suite.id));
+    const ids = (report.results ?? []).map((result) => result.id);
+    for (const id of new Set(ids))
+      if (ids.filter((other) => other === id).length > 1)
+        problem("SCOPE_EVIDENCE_RESULT_DUPLICATED", id);
+    for (const id of ids)
+      if (!planned.has(id)) problem("SCOPE_EVIDENCE_RESULT_UNEXPECTED", id);
     const done = new Map((report.results ?? []).map((r) => [r.id, r]));
     // The plan's explicit NOT RUN manifest is part of coverage.
     for (const entry of report.deferredFiles ?? [])
@@ -143,24 +249,38 @@ export function scopeEvidence(root) {
         continue;
       }
       records.push(record(platform, suite.id, "(suite)", result.status));
-      if (!result.counts) continue; // Only suites without counts lack tests.
-      const log = (name) => path.join(directory, `${suite.id}.${name}`);
-      const read = (name) => fs.readFileSync(log(name), "utf8");
-      const found =
-        suite.runner === "go"
-          ? goRecords(read("stdout.log"), suite, platform)
-          : suite.runner === "node"
-            ? nodeRecords(read("stdout.log"), suite, platform)
-            : vitestRecords(JSON.parse(read("json")), suite, platform);
-      executed.set(lane, (executed.get(lane) ?? 0) + found.length);
-      records.push(...found);
+      if (!result.counts) {
+        problem("SCOPE_EVIDENCE_COUNTS_MISSING", suite.id);
+        continue;
+      }
+      let items;
+      try {
+        items = suiteItems(suite, result, directory);
+      } catch (error) {
+        if (!(error instanceof Invalid)) throw error;
+        problem(
+          error.message.split(": ")[0],
+          error.message.split(": ").slice(1).join(": "),
+        );
+        continue;
+      }
+      for (const item of items) {
+        records.push(record(platform, suite.id, item.test, item.result));
+        if (!item.summary && (item.result === "PASS" || item.result === "FAIL"))
+          executed.set(lane, (executed.get(lane) ?? 0) + 1);
+      }
     }
   }
   if (reports === 0) throw Error(`SCOPE_EVIDENCE_EMPTY: ${root}`);
-  return { records, executed };
+  return { records, executed, problems };
 }
 
-export const scopeRecords = (root) => scopeEvidence(root).records;
+// For callers that want the records and no partial evidence.
+export function scopeRecords(root) {
+  const evidence = scopeEvidence(root);
+  if (evidence.problems.length) throw Error(evidence.problems[0]);
+  return evidence.records;
+}
 
 // The lanes the pull request graph produces per-test evidence for.
 export const requiredLanes = Object.freeze(["linux:cloud", "darwin:native"]);
@@ -191,6 +311,8 @@ export function compareScopeEvidence(
         else throw error;
         continue;
       }
+      for (const problem of evidence.problems)
+        problems.push(`${side}: ${problem}`);
       for (const record of evidence.records)
         counts.set(record, (counts.get(record) ?? 0) + 1);
       for (const [lane, n] of evidence.executed)

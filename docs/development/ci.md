@@ -49,7 +49,12 @@ Every job that checks out source ends by requiring an unchanged tree. The
 Parity is machine-checked: `tests/tooling/delivery-policy.test.mjs` expands each
 job's commands through `Taskfile.yml` and requires the same commands on the same
 platform as the reviewed list of the single-job graph, and the delivery policy
-pins the job graph, runners, `needs`, guards and the `required` script. Moving
+pins the job graph, runners, `needs`, guards and the `required` script. It also
+requires that nothing changes how jobs execute: an unconditional aggregate
+step, no `continue-on-error`, `defaults`, `shell` or `strategy`, exactly one
+unconditional first checkout per job with only `fetch-depth: 0` and
+`persist-credentials: false`, and only the Taskfile keys (`desc`, `cmds`,
+`platforms`) that the command expansion models. Moving
 a command between jobs is therefore a reviewed change to that list. Coverage by
 executed test is checked on the evidence the gates write:
 `node tooling/compare-scope-evidence.mjs --old DIR... --new DIR...` takes the
@@ -57,9 +62,16 @@ executed test is checked on the evidence the gates write:
 when the multiset of (platform, suite, test, result) differs, including a test
 that vanishes or changes from pass to skip or not run (exit 1). It fails closed
 with `INCOMPLETE` (exit 2), never `SAME`, when either side has an empty or
-missing directory, executed no test, or lacks a required lane (`linux:cloud` and
-`darwin:native` unless `--lane` names others), even if both sides lost it
-identically. A retried attempt is a separate report and adds its records. Only `tooling/test-scopes.mjs` suites
+missing directory, a lane (`linux:cloud` and `darwin:native` unless `--lane`
+names others) with no executed test, or any partial evidence, even if both
+sides lost it identically. Executed means a passed or failed test; skipped and
+todo tests stay in the compared set but never satisfy the minimum, and Go
+package summary events are not tests. Partial evidence is a report that is not
+completed (`PASS` or `FAIL`), was cancelled or has scope errors; a suite
+without counts; reported counts that disagree with the parsed log; duplicated
+or unplanned result ids; and a truncated log (a Go package without its
+terminal event, a TAP stream without its plan). Suites are validated with the
+producer's own count checks from `tooling/test-scopes.mjs`. A retried attempt is a separate report and adds its records. Only `tooling/test-scopes.mjs` suites
 write per-test evidence; `task test:core`, `task test:tooling`, `task vm:test`,
 the Electron lanes and the secret scan do not, so for them command parity is the
 evidence. Node TAP evidence does not name the test file.
