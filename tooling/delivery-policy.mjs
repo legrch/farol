@@ -17,6 +17,19 @@ test -z "$(git status --porcelain=v1)"
 const FAILED_SCOPE_PRINT =
   "node tooling/print-failed-scope.mjs _output/evidence/test-scopes";
 const HEAVY_JOBS = ["portable", "portable_core", "native", "native_core"];
+const TASK_KEYS = ["desc", "cmds", "platforms"];
+const CHECKOUT_USES =
+  "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683";
+const WORKFLOW_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];
+const JOB_KEYS = [
+  "runs-on",
+  "timeout-minutes",
+  "needs",
+  "if",
+  "outputs",
+  "steps",
+];
+const STEP_KEYS = ["name", "id", "uses", "with", "env", "run", "if"];
 const PLATFORM = { "ubuntu-24.04": "linux", "macos-26": "darwin" };
 
 // Expand one Taskfile task into the ordered shell commands it executes on a
@@ -26,7 +39,20 @@ export function taskCommands(taskfile, name, platform, stack = []) {
   const task = taskfile.tasks?.[name];
   assert.ok(task, `Taskfile: unknown task ${name}`);
   assert.ok(!stack.includes(name), `Taskfile: task cycle at ${name}`);
-  assert.equal(task.deps, undefined, `Taskfile: deps unsupported in ${name}`);
+  // Only what this expansion models. Anything else could change what runs
+  // (status, sources, preconditions, ignore_error, run, defer, ...).
+  for (const key of Object.keys(task))
+    assert.ok(
+      TASK_KEYS.includes(key),
+      `Taskfile: ${name} uses unmodeled key ${key}`,
+    );
+  assert.ok(Array.isArray(task.cmds), `Taskfile: ${name} cmds`);
+  assert.ok(
+    task.platforms === undefined ||
+      (Array.isArray(task.platforms) &&
+        task.platforms.every((item) => typeof item === "string")),
+    `Taskfile: ${name} platforms`,
+  );
   if (task.platforms && !task.platforms.includes(platform)) return [];
   const commands = [];
   for (const cmd of task.cmds) {
@@ -258,6 +284,61 @@ export function assertDeliveryPolicy(
 // expanded command lists with the reviewed pre-split fixture.
 function assertPullRequestGraph(pr, taskfile) {
   const commands = (job) => job.steps.map((step) => step.run ?? "").join("\n");
+  // Execution semantics, not only command text. Nothing may change how a job
+  // or step runs, fails or reports: no continue-on-error, defaults, shell,
+  // strategy or other key outside the reviewed set.
+  assert.deepEqual(
+    Object.keys(taskfile),
+    ["version", "tasks"],
+    "Taskfile: top-level keys",
+  );
+  for (const key of Object.keys(pr))
+    assert.ok(WORKFLOW_KEYS.includes(key), `workflow key ${key}`);
+  for (const [id, job] of Object.entries(pr.jobs)) {
+    for (const key of Object.keys(job))
+      assert.ok(JOB_KEYS.includes(key), `${id}: job key ${key}`);
+    for (const step of job.steps) {
+      for (const key of Object.keys(step))
+        assert.ok(STEP_KEYS.includes(key), `${id}: step key ${key}`);
+      // Only the failed-scope print may be conditional, and only on failure.
+      if (step.if !== undefined)
+        assert.ok(
+          step.if === "failure()" && ["portable", "native"].includes(id),
+          `${id}: step condition ${step.if}`,
+        );
+      // Environment is reviewed only where a step reads job results.
+      if (step.env)
+        assert.ok(
+          (id === "changes" && step.id === "paths") || id === "required",
+          `${id}: step env`,
+        );
+    }
+  }
+  // Every job that consumes source starts with exactly one reviewed checkout of
+  // the candidate: unconditional, no ref, repository, path or token.
+  for (const id of ["changes", "checks", ...HEAVY_JOBS]) {
+    const steps = pr.jobs[id].steps;
+    const checkouts = steps.filter((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    assert.equal(checkouts.length, 1, `${id}: exactly one checkout`);
+    assert.equal(steps[0], checkouts[0], `${id}: checkout is first`);
+    assert.deepEqual(
+      Object.keys(steps[0]).sort(),
+      ["uses", "with"],
+      `${id}: checkout keys`,
+    );
+    assert.equal(steps[0].uses, CHECKOUT_USES, `${id}: checkout action`);
+    assert.deepEqual(
+      steps[0].with,
+      { "fetch-depth": 0, "persist-credentials": false },
+      `${id}: checkout inputs`,
+    );
+  }
+  assert.ok(
+    !pr.jobs.required.steps.some((step) => step.uses),
+    "required uses no action",
+  );
   const runners = {
     changes: "ubuntu-24.04",
     checks: "ubuntu-24.04",
@@ -356,6 +437,12 @@ function assertPullRequestGraph(pr, taskfile) {
     ...HEAVY_JOBS,
   ]);
   assert.equal(pr.jobs.required.steps.length, 1);
+  // The aggregate step is unconditional and cannot be neutralized.
+  assert.deepEqual(
+    Object.keys(pr.jobs.required.steps[0]).sort(),
+    ["env", "name", "run"],
+    "required aggregate step keys",
+  );
   assert.deepEqual(pr.jobs.required.steps[0].env, {
     CHANGES: "${{ needs.changes.result }}",
     CHECKS: "${{ needs.checks.result }}",

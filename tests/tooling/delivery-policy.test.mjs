@@ -474,6 +474,160 @@ describe("parallel pull request graph", () => {
         ).with;
       },
     ],
+    // A1: execution semantics of the aggregate and fail-fast behaviour.
+    [
+      "A1 disable the aggregate step with if: false",
+      (p) => (p.jobs.required.steps[0].if = "false"),
+    ],
+    [
+      "A1 continue-on-error on the aggregate step",
+      (p) => (p.jobs.required.steps[0]["continue-on-error"] = true),
+    ],
+    [
+      "A1 continue-on-error on the required job",
+      (p) => (p.jobs.required["continue-on-error"] = true),
+    ],
+    [
+      "A1 continue-on-error on a heavy job run step",
+      (p) =>
+        (p.jobs.portable_core.steps.find((s) => s.run === "task test:core")[
+          "continue-on-error"
+        ] = true),
+    ],
+    [
+      "A1 continue-on-error on a heavy job",
+      (p) => (p.jobs.native_core["continue-on-error"] = true),
+    ],
+    [
+      "A1 workflow defaults.run.shell override",
+      (p) => (p.defaults = { run: { shell: "bash {0}" } }),
+    ],
+    [
+      "A1 job defaults.run.shell override",
+      (p) => (p.jobs.native.defaults = { run: { shell: "bash {0}" } }),
+    ],
+    [
+      "A1 shell on a run step",
+      (p) => (p.jobs.required.steps[0].shell = "bash --noprofile --norc {0}"),
+    ],
+    [
+      "A1 condition on a heavy run step",
+      (p) =>
+        (p.jobs.portable_core.steps.find((s) => s.run === "task test:core").if =
+          "false"),
+    ],
+    [
+      "A1 matrix strategy on a heavy job",
+      (p) => (p.jobs.portable.strategy = { "fail-fast": false }),
+    ],
+    // A2: heavy jobs are bound to the candidate.
+    [
+      "A2 ref main on portable_core",
+      (p) => (p.jobs.portable_core.steps[0].with.ref = "main"),
+    ],
+    [
+      "A2 ref main on native_core",
+      (p) => (p.jobs.native_core.steps[0].with.ref = "main"),
+    ],
+    [
+      "A2 repository on a checkout",
+      (p) => (p.jobs.portable.steps[0].with.repository = "other/farol"),
+    ],
+    [
+      "A2 path on a checkout",
+      (p) => (p.jobs.native.steps[0].with.path = "elsewhere"),
+    ],
+    [
+      "A2 token on a checkout",
+      (p) => (p.jobs.native.steps[0].with.token = "x"),
+    ],
+    [
+      "A2 sparse-checkout on a checkout",
+      (p) => (p.jobs.checks.steps[0].with["sparse-checkout"] = "docs"),
+    ],
+    [
+      "A2 conditional checkout",
+      (p) => (p.jobs.portable_core.steps[0].if = "false"),
+    ],
+    [
+      "A2 second checkout",
+      (p) =>
+        p.jobs.native_core.steps.splice(
+          1,
+          0,
+          structuredClone(p.jobs.native_core.steps[0]),
+        ),
+    ],
+    [
+      "A2 checkout not first",
+      (p) => {
+        const steps = p.jobs.portable_core.steps;
+        [steps[0], steps[1]] = [steps[1], steps[0]];
+      },
+    ],
+    [
+      "A2 checkout of another action version",
+      (p) =>
+        (p.jobs.portable_core.steps[0].uses =
+          "actions/checkout@" + "a".repeat(40)),
+    ],
+    [
+      "A2 continue-on-error on the checkout",
+      (p) => (p.jobs.native_core.steps[0]["continue-on-error"] = true),
+    ],
+    [
+      "A2 shallow checkout",
+      (p) => (p.jobs.portable.steps[0].with["fetch-depth"] = 1),
+    ],
+    // A3: Task execution modifiers the expansion does not model.
+    [
+      "A3 status on test:core",
+      (_p, tf) => (tf.tasks["test:core"].status = ["true"]),
+    ],
+    [
+      "A3 ignore_error on a command",
+      (_p, tf) => {
+        tf.tasks["ci:cloud:portable"].cmds[0] = {
+          task: "release:preflight",
+          ignore_error: true,
+        };
+      },
+    ],
+    [
+      "A3 ignore_error on a task",
+      (_p, tf) => (tf.tasks["test:core"].ignore_error = true),
+    ],
+    [
+      "A3 sources and generates on ci:cloud:portable",
+      (_p, tf) => {
+        tf.tasks["ci:cloud:portable"].sources = ["**/*"];
+        tf.tasks["ci:cloud:portable"].generates = ["stamp"];
+      },
+    ],
+    [
+      "A3 preconditions on a task",
+      (_p, tf) => (tf.tasks["vm:test"].preconditions = ["false"]),
+    ],
+    [
+      "A3 run once on a task",
+      (_p, tf) => (tf.tasks["test:tooling"].run = "once"),
+    ],
+    [
+      "A3 method on a task",
+      (_p, tf) => (tf.tasks["scan:secrets"].method = "none"),
+    ],
+    [
+      "A3 defer command",
+      (_p, tf) => tf.tasks["test:core"].cmds.push({ defer: "true" }),
+    ],
+    [
+      "A3 unknown task key",
+      (_p, tf) => (tf.tasks["release:preflight"].frobnicate = true),
+    ],
+    [
+      "A3 top-level Taskfile env",
+      (_p, tf) => (tf.env = { GOFLAGS: "-run=NONE" }),
+    ],
     ["required forgets a heavy job", (p) => p.jobs.required.needs.pop()],
     [
       "required ignores a heavy result",
