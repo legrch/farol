@@ -1,4 +1,4 @@
-package boot
+package archive
 
 import (
 	"context"
@@ -12,9 +12,27 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/archive"
+	app "github.com/legrch/farol/modules/chat/app/services/archive"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// authority is a test double for the adapter's translation only. The real
+// history authority, its physical qualification and its revocation are
+// exercised on the native graph in boot/archivenative_test.go.
+type authority struct{ closed bool }
+
+func (a *authority) AdmitHistoryRead(context.Context) (chatport.HistoryReadLease, error) {
+	if a.closed {
+		return nil, errors.New("chat_history_authority_unavailable")
+	}
+	return a, nil
+}
+func (a *authority) WithCurrent(_ context.Context, inspect func(chatport.HistoryReadScope) error) error {
+	if a.closed {
+		return errors.New("chat_history_authority_unavailable")
+	}
+	return inspect(chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "recovery", OwnerID: "owner"})
+}
 
 type archiveStoreFixture struct {
 	calls   int
@@ -34,19 +52,16 @@ func (s *archiveStoreFixture) ReadStoredReply(context.Context, chatport.ArchiveR
 	if s.reply != nil {
 		return s.reply, nil
 	}
-	return nil, archive.Unavailable
+	return nil, app.Unavailable
 }
 func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *testing.T) {
 	store := &archiveStoreFixture{}
-	a, err := newHistoryReadAuthority(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "recovery", OwnerID: "owner"}, func() error { return nil })
+	a := &authority{}
+	s, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := archive.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: store})
-	if err != nil {
-		t.Fatal(err)
-	}
-	methods := chatArchiveMethods(s)
+	methods := Methods(s)
 	for _, tc := range []struct{ method, body, operation string }{
 		{"list", `{"after":""}`, "effect"},
 		{"list", `{"after":"","ownerId":"other"}`, ""},
@@ -55,24 +70,24 @@ func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *test
 		{"read", `{"key":"` + strings.Repeat("a", 64) + `","digest":"` + strings.Repeat("a", 64) + `"}`, "effect"},
 		{"read", `{"key":"` + strings.Repeat("a", 64) + `","digest":"` + strings.Repeat("0", 64) + `"}`, ""},
 	} {
-		out, err := methods["chat.archive."+tc.method].Handle(context.Background(), desktop.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
+		out, err := methods["chat.retired."+tc.method].Handle(context.Background(), desktop.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
 		if err != nil || out == nil || out.Status != "refused" || len(out.Data) != 0 || store.calls != 0 {
 			t.Fatal("invalid query reached archive", out, err)
 		}
 	}
-	out, err := methods["chat.archive.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
+	out, err := methods["chat.retired.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
 	if err != nil || out.Status != "ok" || store.calls != 1 || wire.Validate("ChatArchivePage", out.Data) != nil || string(out.Data) != `{"observation":"stored_unconfirmed","entries":[],"next":"","unresolved":false}` {
 		t.Fatal("unconfirmed empty observation not exact", out, err)
 	}
-	a.close()
-	out, err = methods["chat.archive.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
+	a.closed = true
+	out, err = methods["chat.retired.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
 	if err != nil || out.Status != "refused" || len(out.Data) != 0 || store.calls != 1 {
 		t.Fatal("closed authority reached archive", out, err)
 	}
 }
 
 func TestArchiveWireRejectsPromotedProofsInBothResponseShapes(t *testing.T) {
-	raw, err := os.ReadFile("../api/desktop/v1/fixtures/chat-archive.json")
+	raw, err := os.ReadFile("../../../../api/desktop/v1/fixtures/chat-archive.json")
 	if err != nil || wire.Validate("ChatArchiveReply", raw) != nil {
 		t.Fatal("invalid synthetic archive fixture", err)
 	}
@@ -109,16 +124,13 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 			digest := [32]byte{1}
 			summary := chatport.ArchiveSummary{Key: strings.Repeat("a", 64), Digest: digest, ProfileID: "profile", OwnerID: "owner", BackendGeneration: "original", OperationID: "original-operation", ResultID: "stored-result", RecordedOutcome: "completed", Bytes: len(text)}
 			store := &archiveStoreFixture{reply: &chatport.ArchivedReply{Summary: summary, Text: text}}
-			a, err := newHistoryReadAuthority(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "recovery", OwnerID: "owner"}, func() error { return nil })
-			if err != nil {
-				t.Fatal(err)
-			}
-			service, err := archive.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: store})
+			a := &authority{}
+			service, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}
 			query, _ := json.Marshal(wire.ChatArchiveReadRequest{Key: summary.Key, Digest: "01" + strings.Repeat("00", 31)})
-			out, err := chatArchiveMethods(service)["chat.archive.read"].Handle(context.Background(), desktop.Request{Body: query})
+			out, err := Methods(service)["chat.retired.read"].Handle(context.Background(), desktop.Request{Body: query})
 			if err != nil || out.Status != "ok" || wire.Validate("ChatArchiveReply", out.Data) != nil {
 				t.Fatal("literal retained text rejected", out, err)
 			}
@@ -128,7 +140,7 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 			}
 		})
 	}
-	raw, err := os.ReadFile("../api/desktop/v1/fixtures/chat-archive.json")
+	raw, err := os.ReadFile("../../../../api/desktop/v1/fixtures/chat-archive.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,18 +199,15 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &archiveStoreFixture{listErr: tc.listErr}
-			a, err := newHistoryReadAuthority(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "recovery", OwnerID: "owner"}, func() error { return nil })
-			if err != nil {
-				t.Fatal(err)
-			}
-			s, err := archive.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: store})
+			a := &authority{}
+			s, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if tc.closed {
-				a.close()
+				a.closed = true
 			}
-			out, err := chatArchiveMethods(s)["chat.archive."+tc.method].Handle(context.Background(), desktop.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
+			out, err := Methods(s)["chat.retired."+tc.method].Handle(context.Background(), desktop.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
 			if err != nil || out == nil || !reflect.DeepEqual(*out, tc.want) || store.calls != tc.calls {
 				t.Fatalf("outcome %+v err %v calls %d, want %+v calls %d", out, err, store.calls, tc.want, tc.calls)
 			}
@@ -207,15 +216,12 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 }
 
 func TestArchiveIngressMethodSetIsClosedAndConcurrent(t *testing.T) {
-	a, err := newHistoryReadAuthority(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "recovery", OwnerID: "owner"}, func() error { return nil })
+	a := &authority{}
+	s, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: &archiveStoreFixture{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := archive.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: &archiveStoreFixture{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	methods := retiredArchiveMethods(s)
+	methods := Methods(s)
 	if len(methods) != 2 || !methods["chat.retired.list"].Concurrent || !methods["chat.retired.read"].Concurrent {
 		t.Fatal("retired archive method set changed", len(methods))
 	}
