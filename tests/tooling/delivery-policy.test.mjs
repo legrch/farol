@@ -317,8 +317,8 @@ const allJobs = [
   "native",
   "native_core",
 ];
-const checkGraph = (p, tf) => {
-  assertDeliveryPolicy(policy, p, release, setup, tf);
+const checkGraph = (p, tf, su = setup) => {
+  assertDeliveryPolicy(policy, p, release, su, tf);
   expect(graphCommands(p, tf, allJobs)).toEqual(reviewedBeforeSplit);
 };
 
@@ -662,12 +662,127 @@ describe("parallel pull request graph", () => {
         tf.tasks["test:core"].platforms = ["darwin"];
       },
     ],
+    // R2-1: the docs-only decision is pinned end to end.
+    [
+      "R2-1 constant true docs_only output",
+      (p) => (p.jobs.changes.outputs.docs_only = "true"),
+    ],
+    [
+      "R2-1 docs_only from another step output",
+      (p) =>
+        (p.jobs.changes.outputs.docs_only =
+          "${{ steps.other.outputs.docs_only }}"),
+    ],
+    ["R2-1 extra changes output", (p) => (p.jobs.changes.outputs.extra = "x")],
+    [
+      "R2-1 changed base SHA expression",
+      (p) => (p.jobs.changes.steps[1].env.PR_BASE_SHA = "${{ github.sha }}"),
+    ],
+    [
+      "R2-1 appended echo of docs_only=true",
+      (p) =>
+        (p.jobs.changes.steps[1].run +=
+          'echo docs_only=true >> "$GITHUB_OUTPUT"\n'),
+    ],
+    [
+      "R2-1 classifier run from the candidate",
+      (p) =>
+        (p.jobs.changes.steps[1].run = p.jobs.changes.steps[1].run.replace(
+          '"$RUNNER_TEMP/ci-paths.mjs"\nelse',
+          "tooling/ci-paths.mjs\nelse",
+        )),
+    ],
+    [
+      "R2-1 classifier step id renamed",
+      (p) => (p.jobs.changes.steps[1].id = "classify"),
+    ],
+    [
+      "R2-1 extra step in changes",
+      (p) => p.jobs.changes.steps.push({ run: "true" }),
+    ],
+    ["R2-1 condition on checks", (p) => (p.jobs.checks.if = "false")],
+    [
+      "R2-1 condition on changes",
+      (p) => (p.jobs.changes.if = "github.actor != 'x'"),
+    ],
+    [
+      "R2-1 checks check command softened",
+      (p) =>
+        (p.jobs.checks.steps[2].run = p.jobs.checks.steps[2].run.replace(
+          "npm run lint\n",
+          "npm run lint || true\n",
+        )),
+    ],
+    // R2-2: the aggregate script is pinned to its reviewed text.
+    [
+      "R2-2 native_core equality weakened to non-empty",
+      (p) =>
+        (p.jobs.required.steps[0].run = p.jobs.required.steps[0].run.replace(
+          'test "$NATIVE_CORE" = "$heavy"',
+          'test -n "$NATIVE_CORE"',
+        )),
+    ],
+    [
+      "R2-2 aggregate script appended with exit 0",
+      (p) => (p.jobs.required.steps[0].run += "exit 0\n"),
+    ],
+    // R2-3: nothing between checkout and test can change the candidate.
+    [
+      "R2-3 nested checkout of main in the composite",
+      (_p, _tf, su) =>
+        su.runs.steps.unshift({
+          uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          with: { ref: "main" },
+        }),
+    ],
+    [
+      "R2-3 git checkout main in a composite run step",
+      (_p, _tf, su) => {
+        su.runs.steps.find((step) => step.run).run += "git checkout main\n";
+      },
+    ],
+    [
+      "R2-3 git fetch in a composite run step",
+      (_p, _tf, su) => {
+        su.runs.steps.at(-1).run += "git fetch origin main\n";
+      },
+    ],
+    [
+      "R2-3 composite action SHA changed",
+      (_p, _tf, su) => {
+        su.runs.steps[0].uses = "actions/setup-node@" + "b".repeat(40);
+      },
+    ],
+    [
+      "R2-3 third-party action in a heavy job",
+      (p) =>
+        p.jobs.portable_core.steps.splice(2, 0, {
+          uses: "actions/cache@" + "a".repeat(40),
+        }),
+    ],
+    [
+      "R2-3 third-party action at the end of a heavy job",
+      (p) => p.jobs.native_core.steps.push({ uses: "evil/action@v1" }),
+    ],
+    [
+      "R2-3 setup-ci input added to a portable job",
+      (p) => (p.jobs.portable.steps[1].with = { native: "true" }),
+    ],
+    [
+      "R2-3 setup-ci input default changed",
+      (_p, _tf, su) => (su.inputs.native.default = "true"),
+    ],
+    [
+      "R2-3 setup-ci missing from a heavy job",
+      (p) => p.jobs.portable_core.steps.splice(1, 1),
+    ],
     ["step removed from native", (p) => p.jobs.native.steps.splice(1, 1)],
   ])("rejects: %s", (_name, mutate) => {
     const p = structuredClone(pr),
-      tf = structuredClone(taskfile);
-    mutate(p, tf);
-    expect(() => checkGraph(p, tf)).toThrow();
+      tf = structuredClone(taskfile),
+      su = structuredClone(setup);
+    mutate(p, tf, su);
+    expect(() => checkGraph(p, tf, su)).toThrow();
   });
 });
 
@@ -723,5 +838,67 @@ describe("required gate script", () => {
     ["everything empty", {}],
   ])("rejects %s", (_name, env) => {
     expect(run(env)).not.toBe(0);
+  });
+});
+
+describe("required gate script matrix", () => {
+  const keys = [
+    "CHANGES",
+    "CHECKS",
+    "PORTABLE",
+    "PORTABLE_CORE",
+    "NATIVE",
+    "NATIVE_CORE",
+  ];
+  const expected = (docsOnly) => ({
+    CHANGES: "success",
+    CHECKS: "success",
+    PORTABLE: docsOnly ? "skipped" : "success",
+    PORTABLE_CORE: docsOnly ? "skipped" : "success",
+    NATIVE: docsOnly ? "skipped" : "success",
+    NATIVE_CORE: docsOnly ? "skipped" : "success",
+  });
+  const values = ["success", "failure", "cancelled", "skipped", "", undefined];
+  const exit = (script, env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      env: { PATH: process.env.PATH, ...env },
+      encoding: "utf8",
+    }).status;
+  // Every dependency under both DOCS_ONLY values, one varied at a time. Only
+  // the expected value may exit 0; every other one is an actual non-zero exit.
+  const cases = (script) =>
+    [true, false].flatMap((docsOnly) =>
+      keys.flatMap((key) =>
+        values.map((value) => {
+          const env = { ...expected(docsOnly), DOCS_ONLY: String(docsOnly) };
+          if (value === undefined) delete env[key];
+          else env[key] = value;
+          return {
+            label: `${docsOnly ? "docs-only" : "code"} ${key}=${value ?? "(unset)"}`,
+            wanted: value === expected(docsOnly)[key],
+            status: exit(script, env),
+          };
+        }),
+      ),
+    );
+
+  it("exits zero only for the expected value of each of the six dependencies", () => {
+    const results = cases(pr.jobs.required.steps[0].run);
+    expect(results).toHaveLength(2 * 6 * 6);
+    for (const { label, wanted, status } of results) {
+      expect(Number.isInteger(status), label).toBe(true);
+      expect(status === 0, label).toBe(wanted);
+    }
+  });
+
+  it("detects a weakened script: a non-empty check lets a failure through", () => {
+    const weakened = pr.jobs.required.steps[0].run.replace(
+      'test "$NATIVE_CORE" = "$heavy"',
+      'test -n "$NATIVE_CORE"',
+    );
+    const leaks = cases(weakened).filter(
+      ({ wanted, status }) => status === 0 && !wanted,
+    );
+    expect(leaks.length).toBeGreaterThan(0);
   });
 });

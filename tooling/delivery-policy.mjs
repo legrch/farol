@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { parseDocument } from "yaml";
+import {
+  CHANGES_OUTPUTS,
+  CHANGES_STEPS,
+  CHECKS_STEPS,
+  REQUIRED_RUN,
+  SETUP_CI,
+} from "./reviewed-ci-steps.mjs";
 
 export function readWorkflow(file) {
   const document = parseDocument(fs.readFileSync(file, "utf8"), {
@@ -225,7 +232,7 @@ export function assertDeliveryPolicy(
     if (step.uses?.startsWith("actions/cache@"))
       assert.doesNotMatch(String(step.with.path), /go-build|GOCACHE|_output/u);
   assert.match(commands(pr.jobs.checks), /delivery-policy\.test\.mjs/u);
-  assertPullRequestGraph(pr, taskfile);
+  assertPullRequestGraph(pr, taskfile, setup);
   assert.equal(release.jobs.build["runs-on"], "macos-26");
   assert.equal(
     release.jobs.build.if,
@@ -282,7 +289,7 @@ export function assertDeliveryPolicy(
 // gates them. Together they must run exactly what the single portable and
 // native jobs ran; tests/tooling/delivery-policy.test.mjs compares the
 // expanded command lists with the reviewed pre-split fixture.
-function assertPullRequestGraph(pr, taskfile) {
+function assertPullRequestGraph(pr, taskfile, setupAction) {
   const commands = (job) => job.steps.map((step) => step.run ?? "").join("\n");
   // Execution semantics, not only command text. Nothing may change how a job
   // or step runs, fails or reports: no continue-on-error, defaults, shell,
@@ -339,6 +346,61 @@ function assertPullRequestGraph(pr, taskfile) {
     !pr.jobs.required.steps.some((step) => step.uses),
     "required uses no action",
   );
+  // The skip decision: `changes` is pinned exactly, down to the classifier
+  // invocation and the output it exposes, and `checks` is pinned step by step.
+  assert.deepEqual(
+    Object.keys(pr.jobs.changes).sort(),
+    ["outputs", "runs-on", "steps", "timeout-minutes"],
+    "changes keys",
+  );
+  assert.deepEqual(pr.jobs.changes.outputs, CHANGES_OUTPUTS, "changes outputs");
+  assert.deepEqual(pr.jobs.changes.steps, CHANGES_STEPS, "changes steps");
+  assert.equal(pr.jobs.checks.if, undefined, "checks condition");
+  assert.equal(pr.jobs.checks.needs, undefined, "checks needs");
+  assert.deepEqual(pr.jobs.checks.steps, CHECKS_STEPS, "checks steps");
+  assert.equal(pr.jobs.required.steps[0].run, REQUIRED_RUN, "required script");
+  // Actions appear only where reviewed: the checkout first, then the setup
+  // action in every job that builds or tests, and nowhere else.
+  const usesAt = (id) =>
+    pr.jobs[id].steps.flatMap((step, index) => (step.uses ? [index] : []));
+  assert.deepEqual(usesAt("changes"), [0], "changes actions");
+  assert.deepEqual(usesAt("required"), [], "required actions");
+  for (const id of ["checks", ...HEAVY_JOBS]) {
+    assert.deepEqual(usesAt(id), [0, 1], `${id} actions`);
+    assert.equal(
+      pr.jobs[id].steps[1].uses,
+      "./.github/actions/setup-ci",
+      `${id} setup action`,
+    );
+  }
+  // The setup action cannot move the checkout to another revision: its steps
+  // are pinned exactly and may not contain a checkout or a git command that
+  // changes the working tree or fetches other history.
+  assert.deepEqual(
+    {
+      name: setupAction.name,
+      description: setupAction.description,
+      inputs: setupAction.inputs,
+      using: setupAction.runs.using,
+      steps: setupAction.runs.steps,
+    },
+    SETUP_CI,
+    "setup-ci action",
+  );
+  assert.deepEqual(Object.keys(setupAction), [
+    "name",
+    "description",
+    "inputs",
+    "runs",
+  ]);
+  for (const step of setupAction.runs.steps) {
+    assert.ok(!step.uses?.startsWith("actions/checkout@"), "setup-ci checkout");
+    assert.doesNotMatch(
+      step.run ?? "",
+      /git\s+(?:checkout|switch|reset|restore|fetch|worktree|pull|merge)\b/u,
+      "setup-ci git command",
+    );
+  }
   const runners = {
     changes: "ubuntu-24.04",
     checks: "ubuntu-24.04",
@@ -367,12 +429,12 @@ function assertPullRequestGraph(pr, taskfile) {
   }
   // The Darwin jobs select the Apple developer tools and the Electron runtime.
   for (const name of HEAVY_JOBS) {
-    const setup = pr.jobs[name].steps.filter(
+    const setups = pr.jobs[name].steps.filter(
       (step) => step.uses === "./.github/actions/setup-ci",
     );
-    assert.equal(setup.length, 1, `${name} setup`);
+    assert.equal(setups.length, 1, `${name} setup`);
     assert.deepEqual(
-      setup[0].with,
+      setups[0].with,
       name.startsWith("native") ? { native: "true" } : undefined,
       `${name} setup input`,
     );
