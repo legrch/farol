@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import {
   assertDeliveryPolicy,
   assertUnstablePolicy,
@@ -750,6 +750,18 @@ describe("parallel pull request graph", () => {
       },
     ],
     [
+      "P2 setup-ci runs.pre hook added",
+      (_p, _tf, su) => (su.runs.pre = "evil.js"),
+    ],
+    [
+      "P2 setup-ci runs.post hook added",
+      (_p, _tf, su) => (su.runs.post = "evil.js"),
+    ],
+    [
+      "P2 setup-ci runs.post-if added",
+      (_p, _tf, su) => (su.runs["post-if"] = "always()"),
+    ],
+    [
       "R2-3 composite action SHA changed",
       (_p, _tf, su) => {
         su.runs.steps[0].uses = "actions/setup-node@" + "b".repeat(40);
@@ -818,13 +830,13 @@ describe("parallel pull request graph", () => {
       "R3-1 guard comparison removed from checks",
       (p) =>
         (p.jobs.checks.steps.at(-1).run =
-          'git diff --check\ntest -z "$(git status --porcelain=v1)"\n'),
+          'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\n'),
     ],
     [
       "R3-1 guard comparison removed from native_core",
       (p) =>
         (p.jobs.native_core.steps.at(-1).run =
-          'git diff --check\ntest -z "$(git status --porcelain=v1)"\n'),
+          'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\n'),
     ],
     // R3-2 and R3-3: every job equals its reviewed definition.
     [
@@ -1026,8 +1038,17 @@ describe("candidate identity checks in real bash and git", () => {
       env: { PATH: process.env.PATH, ...env },
       encoding: "utf8",
     }).status;
-  const repository = () => {
+  // Every root is registered for teardown the moment it exists, so a failure
+  // while building the repository still removes it.
+  const roots = [];
+  const cleanup = () => {
+    for (const root of roots.splice(0))
+      fs.rmSync(root, { recursive: true, force: true });
+  };
+  afterEach(cleanup);
+  const repository = (init = ["init", "-q", "-b", "main"]) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "farol-identity-"));
+    roots.push(root);
     const git = (...args) =>
       execFileSync("git", args, {
         cwd: root,
@@ -1042,7 +1063,7 @@ describe("candidate identity checks in real bash and git", () => {
           GIT_COMMITTER_EMAIL: "fixture@example.invalid",
         },
       }).trim();
-    git("init", "-q", "-b", "main");
+    git(...init);
     fs.writeFileSync(path.join(root, "a"), "one\n");
     git("add", "a");
     git("commit", "-q", "-m", "first");
@@ -1075,5 +1096,40 @@ describe("candidate identity checks in real bash and git", () => {
     } finally {
       fs.rmSync(root, { recursive: true });
     }
+  });
+  it("fails the guard when only git status fails with empty output", () => {
+    const { root, second } = repository();
+    const real = spawnSync("bash", ["-c", "command -v git"], {
+      encoding: "utf8",
+    }).stdout.trim();
+    const shims = fs.mkdtempSync(path.join(os.tmpdir(), "farol-git-shim-"));
+    roots.push(shims);
+    // `git status` exits non-zero with empty stdout; everything else is real.
+    fs.writeFileSync(
+      path.join(shims, "git"),
+      `#!/bin/sh\n[ "$1" = status ] && exit 3\nexec "${real}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const env = { GITHUB_SHA: second, PATH: `${shims}:${process.env.PATH}` };
+    expect(guard.run).toContain("status=$(git status --porcelain=v1)\n");
+    expect(sh(root, guard.run, env)).not.toBe(0);
+    // The command substitution inside `test -z` would have hidden the failure.
+    expect(
+      sh(
+        root,
+        'git diff --check\ntest -z "$(git status --porcelain=v1)"\n',
+        env,
+      ),
+    ).toBe(0);
+  });
+
+  it("removes the temporary repository when its initialization fails", () => {
+    expect(() => repository(["init", "--no-such-option"])).toThrow();
+    expect(roots).toHaveLength(1);
+    const [root] = roots;
+    expect(fs.existsSync(root)).toBe(true);
+    cleanup();
+    expect(fs.existsSync(root)).toBe(false);
+    expect(roots).toHaveLength(0);
   });
 });

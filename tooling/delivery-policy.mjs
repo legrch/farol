@@ -20,7 +20,8 @@ export function readWorkflow(file) {
 
 const OWNER_GUARD = "/usr/bin/python3 -I scripts/assert-owner-untouched.py --";
 const CLEAN_TREE_GUARD = `git diff --check
-test -z "$(git status --porcelain=v1)"
+status=$(git status --porcelain=v1)
+test -z "$status"
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 `;
 // For a pull_request the checkout leaves HEAD detached at github.sha. This
@@ -420,6 +421,8 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     SETUP_CI,
     "setup-ci action",
   );
+  // No pre or post hook, no other runs key.
+  assert.deepEqual(Object.keys(setupAction.runs), ["using", "steps"]);
   assert.deepEqual(Object.keys(setupAction), [
     "name",
     "description",
@@ -503,7 +506,8 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       "task test:e2e:chatgpt-startup-readiness",
       `${OWNER_GUARD} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
       "git diff --check",
-      'test -z "$(git status --porcelain=v1)"',
+      "status=$(git status --porcelain=v1)",
+      'test -z "$status"',
       'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
     ],
   );

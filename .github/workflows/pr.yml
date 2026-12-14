@@ -61,7 +61,8 @@ jobs:
       - name: Require unchanged source
         run: |
           git diff --check
-          test -z "$(git status --porcelain=v1)"
+          status=$(git status --porcelain=v1)
+          test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   # The heavy work runs as four parallel jobs so a pull request waits for the
@@ -90,7 +91,8 @@ jobs:
       - name: Require unchanged source
         run: |
           git diff --check
-          test -z "$(git status --porcelain=v1)"
+          status=$(git status --porcelain=v1)
+          test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   portable_core:
@@ -111,7 +113,8 @@ jobs:
       - name: Require unchanged source
         run: |
           git diff --check
-          test -z "$(git status --porcelain=v1)"
+          status=$(git status --porcelain=v1)
+          test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   native:
@@ -146,7 +149,8 @@ jobs:
       - name: Require unchanged source
         run: |
           git diff --check
-          test -z "$(git status --porcelain=v1)"
+          status=$(git status --porcelain=v1)
+          test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   native_core:
@@ -171,7 +175,8 @@ jobs:
       - name: Require unchanged source
         run: |
           git diff --check
-          test -z "$(git status --porcelain=v1)"
+          status=$(git status --porcelain=v1)
+          test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   required:

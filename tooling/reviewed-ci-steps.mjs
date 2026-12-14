@@ -41,7 +41,7 @@ export const REVIEWED_JOBS = {
       },
       {
         name: "Require unchanged source",
-        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
       },
     ],
   },
@@ -71,7 +71,7 @@ export const REVIEWED_JOBS = {
       },
       {
         name: "Require unchanged source",
-        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
       },
     ],
   },
@@ -93,7 +93,7 @@ export const REVIEWED_JOBS = {
       { name: "Run the portable core gate", run: "task test:core" },
       {
         name: "Require unchanged source",
-        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
       },
     ],
   },
@@ -127,7 +127,7 @@ export const REVIEWED_JOBS = {
       },
       {
         name: "Require unchanged source",
-        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
       },
     ],
   },
@@ -152,7 +152,7 @@ export const REVIEWED_JOBS = {
       },
       {
         name: "Require unchanged source",
-        run: 'git diff --check\ntest -z "$(git status --porcelain=v1)"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
       },
     ],
   },
