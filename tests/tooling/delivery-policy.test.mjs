@@ -1,9 +1,12 @@
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import { describe, it, expect } from "vitest";
 import {
   assertDeliveryPolicy,
   assertUnstablePolicy,
+  graphCommands,
   readWorkflow,
+  taskCommands,
 } from "../../tooling/delivery-policy.mjs";
 
 const policy = JSON.parse(
@@ -13,6 +16,7 @@ const pr = readWorkflow(".github/workflows/pr.yml");
 const release = readWorkflow(".github/workflows/release.yml");
 const setup = readWorkflow(".github/actions/setup-ci/action.yml");
 const unstable = readWorkflow(".github/workflows/unstable.yml");
+const taskfile = readWorkflow("Taskfile.yml");
 
 describe("repository delivery policy", () => {
   it("prepares the tunnel input through the actual CLI in clean CI", () => {
@@ -31,11 +35,12 @@ describe("repository delivery policy", () => {
       "release.yml",
       "unstable.yml",
     ]);
-    assertDeliveryPolicy(policy, pr, release, setup);
+    assertDeliveryPolicy(policy, pr, release, setup, taskfile);
     assertUnstablePolicy(unstable);
-    const taskfile = fs.readFileSync("Taskfile.yml", "utf8");
-    expect(taskfile).toMatch(/ci:[\s\S]*?- task: scan:secrets/u);
-    expect(taskfile).toMatch(/ci:cloud:[\s\S]*?- task: scan:secrets/u);
+    for (const name of ["ci", "ci:cloud:portable"])
+      expect(taskfile.tasks[name].cmds).toContainEqual({
+        task: "scan:secrets",
+      });
   });
 
   it.each([
@@ -261,5 +266,308 @@ describe("dry unstable build workflow", () => {
     const u = structuredClone(unstable);
     mutate(u);
     expect(() => assertUnstablePolicy(u)).toThrow();
+  });
+});
+
+// The reviewed command list of the single-job graph that this split replaced:
+// `checks`, `portable` (= `task ci:cloud` expanded through Taskfile.yml) and
+// `native`, each with the platform it runs on. The split may move a command
+// to another job but must neither drop, add nor re-platform one.
+const ownerGuard = "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py --";
+const workflowGuard =
+  "/usr/bin/python3 -I scripts/assert-owner-untouched.py --";
+const reviewedBeforeSplit = [
+  // checks (ubuntu-24.04)
+  ...[
+    "npm run typecheck",
+    "npm run lint",
+    "npm run format:check",
+    "npm run architecture",
+    "npm run runtime:check",
+    "npm run docs:check",
+    "node node_modules/vitest/vitest.mjs run tests/tooling/delivery-policy.test.mjs tests/tooling/ci-policy.test.mjs",
+    "./scripts/scan-secrets.sh", // task scan:secrets
+    // portable (ubuntu-24.04): task ci:cloud
+    "node tooling/release-preflight.mjs",
+    `${ownerGuard} npm run ci:cloud`,
+    `${ownerGuard} node tooling/check-core.mjs`, // task test:core
+    `${ownerGuard} npm run check:toolchain`, // task test:tooling
+    `${ownerGuard} /usr/bin/python3 -B -m unittest discover -s tooling/testops -p 'test_*.py'`,
+    `${ownerGuard} node --test --test-concurrency=1 --test-reporter=tap tooling/testops/catalog.test.mjs tooling/testops/languagegraph.test.mjs tooling/testops/iteration-witness.test.mjs`,
+    `${ownerGuard} /usr/bin/python3 -B -m unittest discover -s tooling/vm-smoke -p 'test_*.py'`, // task vm:test
+    `${ownerGuard} /usr/bin/python3 -B -m unittest discover -s tooling -p 'test_vm_machine.py'`,
+    `${ownerGuard} node --test tooling/vm-smoke/vm-dev-controller.test.mjs tooling/vm-smoke/dev-artifact.test.mjs tooling/vm-smoke/inspect.test.mjs tooling/vm-smoke/import-dev.test.mjs tooling/vm-smoke/import-dev-final-publish.regression.mjs tooling/vm-smoke/entry.test.mjs tooling/vm-smoke/quit-proof.test.mjs tooling/vm-smoke/no-tunnel.test.mjs tooling/vm-e2e/driver.test.mjs tooling/vm-e2e/egress-probe.test.mjs tooling/vm-e2e/fixture-probe.test.mjs`,
+    `${ownerGuard} node --experimental-vm-modules --test tooling/vm-e2e/driver-entries.synthetic.test.mjs tooling/vm-e2e/result-contract.test.mjs`,
+    "./scripts/scan-secrets.sh", // task scan:secrets
+  ].map((command) => `linux\t${command}`),
+  // native (macos-26)
+  ...[
+    `${workflowGuard} node tooling/ci-native.mjs`,
+    `${ownerGuard} node tooling/check-core.mjs`, // task test:core
+    `${ownerGuard} node tooling/build.mjs --check-witness-inputs`, // task test:witness-inputs
+    `${ownerGuard} npm run test:e2e:chatgpt-startup-readiness`, // task test:e2e:chatgpt-startup-readiness
+    `${ownerGuard} node tests/e2e/chatgpt-startup-readiness.e2e.mjs --cleanup-failure-fixture`,
+    `${workflowGuard} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
+  ].map((command) => `darwin\t${command}`),
+].sort();
+const allJobs = [
+  "checks",
+  "portable",
+  "portable_core",
+  "native",
+  "native_core",
+];
+const checkGraph = (p, tf) => {
+  assertDeliveryPolicy(policy, p, release, setup, tf);
+  expect(graphCommands(p, tf, allJobs)).toEqual(reviewedBeforeSplit);
+};
+
+describe("parallel pull request graph", () => {
+  it("runs exactly the commands of the single-job graph, per platform", () => {
+    checkGraph(pr, taskfile);
+  });
+
+  it("splits ci:cloud without changing what it runs locally", () => {
+    const cloud = taskCommands(taskfile, "ci:cloud", "linux");
+    const portable = taskCommands(taskfile, "ci:cloud:portable", "linux");
+    const core = taskCommands(taskfile, "test:core", "linux");
+    expect(core).toHaveLength(1);
+    expect(portable).not.toContain(core[0]);
+    expect([...portable, ...core].sort()).toEqual([...cloud].sort());
+    // The reviewed pre-split `task ci:cloud` multiset is unchanged.
+    const old = reviewedBeforeSplit
+      .filter((line) => line.startsWith("linux\t"))
+      .map((line) => line.slice(6));
+    for (const command of cloud) expect(old).toContain(command);
+    expect(cloud).toHaveLength(11);
+    expect(taskfile.tasks.ci.cmds).toContainEqual({ task: "test:core" });
+    expect(taskfile.tasks["ci:fast"].cmds).toEqual([{ task: "ci" }]);
+  });
+
+  it("fits the observed split: core jobs bounded, no cache of results", () => {
+    expect(pr.jobs.portable_core["timeout-minutes"]).toBe(20);
+    expect(pr.jobs.native_core["timeout-minutes"]).toBe(25);
+    expect(JSON.stringify(pr)).not.toMatch(/actions\/cache|upload-artifact/u);
+  });
+
+  it.each([
+    ["drop a needs dependency", (p) => delete p.jobs.native_core.needs],
+    [
+      "drop a needs dependency (portable_core)",
+      (p) => delete p.jobs.portable_core.needs,
+    ],
+    [
+      "swap macos-26 for ubuntu on native",
+      (p) => (p.jobs.native["runs-on"] = "ubuntu-24.04"),
+    ],
+    [
+      "swap macos-26 for ubuntu on native_core",
+      (p) => (p.jobs.native_core["runs-on"] = "ubuntu-24.04"),
+    ],
+    [
+      "delete task test:witness-inputs",
+      (p) => {
+        p.jobs.native_core.steps.find((s) => s.run?.includes("witness")).run =
+          "task test:core\n";
+      },
+    ],
+    [
+      "drop the owner guard",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("ci-native"),
+        );
+        step.run = step.run.replace(
+          "/usr/bin/python3 -I scripts/assert-owner-untouched.py -- ",
+          "",
+        );
+      },
+    ],
+    [
+      "delete the portable clean-tree guard",
+      (p) => p.jobs.portable.steps.pop(),
+    ],
+    [
+      "delete the portable_core clean-tree guard",
+      (p) => p.jobs.portable_core.steps.pop(),
+    ],
+    ["delete the native clean-tree guard", (p) => p.jobs.native.steps.pop()],
+    [
+      "delete the native_core clean-tree guard",
+      (p) => p.jobs.native_core.steps.pop(),
+    ],
+    ["delete the checks clean-tree guard", (p) => p.jobs.checks.steps.pop()],
+    [
+      "weaken a clean-tree guard",
+      (p) => {
+        p.jobs.native_core.steps.at(-1).run = "git diff --check\n";
+      },
+    ],
+    [
+      "drop the readiness Electron lane",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("deep-test"),
+        );
+        step.run = step.run.replace(
+          "task test:e2e:chatgpt-startup-readiness\n",
+          "",
+        );
+      },
+    ],
+    [
+      "drop the IPC-order Electron lane",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("deep-test"),
+        );
+        step.run = "task test:e2e:chatgpt-startup-readiness\n";
+      },
+    ],
+    [
+      "drop task scan:secrets from checks",
+      (p) => {
+        const step = p.jobs.checks.steps.find((s) =>
+          s.run?.includes("scan:secrets"),
+        );
+        step.run = step.run.replace("task scan:secrets", "true");
+      },
+    ],
+    [
+      "drop scan:secrets from the portable task",
+      (_p, tf) => {
+        tf.tasks["ci:cloud:portable"].cmds.pop();
+      },
+    ],
+    [
+      "drop test:core from ci:cloud",
+      (_p, tf) => {
+        tf.tasks["ci:cloud"].cmds.pop();
+      },
+    ],
+    [
+      "drop test:core from portable_core",
+      (p) => {
+        p.jobs.portable_core.steps.find((s) => s.run === "task test:core").run =
+          "true";
+      },
+    ],
+    [
+      "run the full ci:cloud in portable (duplicate core)",
+      (p) => {
+        p.jobs.portable.steps.find(
+          (s) => s.run === "task ci:cloud:portable",
+        ).run = "task ci:cloud";
+      },
+    ],
+    [
+      "persist credentials",
+      (p) => {
+        p.jobs.portable_core.steps[0].with["persist-credentials"] = true;
+      },
+    ],
+    [
+      "native setup without Darwin tools",
+      (p) => {
+        delete p.jobs.native_core.steps.find(
+          (s) => s.uses === "./.github/actions/setup-ci",
+        ).with;
+      },
+    ],
+    ["required forgets a heavy job", (p) => p.jobs.required.needs.pop()],
+    [
+      "required ignores a heavy result",
+      (p) => {
+        delete p.jobs.required.steps[0].env.NATIVE_CORE;
+      },
+    ],
+    ["required not always", (p) => (p.jobs.required.if = "success()")],
+    [
+      "heavy job not skippable by classifier only",
+      (p) => (p.jobs.portable_core.if = "true"),
+    ],
+    [
+      "new job outside the graph",
+      (p) => (p.jobs.extra = structuredClone(p.jobs.checks)),
+    ],
+    [
+      "drop one vm:test command (parity only)",
+      (_p, tf) => {
+        tf.tasks["vm:test"].cmds.pop();
+      },
+    ],
+    [
+      "drop one test:tooling command (parity only)",
+      (_p, tf) => {
+        tf.tasks["test:tooling"].cmds.shift();
+      },
+    ],
+    [
+      "make a core task Darwin-only (parity only)",
+      (_p, tf) => {
+        tf.tasks["test:core"].platforms = ["darwin"];
+      },
+    ],
+    ["step removed from native", (p) => p.jobs.native.steps.splice(1, 1)],
+  ])("rejects: %s", (_name, mutate) => {
+    const p = structuredClone(pr),
+      tf = structuredClone(taskfile);
+    mutate(p, tf);
+    expect(() => checkGraph(p, tf)).toThrow();
+  });
+});
+
+describe("required gate script", () => {
+  const script = pr.jobs.required.steps[0].run;
+  const code = {
+    CHANGES: "success",
+    CHECKS: "success",
+    DOCS_ONLY: "false",
+    PORTABLE: "success",
+    PORTABLE_CORE: "success",
+    NATIVE: "success",
+    NATIVE_CORE: "success",
+  };
+  const docs = {
+    ...code,
+    DOCS_ONLY: "true",
+    PORTABLE: "skipped",
+    PORTABLE_CORE: "skipped",
+    NATIVE: "skipped",
+    NATIVE_CORE: "skipped",
+  };
+  // The same shell and options as a GitHub Actions `run` step on Linux.
+  const run = (env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      env: { PATH: process.env.PATH, ...env },
+      encoding: "utf8",
+    }).status;
+
+  it("accepts a successful code change and a verified docs-only skip", () => {
+    expect(run(code)).toBe(0);
+    expect(run(docs)).toBe(0);
+  });
+
+  it.each([
+    ["empty heavy result", { ...code, NATIVE_CORE: "" }],
+    ["cancelled", { ...code, PORTABLE: "cancelled" }],
+    ["failure", { ...code, PORTABLE_CORE: "failure" }],
+    ["skipped code change", { ...code, NATIVE: "skipped" }],
+    [
+      "only two heavy skipped",
+      { ...docs, NATIVE: "success", NATIVE_CORE: "success" },
+    ],
+    ["one heavy missing", (({ NATIVE_CORE: _x, ...rest }) => rest)(code)],
+    ["docs-only with a heavy success", { ...docs, PORTABLE_CORE: "success" }],
+    ["docs-only with a heavy failure", { ...docs, NATIVE: "failure" }],
+    ["unexpected value", { ...code, NATIVE: "succeeded" }],
+    ["unexpected docs_only", { ...code, DOCS_ONLY: "maybe" }],
+    ["empty docs_only", { ...docs, DOCS_ONLY: "" }],
+    ["changes failed", { ...code, CHANGES: "failure" }],
+    ["checks cancelled", { ...code, CHECKS: "cancelled" }],
+    ["checks skipped on docs-only", { ...docs, CHECKS: "skipped" }],
+    ["everything empty", {}],
+  ])("rejects %s", (_name, env) => {
+    expect(run(env)).not.toBe(0);
   });
 });

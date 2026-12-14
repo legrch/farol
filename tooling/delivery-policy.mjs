@@ -10,7 +10,75 @@ export function readWorkflow(file) {
   return document.toJS();
 }
 
-export function assertDeliveryPolicy(policy, pr, release, setup) {
+const OWNER_GUARD = "/usr/bin/python3 -I scripts/assert-owner-untouched.py --";
+const CLEAN_TREE_GUARD = `git diff --check
+test -z "$(git status --porcelain=v1)"
+`;
+const FAILED_SCOPE_PRINT =
+  "node tooling/print-failed-scope.mjs _output/evidence/test-scopes";
+const HEAVY_JOBS = ["portable", "portable_core", "native", "native_core"];
+const PLATFORM = { "ubuntu-24.04": "linux", "macos-26": "darwin" };
+
+// Expand one Taskfile task into the ordered shell commands it executes on a
+// platform. A `task:` reference expands in place; a task whose `platforms`
+// exclude the platform is skipped, as Task itself skips it.
+export function taskCommands(taskfile, name, platform, stack = []) {
+  const task = taskfile.tasks?.[name];
+  assert.ok(task, `Taskfile: unknown task ${name}`);
+  assert.ok(!stack.includes(name), `Taskfile: task cycle at ${name}`);
+  assert.equal(task.deps, undefined, `Taskfile: deps unsupported in ${name}`);
+  if (task.platforms && !task.platforms.includes(platform)) return [];
+  const commands = [];
+  for (const cmd of task.cmds) {
+    if (typeof cmd === "string") commands.push(cmd.trim());
+    else {
+      assert.deepEqual(Object.keys(cmd), ["task"], `Taskfile: ${name} cmd`);
+      commands.push(
+        ...taskCommands(taskfile, cmd.task, platform, [...stack, name]),
+      );
+    }
+  }
+  return commands;
+}
+
+// The ordered commands a job executes on its runner: every line of every
+// unconditional run step, `task <name>` lines expanded through the Taskfile.
+// The clean-tree guard and the failure-only diagnostics are framing, not
+// work, and are asserted separately.
+export function jobCommands(job, taskfile) {
+  const platform = PLATFORM[job["runs-on"]];
+  assert.ok(platform, `unknown runner ${job["runs-on"]}`);
+  const commands = [];
+  for (const step of job.steps) {
+    if (!step.run || step.if) continue;
+    if (step.run === CLEAN_TREE_GUARD) continue;
+    for (const raw of step.run.split("\n")) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      const ref = /^task ([A-Za-z0-9:_-]+)$/u.exec(line);
+      if (ref) commands.push(...taskCommands(taskfile, ref[1], platform));
+      else {
+        assert.doesNotMatch(line, /^task /u, `unsupported task line: ${line}`);
+        commands.push(line);
+      }
+    }
+  }
+  return commands.map((command) => `${platform}\t${command}`);
+}
+
+// Every command of the pull request graph with its platform, sorted so that
+// two graphs compare as multisets.
+export function graphCommands(pr, taskfile, jobs) {
+  return jobs.flatMap((id) => jobCommands(pr.jobs[id], taskfile)).sort();
+}
+
+export function assertDeliveryPolicy(
+  policy,
+  pr,
+  release,
+  setup,
+  taskfile = readWorkflow("Taskfile.yml"),
+) {
   assert.deepEqual(policy, {
     schema: 1,
     integration: "pr",
@@ -19,7 +87,15 @@ export function assertDeliveryPolicy(policy, pr, release, setup) {
     ci: "pull_request",
     release: "version-tag",
     deploy: "verified-tag",
-    requiredChecks: ["changes", "checks", "portable", "native", "required"],
+    requiredChecks: [
+      "changes",
+      "checks",
+      "portable",
+      "portable_core",
+      "native",
+      "native_core",
+      "required",
+    ],
     releaseJobs: ["build", "publish"],
     tagPattern: "v*",
     versionSource: "package.json",
@@ -123,26 +199,7 @@ export function assertDeliveryPolicy(policy, pr, release, setup) {
     if (step.uses?.startsWith("actions/cache@"))
       assert.doesNotMatch(String(step.with.path), /go-build|GOCACHE|_output/u);
   assert.match(commands(pr.jobs.checks), /delivery-policy\.test\.mjs/u);
-  assert.match(commands(pr.jobs.portable), /task ci:cloud/u);
-  assert.match(
-    commands(pr.jobs.native),
-    /scripts\/assert-owner-untouched\.py -- node tooling\/ci-native\.mjs/u,
-  );
-  assert.match(commands(pr.jobs.native), /task test:core/u);
-  for (const name of ["portable", "native"]) {
-    assert.equal(pr.jobs[name].needs, "changes");
-    assert.equal(pr.jobs[name].if, "needs.changes.outputs.docs_only != 'true'");
-  }
-  assert.equal(pr.jobs.native["runs-on"], "macos-26");
-  assert.equal(pr.jobs.required.if, "always()");
-  assert.deepEqual(pr.jobs.required.needs, [
-    "changes",
-    "checks",
-    "portable",
-    "native",
-  ]);
-  assert.match(commands(pr.jobs.required), /test "\$PORTABLE" = success/u);
-  assert.match(commands(pr.jobs.required), /test "\$NATIVE" = success/u);
+  assertPullRequestGraph(pr, taskfile);
   assert.equal(release.jobs.build["runs-on"], "macos-26");
   assert.equal(
     release.jobs.build.if,
@@ -193,6 +250,121 @@ export function assertDeliveryPolicy(policy, pr, release, setup) {
   assert.ok(publish.steps[0].uses.startsWith("actions/checkout@"));
   assert.ok(publish.steps[1].uses.startsWith("actions/setup-node@"));
   assert.deepEqual(publish.steps[2].env, { GH_TOKEN: "${{ github.token }}" });
+}
+
+// The pull request graph: four heavy jobs run in parallel and `required`
+// gates them. Together they must run exactly what the single portable and
+// native jobs ran; tests/tooling/delivery-policy.test.mjs compares the
+// expanded command lists with the reviewed pre-split fixture.
+function assertPullRequestGraph(pr, taskfile) {
+  const commands = (job) => job.steps.map((step) => step.run ?? "").join("\n");
+  const runners = {
+    changes: "ubuntu-24.04",
+    checks: "ubuntu-24.04",
+    portable: "ubuntu-24.04",
+    portable_core: "ubuntu-24.04",
+    native: "macos-26",
+    native_core: "macos-26",
+    required: "ubuntu-24.04",
+  };
+  for (const [id, runner] of Object.entries(runners))
+    assert.equal(pr.jobs[id]["runs-on"], runner, `${id} runner`);
+  for (const name of HEAVY_JOBS) {
+    assert.equal(pr.jobs[name].needs, "changes", `${name} needs`);
+    assert.equal(
+      pr.jobs[name].if,
+      "needs.changes.outputs.docs_only != 'true'",
+      `${name} if`,
+    );
+  }
+  // Every job that checks out source ends on the exact clean-tree guard.
+  for (const name of ["checks", ...HEAVY_JOBS]) {
+    const last = pr.jobs[name].steps.at(-1);
+    assert.equal(last.name, "Require unchanged source", `${name} guard`);
+    assert.equal(last.if, undefined, `${name} guard condition`);
+    assert.equal(last.run, CLEAN_TREE_GUARD, `${name} guard`);
+  }
+  // The Darwin jobs select the Apple developer tools and the Electron runtime.
+  for (const name of HEAVY_JOBS) {
+    const setup = pr.jobs[name].steps.filter(
+      (step) => step.uses === "./.github/actions/setup-ci",
+    );
+    assert.equal(setup.length, 1, `${name} setup`);
+    assert.deepEqual(
+      setup[0].with,
+      name.startsWith("native") ? { native: "true" } : undefined,
+      `${name} setup input`,
+    );
+  }
+  // Failure diagnostics for the jobs that write test-scope evidence.
+  for (const name of ["portable", "native"]) {
+    const print = pr.jobs[name].steps.filter((step) => step.if === "failure()");
+    assert.equal(print.length, 1, `${name} failed-scope print`);
+    assert.equal(print[0].run, FAILED_SCOPE_PRINT);
+  }
+  for (const name of ["portable_core", "native_core"])
+    assert.ok(!commands(pr.jobs[name]).includes("failed-scope"), name);
+  const work = (name) => jobCommands(pr.jobs[name], taskfile);
+  assert.deepEqual(
+    pr.jobs.portable.steps
+      .filter((step) => step.run && !step.if)
+      .map((s) => s.run),
+    ["task ci:cloud:portable", CLEAN_TREE_GUARD],
+  );
+  assert.deepEqual(
+    pr.jobs.portable_core.steps.filter((step) => step.run).map((s) => s.run),
+    ["task test:core", CLEAN_TREE_GUARD],
+  );
+  assert.deepEqual(
+    pr.jobs.native.steps
+      .filter((step) => step.run && !step.if)
+      .flatMap((step) => step.run.split("\n"))
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#")),
+    [
+      `${OWNER_GUARD} node tooling/ci-native.mjs`,
+      "task test:e2e:chatgpt-startup-readiness",
+      `${OWNER_GUARD} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
+      "git diff --check",
+      'test -z "$(git status --porcelain=v1)"',
+    ],
+  );
+  assert.deepEqual(
+    pr.jobs.native_core.steps.filter((step) => step.run).map((s) => s.run),
+    ["task test:core\ntask test:witness-inputs\n", CLEAN_TREE_GUARD],
+  );
+  assert.ok(
+    work("native_core").some((line) => line.includes("--check-witness-inputs")),
+    "witness inputs expand on Darwin",
+  );
+  // Task names the split: ci:cloud is its portable part plus the core gate.
+  assert.deepEqual(taskfile.tasks["ci:cloud"].cmds, [
+    { task: "ci:cloud:portable" },
+    { task: "test:core" },
+  ]);
+  assert.deepEqual(taskfile.tasks["ci:cloud:portable"].cmds, [
+    { task: "release:preflight" },
+    "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run ci:cloud",
+    { task: "test:tooling" },
+    { task: "vm:test" },
+    { task: "scan:secrets" },
+  ]);
+  assert.equal(pr.jobs.required.if, "always()");
+  assert.deepEqual(pr.jobs.required.needs, [
+    "changes",
+    "checks",
+    ...HEAVY_JOBS,
+  ]);
+  assert.equal(pr.jobs.required.steps.length, 1);
+  assert.deepEqual(pr.jobs.required.steps[0].env, {
+    CHANGES: "${{ needs.changes.result }}",
+    CHECKS: "${{ needs.checks.result }}",
+    DOCS_ONLY: "${{ needs.changes.outputs.docs_only }}",
+    PORTABLE: "${{ needs.portable.result }}",
+    PORTABLE_CORE: "${{ needs.portable_core.result }}",
+    NATIVE: "${{ needs.native.result }}",
+    NATIVE_CORE: "${{ needs.native_core.result }}",
+  });
 }
 
 // The dry unstable build: read-only and unpublished. Like release preparation,
