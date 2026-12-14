@@ -5,12 +5,16 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
@@ -70,7 +74,7 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 		}
 		return out
 	}
-	before := recoverySnapshot(t, launch.Profile.Root)
+	before := archiveSnapshot(t, launch.Profile.Root)
 	out := call("chat.retired.list", wire.ChatArchiveListRequest{After: ""})
 	var page wire.ChatArchivePage
 	if out.Status != "ok" || json.Unmarshal(out.Data, &page) != nil || page.Observation != "stored_unconfirmed" || !page.Unresolved || len(page.Entries) != 1 {
@@ -82,7 +86,7 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 	if out.Status != "ok" || json.Unmarshal(out.Data, &reply) != nil || reply.Observation != "stored_unconfirmed" || reply.Text != string(q.Payload) {
 		t.Fatal("stored copy promoted or lost", out)
 	}
-	if after := recoverySnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
+	if after := archiveSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
 		t.Fatal("retired query changed original state")
 	}
 	// Revoke the real history authority of this backend: the methods already
@@ -95,9 +99,56 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 	if out := call("chat.retired.read", wire.ChatArchiveReadRequest{Key: entry.Key, Digest: entry.Digest}); !reflect.DeepEqual(*out, refused) {
 		t.Fatal("revoked authority still read the archive", out)
 	}
-	if after := recoverySnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
+	if after := archiveSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
 		t.Fatal("revoked retired query changed original state")
 	}
+}
+
+// archiveSnapshot is recoverySnapshot plus every directory and file of the
+// profile's retired namespaces, with the same content and physical metadata,
+// so a read that touches the retired record it serves is observable.
+func archiveSnapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := recoverySnapshot(t, root)
+	retired, err := filepath.Glob(filepath.Join(root, "chat-retired-*"))
+	if err != nil || len(retired) == 0 {
+		t.Fatal("retired namespace absent", retired, err)
+	}
+	files := 0
+	for _, dir := range retired {
+		err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			var data []byte
+			if entry.Type().IsRegular() {
+				files++
+				if data, err = os.ReadFile(path); err != nil {
+					return err
+				}
+			} else if !entry.IsDir() {
+				return fmt.Errorf("unexpected non-regular retired entry: %s", path)
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			// Reads may update access time; content, identity and change times must stay intact.
+			var physical unix.Stat_t
+			if err := unix.Lstat(path, &physical); err != nil {
+				return err
+			}
+			out[strings.TrimPrefix(path, root)] = fmt.Sprintf("%o:%d:%d:%d:%d:%d:%d:%v:%v:%s", info.Mode(), physical.Dev, physical.Ino, physical.Uid, physical.Gid, physical.Nlink, physical.Size, physical.Mtim, physical.Ctim, data)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if files == 0 {
+		t.Fatal("retired namespace holds no record")
+	}
+	return out
 }
 
 // pausedStore holds a real retired-archive answer after its successful I/O
@@ -135,6 +186,7 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 	for _, method := range []string{"chat.retired.list", "chat.retired.read"} {
 		t.Run(method, func(t *testing.T) {
 			launch, current, _ := retiredCopyRuntime(t)
+			before := archiveSnapshot(t, launch.Profile.Root)
 			methods, err := current.Methods()
 			if err != nil {
 				t.Fatal(err)
@@ -166,7 +218,6 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			if method == "chat.retired.read" {
 				body, _ = json.Marshal(wire.ChatArchiveReadRequest{Key: entry.Key, Digest: entry.Digest})
 			}
-			before := recoverySnapshot(t, launch.Profile.Root)
 			type result struct {
 				out *desktop.Outcome
 				err error
@@ -201,7 +252,7 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			if got.err != nil || got.out == nil || !reflect.DeepEqual(*got.out, desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}) {
 				t.Fatal("closed reader returned a stored observation", got.out, got.err)
 			}
-			if after := recoverySnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
+			if after := archiveSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
 				t.Fatal("refused retired read changed original state")
 			}
 		})
