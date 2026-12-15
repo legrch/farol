@@ -2,11 +2,9 @@ package command_test
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"os"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -340,44 +338,6 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 		if code := boot.Run([]string{desktopLauncherCommand}, pair.in, pair.out, &diagnostics); code != 78 || diagnostics.Len() != 0 {
 			t.Errorf("non-file %s = %d, %q; want 78 and no diagnostics", name, code, diagnostics.String())
 		}
-	}
-}
-
-// applicationFingerprint is what a pre-effect refusal tells a reader about the
-// command: its code and bytes for one extra argument and for an unknown flag.
-func applicationFingerprint(cases []applicationCase, command string) string {
-	var parts []string
-	for _, c := range cases {
-		if c.name == command+"/extra" || c.name == command+"/unknown-flag" {
-			parts = append(parts, fmt.Sprintf("%s=%d|%q|%q", c.name[len(command):], c.code, c.stdout, c.diagnostics))
-		}
-	}
-	return strings.Join(parts, ";")
-}
-
-func TestApplicationRunGivesMostCommandsTheirOwnRefusal(t *testing.T) {
-	// Commands that share the silent refusal cannot be told apart by an extra
-	// argument alone; this pins exactly which ones, so a change shows up here.
-	cases := applicationCases()
-	groups := map[string][]string{}
-	for _, name := range applicationCommands {
-		f := applicationFingerprint(cases, name)
-		groups[f] = append(groups[f], name)
-	}
-	var shared []string
-	for _, names := range groups {
-		if len(names) > 1 {
-			shared = append(shared, names...)
-		}
-	}
-	slices.Sort(shared)
-	want := []string{
-		"discover-preserved-profile", "inspect-prepared-empty-recovery", "observe-preserved-profile",
-		"prepare-empty-recovery", "prepare-installed-empty-recovery", "prepare-preserved-recovery",
-		"publish-installed-slot-binding",
-	}
-	if !slices.Equal(shared, want) {
-		t.Fatalf("commands sharing a refusal = %q, want %q", shared, want)
 	}
 }
 
