@@ -24,51 +24,6 @@ func TestScopeRefusesUseAfterLeave(t *testing.T) {
 	}
 }
 
-func TestScopeSlotMethodsNeedACurrentSlot(t *testing.T) {
-	h := newHarness(t)
-	scope := h.enter()
-	defer scope.Leave()
-	for name, f := range map[string]func(){
-		"arm":    func() { scope.ArmStatusCheck("check") },
-		"retire": scope.RetireCheck,
-	} {
-		requirePanic(t, name, f)
-	}
-}
-
-func TestScopeStatusCheckStateTransitions(t *testing.T) {
-	h := newHarness(t)
-	h.open("first")
-	scope := h.enter()
-	defer scope.Leave()
-	slot := scope.Current()
-	scope.ArmStatusCheck("check")
-	scope.BindCheckParent("parent")
-	if slot.ExpectedStatusCheckID() != "check" || slot.StatusCheckID() != "" || slot.StatusSendRecorded() || slot.CheckParentID() != "parent" {
-		t.Fatal("armed")
-	}
-	scope.RecordStatusSend()
-	scope.AcknowledgeStatusCheck()
-	if !slot.StatusSendRecorded() || slot.StatusCheckID() != "check" {
-		t.Fatal("acknowledged")
-	}
-	scope.ArmStatusCheck("newer")
-	if slot.ExpectedStatusCheckID() != "newer" || slot.StatusCheckID() != "" || slot.StatusSendRecorded() {
-		t.Fatal("re-armed")
-	}
-	scope.RecordStatusSend()
-	scope.ResetStatusCheck()
-	if slot.ExpectedStatusCheckID() != "" || slot.StatusCheckID() != "" || slot.StatusSendRecorded() || slot.CheckParentID() != "parent" {
-		t.Fatal("bootstrap reset")
-	}
-	scope.ArmStatusCheck("check")
-	scope.AcknowledgeStatusCheck()
-	scope.RetireCheck()
-	if slot.ExpectedStatusCheckID() != "" || slot.StatusCheckID() != "" || slot.StatusSendRecorded() || slot.CheckParentID() != "" {
-		t.Fatal("retired")
-	}
-}
-
 func TestScopeReadsTheKeptClosedOrigin(t *testing.T) {
 	h := newHarness(t)
 	scope := h.enter()

@@ -978,7 +978,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerchecknative.go",
       "detail": "conditions other than err != nil",
-      "amount": 30
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1086,7 +1086,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerverification.go",
       "detail": "conditions other than err != nil",
-      "amount": 27
+      "amount": 17
     },
     {
       "code": "GO_BOOT_LOGIC",
