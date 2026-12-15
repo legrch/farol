@@ -2,6 +2,7 @@ package updater
 
 import (
 	"context"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -63,5 +64,20 @@ func TestCustodyOpensOnlyExistingRoutes(t *testing.T) {
 	}
 	if _, ok := err.(*helperroutes.Error); !ok {
 		t.Fatalf("not the route owner's refusal: %#v", err)
+	}
+}
+
+// Self is this very process with a probe bound to it (darwin only).
+func TestCustodySelfIsThisProcess(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("process observation reads libproc; the boot test it came from was darwin-only")
+	}
+	pid, probe, err := Custody{}.Self()
+	if err != nil || pid != os.Getpid() || probe == nil {
+		t.Fatal(pid, probe, err)
+	}
+	observation, err := probe.Observe(context.Background(), time.Now().Add(5*time.Second))
+	if joined := probe.Join(); err != nil || joined != nil || observation.Presence != port.ProcessPresent || observation.Start == "" {
+		t.Fatal(observation, err, joined)
 	}
 }
