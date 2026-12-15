@@ -557,10 +557,10 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
     "boot/connectorprocesswire.go",
   );
   expect(declared.get("computer_connection_check_unknown")).toContain(
-    "boot/computercheck.go",
+    "modules/computer/desktop/check/outcome.go",
   );
   expect(declared.get("computer_stop_pending")).toContain(
-    "boot/computerstop.go",
+    "modules/computer/desktop/stop/outcome.go",
   );
   expect(declared.get("CHATGPT_CONVERSATION_UNCONFIRMED")).toContain(
     "src/pkg/product-settings/result.ts",

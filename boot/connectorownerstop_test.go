@@ -2,9 +2,13 @@ package boot
 
 import (
 	"context"
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"errors"
 	"testing"
 	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Real owner/boot composition with injected endpoint, clock and journals only.
@@ -186,5 +190,28 @@ func TestOwnerStopPresentationRefusalCannotEraseAcknowledgedClose(t *testing.T) 
 	healthRefused(t, out, err)
 	if _, err := s.Close(context.Background(), "replay", wire.ComputerConnectorClose{Binding: closed.Binding, Reason: &reason}); err == nil || endpoint.closes != 1 || j.withdrawals != 1 {
 		t.Fatal("known close was replayed")
+	}
+}
+
+// The trusted host-pipe methods are served by the Computer desktop adapters
+// (their behavior is pinned there); composition must still register all eight,
+// serialized, and must pass the owners boot has not assigned yet as absent.
+func TestComputerIngressRegistersTheStopAndCheckHostPipeMethods(t *testing.T) {
+	methods := (&ComputerIngress{}).Methods()
+	for _, name := range []string{
+		"computer.stop.status", "computer.stop.admit", "computer.stop.advance", "computer.stop.refuse",
+		"computer.check.claim", "computer.check.prepare", "computer.check.advance", "computer.check.observe",
+	} {
+		method, ok := methods[name]
+		if !ok || method.Handle == nil || method.Concurrent {
+			t.Fatalf("%s is not registered as a serialized method: %+v", name, method)
+		}
+	}
+	for name, body := range map[string]string{"computer.stop.status": `{}`, "computer.check.observe": `{"operationId":"check-1"}`} {
+		out, err := methods[name].Handle(context.Background(), desktop.Request{Body: []byte(body)})
+		var failure *workspacect.Failure
+		if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+			t.Fatalf("%s reached an owner that boot has not assigned: %#v %v", name, out, err)
+		}
 	}
 }
