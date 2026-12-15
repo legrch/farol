@@ -248,3 +248,41 @@ func TestImportKeepsPredecessorAttemptsAndRefusesADifferentAttempt(t *testing.T)
 		}
 	}
 }
+
+// A check scope names an endpoint by four fields; the profile is not one.
+func TestScopeSameEndpointComparesBuildBackendRuntimeAndConnectorGeneration(t *testing.T) {
+	s := testScope(Status)
+	b := Binding{BuildID: s.BuildID, ProfileID: "profile", BackendGeneration: s.BackendGeneration, RuntimeID: s.RuntimeID, ConnectorGeneration: s.ConnectorGeneration}
+	if !s.SameEndpoint(b) {
+		t.Fatal("exact endpoint refused")
+	}
+	other := b
+	other.ProfileID = "other"
+	if !s.SameEndpoint(other) {
+		t.Fatal("the profile is not part of a check scope")
+	}
+	for name, change := range map[string]func(*Binding){
+		"build":                func(b *Binding) { b.BuildID = "other" },
+		"backend generation":   func(b *Binding) { b.BackendGeneration = "other" },
+		"runtime":              func(b *Binding) { b.RuntimeID = "other" },
+		"connector generation": func(b *Binding) { b.ConnectorGeneration = "other" },
+	} {
+		changed := b
+		change(&changed)
+		if s.SameEndpoint(changed) {
+			t.Fatal(name, "accepted")
+		}
+	}
+}
+
+// The correlation digest covers exactly these JSON names, in this order.
+func TestCheckCorrelationIsTheDigestOfTheExactCorrelationJSON(t *testing.T) {
+	got, err := CheckCorrelation("parent", "scope", "check", "proof", "runtime")
+	want := testDigest(`{"parentOperationId":"parent","scopeDigest":"scope","checkId":"check","goProofDigest":"proof","runtimeId":"runtime"}`)
+	if err != nil || got != want {
+		t.Fatal(got, err)
+	}
+	if again, _ := CheckCorrelation("parent", "scope", "", "proof", "runtime"); again == got {
+		t.Fatal("the check ID is not covered")
+	}
+}

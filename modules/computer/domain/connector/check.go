@@ -6,6 +6,7 @@ package connector
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strconv"
@@ -137,6 +138,32 @@ func ValidScope(s Scope) bool {
 	}
 	h := sha256.Sum256([]byte(s.Challenge))
 	return hex.EncodeToString(h[:]) == s.ChallengeDigest
+}
+
+// SameEndpoint reports that the scope names the endpoint of binding by its
+// build, backend generation, runtime and connector generation. The profile
+// is not part of a check scope.
+func (s Scope) SameEndpoint(b Binding) bool {
+	return s.BuildID == b.BuildID && s.BackendGeneration == b.BackendGeneration &&
+		s.RuntimeID == b.RuntimeID && s.ConnectorGeneration == b.ConnectorGeneration
+}
+
+// CheckCorrelation is the Go-side receipt digest of one confirmed check: the
+// SHA-256 of the JSON correlation of its parent, scope digest, check ID, the
+// digest of the Go proof and the runtime.
+func CheckCorrelation(parentID, scopeDigest, checkID, proofDigest, runtimeID string) (string, error) {
+	raw, err := json.Marshal(struct {
+		ParentID      string `json:"parentOperationId"`
+		ScopeDigest   string `json:"scopeDigest"`
+		CheckID       string `json:"checkId"`
+		GoProofDigest string `json:"goProofDigest"`
+		RuntimeID     string `json:"runtimeId"`
+	}{parentID, scopeDigest, checkID, proofDigest, runtimeID})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // Prompt is a closed, Go-produced document bound to the ORIGINAL operation.
