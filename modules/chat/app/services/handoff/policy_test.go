@@ -1039,3 +1039,9 @@ func TestCrossBuildConsumeUnknownNeverAdmitsAnotherBuild(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenerReturnsNewsOwnerOrError(t *testing.T) {
+	if owner, err := (Opener{}).Open(nil); err != Invalid || owner != nil {
+		t.Fatalf("Open(nil) = %v, %v", owner, err)
+	}
+}

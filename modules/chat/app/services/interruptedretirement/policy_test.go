@@ -327,3 +327,15 @@ func TestSelectRequiresCanonicalOwnerAndCopiesValidatorInput(t *testing.T) {
 		t.Fatal("validator input aliases observation", p, err)
 	}
 }
+
+func TestPlannerIsSelect(t *testing.T) {
+	s, o := fixture()
+	want, wantErr := Select(s, o, canonicalValidator{})
+	got, err := (Planner{}).Select(s, o, canonicalValidator{})
+	if err != wantErr || got == nil || want == nil || *got != *want {
+		t.Fatalf("Planner.Select = %+v, %v, want %+v, %v", got, err, want, wantErr)
+	}
+	if p, err := (Planner{}).Select(s, o, nil); p != nil || err == nil {
+		t.Fatalf("missing validator = %+v, %v", p, err)
+	}
+}

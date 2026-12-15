@@ -1,0 +1,379 @@
+package emptyrecovery
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+)
+
+// harness fakes every recovery port and records each effect in order, so a
+// test pins the exact acquisition, recheck, effect and close sequence.
+type harness struct {
+	events []string
+	fail   map[string]error
+	// prepared qualifies the profile after preparation, with its new Chat.
+	prepared bool
+}
+
+func (h *harness) record(event string) error {
+	h.events = append(h.events, event)
+	return h.fail[event]
+}
+
+var (
+	computerRoot = port.RecoveryRoot{Path: "/p/computer", ProfileID: "p1", Device: 1, Inode: 3, OwnerUID: 501, Mode: 0700}
+	chatRoot     = port.RecoveryRoot{Path: "/p/chat", ProfileID: "p1", Device: 1, Inode: 4, OwnerUID: 501, Mode: 0700}
+	taskRoot     = port.RecoveryRoot{Path: "/p/task", ProfileID: "p1", Device: 1, Inode: 5, OwnerUID: 501, Mode: 0700}
+	newChatRoot  = port.RecoveryRoot{Path: "/p/chat", ProfileID: "p1", Device: 1, Inode: 6, OwnerUID: 501, Mode: 0700}
+	publication  = port.HandoffPublication{HandoffID: "handoff", ReceiptDigest: [32]byte{7}}
+)
+
+// input is an ordinary interrupted selection: the planner port selects its
+// plan, so the fakes need no canonical handoff head.
+func input() port.EmptyRecoveryInput {
+	return port.EmptyRecoveryInput{
+		Profile:     port.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2},
+		OwnerID:     "owner",
+		ComputerID:  "computer",
+		Interrupted: &port.InterruptedRecovery{OriginalHandoffID: "original"},
+		Selection: port.EmptyRecoverySelection{
+			OperationID: "0123abcd-4567-89ab-cdef-0123456789ab",
+			BuildID:     "build",
+			Current:     port.HandoffBinding{ProfileID: "p1", ParentRoot: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: port.JournalRoot{Device: 1, Inode: 4, OwnerUID: 501}},
+			Next:        port.JournalScope{ProfileID: "p1", BackendGeneration: "next"},
+		},
+	}
+}
+
+func (h *harness) service() *Service {
+	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Interrupted: h, Records: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build"})
+}
+
+// Profiles and the qualified profile.
+func (h *harness) Valid(port.RecoveryProfile) bool { return h.fail["invalid profile"] == nil }
+func (h *harness) ValidPath(string) bool           { return true }
+func (h *harness) Qualify(port.RecoveryProfile) (port.QualifiedRecoveryProfile, error) {
+	if err := h.record("qualify"); err != nil {
+		return nil, err
+	}
+	return qualified{h}, nil
+}
+
+type qualified struct{ h *harness }
+
+func (q qualified) Roots() (port.RecoveryRoot, port.RecoveryRoot, error) {
+	if q.h.prepared {
+		return computerRoot, newChatRoot, nil
+	}
+	return computerRoot, chatRoot, nil
+}
+func (q qualified) TaskRoot() (port.RecoveryRoot, error) { return taskRoot, nil }
+func (q qualified) Close() error                         { return q.h.record("profile close") }
+
+// Namespaces.
+func (h *harness) WithTask(_ context.Context, _ port.RecoveryRoot, visit func() error) error {
+	if err := h.record("task"); err != nil {
+		return err
+	}
+	err := visit()
+	return errors.Join(err, h.record("task close"))
+}
+func (h *harness) Namespaces(context.Context, port.RecoveryRoot, port.RecoveryRoot, port.RecoveryRoot, int) error {
+	return h.record("namespaces")
+}
+
+// Journals and their claims.
+type claim struct {
+	h    *harness
+	name string
+}
+
+func (c claim) Verify() error { return c.h.record(c.name + " verify") }
+func (c claim) Close() error  { return c.h.record(c.name + " close") }
+func (c claim) handoff() (port.RecoveryHandoffObservation, error) {
+	return port.RecoveryHandoffObservation{Head: &port.HandoffHead{}, Steps: 2}, nil
+}
+
+type handoffClaim struct{ claim }
+
+func (c handoffClaim) Observation() (port.RecoveryHandoffObservation, error) { return c.handoff() }
+
+type lifecycleClaim struct{ claim }
+
+func (c lifecycleClaim) Observation() (port.RecoveryLifecycleObservation, error) {
+	return port.RecoveryLifecycleObservation{}, nil
+}
+
+type resultsClaim struct{ claim }
+
+func (c resultsClaim) Observation() (port.RecoveryResultsObservation, error) {
+	return port.RecoveryResultsObservation{}, c.h.fail["results observation"]
+}
+
+type acknowledgedClaim struct{ claim }
+
+func (c acknowledgedClaim) Observation() *port.HandoffHead { return nil }
+
+func (h *harness) Handoff(context.Context, port.RecoveryProfile, port.RecoveryRoot, port.JournalScope, bool) (port.RecoveryHandoffClaim, error) {
+	if err := h.record("handoff"); err != nil {
+		return nil, err
+	}
+	return handoffClaim{claim{h, "handoff"}}, nil
+}
+func (h *harness) Lifecycle(context.Context, port.RecoveryRoot, port.JournalScope, bool) (port.RecoveryLifecycleClaim, error) {
+	if err := h.record("lifecycle"); err != nil {
+		return nil, err
+	}
+	return lifecycleClaim{claim{h, "lifecycle"}}, nil
+}
+func (h *harness) Results(context.Context, port.RecoveryRoot, port.JournalScope) (port.RecoveryResultsClaim, error) {
+	if err := h.record("results"); err != nil {
+		return nil, err
+	}
+	return resultsClaim{claim{h, "results"}}, nil
+}
+func (h *harness) Acknowledged(context.Context, port.RecoveryProfile, port.RecoveryRoot, port.HandoffBinding, string) (port.RecoveryAcknowledgedClaim, error) {
+	if err := h.record("acknowledged"); err != nil {
+		return nil, err
+	}
+	return acknowledgedClaim{claim{h, "acknowledged"}}, nil
+}
+func (h *harness) Inspect(context.Context, port.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
+	return nil, h.record("lifecycle inspect")
+}
+
+// Archive.
+func (h *harness) Preserve(_ context.Context, _ port.EmptyRecoveryInput, _ port.EmptyRecoveryInspection, rechecks port.RecoveryRechecks) (*port.RecoveryPreservation, error) {
+	if err := h.record("preserve"); err != nil {
+		return nil, err
+	}
+	if err := errors.Join(rechecks.Handoff(), rechecks.Lifecycle(), rechecks.Results()); err != nil {
+		return nil, err
+	}
+	return &port.RecoveryPreservation{NewChat: newChatRoot}, nil
+}
+func (h *harness) Verify(context.Context, port.RecoveryProfile, port.RecoveryRoot, port.RecoveryRoot, *port.RecoveryPreservation) error {
+	return h.record("preserved verify")
+}
+func (h *harness) Pending(port.PreparedEmptyInput) (port.RecoveryFile, error) {
+	return port.RecoveryFile{}, h.record("pending")
+}
+func (h *harness) Archived(context.Context, port.PreparedEmptyInput) (map[string]port.RecoveryFile, error) {
+	return map[string]port.RecoveryFile{}, h.record("archived")
+}
+
+// Stores and the fresh owners.
+type closer struct {
+	h    *harness
+	name string
+}
+
+func (c closer) Close() error { return c.h.record(c.name + " close") }
+
+type journal struct {
+	port.Journal
+	closer
+}
+
+type handoffStore struct {
+	port.HandoffStore
+	closer
+}
+
+func (s handoffStore) Fence(context.Context) error { return s.h.record("fence") }
+
+func (h *harness) Journal(context.Context, port.RecoveryRoot) (port.RecoveryJournal, error) {
+	if err := h.record("journal"); err != nil {
+		return nil, err
+	}
+	return journal{closer: closer{h, "journal"}}, nil
+}
+
+// stores is the harness as the store port, whose Results is the fresh store.
+type stores struct{ *harness }
+
+func (s stores) Results(context.Context, port.RecoveryRoot, port.JournalScope) (interface{ Close() error }, error) {
+	if err := s.record("results store"); err != nil {
+		return nil, err
+	}
+	return closer{s.harness, "results store"}, nil
+}
+
+func (h *harness) Handoffs(context.Context, port.RecoveryProfile, port.RecoveryRoot) (port.RecoveryHandoffStore, error) {
+	if err := h.record("handoff store"); err != nil {
+		return nil, err
+	}
+	return handoffStore{closer: closer{h, "handoff store"}}, nil
+}
+func (h *harness) Gate() port.Gate { return nil }
+func (h *harness) Retire(context.Context, port.JournalScope, port.Gate, port.Journal) (port.CleanRetirement, error) {
+	return nil, h.record("retire")
+}
+func (h *harness) Open(port.HandoffStore) (port.RecoveryHandoff, error) { return owner{h}, nil }
+
+type owner struct{ h *harness }
+
+func (o owner) Capture(context.Context, port.HandoffBinding, string, port.CleanRetirement) (*port.HandoffPublication, error) {
+	p := publication
+	return &p, o.h.record("capture")
+}
+func (o owner) Acknowledge(context.Context, port.HandoffACK) ([32]byte, error) {
+	return [32]byte{9}, o.h.record("acknowledge")
+}
+
+// Planner and record rules.
+func (h *harness) Select(port.InterruptedRetirementSelection, port.InterruptedRetirementObservation, port.EmptyRecoveryRecordValidator) (*port.EmptyRecoveryPlan, error) {
+	return &port.EmptyRecoveryPlan{ArchiveName: "chat-retired-x"}, h.record("plan")
+}
+func (h *harness) Validate(port.HandoffRecord) error { return nil }
+
+// Computer peer: each inspection holds its claim across visit.
+func (h *harness) InspectAccess(_ context.Context, _ string, _ port.ComputerAccessBinding, _ [32]byte, visit func(port.ComputerAccessInspection) error) error {
+	if err := h.record("access"); err != nil {
+		return err
+	}
+	return errors.Join(visit(port.ComputerAccessInspection{}), h.record("access close"))
+}
+func (h *harness) InspectSettled(_ context.Context, _ port.ComputerRoot, _ port.ComputerSelection, _ []port.ComputerSettledRecord, visit func(port.ComputerSettledInspection) error) error {
+	if err := h.record("settled"); err != nil {
+		return err
+	}
+	return errors.Join(visit(port.ComputerSettledInspection{}), h.record("settled close"))
+}
+func (h *harness) InspectInterrupted(_ context.Context, _ port.ComputerRoot, _ port.ComputerSelection, _ []port.ComputerSettledRecord, visit func(port.ComputerInterruptedInspection) error) error {
+	if err := h.record("interrupted"); err != nil {
+		return err
+	}
+	return errors.Join(visit(port.ComputerInterruptedInspection{}), h.record("interrupted close"))
+}
+func (h *harness) InspectPreserved(context.Context, port.ComputerRoot, port.ComputerSelection, []port.ComputerPreservedRecord, string, func(port.ComputerPreservedInspection) error) error {
+	return h.record("preserved")
+}
+func (h *harness) InspectClosedEmpty(context.Context, port.ComputerRoot, func(port.ComputerEmptyInspection) error) error {
+	return h.record("closed empty")
+}
+func (h *harness) InspectOwner(context.Context, port.ComputerRoot, port.ComputerSelection, []port.ComputerOwnerRecord, func(port.ComputerOwnerInspection) error) error {
+	return h.record("owner")
+}
+func (h *harness) InspectEmpty(context.Context, port.ComputerRoot) (*port.ComputerEmptyInspection, error) {
+	return nil, h.record("empty")
+}
+
+func sequence(events ...string) []string { return events }
+
+// claimsOpen is the acquisition and first recheck every empty recovery shares.
+var claimsOpen = sequence("qualify", "task", "access", "handoff", "lifecycle", "results", "plan", "handoff verify", "lifecycle verify", "results verify", "namespaces", "interrupted")
+
+// claimsClose is the release order: the Computer peer, the Chat claims in
+// reverse, access, Task and the qualified profile last.
+var claimsClose = sequence("interrupted close", "results close", "lifecycle close", "handoff close", "access close", "task close", "profile close")
+
+func recheck() []string {
+	return sequence("handoff verify", "lifecycle verify", "results verify", "namespaces")
+}
+
+func join(parts ...[]string) []string {
+	var all []string
+	for _, part := range parts {
+		all = append(all, part...)
+	}
+	return all
+}
+
+func requireEvents(t *testing.T, h *harness, want []string) {
+	t.Helper()
+	if !reflect.DeepEqual(h.events, want) {
+		t.Fatalf("events\n got %s\nwant %s", strings.Join(h.events, ", "), strings.Join(want, ", "))
+	}
+}
+
+func TestInspectHoldsEveryClaimAcrossTwoRechecksThroughThePeer(t *testing.T) {
+	h := &harness{}
+	var seen []port.EmptyRecoveryInspection
+	result, err := h.service().Inspect(context.Background(), InspectCommand{Input: input(), Visit: func(v port.EmptyRecoveryInspection) error {
+		h.record("visit")
+		seen = append(seen, v)
+		return nil
+	}})
+	if err != nil || result == nil || len(seen) != 1 {
+		t.Fatalf("Inspect = %v, %v after %d visits", result, err, len(seen))
+	}
+	requireEvents(t, h, join(claimsOpen, recheck(), sequence("visit"), recheck(), claimsClose))
+	v := seen[0]
+	if v.Computer != computerRoot || v.Chat != chatRoot || v.Task != taskRoot || v.HandoffSteps != 2 || v.Plan.ArchiveName != "chat-retired-x" || v.InterruptedRetained == nil {
+		t.Fatalf("observation = %+v", v)
+	}
+}
+
+func TestInspectRefusesBeforeAnyEffect(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		edit func(*port.EmptyRecoveryInput, *harness)
+	}{
+		"admission":         {context.Background(), func(in *port.EmptyRecoveryInput, _ *harness) { in.Preserved = []port.ComputerPreservedRecord{{}} }},
+		"cancelled":         {cancelled, func(*port.EmptyRecoveryInput, *harness) {}},
+		"invalid profile":   {context.Background(), func(_ *port.EmptyRecoveryInput, h *harness) { h.fail = map[string]error{"invalid profile": Refused} }},
+		"owner identifier":  {context.Background(), func(in *port.EmptyRecoveryInput, _ *harness) { in.OwnerID = "" }},
+		"other build":       {context.Background(), func(in *port.EmptyRecoveryInput, _ *harness) { in.Selection.BuildID = "other" }},
+		"other profile":     {context.Background(), func(in *port.EmptyRecoveryInput, _ *harness) { in.Selection.Current.ProfileID = "p2" }},
+		"other parent root": {context.Background(), func(in *port.EmptyRecoveryInput, _ *harness) { in.Selection.Current.ParentRoot.Inode = 9 }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &harness{}
+			in := input()
+			c.edit(&in, h)
+			if result, err := h.service().Inspect(c.ctx, InspectCommand{Input: in, Visit: func(port.EmptyRecoveryInspection) error { t.Fatal("visited"); return nil }}); err != Refused || result != nil {
+				t.Fatalf("Inspect = %v, %v", result, err)
+			}
+			requireEvents(t, h, nil)
+		})
+	}
+	h := &harness{}
+	if _, err := h.service().Inspect(context.Background(), InspectCommand{Input: input()}); err != Refused || len(h.events) != 0 {
+		t.Fatalf("nil visitor = %v after %v", err, h.events)
+	}
+}
+
+func TestInspectRefusesAnotherChatAfterQualification(t *testing.T) {
+	h := &harness{}
+	in := input()
+	in.Selection.Current.ChatRoot.Inode = 9
+	// The qualification's close joins the refusal, as it always did.
+	if _, err := h.service().Inspect(context.Background(), InspectCommand{Input: in, Visit: func(port.EmptyRecoveryInspection) error { return nil }}); !errors.Is(err, Refused) || err.Error() != string(Refused) {
+		t.Fatal(err)
+	}
+	requireEvents(t, h, sequence("qualify", "profile close"))
+}
+
+func TestInspectJoinsEveryCloseErrorInReverseOrder(t *testing.T) {
+	lifecycle, access, profile := errors.New("lifecycle close"), errors.New("access close"), errors.New("profile close")
+	h := &harness{fail: map[string]error{"lifecycle close": lifecycle, "access close": access, "profile close": profile}}
+	_, err := h.service().Inspect(context.Background(), InspectCommand{Input: input(), Visit: func(port.EmptyRecoveryInspection) error { return nil }})
+	// The innermost closes join first, and the qualified profile's last.
+	if got := err.Error(); got != "lifecycle close\naccess close\nprofile close" || !errors.Is(err, lifecycle) || !errors.Is(err, access) || !errors.Is(err, profile) {
+		t.Fatalf("error = %q", got)
+	}
+}
+
+func TestInspectStopsAtTheFirstFailedRecheck(t *testing.T) {
+	failure := errors.New("namespace changed")
+	h := &harness{fail: map[string]error{"namespaces": failure}}
+	_, err := h.service().Inspect(context.Background(), InspectCommand{Input: input(), Visit: func(port.EmptyRecoveryInspection) error { t.Fatal("visited"); return nil }})
+	if !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	requireEvents(t, h, join(claimsOpen[:len(claimsOpen)-1], sequence("results close", "lifecycle close", "handoff close", "access close", "task close", "profile close")))
+}
+
+func TestHandoffCodesAreTheDomainCodes(t *testing.T) {
+	if handoff.Unknown.Error() != "CHAT_HANDOFF_UNKNOWN" || Refused.Error() != "CHAT_EMPTY_RECOVERY_REFUSED" {
+		t.Fatal("codes changed")
+	}
+}
