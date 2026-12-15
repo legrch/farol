@@ -9,9 +9,10 @@ import (
 // CanonicalFields reports whether every object key in raw, recursively, is the
 // exact exported field name of target. encoding/json accepts case aliases even
 // with DisallowUnknownFields, so two differently spelled keys could otherwise
-// overwrite one selected value. A null pointer is accepted; anything that is
-// not the expected object or array shape is refused. It checks spellings only:
-// callers still validate the JSON and decode it strictly.
+// overwrite one selected value. A struct target requires an object and an
+// array or slice target an array; a null pointer or slice is accepted and
+// scalar values are not inspected. It checks spellings only: callers still
+// validate the JSON and decode it strictly.
 func CanonicalFields(raw json.RawMessage, target reflect.Type) bool {
 	switch target.Kind() {
 	case reflect.Pointer:
