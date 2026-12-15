@@ -51,11 +51,27 @@ func TestTimersFireAndRecord(t *testing.T) {
 	if f.Stopped(0) || f.Stopped(1) {
 		t.Fatal("entries reported stopped before Stop")
 	}
-	if !stopTimer() {
-		t.Fatal("first timer Stop reported false")
+	if f.Fire(0, at) {
+		t.Fatal("a Timer fired twice")
 	}
+	if !f.Fire(1, at) {
+		t.Fatal("a Ticker did not fire again")
+	}
+	<-kc
 	if stopTimer() {
-		t.Fatal("second timer Stop reported true")
+		t.Fatal("Stop of a fired timer reported true, unlike time.Timer")
+	}
+	fresh, stopFresh := f.Timer(time.Hour)
+	if !stopFresh() {
+		t.Fatal("first Stop of an unfired timer reported false")
+	}
+	if stopFresh() {
+		t.Fatal("second Stop reported true")
+	}
+	select {
+	case <-fresh:
+		t.Fatal("stopped timer delivered")
+	default:
 	}
 	stopTicker()
 	if !f.Stopped(0) || !f.Stopped(1) {

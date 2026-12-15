@@ -23,26 +23,29 @@ type Timers struct {
 type timerEntry struct {
 	d       time.Duration
 	ch      chan time.Time
+	once    bool // a Timer, not a Ticker
+	fired   bool
 	stopped bool
 }
 
-// Timer records d and returns a channel the test fires, and a stop func that
-// reports whether the timer was stopped before this call.
+// Timer records d and returns a channel the test fires once, and a stop func
+// that, like time.Timer.Stop, reports whether this call stopped a timer that
+// had neither fired nor been stopped.
 func (f *Timers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
-	e := f.add(d)
+	e := f.add(d, true)
 	return e.ch, func() bool { return f.stop(e) }
 }
 
 // Ticker records d and returns a channel the test fires, and a stop func.
 func (f *Timers) Ticker(d time.Duration) (<-chan time.Time, func()) {
-	e := f.add(d)
+	e := f.add(d, false)
 	return e.ch, func() { f.stop(e) }
 }
 
-func (f *Timers) add(d time.Duration) *timerEntry {
+func (f *Timers) add(d time.Duration, once bool) *timerEntry {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	e := &timerEntry{d: d, ch: make(chan time.Time, 1)}
+	e := &timerEntry{d: d, ch: make(chan time.Time, 1), once: once}
 	f.entries = append(f.entries, e)
 	return e
 }
@@ -50,22 +53,23 @@ func (f *Timers) add(d time.Duration) *timerEntry {
 func (f *Timers) stop(e *timerEntry) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	was := !e.stopped
+	active := !e.stopped && !e.fired
 	e.stopped = true
-	return was
+	return active
 }
 
 // Fire delivers at on the i-th requested timer or ticker. It reports whether
 // the value was delivered: false when i is out of range, the entry was
-// stopped, or an earlier value is still unread.
+// stopped, a Timer already fired, or an earlier value is still unread.
 func (f *Timers) Fire(i int, at time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if i < 0 || i >= len(f.entries) || f.entries[i].stopped {
+	if i < 0 || i >= len(f.entries) || f.entries[i].stopped || (f.entries[i].once && f.entries[i].fired) {
 		return false
 	}
 	select {
 	case f.entries[i].ch <- at:
+		f.entries[i].fired = true
 		return true
 	default:
 		return false
