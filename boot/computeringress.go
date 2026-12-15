@@ -16,6 +16,7 @@ import (
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	continuitysvc "github.com/legrch/farol/modules/computer/app/services/continuity"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -40,6 +41,7 @@ type ComputerIngress struct {
 	store               computerIngressStore
 	stopOwner           *connectorsvc.OriginalStopOwner
 	checkOwner          *connectorsvc.ConnectionCheckOwner
+	continuityOwner     *continuitysvc.Service
 	chat                *chatlifecycle.Service
 	readFacade          *conversation.Facade
 	conversations       *ChatIngress
@@ -95,7 +97,11 @@ func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, pee
 	if store == nil || native == nil || !desktop.ValidID(ownerID) || !desktop.ValidID(computerID) || desktop.ValidateValue("Context", peer) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return &ComputerIngress{store: store, native: native, peer: peer, ownerID: ownerID, computerID: computerID, used: fence.New(), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
+	continuityOwner, err := continuitysvc.New(store)
+	if err != nil {
+		return nil, err
+	}
+	return &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID, used: fence.New(), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
 }
 
 // The claim set records every consumed operation ID for this backend lifetime.

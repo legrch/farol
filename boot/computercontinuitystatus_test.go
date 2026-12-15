@@ -6,85 +6,49 @@ import (
 	"errors"
 	"testing"
 
+	continuitysvc "github.com/legrch/farol/modules/computer/app/services/continuity"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 type continuityStatusStore struct {
 	computerIngressStore
-	state          accessrepo.TransitionState
+	state          journal.Custody
 	readErr        error
 	qualified      bool
 	inspections    int
 	qualifications int
 }
 
-func (f *continuityStatusStore) TransitionStatus(context.Context) (accessrepo.TransitionState, error) {
+func (f *continuityStatusStore) TransitionStatus(context.Context) (journal.Custody, error) {
 	f.inspections++
 	if f.readErr != nil {
-		return accessrepo.TransitionState{}, f.readErr
+		return journal.Custody{}, f.readErr
 	}
 	return f.state, nil
 }
-func (f *continuityStatusStore) CurrentContinuityStatus(context.Context) (accessrepo.CurrentTransitionReceipt, error) {
+func (f *continuityStatusStore) CurrentContinuityQualified(context.Context) error {
 	f.qualifications++
 	if !f.qualified {
-		return accessrepo.CurrentTransitionReceipt{}, workspacect.StoreUnavailable()
+		return workspacect.StoreUnavailable()
 	}
-	return accessrepo.CurrentTransitionReceipt{OperationID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}, nil
+	return nil
 }
-func TestContinuityStatusNoAuthorityOrHistoricalDeliveryClaim(t *testing.T) {
-	f := &continuityStatusStore{state: accessrepo.TransitionState{Present: true, Restricted: true, Delivery: "not_recorded", Journal: journal.Journal{Entries: []journal.Entry{{Request: journal.Request{OperationID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}, Phase: journal.WithdrawIntent}}}}}
-	s := &ComputerIngress{store: f}
-	method := s.ownerMethods()["computer.continuity.status"]
-	response, err := method.Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{}`)})
-	if err != nil || response.Status != "ok" {
-		t.Fatal("pending WAL not inspectable", err, response)
-	}
-	var v map[string]any
-	if json.Unmarshal(response.Data, &v) != nil || v["restricted"] != true || v["currentQualified"] != false || v["pendingOperationId"] != "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" || v["delivery"] != "not_recorded" || f.qualifications != 0 {
-		t.Fatal("pending WAL misreported", v)
-	}
-	for _, input := range []string{`{"operationId":"no"}`, `{"admin":true}`, `null`, `[]`} {
-		denied, e := method.Handle(context.Background(), desktop.Request{Body: json.RawMessage(input)})
-		if e != nil || denied.Status != "refused" {
-			t.Fatalf("unexpected input %q admitted: %+v, %v", input, denied, e)
-		}
-	}
-	f.state.Restricted = false
-	f.state.Journal.Entries[0].Phase = journal.Committed
-	f.qualified = false
-	response, err = method.Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{}`)})
-	if err != nil || response.Status != "ok" {
-		t.Fatal(err)
-	}
-	v = nil
-	if json.Unmarshal(response.Data, &v) != nil || v["currentQualified"] != false || v["restricted"] != false || v["pendingOperationId"] != nil {
-		t.Fatal("historical certificate counted as live", v)
-	}
-	f.qualified = true
-	response, err = method.Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{}`)})
-	if err != nil || response.Status != "ok" {
-		t.Fatal(err)
-	}
-	v = nil
-	if json.Unmarshal(response.Data, &v) != nil || v["currentQualified"] != true {
-		t.Fatal("current-qualified observation", v)
-	}
-}
-
 func TestContinuityStatusPinsExactOutcomes(t *testing.T) {
 	const id1, id2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 	entry := func(id string, phase journal.Phase) journal.Entry {
 		return journal.Entry{Request: journal.Request{OperationID: id}, Phase: phase}
 	}
-	state := func(restricted, present bool, entries ...journal.Entry) accessrepo.TransitionState {
-		return accessrepo.TransitionState{Present: present, Restricted: restricted, Delivery: "not_recorded", Journal: journal.Journal{Entries: entries}}
+	state := func(restricted, present bool, entries ...journal.Entry) journal.Custody {
+		return journal.Custody{Present: present, Restricted: restricted, Delivery: "not_recorded", Journal: journal.Journal{Entries: entries}}
 	}
 	call := func(f *continuityStatusStore, ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-		return (&ComputerIngress{store: f}).Methods()["computer.continuity.status"].Handle(ctx, r)
+		owner, err := continuitysvc.New(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return (&ComputerIngress{store: f, continuityOwner: owner}).Methods()["computer.continuity.status"].Handle(ctx, r)
 	}
 	body := desktop.Request{Body: json.RawMessage(`{}`)}
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -119,13 +83,13 @@ func TestContinuityStatusPinsExactOutcomes(t *testing.T) {
 	f := &continuityStatusStore{state: state(true, true, entry(id1, journal.Intent), entry(id2, journal.Prepared))}
 	out, err = call(f, context.Background(), body)
 	unavailable("two pending", out, err)
-	f = &continuityStatusStore{state: accessrepo.TransitionState{Present: true, Delivery: "recorded"}}
+	f = &continuityStatusStore{state: journal.Custody{Present: true, Delivery: "recorded"}}
 	out, err = call(f, context.Background(), body)
 	unavailable("delivery recorded", out, err)
 
 	for _, c := range []struct {
 		name      string
-		state     accessrepo.TransitionState
+		state     journal.Custody
 		qualified bool
 		want      string
 		probes    int

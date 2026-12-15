@@ -8,6 +8,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
+	"github.com/legrch/farol/modules/computer/desktop/continuity"
 	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -21,13 +22,6 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 		"computer.settings.inspect":  s.settingsInspectMethod(),
 		"computer.settings.search":   s.settingsSearchMethod(),
 		"computer.settings.snapshot": s.settingsSnapshotMethod(),
-		"computer.continuity.status": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerContinuityStatusRequest", r.Body) != nil {
-				return desktop.InvalidRequest()
-			}
-			value, err := s.continuityStatus(ctx)
-			return desktop.Result(value, err)
-		}},
 		"computer.authority.deactivate": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityDeactivateRequest", r.Body) != nil {
 				return desktop.InvalidRequest()
@@ -58,6 +52,9 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 // body IDs and the presence of a registered read capability create no authority.
 func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
+	for name, method := range continuity.ForOwner(s.continuityOwner).Methods() {
+		methods[name] = method
+	}
 	for name, method := range stop.ForOwner(s.stopOwner).Methods() {
 		methods[name] = method
 	}
