@@ -79,6 +79,46 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 		t.Fatal("rejoin changed state")
 	}
 }
+
+// The initial exclusion check is only a fast refusal. Model a competing
+// reservation after that check, during the approval read and before insertion.
+// The fixture injects ledger state, not a recovery Open or a native self-test.
+func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
+	for _, gate := range []string{"recovery", "scratch"} {
+		t.Run(gate, func(t *testing.T) {
+			s, store, journal, native, in := settingsEditFixture(t)
+			claims := s.computer.used.Len()
+			reserved := false
+			store.after = func() {
+				store.after = nil
+				if !s.mu.TryLock() {
+					t.Fatal("approval read held the ledger lock")
+				}
+				defer s.mu.Unlock()
+				if len(s.operations) != 0 || s.computer.used.Len() != claims {
+					t.Fatal("operation already admitted before approval refresh")
+				}
+				if gate == "recovery" {
+					s.recoveryReserved = true
+				} else {
+					s.stagePending = true
+				}
+				reserved = true
+			}
+			out, err := s.edit(context.Background(), "raced-edit", in)
+			if !reserved || out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
+				t.Fatal("late exclusion did not refuse the edit", reserved, out, err)
+			}
+			if len(s.operations) != 0 || s.computer.used.Len() != claims || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
+				t.Fatal("refused edit recorded a claim or dispatched an effect")
+			}
+			if gate == "recovery" && !s.recoveryReserved || gate == "scratch" && !s.stagePending {
+				t.Fatal("refused edit released another owner's reservation")
+			}
+		})
+	}
+}
+
 func TestSettingsMutationRevocationAndKnownResultRemainDistinct(t *testing.T) {
 	for _, stage := range []string{"before", "after admission", "after effect"} {
 		t.Run(stage, func(t *testing.T) {
