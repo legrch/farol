@@ -3,14 +3,20 @@ package boot
 import (
 	"context"
 	"encoding/json"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"errors"
 	"testing"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 func readChatStateFixture(t *testing.T, s *ChatIngress, h wire.ChatHandle) wire.ChatState {
 	t.Helper()
-	raw, _ := json.Marshal(wire.ChatHandleRequest{HandleId: h.HandleId})
+	raw, err := json.Marshal(wire.ChatHandleRequest{HandleId: h.HandleId})
+	if err != nil {
+		t.Fatal(err)
+	}
 	out, err := s.Methods()["chat.conversation.state"].Handle(context.Background(), desktop.Request{RequestID: "state-read", Body: raw})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ChatState", out.Data) != nil {
 		t.Fatal(out, err)
@@ -24,6 +30,54 @@ func readChatStateFixture(t *testing.T, s *ChatIngress, h wire.ChatHandle) wire.
 	}
 	return result
 }
+
+func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
+	f := newChatComputerFixture(t)
+	owned := f.start(t, "state-lifecycle", chatComputerInput(true))
+	ctx := context.Background()
+	observe := func() {
+		t.Helper()
+		if err := owned.handle.Observe(ctx, 10000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The controlled browser reports the final delta, completion and quiescence
+	// separately. Reading state must never advance it or acknowledge delivery.
+	observe()
+	observe()
+	result, err := owned.handle.Result(ctx)
+	if err != nil || result == nil || !result.Complete || result.Acknowledged {
+		t.Fatal("expected a completed result awaiting delivery", err)
+	}
+	want := wire.ChatState{
+		Handle: chatWireHandle(owned), ConversationId: result.ConversationID,
+		Phase: "result-ready", HasResult: true,
+	}
+	check := func() {
+		t.Helper()
+		writes, prepares := len(f.journal.entries), f.physical.prepares
+		sends, observations := f.physical.sends, f.physical.observes
+		for range 2 {
+			if got := readChatStateFixture(t, f.ingress, want.Handle); got != want {
+				t.Fatalf("state = %+v, want %+v", got, want)
+			}
+		}
+		if len(f.journal.entries) != writes || f.physical.prepares != prepares ||
+			f.physical.sends != sends || f.physical.observes != observations {
+			t.Fatal("reading state wrote to the journal or advanced the browser")
+		}
+	}
+	check()
+	if err := owned.handle.Acknowledge(ctx, result.ResultID); err != nil {
+		t.Fatal(err)
+	}
+	want.Phase, want.DeliveryAcknowledged = "delivered", true
+	check()
+	observe()
+	want.LifecycleSettled, want.Released, want.FollowReady = true, true, true
+	check()
+}
+
 func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
 	f, s, a := readIntentFixture(t)
 	ctx := context.Background()
@@ -78,28 +132,42 @@ func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
 		t.Fatal(old, latest)
 	}
 }
+
 func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 	f, s, a := readIntentFixture(t)
 	h, err := s.promoteRead(context.Background(), "promote", readIntentPromotion(a))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, variant := range []string{"effect", "handle"} {
-		request := desktop.Request{RequestID: "read"}
-		in := wire.ChatHandleRequest{HandleId: h.HandleId}
-		if variant == "effect" {
-			request.OperationID = "unwanted-effect"
-		} else {
-			in.HandleId = "unowned"
-		}
-		request.Body, _ = json.Marshal(in)
-		before := len(f.journal.entries)
-		out, err := f.ingress.Methods()["chat.conversation.state"].Handle(context.Background(), request)
-		if err == nil && (out == nil || out.Status == "ok") {
-			t.Fatal("invalid state request accepted", out, err)
-		}
-		if len(f.journal.entries) != before || f.physical.sends != 0 {
-			t.Fatal("invalid state request mutated")
-		}
+	method, ok := f.ingress.Methods()["chat.conversation.state"]
+	if !ok || method.Handle == nil || method.Concurrent || method.AfterReply != nil {
+		t.Fatal("expected a serialized state read without a delivery callback")
+	}
+	valid := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: h.HandleId})
+	before := readChatStateFixture(t, f.ingress, *h)
+	writes := len(f.journal.entries)
+	for _, tc := range []struct{ name, operation, body string }{
+		{"effect", "unwanted-effect", valid},
+		{"unowned", "", `{"handleId":"unowned"}`},
+		{"duplicate", "", `{"handleId":"unowned",` + valid[1:]},
+		{"extra", "", `{"prompt":"unexpected",` + valid[1:]},
+		{"trailing", "", valid + ` {}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := method.Handle(context.Background(), desktop.Request{RequestID: "read", OperationID: tc.operation, Body: []byte(tc.body)})
+			if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" || len(out.Data) != 0 {
+				t.Fatal("expected an empty invalid-request refusal", out, err)
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out, err := method.Handle(ctx, desktop.Request{RequestID: "cancelled", Body: []byte(valid)})
+	var failure *conversation.Failure
+	if out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_CANCELLED" || failure.Retry != "never" {
+		t.Fatal("expected cancellation from the live owner without a state payload", out, err)
+	}
+	if after := readChatStateFixture(t, f.ingress, *h); after != before || len(f.journal.entries) != writes || f.physical.sends != 0 {
+		t.Fatal("invalid or cancelled state request mutated the conversation")
 	}
 }
