@@ -77,7 +77,7 @@ func runPreservedProfileInspectionDeadline(args []string, in io.Reader, out, dia
 	if ctx.Err() != nil {
 		return 1
 	}
-	if err != nil || len(raw) > 65537 || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[preservedProfileInspectionInput]()) {
+	if err != nil || len(raw) > 65537 || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[preservedProfileInspectionInput]()) || !ipc.ExactByteArrays(raw, reflect.TypeFor[preservedProfileInspectionInput]()) {
 		return 2
 	}
 	var selected preservedProfileInspectionInput
