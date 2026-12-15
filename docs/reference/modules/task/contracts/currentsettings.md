@@ -10,6 +10,8 @@ transports the complete relevant facts. Go selects matching workspaces, preserve
 negative evidence, orders set-like fields and compares the resulting values.
 Device/inode identities and generation/revision correlations stay decimal
 strings. No clock, settings store or native authority is owned by this service.
+The desktop adapter `modules/task/desktop/settings` serves `task.settings.compare`
+and maps its closed outcomes; `boot` only composes the services and registers it.
 
 Task policy identity comes through a consumer-owned port. Boot maps the existing
 model-policy owner's full configured-policy identity, including supported and

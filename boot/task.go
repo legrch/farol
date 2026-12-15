@@ -3,9 +3,13 @@ package boot
 import (
 	"errors"
 
+	settingsapp "github.com/legrch/farol/modules/task/app/services/currentsettings"
 	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
+	settingsct "github.com/legrch/farol/modules/task/contracts/currentsettings"
 	modelct "github.com/legrch/farol/modules/task/contracts/modelpolicy"
 	catalogue "github.com/legrch/farol/modules/task/desktop/catalogue"
+	"github.com/legrch/farol/modules/task/desktop/settings"
+	settingsnative "github.com/legrch/farol/modules/task/infra/currentsettings"
 	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -16,7 +20,8 @@ import (
 func taskMethods() (map[string]desktop.Method, error) {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	methods, err := desktop.Merge(taskModelPolicyMethods(), catalogue.Methods(modelct.NewCatalogue(service, decoder)), taskCurrentSettingsMethods())
+	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, taskSettingsIdentity{service}))
+	methods, err := desktop.Merge(taskModelPolicyMethods(), catalogue.Methods(modelct.NewCatalogue(service, decoder)), settings.Methods(current))
 	if err != nil {
 		return nil, errors.New("task_method_conflict")
 	}
