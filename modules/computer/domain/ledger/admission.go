@@ -18,6 +18,8 @@ const (
 	Exists
 	// Exhausted: the ledger is full.
 	Exhausted
+	// Draining: retirement drains the ledger's processes.
+	Draining
 )
 
 // CheckSettings is the early Settings check, before the approval refresh:
@@ -64,4 +66,59 @@ func ScratchPending(stage bool, entries Entries) bool {
 		return !pending
 	})
 	return pending
+}
+
+// AdmitConnectorMutation decides one connector mutation admission. staging is
+// a scratch admission or self-test run the attempt does not own. Draining
+// does not refuse a mutation. It is evaluated in the same critical section
+// that inserts the record.
+func AdmitConnectorMutation(s State, staging, exists bool, size int) Refusal {
+	switch {
+	case staging:
+		return Staging
+	case s.Frozen:
+		return Frozen
+	case s.Reserved:
+		return Reserved
+	case exists:
+		return Exists
+	case Full(size):
+		return Exhausted
+	default:
+		return Admitted
+	}
+}
+
+// AdmitConnectorProcess decides one connector process admission. staging is
+// as for a mutation; a pending staged scratch record also refuses, because
+// scratch reserves its admission before its durable prepare. It is evaluated
+// in the same critical section that inserts the record.
+func AdmitConnectorProcess(s State, staging bool, entries Entries, exists bool, size int) Refusal {
+	staged := false
+	entries(func(e Entry) bool {
+		staged = !e.Missing && e.Scratch && e.Phase == Pending
+		return !staged
+	})
+	switch {
+	case staging || staged:
+		return Staging
+	case s.Frozen:
+		return Frozen
+	case s.Draining:
+		return Draining
+	case s.Reserved:
+		return Reserved
+	case exists:
+		return Exists
+	case Full(size):
+		return Exhausted
+	default:
+		return Admitted
+	}
+}
+
+// StartBlocked reports that a selected process may no longer enter Start:
+// retirement or a recovery Open already holds the ledger.
+func StartBlocked(s State) bool {
+	return s.Frozen || s.Draining || s.Reserved
 }
