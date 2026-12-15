@@ -3,12 +3,14 @@
 package boot
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -349,6 +351,73 @@ func TestNativeSeamPreparedEmptyRefusalsAndLockOrder(t *testing.T) {
 			}
 			if got := seamError(err); got != cases[kind] || visits != wantVisits {
 				t.Fatalf("refusal changed: %q visits=%d", got, visits)
+			}
+		})
+	}
+}
+
+// The prepared observation's output spelling, independent of its Go type.
+func TestPreparedEmptyInspectionJSONGolden(t *testing.T) {
+	root := chatport.JournalRoot{Device: 1, Inode: 4, OwnerUID: 501}
+	value := preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: "observer", ProfileID: "p1", Publication: chatport.HandoffPublication{Binding: chatport.HandoffBinding{ProfileID: "p1", BackendGeneration: "next", BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: root}, HandoffID: "handoff", ReceiptDigest: [32]byte{9}},
+		Acknowledgement: wire.CoreRetirementAcknowledged{HandoffId: "handoff", ReceiptDigest: "09", AckDigest: "0a"}, LifecycleSHA: "0b", ArchiveDigest: "0c", NewChatRoot: root}
+	want := `{"schema":"farol-prepared-empty-inspection/1","observerBuildId":"observer","profileId":"p1","publication":{"Binding":{"ProfileID":"p1","BackendGeneration":"next","BuildID":"build","HostLifetimeID":"host","ChildLaunchID":"child","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":4,"OwnerUID":501}},"HandoffID":"handoff","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"acknowledgement":{"handoffId":"handoff","receiptDigest":"09","ackDigest":"0a"},"lifecycleSHA":"0b","archiveInventoryDigest":"0c","newChatRoot":{"Device":1,"Inode":4,"OwnerUID":501}}`
+	if raw, err := json.Marshal(value); err != nil || string(raw) != want {
+		t.Fatalf("prepared observation spelling changed: %v\n got %s\nwant %s", err, raw, want)
+	}
+}
+
+// inspect-prepared-empty-recovery serializes only after every claim closed: the
+// exact observation and a newline with exit 0; a short or failed write exits 1
+// with no diagnostic; a refusal exits 1 with its diagnostic and writes nothing.
+// The caller's streams are never closed.
+func TestNativePreparedEmptyCommandBytesAndDeliveryFailures(t *testing.T) {
+	for _, mode := range []string{"exact", "short", "error", "refused"} {
+		t.Run(mode, func(t *testing.T) {
+			in, _, _ := seamPreparedFixture(t)
+			var want string
+			if mode != "refused" {
+				if err := inspectPreparedEmptyRecovery(context.Background(), in, func(v preparedEmptyInspection) error { want = seamJSON(t, v) + "\n"; return nil }); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				seamTamperRecord(t, in)
+			}
+			binding := in.Original.Profile
+			frame := in
+			frame.Original.Profile = ProfileBinding{}
+			raw, err := json.Marshal(frame)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"inspect-prepared-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+			out := &emptyRecoveryFaultOutput{}
+			if mode == "short" || mode == "error" {
+				out.fault = mode
+			}
+			input := &emptyRecoveryClosingInput{Reader: bytes.NewReader(raw)}
+			var diagnostics bytes.Buffer
+			code := Run(args, input, out, &diagnostics)
+			if out.closes != 0 || input.closes != 0 {
+				t.Fatal("caller's streams closed")
+			}
+			switch mode {
+			case "exact":
+				if code != 0 || diagnostics.Len() != 0 || out.String() != want {
+					t.Fatalf("= %d, %q\n got %q\nwant %q", code, diagnostics.String(), out.String(), want)
+				}
+			case "short":
+				if code != 1 || diagnostics.Len() != 0 || out.String() != strings.TrimSuffix(want, "\n") {
+					t.Fatal(code, diagnostics.String(), out.String())
+				}
+			case "error":
+				if code != 1 || diagnostics.Len() != 0 || out.Len() != 0 || out.writes != 1 {
+					t.Fatal(code, diagnostics.String(), out.String())
+				}
+			default:
+				if code != 1 || diagnostics.String() != "PREPARED_EMPTY_INSPECTION_REFUSED\n" || out.writes != 0 {
+					t.Fatal(code, diagnostics.String(), out.writes)
+				}
 			}
 		})
 	}

@@ -13,7 +13,9 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // Trusted Dev-only maintenance, with no runtime, provider or terminal recorder.
@@ -31,8 +33,8 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 			fmt.Fprintln(diagnostics, "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN")
 		}
 	}()
-	binding, ok := nativeInspectionBinding(args)
-	if !ok || !emptyRecoveryDevRoot(binding.Root) {
+	binding, ok := cli.Binding(args, BuildID)
+	if !ok || !(validProfilePath(binding.Root) && recoverydomain.DevRoot(binding.Root)) {
 		return 2
 	}
 	original, cancel := context.WithDeadline(context.Background(), deadline)
@@ -41,7 +43,7 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 	if err != nil {
 		return 1
 	}
-	input, output, closeStreams, err := emptyRecoveryDeadlineStreams(in, out)
+	input, output, closeStreams, err := cli.DeadlineStreams(in, out)
 	if err != nil {
 		return 2
 	}
@@ -60,7 +62,7 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 	if ctx.Err() != nil {
 		return 1
 	}
-	if err != nil || len(raw) > 65537 || ipc.ValidateJSON(raw) != nil || !emptyRecoveryCanonicalFields(raw, reflect.TypeFor[preservedProfileInspectionInput]()) {
+	if err != nil || len(raw) > 65537 || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[preservedProfileInspectionInput]()) {
 		return 2
 	}
 	var selected preservedProfileInspectionInput
@@ -109,7 +111,7 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 			return handoff.Unknown
 		}
 		var response struct{ Publication chatport.HandoffPublication }
-		if !emptyRecoveryCanonicalFields(raw, reflect.TypeOf(response)) {
+		if !ipc.CanonicalFields(raw, reflect.TypeOf(response)) {
 			return handoff.Unknown
 		}
 		decoder := json.NewDecoder(bytes.NewReader(raw))

@@ -8,6 +8,8 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
@@ -45,12 +47,6 @@ type emptyRecoveryInspection struct {
 	HandoffSteps         int
 }
 
-type emptyRecoveryRecordValidator struct{}
-
-func (emptyRecoveryRecordValidator) Validate(r chatport.HandoffRecord) error {
-	return handoff.ValidateRecord(r)
-}
-
 // One composite READ-ONLY observation, not process-closure or maintenance
 // authorization. Exact locks stay held in access -> handoff -> lifecycle ->
 // results -> mutation order through the visitor and every final recheck. A full
@@ -68,11 +64,11 @@ type emptyRecoveryChatClaims struct {
 	h         *handoffrepo.ClosedLease
 	l         *lifecyclerepo.ClosedLease
 	r         *results.ClosedLease
-	preserved *emptyRecoveryPreservation
+	preserved *recoverynative.Preservation
 }
 
 func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInput, visit func(emptyRecoveryInspection, *emptyRecoveryChatClaims) error) (resultErr error) {
-	if in.InstalledPreserved && (in.InstalledEmpty || in.UnacknowledgedDev || in.Interrupted != nil || !emptyRecoveryInstalledRoot(in.Profile.Root) || len(in.Mutations) != 0 || len(in.Preserved) == 0) {
+	if in.InstalledPreserved && (in.InstalledEmpty || in.UnacknowledgedDev || in.Interrupted != nil || !(validProfilePath(in.Profile.Root) && recoverydomain.InstalledRoot(in.Profile.Root)) || len(in.Mutations) != 0 || len(in.Preserved) == 0) {
 		return emptyrecovery.Refused
 	}
 	if in.ColdRestartBeforeBootSession != "" && !in.InstalledPreserved {
@@ -81,10 +77,10 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 	if !in.InstalledPreserved && len(in.Preserved) != 0 {
 		return emptyrecovery.Refused
 	}
-	if in.InstalledEmpty && (in.UnacknowledgedDev || in.Interrupted != nil || !emptyRecoveryInstalledRoot(in.Profile.Root) || len(in.Mutations) != 0) {
+	if in.InstalledEmpty && (in.UnacknowledgedDev || in.Interrupted != nil || !(validProfilePath(in.Profile.Root) && recoverydomain.InstalledRoot(in.Profile.Root)) || len(in.Mutations) != 0) {
 		return emptyrecovery.Refused
 	}
-	if in.UnacknowledgedDev && (in.Interrupted != nil || !emptyRecoveryDevRoot(in.Profile.Root)) {
+	if in.UnacknowledgedDev && (in.Interrupted != nil || !(validProfilePath(in.Profile.Root) && recoverydomain.DevRoot(in.Profile.Root))) {
 		return emptyrecovery.Refused
 	}
 	if ctx == nil || ctx.Err() != nil || visit == nil || !validProfileBinding(in.Profile) || !desktop.ValidID(in.OwnerID) || !desktop.ValidID(in.ComputerID) || in.Selection.BuildID != BuildID || in.Selection.Current.ProfileID != in.Profile.ProfileID || in.Selection.Current.ParentRoot.Device != in.Profile.Device || in.Selection.Current.ParentRoot.Inode != in.Profile.Inode {
@@ -109,7 +105,7 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 	}
 	scope := chatport.JournalScope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration}
 	computers := chatComputerInspection()
-	return withEmptyRecoveryTask(ctx, task, func() error {
+	return recoverynative.WithTask(ctx, task, func() error {
 		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access chatport.ComputerAccessInspection) (resultErr error) {
 			acquireHandoff := handoffrepo.AcquireClosedInspection
 			acquireLifecycle := lifecyclerepo.AcquireClosedInspection
@@ -151,9 +147,9 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 			observation := chatport.EmptyRecoveryObservation{Head: *hv.Head, Scope: lv.Scope, Root: lv.Root, LifecycleDigest: lv.SnapshotDigest, Incarnations: lv.Incarnations, ResultsRoot: rv.Root, ResultsStorageRoot: rv.StorageRoot, ResultCount: rv.ResultCount, RetirementPresent: lv.Retirement != nil}
 			var plan *chatport.EmptyRecoveryPlan
 			if in.Interrupted == nil {
-				plan, err = emptyrecovery.Select(in.Selection, observation, emptyRecoveryRecordValidator{})
+				plan, err = emptyrecovery.Select(in.Selection, observation, handoff.RecordValidator{})
 			} else {
-				plan, err = interruptedretirement.Select(chatport.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, chatport.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, emptyRecoveryRecordValidator{})
+				plan, err = interruptedretirement.Select(chatport.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, chatport.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, handoff.RecordValidator{})
 			}
 			if err != nil {
 				return err
@@ -163,7 +159,7 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 					return emptyrecovery.Refused
 				}
 				if claims.preserved != nil {
-					return verifyEmptyRecoveryPreservation(ctx, in.Profile, computer, task, claims.preserved)
+					return recoverynative.Verify(ctx, in.Profile, computer, task, claims.preserved)
 				}
 				c, ch, e := qualified.Roots()
 				if e != nil || c != computer || ch != chat {
@@ -176,7 +172,7 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 				if e = errors.Join(h.Verify(), l.Verify(), r.Verify()); e != nil {
 					return e
 				}
-				return inspectEmptyRecoveryNamespaces(ctx, computer, chat, task, len(hv.Stages))
+				return recoverynative.Namespaces(ctx, computer, chat, task, len(hv.Stages))
 			}
 			if err := verify(); err != nil {
 				return err

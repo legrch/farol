@@ -4,6 +4,7 @@ import (
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
+	"github.com/legrch/farol/modules/chat/app/services/handoff"
 )
 
 // Route consumed history through the unchanged empty policy, and already
@@ -15,7 +16,7 @@ func selectPreservedProfilePlan(s chatport.PreservedRecoverySelection, o chatpor
 		return (archivepolicy.Policy{}).Select(s, o)
 	}
 	if o.RetirementPresent {
-		return (archivepolicy.Policy{}).SelectRetiredEmpty(s, o, head, retired, emptyRecoveryRecordValidator{})
+		return (archivepolicy.Policy{}).SelectRetiredEmpty(s, o, head, retired, handoff.RecordValidator{})
 	}
 	// The empty policy validates consumed history and lifetime uniqueness. Keep
 	// the enclosing selection's additional complete-results/stage comparisons.
@@ -27,7 +28,7 @@ func selectPreservedProfilePlan(s chatport.PreservedRecoverySelection, o chatpor
 	if e.Current.ParentRoot != s.Current.ParentRoot || e.Current.ChatRoot != s.Current.ChatRoot {
 		return nil, archivepolicy.Refused
 	}
-	plan, err := emptyrecovery.Select(e, v, emptyRecoveryRecordValidator{})
+	plan, err := emptyrecovery.Select(e, v, handoff.RecordValidator{})
 	if err != nil {
 		return nil, err
 	}

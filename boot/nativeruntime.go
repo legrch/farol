@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	"github.com/legrch/farol/transport/desktop"
 
@@ -94,7 +95,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	if launch.SettingsMutations && launch.HostLifetimeID == "" {
 		return nil, profileFailure(ProfileInvalid)
 	}
-	if err := refusePendingEmptyRecovery(launch.Profile); err != nil {
+	if err := recoverynative.RefusePending(launch.Profile); err != nil {
 		return nil, err
 	}
 	qualified, err := QualifyProfile(launch.Profile)

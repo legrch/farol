@@ -14,6 +14,16 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
+)
+
+// Test-only renames of the native recovery helpers that moved to Chat infra,
+// so the existing native tests read unchanged.
+var (
+	emptyRecoveryArchiveFiles  = recoverynative.ArchiveFiles
+	emptyRecoveryPendingPath   = recoverynative.PendingPath
+	refusePendingEmptyRecovery = recoverynative.RefusePending
+	sameEmptyRecoveryStat      = recoverynative.SameStat
 )
 
 // Real disposable native preservation/owners/retirement. Initiating host ACK
