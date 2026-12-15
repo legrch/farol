@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,6 +144,68 @@ func TestComputerConnectorPreAdmitRefusalStaysRefused(t *testing.T) {
 	if journal.publications != 1 {
 		t.Fatal("journal was not reached exactly once", journal.publications)
 	}
+}
+
+// The Open request can be cancelled after the participant was written, inside
+// the endpoint start that still returns a valid endpoint. The reconnect step then
+// fails with a cancelled request, which alone is a refusal, but here the
+// publication already happened: the outcome is unknown and startup stays uncertain.
+func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *testing.T) {
+	s, journal, _, endpoint, in := newConnectorFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	start := s.start
+	s.start = func(lifetime context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+		cancel()
+		return start(lifetime, binding, methods)
+	}
+	body, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	method := s.Methods()["computer.connector.open"]
+	out, err := method.Handle(ctx, desktop.Request{RequestID: "request", OperationID: "cancel-open", Body: body})
+	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
+		t.Fatal("cancelled Open after publication was not unknown", out, err)
+	}
+	var cancelled *authority.Failure
+	if !errors.As(err, &cancelled) || !hasCode(err, "WORKSPACE_REQUEST_CANCELLED") || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("publication code or cancellation cause missing", err)
+	}
+	if journal.publications != 1 || journal.withdrawals != 0 || endpoint.methods == nil || s.current == nil || !s.current.startupUncertain {
+		t.Fatal("cancelled Open replayed, withdrew or lost its uncertainty", journal.publications, journal.withdrawals)
+	}
+
+	// Contrast: a request cancelled before any publication is not marked as a
+	// possibly published one. Its refusal is the unchanged workspace failure, not
+	// the publication code, and nothing was published.
+	before, journal, _, _, in := newConnectorFixture(t)
+	early, stop := context.WithCancel(context.Background())
+	stop()
+	out, err = before.Methods()["computer.connector.open"].Handle(early, desktop.Request{RequestID: "request", OperationID: "early-open", Body: body})
+	if out != nil || err == nil || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !strings.Contains(err.Error(), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") {
+		t.Fatal("cancellation before publication changed its refusal", out, err)
+	}
+	if journal.publications != 0 || before.current != nil {
+		t.Fatal("early cancellation published", journal.publications)
+	}
+}
+
+func hasCode(err error, code string) bool {
+	if f, ok := err.(*authority.Failure); ok && f.Code == code {
+		return true
+	}
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, cause := range wrapped.Unwrap() {
+			if hasCode(cause, code) {
+				return true
+			}
+		}
+	case interface{ Unwrap() error }:
+		return hasCode(wrapped.Unwrap(), code)
+	}
+	return false
 }
 
 type connectorRefusedReadFixture struct {

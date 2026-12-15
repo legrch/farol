@@ -98,6 +98,18 @@ func publicationUnknown(cause error) error {
 	return unconfirmed(cause)
 }
 
+// AfterPublication classifies a failure of the caller's own steps that run
+// after Publish or Resume returned nil, while the participant is written and the
+// caller has not yet settled. Such a failure is never a refusal: it is unknown
+// with the publication code and its cause stays reachable. An error that already
+// says unknown passes through, and nil stays nil.
+func AfterPublication(err error) error {
+	if err == nil || kernel.Marked(err) {
+		return err
+	}
+	return unconfirmed(err)
+}
+
 // unconfirmed marks a failure that follows an acknowledged or possibly
 // committed publication as unknown, whatever class its cause has.
 func unconfirmed(cause error) error {

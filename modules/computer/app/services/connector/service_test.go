@@ -416,6 +416,25 @@ func (j *lostResumeJournal) ResumeConnector(c context.Context, v port.ConnectorL
 	return j.resumingJournal.ResumeConnector(c, v)
 }
 
+func TestAfterPublicationNeverLeavesARefusal(t *testing.T) {
+	if connector.AfterPublication(nil) != nil {
+		t.Fatal("nil became an error")
+	}
+	cancelled := authority.Fail("WORKSPACE_REQUEST_CANCELLED", "connector-owner")
+	err := connector.AfterPublication(cancelled)
+	var first *authority.Failure
+	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, cancelled) || !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
+		t.Fatal("refusal after publication stayed a refusal", err)
+	}
+	own := kernel.New(kernel.Unknown, "FIXTURE_OWN_UNKNOWN")
+	if connector.AfterPublication(own) != error(own) {
+		t.Fatal("an error that already says unknown was replaced")
+	}
+	if kernel.Of(connector.AfterPublication(errors.New("unclassified"))) != kernel.Unknown {
+		t.Fatal("unclassified error stayed classifiable")
+	}
+}
+
 func TestReconstructedOwnerDoesNotRestorePersistedLiveness(t *testing.T) {
 	for _, conflict := range []bool{false, true} {
 		f := newFixture(t)
