@@ -1,0 +1,168 @@
+package install
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	installapp "github.com/legrch/farol/modules/release/app/services/install"
+)
+
+// These tests pin boot/installrelease.go runInstallReleaseSwap (lines 47-64)
+// and the success line of installReleaseSwap (line 245) on main 1dd56e3c.
+
+type swapSpy struct {
+	calls    int
+	cmd      installapp.SwapCommand
+	deadline time.Time
+	bounded  bool
+	err      error
+}
+
+func (s *swapSpy) swap(ctx context.Context, cmd installapp.SwapCommand) (*installapp.SwapResult, error) {
+	s.calls++
+	s.cmd = cmd
+	s.deadline, s.bounded = ctx.Deadline()
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &installapp.SwapResult{}, nil
+}
+
+// untouched fails the test if the command reads or closes standard input.
+type untouched struct{ t *testing.T }
+
+func (u untouched) Read([]byte) (int, error) { u.t.Fatal("stdin read"); return 0, nil }
+func (u untouched) Close() error             { u.t.Fatal("stdin closed"); return nil }
+
+type output struct {
+	bytes.Buffer
+	err    error
+	closes int
+}
+
+func (o *output) Write(p []byte) (int, error) {
+	if o.err != nil {
+		return 0, o.err
+	}
+	return o.Buffer.Write(p)
+}
+func (o *output) Close() error { o.closes++; return nil }
+
+const usage = "Usage of run-install-release-swap:\n" +
+	"  -evidence string\n    \tprivate attempt evidence\n" +
+	"  -installed string\n    \tcanonical installation slot\n" +
+	"  -manifest string\n    \tverified release manifest\n" +
+	"  -staged-app string\n    \tprivate staged bundle\n"
+
+func flags(evidence string) []string {
+	return []string{"--staged-app", filepath.Join(evidence, "staged.app"), "--manifest", filepath.Join(evidence, "farol-release.json"), "--installed", "/Applications/Farol.app", "--evidence", evidence}
+}
+
+func run(t *testing.T, spy *swapSpy, out *output, args ...string) (int, string) {
+	t.Helper()
+	var diagnostics bytes.Buffer
+	code := New(Dependencies{Swap: spy.swap}).Run(args, untouched{t}, out, &diagnostics)
+	if out.closes != 0 {
+		t.Fatal("stdout closed")
+	}
+	return code, diagnostics.String()
+}
+
+func TestNewNamesTheCommand(t *testing.T) {
+	command := New(Dependencies{Swap: (&swapSpy{}).swap})
+	if command.Name != "run-install-release-swap" || command.Run == nil {
+		t.Fatalf("command = %q", command.Name)
+	}
+}
+
+// L55-58: every input rule exits 2 with INSTALL_INPUT_INVALID before any swap.
+func TestRunRefusesInvalidInput(t *testing.T) {
+	evidence := "/private/tmp/farol-evidence"
+	valid := flags(evidence)
+	replace := func(flag, value string) []string {
+		args := append([]string(nil), valid...)
+		for i := 0; i < len(args); i += 2 {
+			if args[i] == flag {
+				args[i+1] = value
+			}
+		}
+		return args
+	}
+	for _, tc := range []struct {
+		name        string
+		args        []string
+		diagnostics string
+	}{
+		{"bare", nil, "INSTALL_INPUT_INVALID\n"},
+		{"extra", []string{"unexpected"}, "INSTALL_INPUT_INVALID\n"},
+		{"unknown flag", []string{"--unknown"}, "flag provided but not defined: -unknown\n" + usage + "INSTALL_INPUT_INVALID\n"},
+		{"positional argument", append(append([]string(nil), valid...), "extra"), "INSTALL_INPUT_INVALID\n"},
+		{"other slot", replace("--installed", "/Applications/Farol Dev.app"), "INSTALL_INPUT_INVALID\n"},
+		{"relative slot", replace("--installed", "Farol.app"), "INSTALL_INPUT_INVALID\n"},
+		{"empty evidence", []string{"--staged-app", "staged.app", "--manifest", "farol-release.json", "--installed", "/Applications/Farol.app", "--evidence", ""}, "INSTALL_INPUT_INVALID\n"},
+		{"staged outside evidence", replace("--staged-app", "/private/tmp/other/staged.app"), "INSTALL_INPUT_INVALID\n"},
+		{"staged other name", replace("--staged-app", filepath.Join(evidence, "Farol.app")), "INSTALL_INPUT_INVALID\n"},
+		{"manifest outside evidence", replace("--manifest", "/private/tmp/other/farol-release.json"), "INSTALL_INPUT_INVALID\n"},
+		{"manifest other name", replace("--manifest", filepath.Join(evidence, "manifest.json")), "INSTALL_INPUT_INVALID\n"},
+		{"missing staged", valid[2:], "INSTALL_INPUT_INVALID\n"},
+		{"help", []string{"-h"}, usage + "INSTALL_INPUT_INVALID\n"},
+		{"flag without value", []string{"--evidence"}, "flag needs an argument: -evidence\n" + usage + "INSTALL_INPUT_INVALID\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spy := &swapSpy{}
+			out := &output{}
+			code, diagnostics := run(t, spy, out, tc.args...)
+			if code != 2 || out.Len() != 0 || diagnostics != tc.diagnostics || spy.calls != 0 {
+				t.Fatalf("code=%d stdout=%q diagnostics=%q calls=%d, want 2, nothing and %q", code, out.String(), diagnostics, spy.calls, tc.diagnostics)
+			}
+		})
+	}
+}
+
+// L59-63, L245: valid flags run one swap with exactly those paths; success
+// exits 0 with the success line and nothing on diagnostics.
+func TestRunCompletes(t *testing.T) {
+	spy := &swapSpy{}
+	out := &output{}
+	evidence := "/private/tmp/farol-evidence/"
+	start := time.Now()
+	code, diagnostics := run(t, spy, out, flags(evidence)...)
+	if code != 0 || out.String() != "Native installation placement completed\n" || diagnostics != "" || spy.calls != 1 {
+		t.Fatalf("code=%d stdout=%q diagnostics=%q calls=%d", code, out.String(), diagnostics, spy.calls)
+	}
+	want := installapp.SwapCommand{Staged: "/private/tmp/farol-evidence/staged.app", Manifest: "/private/tmp/farol-evidence/farol-release.json", Installed: "/Applications/Farol.app", Evidence: evidence}
+	if spy.cmd != want {
+		t.Fatalf("command = %+v, want %+v", spy.cmd, want)
+	}
+	// L70: the swap runs under the 45 second deadline created when it starts.
+	if installapp.Timeout != 45*time.Second || !spy.bounded || spy.deadline.Before(start.Add(installapp.Timeout)) || spy.deadline.After(time.Now().Add(installapp.Timeout)) {
+		t.Fatalf("deadline = %v bounded=%t, want start+%v", spy.deadline, spy.bounded, installapp.Timeout)
+	}
+}
+
+// L245: the success line is best effort; a failed write keeps exit 0.
+func TestRunSuccessLineIsBestEffort(t *testing.T) {
+	spy := &swapSpy{}
+	out := &output{err: errors.New("broken pipe")}
+	code, diagnostics := run(t, spy, out, flags("/private/tmp/e")...)
+	if code != 0 || diagnostics != "" || spy.calls != 1 {
+		t.Fatalf("code=%d diagnostics=%q calls=%d", code, diagnostics, spy.calls)
+	}
+}
+
+// L59-62: a refused or unknown swap exits 1 with its error text and a newline
+// on diagnostics and nothing on stdout.
+func TestRunReportsTheSwapError(t *testing.T) {
+	for _, text := range []string{"INSTALL_TARGET_BACKEND_REQUIRED", "INSTALL_SWAP_OUTCOME_UNKNOWN_OR_REFUSED: move_uncertain"} {
+		spy := &swapSpy{err: errors.New(text)}
+		out := &output{}
+		code, diagnostics := run(t, spy, out, flags("/private/tmp/e")...)
+		if code != 1 || out.Len() != 0 || diagnostics != text+"\n" || spy.calls != 1 {
+			t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics)
+		}
+	}
+}
