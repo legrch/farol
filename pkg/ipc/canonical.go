@@ -51,9 +51,10 @@ func CanonicalFields(raw json.RawMessage, target reflect.Type) bool {
 // integers from 0 to 255. encoding/json discards excess elements, zero-fills
 // missing ones and skips a null element when it decodes into [N]byte, so a
 // malformed digest could otherwise decode as a valid one. Keys are matched by
-// exact field name, as CanonicalFields requires; a null pointer or slice is
-// accepted, other values are not inspected, and callers still validate the
-// JSON and decode it strictly.
+// exact field name, as CanonicalFields requires, and map values against the
+// map's element type; a null pointer, slice or map is accepted, other values
+// are not inspected, and callers still validate the JSON and decode it
+// strictly.
 func ExactByteArrays(raw json.RawMessage, target reflect.Type) bool {
 	switch target.Kind() {
 	case reflect.Pointer:
@@ -92,6 +93,16 @@ func ExactByteArrays(raw json.RawMessage, target reflect.Type) bool {
 			return true
 		}
 		for _, value := range elements {
+			if !ExactByteArrays(value, target.Elem()) {
+				return false
+			}
+		}
+	case reflect.Map:
+		var values map[string]json.RawMessage
+		if json.Unmarshal(raw, &values) != nil {
+			return false
+		}
+		for _, value := range values {
 			if !ExactByteArrays(value, target.Elem()) {
 				return false
 			}
