@@ -148,8 +148,8 @@ func (s *SettingsMutationIngress) waitSelfTestCollectors() {
 	held := s.lockLedger()
 	var pending []<-chan struct{}
 	for _, operation := range []string{old.quick, old.cancel, current.quick, current.cancel} {
-		if record := held.Record(operation); record != nil && record.process != nil && record.process.collectionDone != nil {
-			pending = append(pending, record.process.collectionDone)
+		if record := held.Record(operation); record != nil && record.process != nil && record.process.CollectionDone() != nil {
+			pending = append(pending, record.process.CollectionDone())
 		}
 	}
 	held.Leave()

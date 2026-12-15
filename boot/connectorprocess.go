@@ -56,6 +56,14 @@ type connectorProcessOperation struct {
 	auditAvailable   bool
 }
 
+// Read accessors for the self-test paths; the caller holds the ledger lock.
+func (p *connectorProcessOperation) CollectionDone() <-chan struct{}    { return p.collectionDone }
+func (p *connectorProcessOperation) CollectionErr() error               { return p.collectionErr }
+func (p *connectorProcessOperation) CancelUnknown() bool                { return p.cancelUnknown }
+func (p *connectorProcessOperation) Publication() string                { return p.publication }
+func (p *connectorProcessOperation) Result() *processsvc.TerminalResult { return p.result }
+func (p *connectorProcessOperation) HasService() bool                   { return p.service != nil }
+
 func connectorProcessRefusal(code string) error {
 	return &processct.Failure{Code: code, Outcome: "refused", Retry: "never"}
 }

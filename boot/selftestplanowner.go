@@ -234,7 +234,7 @@ func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKin
 	record := held.Record(operation)
 	var done <-chan struct{}
 	if record != nil && record.process != nil {
-		done = record.process.collectionDone
+		done = record.process.CollectionDone()
 	}
 	held.Leave()
 	if done == nil {
@@ -248,7 +248,7 @@ func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKin
 	case <-done:
 	}
 	held = ledger.lockLedger()
-	settled := record != nil && record.process != nil && !record.pending && record.settled && record.process.collectionErr == nil && !record.process.cancelUnknown && record.process.publication != ""
+	settled := record != nil && record.process != nil && !record.pending && record.settled && record.process.CollectionErr() == nil && !record.process.CancelUnknown() && record.process.Publication() != ""
 	held.Leave()
 	if !settled {
 		step.Status = "unknown"

@@ -23,13 +23,14 @@ func stagingPriorEligible(record *settingsMutationOperation) bool {
 		return false
 	}
 	p := record.process
-	if p.result == nil {
-		return p.service == nil && record.failure != nil
+	result := p.Result()
+	if result == nil {
+		return !p.HasService() && record.failure != nil
 	}
-	if p.publication == "" || p.collectionErr != nil || p.cancelUnknown || p.result.Observation.GroupCleanup != processsvc.CleanupConfirmed {
+	if p.Publication() == "" || p.CollectionErr() != nil || p.CancelUnknown() || result.Observation.GroupCleanup != processsvc.CleanupConfirmed {
 		return false
 	}
-	return !p.result.Intent.Seal.Write || p.result.Observation.DescendantCleanup == processsvc.CleanupConfirmed
+	return !result.Intent.Seal.Write || result.Observation.DescendantCleanup == processsvc.CleanupConfirmed
 }
 
 // The test owns its own child lifetime even for read-only shell checks. Its
@@ -38,10 +39,10 @@ func cleanupPriorEligible(record *settingsMutationOperation, run *selfTestRunLea
 	if !stagingPriorEligible(record) {
 		return false
 	}
-	if record.selfTestRun != run || record.process == nil || record.process.result == nil {
+	if record.selfTestRun != run || record.process == nil || record.process.Result() == nil {
 		return true
 	}
-	return record.process.result.Observation.DescendantCleanup == processsvc.CleanupConfirmed
+	return record.process.Result().Observation.DescendantCleanup == processsvc.CleanupConfirmed
 }
 
 // selfTestStageLease retains a single attempt's admission gate until Release.
