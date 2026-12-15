@@ -41,6 +41,64 @@ func TestObserveVerificationDisclosesUnderOneCatalogueLeaseThenAcknowledges(t *t
 	}
 }
 
+// The whole status acknowledgement table through the operation: only the
+// slot's own socket acknowledges, and only the armed check, with its exact ID
+// or argument-free once its Send is recorded and nothing is acknowledged yet.
+// The host observation never acknowledges and echoes only the acknowledged
+// armed ID it asks for. Moved from the boot test
+// TestVerificationObservationAcknowledgesOnlyTheArmedCheck, whose rows with
+// an acknowledgement other than the armed check no real sequence reaches.
+func TestObserveVerificationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
+	for _, row := range []struct {
+		name, expected, ack string
+		send, socket        bool
+		query, echo, after  string
+	}{
+		{"socket nothing armed", "", "", false, true, "", "", ""},
+		{"socket nothing armed exact", "", "", false, true, testCheck, "", ""},
+		{"socket argument-free before send", testCheck, "", false, true, "", "", ""},
+		{"socket argument-free after send", testCheck, "", true, true, "", testCheck, testCheck},
+		{"socket argument-free already acknowledged", testCheck, testCheck, true, true, "", "", testCheck},
+		{"socket argument-free over another acknowledgement", testCheck, testOther, true, true, "", "", testOther},
+		{"socket exact before send", testCheck, "", false, true, testCheck, testCheck, testCheck},
+		{"socket exact again", testCheck, testCheck, false, true, testCheck, testCheck, testCheck},
+		{"socket exact over another acknowledgement", testCheck, testOther, false, true, testCheck, testCheck, testCheck},
+		{"socket other ID after send", testCheck, "", true, true, testOther, "", ""},
+		{"host argument-free after send", testCheck, "", true, false, "", "", ""},
+		{"host exact unacknowledged", testCheck, "", true, false, testCheck, "", ""},
+		{"host exact acknowledged", testCheck, testCheck, true, false, testCheck, testCheck, testCheck},
+		{"host argument-free acknowledged", testCheck, testCheck, true, false, "", "", testCheck},
+		{"host other acknowledgement", testCheck, testOther, true, false, testOther, "", testOther},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			c := newCheckHarness(t, true)
+			slot := c.slot()
+			slot.checkParentID = testParent
+			slot.expectedStatusCheckID, slot.statusCheckID, slot.statusSendRecorded = row.expected, row.ack, row.send
+			var handle SlotHandle
+			if row.socket {
+				handle = slot
+			}
+			var query *string
+			if row.query != "" {
+				query = &row.query
+			}
+			out, err := c.observe(handle, query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			echo := ""
+			if out.CheckID != nil {
+				echo = *out.CheckID
+			}
+			if echo != row.echo || slot.statusCheckID != row.after || slot.statusSendRecorded != row.send ||
+				slot.expectedStatusCheckID != row.expected || slot.checkParentID != testParent {
+				t.Fatalf("echo %q, %s", echo, c.state())
+			}
+		})
+	}
+}
+
 func TestObserveVerificationRefusesBeforeAnyEffectAndAcknowledgesNothingOnFailure(t *testing.T) {
 	for _, row := range []struct {
 		name    string

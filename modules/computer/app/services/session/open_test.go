@@ -546,6 +546,64 @@ func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
 	}
 }
 
+// A refusal at admission entry consumes and retires nothing, and the origin's
+// one recovery attempt is still available. A refusal of the request after
+// the origin was consumed claims nothing and spends no attempt. A refusal at
+// the reservation or at the first ledger recheck comes after the claim and
+// the attempt: it consumed and retired the origin, publishes nothing,
+// installs no slot and releases the reservation. Moved from the boot test
+// TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly.
+func TestOpenRecoveryRefusalsConsumeExactly(t *testing.T) {
+	root := "/profile/lifecycle"
+	for _, test := range []struct {
+		name                                  string
+		arrange                               func(*harness, *OpenCommand) context.Context
+		consumed, claimed, attempted, release bool
+	}{
+		{name: "ended context", arrange: func(*harness, *OpenCommand) context.Context {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx
+		}},
+		{name: "invalid lifecycle root", arrange: func(h *harness, cmd *OpenCommand) context.Context {
+			h.ports.invalidRoot = true
+			cmd.LifecycleRoot, cmd.Challenge = &root, challengeOf(3)
+			return context.Background()
+		}, consumed: true},
+		{name: "reservation", arrange: func(h *harness, _ *OpenCommand) context.Context {
+			h.ports.reserveErr = errors.New("unsettled")
+			return context.Background()
+		}, consumed: true, claimed: true, attempted: true},
+		{name: "first ledger recheck", arrange: func(h *harness, _ *OpenCommand) context.Context {
+			h.ports.checkErr[1] = errors.New("unsettled")
+			return context.Background()
+		}, consumed: true, claimed: true, attempted: true, release: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.closeForRecovery()
+			cmd := h.recoveryCommand()
+			ctx := test.arrange(h, &cmd)
+			out, err := h.service.Open(ctx, cmd)
+			if out != nil || err == nil || unknownPublication(err) {
+				t.Fatal(out, err)
+			}
+			log := h.calls.take()
+			closed := h.service.closed
+			if closed == nil || closed.Consumed != test.consumed || closed.OwnerStopped == test.consumed || h.service.current != nil ||
+				slices.Contains(log, "claim recover") != test.claimed || len(h.service.recentOpens) != boolInt(test.attempted) ||
+				countOf(log, "publish*") != 0 || slices.Contains(log, "release recovery") != test.release {
+				t.Fatal("consumed, retired, claimed or attempted the wrong things", closed, len(h.service.recentOpens), log)
+			}
+			h.ports.invalidRoot, h.ports.reserveErr, h.ports.checkErr[1] = false, nil, nil
+			_, err = h.openWith(h.recoveryCommand())
+			if test.consumed != (err != nil) {
+				t.Fatal("the origin's one recovery attempt was not kept exactly", err)
+			}
+		})
+	}
+}
+
 func boolInt(b bool) int {
 	if b {
 		return 1

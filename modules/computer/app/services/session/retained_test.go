@@ -55,6 +55,11 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		if !slices.Equal(log[len(log)-3:], []string{"snapshot id-4*", "guard close", "gate free"}) {
 			t.Fatal(log)
 		}
+		// A plain refusal after the claim: it consumed its attempt and
+		// installed no slot (boot TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly).
+		if len(h.service.recentOpens) != 2 || h.service.current != nil {
+			t.Fatal("attempts or slot", len(h.service.recentOpens), h.service.current)
+		}
 	})
 	t.Run("other generation", func(t *testing.T) {
 		h, seal := retain(t)
@@ -81,8 +86,12 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || countOf(log, "guard close") != 1 || slices.Contains(log, "publish*") {
 			t.Fatal(log)
 		}
+		if len(h.service.recentOpens) != 2 || h.service.current != nil {
+			t.Fatal("attempts or slot", len(h.service.recentOpens), h.service.current)
+		}
+		// Refused before the claim, whatever the generation: no attempt.
 		h.root.withdrawErr = nil
-		if _, err := h.openWith(h.openCommand("later")); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 {
+		if _, err := h.openWith(h.openCommand("later")); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 || len(h.service.recentOpens) != 2 {
 			t.Fatal("an unknown revocation was retried", err)
 		}
 	})
