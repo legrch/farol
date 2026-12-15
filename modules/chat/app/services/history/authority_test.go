@@ -341,3 +341,43 @@ func TestAuthorityRequestEndingDuringInspectionIsUnavailable(t *testing.T) {
 		t.Fatal("request ending during inspection was admitted", err)
 	}
 }
+
+// A copied handle shares the revocation state: closing either copy refuses
+// both handles and every lease issued before, while the lifetime is still live.
+func TestAuthorityCopiesShareRevocation(t *testing.T) {
+	for _, closeCopy := range []bool{false, true} {
+		a, err := New(context.Background(), port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, new(testGate), func() error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		copied := *a
+		fromOriginal, err := a.AdmitHistoryRead(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		fromCopy, err := copied.AdmitHistoryRead(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if closeCopy {
+			copied.Close()
+		} else {
+			a.Close()
+		}
+		for _, h := range []*Authority{a, &copied} {
+			if _, err := h.AdmitHistoryRead(context.Background()); err == nil || err.Error() != "chat_history_authority_unavailable" {
+				t.Fatal("a copy admitted a read after close", closeCopy, err)
+			}
+		}
+		for _, l := range []port.HistoryReadLease{fromOriginal, fromCopy} {
+			if err := l.WithCurrent(context.Background(), func(port.HistoryReadScope) error { return nil }); err == nil || err.Error() != "chat_history_authority_unavailable" {
+				t.Fatal("an earlier lease stayed usable after close", closeCopy, err)
+			}
+		}
+	}
+	var zero Authority
+	if _, err := zero.AdmitHistoryRead(context.Background()); err == nil {
+		t.Fatal("zero authority admitted a read")
+	}
+	zero.Close()
+}

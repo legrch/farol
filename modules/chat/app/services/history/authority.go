@@ -17,14 +17,18 @@ import (
 //
 // The injected Gate serializes admission, inspection and Close; no concrete
 // synchronization belongs to app.
-type Authority struct {
+//
+// Authority is a handle: every copy shares one state, so closing any copy
+// revokes all of them and every lease they issued.
+type Authority struct{ state *state }
+type state struct {
 	gate     port.Gate
 	lifetime context.Context
 	scope    port.HistoryReadScope
 	qualify  func() error
 	closed   bool
 }
-type lease struct{ owner *Authority }
+type lease struct{ owner *state }
 
 // New pins scope to the backend lifetime. The qualify callback is the
 // adapter's physical qualification of the profile root; New runs it once and
@@ -37,10 +41,10 @@ func New(lifetime context.Context, scope port.HistoryReadScope, gate port.Gate, 
 	if err := qualify(); err != nil {
 		return nil, err
 	}
-	return &Authority{gate: gate, lifetime: lifetime, scope: scope, qualify: qualify}, nil
+	return &Authority{state: &state{gate: gate, lifetime: lifetime, scope: scope, qualify: qualify}}, nil
 }
 
-func (a *Authority) current(ctx context.Context) error {
+func (a *state) current(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil || a.closed || a.lifetime.Err() != nil {
 		return errors.New("chat_history_authority_unavailable")
 	}
@@ -54,10 +58,11 @@ func (a *Authority) current(ctx context.Context) error {
 	}
 	return nil
 }
-func (a *Authority) AdmitHistoryRead(ctx context.Context) (port.HistoryReadLease, error) {
-	if a == nil {
+func (h *Authority) AdmitHistoryRead(ctx context.Context) (port.HistoryReadLease, error) {
+	if h == nil || h.state == nil {
 		return nil, errors.New("chat_history_authority_unavailable")
 	}
+	a := h.state
 	a.gate.Lock()
 	defer a.gate.Unlock()
 	if err := a.current(ctx); err != nil {
@@ -82,10 +87,11 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(port.HistoryReadSc
 }
 
 // Close revokes the authority for good. It is idempotent and nil-safe.
-func (a *Authority) Close() {
-	if a == nil {
+func (h *Authority) Close() {
+	if h == nil || h.state == nil {
 		return
 	}
+	a := h.state
 	a.gate.Lock()
 	a.closed = true
 	a.gate.Unlock()
