@@ -8,8 +8,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 
+	"github.com/legrch/farol/modules/release/command/launcher"
+	desktoplauncher "github.com/legrch/farol/modules/release/infra/native/desktop"
 	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -64,7 +67,7 @@ func serve(ctx context.Context, profileID string, launch *NativeLaunch, in io.Re
 // passes the same values on; no stream is wrapped.
 func oneShotCommands() (cli.Table, error) {
 	return cli.NewTable(
-		cli.Command{Name: desktopLauncherCommand, Run: runDesktopLauncher},
+		launcher.New(launcher.Dependencies{Executable: os.Executable, Launch: desktoplauncher.Run}),
 		cli.Command{Name: closedReleaseHelperCommand, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 			return runClosedReleaseHelper(args, out, diagnostics)
 		}},
