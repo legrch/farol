@@ -453,10 +453,11 @@ func operationClaims(root *ComputerIngress) int {
 // outside the ledger, even of the refused ID, still succeeds.
 func TestSettingsMutationLedgerCeilingRefusesBeforeClaim(t *testing.T) {
 	s, _, journal, native, in := settingsEditFixture(t)
-	for i := range 4095 {
-		if out, err := s.edit(context.Background(), fmt.Sprint("edit-", i), in); err != nil || out == nil || out.Phase != "completed" {
-			t.Fatal("filling edit failed", i, out, err)
-		}
+	// Real edits scan the ledger twice each, so a full run of them is
+	// quadratic; settled fillers stand in for all but one.
+	fillSettledLedger(t, s, 4094)
+	if out, err := s.edit(context.Background(), "edit-0", in); err != nil || out == nil || out.Phase != "completed" {
+		t.Fatal("settled edit failed", out, err)
 	}
 	if ledgerSize(s) != 4095 {
 		t.Fatal("settled edits were not retained", ledgerSize(s))
