@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"slices"
-	"strconv"
 	"sync"
 	"time"
 
@@ -206,11 +204,11 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		}
 		defer s.releaseRecovery(origin)
 	}
-	generation, err := strconv.ParseUint(in.ConnectorGeneration, 10, 64)
-	if err != nil || generation == 0 {
+	generation, valid := connectordomain.ParseGeneration(in.ConnectorGeneration)
+	if !valid {
 		return nil, computerUnavailable()
 	}
-	fence, _ := strconv.ParseUint(in.Publication.Fence, 10, 64)
+	fence := connectordomain.PublicationFence(connectordesktop.PublicationFromWire(in.Publication))
 	host := port.ConnectorHost{ProfileID: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration, BuildID: BuildID, RuntimeID: in.RuntimeId, ConnectorGeneration: generation, LaunchDigest: in.LaunchDigest}
 	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: connectordesktop.PublicationFromWire(in.Publication), fence: fence}
 	spec := session.SlotSpec[*connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Attachment: &connectorParts{guard: guard}}
@@ -227,41 +225,22 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	}
 	// The shared mutation owner preserves approved write access. Shell requires
 	// an independently selected producer for the supported native build.
-	policy := authority.Policy{FilePolicy: approval.FilePolicy, ExcludedPaths: approval.Clone().ExcludedPaths, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt}
-	if s.processes != nil && s.mutations != nil {
-		policy.Commands = approval.Commands
-	}
-	for _, workspace := range approval.Workspaces {
-		access := authority.ReadAccess
-		if s.mutations != nil {
-			access = workspace.Access
-		}
-		policy.Workspaces = append(policy.Workspaces, authority.Scope{WorkspaceID: workspace.WorkspaceID, Root: workspace.Root, Mode: authority.Subtree, Access: access})
-	}
-	for _, capability := range approval.Capabilities {
-		if capability == authority.List || capability == authority.Read || capability == authority.Search || capability == authority.Verify || capability == authority.Write && s.mutations != nil || capability == authority.Shell && s.processes != nil && s.mutations != nil {
-			policy.Capabilities = append(policy.Capabilities, capability)
-		}
-	}
+	policy, ownership := connectordomain.LaunchPolicy(approval, s.mutations != nil, s.processes != nil && s.mutations != nil)
 	launch := port.ConnectorLaunch{Host: host, Approval: approval, TurnCorrelation: ids[4],
 		Admission:   authority.Admission{Identity: authority.Identity{OwnerID: approval.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1}, AuthorityID: ids[2], ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: policy},
-		Participant: authority.ParticipantAdmission{ParticipantID: ids[3], Role: authority.Main, MutationOwnership: authority.NoOwnership}}
-	if slices.Contains(policy.Capabilities, authority.Write) {
-		// Existing Computer write-ownership policy, not Task/Chat membership.
-		launch.Participant.MutationOwnership = authority.TaskOwnership
-	}
+		Participant: authority.ParticipantAdmission{ParticipantID: ids[3], Role: authority.Main, MutationOwnership: ownership}}
 	resume, err := s.selectRetained(ctx, scope, in, &launch)
 	if err != nil {
 		guard.Close()
 		return nil, err
 	}
 	if in.ChallengeSha256 != nil {
-		value, decodeErr := hex.DecodeString(*in.ChallengeSha256)
-		if decodeErr != nil || len(value) != len(launch.VerificationChallenge) {
+		value, valid := connectordomain.ParseChallenge(*in.ChallengeSha256)
+		if !valid {
 			guard.Close()
 			return nil, computerUnavailable()
 		}
-		copy(launch.VerificationChallenge[:], value)
+		launch.VerificationChallenge = value
 	}
 	parts := spec.Attachment
 	parts.owner, err = connectorsvc.New(&sync.Mutex{}, s.journal, guard, s.clock, launch)
