@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -18,7 +19,20 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	h := newConnectorHarness(t)
 	p := Fixture{Owner: h.slot, Origin: connectorScopeDouble(), Service: h.owned.s,
 		Workspace: workspaceFixture(h.owned.s, h.owned.lease.execution), CollectionDone: make(chan struct{})}.Attempt()
-	h.stage("operation", p, false)
+	h.l.records["operation"] = &recordDouble{attempt: p, pending: true}
+	// The engine's Start is entered and its reservation ACK is lost.
+	h.owned.r.err = errors.New("lost reservation ACK")
+	_, started := h.owned.s.Start(context.Background(), StartRequest{OperationID: "operation"})
+	if f := failureOf(t, started); f.Code != "PROCESS_RESERVATION_UNKNOWN" || !f.Unknown || h.owned.r.calls != 1 {
+		t.Fatal("start did not end uncertain", f)
+	}
+	// Finish the record as Start does: the mapped failure, never settled.
+	h.l.With(func(held port.LedgerHeld[*Attempt]) {
+		held.Finish("operation", ledger.Outcome{Failure: engine(started), Settled: false})
+	})
+	if r := h.l.records["operation"]; r.pending || r.settled || failureOf(t, r.failure).Code != "PROCESS_RESERVATION_UNKNOWN" {
+		t.Fatal("record was not finished with the uncertain start", r)
+	}
 	query := ReadQuery{Slot: h.slot, OperationID: "operation", Request: ReadRequest{Handle: "owned-child"}}
 	_, err := h.c.Read(context.Background(), query)
 	if f := failureOf(t, err); f.Code != "PROCESS_HANDLE_MISMATCH" || f.Unknown {
