@@ -188,7 +188,7 @@ const words = new Set(
   canonical cold confirm consume consumer decoder delta digester directory event
   file filter follow grant graph helper infer latest launcher log original pack
   packet pipe promote refresh registry renew retain revision selector serve
-  staging surface swap tick borrow bridge child claim composer deactivate
+  staging surface swap tick borrow bridge child claim command composer deactivate
   dispatch external fingerprint finish fixture fuse image initialize installed
   interop later lookup merge observer offer open packaged parse portable preparer
   preserve proof protection receipt reconcile reconnect recorder recover
