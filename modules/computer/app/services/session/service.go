@@ -60,6 +60,11 @@ type Dependencies[A any] struct {
 	Codec    port.ConnectorCodec
 	Parts    port.ConnectorParts[A, *Slot[A]]
 	Journal  port.AccessRepository
+
+	// Checks and Verifier serve the connection check and the verification;
+	// a nil port refuses the operation that needs it.
+	Checks   port.CheckStore
+	Verifier port.ConnectorVerifier[A]
 }
 
 // Service is the only writer of the connector slot state.
@@ -81,6 +86,8 @@ type Service[A any] struct {
 	codec        port.ConnectorCodec
 	parts        port.ConnectorParts[A, *Slot[A]]
 	journal      port.AccessRepository
+	checks       port.CheckStore
+	verifier     port.ConnectorVerifier[A]
 
 	current           *Slot[A]
 	recentOpens       []time.Time // claimed Open attempts inside OpenWindow
@@ -105,7 +112,8 @@ func New[A any](d Dependencies[A]) (*Service[A], error) {
 	}
 	return &Service[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
 		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
-		recovery: d.Recovery, home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal}, nil
+		recovery: d.Recovery, home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal,
+		checks: d.Checks, verifier: d.Verifier}, nil
 }
 
 // enter takes the one admission. A nil or ended context, or one that ends
