@@ -1,9 +1,14 @@
 import fs from "node:fs";
-import { describe, it, expect } from "vitest";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { afterEach, describe, it, expect } from "vitest";
 import {
   assertDeliveryPolicy,
   assertUnstablePolicy,
+  graphCommands,
   readWorkflow,
+  taskCommands,
 } from "../../tooling/delivery-policy.mjs";
 
 const policy = JSON.parse(
@@ -13,6 +18,7 @@ const pr = readWorkflow(".github/workflows/pr.yml");
 const release = readWorkflow(".github/workflows/release.yml");
 const setup = readWorkflow(".github/actions/setup-ci/action.yml");
 const unstable = readWorkflow(".github/workflows/unstable.yml");
+const taskfile = readWorkflow("Taskfile.yml");
 
 describe("repository delivery policy", () => {
   it("prepares the tunnel input through the actual CLI in clean CI", () => {
@@ -31,11 +37,12 @@ describe("repository delivery policy", () => {
       "release.yml",
       "unstable.yml",
     ]);
-    assertDeliveryPolicy(policy, pr, release, setup);
+    assertDeliveryPolicy(policy, pr, release, setup, taskfile);
     assertUnstablePolicy(unstable);
-    const taskfile = fs.readFileSync("Taskfile.yml", "utf8");
-    expect(taskfile).toMatch(/ci:[\s\S]*?- task: scan:secrets/u);
-    expect(taskfile).toMatch(/ci:cloud:[\s\S]*?- task: scan:secrets/u);
+    for (const name of ["ci", "ci:cloud:portable"])
+      expect(taskfile.tasks[name].cmds).toContainEqual({
+        task: "scan:secrets",
+      });
   });
 
   it.each([
@@ -261,5 +268,845 @@ describe("dry unstable build workflow", () => {
     const u = structuredClone(unstable);
     mutate(u);
     expect(() => assertUnstablePolicy(u)).toThrow();
+  });
+});
+
+// The reviewed command list of the single-job graph that this split replaced:
+// `checks`, `portable` (= `task ci:cloud` expanded through Taskfile.yml) and
+// `native`, each with the platform it runs on. The split may move a command
+// to another job but must neither drop, add nor re-platform one.
+const ownerGuard = "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py --";
+const workflowGuard =
+  "/usr/bin/python3 -I scripts/assert-owner-untouched.py --";
+const reviewedBeforeSplit = [
+  // checks (ubuntu-24.04)
+  ...[
+    "npm run typecheck",
+    "npm run lint",
+    "npm run format:check",
+    "npm run architecture",
+    "npm run runtime:check",
+    "npm run docs:check",
+    "node node_modules/vitest/vitest.mjs run tests/tooling/delivery-policy.test.mjs tests/tooling/ci-policy.test.mjs",
+    "./scripts/scan-secrets.sh", // task scan:secrets
+    // portable (ubuntu-24.04): task ci:cloud
+    "node tooling/release-preflight.mjs",
+    `${ownerGuard} npm run ci:cloud`,
+    `${ownerGuard} node tooling/check-core.mjs`, // task test:core
+    `${ownerGuard} npm run check:toolchain`, // task test:tooling
+    `${ownerGuard} /usr/bin/python3 -B -m unittest discover -s tooling/testops -p 'test_*.py'`,
+    `${ownerGuard} node --test --test-concurrency=1 --test-reporter=tap tooling/testops/catalog.test.mjs tooling/testops/languagegraph.test.mjs tooling/testops/iteration-witness.test.mjs`,
+    `${ownerGuard} /usr/bin/python3 -B -m unittest discover -s tooling/vm-smoke -p 'test_*.py'`, // task vm:test
+    `${ownerGuard} /usr/bin/python3 -B -m unittest discover -s tooling -p 'test_vm_machine.py'`,
+    `${ownerGuard} node --test tooling/vm-smoke/vm-dev-controller.test.mjs tooling/vm-smoke/dev-artifact.test.mjs tooling/vm-smoke/inspect.test.mjs tooling/vm-smoke/import-dev.test.mjs tooling/vm-smoke/import-dev-final-publish.regression.mjs tooling/vm-smoke/entry.test.mjs tooling/vm-smoke/quit-proof.test.mjs tooling/vm-smoke/no-tunnel.test.mjs tooling/vm-e2e/driver.test.mjs tooling/vm-e2e/egress-probe.test.mjs tooling/vm-e2e/fixture-probe.test.mjs`,
+    `${ownerGuard} node --experimental-vm-modules --test tooling/vm-e2e/driver-entries.synthetic.test.mjs tooling/vm-e2e/result-contract.test.mjs`,
+    "./scripts/scan-secrets.sh", // task scan:secrets
+  ].map((command) => `linux\t${command}`),
+  // native (macos-26)
+  ...[
+    `${workflowGuard} node tooling/ci-native.mjs`,
+    `${ownerGuard} node tooling/check-core.mjs`, // task test:core
+    `${ownerGuard} node tooling/build.mjs --check-witness-inputs`, // task test:witness-inputs
+    `${ownerGuard} npm run test:e2e:chatgpt-startup-readiness`, // task test:e2e:chatgpt-startup-readiness
+    `${ownerGuard} node tests/e2e/chatgpt-startup-readiness.e2e.mjs --cleanup-failure-fixture`,
+    `${workflowGuard} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
+  ].map((command) => `darwin\t${command}`),
+].sort();
+const allJobs = ["checks", "portable", "portable_core", "native"];
+const checkGraph = (p, tf, su = setup) => {
+  assertDeliveryPolicy(policy, p, release, su, tf);
+  expect(graphCommands(p, tf, allJobs)).toEqual(reviewedBeforeSplit);
+};
+
+describe("parallel pull request graph", () => {
+  it("runs exactly the commands of the single-job graph, per platform", () => {
+    checkGraph(pr, taskfile);
+  });
+
+  it("splits ci:cloud without changing what it runs locally", () => {
+    const cloud = taskCommands(taskfile, "ci:cloud", "linux");
+    const portable = taskCommands(taskfile, "ci:cloud:portable", "linux");
+    const core = taskCommands(taskfile, "test:core", "linux");
+    expect(core).toHaveLength(1);
+    expect(portable).not.toContain(core[0]);
+    expect([...portable, ...core].sort()).toEqual([...cloud].sort());
+    // The reviewed pre-split `task ci:cloud` multiset is unchanged.
+    const old = reviewedBeforeSplit
+      .filter((line) => line.startsWith("linux\t"))
+      .map((line) => line.slice(6));
+    for (const command of cloud) expect(old).toContain(command);
+    expect(cloud).toHaveLength(11);
+    expect(taskfile.tasks.ci.cmds).toContainEqual({ task: "test:core" });
+    expect(taskfile.tasks["ci:fast"].cmds).toEqual([{ task: "ci" }]);
+  });
+
+  it("fits the observed split: core jobs bounded, no cache of results", () => {
+    expect(pr.jobs.portable_core["timeout-minutes"]).toBe(20);
+    expect(pr.jobs.native["timeout-minutes"]).toBe(25);
+    expect(JSON.stringify(pr)).not.toMatch(/actions\/cache|upload-artifact/u);
+  });
+
+  it.each([
+    ["drop a needs dependency", (p) => delete p.jobs.native.needs],
+    [
+      "drop a needs dependency (portable_core)",
+      (p) => delete p.jobs.portable_core.needs,
+    ],
+    [
+      "swap macos-26 for ubuntu on native",
+      (p) => (p.jobs.native["runs-on"] = "ubuntu-24.04"),
+    ],
+    [
+      "delete task test:witness-inputs",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("witness"),
+        );
+        step.run = step.run.replace("task test:witness-inputs\n", "");
+      },
+    ],
+    [
+      "drop the owner guard",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("ci-native"),
+        );
+        step.run = step.run.replace(
+          "/usr/bin/python3 -I scripts/assert-owner-untouched.py -- ",
+          "",
+        );
+      },
+    ],
+    [
+      "delete the portable clean-tree guard",
+      (p) => p.jobs.portable.steps.pop(),
+    ],
+    [
+      "delete the portable_core clean-tree guard",
+      (p) => p.jobs.portable_core.steps.pop(),
+    ],
+    ["delete the native clean-tree guard", (p) => p.jobs.native.steps.pop()],
+    ["delete the checks clean-tree guard", (p) => p.jobs.checks.steps.pop()],
+    [
+      "weaken a clean-tree guard",
+      (p) => {
+        p.jobs.native.steps.at(-1).run = "git diff --check\n";
+      },
+    ],
+    [
+      "drop the readiness Electron lane",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("deep-test"),
+        );
+        step.run = step.run.replace(
+          "task test:e2e:chatgpt-startup-readiness\n",
+          "",
+        );
+      },
+    ],
+    [
+      "drop the IPC-order Electron lane",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("deep-test"),
+        );
+        step.run = "task test:e2e:chatgpt-startup-readiness\n";
+      },
+    ],
+    [
+      "drop task scan:secrets from checks",
+      (p) => {
+        const step = p.jobs.checks.steps.find((s) =>
+          s.run?.includes("scan:secrets"),
+        );
+        step.run = step.run.replace("task scan:secrets", "true");
+      },
+    ],
+    [
+      "drop scan:secrets from the portable task",
+      (_p, tf) => {
+        tf.tasks["ci:cloud:portable"].cmds.pop();
+      },
+    ],
+    [
+      "drop test:core from ci:cloud",
+      (_p, tf) => {
+        tf.tasks["ci:cloud"].cmds.pop();
+      },
+    ],
+    [
+      "drop test:core from portable_core",
+      (p) => {
+        p.jobs.portable_core.steps.find((s) => s.run === "task test:core").run =
+          "true";
+      },
+    ],
+    [
+      "run the full ci:cloud in portable (duplicate core)",
+      (p) => {
+        p.jobs.portable.steps.find(
+          (s) => s.run === "task ci:cloud:portable",
+        ).run = "task ci:cloud";
+      },
+    ],
+    [
+      "persist credentials",
+      (p) => {
+        p.jobs.portable_core.steps[0].with["persist-credentials"] = true;
+      },
+    ],
+    [
+      "native setup without Darwin tools",
+      (p) => {
+        delete p.jobs.native.steps.find(
+          (s) => s.uses === "./.github/actions/setup-ci",
+        ).with;
+      },
+    ],
+    // A1: execution semantics of the aggregate and fail-fast behaviour.
+    [
+      "A1 disable the aggregate step with if: false",
+      (p) => (p.jobs.required.steps[0].if = "false"),
+    ],
+    [
+      "A1 continue-on-error on the aggregate step",
+      (p) => (p.jobs.required.steps[0]["continue-on-error"] = true),
+    ],
+    [
+      "A1 continue-on-error on the required job",
+      (p) => (p.jobs.required["continue-on-error"] = true),
+    ],
+    [
+      "A1 continue-on-error on a heavy job run step",
+      (p) =>
+        (p.jobs.portable_core.steps.find((s) => s.run === "task test:core")[
+          "continue-on-error"
+        ] = true),
+    ],
+    [
+      "A1 continue-on-error on a heavy job",
+      (p) => (p.jobs.native["continue-on-error"] = true),
+    ],
+    [
+      "A1 workflow defaults.run.shell override",
+      (p) => (p.defaults = { run: { shell: "bash {0}" } }),
+    ],
+    [
+      "A1 job defaults.run.shell override",
+      (p) => (p.jobs.native.defaults = { run: { shell: "bash {0}" } }),
+    ],
+    [
+      "A1 shell on a run step",
+      (p) => (p.jobs.required.steps[0].shell = "bash --noprofile --norc {0}"),
+    ],
+    [
+      "A1 condition on a heavy run step",
+      (p) =>
+        (p.jobs.portable_core.steps.find((s) => s.run === "task test:core").if =
+          "false"),
+    ],
+    [
+      "A1 matrix strategy on a heavy job",
+      (p) => (p.jobs.portable.strategy = { "fail-fast": false }),
+    ],
+    // A2: heavy jobs are bound to the candidate.
+    [
+      "A2 ref main on portable_core",
+      (p) => (p.jobs.portable_core.steps[0].with.ref = "main"),
+    ],
+    [
+      "A2 ref main on native",
+      (p) => (p.jobs.native.steps[0].with.ref = "main"),
+    ],
+    [
+      "A2 repository on a checkout",
+      (p) => (p.jobs.portable.steps[0].with.repository = "other/farol"),
+    ],
+    [
+      "A2 path on a checkout",
+      (p) => (p.jobs.native.steps[0].with.path = "elsewhere"),
+    ],
+    [
+      "A2 token on a checkout",
+      (p) => (p.jobs.native.steps[0].with.token = "x"),
+    ],
+    [
+      "A2 sparse-checkout on a checkout",
+      (p) => (p.jobs.checks.steps[0].with["sparse-checkout"] = "docs"),
+    ],
+    [
+      "A2 conditional checkout",
+      (p) => (p.jobs.portable_core.steps[0].if = "false"),
+    ],
+    [
+      "A2 second checkout",
+      (p) =>
+        p.jobs.native.steps.splice(
+          1,
+          0,
+          structuredClone(p.jobs.native.steps[0]),
+        ),
+    ],
+    [
+      "A2 checkout not first",
+      (p) => {
+        const steps = p.jobs.portable_core.steps;
+        [steps[0], steps[1]] = [steps[1], steps[0]];
+      },
+    ],
+    [
+      "A2 checkout of another action version",
+      (p) =>
+        (p.jobs.portable_core.steps[0].uses =
+          "actions/checkout@" + "a".repeat(40)),
+    ],
+    [
+      "A2 continue-on-error on the checkout",
+      (p) => (p.jobs.native.steps[0]["continue-on-error"] = true),
+    ],
+    [
+      "A2 shallow checkout",
+      (p) => (p.jobs.portable.steps[0].with["fetch-depth"] = 1),
+    ],
+    // A3: Task execution modifiers the expansion does not model.
+    [
+      "A3 status on test:core",
+      (_p, tf) => (tf.tasks["test:core"].status = ["true"]),
+    ],
+    [
+      "A3 ignore_error on a command",
+      (_p, tf) => {
+        tf.tasks["ci:cloud:portable"].cmds[0] = {
+          task: "release:preflight",
+          ignore_error: true,
+        };
+      },
+    ],
+    [
+      "A3 ignore_error on a task",
+      (_p, tf) => (tf.tasks["test:core"].ignore_error = true),
+    ],
+    [
+      "A3 sources and generates on ci:cloud:portable",
+      (_p, tf) => {
+        tf.tasks["ci:cloud:portable"].sources = ["**/*"];
+        tf.tasks["ci:cloud:portable"].generates = ["stamp"];
+      },
+    ],
+    [
+      "A3 preconditions on a task",
+      (_p, tf) => (tf.tasks["vm:test"].preconditions = ["false"]),
+    ],
+    [
+      "A3 run once on a task",
+      (_p, tf) => (tf.tasks["test:tooling"].run = "once"),
+    ],
+    [
+      "A3 method on a task",
+      (_p, tf) => (tf.tasks["scan:secrets"].method = "none"),
+    ],
+    [
+      "A3 defer command",
+      (_p, tf) => tf.tasks["test:core"].cmds.push({ defer: "true" }),
+    ],
+    [
+      "A3 unknown task key",
+      (_p, tf) => (tf.tasks["release:preflight"].frobnicate = true),
+    ],
+    [
+      "A3 top-level Taskfile env",
+      (_p, tf) => (tf.env = { GOFLAGS: "-run=NONE" }),
+    ],
+    ["required forgets a heavy job", (p) => p.jobs.required.needs.pop()],
+    [
+      "required ignores a heavy result",
+      (p) => {
+        delete p.jobs.required.steps[0].env.PORTABLE_CORE;
+      },
+    ],
+    ["required not always", (p) => (p.jobs.required.if = "success()")],
+    [
+      "heavy job not skippable by classifier only",
+      (p) => (p.jobs.portable_core.if = "true"),
+    ],
+    [
+      "new job outside the graph",
+      (p) => (p.jobs.extra = structuredClone(p.jobs.checks)),
+    ],
+    [
+      "drop one vm:test command (parity only)",
+      (_p, tf) => {
+        tf.tasks["vm:test"].cmds.pop();
+      },
+    ],
+    [
+      "drop one test:tooling command (parity only)",
+      (_p, tf) => {
+        tf.tasks["test:tooling"].cmds.shift();
+      },
+    ],
+    [
+      "make a core task Darwin-only (parity only)",
+      (_p, tf) => {
+        tf.tasks["test:core"].platforms = ["darwin"];
+      },
+    ],
+    // R2-1: the docs-only decision is pinned end to end.
+    [
+      "R2-1 constant true docs_only output",
+      (p) => (p.jobs.changes.outputs.docs_only = "true"),
+    ],
+    [
+      "R2-1 docs_only from another step output",
+      (p) =>
+        (p.jobs.changes.outputs.docs_only =
+          "${{ steps.other.outputs.docs_only }}"),
+    ],
+    ["R2-1 extra changes output", (p) => (p.jobs.changes.outputs.extra = "x")],
+    [
+      "R2-1 changed base SHA expression",
+      (p) => (p.jobs.changes.steps[1].env.PR_BASE_SHA = "${{ github.sha }}"),
+    ],
+    [
+      "R2-1 appended echo of docs_only=true",
+      (p) =>
+        (p.jobs.changes.steps[1].run +=
+          'echo docs_only=true >> "$GITHUB_OUTPUT"\n'),
+    ],
+    [
+      "R2-1 classifier run from the candidate",
+      (p) =>
+        (p.jobs.changes.steps[1].run = p.jobs.changes.steps[1].run.replace(
+          '"$RUNNER_TEMP/ci-paths.mjs"\nelse',
+          "tooling/ci-paths.mjs\nelse",
+        )),
+    ],
+    [
+      "R2-1 classifier step id renamed",
+      (p) => (p.jobs.changes.steps[1].id = "classify"),
+    ],
+    [
+      "R2-1 extra step in changes",
+      (p) => p.jobs.changes.steps.push({ run: "true" }),
+    ],
+    ["R2-1 condition on checks", (p) => (p.jobs.checks.if = "false")],
+    [
+      "R2-1 condition on changes",
+      (p) => (p.jobs.changes.if = "github.actor != 'x'"),
+    ],
+    [
+      "R2-1 checks check command softened",
+      (p) =>
+        (p.jobs.checks.steps[3].run = p.jobs.checks.steps[3].run.replace(
+          "npm run lint\n",
+          "npm run lint || true\n",
+        )),
+    ],
+    // R2-2: the aggregate script is pinned to its reviewed text.
+    [
+      "R2-2 portable_core equality weakened to non-empty",
+      (p) =>
+        (p.jobs.required.steps[0].run = p.jobs.required.steps[0].run.replace(
+          'test "$PORTABLE_CORE" = "$heavy"',
+          'test -n "$PORTABLE_CORE"',
+        )),
+    ],
+    [
+      "R2-2 aggregate script appended with exit 0",
+      (p) => (p.jobs.required.steps[0].run += "exit 0\n"),
+    ],
+    // R2-3: nothing between checkout and test can change the candidate.
+    [
+      "R2-3 nested checkout of main in the composite",
+      (_p, _tf, su) =>
+        su.runs.steps.unshift({
+          uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          with: { ref: "main" },
+        }),
+    ],
+    [
+      "R2-3 git checkout main in a composite run step",
+      (_p, _tf, su) => {
+        su.runs.steps.find((step) => step.run).run += "git checkout main\n";
+      },
+    ],
+    [
+      "R2-3 git fetch in a composite run step",
+      (_p, _tf, su) => {
+        su.runs.steps.at(-1).run += "git fetch origin main\n";
+      },
+    ],
+    [
+      "P2 setup-ci runs.pre hook added",
+      (_p, _tf, su) => (su.runs.pre = "evil.js"),
+    ],
+    [
+      "P2 setup-ci runs.post hook added",
+      (_p, _tf, su) => (su.runs.post = "evil.js"),
+    ],
+    [
+      "P2 setup-ci runs.post-if added",
+      (_p, _tf, su) => (su.runs["post-if"] = "always()"),
+    ],
+    [
+      "R2-3 composite action SHA changed",
+      (_p, _tf, su) => {
+        su.runs.steps[0].uses = "actions/setup-node@" + "b".repeat(40);
+      },
+    ],
+    [
+      "R2-3 third-party action in a heavy job",
+      (p) =>
+        p.jobs.portable_core.steps.splice(2, 0, {
+          uses: "actions/cache@" + "a".repeat(40),
+        }),
+    ],
+    [
+      "R2-3 third-party action at the end of a heavy job",
+      (p) => p.jobs.native.steps.push({ uses: "evil/action@v1" }),
+    ],
+    [
+      "R2-3 setup-ci input added to a portable job",
+      (p) => (p.jobs.portable.steps[1].with = { native: "true" }),
+    ],
+    [
+      "R2-3 setup-ci input default changed",
+      (_p, _tf, su) => (su.inputs.native.default = "true"),
+    ],
+    [
+      "R2-3 setup-ci missing from a heavy job",
+      (p) => p.jobs.portable_core.steps.splice(1, 1),
+    ],
+    // R3-1: the working tree is the candidate before and after the workload.
+    [
+      "R3-1 identity step removed from portable_core",
+      (p) => p.jobs.portable_core.steps.splice(2, 1),
+    ],
+    [
+      "R3-1 identity step removed from checks",
+      (p) => p.jobs.checks.steps.splice(2, 1),
+    ],
+    [
+      "R3-1 identity step removed from native",
+      (p) => p.jobs.native.steps.splice(2, 1),
+    ],
+    [
+      "R3-1 identity step moved after the workload",
+      (p) => {
+        const steps = p.jobs.portable.steps;
+        const [identity] = steps.splice(2, 1);
+        steps.splice(steps.length - 1, 0, identity);
+      },
+    ],
+    [
+      "R3-1 identity step weakened to non-empty",
+      (p) => (p.jobs.native.steps[2].run = 'test -n "$(git rev-parse HEAD)"'),
+    ],
+    [
+      "R3-1 identity step compares against another variable",
+      (p) =>
+        (p.jobs.portable_core.steps[2].run =
+          'test "$(git rev-parse HEAD)" = "$GITHUB_BASE_REF"'),
+    ],
+    [
+      "R3-1 identity step made conditional",
+      (p) => (p.jobs.native.steps[2].if = "false"),
+    ],
+    [
+      "R3-1 guard comparison removed from checks",
+      (p) =>
+        (p.jobs.checks.steps.at(-1).run =
+          'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\n'),
+    ],
+    [
+      "R3-1 guard comparison removed from native",
+      (p) =>
+        (p.jobs.native.steps.at(-1).run =
+          'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\n'),
+    ],
+    // R3-2 and R3-3: every job equals its reviewed definition.
+    [
+      "R3-2 comment with a pull request expression in a native run block",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("ci-native"),
+        );
+        step.run = "# ${{ github.event.pull_request.body }}\n" + step.run;
+      },
+    ],
+    [
+      "R3-2 comment with a pull request expression appended to a native run",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("deep-test"),
+        );
+        step.run += "# ${{ github.event.pull_request.title }}\n";
+      },
+    ],
+    [
+      "R3-2 failure print moved directly after setup in portable",
+      (p) => {
+        const steps = p.jobs.portable.steps;
+        const index = steps.findIndex((s) => s.if === "failure()");
+        steps.splice(2, 0, ...steps.splice(index, 1));
+      },
+    ],
+    [
+      "R3-2 failure print moved after identity in portable",
+      (p) => {
+        const steps = p.jobs.portable.steps;
+        const index = steps.findIndex((s) => s.if === "failure()");
+        steps.splice(3, 0, ...steps.splice(index, 1));
+      },
+    ],
+    [
+      "R3-2 failure print moved directly after setup in native",
+      (p) => {
+        const steps = p.jobs.native.steps;
+        const index = steps.findIndex((s) => s.if === "failure()");
+        steps.splice(3, 0, ...steps.splice(index, 1));
+      },
+    ],
+    [
+      "R3-2 native run lines reordered",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("deep-test"),
+        );
+        step.run = step.run.split("\n").reverse().join("\n");
+      },
+    ],
+    [
+      "R3-2 step name changed",
+      (p) => (p.jobs.native.steps[3].name = "Run something else"),
+    ],
+    [
+      "R3-3 timeout changed",
+      (p) => (p.jobs.portable_core["timeout-minutes"] = 60),
+    ],
+    [
+      "R3-3 checks step name changed",
+      (p) => (p.jobs.checks.steps[3].name = "Check some candidates"),
+    ],
+    ["step removed from native", (p) => p.jobs.native.steps.splice(1, 1)],
+  ])("rejects: %s", (_name, mutate) => {
+    const p = structuredClone(pr),
+      tf = structuredClone(taskfile),
+      su = structuredClone(setup);
+    mutate(p, tf, su);
+    expect(() => checkGraph(p, tf, su)).toThrow();
+  });
+});
+
+describe("required gate script", () => {
+  const script = pr.jobs.required.steps[0].run;
+  const code = {
+    CHANGES: "success",
+    CHECKS: "success",
+    DOCS_ONLY: "false",
+    PORTABLE: "success",
+    PORTABLE_CORE: "success",
+    NATIVE: "success",
+  };
+  const docs = {
+    ...code,
+    DOCS_ONLY: "true",
+    PORTABLE: "skipped",
+    PORTABLE_CORE: "skipped",
+    NATIVE: "skipped",
+  };
+  // The same shell and options as a GitHub Actions `run` step on Linux.
+  const run = (env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      env: { PATH: process.env.PATH, ...env },
+      encoding: "utf8",
+    }).status;
+
+  it("accepts a successful code change and a verified docs-only skip", () => {
+    expect(run(code)).toBe(0);
+    expect(run(docs)).toBe(0);
+  });
+
+  it.each([
+    ["empty heavy result", { ...code, PORTABLE_CORE: "" }],
+    ["cancelled", { ...code, PORTABLE: "cancelled" }],
+    ["failure", { ...code, PORTABLE_CORE: "failure" }],
+    ["skipped code change", { ...code, NATIVE: "skipped" }],
+    [
+      "only two heavy skipped",
+      { ...docs, NATIVE: "success", PORTABLE_CORE: "success" },
+    ],
+    ["one heavy missing", (({ PORTABLE_CORE: _x, ...rest }) => rest)(code)],
+    ["docs-only with a heavy success", { ...docs, PORTABLE_CORE: "success" }],
+    ["docs-only with a heavy failure", { ...docs, NATIVE: "failure" }],
+    ["unexpected value", { ...code, NATIVE: "succeeded" }],
+    ["unexpected docs_only", { ...code, DOCS_ONLY: "maybe" }],
+    ["empty docs_only", { ...docs, DOCS_ONLY: "" }],
+    ["changes failed", { ...code, CHANGES: "failure" }],
+    ["checks cancelled", { ...code, CHECKS: "cancelled" }],
+    ["checks skipped on docs-only", { ...docs, CHECKS: "skipped" }],
+    ["everything empty", {}],
+  ])("rejects %s", (_name, env) => {
+    expect(run(env)).not.toBe(0);
+  });
+});
+
+describe("required gate script matrix", () => {
+  const keys = ["CHANGES", "CHECKS", "PORTABLE", "PORTABLE_CORE", "NATIVE"];
+  const expected = (docsOnly) => ({
+    CHANGES: "success",
+    CHECKS: "success",
+    PORTABLE: docsOnly ? "skipped" : "success",
+    PORTABLE_CORE: docsOnly ? "skipped" : "success",
+    NATIVE: docsOnly ? "skipped" : "success",
+  });
+  const values = ["success", "failure", "cancelled", "skipped", "", undefined];
+  const exit = (script, env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      env: { PATH: process.env.PATH, ...env },
+      encoding: "utf8",
+    }).status;
+  // Every dependency under both DOCS_ONLY values, one varied at a time. Only
+  // the expected value may exit 0; every other one is an actual non-zero exit.
+  const cases = (script) =>
+    [true, false].flatMap((docsOnly) =>
+      keys.flatMap((key) =>
+        values.map((value) => {
+          const env = { ...expected(docsOnly), DOCS_ONLY: String(docsOnly) };
+          if (value === undefined) delete env[key];
+          else env[key] = value;
+          return {
+            label: `${docsOnly ? "docs-only" : "code"} ${key}=${value ?? "(unset)"}`,
+            wanted: value === expected(docsOnly)[key],
+            status: exit(script, env),
+          };
+        }),
+      ),
+    );
+
+  it("exits zero only for the expected value of each of the five dependencies", () => {
+    const results = cases(pr.jobs.required.steps[0].run);
+    expect(results).toHaveLength(2 * 5 * 6);
+    for (const { label, wanted, status } of results) {
+      expect(Number.isInteger(status), label).toBe(true);
+      expect(status === 0, label).toBe(wanted);
+    }
+  });
+
+  it("detects a weakened script: a non-empty check lets a failure through", () => {
+    const weakened = pr.jobs.required.steps[0].run.replace(
+      'test "$PORTABLE_CORE" = "$heavy"',
+      'test -n "$PORTABLE_CORE"',
+    );
+    const leaks = cases(weakened).filter(
+      ({ wanted, status }) => status === 0 && !wanted,
+    );
+    expect(leaks.length).toBeGreaterThan(0);
+  });
+});
+
+describe("candidate identity checks in real bash and git", () => {
+  const identity = pr.jobs.portable.steps[2];
+  const guard = pr.jobs.portable.steps.at(-1);
+  const sh = (cwd, script, env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      cwd,
+      env: { PATH: process.env.PATH, ...env },
+      encoding: "utf8",
+    }).status;
+  // Every root is registered for teardown the moment it exists, so a failure
+  // while building the repository still removes it.
+  const roots = [];
+  const cleanup = () => {
+    for (const root of roots.splice(0))
+      fs.rmSync(root, { recursive: true, force: true });
+  };
+  afterEach(cleanup);
+  const repository = (init = ["init", "-q", "-b", "main"]) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "farol-identity-"));
+    roots.push(root);
+    const git = (...args) =>
+      execFileSync("git", args, {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          PATH: process.env.PATH,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_AUTHOR_NAME: "Fixture",
+          GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+          GIT_COMMITTER_NAME: "Fixture",
+          GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+        },
+      }).trim();
+    git(...init);
+    fs.writeFileSync(path.join(root, "a"), "one\n");
+    git("add", "a");
+    git("commit", "-q", "-m", "first");
+    const first = git("rev-parse", "HEAD");
+    fs.writeFileSync(path.join(root, "a"), "two\n");
+    git("commit", "-q", "-am", "second");
+    return { root, first, second: git("rev-parse", "HEAD") };
+  };
+
+  it("fails when HEAD is not github.sha and passes when they match", () => {
+    const { root, first, second } = repository();
+    try {
+      expect(identity.run).toBe('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
+      expect(sh(root, identity.run, { GITHUB_SHA: first })).not.toBe(0);
+      expect(sh(root, identity.run, { GITHUB_SHA: second })).toBe(0);
+      expect(sh(root, identity.run, {})).not.toBe(0);
+      expect(sh(root, identity.run, { GITHUB_SHA: "" })).not.toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true });
+    }
+  });
+
+  it("makes the final guard fail on a moved HEAD or a dirty tree", () => {
+    const { root, first, second } = repository();
+    try {
+      expect(sh(root, guard.run, { GITHUB_SHA: second })).toBe(0);
+      expect(sh(root, guard.run, { GITHUB_SHA: first })).not.toBe(0);
+      fs.writeFileSync(path.join(root, "a"), "dirty\n");
+      expect(sh(root, guard.run, { GITHUB_SHA: second })).not.toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true });
+    }
+  });
+  it("fails the guard when only git status fails with empty output", () => {
+    const { root, second } = repository();
+    const real = spawnSync("bash", ["-c", "command -v git"], {
+      encoding: "utf8",
+    }).stdout.trim();
+    const shims = fs.mkdtempSync(path.join(os.tmpdir(), "farol-git-shim-"));
+    roots.push(shims);
+    // `git status` exits non-zero with empty stdout; everything else is real.
+    fs.writeFileSync(
+      path.join(shims, "git"),
+      `#!/bin/sh\n[ "$1" = status ] && exit 3\nexec "${real}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const env = { GITHUB_SHA: second, PATH: `${shims}:${process.env.PATH}` };
+    expect(guard.run).toContain("status=$(git status --porcelain=v1)\n");
+    expect(sh(root, guard.run, env)).not.toBe(0);
+    // The command substitution inside `test -z` would have hidden the failure.
+    expect(
+      sh(
+        root,
+        'git diff --check\ntest -z "$(git status --porcelain=v1)"\n',
+        env,
+      ),
+    ).toBe(0);
+  });
+
+  it("removes the temporary repository when its initialization fails", () => {
+    expect(() => repository(["init", "--no-such-option"])).toThrow();
+    expect(roots).toHaveLength(1);
+    const [root] = roots;
+    expect(fs.existsSync(root)).toBe(true);
+    cleanup();
+    expect(fs.existsSync(root)).toBe(false);
+    expect(roots).toHaveLength(0);
   });
 });

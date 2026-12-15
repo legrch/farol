@@ -17,20 +17,68 @@ The `changes` job quickly classifies changed paths on Ubuntu. A separate
 Ubuntu `checks` job always runs type, lint, format, architecture, runtime and
 documentation checks, delivery-parity checks, and `scan:secrets`, in parallel
 with the heavy jobs.
-The `portable` job also runs on Ubuntu and executes `task ci:cloud`, covering
-toolchain and type checks, lint and formatting, architecture and runtime checks,
-documentation, Cloud-selected unit and renderer checks, core Go checks, tooling,
-and secret scanning. It may be skipped only when the changed paths match the
-strict docs-only allowlist.
+The heavy work runs as three parallel jobs, so a pull request waits for the
+slowest one rather than their sum. Together they run every command that the
+previous single `portable` and `native` jobs ran; only the Linux core gate
+moved to its own job.
+Each may be skipped only when the changed paths match the strict docs-only
+allowlist.
 
-The `native` job runs on `macos-26`. It selects the complement of
-the `cloudDeferredFiles` and `cloudMixedFiles` inventories with the
-native-selection runner in `tooling/ci-native.mjs`, then runs that selection,
-`task test:core` and `task test:witness-inputs` on one runner. Mixed files run in full on macOS, so a small
-portable overlap avoids brittle inverse test-name filters. This preserves native coverage for the files excluded or partially
-selected by the Cloud profile.
+- `portable` runs on Ubuntu and executes `task ci:cloud:portable`, which is
+  `task ci:cloud` without `task test:core`: the release preflight, toolchain and
+  type checks, lint and formatting, architecture and runtime checks,
+  documentation, Cloud-selected unit and renderer checks, tooling, VM
+  isolation tests, and secret scanning. `task ci:cloud` itself is that task
+  followed by `task test:core`, so a local run keeps its full meaning and the
+  two cannot drift.
+- `portable_core` runs on Ubuntu and executes `task test:core`: generated
+  bindings, Go import enforcement, root and nested Go race/vet, protocol tests
+  and strict desktop bridge compilation.
+- `native` runs on `macos-26`. It selects the complement of the
+  `cloudDeferredFiles` and `cloudMixedFiles` inventories with the
+  native-selection runner in `tooling/ci-native.mjs` and runs that selection,
+  then `task test:core` and `task test:witness-inputs` in the same step, then the
+  two hidden Electron lanes below. Mixed files run in full on macOS, so
+  a small portable overlap avoids brittle inverse test-name filters. This
+  preserves native coverage for the files excluded or partially selected by the
+  Cloud profile.
 
-After those commands the `native` job runs two hermetic hidden-Electron e2e
+One macOS runner is used per pull request. The Darwin core gate stays in
+`native` because it reuses the Go build cache that the native selection warms
+(a separate Mac job measured slower than the single job it replaced), and
+because every macOS job waits for runner capacity and counts against the
+account's concurrent macOS limit.
+
+`checks` and the three heavy jobs require, right after `setup-ci`, that the
+checked-out `HEAD` is `GITHUB_SHA` (for a pull request, the commit the checkout
+leaves detached) and end with a guard that requires an unchanged tree and the
+same `HEAD` again. These checks detect revision drift in the working tree; they
+do not make the candidate's own code trustworthy, which still needs independent
+review. The `portable` and `native` jobs print the failed test-scope cases on
+failure.
+
+Parity is machine-checked: `tests/tooling/delivery-policy.test.mjs` expands each
+job's commands through `Taskfile.yml` and requires the same commands on the same
+platform as the reviewed list of the single-job graph, and the delivery policy
+pins the job graph, runners, `needs`, guards and the `required` script, and
+compares every job of `pr.yml` with its reviewed definition in
+`tooling/reviewed-ci-steps.mjs` (steps, names, order, run text, timeouts). It also
+requires that nothing changes how jobs execute: an unconditional aggregate
+step, no `continue-on-error`, `defaults`, `shell` or `strategy`, exactly one
+unconditional first checkout per job with only `fetch-depth: 0` and
+`persist-credentials: false`, and only the Taskfile keys (`desc`, `cmds`,
+`platforms`) that the command expansion models. The policy also pins the
+`changes` job (the base-branch classifier and the `docs_only` output), the
+`checks` steps, the exact text of the `required` script and the `setup-ci`
+action, and allows actions in source-consuming jobs only as the checkout first
+and `setup-ci` second; `setup-ci` may not check out or fetch other revisions.
+Moving a command between jobs is therefore a reviewed change to that list.
+Coverage by executed test is not machine-compared here: only
+`tooling/test-scopes.mjs` suites write per-test evidence, so for the core gate,
+tooling, VM tests, the Electron lanes and the secret scan command parity is the
+evidence.
+
+After the selection the `native` job runs two hermetic hidden-Electron e2e
 lanes, reusing the Electron runtime that the setup action installed (no build
 and no package step): `task test:e2e:chatgpt-startup-readiness` (the readiness
 run plus its `--cleanup-failure-fixture` run) and
@@ -55,9 +103,11 @@ the host CPU count. It changes no test selection, operation timeout, race check
 or unavailable/unknown result predicate. A passing isolated test is diagnostic
 evidence; only the completed aggregate gate accepts the candidate.
 
-The final Ubuntu `required` job is the stable status check. It rejects failed or
-cancelled checks. It accepts skipped heavy checks only when path classification
-has established that the change is docs-only. A successful portable source
+The final Ubuntu `required` job is the stable status check. It needs `changes`,
+`checks` and the three heavy jobs and rejects any failed, cancelled, missing or unexpected result. For
+a code change `checks` and all three heavy jobs must be exactly `success`; it
+accepts skipped heavy jobs only when path classification has established that
+the change is docs-only, and then all three must be exactly `skipped`. A successful portable source
 check is source evidence; it does not establish native qualification, package
 acceptance, installation, or live behavior.
 
@@ -256,8 +306,8 @@ service targets:
 | Work                   | Observed duration                                             |
 | ---------------------- | ------------------------------------------------------------- |
 | `checks` (every PR)    | 2.5–4 minutes                                                 |
-| `portable`             | 13.5–17 minutes                                               |
-| `native`               | 15–16 minutes                                                 |
+| `portable`             | 13.5–17 minutes, single job before the split                  |
+| `native`               | 15–16 minutes, single job before the split                    |
 | Pull request, all jobs | 16–17 minutes                                                 |
 | Tag build job          | 21 minutes: full `task ci` 18.5, `task package` 1, assets 0.2 |
 | Tag build runner queue | 5 minutes before the job started                              |
@@ -270,6 +320,11 @@ release; GitHub may replace older pending runs in the same concurrency group,
 so observe each intended tag run rather than treating a pushed tag as success.
 Do not move a published tag or use a rerun to overwrite release assets.
 
-The pull request goal is at most 15 minutes. The observed runs above take
-16–17 minutes, so the goal is not met yet. Native or resource prerequisites can
+The pull request goal is at most 15 minutes. The observed runs above took
+16–17 minutes before the Linux core gate was split off. The first hosted
+measurement of the Linux split (`portable` 7.7 and `portable_core` 7.0 minutes,
+against 19.1 before) is encouraging; the Mac split that was tried first was not
+faster, so `native` is a single job again. Measure each job attempt separately: a cancelled
+and retried job is a different attempt, so never sum or average across
+attempts. The pull request uses one macOS runner. Native or resource prerequisites can
 block a run; do not bypass them to meet the goal.

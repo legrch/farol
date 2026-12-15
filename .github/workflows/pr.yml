@@ -46,6 +46,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Check every candidate including docs-only changes
         run: |
           npm run typecheck
@@ -59,8 +61,15 @@ jobs:
       - name: Require unchanged source
         run: |
           git diff --check
-          test -z "$(git status --porcelain=v1)"
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
+  # The heavy work runs as three parallel jobs so a pull request waits for the
+  # slowest one, not their sum. `task ci:cloud:portable` plus `task test:core`
+  # is `task ci:cloud`; the Darwin core gate stays in `native` because it reuses
+  # the Go build cache that the native selection warms, and one macOS runner
+  # per pull request is all the account's capacity allows.
   portable:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
@@ -72,15 +81,41 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
-      - name: Run the portable source profile
-        run: task ci:cloud
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run the portable source profile without the core gate
+        run: task ci:cloud:portable
       - name: Show the failed portable cases
         if: failure()
         run: node tooling/print-failed-scope.mjs _output/evidence/test-scopes
       - name: Require unchanged source
         run: |
           git diff --check
-          test -z "$(git status --porcelain=v1)"
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+  portable_core:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run the portable core gate
+        run: task test:core
+      - name: Require unchanged source
+        run: |
+          git diff --check
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   native:
     needs: changes
@@ -95,6 +130,8 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           native: "true"
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run deferred Darwin cases and Go platform checks
         run: |
           /usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs
@@ -114,28 +151,32 @@ jobs:
       - name: Require unchanged source
         run: |
           git diff --check
-          test -z "$(git status --porcelain=v1)"
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   required:
     if: always()
-    needs: [changes, checks, portable, native]
+    needs: [changes, checks, portable, portable_core, native]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Require successful checks or verified docs-only skips
         env:
-          CHECKS: ${{ needs.checks.result }}
           CHANGES: ${{ needs.changes.result }}
+          CHECKS: ${{ needs.checks.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           PORTABLE: ${{ needs.portable.result }}
+          PORTABLE_CORE: ${{ needs.portable_core.result }}
           NATIVE: ${{ needs.native.result }}
         run: |
           test "$CHANGES" = success
           test "$CHECKS" = success
-          if [ "$DOCS_ONLY" = true ]; then
-            test "$PORTABLE" = skipped
-            test "$NATIVE" = skipped
-          else
-            test "$PORTABLE" = success
-            test "$NATIVE" = success
-          fi
+          case "$DOCS_ONLY" in
+            true) heavy=skipped ;;
+            false) heavy=success ;;
+            *) exit 1 ;;
+          esac
+          test "$PORTABLE" = "$heavy"
+          test "$PORTABLE_CORE" = "$heavy"
+          test "$NATIVE" = "$heavy"

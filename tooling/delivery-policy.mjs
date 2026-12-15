@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { parseDocument } from "yaml";
+import {
+  CHANGES_OUTPUTS,
+  CHANGES_STEPS,
+  CHECKS_STEPS,
+  REQUIRED_RUN,
+  REVIEWED_JOBS,
+  SETUP_CI,
+} from "./reviewed-ci-steps.mjs";
 
 export function readWorkflow(file) {
   const document = parseDocument(fs.readFileSync(file, "utf8"), {
@@ -10,7 +18,111 @@ export function readWorkflow(file) {
   return document.toJS();
 }
 
-export function assertDeliveryPolicy(policy, pr, release, setup) {
+const OWNER_GUARD = "/usr/bin/python3 -I scripts/assert-owner-untouched.py --";
+const CLEAN_TREE_GUARD = `git diff --check
+status=$(git status --porcelain=v1)
+test -z "$status"
+test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+`;
+// For a pull_request the checkout leaves HEAD detached at github.sha. This
+// detects revision drift in the working tree only; it does not make code of
+// the candidate trustworthy.
+const IDENTITY_STEP = {
+  name: "Require the checked-out candidate",
+  run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+};
+const FAILED_SCOPE_PRINT =
+  "node tooling/print-failed-scope.mjs _output/evidence/test-scopes";
+const HEAVY_JOBS = ["portable", "portable_core", "native"];
+const TASK_KEYS = ["desc", "cmds", "platforms"];
+const CHECKOUT_USES =
+  "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683";
+const WORKFLOW_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];
+const JOB_KEYS = [
+  "runs-on",
+  "timeout-minutes",
+  "needs",
+  "if",
+  "outputs",
+  "steps",
+];
+const STEP_KEYS = ["name", "id", "uses", "with", "env", "run", "if"];
+const PLATFORM = { "ubuntu-24.04": "linux", "macos-26": "darwin" };
+
+// Expand one Taskfile task into the ordered shell commands it executes on a
+// platform. A `task:` reference expands in place; a task whose `platforms`
+// exclude the platform is skipped, as Task itself skips it.
+export function taskCommands(taskfile, name, platform, stack = []) {
+  const task = taskfile.tasks?.[name];
+  assert.ok(task, `Taskfile: unknown task ${name}`);
+  assert.ok(!stack.includes(name), `Taskfile: task cycle at ${name}`);
+  // Only what this expansion models. Anything else could change what runs
+  // (status, sources, preconditions, ignore_error, run, defer, ...).
+  for (const key of Object.keys(task))
+    assert.ok(
+      TASK_KEYS.includes(key),
+      `Taskfile: ${name} uses unmodeled key ${key}`,
+    );
+  assert.ok(Array.isArray(task.cmds), `Taskfile: ${name} cmds`);
+  assert.ok(
+    task.platforms === undefined ||
+      (Array.isArray(task.platforms) &&
+        task.platforms.every((item) => typeof item === "string")),
+    `Taskfile: ${name} platforms`,
+  );
+  if (task.platforms && !task.platforms.includes(platform)) return [];
+  const commands = [];
+  for (const cmd of task.cmds) {
+    if (typeof cmd === "string") commands.push(cmd.trim());
+    else {
+      assert.deepEqual(Object.keys(cmd), ["task"], `Taskfile: ${name} cmd`);
+      commands.push(
+        ...taskCommands(taskfile, cmd.task, platform, [...stack, name]),
+      );
+    }
+  }
+  return commands;
+}
+
+// The ordered commands a job executes on its runner: every line of every
+// unconditional run step, `task <name>` lines expanded through the Taskfile.
+// The clean-tree guard and the failure-only diagnostics are framing, not
+// work, and are asserted separately.
+export function jobCommands(job, taskfile) {
+  const platform = PLATFORM[job["runs-on"]];
+  assert.ok(platform, `unknown runner ${job["runs-on"]}`);
+  const commands = [];
+  for (const step of job.steps) {
+    if (!step.run || step.if) continue;
+    if (step.run === CLEAN_TREE_GUARD || step.run === IDENTITY_STEP.run)
+      continue;
+    for (const raw of step.run.split("\n")) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      const ref = /^task ([A-Za-z0-9:_-]+)$/u.exec(line);
+      if (ref) commands.push(...taskCommands(taskfile, ref[1], platform));
+      else {
+        assert.doesNotMatch(line, /^task /u, `unsupported task line: ${line}`);
+        commands.push(line);
+      }
+    }
+  }
+  return commands.map((command) => `${platform}\t${command}`);
+}
+
+// Every command of the pull request graph with its platform, sorted so that
+// two graphs compare as multisets.
+export function graphCommands(pr, taskfile, jobs) {
+  return jobs.flatMap((id) => jobCommands(pr.jobs[id], taskfile)).sort();
+}
+
+export function assertDeliveryPolicy(
+  policy,
+  pr,
+  release,
+  setup,
+  taskfile = readWorkflow("Taskfile.yml"),
+) {
   assert.deepEqual(policy, {
     schema: 1,
     integration: "pr",
@@ -19,7 +131,14 @@ export function assertDeliveryPolicy(policy, pr, release, setup) {
     ci: "pull_request",
     release: "version-tag",
     deploy: "verified-tag",
-    requiredChecks: ["changes", "checks", "portable", "native", "required"],
+    requiredChecks: [
+      "changes",
+      "checks",
+      "portable",
+      "portable_core",
+      "native",
+      "required",
+    ],
     releaseJobs: ["build", "publish"],
     tagPattern: "v*",
     versionSource: "package.json",
@@ -123,26 +242,7 @@ export function assertDeliveryPolicy(policy, pr, release, setup) {
     if (step.uses?.startsWith("actions/cache@"))
       assert.doesNotMatch(String(step.with.path), /go-build|GOCACHE|_output/u);
   assert.match(commands(pr.jobs.checks), /delivery-policy\.test\.mjs/u);
-  assert.match(commands(pr.jobs.portable), /task ci:cloud/u);
-  assert.match(
-    commands(pr.jobs.native),
-    /scripts\/assert-owner-untouched\.py -- node tooling\/ci-native\.mjs/u,
-  );
-  assert.match(commands(pr.jobs.native), /task test:core/u);
-  for (const name of ["portable", "native"]) {
-    assert.equal(pr.jobs[name].needs, "changes");
-    assert.equal(pr.jobs[name].if, "needs.changes.outputs.docs_only != 'true'");
-  }
-  assert.equal(pr.jobs.native["runs-on"], "macos-26");
-  assert.equal(pr.jobs.required.if, "always()");
-  assert.deepEqual(pr.jobs.required.needs, [
-    "changes",
-    "checks",
-    "portable",
-    "native",
-  ]);
-  assert.match(commands(pr.jobs.required), /test "\$PORTABLE" = success/u);
-  assert.match(commands(pr.jobs.required), /test "\$NATIVE" = success/u);
+  assertPullRequestGraph(pr, taskfile, setup);
   assert.equal(release.jobs.build["runs-on"], "macos-26");
   assert.equal(
     release.jobs.build.if,
@@ -193,6 +293,263 @@ export function assertDeliveryPolicy(policy, pr, release, setup) {
   assert.ok(publish.steps[0].uses.startsWith("actions/checkout@"));
   assert.ok(publish.steps[1].uses.startsWith("actions/setup-node@"));
   assert.deepEqual(publish.steps[2].env, { GH_TOKEN: "${{ github.token }}" });
+}
+
+// The pull request graph: three heavy jobs run in parallel and `required`
+// gates them. Together they must run exactly what the single portable and
+// native jobs ran; tests/tooling/delivery-policy.test.mjs compares the
+// expanded command lists with the reviewed pre-split fixture.
+function assertPullRequestGraph(pr, taskfile, setupAction) {
+  const commands = (job) => job.steps.map((step) => step.run ?? "").join("\n");
+  // Execution semantics, not only command text. Nothing may change how a job
+  // or step runs, fails or reports: no continue-on-error, defaults, shell,
+  // strategy or other key outside the reviewed set.
+  assert.deepEqual(
+    Object.keys(taskfile),
+    ["version", "tasks"],
+    "Taskfile: top-level keys",
+  );
+  for (const key of Object.keys(pr))
+    assert.ok(WORKFLOW_KEYS.includes(key), `workflow key ${key}`);
+  for (const [id, job] of Object.entries(pr.jobs)) {
+    for (const key of Object.keys(job))
+      assert.ok(JOB_KEYS.includes(key), `${id}: job key ${key}`);
+    for (const step of job.steps) {
+      for (const key of Object.keys(step))
+        assert.ok(STEP_KEYS.includes(key), `${id}: step key ${key}`);
+      // Only the failed-scope print may be conditional, and only on failure.
+      if (step.if !== undefined)
+        assert.ok(
+          step.if === "failure()" && ["portable", "native"].includes(id),
+          `${id}: step condition ${step.if}`,
+        );
+      // Environment is reviewed only where a step reads job results.
+      if (step.env)
+        assert.ok(
+          (id === "changes" && step.id === "paths") || id === "required",
+          `${id}: step env`,
+        );
+    }
+  }
+  // Every job that consumes source starts with exactly one reviewed checkout of
+  // the candidate: unconditional, no ref, repository, path or token.
+  for (const id of ["changes", "checks", ...HEAVY_JOBS]) {
+    const steps = pr.jobs[id].steps;
+    const checkouts = steps.filter((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    assert.equal(checkouts.length, 1, `${id}: exactly one checkout`);
+    assert.equal(steps[0], checkouts[0], `${id}: checkout is first`);
+    assert.deepEqual(
+      Object.keys(steps[0]).sort(),
+      ["uses", "with"],
+      `${id}: checkout keys`,
+    );
+    assert.equal(steps[0].uses, CHECKOUT_USES, `${id}: checkout action`);
+    assert.deepEqual(
+      steps[0].with,
+      { "fetch-depth": 0, "persist-credentials": false },
+      `${id}: checkout inputs`,
+    );
+  }
+  assert.ok(
+    !pr.jobs.required.steps.some((step) => step.uses),
+    "required uses no action",
+  );
+  // The skip decision: `changes` is pinned exactly, down to the classifier
+  // invocation and the output it exposes, and `checks` is pinned step by step.
+  assert.deepEqual(
+    Object.keys(pr.jobs.changes).sort(),
+    ["outputs", "runs-on", "steps", "timeout-minutes"],
+    "changes keys",
+  );
+  assert.deepEqual(pr.jobs.changes.outputs, CHANGES_OUTPUTS, "changes outputs");
+  assert.deepEqual(pr.jobs.changes.steps, CHANGES_STEPS, "changes steps");
+  assert.equal(pr.jobs.checks.if, undefined, "checks condition");
+  assert.equal(pr.jobs.checks.needs, undefined, "checks needs");
+  assert.deepEqual(pr.jobs.checks.steps, CHECKS_STEPS, "checks steps");
+  assert.equal(pr.jobs.required.steps[0].run, REQUIRED_RUN, "required script");
+  // BEGIN R3 candidate identity: the checked-out HEAD is github.sha before any
+  // workload runs, and the final guard repeats the comparison afterwards.
+  for (const id of ["checks", ...HEAVY_JOBS]) {
+    assert.deepEqual(pr.jobs[id].steps[2], IDENTITY_STEP, `${id} identity`);
+    assert.equal(
+      pr.jobs[id].steps.filter((step) => step.name === IDENTITY_STEP.name)
+        .length,
+      1,
+      `${id} identity count`,
+    );
+    assert.ok(
+      pr.jobs[id].steps
+        .at(-1)
+        .run.endsWith('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n'),
+      `${id} guard identity`,
+    );
+  }
+  // END R3 candidate identity
+  // BEGIN R3 exact jobs: every job of the workflow equals its reviewed copy.
+  assert.deepEqual(Object.keys(pr.jobs), Object.keys(REVIEWED_JOBS), "job set");
+  for (const [id, reviewed] of Object.entries(REVIEWED_JOBS))
+    assert.deepEqual(pr.jobs[id], reviewed, `${id} reviewed definition`);
+  // END R3 exact jobs
+  // Actions appear only where reviewed: the checkout first, then the setup
+  // action in every job that builds or tests, and nowhere else.
+  const usesAt = (id) =>
+    pr.jobs[id].steps.flatMap((step, index) => (step.uses ? [index] : []));
+  assert.deepEqual(usesAt("changes"), [0], "changes actions");
+  assert.deepEqual(usesAt("required"), [], "required actions");
+  for (const id of ["checks", ...HEAVY_JOBS]) {
+    assert.deepEqual(usesAt(id), [0, 1], `${id} actions`);
+    assert.equal(
+      pr.jobs[id].steps[1].uses,
+      "./.github/actions/setup-ci",
+      `${id} setup action`,
+    );
+  }
+  // The setup action cannot move the checkout to another revision: its steps
+  // are pinned exactly and may not contain a checkout or a git command that
+  // changes the working tree or fetches other history.
+  assert.deepEqual(
+    {
+      name: setupAction.name,
+      description: setupAction.description,
+      inputs: setupAction.inputs,
+      using: setupAction.runs.using,
+      steps: setupAction.runs.steps,
+    },
+    SETUP_CI,
+    "setup-ci action",
+  );
+  // No pre or post hook, no other runs key.
+  assert.deepEqual(Object.keys(setupAction.runs), ["using", "steps"]);
+  assert.deepEqual(Object.keys(setupAction), [
+    "name",
+    "description",
+    "inputs",
+    "runs",
+  ]);
+  for (const step of setupAction.runs.steps) {
+    assert.ok(!step.uses?.startsWith("actions/checkout@"), "setup-ci checkout");
+    assert.doesNotMatch(
+      step.run ?? "",
+      /git\s+(?:checkout|switch|reset|restore|fetch|worktree|pull|merge)\b/u,
+      "setup-ci git command",
+    );
+  }
+  const runners = {
+    changes: "ubuntu-24.04",
+    checks: "ubuntu-24.04",
+    portable: "ubuntu-24.04",
+    portable_core: "ubuntu-24.04",
+    native: "macos-26",
+    required: "ubuntu-24.04",
+  };
+  for (const [id, runner] of Object.entries(runners))
+    assert.equal(pr.jobs[id]["runs-on"], runner, `${id} runner`);
+  for (const name of HEAVY_JOBS) {
+    assert.equal(pr.jobs[name].needs, "changes", `${name} needs`);
+    assert.equal(
+      pr.jobs[name].if,
+      "needs.changes.outputs.docs_only != 'true'",
+      `${name} if`,
+    );
+  }
+  // Every job that checks out source ends on the exact clean-tree guard.
+  for (const name of ["checks", ...HEAVY_JOBS]) {
+    const last = pr.jobs[name].steps.at(-1);
+    assert.equal(last.name, "Require unchanged source", `${name} guard`);
+    assert.equal(last.if, undefined, `${name} guard condition`);
+    assert.equal(last.run, CLEAN_TREE_GUARD, `${name} guard`);
+  }
+  // The Darwin jobs select the Apple developer tools and the Electron runtime.
+  for (const name of HEAVY_JOBS) {
+    const setups = pr.jobs[name].steps.filter(
+      (step) => step.uses === "./.github/actions/setup-ci",
+    );
+    assert.equal(setups.length, 1, `${name} setup`);
+    assert.deepEqual(
+      setups[0].with,
+      name.startsWith("native") ? { native: "true" } : undefined,
+      `${name} setup input`,
+    );
+  }
+  // Failure diagnostics for the jobs that write test-scope evidence.
+  for (const name of ["portable", "native"]) {
+    const print = pr.jobs[name].steps.filter((step) => step.if === "failure()");
+    assert.equal(print.length, 1, `${name} failed-scope print`);
+    assert.equal(print[0].run, FAILED_SCOPE_PRINT);
+  }
+  assert.ok(
+    !commands(pr.jobs.portable_core).includes("failed-scope"),
+    "portable_core",
+  );
+  const work = (name) => jobCommands(pr.jobs[name], taskfile);
+  assert.deepEqual(
+    pr.jobs.portable.steps
+      .filter((step) => step.run && !step.if)
+      .map((s) => s.run),
+    [IDENTITY_STEP.run, "task ci:cloud:portable", CLEAN_TREE_GUARD],
+  );
+  assert.deepEqual(
+    pr.jobs.portable_core.steps.filter((step) => step.run).map((s) => s.run),
+    [IDENTITY_STEP.run, "task test:core", CLEAN_TREE_GUARD],
+  );
+  assert.deepEqual(
+    pr.jobs.native.steps
+      .filter((step) => step.run && !step.if)
+      .flatMap((step) => step.run.split("\n"))
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#")),
+    [
+      IDENTITY_STEP.run,
+      `${OWNER_GUARD} node tooling/ci-native.mjs`,
+      "task test:core",
+      "task test:witness-inputs",
+      "task test:e2e:chatgpt-startup-readiness",
+      `${OWNER_GUARD} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
+      "git diff --check",
+      "status=$(git status --porcelain=v1)",
+      'test -z "$status"',
+      'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+    ],
+  );
+  assert.ok(
+    work("native").some((line) => line.includes("--check-witness-inputs")),
+    "witness inputs expand on Darwin",
+  );
+  // Task names the split: ci:cloud is its portable part plus the core gate.
+  assert.deepEqual(taskfile.tasks["ci:cloud"].cmds, [
+    { task: "ci:cloud:portable" },
+    { task: "test:core" },
+  ]);
+  assert.deepEqual(taskfile.tasks["ci:cloud:portable"].cmds, [
+    { task: "release:preflight" },
+    "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run ci:cloud",
+    { task: "test:tooling" },
+    { task: "vm:test" },
+    { task: "scan:secrets" },
+  ]);
+  assert.equal(pr.jobs.required.if, "always()");
+  assert.deepEqual(pr.jobs.required.needs, [
+    "changes",
+    "checks",
+    ...HEAVY_JOBS,
+  ]);
+  assert.equal(pr.jobs.required.steps.length, 1);
+  // The aggregate step is unconditional and cannot be neutralized.
+  assert.deepEqual(
+    Object.keys(pr.jobs.required.steps[0]).sort(),
+    ["env", "name", "run"],
+    "required aggregate step keys",
+  );
+  assert.deepEqual(pr.jobs.required.steps[0].env, {
+    CHANGES: "${{ needs.changes.result }}",
+    CHECKS: "${{ needs.checks.result }}",
+    DOCS_ONLY: "${{ needs.changes.outputs.docs_only }}",
+    PORTABLE: "${{ needs.portable.result }}",
+    PORTABLE_CORE: "${{ needs.portable_core.result }}",
+    NATIVE: "${{ needs.native.result }}",
+  });
 }
 
 // The dry unstable build: read-only and unpublished. Like release preparation,

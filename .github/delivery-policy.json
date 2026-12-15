@@ -6,7 +6,14 @@
   "ci": "pull_request",
   "release": "version-tag",
   "deploy": "verified-tag",
-  "requiredChecks": ["changes", "checks", "portable", "native", "required"],
+  "requiredChecks": [
+    "changes",
+    "checks",
+    "portable",
+    "portable_core",
+    "native",
+    "required"
+  ],
   "releaseJobs": ["build", "publish"],
   "tagPattern": "v*",
   "versionSource": "package.json",
