@@ -365,12 +365,12 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 		root := filepath.Dir(opened.Endpoint.SocketPath)
 		t.Cleanup(func() {
 			if err := s.Shutdown(); err != nil {
-				t.Errorf("connector settlement unknown; preserve %s: %v", root, err)
+				t.Errorf("connector settlement unknown; preserve the connector root: %v", err)
 				return
 			}
 			for _, path := range []string{filepath.Join(root, "computer-go-launch.json"), opened.Endpoint.SocketPath, root} {
 				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-					t.Errorf("cannot remove owned path; preserve %s: %v", path, err)
+					t.Error("cannot remove an owned path; preserve the connector root")
 					return
 				}
 			}
@@ -382,7 +382,7 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 	data, readErr := os.ReadFile(*opened.LaunchFile)
 	sum := sha256.Sum256(data)
 	if readErr != nil || hex.EncodeToString(sum[:]) != *opened.LaunchSha256 || filepath.Dir(*opened.LaunchFile) != filepath.Dir(opened.Endpoint.SocketPath) {
-		t.Fatal("published launch file does not match the opened receipt", readErr)
+		t.Fatal("published launch file does not match the opened receipt")
 	}
 	var contract struct {
 		Opened wire.ComputerConnectorOpened `json:"opened"`

@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -71,11 +73,11 @@ func roundTrip[W, D any](t *testing.T, name string, from func(W) D, to func(D) W
 	t.Helper()
 	original := filled[W]()
 	if got := to(from(original)); !reflect.DeepEqual(got, original) {
-		t.Fatalf("%s: wire to domain to wire changed the value:\n got %+v\nwant %+v", name, got, original)
+		t.Fatalf("%s: wire to domain to wire changed the value; differing fields: %v", name, differing(got, original))
 	}
 	domain := filled[D]()
 	if got := from(to(domain)); !reflect.DeepEqual(got, domain) {
-		t.Fatalf("%s: domain to wire to domain changed the value:\n got %+v\nwant %+v", name, got, domain)
+		t.Fatalf("%s: domain to wire to domain changed the value; differing fields: %v", name, differing(got, domain))
 	}
 	if leafCount(reflect.TypeFor[W]()) != leafCount(reflect.TypeFor[D]()) {
 		t.Fatalf("%s: wire and domain carry a different number of fields", name)
@@ -107,11 +109,11 @@ func TestIdentityMappersKeepOptionalFieldsAbsent(t *testing.T) {
 			tc.mask(&original)
 			domain := OpenedFromWire(original)
 			if (domain.CodexRead == nil) != (original.CodexRead == nil) || (domain.LaunchFile == nil) != (original.LaunchFile == nil) || (domain.LaunchSHA256 == nil) != (original.LaunchSha256 == nil) {
-				t.Fatalf("wire to domain changed which optional fields are present: %+v", domain)
+				t.Fatal("wire to domain changed which optional fields are present")
 			}
 			back := OpenedToWire(domain)
 			if !reflect.DeepEqual(back, original) {
-				t.Fatalf("round trip changed the value:\n got %+v\nwant %+v", back, original)
+				t.Fatalf("round trip changed the value; differing fields: %v", differing(back, original))
 			}
 			// Mapped values own their storage: a later change to one side never reaches the other.
 			if back.LaunchFile != nil && (back.LaunchFile == original.LaunchFile || domain.LaunchFile == original.LaunchFile) {
@@ -163,7 +165,7 @@ func TestListenerClosesAFailedStartLikeTheListener(t *testing.T) {
 func TestListenerPublishesNothingWithoutAListener(t *testing.T) {
 	file, digest, err := NewListener(nil).PublishLaunch(t.Context(), []byte("{}"))
 	if err == nil || file != "" || digest != "" {
-		t.Fatal("a failed start must refuse launch publication", file, digest, err)
+		t.Fatal("a failed start must refuse launch publication")
 	}
 }
 
@@ -190,17 +192,17 @@ func startNative(t *testing.T) *desktop.ConnectorListener {
 		closing, stop := context.WithTimeout(context.Background(), 3*time.Second)
 		defer stop()
 		if err := listener.Close(closing); err != nil {
-			t.Errorf("listener settlement unknown; preserve %s: %v", root, err)
+			t.Errorf("listener settlement unknown; preserve the connector root: %v", reason(err))
 			return
 		}
 		for _, name := range []string{"computer-go-launch.json", "computer.sock"} {
 			if err := os.Remove(filepath.Join(root, name)); err != nil && !os.IsNotExist(err) {
-				t.Errorf("cannot remove owned path; preserve %s: %v", root, err)
+				t.Errorf("cannot remove an owned path; preserve the connector root: %v", reason(err))
 				return
 			}
 		}
 		if err := os.Remove(root); err != nil {
-			t.Errorf("owned root not empty or not removable; preserve %s: %v", root, err)
+			t.Errorf("owned root not empty or not removable; preserve it: %v", reason(err))
 		}
 	})
 	return listener
@@ -210,7 +212,7 @@ func TestListenerWrapsARealConnectorListener(t *testing.T) {
 	bare, wrapped := startNative(t), startNative(t)
 	listener := NewListener(wrapped)
 	if got, want := listener.Endpoint(), EndpointFromWire(wrapped.Endpoint()); got != want {
-		t.Fatalf("endpoint changed by the wrapper: %+v != %+v", got, want)
+		t.Fatal("endpoint changed by the wrapper")
 	}
 	data := []byte(`{"schema":"farol-go-connector/1"}` + "\n")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -225,12 +227,48 @@ func TestListenerWrapsARealConnectorListener(t *testing.T) {
 	}
 	sum := sha256.Sum256(data)
 	if digest != hex.EncodeToString(sum[:]) || digest != bareDigest || filepath.Base(file) != filepath.Base(bareFile) || filepath.Dir(file) != filepath.Dir(wrapped.Endpoint().SocketPath) {
-		t.Fatal("wrapped publication differs from the bare listener", file, digest, bareFile, bareDigest)
+		t.Fatal("wrapped publication differs from the bare listener")
 	}
 	if written, err := os.ReadFile(file); err != nil || !bytes.Equal(written, data) {
-		t.Fatal("published bytes differ from the request", err)
+		t.Fatal("published bytes differ from the request", reason(err))
 	}
 	if _, _, err := listener.PublishLaunch(ctx, data); err == nil {
 		t.Fatal("the launch is published once; the wrapper must not reopen that window")
 	}
+}
+
+// differing names the fields whose values differ, never the values: a failure
+// message must not carry a token or a socket path.
+func differing(a, b any) []string {
+	var names []string
+	var walk func(path string, x, y reflect.Value)
+	walk = func(path string, x, y reflect.Value) {
+		switch x.Kind() {
+		case reflect.Struct:
+			for i := range x.NumField() {
+				walk(path+"."+x.Type().Field(i).Name, x.Field(i), y.Field(i))
+			}
+		case reflect.Pointer:
+			if x.IsNil() != y.IsNil() {
+				names = append(names, path)
+			} else if !x.IsNil() {
+				walk(path, x.Elem(), y.Elem())
+			}
+		default:
+			if !reflect.DeepEqual(x.Interface(), y.Interface()) {
+				names = append(names, path)
+			}
+		}
+	}
+	walk("", reflect.ValueOf(a), reflect.ValueOf(b))
+	return names
+}
+
+// reason drops the path a filesystem error carries.
+func reason(err error) error {
+	var path *fs.PathError
+	if errors.As(err, &path) {
+		return path.Err
+	}
+	return err
 }
