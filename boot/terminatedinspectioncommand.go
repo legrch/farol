@@ -48,7 +48,7 @@ func runTerminatedProfileInspection(args []string, in io.Reader, out io.Writer, 
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	if err != nil || ipc.ValidateJSON(raw) != nil || !emptyRecoveryCanonicalFields(raw, reflect.TypeFor[terminatedProfileInspectionInput]()) {
+	if err != nil || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[terminatedProfileInspectionInput]()) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")
 		return 2
 	}

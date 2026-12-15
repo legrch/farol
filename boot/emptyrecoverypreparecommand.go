@@ -65,7 +65,7 @@ func runSelectedEmptyRecoveryPreparationDeadline(args []string, in io.Reader, ou
 	}
 	reader := bufio.NewReaderSize(in, 65538)
 	raw, err := reader.ReadSlice('\n')
-	if err != nil || len(raw) > 65537 || ipc.ValidateJSON(raw) != nil || !emptyRecoveryCanonicalFields(raw, reflect.TypeFor[emptyRecoveryInspectionInput]()) {
+	if err != nil || len(raw) > 65537 || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[emptyRecoveryInspectionInput]()) {
 		return 2
 	}
 	var selected emptyRecoveryInspectionInput
@@ -105,7 +105,7 @@ func runSelectedEmptyRecoveryPreparationDeadline(args []string, in io.Reader, ou
 			return handoff.Unknown
 		}
 		var response struct{ Publication chatport.HandoffPublication }
-		if !emptyRecoveryCanonicalFields(raw, reflect.TypeOf(response)) || json.Unmarshal(raw, &response) != nil || response.Publication != publication || ctx.Err() != nil {
+		if !ipc.CanonicalFields(raw, reflect.TypeOf(response)) || json.Unmarshal(raw, &response) != nil || response.Publication != publication || ctx.Err() != nil {
 			return handoff.Unknown
 		}
 		return nil

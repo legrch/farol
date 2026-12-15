@@ -69,7 +69,7 @@ func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
 }
 
 func preparedEmptyPendingMatches(raw []byte, in preparedEmptyInspectionInput) bool {
-	if len(raw) < 2 || len(raw) > 65536 || sha256.Sum256(raw) != in.PendingSHA || ipc.ValidateJSON(raw) != nil || !emptyRecoveryCanonicalFields(raw, reflect.TypeFor[emptyRecoveryInspectionInput]()) {
+	if len(raw) < 2 || len(raw) > 65536 || sha256.Sum256(raw) != in.PendingSHA || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[emptyRecoveryInspectionInput]()) {
 		return false
 	}
 	var original emptyRecoveryInspectionInput

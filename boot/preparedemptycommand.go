@@ -23,7 +23,7 @@ func runPreparedEmptyInspection(args []string, in io.Reader, out, diagnostics io
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	if err != nil || ipc.ValidateJSON(raw) != nil || !emptyRecoveryCanonicalFields(raw, reflect.TypeFor[preparedEmptyInspectionInput]()) {
+	if err != nil || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[preparedEmptyInspectionInput]()) {
 		return 2
 	}
 	var selected preparedEmptyInspectionInput
