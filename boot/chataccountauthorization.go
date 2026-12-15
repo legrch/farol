@@ -6,6 +6,7 @@ import (
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // This composition uses the existing private explicit approval and Chat Send
@@ -21,7 +22,7 @@ type chatAccountAuthorization struct {
 }
 
 func newChatAccountAuthorization(account *capturedChatAccount, original conversation.Binding, selectedAccount string) (*chatAccountAuthorization, error) {
-	if account == nil || account.grant == nil || !validIngressID(account.approvalID) || !validIngressID(selectedAccount) || original.TaskEpoch == 0 || original.TurnGeneration == 0 || validateIngress("ChatTurnBinding", chatWireBinding(original)) != nil {
+	if account == nil || account.grant == nil || !desktop.ValidID(account.approvalID) || !desktop.ValidID(selectedAccount) || original.TaskEpoch == 0 || original.TurnGeneration == 0 || desktop.ValidateValue("ChatTurnBinding", chatWireBinding(original)) != nil {
 		return nil, errors.New("chat_account_authorization_invalid")
 	}
 	// Copy the selected ID and original binding; later caller mutations cannot

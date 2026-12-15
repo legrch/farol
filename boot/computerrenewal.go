@@ -10,6 +10,7 @@ import (
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // This is a join of the existing live host, owner publication and sole Store.
@@ -131,7 +132,7 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 	if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
 		return computerUnavailable()
 	}
-	operation, err := randomIngressID()
+	operation, err := desktop.NewID()
 	if err != nil {
 		return err
 	}

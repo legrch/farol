@@ -24,7 +24,7 @@ type chatStartAccount struct {
 // mints the existing private approval, and then admits the ordinary conversation.
 // No Computer admission, browser IO or separate grant registry is involved.
 func (s *ChatIngress) start(ctx context.Context, operation string, in wire.ChatStart) (*wire.ChatStarted, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || validateIngress("ChatStart", in) != nil || in.ConfirmedPrincipalKey != in.Observation.PrincipalKey {
+	if s == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatStart", in) != nil || in.ConfirmedPrincipalKey != in.Observation.PrincipalKey {
 		return nil, readAccountRefusal("chat_start_invalid")
 	}
 	s.mu.Lock()
@@ -49,7 +49,7 @@ func (s *ChatIngress) start(ctx context.Context, operation string, in wire.ChatS
 	if err != nil {
 		return nil, err
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (s *ChatIngress) start(ctx context.Context, operation string, in wire.ChatS
 // Every successor handle keeps the same account service. Revoking through an
 // earlier turn therefore also fences the current turn's final disclosure.
 func (s *ChatIngress) revokeAccount(ctx context.Context, operation string, in wire.ChatHandleRequest) error {
-	if s == nil || ctx == nil || validateIngress("ChatHandleRequest", in) != nil {
+	if s == nil || ctx == nil || desktop.ValidateValue("ChatHandleRequest", in) != nil {
 		return readAccountRefusal("chat_account_revoke_invalid")
 	}
 	s.mu.Lock()
@@ -98,7 +98,7 @@ func (s *ChatIngress) revokeAccount(ctx context.Context, operation string, in wi
 	if !ok || h.accountOwner == nil {
 		return readAccountRefusal("chat_account_not_owned")
 	}
-	if !validIngressID(operation) || s.revoked[h.accountOwner] || ctx.Err() != nil || s.used.Claim(operation) != nil {
+	if !desktop.ValidID(operation) || s.revoked[h.accountOwner] || ctx.Err() != nil || s.used.Claim(operation) != nil {
 		return readAccountRefusal("chat_account_revoke_refused")
 	}
 	// Record this owner's one revoke attempt before withdrawal so a late or
@@ -118,16 +118,16 @@ func (s *ChatIngress) startMethods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.conversation.start": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatStart
-			if r.OperationID == "" || chatDecode("ChatStart", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatStart", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, err := s.start(ctx, r.OperationID, in)
 			return readAccountOutcome("ChatStarted", v, err)
 		}},
 		"chat.conversation.account.revoke": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatHandleRequest
-			if r.OperationID == "" || chatDecode("ChatHandleRequest", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatHandleRequest", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			return readAccountOutcome("Empty", wire.Empty{}, s.revokeAccount(ctx, r.OperationID, in))
 		}},

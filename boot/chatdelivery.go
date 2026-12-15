@@ -50,13 +50,13 @@ func (s *chatCallerIngress) issue(ctx context.Context, token wire.ChatCallerHand
 		}
 		data = append(data, encoded...)
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
 	sum := sha256.Sum256(data)
-	out := &wire.ChatCallerDelivery{IssuanceId: id, Handle: token, FirstSequence: decimal(issued.FirstSequence), LastSequence: decimal(issued.LastSequence), Data: string(data), DataSHA256: hex.EncodeToString(sum[:]), DataBytes: decimal(uint64(len(data)))}
-	if validateIngress("ChatCallerDelivery", out) != nil {
+	out := &wire.ChatCallerDelivery{IssuanceId: id, Handle: token, FirstSequence: desktop.Decimal(issued.FirstSequence), LastSequence: desktop.Decimal(issued.LastSequence), Data: string(data), DataSHA256: hex.EncodeToString(sum[:]), DataBytes: desktop.Decimal(uint64(len(data)))}
+	if desktop.ValidateValue("ChatCallerDelivery", out) != nil {
 		return nil, errors.New("chat_caller_issue_invalid")
 	}
 	return out, nil
@@ -64,14 +64,14 @@ func (s *chatCallerIngress) issue(ctx context.Context, token wire.ChatCallerHand
 func (s *chatCallerIngress) issueMethod() desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatCallerHandle
-		if r.OperationID == "" || chatDecode("ChatCallerHandle", r, &in) != nil {
-			return invalidIngress()
+		if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerHandle", &in) != nil {
+			return desktop.InvalidRequest()
 		}
 		value, err := s.issue(ctx, in)
 		if err != nil {
 			return nil, err
 		}
-		out, err := chatOutcome("ChatCallerDelivery", value, nil)
+		out, err := desktop.ShapedResult("ChatCallerDelivery", value, nil)
 		if err != nil {
 			return nil, err
 		}

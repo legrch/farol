@@ -8,6 +8,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Discover only a candidate canonical scope. The later full observation retains
@@ -33,10 +34,10 @@ func discoverPreservedProfile(ctx context.Context, in preservedProfileInspection
 
 func preservedProfileDiscoveryInputValid(in preservedProfileInspectionInput) bool {
 	s := in.Selection
-	return validProfileBinding(in.Profile) && validIngressID(in.OwnerID) && validIngressID(in.ComputerID) &&
-		s.BuildID == BuildID && validIngressID(s.OperationID) && validIngressID(s.HostLifetimeID) && validIngressID(s.ChildLaunchID) &&
+	return validProfileBinding(in.Profile) && desktop.ValidID(in.OwnerID) && desktop.ValidID(in.ComputerID) &&
+		s.BuildID == BuildID && desktop.ValidID(s.OperationID) && desktop.ValidID(s.HostLifetimeID) && desktop.ValidID(s.ChildLaunchID) &&
 		s.Current.Scope.ProfileID == in.Profile.ProfileID && s.Current.Scope.BackendGeneration == "" &&
-		s.Next.ProfileID == in.Profile.ProfileID && validIngressID(s.Next.BackendGeneration) &&
+		s.Next.ProfileID == in.Profile.ProfileID && desktop.ValidID(s.Next.BackendGeneration) &&
 		s.HandoffDigest == ([32]byte{}) && s.LifecycleDigest == ([32]byte{}) && s.ResultsDigest == ([32]byte{}) &&
 		in.AccessDigest != ([32]byte{}) && len(in.Mutations) <= 128
 }
@@ -68,7 +69,7 @@ func discoverPreservedProfileScope(ctx context.Context, in preservedProfileInspe
 	if err != nil {
 		return scope, err
 	}
-	if observed == nil || observed.Scope.ProfileID != in.Profile.ProfileID || !validIngressID(observed.Scope.BackendGeneration) || observed.Root != identity {
+	if observed == nil || observed.Scope.ProfileID != in.Profile.ProfileID || !desktop.ValidID(observed.Scope.BackendGeneration) || observed.Root != identity {
 		return scope, archivepolicy.Refused
 	}
 	currentComputer, currentChat, err := qualified.Roots()

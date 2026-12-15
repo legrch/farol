@@ -8,6 +8,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // The adapter is private to one admitted read; it cannot be selected by a
@@ -32,7 +33,7 @@ func (*selfTestReadWorkspace) List(context.Context, port.ListRequest) (*port.Lis
 // readFixture borrows custody only while the run fence is held. Ordinary Read
 // admission and final disclosure remain with the selected connector lease.
 func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerConnector, slot *connectorSlot, call string) (*workspacect.ReadResponse, error) {
-	if r == nil || r.ledger == nil || ctx == nil || ctx.Err() != nil || connector == nil || connector.mutations != r.ledger || slot == nil || slot.route == nil || !validIngressID(call) {
+	if r == nil || r.ledger == nil || ctx == nil || ctx.Err() != nil || connector == nil || connector.mutations != r.ledger || slot == nil || slot.route == nil || !desktop.ValidID(call) {
 		return nil, computerUnavailable()
 	}
 	native, ok := slot.route.workspace.(port.ScratchBoundWorkspace)
@@ -42,7 +43,7 @@ func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerC
 	s := r.ledger
 	s.mu.Lock()
 	original := s.operations[r.operation]
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.workspace != r.workspace || r.scratchCustody == nil || !r.scratchIdentity.Valid() || r.fixtureCustody == nil || !r.fixtureFileIdentity.Valid() || r.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !r.fixtureEditStarted || !validIngressID(r.fixtureOperation) {
+	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.workspace != r.workspace || r.scratchCustody == nil || !r.scratchIdentity.Valid() || r.fixtureCustody == nil || !r.fixtureFileIdentity.Valid() || r.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !r.fixtureEditStarted || !desktop.ValidID(r.fixtureOperation) {
 		s.mu.Unlock()
 		return nil, computerUnavailable()
 	}

@@ -68,7 +68,7 @@ func (r *nativeRetirement) openJournal(ctx context.Context, mode string, root ch
 	if !r.previousHostDrainConfirmed || head == nil || head.Record == nil {
 		return nil, handoff.Refused
 	}
-	attempt, err := randomIngressID()
+	attempt, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -127,8 +127,8 @@ func (r *NativeRuntime) retirementMethods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"core.retirement.prepare": {Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 			var in wire.CoreRetirementPrepare
-			if request.OperationID == "" || chatDecode("CoreRetirementPrepare", request, &in) != nil {
-				return invalidIngress()
+			if request.OperationID == "" || desktop.DecodeBody(request, "CoreRetirementPrepare", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			state.mu.Lock()
 			defer state.mu.Unlock()
@@ -183,8 +183,8 @@ func (r *NativeRuntime) retirementMethods() map[string]desktop.Method {
 		}},
 		"core.retirement.ack": {Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 			var in wire.CoreRetirementACK
-			if request.OperationID == "" || chatDecode("CoreRetirementACK", request, &in) != nil {
-				return invalidIngress()
+			if request.OperationID == "" || desktop.DecodeBody(request, "CoreRetirementACK", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			state.mu.Lock()
 			defer state.mu.Unlock()

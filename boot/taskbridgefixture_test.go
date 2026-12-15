@@ -101,7 +101,7 @@ func TestTaskBridgeCPUFixture(t *testing.T) {
 		var control taskBridgeCPUControl
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		decoder.DisallowUnknownFields()
-		if ipc.ValidateJSON(raw) != nil || decoder.Decode(&control) != nil || !validIngressID(control.ID) {
+		if ipc.ValidateJSON(raw) != nil || decoder.Decode(&control) != nil || !desktop.ValidID(control.ID) {
 			t.Fatal("fixture control invalid")
 		}
 		var extra any

@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"encoding/json"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -15,7 +16,7 @@ func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"core.fresh.status": {Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 			if request.OperationID != "" || wire.Validate("Empty", request.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			raw, err := json.Marshal(wire.CoreFreshStatus{InterruptedCommand: r.historicalProcessUnknown})
 			return &desktop.Outcome{Status: "ok", Data: raw}, err
@@ -24,7 +25,7 @@ func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
 			r.freshCloseMu.Lock()
 			defer r.freshCloseMu.Unlock()
 			var in wire.CoreFreshClose
-			if r.freshCloseAttempted || request.OperationID == "" || chatDecode("CoreFreshClose", request, &in) != nil {
+			if r.freshCloseAttempted || request.OperationID == "" || desktop.DecodeBody(request, "CoreFreshClose", &in) != nil {
 				return &desktop.Outcome{Status: "refused", Code: "FRESH_SESSION_CLOSE_REFUSED"}, nil
 			}
 			r.freshCloseAttempted = true

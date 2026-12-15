@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -72,7 +73,7 @@ func (s *freshSession) close() error {
 }
 
 func acquireFreshSession(ctx context.Context, original NativeRoot, generation string) (*freshSession, error) {
-	if ctx == nil || ctx.Err() != nil || !validIngressID(generation) {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(generation) {
 		return nil, errors.New("FRESH_SESSION_INPUT_INVALID")
 	}
 	s := &freshSession{}

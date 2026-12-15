@@ -13,7 +13,7 @@ import (
 )
 
 func (s *ComputerIngress) settingsSearch(ctx context.Context, in wire.ComputerSettingsSearchRequest) (*wire.ComputerSettingsSearchResponse, error) {
-	if ctx == nil || ctx.Err() != nil || validateIngress("ComputerSettingsSearchRequest", in) != nil || s.native == nil {
+	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerSettingsSearchRequest", in) != nil || s.native == nil {
 		return nil, computerUnavailable()
 	}
 	if err := s.refreshCurrentApproval(ctx); err != nil {
@@ -46,11 +46,11 @@ func (s *ComputerIngress) settingsSearch(ctx context.Context, in wire.ComputerSe
 func (s *ComputerIngress) settingsSearchMethod() desktop.Method {
 	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSettingsSearchRequest", r.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var body wire.ComputerSettingsSearchRequest
 		if json.Unmarshal(r.Body, &body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := s.settingsSearch(ctx, body)
 		var failure *browsect.Failure

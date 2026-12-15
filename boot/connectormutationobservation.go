@@ -8,6 +8,7 @@ import (
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // One ordinary READ lease protects a retained receipt lookup. It is unrelated
@@ -34,7 +35,7 @@ func (s *computerConnector) mutationObservation(ctx context.Context, slot *conne
 func (s *connectorMutationObservation) WithMutationObservation(ctx context.Context, identity state.Identity, workspace, path string, inspect func() error) error {
 	if s == nil || s.lease == nil || s.clock == nil || ctx == nil || ctx.Err() != nil || inspect == nil ||
 		!state.ValidIdentity(identity) || identity.Scope != state.ScopeConnector || identity.OwnerID != s.owner ||
-		identity.ProfileID != s.profile || identity.ComputerID != s.computer || !validIngressID(workspace) || !state.RelativePath(path) {
+		identity.ProfileID != s.profile || identity.ComputerID != s.computer || !desktop.ValidID(workspace) || !state.RelativePath(path) {
 		return authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	b := s.lease.Binding()

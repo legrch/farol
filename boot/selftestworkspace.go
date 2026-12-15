@@ -9,6 +9,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 type selfTestSearchListWorkspace struct {
@@ -52,7 +53,7 @@ func selfTestReadFailure(name, operation string, err error) selfTestStep {
 // stored or exposed. The read step uses the pinned scratch adapter.
 func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call string) selfTestStep {
 	step := selfTestStep{Name: name, Operation: call, Status: "unknown"}
-	if p == nil || p.run == nil || p.connector == nil || p.slot == nil || p.slot.route == nil || ctx == nil || ctx.Err() != nil || !validIngressID(call) {
+	if p == nil || p.run == nil || p.connector == nil || p.slot == nil || p.slot.route == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(call) {
 		return step
 	}
 	if name == "read" {
@@ -76,7 +77,7 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 	ledger := run.ledger
 	ledger.mu.Lock()
 	original := ledger.operations[run.operation]
-	if ledger.selfTestRun != run || run.active || run.cleanupStarted || run.ctx.Err() != nil || ledger.stagePending || ledger.stageClosed || ledger.frozen || ledger.processDraining || ledger.recoveryReserved || ledger.retirementErr != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != run || original.pending || !original.settled || original.workspace != run.workspace || run.scratchCustody == nil || !run.scratchIdentity.Valid() || run.fixtureCustody == nil || !run.fixtureFileIdentity.Valid() || run.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !run.fixtureEditStarted || !validIngressID(run.fixtureOperation) {
+	if ledger.selfTestRun != run || run.active || run.cleanupStarted || run.ctx.Err() != nil || ledger.stagePending || ledger.stageClosed || ledger.frozen || ledger.processDraining || ledger.recoveryReserved || ledger.retirementErr != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != run || original.pending || !original.settled || original.workspace != run.workspace || run.scratchCustody == nil || !run.scratchIdentity.Valid() || run.fixtureCustody == nil || !run.fixtureFileIdentity.Valid() || run.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !run.fixtureEditStarted || !desktop.ValidID(run.fixtureOperation) {
 		ledger.mu.Unlock()
 		return step
 	}

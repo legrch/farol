@@ -8,6 +8,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 func readAccountInput(a wire.ChatComputerAdmissionResponse) wire.ChatReadIntentAccountApprove {
@@ -205,7 +206,7 @@ func TestReadIntentAccountWireClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 				method, shape, code = "chat.readintent.account.revoke", "ChatReadIntentAccountRevoke", "read_intent_account_not_owned"
 				body = wire.ChatReadIntentAccountRevoke{Admission: a, ApprovalId: "other-approval"}
 			}
-			if validateIngress(shape, body) != nil {
+			if desktop.ValidateValue(shape, body) != nil {
 				t.Fatal("fixture must pass wire validation")
 			}
 			before := len(f.journal.entries)

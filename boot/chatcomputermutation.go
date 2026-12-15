@@ -11,6 +11,7 @@ import (
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 type computerConversationIntent uint8
@@ -137,7 +138,7 @@ type chatComputerMutation struct {
 // executed by an external caller. Chat intent, Computer admission, native effect,
 // terminal journal publication and the actual relay return are separate facts.
 func (s *ComputerIngress) mutateConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID string, input mutationct.Operation, dependencies computerMutationDependencies, route *ComputerRoute) (*chatComputerMutation, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || h == nil || !validIngressID(operation) || !validIngressID(callID) || !validIngressID(workspaceID) || dependencies.repository == nil || dependencies.native == nil || dependencies.digester == nil {
+	if s == nil || ctx == nil || ctx.Err() != nil || h == nil || !desktop.ValidID(operation) || !desktop.ValidID(callID) || !desktop.ValidID(workspaceID) || dependencies.repository == nil || dependencies.native == nil || dependencies.digester == nil {
 		return nil, mutationInvalid()
 	}
 	b := correlation.Binding

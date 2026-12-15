@@ -19,15 +19,15 @@ import (
 func (s *computerConnector) healthMethod() desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorHealthRequest", request.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var input wire.ComputerConnectorHealthRequest
 		if json.Unmarshal(request.Body, &input) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		snapshot, err := healthSnapshot(input.Snapshot)
 		if err != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		if err := s.enter(ctx); err != nil {
 			return ingressOutcome(nil, err)

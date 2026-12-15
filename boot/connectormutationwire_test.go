@@ -275,7 +275,7 @@ func TestConnectorMutationWireEditArrayBoundary(t *testing.T) {
 		in := connectorWireWrite(s)
 		edits := make([]wire.ComputerTextEdit, count)
 		for i := range edits {
-			edits[i] = wire.ComputerTextEdit{OldText: "old-" + decimal(uint64(i)), NewText: "new-" + decimal(uint64(i))}
+			edits[i] = wire.ComputerTextEdit{OldText: "old-" + desktop.Decimal(uint64(i)), NewText: "new-" + desktop.Decimal(uint64(i))}
 		}
 		edit := wire.ComputerConnectorEdit{Execution: in.Execution, CallId: in.CallId, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ExpectedSHA256: strings.Repeat("a", 64), Edits: edits}
 		out := connectorMutationInvoke(t, s, "computer.workspace.edit", "operation", edit)

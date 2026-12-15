@@ -3,11 +3,12 @@ package boot
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
+
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	"github.com/legrch/farol/transport/desktop"
-	"sync"
-	"sync/atomic"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
@@ -81,10 +82,10 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	if launch.CodexRead != nil && !launch.CodexRead.valid() {
 		return nil, profileFailure(ProfileInvalid)
 	}
-	if ctx == nil || ctx.Err() != nil || !validIngressID(launch.OwnerID) || !validIngressID(launch.ComputerID) || !validIngressID(generation) || !validProfilePath(launch.Home) || (launch.StoreMode != "create" && launch.StoreMode != "open") {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(launch.OwnerID) || !desktop.ValidID(launch.ComputerID) || !desktop.ValidID(generation) || !validProfilePath(launch.Home) || (launch.StoreMode != "create" && launch.StoreMode != "open") {
 		return nil, profileFailure(ProfileInvalid)
 	}
-	if (launch.HostLifetimeID != "" || launch.ChildLaunchID != "") && (!validIngressID(launch.HostLifetimeID) || !validIngressID(launch.ChildLaunchID)) {
+	if (launch.HostLifetimeID != "" || launch.ChildLaunchID != "") && (!desktop.ValidID(launch.HostLifetimeID) || !desktop.ValidID(launch.ChildLaunchID)) {
 		return nil, profileFailure(ProfileInvalid)
 	}
 	if launch.SettingsMutations && launch.HostLifetimeID == "" {

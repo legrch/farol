@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // SettingsMutationIngress composes a qualified exclusive journal/native owner.
@@ -68,7 +69,7 @@ func NewSettingsMutationIngress(computer *ComputerIngress, journal *mutationrepo
 	return settingsMutationIngress(computer, computerMutationDependencies{repository: journal, native: native, digester: filesystem.Digester{}})
 }
 func settingsMutationIngress(computer *ComputerIngress, d computerMutationDependencies) (*SettingsMutationIngress, error) {
-	if computer == nil || !validIngressID(computer.peer.ProfileId) || !validIngressID(computer.ownerID) || !validIngressID(computer.computerID) || d.repository == nil || d.native == nil || d.digester == nil {
+	if computer == nil || !desktop.ValidID(computer.peer.ProfileId) || !desktop.ValidID(computer.ownerID) || !desktop.ValidID(computer.computerID) || d.repository == nil || d.native == nil || d.digester == nil {
 		return nil, computerUnavailable()
 	}
 	return &SettingsMutationIngress{computer: computer, dependencies: d, operations: make(map[string]*settingsMutationOperation)}, nil
@@ -77,7 +78,7 @@ func (s *SettingsMutationIngress) selection(operation string, generation uint64)
 	return mutationsvc.OwnerSelection{OperationID: operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID, ComputerGeneration: generation}
 }
 func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || !validIngressID(operation) || validateIngress("ComputerSettingsEditRequest", in) != nil || len(in.Edits) < 1 || len(in.Edits) > 256 {
+	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ComputerSettingsEditRequest", in) != nil || len(in.Edits) < 1 || len(in.Edits) > 256 {
 		return nil, mutationInvalid()
 	}
 	// Refuse before renewal can wait on root.effects held by recovery Open.
@@ -154,7 +155,7 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 	return result, err
 }
 func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || validateIngress("ComputerSettingsMutationRead", in) != nil {
+	if s == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerSettingsMutationRead", in) != nil {
 		return nil, mutationInvalid()
 	}
 	generation, err := strconv.ParseUint(in.ComputerGeneration, 10, 64)

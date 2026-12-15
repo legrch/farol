@@ -20,7 +20,7 @@ func settingsMutationResult(operation, workspace, path string, generation uint64
 	if out == nil || out.OperationID != operation || out.WorkspaceID != workspace || out.ComputerGeneration != generation {
 		return invalid()
 	}
-	result := &wire.ComputerSettingsMutationResponse{OperationId: operation, WorkspaceId: workspace, ComputerGeneration: decimal(generation), Phase: out.Phase, Publication: out.Publication}
+	result := &wire.ComputerSettingsMutationResponse{OperationId: operation, WorkspaceId: workspace, ComputerGeneration: desktop.Decimal(generation), Phase: out.Phase, Publication: out.Publication}
 	switch out.Phase {
 	case "completed":
 		v := out.Receipt
@@ -28,7 +28,7 @@ func settingsMutationResult(operation, workspace, path string, generation uint64
 			return invalid()
 		}
 		hash := *v.BeforeSHA256
-		result.Receipt = &wire.ComputerMutationReceipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: decimal(v.Bytes), Replacements: v.Replacements, BeforeSHA256: &hash, AfterSHA256: v.AfterSHA256}
+		result.Receipt = &wire.ComputerMutationReceipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: desktop.Decimal(v.Bytes), Replacements: v.Replacements, BeforeSHA256: &hash, AfterSHA256: v.AfterSHA256}
 	case "failed", "outcome_unknown":
 		v := out.Failure
 		if v == nil || out.Receipt != nil || v.Retry != "never" || (out.Phase == "outcome_unknown") != (v.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") {
@@ -38,7 +38,7 @@ func settingsMutationResult(operation, workspace, path string, generation uint64
 	default:
 		return invalid()
 	}
-	if validateIngress("ComputerSettingsMutationResponse", result) != nil {
+	if desktop.ValidateValue("ComputerSettingsMutationResponse", result) != nil {
 		return invalid()
 	}
 	return result, nil
@@ -71,22 +71,22 @@ func (s *SettingsMutationIngress) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"computer.settings.edit": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || len(r.Body) > 512*1024 || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSettingsEditRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var in wire.ComputerSettingsEditRequest
 			if json.Unmarshal(r.Body, &in) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			out, err := s.edit(ctx, r.OperationID, in)
 			return settingsMutationOutcome(out, err)
 		}},
 		"computer.settings.mutation.read": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSettingsMutationRead", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var in wire.ComputerSettingsMutationRead
 			if json.Unmarshal(r.Body, &in) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			out, err := s.observe(ctx, in)
 			return settingsMutationOutcome(out, err)

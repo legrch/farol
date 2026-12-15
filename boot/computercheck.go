@@ -109,11 +109,11 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 		"computer.check.claim": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
 				wire.Validate("ComputerCheckClaimRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var req explicitCheckClaim
 			if json.Unmarshal(r.Body, &req) != nil || req.OperationID != r.OperationID {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s == nil || s.checkOwner == nil {
 				return nil, computerUnavailable()
@@ -131,7 +131,7 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 		"computer.check.prepare": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
 				wire.Validate("ComputerCheckPrepareRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var req struct {
 				OperationID        string     `json:"operationId"`
@@ -147,7 +147,7 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 				DocumentDigest     string     `json:"documentDigest"`
 			}
 			if json.Unmarshal(r.Body, &req) != nil || req.OperationID == r.OperationID || req.OperationID == "" {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s == nil || s.checkOwner == nil {
 				return nil, computerUnavailable()
@@ -167,11 +167,11 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 		"computer.check.advance": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
 				wire.Validate("ComputerCheckAdvanceRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var req explicitCheckAdvance
 			if json.Unmarshal(r.Body, &req) != nil || req.OperationID == "" || req.OperationID == r.OperationID {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s == nil || s.checkOwner == nil {
 				return nil, computerUnavailable()
@@ -192,7 +192,7 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 			case "refuse":
 				e, err = s.checkOwner.RefuseBeforeDispatch(ctx, req.OperationID)
 			default:
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if err != nil {
 				return connectionCheckOutcome(nil, err)
@@ -202,11 +202,11 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 		"computer.check.observe": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil ||
 				wire.Validate("ComputerCheckObserveRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var req explicitCheckObserve
 			if json.Unmarshal(r.Body, &req) != nil || req.OperationID == "" {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s == nil || s.checkOwner == nil {
 				return nil, computerUnavailable()

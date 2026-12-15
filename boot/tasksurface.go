@@ -36,7 +36,7 @@ func (s *TaskSurface) SelectCodex(ctx context.Context, input CodexTaskTurn) (*wi
 	if s == nil || s.profile == nil || s.profile.available(ctx) != nil {
 		return nil, taskRuntimeUnavailable("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, taskRuntimeUnavailable("TASK_RUNTIME_UNAVAILABLE")
 	}
@@ -78,7 +78,7 @@ func (s *TaskSurface) Methods() map[string]desktop.Method {
 	for name, shape := range shapes {
 		methods[name] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if wire.RequiresOperationID(name) != (r.OperationID != "") || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s.profile.available(ctx) != nil {
 				return taskWireFailure(taskIngressError(taskRuntimeUnavailable("TASK_RUNTIME_OWNER_UNAVAILABLE")))
@@ -89,7 +89,7 @@ func (s *TaskSurface) Methods() map[string]desktop.Method {
 				DeadlineMillis string          `json:"deadlineMillis"`
 			}
 			if json.Unmarshal(r.Body, &in) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if wire.RequiresOperationID(name) {
 				// This absolute timestamp includes time in the desktop queue. Never
@@ -99,7 +99,7 @@ func (s *TaskSurface) Methods() map[string]desktop.Method {
 				ctx, cancel, err = taskEffectContext(ctx, in.DeadlineMillis, time.Now())
 				if err != nil {
 					if err == task.ErrInvalid {
-						return invalidIngress()
+						return desktop.InvalidRequest()
 					}
 					return taskWireFailure(taskIngressError(err))
 				}

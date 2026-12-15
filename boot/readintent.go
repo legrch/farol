@@ -55,7 +55,7 @@ func (s *ComputerIngress) capturedRead(a wire.ChatComputerAdmissionResponse) (*c
 func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in wire.ChatReadIntentPromote) (*wire.ChatHandle, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || !validIngressID(operation) || validateIngress("ChatReadIntentPromote", in) != nil {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatReadIntentPromote", in) != nil {
 		return nil, errors.New("read_intent_invalid")
 	}
 	c, err := s.capturedRead(in.Admission)
@@ -84,7 +84,7 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 	if !current {
 		return nil, errors.New("read_intent_authority_withdrawn")
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +176,7 @@ func (c *capturedReadIntent) Authorize(ctx context.Context, current *conversatio
 func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in wire.ChatReadIntentWithdraw) (*wire.ChatReadIntentWithdrawn, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || !validIngressID(operation) || validateIngress("ChatReadIntentWithdraw", in) != nil {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatReadIntentWithdraw", in) != nil {
 		return nil, errors.New("read_intent_invalid")
 	}
 	c, err := s.capturedRead(in.Admission)
@@ -204,27 +204,27 @@ func (s *ComputerIngress) readIntentMethods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.readintent.resolve": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatReadIntentResolve
-			if r.OperationID == "" || chatDecode("ChatReadIntentResolve", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentResolve", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, e := s.resolveRead(ctx, r.OperationID, in)
 			return readAccountOutcome("ChatReadIntentResolved", v, e)
 		}},
 		"chat.readintent.promote": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatReadIntentPromote
-			if r.OperationID == "" || chatDecode("ChatReadIntentPromote", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentPromote", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, e := s.promoteRead(ctx, r.OperationID, in)
 			return readAccountOutcome("ChatHandle", v, e)
 		}},
 		"chat.readintent.withdraw": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatReadIntentWithdraw
-			if r.OperationID == "" || chatDecode("ChatReadIntentWithdraw", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentWithdraw", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, e := s.withdrawRead(ctx, r.OperationID, in)
-			return chatOutcome("ChatReadIntentWithdrawn", v, e)
+			return desktop.ShapedResult("ChatReadIntentWithdrawn", v, e)
 		}},
 	}
 }

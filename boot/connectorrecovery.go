@@ -6,6 +6,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // This is correlation for one successful Close in the existing backend owner,
@@ -55,7 +56,7 @@ func (s *computerConnector) recoveryAuthority(ctx context.Context, origin *conne
 		return false
 	}
 	return current.WithCurrent(ctx, func(approval *authority.Approval) error {
-		if approval == nil || decimal(approval.Generation) != origin.publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
+		if approval == nil || desktop.Decimal(approval.Generation) != origin.publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
 			return computerUnavailable()
 		}
 		return nil

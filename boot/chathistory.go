@@ -18,7 +18,7 @@ type historicalConversations interface {
 
 func historyOutcome(shape string, value any, err error) (*desktop.Outcome, error) {
 	if err == nil {
-		return chatOutcome(shape, value, nil)
+		return desktop.ShapedResult(shape, value, nil)
 	}
 	status, code := "unknown", "CHAT_HISTORY_UNAVAILABLE"
 	var failure *conversation.Failure
@@ -34,8 +34,8 @@ func chatHistoryMethods(history historicalConversations) map[string]desktop.Meth
 	return map[string]desktop.Method{
 		"chat.history.list": {Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatHistoryListRequest
-			if request.OperationID != "" || chatDecode("ChatHistoryListRequest", request, &in) != nil {
-				return invalidIngress()
+			if request.OperationID != "" || desktop.DecodeBody(request, "ChatHistoryListRequest", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			p, err := history.List(ctx, in.Offset)
 			if err != nil {
@@ -49,8 +49,8 @@ func chatHistoryMethods(history historicalConversations) map[string]desktop.Meth
 		}},
 		"chat.history.result": {Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatHistoryKey
-			if request.OperationID != "" || chatDecode("ChatHistoryKey", request, &in) != nil {
-				return invalidIngress()
+			if request.OperationID != "" || desktop.DecodeBody(request, "ChatHistoryKey", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, err := history.Read(ctx, conversation.HistoryKey{BackendGeneration: in.BackendGeneration, OperationID: in.OperationId})
 			if err != nil {

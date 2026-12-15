@@ -26,6 +26,7 @@ import (
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -62,7 +63,7 @@ func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
 		return false
 	}
 	for _, id := range []string{o.OwnerID, o.ComputerID, b.ProfileID, b.BackendGeneration, b.BuildID, b.HostLifetimeID, b.ChildLaunchID, s.Next.ProfileID, s.Next.BackendGeneration, s.BuildID, s.HostLifetimeID, s.ChildLaunchID} {
-		if !validIngressID(id) {
+		if !desktop.ValidID(id) {
 			return false
 		}
 	}

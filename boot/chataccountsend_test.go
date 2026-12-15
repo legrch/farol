@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 type accountSendClock struct{ now uint64 }
@@ -52,7 +53,7 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 	resolveReadSelectionFixture(t, computer, admission)
 	f.physical.account = accountSendSnapshot()
 	peer := chatComputerWireConnectRelay(t, f, computer, relay)
-	deadline := decimal(uint64(time.Now().Add(12 * time.Second).UnixMilli()))
+	deadline := desktop.Decimal(uint64(time.Now().Add(12 * time.Second).UnixMilli()))
 	handle, err := computer.promoteRead(context.Background(), "wire-promote", readIntentPromotion(admission))
 	if err != nil {
 		t.Fatal(err)

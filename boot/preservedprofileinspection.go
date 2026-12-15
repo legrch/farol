@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/results"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // A closed maintenance owner independently selects these comparisons before IO.
@@ -132,7 +133,7 @@ func retainPreservedProfileObservation(ctx context.Context, in preservedProfileI
 		return err
 	}
 	in.Mutations = append([]mutationrepo.ExpectedOwnerRecord(nil), in.Mutations...)
-	if ctx.Err() != nil || !validProfileBinding(in.Profile) || !validIngressID(in.OwnerID) || !validIngressID(in.ComputerID) || in.Selection.BuildID != BuildID || in.Selection.Current.Scope.ProfileID != in.Profile.ProfileID || !validIngressID(in.Selection.Current.Scope.BackendGeneration) || len(in.Mutations) > 128 {
+	if ctx.Err() != nil || !validProfileBinding(in.Profile) || !desktop.ValidID(in.OwnerID) || !desktop.ValidID(in.ComputerID) || in.Selection.BuildID != BuildID || in.Selection.Current.Scope.ProfileID != in.Profile.ProfileID || !desktop.ValidID(in.Selection.Current.Scope.BackendGeneration) || len(in.Mutations) > 128 {
 		return archivepolicy.Refused
 	}
 	qualified, err := QualifyProfile(in.Profile)

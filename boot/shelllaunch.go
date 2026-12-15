@@ -13,6 +13,7 @@ import (
 
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 const shellLaunchMaximumBytes = 256 * 1024
@@ -32,7 +33,7 @@ func shellLaunchRefusal() error { return connectorProcessRefusal("SHELL_LAUNCH_M
 func decodeShellLaunch(raw []byte, launch NativeLaunch) (*connectorShellConfig, error) {
 	if len(raw) == 0 || len(raw) > shellLaunchMaximumBytes || ipc.ValidateJSON(raw) != nil ||
 		!emptyRecoveryCanonicalFields(raw, reflect.TypeFor[shellLaunchPayload]()) ||
-		!launch.SettingsMutations || !validIngressID(launch.HostLifetimeID) || !validIngressID(launch.ChildLaunchID) {
+		!launch.SettingsMutations || !desktop.ValidID(launch.HostLifetimeID) || !desktop.ValidID(launch.ChildLaunchID) {
 		return nil, shellLaunchRefusal()
 	}
 	var payload shellLaunchPayload

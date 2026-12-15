@@ -15,6 +15,7 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Trusted boot input only. The release loader must authenticate support and
@@ -56,7 +57,7 @@ func validProtectedState(state port.Root) bool {
 }
 
 func newConnectorShellFactory(ctx context.Context, config connectorShellConfig, clock port.Clock, state port.Root) (*connectorShellFactory, error) {
-	if ctx == nil || ctx.Err() != nil || clock == nil || !validIngressID(config.runtimeID) || strings.Contains(config.runtimeID, "/") ||
+	if ctx == nil || ctx.Err() != nil || clock == nil || !desktop.ValidID(config.runtimeID) || strings.Contains(config.runtimeID, "/") ||
 		!validProfilePath(config.home) || !validProtectedState(state) || config.support.ProtectedBundle == nil || config.support.Architecture != "arm64" ||
 		config.watchdog.Executable != config.support.Watchdog || config.watchdog.SourceSHA256 != config.support.WatchdogSourceSHA256 ||
 		len(config.watchdog.Source) == 0 || len(config.watchdog.Source) > 64*1024 || !utf8.Valid(config.watchdog.Source) {
@@ -121,7 +122,7 @@ func (f *connectorShellFactory) selectShell(ctx context.Context, lease *executio
 	if err := timingFailure(ctx); err != nil {
 		return refuse(err)
 	}
-	if !validIngressID(request.WorkspaceID) || !shellRelativeCwd(request.RelativeCwd) || len(request.RelativeCwd) > 4096 ||
+	if !desktop.ValidID(request.WorkspaceID) || !shellRelativeCwd(request.RelativeCwd) || len(request.RelativeCwd) > 4096 ||
 		len(request.Command) == 0 || len(request.Command) > 65536 || strings.ContainsRune(request.Command, 0) || !utf8.ValidString(request.Command) ||
 		len(request.Stdin) > 262144 || !utf8.ValidString(request.Stdin) {
 		return refuse(connectorProcessRefusal("PROCESS_PREPARATION_SCOPE_REFUSED"))

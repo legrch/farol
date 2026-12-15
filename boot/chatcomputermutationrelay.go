@@ -47,7 +47,7 @@ func mutationWireResult(operation *computerMutationOperation, output *mutationct
 	if output.OperationID != in.OperationID || output.WorkspaceID != in.WorkspaceID || output.CallID != in.CallID || output.TurnID != in.TurnID || output.Generation != in.Generation {
 		return invalid()
 	}
-	result := &wire.ComputerMutationResponse{OperationId: output.OperationID, WorkspaceId: output.WorkspaceID, CallId: output.CallID, TurnId: output.TurnID, Generation: decimal(output.Generation), Phase: output.Phase, Publication: output.Publication}
+	result := &wire.ComputerMutationResponse{OperationId: output.OperationID, WorkspaceId: output.WorkspaceID, CallId: output.CallID, TurnId: output.TurnID, Generation: desktop.Decimal(output.Generation), Phase: output.Phase, Publication: output.Publication}
 	switch output.Phase {
 	case "completed":
 		if output.Receipt == nil || output.Failure != nil {
@@ -73,7 +73,7 @@ func mutationWireResult(operation *computerMutationOperation, output *mutationct
 		if receipt.Operation != kind || receipt.RelativePath != path || receipt.Bytes > 8*1024*1024 || receipt.Replacements > 256 || (before == nil) != (receipt.BeforeSHA256 == nil) || before != nil && *before != *receipt.BeforeSHA256 {
 			return invalid()
 		}
-		result.Receipt = &wire.ComputerMutationReceipt{Operation: receipt.Operation, RelativePath: receipt.RelativePath, Bytes: decimal(receipt.Bytes), Replacements: receipt.Replacements, AfterSHA256: receipt.AfterSHA256}
+		result.Receipt = &wire.ComputerMutationReceipt{Operation: receipt.Operation, RelativePath: receipt.RelativePath, Bytes: desktop.Decimal(receipt.Bytes), Replacements: receipt.Replacements, AfterSHA256: receipt.AfterSHA256}
 		if receipt.BeforeSHA256 != nil {
 			value := *receipt.BeforeSHA256
 			result.Receipt.BeforeSHA256 = &value
@@ -97,7 +97,7 @@ func mutationWireResult(operation *computerMutationOperation, output *mutationct
 }
 
 func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, input wire.ChatComputerRead, action mutationct.Operation) (*wire.ChatComputerOutput, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || !validIngressID(operation) || validateIngress("ChatComputerRead", input) != nil || s.mutations.repository == nil || s.mutations.native == nil || s.mutations.digester == nil {
+	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatComputerRead", input) != nil || s.mutations.repository == nil || s.mutations.native == nil || s.mutations.digester == nil {
 		return nil, mutationInvalid()
 	}
 	h, err := s.chat.get(input.HandleId)
@@ -108,7 +108,7 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 	if err != nil {
 		return nil, err
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -160,8 +160,8 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 		return nil, err
 	}
 	digest := sha256.Sum256(raw)
-	receipt := wire.ChatComputerReceipt{ReceiptId: id, HandleId: input.HandleId, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, OutputSHA256: hex.EncodeToString(digest[:]), OutputBytes: decimal(uint64(len(raw)))}
-	if validateIngress("ChatComputerReceipt", receipt) != nil {
+	receipt := wire.ChatComputerReceipt{ReceiptId: id, HandleId: input.HandleId, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, OutputSHA256: hex.EncodeToString(digest[:]), OutputBytes: desktop.Decimal(uint64(len(raw)))}
+	if desktop.ValidateValue("ChatComputerReceipt", receipt) != nil {
 		return nil, errors.New("chat_computer_receipt_invalid")
 	}
 	s.mu.Lock()
@@ -171,7 +171,7 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 }
 
 func (s *ChatComputerIngress) observeMutation(ctx context.Context, input wire.ChatComputerMutationRead) (*wire.ChatComputerMutationObservation, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || validateIngress("ChatComputerMutationRead", input) != nil {
+	if s == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatComputerMutationRead", input) != nil {
 		return nil, mutationInvalid()
 	}
 	h, err := s.chat.get(input.HandleId)
@@ -203,20 +203,20 @@ func (s *ChatComputerIngress) mutationMethods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.computer.write": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var input wire.ChatComputerWrite
-			if r.OperationID == "" || chatDecode("ChatComputerWrite", r, &input) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatComputerWrite", &input) != nil {
+				return desktop.InvalidRequest()
 			}
 			selected := wire.ChatComputerRead{HandleId: input.HandleId, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, WorkspaceId: input.WorkspaceId, RelativePath: input.RelativePath}
 			output, err := s.mutate(ctx, r.OperationID, selected, mutationct.Write{RelativePath: input.RelativePath, Content: input.Content, ExpectedSHA256: input.ExpectedSHA256})
 			if err != nil {
 				return nil, err
 			}
-			return chatOutcome("ChatComputerOutput", output, nil)
+			return desktop.ShapedResult("ChatComputerOutput", output, nil)
 		}},
 		"chat.computer.edit": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var input wire.ChatComputerEdit
-			if r.OperationID == "" || chatDecode("ChatComputerEdit", r, &input) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatComputerEdit", &input) != nil {
+				return desktop.InvalidRequest()
 			}
 			edits := make([]mutationct.TextEdit, len(input.Edits))
 			for i, edit := range input.Edits {
@@ -227,18 +227,18 @@ func (s *ChatComputerIngress) mutationMethods() map[string]desktop.Method {
 			if err != nil {
 				return nil, err
 			}
-			return chatOutcome("ChatComputerOutput", output, nil)
+			return desktop.ShapedResult("ChatComputerOutput", output, nil)
 		}},
 		"chat.computer.mutation.read": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var input wire.ChatComputerMutationRead
-			if r.OperationID != "" || chatDecode("ChatComputerMutationRead", r, &input) != nil {
-				return invalidIngress()
+			if r.OperationID != "" || desktop.DecodeBody(r, "ChatComputerMutationRead", &input) != nil {
+				return desktop.InvalidRequest()
 			}
 			output, err := s.observeMutation(ctx, input)
 			if err != nil {
 				return nil, err
 			}
-			return chatOutcome("ChatComputerMutationObservation", output, nil)
+			return desktop.ShapedResult("ChatComputerMutationObservation", output, nil)
 		}},
 	}
 }

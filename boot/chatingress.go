@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"strconv"
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -56,7 +55,7 @@ type ChatIngress struct {
 }
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
-	if facade == nil || validateIngress("Context", peer) != nil || !validIngressID(owner) {
+	if facade == nil || desktop.ValidateValue("Context", peer) != nil || !desktop.ValidID(owner) {
 		return nil, errors.New("chat_ingress_invalid")
 	}
 	ingress := &ChatIngress{facade: facade, peer: peer, owner: owner, handles: make(map[string]chatHandle), used: fence.New(), revoked: make(map[*accountapproval.Service]bool)}
@@ -76,29 +75,29 @@ func (s *ChatIngress) create(ctx context.Context, operation string, input wire.C
 // creation; a late or lost admission result cannot mint replacement work. An ID
 // stays claimed for the whole backend lifetime and no count ever refuses it.
 func (s *ChatIngress) claimChatOperation(ctx context.Context, operation string) error {
-	if ctx == nil || !validIngressID(operation) || ctx.Err() != nil || s.used.Claim(operation) != nil {
+	if ctx == nil || !desktop.ValidID(operation) || ctx.Err() != nil || s.used.Claim(operation) != nil {
 		return errors.New("chat_ingress_refused")
 	}
 	return nil
 }
 
 func (s *ChatIngress) createLocked(ctx context.Context, operation string, input wire.ChatCreate, account *chatStartAccount) (*wire.ChatHandle, error) {
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
-	task, err := randomIngressID()
+	task, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
-	turn, err := randomIngressID()
+	turn, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
 	// A participant belongs to this admitted task, not to the owner account.
 	// Follow below preserves it with TaskID; a new conversation must not collide
 	// with another task when Computer records the captured admission.
-	participant, err := randomIngressID()
+	participant, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -170,9 +169,8 @@ func chatResolution(s wire.BrowserResolution) conversation.ModelResolution {
 func chatWireSelection(s conversation.Selection) wire.BrowserSelection {
 	return wire.BrowserSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorId: s.ConnectorID, ConnectorGrantId: s.ConnectorGrantID}
 }
-func decimal(v uint64) string { return strconv.FormatUint(v, 10) }
 func chatWireBinding(b conversation.Binding) wire.ChatTurnBinding {
-	return wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: decimal(b.TurnGeneration)}
+	return wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: desktop.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: desktop.Decimal(b.TurnGeneration)}
 }
 func chatWireHandle(h chatHandle) wire.ChatHandle {
 	return wire.ChatHandle{HandleId: h.id, Binding: chatWireBinding(h.binding)}
@@ -190,25 +188,6 @@ func chatWireEvidence(e conversation.SelectionEvidence) wire.ChatSelectionEviden
 	}
 	return out
 }
-func chatDecode(shape string, r desktop.Request, v any) error {
-	if ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
-		return errors.New("chat_request_invalid")
-	}
-	return json.Unmarshal(r.Body, v)
-}
-func chatOutcome(shape string, value any, err error) (*desktop.Outcome, error) {
-	if err != nil {
-		return nil, err
-	} // conservative unknown; never reinterpret an uncertain effect as not sent
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	if wire.Validate(shape, raw) != nil {
-		return nil, errors.New("chat_response_invalid")
-	}
-	return &desktop.Outcome{Status: "ok", Data: raw}, nil
-}
 func (s *ChatIngress) Methods() map[string]desktop.Method {
 	methods := s.caller.Methods()
 	for name, method := range s.startMethods() {
@@ -217,19 +196,19 @@ func (s *ChatIngress) Methods() map[string]desktop.Method {
 	methods["chat.conversation.state"] = desktop.Method{Handle: s.conversationState}
 	methods["chat.conversation.create"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatCreate
-		if r.OperationID == "" || chatDecode("ChatCreate", r, &in) != nil {
-			return invalidIngress()
+		if r.OperationID == "" || desktop.DecodeBody(r, "ChatCreate", &in) != nil {
+			return desktop.InvalidRequest()
 		}
 		v, e := s.create(ctx, r.OperationID, in)
-		return chatOutcome("ChatHandle", v, e)
+		return desktop.ShapedResult("ChatHandle", v, e)
 	}}
 	methods["chat.conversation.prepare"] = desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatDeadline
-		if r.OperationID == "" || chatDecode("ChatDeadline", r, &in) != nil {
-			return invalidIngress()
+		if r.OperationID == "" || desktop.DecodeBody(r, "ChatDeadline", &in) != nil {
+			return desktop.InvalidRequest()
 		}
 		if _, e := boundedBrowserDeadline(wireUint(in.DeadlineMillis)); e != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		p, e := s.facade.PrepareNext(ctx, wireUint(in.DeadlineMillis))
 		if e != nil {
@@ -255,66 +234,66 @@ func (s *ChatIngress) Methods() map[string]desktop.Method {
 		if h.handle == nil {
 			return nil, errors.New("chat_prepared_owner_unknown")
 		}
-		return chatOutcome("ChatPrepared", wire.ChatPrepared{ProviderState: p.ProviderState, Handle: chatWireHandle(h), SlotOrdinal: uint32(p.SlotOrdinal), SlotGeneration: decimal(p.SlotGeneration), ViewId: p.ViewID, ViewGeneration: decimal(p.ViewGeneration), DocumentGeneration: decimal(p.DocumentGeneration), ConversationId: p.ConversationID}, nil)
+		return desktop.ShapedResult("ChatPrepared", wire.ChatPrepared{ProviderState: p.ProviderState, Handle: chatWireHandle(h), SlotOrdinal: uint32(p.SlotOrdinal), SlotGeneration: desktop.Decimal(p.SlotGeneration), ViewId: p.ViewID, ViewGeneration: desktop.Decimal(p.ViewGeneration), DocumentGeneration: desktop.Decimal(p.DocumentGeneration), ConversationId: p.ConversationID}, nil)
 	}}
 	for _, name := range []string{"send", "observe"} {
 		methods["chat.conversation."+name] = desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatAction
-			if r.OperationID == "" || chatDecode("ChatAction", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatAction", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			h, e := s.get(in.HandleId)
 			if e != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if _, e := boundedBrowserDeadline(wireUint(in.DeadlineMillis)); e != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if name == "send" {
 				e = h.send(ctx, wireUint(in.DeadlineMillis))
 			} else {
 				e = h.handle.Observe(ctx, wireUint(in.DeadlineMillis))
 			}
-			return chatOutcome("Empty", wire.Empty{}, e)
+			return desktop.ShapedResult("Empty", wire.Empty{}, e)
 		}}
 	}
 	// Read-only intent observation. A queued/prepared not-dispatched handle can
 	// still Send later, so this result never releases an external replay guard.
 	methods["chat.conversation.submission"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatHandleRequest
-		if r.OperationID != "" || chatDecode("ChatHandleRequest", r, &in) != nil {
-			return invalidIngress()
+		if r.OperationID != "" || desktop.DecodeBody(r, "ChatHandleRequest", &in) != nil {
+			return desktop.InvalidRequest()
 		}
 		h, e := s.get(in.HandleId)
 		if e != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		state, e := h.handle.SubmissionState(ctx)
-		return chatOutcome("ChatSubmissionState", wire.ChatSubmissionState{Handle: chatWireHandle(h), State: string(state)}, e)
+		return desktop.ShapedResult("ChatSubmissionState", wire.ChatSubmissionState{Handle: chatWireHandle(h), State: string(state)}, e)
 	}}
 	methods["chat.conversation.result"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatHandleRequest
-		if r.OperationID != "" || chatDecode("ChatHandleRequest", r, &in) != nil {
-			return invalidIngress()
+		if r.OperationID != "" || desktop.DecodeBody(r, "ChatHandleRequest", &in) != nil {
+			return desktop.InvalidRequest()
 		}
 		h, e := s.get(in.HandleId)
 		if e != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		v, e := h.handle.Result(ctx)
 		if e != nil {
 			return nil, e
 		}
-		return chatOutcome("ChatResult", wire.ChatResult{Handle: chatWireHandle(h), ConversationId: v.ConversationID, UserTurnId: v.UserTurnID, ReplyId: v.ReplyID, ResultId: v.ResultID, Evidence: chatWireEvidence(v.Evidence), Phase: v.Phase, Outcome: v.Outcome, Code: v.Code, Text: v.Text, Complete: v.Complete, Acknowledged: v.Acknowledged}, nil)
+		return desktop.ShapedResult("ChatResult", wire.ChatResult{Handle: chatWireHandle(h), ConversationId: v.ConversationID, UserTurnId: v.UserTurnID, ReplyId: v.ReplyID, ResultId: v.ResultID, Evidence: chatWireEvidence(v.Evidence), Phase: v.Phase, Outcome: v.Outcome, Code: v.Code, Text: v.Text, Complete: v.Complete, Acknowledged: v.Acknowledged}, nil)
 	}}
 	methods["chat.conversation.events"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatEventsRequest
-		if r.OperationID != "" || chatDecode("ChatEventsRequest", r, &in) != nil {
-			return invalidIngress()
+		if r.OperationID != "" || desktop.DecodeBody(r, "ChatEventsRequest", &in) != nil {
+			return desktop.InvalidRequest()
 		}
 		h, e := s.get(in.HandleId)
 		if e != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		v, e := h.handle.Events(ctx, wireUint(in.AfterSequence))
 		if e != nil {
@@ -325,49 +304,49 @@ func (s *ChatIngress) Methods() map[string]desktop.Method {
 			if ipc.ValidateJSON(f.JSON) != nil {
 				return nil, errors.New("chat_frame_invalid")
 			}
-			frames = append(frames, wire.ChatFrame{Sequence: decimal(f.Sequence), Kind: f.Type, Data: append(json.RawMessage(nil), f.JSON...)})
+			frames = append(frames, wire.ChatFrame{Sequence: desktop.Decimal(f.Sequence), Kind: f.Type, Data: append(json.RawMessage(nil), f.JSON...)})
 		}
-		return chatOutcome("ChatFrames", wire.ChatFrames{Frames: frames}, nil)
+		return desktop.ShapedResult("ChatFrames", wire.ChatFrames{Frames: frames}, nil)
 	}}
 	methods["chat.conversation.result.ack"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatResultAck
-		if r.OperationID == "" || chatDecode("ChatResultAck", r, &in) != nil {
-			return invalidIngress()
+		if r.OperationID == "" || desktop.DecodeBody(r, "ChatResultAck", &in) != nil {
+			return desktop.InvalidRequest()
 		}
 		h, e := s.get(in.HandleId)
 		if e != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
-		return chatOutcome("Empty", wire.Empty{}, h.handle.Acknowledge(ctx, in.ResultId))
+		return desktop.ShapedResult("Empty", wire.Empty{}, h.handle.Acknowledge(ctx, in.ResultId))
 	}}
 	methods["chat.conversation.frame.ack"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatFrameAck
-		if r.OperationID == "" || chatDecode("ChatFrameAck", r, &in) != nil {
-			return invalidIngress()
+		if r.OperationID == "" || desktop.DecodeBody(r, "ChatFrameAck", &in) != nil {
+			return desktop.InvalidRequest()
 		}
 		h, e := s.get(in.HandleId)
 		if e != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		v, e := h.handle.AcknowledgeFrame(ctx, wireUint(in.Sequence))
-		return chatOutcome("ChatFrameAckResult", wire.ChatFrameAckResult{Status: v}, e)
+		return desktop.ShapedResult("ChatFrameAckResult", wire.ChatFrameAckResult{Status: v}, e)
 	}}
 	for _, name := range []string{"cancel", "resume"} {
 		methods["chat.conversation."+name] = desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatHandleRequest
-			if r.OperationID == "" || chatDecode("ChatHandleRequest", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatHandleRequest", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			h, e := s.get(in.HandleId)
 			if e != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if name == "cancel" {
 				e = h.handle.Cancel(ctx)
 			} else {
 				e = h.handle.Resume(ctx)
 			}
-			return chatOutcome("Empty", wire.Empty{}, e)
+			return desktop.ShapedResult("Empty", wire.Empty{}, e)
 		}}
 	}
 	return methods
@@ -380,5 +359,5 @@ func chatWireFacts(v conversation.SelectionFacts) wire.BrowserSelectionFacts {
 		}
 		return wire.BrowserControlFact{Source: v.Source, Value: v.Value, Literal: v.Literal}
 	}
-	return wire.BrowserSelectionFacts{Model: fact(v.Model), Effort: fact(v.Effort), Mode: fact(v.Mode), Connector: fact(v.Connector), ObservedAtMillis: decimal(v.ObservedAtMillis)}
+	return wire.BrowserSelectionFacts{Model: fact(v.Model), Effort: fact(v.Effort), Mode: fact(v.Mode), Connector: fact(v.Connector), ObservedAtMillis: desktop.Decimal(v.ObservedAtMillis)}
 }

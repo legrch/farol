@@ -19,7 +19,7 @@ import (
 func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in wire.ChatReadIntentAccountApprove) (*wire.ChatReadIntentAccountApproved, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || !validIngressID(operation) || validateIngress("ChatReadIntentAccountApprove", in) != nil || in.ConfirmedPrincipalKey != in.Observation.PrincipalKey {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatReadIntentAccountApprove", in) != nil || in.ConfirmedPrincipalKey != in.Observation.PrincipalKey {
 		return nil, readAccountRefusal("read_intent_account_invalid")
 	}
 	c, err := s.capturedRead(in.Admission)
@@ -54,7 +54,7 @@ func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation stri
 	if err != nil {
 		return nil, err
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation stri
 func (s *ComputerIngress) revokeReadAccount(ctx context.Context, operation string, in wire.ChatReadIntentAccountRevoke) (*wire.ChatReadIntentWithdrawn, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || !validIngressID(operation) || validateIngress("ChatReadIntentAccountRevoke", in) != nil {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatReadIntentAccountRevoke", in) != nil {
 		return nil, readAccountRefusal("read_intent_account_invalid")
 	}
 	c, err := s.capturedRead(in.Admission)
@@ -128,16 +128,16 @@ func (s *ComputerIngress) readAccountMethods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.readintent.account.approve": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatReadIntentAccountApprove
-			if r.OperationID == "" || chatDecode("ChatReadIntentAccountApprove", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentAccountApprove", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, err := s.approveReadAccount(ctx, r.OperationID, in)
 			return readAccountOutcome("ChatReadIntentAccountApproved", v, err)
 		}},
 		"chat.readintent.account.revoke": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatReadIntentAccountRevoke
-			if r.OperationID == "" || chatDecode("ChatReadIntentAccountRevoke", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentAccountRevoke", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, err := s.revokeReadAccount(ctx, r.OperationID, in)
 			return readAccountOutcome("ChatReadIntentWithdrawn", v, err)
@@ -156,5 +156,5 @@ func readAccountOutcome(shape string, value any, err error) (*desktop.Outcome, e
 	if errors.As(err, &refusal) {
 		return &desktop.Outcome{Status: "refused", Code: refusal.Error()}, nil
 	}
-	return chatOutcome(shape, value, err)
+	return desktop.ShapedResult(shape, value, err)
 }

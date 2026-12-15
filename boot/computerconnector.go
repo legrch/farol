@@ -181,7 +181,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if recoveryErr != nil {
 		return nil, recoveryErr
 	}
-	if ctx == nil || ctx.Err() != nil || s.lifetime.Err() != nil || validateIngress("ComputerConnectorOpen", in) != nil || s.current != nil || s.retained != nil && s.retained.revokeErr != nil || !s.openAttemptAvailable() {
+	if ctx == nil || ctx.Err() != nil || s.lifetime.Err() != nil || desktop.ValidateValue("ComputerConnectorOpen", in) != nil || s.current != nil || s.retained != nil && s.retained.revokeErr != nil || !s.openAttemptAvailable() {
 		return nil, computerUnavailable()
 	}
 	if s.mutations != nil && s.mutations.computer != s.root {
@@ -239,7 +239,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	}
 	ids := make([]string, 5)
 	for i := range ids {
-		ids[i], err = randomIngressID()
+		ids[i], err = desktop.NewID()
 		if err != nil {
 			guard.close()
 			return nil, err
@@ -354,7 +354,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		return nil, computerUnavailable()
 	}
 	endpoint := slot.endpoint.Endpoint()
-	if endpoint.Binding != binding || validateIngress("ComputerConnectorEndpoint", endpoint) != nil {
+	if endpoint.Binding != binding || desktop.ValidateValue("ComputerConnectorEndpoint", endpoint) != nil {
 		guard.close()
 		return nil, computerUnavailable()
 	}
@@ -393,7 +393,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 			return nil, publishErr
 		}
 		slot.opened.LaunchFile, slot.opened.LaunchSha256 = &file, &digest
-		if validateIngress("ComputerConnectorOpened", slot.opened) != nil {
+		if desktop.ValidateValue("ComputerConnectorOpened", slot.opened) != nil {
 			guard.close()
 			return nil, computerUnavailable()
 		}
@@ -543,7 +543,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		return nil, err
 	}
 	defer func() { <-s.effects }()
-	if ctx == nil || ctx.Err() != nil || validateIngress("ComputerConnectorClose", in) != nil || s.current == nil || s.current.opened.Endpoint.Binding != in.Binding {
+	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerConnectorClose", in) != nil || s.current == nil || s.current.opened.Endpoint.Binding != in.Binding {
 		return nil, computerUnavailable()
 	}
 	parent := ""
@@ -665,11 +665,11 @@ func (s *computerConnector) Methods() map[string]desktop.Method {
 		"computer.connector.verification": s.verificationObservationMethod(),
 		"computer.connector.open": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerConnectorOpen", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var body wire.ComputerConnectorOpen
 			if json.Unmarshal(r.Body, &body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			value, err := s.Open(ctx, r.OperationID, body)
 			var beforePublication *connectorOpenBeforePublication
@@ -680,11 +680,11 @@ func (s *computerConnector) Methods() map[string]desktop.Method {
 		}},
 		"computer.connector.close": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerConnectorClose", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var body wire.ComputerConnectorClose
 			if json.Unmarshal(r.Body, &body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			value, err := s.Close(ctx, r.OperationID, body)
 			return ingressOutcome(value, err)

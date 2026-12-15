@@ -89,8 +89,8 @@ func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, 
 	result := &wire.ComputerConnectorProcessResult{Execution: slot.opened.Execution, CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle,
 		State: string(out.State), RootState: string(out.RootState), RootWaited: out.RootWaited, ExitSignal: uint32(out.ExitSignal),
 		GroupCleanup: string(out.GroupCleanup), DescendantCleanup: string(out.DescendantCleanup),
-		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: decimal(out.StdoutOffset), StderrOffset: decimal(out.StderrOffset),
-		StdoutNext: decimal(out.StdoutNext), StderrNext: decimal(out.StderrNext), StdoutBytes: decimal(out.StdoutBytes), StderrBytes: decimal(out.StderrBytes),
+		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: desktop.Decimal(out.StdoutOffset), StderrOffset: desktop.Decimal(out.StderrOffset),
+		StdoutNext: desktop.Decimal(out.StdoutNext), StderrNext: desktop.Decimal(out.StderrNext), StdoutBytes: desktop.Decimal(out.StdoutBytes), StderrBytes: desktop.Decimal(out.StderrBytes),
 		OutputLimitReached: out.OutputLimitReached, OutputDrained: out.OutputDrained, CancelRequested: out.CancelRequested, TimedOut: out.TimedOut, AuthorityLost: out.AuthorityLost}
 	if out.Supervisor != "" {
 		supervisor := string(out.Supervisor)
@@ -131,7 +131,7 @@ func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, 
 		(out.GroupCleanup != processct.CleanupUnverified && out.DescendantCleanup != processct.CleanupUnverified)) {
 		return invalid()
 	}
-	if validateIngress("ComputerConnectorProcessResult", result) != nil {
+	if desktop.ValidateValue("ComputerConnectorProcessResult", result) != nil {
 		return invalid()
 	}
 	return result, nil
@@ -147,7 +147,7 @@ func mustProcessOffset(value string) uint64 { n, _ := processOffset(value); retu
 // A different connector lifetime may observe, but cannot recover a control
 // handle from stored bytes. The service keeps its one-shot cancellation ACK.
 func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
-	if ctx == nil || ctx.Err() != nil || !s.processSlot(slot) || !validIngressID(cancelOperation) || !validIngressID(operation) || !validIngressID(handle) || cancelOperation == operation {
+	if ctx == nil || ctx.Err() != nil || !s.processSlot(slot) || !desktop.ValidID(cancelOperation) || !desktop.ValidID(operation) || !desktop.ValidID(handle) || cancelOperation == operation {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	ledger := s.mutations
@@ -287,7 +287,7 @@ func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot 
 	if err != nil {
 		return nil, err
 	}
-	if out == nil || out.OperationID != operation || !validIngressID(out.Handle) {
+	if out == nil || out.OperationID != operation || !desktop.ValidID(out.Handle) {
 		return nil, connectorProcessUnknown()
 	}
 	return out, nil
@@ -304,7 +304,7 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 		"computer.process.start": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ComputerConnectorProcessStart
 			if !valid(r, "ComputerConnectorProcessStart", true) || json.Unmarshal(r.Body, &in) != nil || !shellRelativeCwd(in.RelativeCwd) || strings.ContainsRune(in.Command, 0) {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			request := connectorShellRequest{WorkspaceID: in.WorkspaceId, RelativeCwd: in.RelativeCwd, Command: in.Command, Write: in.Write}
 			if in.Stdin != nil {
@@ -314,7 +314,7 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 			if err != nil {
 				return connectorProcessOutcome(nil, err)
 			}
-			if out == nil || out.OperationID != r.OperationID || !validIngressID(out.Handle) {
+			if out == nil || out.OperationID != r.OperationID || !desktop.ValidID(out.Handle) {
 				return connectorProcessOutcome(nil, connectorProcessUnknown())
 			}
 			return connectorProcessOutcome(&wire.ComputerConnectorProcessStarted{Execution: slot.opened.Execution, CallId: in.CallId, OperationId: r.OperationID, Handle: out.Handle}, nil)
@@ -322,12 +322,12 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 		"computer.process.read": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ComputerConnectorProcessRead
 			if !valid(r, "ComputerConnectorProcessRead", false) || json.Unmarshal(r.Body, &in) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			stdout, stdoutOK := processOffset(in.StdoutOffset)
 			stderr, stderrOK := processOffset(in.StderrOffset)
 			if !stdoutOK || !stderrOK {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if err := s.checkMutationSlot(ctx, slot, in.Execution); err != nil {
 				return connectorProcessOutcome(nil, err)
@@ -342,7 +342,7 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 		"computer.process.cancel": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ComputerConnectorProcessCancel
 			if !valid(r, "ComputerConnectorProcessCancel", true) || json.Unmarshal(r.Body, &in) != nil || r.OperationID == in.OperationId {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if err := s.checkMutationSlot(ctx, slot, in.Execution); err != nil {
 				return connectorProcessOutcome(nil, err)
