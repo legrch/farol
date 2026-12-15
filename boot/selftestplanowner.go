@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -82,7 +83,7 @@ type connectorSelfTestPlan struct {
 	connector   *computerConnector
 	slot        *connectorSlot
 	workspace   string
-	publication wire.ComputerAuthorityPublication
+	publication connectordomain.Publication
 	ids         selfTestIDs
 	run         *selfTestRunLease
 }
@@ -133,7 +134,7 @@ func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}
 	p.run = run
-	out, err := p.connector.mutations.createSelfTestScratchForRun(ctx, run, p.ids.run, p.workspace, p.publication)
+	out, err := p.connector.mutations.createSelfTestScratchForRun(ctx, run, p.ids.run, p.workspace, connectordesktop.PublicationToWire(p.publication))
 	if err != nil {
 		_ = run.abandonUnstarted()
 		return selfTestFailure(step.Name, step.Operation, err)
@@ -195,7 +196,7 @@ func (p *connectorSelfTestPlan) cleanup(ctx context.Context) selfTestStep {
 	if p.run == nil {
 		return step
 	}
-	out, err := p.connector.mutations.cleanupSelfTestScratchForRun(ctx, p.run, p.publication)
+	out, err := p.connector.mutations.cleanupSelfTestScratchForRun(ctx, p.run, connectordesktop.PublicationToWire(p.publication))
 	if err != nil {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}

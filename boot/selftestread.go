@@ -75,9 +75,9 @@ func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerC
 	}
 	route := *slot.route
 	route.workspace = &selfTestReadWorkspace{native: native, workspace: r.workspace, binding: binding}
-	contract, err := route.selectContract(bounded, operationBinding(e.OwnerId, e.SessionId, e.TaskId, epoch, e.ParticipantId, e.TurnId), authority.Read)
+	contract, err := route.selectContract(bounded, operationBinding(e.OwnerID, e.SessionID, e.TaskID, epoch, e.ParticipantID, e.TurnID), authority.Read)
 	if err != nil {
 		return nil, err
 	}
-	return contract.Read(bounded, workspacect.ReadRequest{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: epoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: generation, CallID: call, WorkspaceID: r.workspace, RelativePath: state.ScratchPath(r.operation) + "/check.txt"})
+	return contract.Read(bounded, workspacect.ReadRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch, ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: call, WorkspaceID: r.workspace, RelativePath: state.ScratchPath(r.operation) + "/check.txt"})
 }

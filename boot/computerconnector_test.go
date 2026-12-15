@@ -21,8 +21,9 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	check "github.com/legrch/farol/modules/computer/domain/connector"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -124,7 +125,9 @@ func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
 	}
 }
 
-func (e *connectorEndpointFixture) Endpoint() wire.ComputerConnectorEndpoint { return e.value }
+func (e *connectorEndpointFixture) Endpoint() connectordomain.Endpoint {
+	return connectordesktop.EndpointFromWire(e.value)
+}
 func (e *connectorEndpointFixture) Close(context.Context) error {
 	e.closes++
 	if e.closing != nil {
@@ -648,10 +651,10 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 	}
 	b := opened.Endpoint.Binding
 	const parent, checkID = "check-parent", "11111111-1111-4111-8111-111111111111"
-	scope := check.Scope{Mode: check.Status, ScopeDigest: hash("scope"), BuildID: b.BuildId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId,
+	scope := connectordomain.Scope{Mode: connectordomain.Status, ScopeDigest: hash("scope"), BuildID: b.BuildId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId,
 		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: strconv.FormatUint(status.Generation, 10), TunnelID: "tunnel", AppName: "app", WorkspaceID: "work",
 		ChallengeDigest: challenge, AttachmentDigest: hash(string(raw)), CheckID: checkID, Model: "temporary-instant", PromptDigest: hash("prompt"), DocumentDigest: hash("document")}
-	if !check.ValidScope(scope) {
+	if !connectordomain.ValidScope(scope) {
 		t.Fatal("fixture scope is not valid")
 	}
 	state := func() string {
@@ -1039,7 +1042,7 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := test.open(t)
-			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: s.current.opened.Endpoint.Binding})
+			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(s.current.opened.Endpoint.Binding)})
 			if err != nil {
 				t.Fatal(err)
 			}

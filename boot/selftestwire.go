@@ -8,6 +8,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -87,7 +88,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.selectSelfTest(ctx, slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.selectSelfTest(ctx, slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}
@@ -140,7 +141,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil || !execution.hasLiveMarker() {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}
@@ -162,7 +163,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}

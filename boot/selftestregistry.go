@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -17,7 +17,7 @@ type selfTestRegistry struct {
 	entries map[string]*durableSelfTestExecution
 }
 
-func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication wire.ComputerAuthorityPublication) (*durableSelfTestExecution, error) {
+func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*durableSelfTestExecution, error) {
 	selected, err := s.newConnectorSelfTest(ctx, slot, workspace, operation, publication)
 	if err != nil {
 		return nil, err
@@ -43,7 +43,7 @@ func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorS
 
 // Only the owner created by this process's original reservation can consume
 // the in-memory permit. A new factory selection never reconstructs it.
-func (s *computerConnector) reservedSelfTest(slot *connectorSlot, workspace, operation string, publication wire.ComputerAuthorityPublication) (*durableSelfTestExecution, error) {
+func (s *computerConnector) reservedSelfTest(slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*durableSelfTestExecution, error) {
 	if s == nil || slot == nil || slot.guard == nil || slot.guard.publication != publication {
 		return nil, mutationInvalid()
 	}

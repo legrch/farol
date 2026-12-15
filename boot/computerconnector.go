@@ -16,7 +16,9 @@ import (
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	processinfra "github.com/legrch/farol/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/ipc"
@@ -24,7 +26,7 @@ import (
 )
 
 type connectorEndpoint interface {
-	Endpoint() wire.ComputerConnectorEndpoint
+	Endpoint() connectordomain.Endpoint
 	Close(context.Context) error
 }
 type connectorLaunchPublisher interface {
@@ -82,7 +84,7 @@ type connectorSlot struct {
 	owner                 *connectorsvc.Service
 	route                 *ComputerRoute
 	endpoint              connectorEndpoint
-	opened                wire.ComputerConnectorOpened
+	opened                connectordomain.Opened
 	closing               bool
 	closeErr              error
 	startupUncertain      bool
@@ -109,7 +111,7 @@ type connectorSlot struct {
 // own host guard. A restart starts a new backend lifetime and a new participant.
 type connectorRetainedParticipant struct {
 	generation  string
-	publication wire.ComputerAuthorityPublication
+	publication connectordomain.Publication
 	admission   authority.Admission
 	identity    authority.ParticipantAdmission
 	seal        authority.Participant
@@ -120,7 +122,7 @@ type connectorHostGuard struct {
 	root        *ComputerIngress
 	lifetime    context.Context
 	host        port.ConnectorHost
-	publication wire.ComputerAuthorityPublication
+	publication connectordomain.Publication
 	fence       uint64
 	closed      bool
 }
@@ -137,7 +139,7 @@ func (g *connectorHostGuard) WithConnectorCurrent(ctx context.Context, host port
 	defer g.root.mu.Unlock()
 	current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
 		!g.root.unknown && !g.root.guard.exhausted && g.root.guard.revision == g.fence &&
-		g.root.publication != nil && g.root.publication.receipt == g.publication
+		g.root.publication != nil && connectordesktop.PublicationFromWire(g.root.publication.receipt) == g.publication
 	return inspect(current)
 }
 func (g *connectorHostGuard) close() { g.mu.Lock(); g.closed = true; g.mu.Unlock() }
@@ -232,7 +234,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	}
 	fence, _ := strconv.ParseUint(in.Publication.Fence, 10, 64)
 	host := port.ConnectorHost{ProfileID: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration, BuildID: BuildID, RuntimeID: in.RuntimeId, ConnectorGeneration: generation, LaunchDigest: in.LaunchDigest}
-	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: in.Publication, fence: fence}
+	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: connectordesktop.PublicationFromWire(in.Publication), fence: fence}
 	slot := &connectorSlot{guard: guard, startupUncertain: true}
 	if in.ChallengeSha256 != nil {
 		slot.challengeDigest = *in.ChallengeSha256
@@ -321,7 +323,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		guard.close()
 		return nil, connectorsvc.AfterPublication(err)
 	}
-	binding := wire.ComputerConnectorBinding{BuildId: host.BuildID, ProfileId: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeId: host.RuntimeID, ConnectorGeneration: in.ConnectorGeneration}
+	binding := connectordomain.Binding{BuildID: host.BuildID, ProfileID: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeID: host.RuntimeID, ConnectorGeneration: in.ConnectorGeneration}
 	methods := slot.route.Methods(s.root.peer)
 	renewal := &connectorRenewalScope{guard: guard, owner: slot.owner, seal: *ceiling}
 	slot.route.beforeAdmission = func(ctx context.Context) error { return s.root.refreshApproval(ctx, renewal) }
@@ -348,20 +350,19 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 			return nil, connectorsvc.AfterPublication(err)
 		}
 	}
-	slot.endpoint, err = s.start(s.lifetime, binding, methods)
+	slot.endpoint, err = s.start(s.lifetime, connectordesktop.BindingToWire(binding), methods)
 	if err != nil || slot.endpoint == nil {
 		guard.close()
 		return nil, connectorsvc.AfterPublication(errors.Join(computerUnavailable(), err))
 	}
 	endpoint := slot.endpoint.Endpoint()
-	if endpoint.Binding != binding || desktop.ValidateValue("ComputerConnectorEndpoint", endpoint) != nil {
+	if endpoint.Binding != binding || desktop.ValidateValue("ComputerConnectorEndpoint", connectordesktop.EndpointToWire(endpoint)) != nil {
 		guard.close()
 		return nil, connectorsvc.AfterPublication(computerUnavailable())
 	}
-	slot.opened = wire.ComputerConnectorOpened{Endpoint: endpoint, AdmissionOperationId: operation,
-		Execution: wire.ComputerConnectorExecution{OwnerId: approval.OwnerID, SessionId: launch.Admission.SessionID, TaskId: launch.Admission.TaskID, TaskEpoch: "1", ParticipantId: launch.Participant.ParticipantID, TurnId: ids[4], Generation: "1"}}
+	slot.opened = connectordomain.Opened{Endpoint: endpoint, AdmissionOperationID: operation, Execution: connectordomain.Execution{OwnerID: approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID, TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: ids[4], Generation: "1"}}
 	if readSeal != nil {
-		value := readSeal.selection
+		value := connectordesktop.CodexReadFromWire(readSeal.selection)
 		slot.opened.CodexRead = &value
 	}
 	if in.LifecycleRoot != nil {
@@ -381,7 +382,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 			Opened          wire.ComputerConnectorOpened `json:"opened"`
 			LifecycleRoot   string                       `json:"lifecycleRoot"`
 			ChallengeSHA256 string                       `json:"challengeSha256"`
-		}{"farol-go-connector/1", slot.opened, *in.LifecycleRoot, *in.ChallengeSha256}
+		}{"farol-go-connector/1", connectordesktop.OpenedToWire(slot.opened), *in.LifecycleRoot, *in.ChallengeSha256}
 		data, encodeErr := json.Marshal(launch)
 		if encodeErr != nil {
 			guard.close()
@@ -392,8 +393,8 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 			guard.close()
 			return nil, connectorsvc.AfterPublication(publishErr)
 		}
-		slot.opened.LaunchFile, slot.opened.LaunchSha256 = &file, &digest
-		if desktop.ValidateValue("ComputerConnectorOpened", slot.opened) != nil {
+		slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &file, &digest
+		if desktop.ValidateValue("ComputerConnectorOpened", connectordesktop.OpenedToWire(slot.opened)) != nil {
 			guard.close()
 			return nil, connectorsvc.AfterPublication(computerUnavailable())
 		}
@@ -410,14 +411,14 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		}
 	}
 	slot.startupUncertain = false
-	slot.participant = &connectorRetainedParticipant{generation: in.ConnectorGeneration, publication: in.Publication,
+	slot.participant = &connectorRetainedParticipant{generation: in.ConnectorGeneration, publication: guard.publication,
 		admission: launch.Admission, identity: launch.Participant, seal: ceiling.Participant.Clone()}
 	s.root.mu.Lock()
 	s.root.renewal = renewal
 	slot.renewalScope = renewal
 	s.root.mu.Unlock()
 	s.startRenewal(slot, renewal)
-	result := slot.opened
+	result := connectordesktop.OpenedToWire(slot.opened)
 	return &result, nil
 }
 
@@ -446,7 +447,7 @@ func (s *computerConnector) selectRetained(ctx context.Context, in wire.Computer
 	candidate := *launch
 	candidate.Admission.Identity, candidate.Admission.AuthorityID = r.admission.Identity, r.admission.AuthorityID
 	candidate.Participant.ParticipantID = r.identity.ParticipantID
-	if in.ConnectorGeneration == r.generation && in.Publication == r.publication {
+	if in.ConnectorGeneration == r.generation && connectordesktop.PublicationFromWire(in.Publication) == r.publication {
 		if g, err := authority.Derive(candidate.Approval, candidate.Admission, s.clock.Now()); err == nil {
 			if p, err := authority.Create(*g, candidate.Participant); err == nil && authority.SameParticipantCeiling(*p, r.seal) {
 				*launch = candidate
@@ -543,7 +544,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		return nil, err
 	}
 	defer func() { <-s.effects }()
-	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerConnectorClose", in) != nil || s.current == nil || s.current.opened.Endpoint.Binding != in.Binding {
+	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerConnectorClose", in) != nil || s.current == nil || s.current.opened.Endpoint.Binding != connectordesktop.BindingFromWire(in.Binding) {
 		return nil, computerUnavailable()
 	}
 	parent := ""
@@ -575,8 +576,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	if err := s.closeSlotRetaining(ctx, parent, parent == "" && in.Reason == nil); err != nil {
 		return nil, err
 	}
-	s.closed = &connectorRecoveryOrigin{binding: in.Binding, publication: slot.guard.publication,
-		owner: s.root.ownerID, computer: s.root.computerID, ledger: s.mutations}
+	s.closed = &connectorRecoveryOrigin{binding: connectordesktop.BindingFromWire(in.Binding), publication: slot.guard.publication, owner: s.root.ownerID, computer: s.root.computerID, ledger: s.mutations}
 	// The original endpoint close and journal withdrawal already acknowledged.
 	// Presentation refusal can hide stopped health, never erase that Close.
 	if in.Reason != nil && *in.Reason == "owner_stop" && slot.owner.ConfirmOwnerStop(ctx) == nil {
@@ -602,12 +602,12 @@ func (s *computerConnector) CurrentStopBinding(ctx context.Context) (connectorsv
 	}
 	defer func() { <-s.effects }()
 	if s.current == nil || s.current.closing || s.current.startupUncertain ||
-		s.current.opened.Endpoint.Binding.RuntimeId == "" {
+		s.current.opened.Endpoint.Binding.RuntimeID == "" {
 		return connectorsvc.StopConnectorBinding{}, computerUnavailable()
 	}
 	b := s.current.opened.Endpoint.Binding
-	return connectorsvc.StopConnectorBinding{BuildID: b.BuildId, BackendGeneration: b.BackendGeneration,
-		RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}, nil
+	return connectorsvc.StopConnectorBinding{BuildID: b.BuildID, BackendGeneration: b.BackendGeneration,
+		RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}, nil
 }
 
 // VerifyOriginalClose proves the ORIGINAL Go close acknowledgement retained
@@ -621,7 +621,7 @@ func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, o
 		s.closed == nil || s.current != nil || s.closedParentID != parentID ||
 		s.closedOperationID != operationID || s.closedDigest != receiptDigest ||
 		s.closed.binding.BackendGeneration != backendGeneration ||
-		s.closed.binding.RuntimeId != runtimeID {
+		s.closed.binding.RuntimeID != runtimeID {
 		return computerUnavailable()
 	}
 	return nil

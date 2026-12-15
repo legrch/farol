@@ -17,7 +17,9 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 // Real connector/host guard/execution issuer/process owners. Persistence,
@@ -226,7 +228,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	a := access.approval.Clone()
 	generation, _ := strconv.ParseUint(input.ConnectorGeneration, 10, 64)
 	host := port.ConnectorHost{ProfileID: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration, BuildID: BuildID, RuntimeID: input.RuntimeId, ConnectorGeneration: generation, LaunchDigest: input.LaunchDigest}
-	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: input.Publication, fence: s.root.guard.revision}
+	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: connectordesktop.PublicationFromWire(input.Publication), fence: s.root.guard.revision}
 	launch := port.ConnectorLaunch{Host: host, Approval: a, TurnCorrelation: "turn-" + suffix,
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: a.OwnerID, SessionID: "session-" + suffix, TaskID: "task-" + suffix, TaskEpoch: 1},
 			AuthorityID: "admission-" + suffix, ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
@@ -247,7 +249,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.current = &connectorSlot{guard: guard, owner: owner, route: route, opened: wire.ComputerConnectorOpened{Execution: wire.ComputerConnectorExecution{Generation: "1"}}}
+	s.current = &connectorSlot{guard: guard, owner: owner, route: route, opened: connectordomain.Opened{Execution: connectordomain.Execution{Generation: "1"}}}
 }
 
 func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connectorProcessNativeDouble) *processct.StartResponse {

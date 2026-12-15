@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -38,13 +39,13 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 	if err != nil {
 		return nil, err
 	}
-	state := &wire.ComputerConnectorVerificationState{Binding: slot.opened.Endpoint.Binding}
+	state := &wire.ComputerConnectorVerificationState{Binding: connectordesktop.BindingToWire(slot.opened.Endpoint.Binding)}
 	// Historical host/socket status IDs are not exposed by default. Only an
 	// exact matching query for an ARMED current attempt may carry an ACK.
 	if proof != nil {
 		call := sha256.Sum256([]byte(proof.CallID))
 		var receiptValue any
-		receipt := &wire.ComputerConnectorVerificationReceipt{Binding: state.Binding, Execution: slot.opened.Execution,
+		receipt := &wire.ComputerConnectorVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.opened.Execution),
 			ChallengeSha256: hex.EncodeToString(proof.ChallengeDigest[:]), WorkspaceId: proof.WorkspaceID,
 			CallIdSha256: hex.EncodeToString(call[:]), EntryCount: proof.EntryCount, Truncated: proof.Truncated}
 		state.Receipt, receiptValue = receipt, receipt
@@ -54,7 +55,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 				return nil, workspacect.StoreUnavailable()
 			}
 			state.Receipt = nil
-			state.CatalogueReceipt = &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: state.Binding, Execution: slot.opened.Execution,
+			state.CatalogueReceipt = &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.opened.Execution),
 				ChallengeSha256: hex.EncodeToString(proof.ChallengeDigest[:]), CallIdSha256: hex.EncodeToString(call[:]), WorkspaceCount: 0}
 			receiptValue, receiptType = state.CatalogueReceipt, "ComputerConnectorCatalogueVerificationReceipt"
 		}
@@ -68,7 +69,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 	}
 	// One operation lease encloses final disclosure after the owner observation.
 	// Do not reenter the connector owner from this snapshot callback.
-	if err = lease.WithSnapshot(ctx, slot.opened.Execution.ParticipantId, func(port.AccessSnapshot) error {
+	if err = lease.WithSnapshot(ctx, slot.opened.Execution.ParticipantID, func(port.AccessSnapshot) error {
 		data, e := json.Marshal(state)
 		if e != nil || wire.Validate("ComputerConnectorVerificationState", data) != nil {
 			return workspacect.StoreUnavailable()
@@ -154,8 +155,8 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 		epoch, _ := strconv.ParseUint(e.TaskEpoch, 10, 64)
 		generation, _ := strconv.ParseUint(e.Generation, 10, 64)
 		if catalogue {
-			input := workspacect.CatalogueRequest{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: epoch,
-				ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: generation, CallID: in.CallId}
+			input := workspacect.CatalogueRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch,
+				ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: in.CallId}
 			out, err := workspacect.New(service).Catalogue(ctx, input)
 			if err != nil {
 				return connectorVerificationOutcome(nil, err)
@@ -171,8 +172,8 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 			state, err := connectorVerificationState(ctx, slot, lease)
 			return connectorVerificationOutcome(state, err)
 		}
-		input := workspacect.ContextRequest{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: epoch,
-			ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: generation, CallID: in.CallId, WorkspaceID: in.WorkspaceId, RelativePath: "."}
+		input := workspacect.ContextRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch,
+			ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: in.CallId, WorkspaceID: in.WorkspaceId, RelativePath: "."}
 		out, err := workspacect.New(service).Inspect(ctx, input)
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
@@ -214,7 +215,7 @@ func (s *computerConnector) verificationObservationMethodFor(expected *connector
 		}
 		defer func() { <-s.effects }()
 		slot := s.current
-		if slot == nil || expected != nil && slot != expected || slot.closing || slot.startupUncertain || in.Binding != slot.opened.Endpoint.Binding {
+		if slot == nil || expected != nil && slot != expected || slot.closing || slot.startupUncertain || connectordesktop.BindingFromWire(in.Binding) != slot.opened.Endpoint.Binding {
 			return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 		}
 		lease, err := slot.route.admitCatalogue(ctx)

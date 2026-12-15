@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -34,7 +34,7 @@ type durableSelfTestExecution struct {
 	preflight                                                      func(context.Context) error
 	execution                                                      *selfTestExecution
 	originSlot                                                     *connectorSlot
-	originPublication                                              wire.ComputerAuthorityPublication
+	originPublication                                              connectordomain.Publication
 }
 
 // admitMarker is tied to this live execution. A restored marker is never a

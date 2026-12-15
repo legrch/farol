@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -22,7 +23,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				s.mutations.dependencies.repository = store
 				s.mutations.stageBaseline = false
 				const id = "00000000-0000-4000-8000-000000000001"
-				execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, in.Publication)
+				execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, connectordesktop.PublicationFromWire(in.Publication))
 				if err != nil {
 					t.Fatal(err)
 				}

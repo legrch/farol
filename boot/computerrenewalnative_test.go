@@ -19,6 +19,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -138,7 +139,8 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		t.Fatal(err)
 	}
 	s, err := newComputerConnector(ctx, root, j, clock, func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
-		return desktop.StartConnector(ctx, b, m)
+		listener, err := desktop.StartConnector(ctx, b, m)
+		return connectordesktop.NewListener(listener), err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -297,7 +299,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			t.Fatal("original result changed")
 		}
 		if s.current != slot || !reflect.DeepEqual(root.publication.approval, originalApproval) || root.publication.receipt != *publication ||
-			slot.opened.Endpoint.Binding != opened.Endpoint.Binding || slot.opened.Execution != e {
+			connectordesktop.BindingToWire(slot.opened.Endpoint.Binding) != opened.Endpoint.Binding || connectordesktop.ExecutionToWire(slot.opened.Execution) != e {
 			t.Fatal("renewal replaced original identities")
 		}
 		read := wire.ComputerReadRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: id(fmt.Sprintf("read-%d", hours)), WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}
@@ -308,7 +310,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			t.Fatal("current Settings", hours, err)
 		}
 		if root.publication.refreshCount != refreshes+1 || !reflect.DeepEqual(root.publication.approval, originalApproval) ||
-			root.publication.receipt != *publication || slot.opened.Endpoint.Binding != opened.Endpoint.Binding {
+			root.publication.receipt != *publication || connectordesktop.BindingToWire(slot.opened.Endpoint.Binding) != opened.Endpoint.Binding {
 			t.Fatal("subsequent reads renewed again or replaced original identities")
 		}
 		if hours == 12 {
@@ -340,5 +342,55 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	}
 	if got := p.call(t, "computer.connector.verify", "", verify); got.Status != "refused" || got.Code == nil || *got.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(got.Data) != 0 {
 		t.Fatal("revoked consent did not produce known refusal; retain", got.Status, got.Code)
+	}
+}
+
+// The hub type-asserts the launch publisher on its endpoint, so the real
+// listener must keep that method when the hub holds it as a domain endpoint.
+func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *testing.T) {
+	if !*authorityRenewalNativeEnabled {
+		t.Skip("Requires reserved native lane and -authority-renewal-native")
+	}
+	s, _, _, _, in := newConnectorFixture(t)
+	// Cleanup is registered as soon as the real listener exists, so a failed
+	// Open still settles it and removes the owned root.
+	s.start = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
+		listener, err := desktop.StartConnector(ctx, b, m)
+		if err == nil && listener != nil {
+			socket := listener.Endpoint().SocketPath
+			root := filepath.Dir(socket)
+			t.Cleanup(func() {
+				if err := s.Shutdown(); err != nil {
+					t.Errorf("connector settlement unknown; preserve the connector root: %v", err)
+					return
+				}
+				for _, path := range []string{filepath.Join(root, "computer-go-launch.json"), socket, root} {
+					if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+						t.Error("cannot remove an owned path; preserve the connector root")
+						return
+					}
+				}
+			})
+		}
+		return connectordesktop.NewListener(listener), err
+	}
+	challenge, lifecycle := string(bytes.Repeat([]byte("c"), 64)), "/private/tmp/lifecycle"
+	in.ChallengeSha256, in.LifecycleRoot = &challenge, &lifecycle
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	opened, err := s.Open(ctx, "wrapped-listener-open", in)
+	if err != nil || opened == nil || opened.LaunchFile == nil || opened.LaunchSha256 == nil {
+		t.Fatal("Open with a lifecycle root did not publish its launch through the wrapped listener", err)
+	}
+	data, readErr := os.ReadFile(*opened.LaunchFile)
+	sum := sha256.Sum256(data)
+	if readErr != nil || hex.EncodeToString(sum[:]) != *opened.LaunchSha256 || filepath.Dir(*opened.LaunchFile) != filepath.Dir(opened.Endpoint.SocketPath) {
+		t.Fatal("published launch file does not match the opened receipt")
+	}
+	var contract struct {
+		Opened wire.ComputerConnectorOpened `json:"opened"`
+	}
+	if json.Unmarshal(data, &contract) != nil || contract.Opened.Endpoint != opened.Endpoint || contract.Opened.LaunchFile != nil {
+		t.Fatal("published launch envelope crossed the opened endpoint")
 	}
 }

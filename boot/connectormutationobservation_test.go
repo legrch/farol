@@ -73,7 +73,7 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 			case "withdrawn":
 				s.current.guard.close()
 			case "revoked":
-				journal.RevokeParticipant(s.current.opened.Execution.ParticipantId)
+				journal.RevokeParticipant(s.current.opened.Execution.ParticipantID)
 			case "excluded":
 				journal.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/disposable/note.md"}}
 				journal.PutApproval(journal.approval)

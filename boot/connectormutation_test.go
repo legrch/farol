@@ -10,6 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -41,7 +42,7 @@ func connectorWriteFixture() mutationct.ConnectorRequest {
 
 func reconnectMutationFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) {
 	t.Helper()
-	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: s.current.opened.Endpoint.Binding}); err != nil {
+	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(s.current.opened.Endpoint.Binding)}); err != nil {
 		t.Fatal(err)
 	}
 	in.RuntimeId = "next-runtime"
@@ -72,7 +73,7 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	if err != nil || out == nil || out.Origin != first.Origin || out.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 || journal.admits != 1 || journal.saves != 1 || journal.loads != 0 || native.calls != 1 {
 		t.Fatal("reconnect changed result, reloaded memory or executed", out, err)
 	}
-	if s.current.opened.Endpoint.Binding.RuntimeId == out.Origin.RuntimeID || s.current.opened.Execution.SessionId == out.Origin.SessionID {
+	if s.current.opened.Endpoint.Binding.RuntimeID == out.Origin.RuntimeID || s.current.opened.Execution.SessionID == out.Origin.SessionID {
 		t.Fatal("fixture did not change current correlation")
 	}
 	if err := s.mutations.freezeForRetirement(); err != nil {

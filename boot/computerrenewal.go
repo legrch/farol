@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
@@ -194,7 +195,7 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connect
 		return scope.owner.WithCurrent(ctx, func(binding *port.TaskBinding) error {
 			// Concrete host guard holds activation/root here; never nest them.
 			if binding == nil || s.unknown || s.renewal != scope || s.publication == nil ||
-				s.publication.receipt != scope.guard.publication || scope.guard.host.ProfileID != s.peer.ProfileId ||
+				connectordesktop.PublicationFromWire(s.publication.receipt) != scope.guard.publication || scope.guard.host.ProfileID != s.peer.ProfileId ||
 				scope.guard.host.BackendGeneration != s.peer.BackendGeneration {
 				return workspacect.StoreUnavailable()
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 )
@@ -80,7 +81,7 @@ func processWireFixtureWithPolicy(t *testing.T, policy authority.FilePolicy) (*c
 	return s, journal, n, launch
 }
 func processWireStart(s *computerConnector) wire.ComputerConnectorProcessStart {
-	return wire.ComputerConnectorProcessStart{Execution: s.current.opened.Execution, CallId: "start-call", WorkspaceId: "work", RelativeCwd: ".", Command: "synthetic command", Write: false}
+	return wire.ComputerConnectorProcessStart{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "start-call", WorkspaceId: "work", RelativeCwd: ".", Command: "synthetic command", Write: false}
 }
 func processWireStarted(t *testing.T, s *computerConnector) *wire.ComputerConnectorProcessStarted {
 	t.Helper()
@@ -92,10 +93,10 @@ func processWireStarted(t *testing.T, s *computerConnector) *wire.ComputerConnec
 	return &value
 }
 func processWireRead(s *computerConnector) wire.ComputerConnectorProcessRead {
-	return wire.ComputerConnectorProcessRead{Execution: s.current.opened.Execution, CallId: "read-call", OperationId: "wire-process", Handle: "retained-child", StdoutOffset: "0", StderrOffset: "0"}
+	return wire.ComputerConnectorProcessRead{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "read-call", OperationId: "wire-process", Handle: "retained-child", StdoutOffset: "0", StderrOffset: "0"}
 }
 func processWireCancel(s *computerConnector) wire.ComputerConnectorProcessCancel {
-	return wire.ComputerConnectorProcessCancel{Execution: s.current.opened.Execution, CallId: "cancel-call", OperationId: "wire-process", Handle: "retained-child"}
+	return wire.ComputerConnectorProcessCancel{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "cancel-call", OperationId: "wire-process", Handle: "retained-child"}
 }
 
 func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *testing.T) {
