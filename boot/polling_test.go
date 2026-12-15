@@ -245,13 +245,13 @@ func TestPollingValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	good := wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(1), pollingText(2), pollingText(3))}
 	raw := mustHealthJSON(t, good)
 	binding := string(mustHealthJSON(t, opened.Endpoint.Binding))
-	held, err := s.enter(context.Background())
+	release, err := s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if connectorAdmissionHeld(s) == 1 {
-			held.Leave()
+			release()
 		}
 	})
 	for _, test := range []struct {
@@ -284,7 +284,7 @@ func TestPollingValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	defer cancel()
 	out, err := pollingCall(t, s, ctx, good, "")
 	requireObserveShape(t, out, err, observeUnavailable)
-	held.Leave()
+	release()
 	pollingRead(t, s, good)
 }
 
