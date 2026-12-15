@@ -452,11 +452,11 @@ func TestSelfTestWireValidatesBeforeTakingAdmission(t *testing.T) {
 		free[i] = out.Status + " " + out.Code
 	}
 	before := r.effects()
-	held, err := r.s.enter(context.Background())
+	release, err := r.s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer held.Leave()
+	defer release()
 	for i, request := range invalid {
 		done := make(chan connectorGateResult, 1)
 		go func() {
