@@ -10,10 +10,12 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	mutation "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -320,6 +322,140 @@ func TestChatComputerMutationInvalidOrOversizeStopsBeforeIntent(t *testing.T) {
 		}
 	}
 }
+
+// Drop the receipt only after the fake workspace has checked its lease and
+// performed the effect. A missing terminal save alone could leave a known result.
+type lostMutationReceipt struct{ *chatMutationNative }
+
+func (n lostMutationReceipt) Mutate(ctx context.Context, in computerport.MutationRequest) (*computerport.MutationReceipt, error) {
+	if _, err := n.chatMutationNative.Mutate(ctx, in); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("controlled loss of workspace receipt")
+}
+
+func TestChatComputerMutationSharesOperationClaimWithConnector(t *testing.T) {
+	for _, first := range []string{"chat", "connector"} {
+		for _, when := range []string{"pending", "after-unknown"} {
+			t.Run(first+"/"+when, func(t *testing.T) {
+				checkSharedMutationClaim(t, first, when)
+			})
+		}
+	}
+}
+
+type sharedMutationResult struct {
+	phase string
+	err   error
+}
+
+func checkSharedMutationClaim(t *testing.T, first, when string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	f := newChatComputerFixture(t)
+	h := f.start(t, "chat-turn", chatComputerInput(true))
+	correlation := chatMutationContext(t, h)
+	current, err := h.handle.Admission()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Attach Chat before Open advances the store revision. Both routes must
+	// remain usable on one real root, with no reset of the claim set.
+	s, access, _, _, in := newConnectorFixture(t)
+	s.root.chat = f.service
+	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+	access.approval.Workspaces[0].Access = authority.WriteAccess
+	access.PutApproval(access.approval)
+	s.root.publication.approval = access.approval.Clone()
+	route, err := s.root.bindConversationIntent(ctx, "attach", correlation.Binding, current, []string{"work"}, computerWriteIntent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, journal, native := chatMutationDependencies()
+	deps.native = lostMutationReceipt{native}
+	s.mutations, err = settingsMutationIngress(s.root, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Open(ctx, "open", in); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Shutdown(); err != nil {
+			t.Error(err)
+		}
+	})
+	chat := func() sharedMutationResult {
+		joined, err := s.root.mutateConversationOnRoute(ctx, h.handle, correlation, "shared", "chat-call", "work", connectorWriteFixture().Operation, deps, route)
+		if joined == nil || joined.call == nil {
+			return sharedMutationResult{err: errors.New("Chat did not reach the Computer join")}
+		}
+		if joined.response == nil {
+			return sharedMutationResult{err: err}
+		}
+		return sharedMutationResult{joined.response.Phase, err}
+	}
+	connector := func() sharedMutationResult {
+		out, err := s.mutate(ctx, s.current, "shared", "connector-call", connectorWriteFixture())
+		if out == nil {
+			return sharedMutationResult{err: err}
+		}
+		return sharedMutationResult{out.Phase, err}
+	}
+	start, replay := chat, connector
+	if first == "connector" {
+		start, replay = connector, chat
+	}
+	var original, duplicate sharedMutationResult
+	if when == "pending" {
+		original, duplicate = replayDuringMutation(t, ctx, native, start, replay)
+	} else {
+		original = start()
+		duplicate = replay()
+	}
+	if original.err != nil || original.phase != "outcome_unknown" {
+		t.Fatal("missing uncertainty after lost receipt", original.phase, original.err)
+	}
+	var failure *workspacect.Failure
+	if duplicate.phase != "" || !errors.As(duplicate.err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
+		t.Fatal("other entry did not refuse the shared claim", duplicate.phase, duplicate.err)
+	}
+	if journal.admits != 1 || native.calls != 1 || journal.saves != 1 {
+		t.Fatal("cross-entry replay reached mutation storage or execution", journal.admits, native.calls, journal.saves)
+	}
+}
+
+func replayDuringMutation(t *testing.T, ctx context.Context, native *chatMutationNative, start, replay func() sharedMutationResult) (sharedMutationResult, sharedMutationResult) {
+	t.Helper()
+	entered, release := make(chan struct{}), make(chan struct{})
+	native.after = func() {
+		native.after = nil
+		close(entered)
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}
+	done := make(chan sharedMutationResult, 1)
+	go func() { done <- start() }()
+	select {
+	case <-entered:
+		duplicate := replay()
+		close(release)
+		original := <-done
+		if ctx.Err() != nil {
+			t.Fatal("duplicate waited for the original receipt", ctx.Err())
+		}
+		return original, duplicate
+	case early := <-done:
+		t.Fatal("first entry never reached the workspace", early.phase, early.err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	return sharedMutationResult{}, sharedMutationResult{}
+}
+
 func TestChatComputerMutationNeedsInitialWriteApproval(t *testing.T) {
 	f := newChatComputerFixture(t)
 	h := f.start(t, "no-write-chat", chatComputerInput(true))
