@@ -60,7 +60,7 @@ The pure application checks its context around ports and final success. Native
 ports must independently enforce the original absolute budget and earlier caller
 deadline, including when cancellation delivery lags. They retain synchronous
 process and descriptor custody; application context checks cannot prove native
-cleanup. Final helper exit-70/exit-79 classification is done in boot composition (`closedHelperTerminal`, below).
+cleanup. Final helper exit-70/exit-79 classification is done in the Release updater (`terminal`, below).
 
 Static outcomes from the original Python AST cover 4,354 phase/pair rows and
 1,024 predecessor-version pairs, with the original source digest checked by Go
@@ -117,10 +117,11 @@ production inherited-role authentication, original application quiescence or
 admission, full helper CLI composition, relaunch, install/apply/recover/rollback,
 package, OTA or Python retirement. Existing source/native evidence is unchanged.
 
-## Closed-predecessor boot scope
+## Closed-predecessor updater scope
 
-`boot/releasehelperclosed.go` composes the existing request parser, protocol and
-JSON codecs, byte-channel owners, physical routes, slot verifier, handoff verifier,
+The Release updater (`modules/release/app/services/updater/closed.go`, with the
+native custody in `modules/release/infra/native/updater`) composes the existing
+request parser, protocol and JSON codecs, byte-channel owners, physical routes, slot verifier, handoff verifier,
 bound native process observer and update lock. The scope itself has no CLI selection; the two entries described below wrap it. Only
 closed `apply` and `rollback` requests with explicit `legacy` or `shared`
 `installLocation` and their physical slot binding are supported. Missing closed
@@ -158,7 +159,7 @@ custody proof, still inside the borrow, it runs application readiness (apply:
 journal absent, no previous/failed/rejected entry, verified app and staged trees
 on one device; rollback: the `closed_rollback_pair`) through the existing
 `journal.WithObservation`, `execution.WithObservation` and `Milestone.Inspect`
-owners over the borrowed Files and the original bound. A single boot-local
+owners over the borrowed Files and the original bound. A single updater-local
 observation admission (not a writer admission) supplies the private gate, the
 scope's own custody check and sticky uncertainty. A provably clean pre-ACK
 refusal (see below) sends the one `refused` frame instead; any other readiness
@@ -179,7 +180,7 @@ errors/panics and final cleanup failures retain exact private causes behind clos
 public text. Scope closure joins already entered callbacks and native method
 returns before once-only owned cleanup, even after cancellation. No descriptor
 closure runs detached. If the existing process observer reports unknown cleanup,
-that remains unknown under its original retained observer; this boot scope does
+that remains unknown under its original retained observer; this updater scope does
 not invent a completed Wait or create a replacement cleanup owner. Its cleanup
 now explicitly calls that ORIGINAL observer's Join before releasing the update
 owner and the surrounding borrowed-route lifetime. Join waits for already entered
@@ -204,19 +205,21 @@ alternative. Both entries share one absolute process budget
 the request's 120 second maximum wait, and 180 seconds for the staged copy, promotion
 and relaunch. A 120 second budget from process start let a maximal wait spend the whole
 bound before execution began (the earlier bound, now replaced). It is captured before any request IO and never extended. The pure
-`closedHelperTerminal` maps its outcome to the Python contract: success
+`terminal` (`modules/release/app/services/updater/terminal.go`) maps its outcome to the Python contract: success
 `{"phase","operationId"}` exit 0; a result code or a direct, clean application
 refusal `{"phase","error","operationId"}` exit 70; everything else
 (internal, uncertain, wrapped or non-Failure errors, malformed phase or code)
 `{"phase":"unknown","error":"internal","operationId"}` exit 79.
-`boot/releasehelperclosedentry.go` is the executable entry
+`modules/release/command/updater` is the executable entry
 `farol run-closed-release-helper`. It accepts no further argv (any extra argument
-exits 2 with no descriptor or stdout use), wraps fd3 request, fd4 ACK, fd5
-borrowed lease and fd6 continuation only there, and fixes its original absolute
-bound at process start plus 600 s (`closedHelperEntryBudget`, shared with the live entry).
+exits 2 with no descriptor or stdout use) and fixes its original absolute
+bound at process start plus 600 s (`EntryBudget` in
+`modules/release/domain/updater`, shared with the live entry). The native custody
+(`modules/release/infra/native/updater/custody.go`) wraps fd3 request, fd4 ACK, fd5
+borrowed lease and fd6 continuation only there.
 The request's `waitSeconds` (at most 120 s) cannot be read before request work and
 never tightens it. It runs the callback's single `execute`
-and writes exactly one `closedHelperTerminal` line to fd1 in one non-blocking
+and writes exactly one `terminal` line to fd1 in one non-blocking
 write with SIGPIPE ignored and any error ignored, as `emit_terminal` does; the
 exit code is that line's mapping (0, 70, 79) and a panic is 79. A clean refusal
 returned by `execute` settles the custody scope and reports 70; any other outer
@@ -228,14 +231,14 @@ and before any handoff frame, a refusal emits ONE `refused` handoff frame
 `emit_handoff(request, "refused", code)`), then the terminal line
 `{"phase","error","operationId"}` and exit 70. The desktop settles that frame as
 `refused` with the code as the reason (`installed-update-helper.ts`) and does not
-quit. `boot/releasehelperrefusal.go` owns the rule for both entries. A refusal
+quit. `modules/release/app/services/updater/refusal.go` owns the rule for both entries. A refusal
 qualifies only when it is provably clean: a DIRECT, non-nil error of an owner
 whose own flags say neither internal nor uncertain (`executionapp.Failure`,
 `handoff.Failure`/`Code`, `slotbinding.VerificationFailure`, `helperroutes.Error`,
 `helperlocks.Failure`, `helperinput`/`helperprotocol` failures, `processwait.Failure`)
 with a well-formed phase and code, and no uncertainty retained before the
 judgement. Readiness cannot rely on its scopes' error chain, which they re-wrap
-as internal, so `closedHelperReady` records the clean `Milestone.Inspect` refusal
+as internal, so the updater's `ready` (`readiness.go`) records the clean `Milestone.Inspect` refusal
 at its site and lets the read-only scopes settle; the same holds for the route
 scope, which records a sent refusal and settles with its normal custody
 verification. Wrapped, joined, opaque, internal or uncertain errors, a refusal
@@ -244,13 +247,13 @@ failure of the refused frame's single write attempt (never retried) and any
 cleanup failure afterwards keep today's outcome: no further frame and exit 79.
 A refusal before the request is parsed also stays 79 with no frame (Python exits
 70 there without a frame; this divergence remains). The terminal line names the
-refusal's own operation ID. The lane `releasehelperclosedexecnative_test.go` runs
+refusal's own operation ID. The lane `tests/native/updater/closed_test.go` runs
 the compiled entry under the same gate with real digest-matching trees: apply to
 `verified`, closed rollback to `rolled_back`, the pre-ACK refusals (missing and
 changed staged trees send the refused frame and exit 70) and the relaunch and
 extra-argv refusals.
 
-`boot/releasehelperlive.go` and `boot/releasehelperliveentry.go` add the
+`modules/release/app/services/updater/live.go` and the same command package add the
 live-predecessor sibling `farol run-live-release-helper` for apply and rollback, each
 with or without `relaunch` (Quit-and-install and "Install update now"), and for
 `recover` with `relaunch: true` (the desktop's Recover button): fd3 request and
@@ -265,8 +268,7 @@ request without an install location refuse before any IO.
 
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process
-identity, `waiting_for_exit`, exit, Quit proof, then one `Reconcile`. The boot-local
-`helperRecoveryPolicies` (`releasehelperrecovery.go`) adapts `helperrecovery.ObserveCaptured`
+identity, `waiting_for_exit`, exit, Quit proof, then one `Reconcile`. `helperrecovery.Policies` adapts `helperrecovery.ObserveCaptured`
 and `NewCaptured` as the `HelperRecoveryPolicies` port, and the live helper attaches it
 to the Milestone for `recover` only; apply and rollback carry no policy and the closed
 helper still refuses recover. A recovery relaunches only when it settled `verified`
@@ -297,14 +299,14 @@ Its pre-ACK refusals (update lock, marker, readiness, process identity, custody
 fences, slot binding) follow the same refused-frame rule: a provably clean
 refusal sends one `refused` frame instead of `waiting_for_exit` and exits 70.
 The desktop selects it with no Python fallback.
-`releasehelperlivenative_test.go` runs the compiled entry against a scratch
+`tests/native/updater/live_test.go` runs the compiled entry against a scratch
 `/bin/cat` predecessor under `FAROL_LIVE_HELPER_NATIVE=1`. It has no apply or recover
 relaunch case on the compiled entry, since `/usr/bin/open` is the only launch seam.
 The launch is exercised in `infra/native/execution`:
 deterministic Milestone relaunch tests (in `runtime_test.go`, which also holds the recovery ones) and, under
 `FAROL_RELAUNCH_NATIVE=1`, `TestNativeMilestoneRelaunchEndToEnd` over scratch bundles,
-which replaces `open` with a direct exec of a scratch executable and covers zero and nonzero open outcomes. Boot wiring
-tests (`releasehelperliverelaunch_test.go`) cover which capabilities each helper carries.
+which replaces `open` with a direct exec of a scratch executable and covers zero and nonzero open outcomes. Updater wiring
+tests (`live_test.go` and `execution_test.go` in `modules/release/app/services/updater`) cover which capabilities each helper carries.
 Not covered: the real LaunchServices `/usr/bin/open`, a shared install end to end
 (it needs a root-owned Applications parent; the canonical-slot argument binding
 is covered by `launchBound` and the argument tests), and any packaged or installed
@@ -316,13 +318,13 @@ transfers the promotion lease. It is transport evidence only and grants no
 application effect by itself; execution still needs the continuation frame and
 the custody rechecks above.
 
-`releasehelperclosed_test.go` uses private symbolic native/transport seams with
+`modules/release/app/services/updater/closed_test.go` uses private symbolic native/transport seams with
 the real parser/codecs. It checks correlation, order, boundary refusal, original
 bounds, sticky uncertainty, copied/retained wrappers, joined return, panic and
 cause retention, and with a symbolic readiness seam: its order before the frame,
 refusal containment, the original bound, panic retention and the observation
 admission's nil/ended refusals. These deterministic tests prove no physical inherited role,
-lease, route or process. `releasehelperclosednative_test.go` is a separately gated
+lease, route or process. `modules/release/app/services/updater/updater_test.go` is a separately gated
 Darwin fixture: Root alone allocates it with `FAROL_CLOSED_HELPER_NATIVE=1`. Each
 case creates a fresh disposable home, actual predecessor process, inherited
 fd3/fd4/fd5/fd6 helper child and physical slot/lease/routes. It retains directories,
@@ -413,7 +415,7 @@ and live helper entries above; the relaunch capabilities are composed only in th
 helper for a relaunch request, the closed helper refuses relaunch and recover, and
 offline recover is refused by both. The desktop selects these entries and the
 Python helper is retired from the update path (its file remains until deletion). Pure
-application/input tests and race/vet are policy evidence; native and boot tests run
+application/input tests and race/vet are policy evidence; native and updater tests run
 their physical cases only in their gated lanes and are otherwise compile-only. Neither
 establishes native admission, a live filesystem/process, full CI, package, installed,
 OTA or release acceptance. Root owns independent review, integration and those gates.

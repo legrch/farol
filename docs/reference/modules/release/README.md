@@ -174,5 +174,5 @@ requirements, not a currently available command.
 
 Current-alpha native journal persistence and its evidence limits are described in
 [journal.md](journal.md). Its borrowed admission is the production writer `JournalAdmission`
-(`closedHelperJournalAdmission`, `boot/releasehelperclosedexec.go`), composed in
+(`journalAdmission`, `modules/release/app/services/updater/execution.go`), composed in
 both selected Go helper entries.

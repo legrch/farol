@@ -2,8 +2,8 @@
 
 The desktop selects the Go apply/recovery helpers (`run-closed-release-helper`
 and `run-live-release-helper`); there is no Python fallback. The Go process
-observer and wait service are called by those entries (`boot/releasehelperclosed.go`,
-`boot/releasehelperlive.go`). The retained Python
+observer and wait service are called by those entries through the Release updater
+(`modules/release/app/services/updater`). The retained Python
 [`process_start` and `wait_exit`](../../../../resources/native/update_helper.py)
 are the behavioural reference and are no longer dispatched. The TypeScript
 [`installed-update-helper` adapter](../../../../src/modules/release/infra/native/installed-update-helper.ts)
@@ -101,8 +101,8 @@ Two seams were listed here as blockers before selection:
   Preserving uncertain startup, timeout and cleanup separately from a completed
   refusal remains an open refinement of the selected route; it must not bypass
   inherited lease, marker or quit checks.
-- The helper preserves Python's terminal distinction in boot composition
-  (`closedHelperTerminal`): explicit `Refusal` exits 70, while startup
+- The helper preserves Python's terminal distinction in the Release updater
+  (`terminal`, `modules/release/app/services/updater/terminal.go`): explicit `Refusal` exits 70, while startup
   exceptions, subprocess timeouts and other internal failures emit
   `phase=unknown`, `error=internal` and exit 79. The Go uncertainty flag alone
   is not a complete terminal/protocol mapping.
