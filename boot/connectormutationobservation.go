@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
@@ -22,7 +23,7 @@ type connectorMutationObservation struct {
 
 func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (*connectorMutationObservation, error) {
 	if s == nil || s.root == nil || slot == nil || slot.route == nil || slot.route.issuer == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	lease, err := slot.route.admit(ctx, authority.Read)
 	if err != nil {

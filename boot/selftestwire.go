@@ -7,6 +7,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -14,14 +15,14 @@ import (
 
 func (s *computerConnector) currentSelfTestSlot(ctx context.Context) (*connectorSlot, error) {
 	if s == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
 	defer func() { <-s.effects }()
 	if s.current == nil || s.current.closing || s.current.startupUncertain {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return s.current, nil
 }
@@ -40,7 +41,7 @@ func selfTestWireResult(binding state.SelfTestBinding, report selfTestReport) (*
 		out.Steps = append(out.Steps, wire.ComputerSelfTestStep{Name: step.Name, Status: step.Status, Code: optional(step.Code), OperationId: optional(step.Operation), Handle: optional(step.Handle), CancelOperationId: optional(step.CancelOperation), DescendantCleanup: optional(step.DescendantCleanup)})
 	}
 	if desktop.ValidateValue("ComputerSelfTestReport", out) != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return out, nil
 }

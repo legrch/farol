@@ -11,6 +11,7 @@ import (
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
@@ -64,13 +65,13 @@ type settingsMutationOperation struct {
 
 func NewSettingsMutationIngress(computer *ComputerIngress, journal *mutationrepo.Repository, native *filesystem.Mutable) (*SettingsMutationIngress, error) {
 	if journal == nil || native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return settingsMutationIngress(computer, computerMutationDependencies{repository: journal, native: native, digester: filesystem.Digester{}})
 }
 func settingsMutationIngress(computer *ComputerIngress, d computerMutationDependencies) (*SettingsMutationIngress, error) {
 	if computer == nil || !desktop.ValidID(computer.peer.ProfileId) || !desktop.ValidID(computer.ownerID) || !desktop.ValidID(computer.computerID) || d.repository == nil || d.native == nil || d.digester == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return &SettingsMutationIngress{computer: computer, dependencies: d, operations: make(map[string]*settingsMutationOperation)}, nil
 }

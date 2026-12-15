@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -23,11 +24,11 @@ func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (connect
 	slot := s.current
 	if slot == nil || slot.closing || slot.startupUncertain || slot.owner == nil ||
 		slot.challengeDigest == "" || slot.opened.Endpoint.Binding.RuntimeId == "" {
-		return out, computerUnavailable()
+		return out, workspacect.StoreUnavailable()
 	}
 	status, err := s.root.store.Status(ctx)
 	if err != nil || !status.ApprovalPresent {
-		return out, computerUnavailable()
+		return out, workspacect.StoreUnavailable()
 	}
 	b := slot.opened.Endpoint.Binding
 	out = connectorsvc.ConnectionCheckBinding{
@@ -43,14 +44,14 @@ func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (connect
 	if proof != nil {
 		raw, e := json.Marshal(proof)
 		if e != nil {
-			return connectorsvc.ConnectionCheckBinding{}, computerUnavailable()
+			return connectorsvc.ConnectionCheckBinding{}, workspacect.StoreUnavailable()
 		}
 		sum := sha256.Sum256(raw)
 		out.ProofCurrent = true
 		out.ProofDigest = hex.EncodeToString(sum[:])
 		out.ProofWorkspaceID = proof.WorkspaceID
 		if out.ChallengeDigest != hex.EncodeToString(proof.ChallengeDigest[:]) {
-			return connectorsvc.ConnectionCheckBinding{}, computerUnavailable()
+			return connectorsvc.ConnectionCheckBinding{}, workspacect.StoreUnavailable()
 		}
 	}
 	return out, nil
@@ -63,7 +64,7 @@ func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (connect
 // the old one-shot challenge verification owner.
 func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID, checkID string, scope check.Scope) error {
 	if !check.ValidScope(scope) || scope.DocumentDigest == "" || parentID == "" {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	if err := s.enter(ctx); err != nil {
 		return err
@@ -71,7 +72,7 @@ func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID
 	defer func() { <-s.effects }()
 	status, err := s.root.store.Status(ctx)
 	if err != nil || !status.ApprovalPresent || strconv.FormatUint(status.Generation, 10) != scope.ComputerGeneration {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	slot := s.current
 	// A newer owner check replaces an earlier one that never confirmed in this
@@ -79,12 +80,12 @@ func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID
 	if slot == nil || slot.closing || slot.startupUncertain || slot.owner == nil ||
 		slot.checkParentID == parentID || scope.CheckID != checkID ||
 		scope.ChallengeDigest != slot.challengeDigest {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	b := slot.opened.Endpoint.Binding
 	if b.BuildId != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
 		b.RuntimeId != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	proof, err := slot.owner.CurrentVerification(ctx)
 	if err != nil {
@@ -92,27 +93,27 @@ func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID
 	}
 	if scope.Mode == check.Status {
 		if proof == nil || checkID == "" || scope.AttachmentDigest == "" {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		raw, e := json.Marshal(proof)
 		if e != nil {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		sum := sha256.Sum256(raw)
 		if hex.EncodeToString(sum[:]) != scope.AttachmentDigest ||
 			proof.WorkspaceID != scope.WorkspaceID ||
 			hex.EncodeToString(proof.ChallengeDigest[:]) != scope.ChallengeDigest {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		slot.expectedStatusCheckID = checkID
 		slot.statusCheckID = ""
 		slot.statusSendRecorded = false
 	} else if scope.Mode == check.Bootstrap {
 		if proof != nil || checkID != "" || scope.Challenge == "" {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 	} else {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	if scope.Mode == check.Bootstrap {
 		slot.expectedStatusCheckID = ""
@@ -135,7 +136,7 @@ func (s *computerConnector) RecordOriginalStatusSend(ctx context.Context, parent
 		return nil
 	}
 	if !check.ValidScope(scope) || scope.CheckID == "" || parentID == "" {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	if err := s.enter(ctx); err != nil {
 		return err
@@ -144,7 +145,7 @@ func (s *computerConnector) RecordOriginalStatusSend(ctx context.Context, parent
 	slot := s.current
 	if slot == nil || slot.closing || slot.startupUncertain ||
 		slot.checkParentID != parentID || slot.expectedStatusCheckID != scope.CheckID {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	slot.statusSendRecorded = true
 	return nil
@@ -157,7 +158,7 @@ func (s *computerConnector) RecordOriginalStatusSend(ctx context.Context, parent
 // Bootstrap retains the original sealed challenge/List or empty Catalogue.
 func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, parentID string, scope check.Scope) (string, error) {
 	if !check.ValidScope(scope) || scope.DocumentDigest == "" {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	if err := s.enter(ctx); err != nil {
 		return "", err
@@ -165,43 +166,43 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 	defer func() { <-s.effects }()
 	status, err := s.root.store.Status(ctx)
 	if err != nil || !status.ApprovalPresent || strconv.FormatUint(status.Generation, 10) != scope.ComputerGeneration {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	slot := s.current
 	if slot == nil || slot.closing || slot.startupUncertain ||
 		slot.checkParentID != parentID || scope.ChallengeDigest != slot.challengeDigest {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	b := slot.opened.Endpoint.Binding
 	if b.BuildId != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
 		b.RuntimeId != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	proof, err := slot.owner.CurrentVerification(ctx)
 	if err != nil || proof == nil {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	if proof.WorkspaceID != scope.WorkspaceID ||
 		hex.EncodeToString(proof.ChallengeDigest[:]) != scope.ChallengeDigest {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	if scope.Mode == check.Status {
 		raw, e := json.Marshal(proof)
 		if e != nil {
-			return "", computerUnavailable()
+			return "", workspacect.StoreUnavailable()
 		}
 		d := sha256.Sum256(raw)
 		if hex.EncodeToString(d[:]) != scope.AttachmentDigest ||
 			scope.CheckID == "" || scope.CheckID != slot.expectedStatusCheckID ||
 			scope.CheckID != slot.statusCheckID {
-			return "", computerUnavailable()
+			return "", workspacect.StoreUnavailable()
 		}
 	} else if scope.Mode != check.Bootstrap {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	proofRaw, err := json.Marshal(proof)
 	if err != nil {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	proofDigest := sha256.Sum256(proofRaw)
 	correlation := struct {
@@ -216,7 +217,7 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 	}
 	raw, err := json.Marshal(correlation)
 	if err != nil {
-		return "", computerUnavailable()
+		return "", workspacect.StoreUnavailable()
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
@@ -232,7 +233,7 @@ func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, p
 	slot := s.current
 	if slot == nil || slot.checkParentID != parentID || slot.opened.Endpoint.Binding.RuntimeId != scope.RuntimeID ||
 		slot.opened.Endpoint.Binding.BackendGeneration != scope.BackendGeneration || slot.expectedStatusCheckID != scope.CheckID {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	slot.checkParentID = ""
 	slot.expectedStatusCheckID = ""

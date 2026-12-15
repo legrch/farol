@@ -7,6 +7,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
@@ -23,7 +24,7 @@ func (s *computerConnector) checkMutationSlot(ctx context.Context, slot *connect
 	}
 	defer func() { <-s.effects }()
 	if slot == nil || s.current != slot || slot.closing || slot.startupUncertain || slot.opened.Execution != current || s.mutations == nil || s.mutations.computer != s.root {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	return nil
 }

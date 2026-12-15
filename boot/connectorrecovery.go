@@ -5,6 +5,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -30,7 +31,7 @@ func (s *computerConnector) consumeRecovery(in wire.ComputerConnectorOpen) (*con
 	}
 	origin := s.closed
 	if origin == nil || origin.consumed {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	origin.consumed = true // A mismatch or policy refusal also consumes this origin.
 	// ConnectorGeneration is the Settings configuration generation. Recovery
@@ -39,7 +40,7 @@ func (s *computerConnector) consumeRecovery(in wire.ComputerConnectorOpen) (*con
 		origin.binding.ProfileId != s.root.peer.ProfileId || origin.binding.BackendGeneration != s.root.peer.BackendGeneration ||
 		origin.binding.BuildId != BuildID || origin.owner != s.root.ownerID || origin.computer != s.root.computerID ||
 		in.ConnectorGeneration != origin.binding.ConnectorGeneration || in.RuntimeId == origin.binding.RuntimeId {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return origin, nil
 }
@@ -57,7 +58,7 @@ func (s *computerConnector) recoveryAuthority(ctx context.Context, origin *conne
 	}
 	return current.WithCurrent(ctx, func(approval *authority.Approval) error {
 		if approval == nil || desktop.Decimal(approval.Generation) != origin.publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		return nil
 	}) == nil
@@ -120,16 +121,16 @@ func (s *computerConnector) recoveryDisposition(ctx context.Context, origin *con
 
 func (s *computerConnector) reserveRecovery(ctx context.Context, origin *connectorRecoveryOrigin) error {
 	if !s.recoveryAuthority(ctx, origin) {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	ledger := s.mutations
 	if ledger == nil || origin.ledger != ledger || ledger.computer != s.root {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	ledger.mu.Lock()
 	defer ledger.mu.Unlock()
 	if ledger.recoveryDispositionLocked(false) != "settled" {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	ledger.recoveryReserved = true
 	return nil
@@ -137,7 +138,7 @@ func (s *computerConnector) reserveRecovery(ctx context.Context, origin *connect
 
 func (s *computerConnector) checkRecovery(ctx context.Context, origin *connectorRecoveryOrigin) error {
 	if s.recoveryDisposition(ctx, origin, true) != "settled" {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	return nil
 }

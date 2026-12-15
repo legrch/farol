@@ -7,6 +7,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -116,7 +117,7 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			if s == nil || s.checkOwner == nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			e, first, err := s.checkOwner.Claim(ctx, req.OperationID, req.Fingerprint)
 			if err != nil {
@@ -150,7 +151,7 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			if s == nil || s.checkOwner == nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			e, prompt, err := s.checkOwner.Prepare(ctx, req.OperationID, connectorsvc.ConnectionCheckSelection{
 				Mode: req.Mode, AppName: req.AppName, Model: req.Model,
@@ -174,7 +175,7 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			if s == nil || s.checkOwner == nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			var e check.Entry
 			var err error
@@ -209,7 +210,7 @@ func (s *ComputerIngress) connectionCheckMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			if s == nil || s.checkOwner == nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			e, err := s.checkOwner.Observe(ctx, req.OperationID)
 			if err != nil {

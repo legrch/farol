@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -47,7 +48,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			if s == nil || s.stopOwner == nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			ledger, err := s.stopOwner.Status(ctx)
 			if err != nil {
@@ -64,7 +65,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 			for _, item := range ledger.Entries {
 				if !item.Terminal() {
 					if status.PendingOperationID != nil {
-						return nil, computerUnavailable()
+						return nil, workspacect.StoreUnavailable()
 					}
 					id, phase := item.Request.OperationID, string(item.Phase)
 					if item.Phase == journal.StopUnresolved {
@@ -81,7 +82,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			if s == nil || s.stopOwner == nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			var req journal.StopRequest
 			if json.Unmarshal(r.Body, &req) != nil || req.OperationID != r.OperationID {
@@ -112,7 +113,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			if s == nil || s.stopOwner == nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			var req stopAdvanceBody
 			if json.Unmarshal(r.Body, &req) != nil || req.ParentOperationID == r.OperationID {
@@ -135,7 +136,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			if s == nil || s.stopOwner == nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			var req stopRefuseBody
 			if json.Unmarshal(r.Body, &req) != nil || req.ParentOperationID == r.OperationID {
