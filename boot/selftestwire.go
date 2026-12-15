@@ -8,6 +8,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -17,14 +18,15 @@ func (s *computerConnector) currentSelfTestSlot(ctx context.Context) (*connector
 	if s == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	if err := s.enter(ctx); err != nil {
+	scope, err := s.enter(ctx)
+	if err != nil {
 		return nil, err
 	}
-	defer func() { <-s.effects }()
-	if s.current == nil || s.current.closing || s.current.startupUncertain {
+	defer scope.Leave()
+	if scope.Current() == nil || scope.Current().Closing() || scope.Current().StartupUncertain() {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return s.current, nil
+	return scope.Current(), nil
 }
 
 func selfTestWireResult(binding state.SelfTestBinding, report selfTestReport) (*wire.ComputerSelfTestReport, error) {
@@ -87,7 +89,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.selectSelfTest(ctx, slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.selectSelfTest(ctx, slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}
@@ -140,7 +142,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil || !execution.hasLiveMarker() {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}
@@ -162,7 +164,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}

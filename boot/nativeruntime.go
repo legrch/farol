@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -167,8 +168,9 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		return fail(err)
 	}
 	runtime.connector, err = newComputerConnector(lifetime, runtime.ingress, connectorJournal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
-		return desktop.StartConnector(ctx, binding, methods)
-	})
+		listener, err := desktop.StartConnector(ctx, binding, methods)
+		return connectordesktop.NewListener(listener), err
+	}, runtime.store, runtime.store)
 	if err != nil {
 		return fail(err)
 	}

@@ -22,10 +22,10 @@ type connectorMutationObservation struct {
 }
 
 func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (*connectorMutationObservation, error) {
-	if s == nil || s.root == nil || slot == nil || slot.route == nil || slot.route.issuer == nil {
+	if s == nil || s.root == nil || slot == nil || slot.Attachment().route == nil || slot.Attachment().route.issuer == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	lease, err := slot.route.admit(ctx, authority.Read)
+	lease, err := slot.Attachment().route.admit(ctx, authority.Read)
 	if err != nil {
 		return nil, err
 	}

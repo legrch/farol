@@ -44,7 +44,7 @@ func (s *computerConnector) codexReadSeal(slot *connectorSlot) *connectorCodexRe
 		return nil
 	}
 	var seal *connectorCodexReadSeal
-	err := slot.owner.WithCurrent(s.lifetime, func(binding *computerport.TaskBinding) error {
+	err := slot.Attachment().owner.WithCurrent(s.lifetime, func(binding *computerport.TaskBinding) error {
 		p := s.root.publication
 		if binding == nil || p == nil || p.taskCodex == nil || p.taskCodexRead == nil {
 			return task.ErrUnavailable
@@ -80,14 +80,14 @@ func (s *computerConnector) selectedCodexReadRoute(slot *connectorSlot, seal *co
 		}
 		// A single existing Computer read lease narrows this socket operation.
 		// It does not create a Task or Chat parent, and cannot grow after IO.
-		lease, err := slot.route.admit(ctx, authority.Read)
+		lease, err := slot.Attachment().route.admit(ctx, authority.Read)
 		if err != nil {
 			return selectedCodexReadOutcome(task.ErrUnavailable)
 		}
 		readCtx, cancel := context.WithDeadline(ctx, lease.Deadline())
 		defer cancel()
 		check := func() error {
-			if err := slot.owner.WithCurrent(readCtx, func(binding *computerport.TaskBinding) error {
+			if err := slot.Attachment().owner.WithCurrent(readCtx, func(binding *computerport.TaskBinding) error {
 				p := s.root.publication
 				if binding == nil || p == nil || p.taskCodex == nil || p.taskCodexRead == nil || *p.taskCodex != seal.authority || *p.taskCodexRead != seal.selection.Reference {
 					return task.ErrUnavailable

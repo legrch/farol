@@ -67,10 +67,10 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 	run.fixtureFileHash = selfTestFileHash(selfTestFileAfter)
 	run.fixtureEditStarted, run.fixtureOperation = true, "original-edit"
 	entered, release := make(chan struct{}), make(chan struct{})
-	native := &selfTestReadNative{Workspace: s.current.route.workspace, after: func() { close(entered); <-release }}
-	s.current.route.workspace = native
+	native := &selfTestReadNative{Workspace: s.slotNow().Attachment().route.workspace, after: func() { close(entered); <-release }}
+	s.slotNow().Attachment().route.workspace = native
 	readDone := make(chan struct{})
-	go func() { _, _ = run.readFixture(context.Background(), s, s.current, "read-call"); close(readDone) }()
+	go func() { _, _ = run.readFixture(context.Background(), s, s.slotNow(), "read-call"); close(readDone) }()
 	<-entered
 	s.mutations.closeSelfTestStageAdmission()
 	joined := make(chan struct{})
@@ -114,19 +114,19 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 			run.fixtureCustody = &fileWorkspaceHold{}
 			run.fixtureFileHash = selfTestFileHash(selfTestFileAfter)
 			run.fixtureEditStarted, run.fixtureOperation = true, "original-edit"
-			native := &selfTestReadNative{Workspace: s.current.route.workspace}
-			s.current.route.workspace = native
+			native := &selfTestReadNative{Workspace: s.slotNow().Attachment().route.workspace}
+			s.slotNow().Attachment().route.workspace = native
 			if scenario == "withdraw" {
 				native.after = func() {
-					s.current.guard.mu.Lock()
-					s.current.guard.closed = true
-					s.current.guard.mu.Unlock()
+					s.slotNow().Attachment().guard.mu.Lock()
+					s.slotNow().Attachment().guard.closed = true
+					s.slotNow().Attachment().guard.mu.Unlock()
 				}
 			}
 			if scenario == "missing-custody" {
 				run.fixtureCustody = nil
 			}
-			out, err := run.readFixture(context.Background(), s, s.current, "read-call")
+			out, err := run.readFixture(context.Background(), s, s.slotNow(), "read-call")
 			if scenario == "success" {
 				if err != nil || out == nil || out.Text != selfTestFileAfter || native.calls != 1 {
 					t.Fatal("current read failed", out, err)

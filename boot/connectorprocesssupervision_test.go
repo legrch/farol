@@ -59,7 +59,7 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 			awaitProcessCollectionDone(t, collectionDone)
 			published := publisher.publishes
 			child.supervisor, child.completionErr, publisher.err = processsvc.SupervisorExited, nil, nil
-			if out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+			if out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh read erased an unknown original result")
 			}
 			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations.freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
@@ -78,7 +78,7 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 		out.GroupCleanup != processct.CleanupUnverified || out.DescendantCleanup != processct.CleanupUnverified || out.StdoutBase64 != "c2F2ZWQ=" || *out.ExitCode != 7 {
 		t.Fatal("retained result lost its independent cleanup facts", out, err)
 	}
-	s.current.guard.close()
+	s.slotNow().Attachment().guard.Close()
 	if out, err := readStoredFixture(s, current, physical, request); out != nil || err == nil || store.loads != 1 {
 		t.Fatal("stored result restored withdrawn READ authority")
 	}
@@ -97,7 +97,7 @@ func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 		value.State != "exited" || value.SupervisorState == nil || *value.SupervisorState != "exited" || value.GroupCleanup != "unverified" || value.DescendantCleanup != "unverified" {
 		t.Fatal("supervisor result crossed wire as confirmed cleanup", out)
 	}
-	read, err := s.observeProcess(context.Background(), s.current, "wire-process", processct.ReadRequest{Handle: child.Handle()})
+	read, err := s.observeProcess(context.Background(), s.slotNow(), "wire-process", processct.ReadRequest{Handle: child.Handle()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 	} {
 		bad := *read
 		change(&bad)
-		if out, err := processReadWire(s.current, processWireRead(s), &bad); out != nil || err == nil {
+		if out, err := processReadWire(s.slotNow(), processWireRead(s), &bad); out != nil || err == nil {
 			t.Fatal("contradictory completion accepted by Go wire", bad)
 		}
 	}
@@ -134,7 +134,7 @@ func TestConnectorSupervisedProgressWireStillRejectsContradictions(t *testing.T)
 	s, _, child, _ := processWireFixture(t)
 	processWireStarted(t, s)
 	child.terminal, child.supervisor = true, processsvc.SupervisorRunning
-	read, err := s.observeProcess(context.Background(), s.current, "wire-process", processct.ReadRequest{Handle: child.Handle()})
+	read, err := s.observeProcess(context.Background(), s.slotNow(), "wire-process", processct.ReadRequest{Handle: child.Handle()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,14 +155,14 @@ func TestConnectorSupervisedProgressWireStillRejectsContradictions(t *testing.T)
 	} {
 		bad := *read
 		change(&bad)
-		if out, err := processReadWire(s.current, processWireRead(s), &bad); out != nil || err == nil {
+		if out, err := processReadWire(s.slotNow(), processWireRead(s), &bad); out != nil || err == nil {
 			t.Fatal("contradictory supervisor progress accepted", bad)
 		}
 	}
 	for _, drained := range []bool{false, true} {
 		progress := *read
 		progress.OutputDrained = drained
-		out, err := processReadWire(s.current, processWireRead(s), &progress)
+		out, err := processReadWire(s.slotNow(), processWireRead(s), &progress)
 		if err != nil || out == nil || out.State != "running" || out.OutputDrained != drained {
 			t.Fatal("drain progress did not survive the original supervisor wait", out, err)
 		}

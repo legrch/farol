@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
@@ -194,7 +195,7 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connect
 		return scope.owner.WithCurrent(ctx, func(binding *port.TaskBinding) error {
 			// Concrete host guard holds activation/root here; never nest them.
 			if binding == nil || s.unknown || s.renewal != scope || s.publication == nil ||
-				s.publication.receipt != scope.guard.publication || scope.guard.host.ProfileID != s.peer.ProfileId ||
+				connectordesktop.PublicationFromWire(s.publication.receipt) != scope.guard.publication || scope.guard.host.ProfileID != s.peer.ProfileId ||
 				scope.guard.host.BackendGeneration != s.peer.BackendGeneration {
 				return workspacect.StoreUnavailable()
 			}
@@ -216,15 +217,12 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connect
 
 // Wall-clock expiry is rechecked on every new request after wake; this poll is
 // only proactive coverage. A failed attempt ends polling, never retries an effect.
-func (s *computerConnector) startRenewal(slot *connectorSlot, scope *connectorRenewalScope) {
-	ctx, cancel := context.WithCancel(s.lifetime)
-	slot.renewalCancel, slot.renewalDone = cancel, make(chan struct{})
-	go func() {
-		defer close(slot.renewalDone)
+func (s *computerConnector) startRenewal(admitted *connectorScope, scope *connectorRenewalScope) {
+	admitted.StartRenewal(func(ctx context.Context) {
 		timer := time.NewTicker(time.Minute)
 		defer timer.Stop()
 		s.pollRenewal(ctx, scope, timer.C)
-	}()
+	})
 }
 
 func (s *computerConnector) pollRenewal(ctx context.Context, scope *connectorRenewalScope, ticks <-chan time.Time) {

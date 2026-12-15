@@ -31,8 +31,8 @@ func (n verificationFailedNative) Inspect(ctx context.Context, request port.List
 
 func TestComputerConnectorVerificationFailedInspectionIsNeverRepeated(t *testing.T) {
 	s, _, native, _ := verificationOpen(t)
-	s.current.route.workspace = verificationFailedNative{settingsNativeFixture: native}
-	method := s.verificationMethod(s.current)
+	s.slotNow().Attachment().route.workspace = verificationFailedNative{settingsNativeFixture: native}
+	method := s.verificationMethod(s.slotNow())
 	for _, call := range []string{"original", "must-not-repeat"} {
 		out, err := verificationInvoke(t, method, wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: call})
 		if err == nil && out != nil && out.Status == "ok" {
@@ -49,8 +49,8 @@ func TestComputerConnectorVerificationPreservesInspectionRefusalWithoutPoisoning
 		t.Run(code, func(t *testing.T) {
 			s, journal, native, opened := verificationOpen(t)
 			before := journal.revision
-			s.current.route.workspace = verificationFailedNative{settingsNativeFixture: native, code: code}
-			out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original"})
+			s.slotNow().Attachment().route.workspace = verificationFailedNative{settingsNativeFixture: native, code: code}
+			out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original"})
 			if err != nil || out == nil || out.Status != "refused" || out.Code != code {
 				t.Fatalf("lost classified refusal: %+v %v", out, err)
 			}
@@ -108,7 +108,7 @@ func TestComputerConnectorVerificationUsesOneInspectionAndCurrentHostObservation
 		t.Fatal("observation invented verification or called native List")
 	}
 	input := wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-call"}
-	out, err = verificationInvoke(t, s.verificationMethod(s.current), input)
+	out, err = verificationInvoke(t, s.verificationMethod(s.slotNow()), input)
 	first := verificationState(t, out, err)
 	if first.Receipt == nil || first.ReceiptSha256 == nil || first.Receipt.Binding != opened.Endpoint.Binding || first.Receipt.Execution != opened.Execution || first.Receipt.EntryCount != 0 || native.calls != 1 {
 		t.Fatalf("missing exact Go proof: %+v", first)
@@ -119,7 +119,7 @@ func TestComputerConnectorVerificationUsesOneInspectionAndCurrentHostObservation
 		t.Fatal("receipt digest mismatch")
 	}
 	input.CallId = "later-observation"
-	out, err = verificationInvoke(t, s.verificationMethod(s.current), input)
+	out, err = verificationInvoke(t, s.verificationMethod(s.slotNow()), input)
 	second := verificationState(t, out, err)
 	if *second.Receipt != *first.Receipt || native.calls != 1 {
 		t.Fatal("repeated verification replayed List or changed original call")
@@ -150,7 +150,7 @@ func TestComputerConnectorVerificationRejectsWrongOrLateState(t *testing.T) {
 			if mode == "expired" {
 				native.after = func() { journal.clock.now = journal.clock.now.Add(2 * time.Hour) }
 			}
-			method := s.verificationMethod(s.current)
+			method := s.verificationMethod(s.slotNow())
 			var body any = input
 			if mode == "query-binding" {
 				binding := opened.Endpoint.Binding
@@ -184,8 +184,8 @@ func (verificationNoListingNative) List(context.Context, port.ListRequest) (*por
 
 func TestComputerConnectorVerificationDoesNotEnumerateChangingChildren(t *testing.T) {
 	s, _, native, _ := verificationOpen(t)
-	s.current.route.workspace = verificationNoListingNative{native}
-	out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "one-check"})
+	s.slotNow().Attachment().route.workspace = verificationNoListingNative{native}
+	out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "one-check"})
 	state := verificationState(t, out, err)
 	if state.Receipt == nil || state.Receipt.EntryCount != 0 || state.Receipt.Truncated || native.calls != 1 {
 		t.Fatalf("directory-only verification lost exact proof: %+v", state)
@@ -211,7 +211,7 @@ func TestComputerConnectorVerificationReceiptDigestIsGolden(t *testing.T) {
 	}
 	t.Run("workspace", func(t *testing.T) {
 		s, _, _, opened := verificationOpen(t)
-		out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-call"})
+		out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-call"})
 		state := verificationState(t, out, err)
 		if state.Receipt == nil || state.ReceiptSha256 == nil || state.Receipt.Binding != opened.Endpoint.Binding || state.Receipt.Execution != opened.Execution {
 			t.Fatalf("missing proof: %+v", state)
