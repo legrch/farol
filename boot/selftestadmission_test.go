@@ -23,7 +23,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				s.mutations.dependencies.repository = store
 				s.mutations.stageBaseline = false
 				const id = "00000000-0000-4000-8000-000000000001"
-				execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+				execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -57,7 +57,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				if store.record == nil || store.record.Phase() != phase || store.durablePlanStore.saves != 1 || store.marker.Phase() != state.SelfTestMarkerSelected {
 					t.Fatal("unknown parent or selected marker was settled")
 				}
-				observed, err := s.observeConnectorSelfTest(context.Background(), s.slotNow(), execution.binding)
+				observed, err := s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.binding)
 				if err != nil || observed.Status != "unknown" {
 					t.Fatal("original observation changed uncertainty", observed, err)
 				}

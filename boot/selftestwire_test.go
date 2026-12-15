@@ -19,7 +19,7 @@ func TestSelfTestWireStartOnceAndObserveOriginal(t *testing.T) {
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestSelfTestWireObservesVersionTwoWithoutReinterpretingOldRecords(t *testin
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestSelfTestWireMarkerHistoryReadsOriginalSelection(t *testing.T) {
 	store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestSelfTestWireHistoryReturnsOriginalWithoutExecution(t *testing.T) {
 	store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func newSelfTestWireRig(t *testing.T) *selfTestWireRig {
 	store := &selfTestAdmissionProbeStore{observationHistoryJournal: &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,20 +300,25 @@ func TestSelfTestWireRefusesWithoutUsableCurrentSlot(t *testing.T) {
 		name  string
 		setup func(t *testing.T, r *selfTestWireRig) context.Context
 	}{
-		{"no current slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
-			r.s.sessionFixture().ReplaceCurrent(nil)
+		// No slot is current after an owner stop; its closed origin answers
+		// only the owner-stopped health.
+		{"no current slot", func(t *testing.T, r *selfTestWireRig) context.Context {
+			reason := "owner_stop"
+			if _, err := r.s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, r.s).current(t).Endpoint.Binding, Reason: &reason}); err != nil {
+				t.Fatal(err)
+			}
 			return context.Background()
 		}},
-		{"closing slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
-			r.s.sessionFixture().MarkClosing(true)
+		{"closing slot", func(t *testing.T, r *selfTestWireRig) context.Context {
+			connectorEndpointOf(t, r.s).closeFails(t, r.s)
 			return context.Background()
 		}},
-		{"startup uncertain slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
-			r.s.sessionFixture().MarkStartupUncertain()
+		{"startup uncertain slot", func(t *testing.T, r *selfTestWireRig) context.Context {
+			connectorUncertain(t, r.s)
 			return context.Background()
 		}},
 		{"closed slot", func(t *testing.T, r *selfTestWireRig) context.Context {
-			if _, err := r.s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(r.s.slotNow().Opened().Endpoint.Binding)}); err != nil {
+			if _, err := r.s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, r.s).current(t).Endpoint.Binding}); err != nil {
 				t.Fatal(err)
 			}
 			return context.Background()

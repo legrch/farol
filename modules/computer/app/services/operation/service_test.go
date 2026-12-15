@@ -70,7 +70,7 @@ func TestClaimWaitsForRootGate(t *testing.T) {
 	h := newHarness(t)
 	h.root.Lock()
 	var err error
-	blocked(t, func() { _, err = h.claims.Claim(context.Background(), ClaimCommand{OperationID: "op"}) }, func() {
+	blocked(t, h.root, func() { _, err = h.claims.Claim(context.Background(), ClaimCommand{OperationID: "op"}) }, func() {
 		h.revoked = true
 		h.root.Unlock()
 	})

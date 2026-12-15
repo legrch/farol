@@ -66,7 +66,7 @@ func TestConnectorEmptyCatalogueProofAndStatusDoNotTouchFiles(t *testing.T) {
 	if third.CatalogueReceipt == nil || *third.CatalogueReceipt != *receipt || native.calls != 0 {
 		t.Fatal("observation touched native files or changed proof")
 	}
-	out, err = verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "invented", CallId: "crossed"})
+	out, err = verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "invented", CallId: "crossed"})
 	if err == nil && out != nil && out.Status == "ok" {
 		t.Fatal("catalogue became workspace verification")
 	}
@@ -77,7 +77,7 @@ func TestConnectorEmptyCatalogueProofAndStatusDoNotTouchFiles(t *testing.T) {
 
 func TestCatalogueVerificationCannotBypassNonemptyOrWithdrawnAuthority(t *testing.T) {
 	s, _, native, _ := verificationOpen(t)
-	out, err := verificationInvoke(t, s.catalogueVerificationMethod(s.slotNow()), wire.ComputerConnectorCatalogueVerify{Challenge: "visible-challenge", CallId: "not-empty"})
+	out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.catalogueverify"], wire.ComputerConnectorCatalogueVerify{Challenge: "visible-challenge", CallId: "not-empty"})
 	if err == nil && out != nil && out.Status == "ok" {
 		t.Fatal("nonempty scope used empty proof")
 	}

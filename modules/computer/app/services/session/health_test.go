@@ -109,14 +109,13 @@ type observedState struct {
 }
 
 func (h *harness) state() observedState {
-	f := FixtureOf(h.service)
-	state := observedState{current: f.Current(), opens: f.RecentOpens(), digest: f.ClosedDigest(), closedParent: f.ClosedParent(),
-		operation: h.service.closedOperationID, hasRetained: f.Retained() != nil}
+	state := observedState{current: h.service.current, opens: len(h.service.recentOpens), digest: h.service.closedDigest, closedParent: h.service.closedParentID,
+		operation: h.service.closedOperationID, hasRetained: h.service.retained != nil}
 	if slot := state.current; slot != nil {
 		state.closing, state.uncertain, state.sendRecorded = slot.Closing(), slot.StartupUncertain(), slot.StatusSendRecorded()
 		state.expected, state.acknowledged, state.parent = slot.ExpectedStatusCheckID(), slot.StatusCheckID(), slot.CheckParentID()
 	}
-	if closed := f.Closed(); closed != nil {
+	if closed := h.service.closed; closed != nil {
 		state.closed, state.hasClosed = *closed, true
 	}
 	return state
@@ -175,9 +174,9 @@ func TestHealthRefusesEverySlotThatIsNotCurrentStartedAndNamed(t *testing.T) {
 		return func(_ *harness, q *HealthQuery) { change(&q.Binding) }
 	}
 	for name, arrange := range map[string]func(*harness, *HealthQuery){
-		"no slot":            func(h *harness, _ *HealthQuery) { FixtureOf(h.service).ReplaceCurrent(nil) },
-		"closing":            func(h *harness, _ *HealthQuery) { FixtureOf(h.service).MarkClosing(true) },
-		"startup uncertain":  func(h *harness, _ *HealthQuery) { FixtureOf(h.service).MarkStartupUncertain() },
+		"no slot":            func(h *harness, _ *HealthQuery) { h.service.current = nil },
+		"closing":            func(h *harness, _ *HealthQuery) { h.service.current.closing = true },
+		"startup uncertain":  func(h *harness, _ *HealthQuery) { h.service.current.startupUncertain = true },
 		"foreign build":      foreign(func(b *connector.Binding) { b.BuildID = "foreign" }),
 		"foreign profile":    foreign(func(b *connector.Binding) { b.ProfileID = "foreign" }),
 		"foreign backend":    foreign(func(b *connector.Binding) { b.BackendGeneration = "foreign" }),
@@ -298,7 +297,7 @@ func (h *harness) ownerStopped() {
 	if _, err := h.close("stop", func(c *CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
 		h.t.Fatal(err)
 	}
-	if closed := FixtureOf(h.service).Closed(); closed == nil || !closed.OwnerStopped || !closed.Retired {
+	if closed := h.service.closed; closed == nil || !closed.OwnerStopped || !closed.Retired {
 		h.t.Fatal("the stop was not acknowledged", closed)
 	}
 	h.calls.take()

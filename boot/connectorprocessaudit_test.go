@@ -93,7 +93,7 @@ func TestProcessAuditProjectsOriginalDetailsOnce(t *testing.T) {
 	calls := 0
 	s.auditFilter = func(value string) (string, error) { calls++; return value, nil }
 	command := processsvc.ProjectAuditCommand("git status", s.auditFilter)
-	start, err := s.startProcessWithAudit(context.Background(), s.slotNow(), "audit-process", "call", child.selectLaunch, command)
+	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-process", "call", child.selectLaunch, command)
 	if err != nil || start == nil {
 		t.Fatal("process did not start")
 	}
@@ -132,7 +132,7 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 	if time.Since(startAt) > time.Second {
 		t.Fatal("slow command filter held execution")
 	}
-	start, err := s.startProcessWithAudit(context.Background(), s.slotNow(), "slow-audit", "call", child.selectLaunch, command)
+	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "slow-audit", "call", child.selectLaunch, command)
 	if err != nil || start == nil {
 		t.Fatal("slow filter prevented process start")
 	}
@@ -173,7 +173,7 @@ func TestAuditHostMethodNeverTransportsRawProcessSecrets(t *testing.T) {
 			s.auditFilter = nil
 		}
 		command := processsvc.ProjectAuditCommand("password=PRIVATE-COMMAND", s.auditFilter)
-		start, err := s.startProcessWithAudit(context.Background(), s.slotNow(), "secret-audit", "call", child.selectLaunch, command)
+		start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "secret-audit", "call", child.selectLaunch, command)
 		if err != nil || start == nil {
 			t.Fatal("process did not start")
 		}
@@ -199,7 +199,7 @@ func TestProductionAuditHostMethodMasksLibraryCredential(t *testing.T) {
 	secret := "ghp_" + strings.Repeat("A", 30)
 	child.stdoutData, child.stderrData = []byte("credential "+secret), []byte("fatal: not a git repository\n")
 	command := s.auditCommandProjection(context.Background(), "git status")
-	start, err := s.startProcessWithAudit(context.Background(), s.slotNow(), "production-audit", "call", child.selectLaunch, command)
+	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "production-audit", "call", child.selectLaunch, command)
 	if err != nil || start == nil {
 		t.Fatal("process did not start")
 	}
@@ -229,7 +229,7 @@ func TestAuditHostMasksCredentialArgumentsBeforeTransport(t *testing.T) {
 		s.mutations.dependencies.repository = publisher
 		child.stdoutData = []byte(value)
 		command := s.auditCommandProjection(context.Background(), value)
-		start, err := s.startProcessWithAudit(context.Background(), s.slotNow(), "credential-audit", "call", child.selectLaunch, command)
+		start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "credential-audit", "call", child.selectLaunch, command)
 		if err != nil || start == nil {
 			t.Fatal("process did not start")
 		}

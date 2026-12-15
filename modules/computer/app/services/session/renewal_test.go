@@ -14,7 +14,7 @@ func TestOpenRenewalTicksUntilAFailedAttempt(t *testing.T) {
 	if _, err := h.openWith(h.openCommand("open")); err != nil {
 		t.Fatal(err)
 	}
-	_, done := FixtureOf(h.service).Renewal()
+	_, done := h.renewal()
 	for i := range 2 {
 		if !h.ports.timers.Fire(0, time.UnixMilli(int64(i))) {
 			t.Fatal("tick not delivered")
@@ -41,7 +41,7 @@ func TestOpenRenewalTicksUntilAFailedAttempt(t *testing.T) {
 	if !h.ports.timers.Stopped(0) {
 		t.Fatal("ticker kept")
 	}
-	if _, err := h.close("close", nil); err != nil || FixtureOf(h.service).Current() != nil {
+	if _, err := h.close("close", nil); err != nil || h.service.current != nil {
 		t.Fatal(err)
 	}
 }
@@ -52,7 +52,7 @@ func TestOpenRenewalIsJoinedByShutdown(t *testing.T) {
 	if _, err := h.openWith(h.openCommand("open")); err != nil {
 		t.Fatal(err)
 	}
-	_, done := FixtureOf(h.service).Renewal()
+	_, done := h.renewal()
 	if _, err := h.service.Shutdown(context.Background(), ShutdownCommand{}); err != nil {
 		t.Fatal(err)
 	}
