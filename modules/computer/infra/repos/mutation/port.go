@@ -16,32 +16,12 @@ type Inspector struct{}
 var _ port.ClosedMutationInspector = Inspector{}
 
 func (Inspector) InspectSettled(ctx context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedSettledRecord, visit func(port.ClosedSettledInspection) error) error {
-	var visitor func(SettledInspection) error
-	if visit != nil {
-		visitor = func(v SettledInspection) error {
-			out := port.ClosedSettledInspection{Root: portRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
-			for i, r := range v.Retained {
-				out.Retained[i] = portRetained(r)
-			}
-			return visit(out)
-		}
-	}
-	_, err := InspectSettled(ctx, repoRoot(root), repoSelection(selection), settledRecords(expected), visitor)
+	_, err := InspectSettled(ctx, repoRoot(root), repoSelection(selection), settledRecords(expected), settledVisitor(visit))
 	return err
 }
 
 func (Inspector) InspectInterrupted(ctx context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedSettledRecord, visit func(port.ClosedInterruptedInspection) error) error {
-	var visitor func(InterruptedChatSettledInspection) error
-	if visit != nil {
-		visitor = func(v InterruptedChatSettledInspection) error {
-			out := port.ClosedInterruptedInspection{Root: portRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
-			for i, r := range v.Retained {
-				out.Retained[i] = portRetained(r)
-			}
-			return visit(out)
-		}
-	}
-	_, err := InspectInterruptedChatSettled(ctx, repoRoot(root), repoSelection(selection), settledRecords(expected), visitor)
+	_, err := InspectInterruptedChatSettled(ctx, repoRoot(root), repoSelection(selection), settledRecords(expected), interruptedVisitor(visit))
 	return err
 }
 
@@ -64,27 +44,7 @@ func (Inspector) InspectClosedEmpty(ctx context.Context, root port.ClosedMutatio
 }
 
 func (Inspector) InspectOwner(ctx context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedOwnerRecord, visit func(port.ClosedOwnerInspection) error) error {
-	var visitor func(OwnerInspection) error
-	if visit != nil {
-		visitor = func(v OwnerInspection) error {
-			out := port.ClosedOwnerInspection{Root: portRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
-			if v.Retained != nil {
-				out.Retained = make([]port.ClosedRetainedRecord, len(v.Retained))
-				for i, r := range v.Retained {
-					out.Retained[i] = port.ClosedRetainedRecord{Key: r.Key, SHA256: r.SHA256, Identity: r.Identity}
-				}
-			}
-			return visit(out)
-		}
-	}
-	var records []ExpectedOwnerRecord
-	if expected != nil {
-		records = make([]ExpectedOwnerRecord, len(expected))
-		for i, r := range expected {
-			records[i] = ExpectedOwnerRecord{Key: r.Key, SHA256: r.SHA256, Binding: r.Binding}
-		}
-	}
-	_, err := InspectOwnerCompleted(ctx, repoRoot(root), OwnerSelection{OwnerID: selection.OwnerID, ProfileID: selection.ProfileID, ComputerID: selection.ComputerID}, records, visitor)
+	_, err := InspectOwnerCompleted(ctx, repoRoot(root), ownerSelection(selection), ownerRecords(expected), ownerVisitor(visit))
 	return err
 }
 
@@ -138,6 +98,63 @@ func preservedRecords(expected []port.ClosedPreservedRecord) []ExpectedPreserved
 		out[i] = ExpectedPreservedRecord{Key: r.Key, SHA256: r.SHA256, OutputParent: r.OutputParent, Identity: r.Identity}
 	}
 	return out
+}
+
+func ownerSelection(s port.ClosedMutationSelection) OwnerSelection {
+	return OwnerSelection{OwnerID: s.OwnerID, ProfileID: s.ProfileID, ComputerID: s.ComputerID}
+}
+
+func ownerRecords(expected []port.ClosedOwnerRecord) []ExpectedOwnerRecord {
+	if expected == nil {
+		return nil
+	}
+	out := make([]ExpectedOwnerRecord, len(expected))
+	for i, r := range expected {
+		out[i] = ExpectedOwnerRecord{Key: r.Key, SHA256: r.SHA256, Binding: r.Binding}
+	}
+	return out
+}
+
+func settledVisitor(visit func(port.ClosedSettledInspection) error) func(SettledInspection) error {
+	if visit == nil {
+		return nil
+	}
+	return func(v SettledInspection) error {
+		out := port.ClosedSettledInspection{Root: portRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
+		for i, r := range v.Retained {
+			out.Retained[i] = portRetained(r)
+		}
+		return visit(out)
+	}
+}
+
+func interruptedVisitor(visit func(port.ClosedInterruptedInspection) error) func(InterruptedChatSettledInspection) error {
+	if visit == nil {
+		return nil
+	}
+	return func(v InterruptedChatSettledInspection) error {
+		out := port.ClosedInterruptedInspection{Root: portRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
+		for i, r := range v.Retained {
+			out.Retained[i] = portRetained(r)
+		}
+		return visit(out)
+	}
+}
+
+func ownerVisitor(visit func(port.ClosedOwnerInspection) error) func(OwnerInspection) error {
+	if visit == nil {
+		return nil
+	}
+	return func(v OwnerInspection) error {
+		out := port.ClosedOwnerInspection{Root: portRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
+		if v.Retained != nil {
+			out.Retained = make([]port.ClosedRetainedRecord, len(v.Retained))
+			for i, r := range v.Retained {
+				out.Retained[i] = port.ClosedRetainedRecord{Key: r.Key, SHA256: r.SHA256, Identity: r.Identity}
+			}
+		}
+		return visit(out)
+	}
 }
 
 func preservedVisitor(visit func(port.ClosedPreservedInspection) error) func(PreservedInspection) error {

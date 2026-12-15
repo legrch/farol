@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -24,9 +25,18 @@ func contractJSON(t *testing.T, v any) string {
 var (
 	contractIdentity = mutation.Identity{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", Scope: "external-connector", ProfileID: "profile", ComputerID: "computer"}
 	contractRoot     = port.ClosedMutationRoot{Path: "/computer", Device: 11, Inode: 12, OwnerUID: 501}
-	contractRetained = []port.ClosedRetainedRecord{{Key: "a", SHA256: "b", Identity: contractIdentity}, {Key: "c", SHA256: "d", Identity: contractIdentity}}
+	contractRetained = []port.ClosedRetainedRecord{contractRecord(0), contractRecord(1)}
+	contractFive     = [5]port.ClosedRetainedRecord{contractRecord(10), contractRecord(11), contractRecord(12), contractRecord(13), contractRecord(14)}
 	contractMeta     = port.ClosedEmptyInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16}
 )
+
+// contractRecord gives every element distinct values, so a dropped, repeated
+// or reordered element changes the JSON.
+func contractRecord(i int) port.ClosedRetainedRecord {
+	id := contractIdentity
+	id.OperationID, id.TaskEpoch = fmt.Sprintf("operation-%d", i), uint64(70+i)
+	return port.ClosedRetainedRecord{Key: fmt.Sprintf("key-%d", i), SHA256: fmt.Sprintf("sha-%d", i), Identity: id}
+}
 
 // recordingStores is a labelled port double: it records what reached the
 // store (as JSON), whether the visitor was nil, and visits synchronously with
@@ -36,6 +46,14 @@ type recordingStores struct {
 	received []string
 	nilVisit []bool
 	err      error
+	list     *[]port.ClosedRetainedRecord // preserved and owner Retained; nil selects contractRetained
+}
+
+func (s *recordingStores) retainedList() []port.ClosedRetainedRecord {
+	if s.list != nil {
+		return *s.list
+	}
+	return contractRetained
 }
 
 func (s *recordingStores) record(v any, nilVisit bool) {
@@ -64,14 +82,14 @@ func (s *recordingStores) InspectInterrupted(_ context.Context, root port.Closed
 	if s.err != nil || visit == nil {
 		return s.err
 	}
-	return visit(port.ClosedInterruptedInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [5]port.ClosedRetainedRecord{contractRetained[0], contractRetained[1], contractRetained[0], contractRetained[1], contractRetained[0]}})
+	return visit(port.ClosedInterruptedInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: contractFive})
 }
 
 func (s *recordingStores) preserved(visit func(port.ClosedPreservedInspection) error) error {
 	if s.err != nil || visit == nil {
 		return s.err
 	}
-	return visit(port.ClosedPreservedInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: contractRetained, ReservedProcesses: 4})
+	return visit(port.ClosedPreservedInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: s.retainedList(), ReservedProcesses: 4})
 }
 
 func (s *recordingStores) InspectPreserved(_ context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedPreservedRecord, visit func(port.ClosedPreservedInspection) error) error {
@@ -97,7 +115,7 @@ func (s *recordingStores) InspectOwner(_ context.Context, root port.ClosedMutati
 	if s.err != nil || visit == nil {
 		return s.err
 	}
-	return visit(port.ClosedOwnerInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: contractRetained})
+	return visit(port.ClosedOwnerInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: s.retainedList()})
 }
 
 func (s *recordingStores) InspectEmpty(_ context.Context, root port.ClosedMutationRoot) (*port.ClosedEmptyInspection, error) {
@@ -175,7 +193,7 @@ func TestContractMapsEveryFieldBothWays(t *testing.T) {
 	wantSeen := []string{
 		`{"Binding":{"ProfileID":"profile","OwnerID":"owner","ComputerID":"computer"},"Digest":` + contractJSON(t, [32]byte{1, 2}) + `,"Status":{"Revision":2,"Generation":3,"ApprovalPresent":true}}`,
 		`{"Root":` + meta + `,"Retained":` + retained + `}`,
-		`{"Root":` + meta + `,"Retained":` + contractJSON(t, []port.ClosedRetainedRecord{contractRetained[0], contractRetained[1], contractRetained[0], contractRetained[1], contractRetained[0]}) + `}`,
+		`{"Root":` + meta + `,"Retained":` + contractJSON(t, contractFive) + `}`,
 		`{"Root":` + meta + `,"Retained":` + retained + `,"ReservedProcesses":4}`,
 		`{"Root":` + meta + `,"Retained":` + retained + `,"ReservedProcesses":4}`,
 		`{"Root":` + meta + `}`,
@@ -243,5 +261,85 @@ func TestContractKeepsNilAndErrorsUnchanged(t *testing.T) {
 	var nilContract *Contract
 	if _, err := nilContract.InspectAccess(ctx, InspectAccessRequest{}); err != service.ErrUnavailable {
 		t.Fatal(err)
+	}
+}
+
+func contractOtherBinding() Binding {
+	b := contractBinding()
+	b.Identity.OperationID, b.WorkspaceID, b.RequestDigest, b.Connector.CallID, b.Scratch.RootIdentity = "operation-2", "workspace-2", "request-2", "call-2", DirectoryIdentity{Device: "18", Inode: "19"}
+	return b
+}
+
+// Retained lists keep nil, empty and every distinct element through the
+// contract, and multi-element selections reach the store element by element.
+func TestContractCopiesDistinctListsAndSelections(t *testing.T) {
+	ctx := context.Background()
+	root := Root{Path: "/computer-2", Device: 21, Inode: 22, OwnerUID: 502}
+	selection := Selection{OwnerID: "owner-1", ProfileID: "profile-2", ComputerID: "computer-3"}
+	meta := `{"Path":"/computer","Device":11,"Inode":12,"OwnerUID":501},"MutationsDevice":13,"MutationsInode":14,"LockDevice":15,"LockInode":16`
+	three := []port.ClosedRetainedRecord{contractRecord(20), contractRecord(21), contractRecord(22)}
+	for _, list := range [][]port.ClosedRetainedRecord{nil, {}, three} {
+		stores := &recordingStores{t: t, list: &list}
+		c := New(service.New(stores, stores))
+		var preserved, owner string
+		if _, err := c.InspectPreserved(ctx, InspectPreservedRequest{Root: root, Selection: selection, Visit: func(v PreservedInspection) error { preserved = contractJSON(t, v); return nil }}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.InspectOwner(ctx, InspectOwnerRequest{Root: root, Selection: selection, Visit: func(v OwnerInspection) error { owner = contractJSON(t, v); return nil }}); err != nil {
+			t.Fatal(err)
+		}
+		retained := contractJSON(t, list)
+		if want := `{"Root":` + meta + `,"Retained":` + retained + `,"ReservedProcesses":4}`; preserved != want {
+			t.Fatalf("preserved list changed:\n got %s\nwant %s", preserved, want)
+		}
+		if want := `{"Root":` + meta + `,"Retained":` + retained + `}`; owner != want {
+			t.Fatalf("owner list changed:\n got %s\nwant %s", owner, want)
+		}
+	}
+
+	stores := &recordingStores{t: t}
+	c := New(service.New(stores, stores))
+	settled := []SettledRecord{{Key: "settled-1", SHA256: "sha-1", Binding: contractBinding()}, {Key: "settled-2", SHA256: "sha-2", Binding: contractOtherBinding()}}
+	preserved := []PreservedRecord{{Key: "preserved-1", SHA256: "sha-3", OutputParent: "parent", Identity: contractBinding().Identity}, {Key: "preserved-2", SHA256: "sha-4", Identity: contractOtherBinding().Identity}}
+	owner := []OwnerRecord{{Key: "owner-1", SHA256: "sha-5", Binding: contractOtherBinding()}, {Key: "owner-2", SHA256: "sha-6", Binding: contractBinding()}}
+	for _, expected := range []struct {
+		run  func() error
+		want any
+	}{
+		{func() error {
+			_, err := c.InspectSettled(ctx, InspectSettledRequest{Root: root, Selection: selection, Expected: settled})
+			return err
+		}, settled},
+		{func() error {
+			_, err := c.InspectSettled(ctx, InspectSettledRequest{Root: root, Selection: selection, Expected: []SettledRecord{}})
+			return err
+		}, []SettledRecord{}},
+		{func() error {
+			_, err := c.InspectPreserved(ctx, InspectPreservedRequest{Root: root, Selection: selection, Expected: preserved})
+			return err
+		}, preserved},
+		{func() error {
+			_, err := c.InspectPreserved(ctx, InspectPreservedRequest{Root: root, Selection: selection, Expected: []PreservedRecord{}})
+			return err
+		}, []PreservedRecord{}},
+		{func() error {
+			_, err := c.InspectOwner(ctx, InspectOwnerRequest{Root: root, Selection: selection, Expected: owner})
+			return err
+		}, owner},
+		{func() error {
+			_, err := c.InspectOwner(ctx, InspectOwnerRequest{Root: root, Selection: selection, Expected: []OwnerRecord{}})
+			return err
+		}, []OwnerRecord{}},
+	} {
+		if err := expected.run(); err != nil {
+			t.Fatal(err)
+		}
+		got := stores.received[len(stores.received)-1]
+		if want := `[` + contractJSON(t, root) + `,` + contractJSON(t, selection) + `,` + contractJSON(t, expected.want) + `]`; got != want {
+			t.Fatalf("selection changed:\n got %s\nwant %s", got, want)
+		}
+	}
+	if got, want := contractJSON(t, identityDTO(identity(contractOtherBinding().Identity))), contractJSON(t, contractOtherBinding().Identity); got != want {
+		t.Fatalf("identity round trip changed:\n got %s\nwant %s", got, want)
 	}
 }

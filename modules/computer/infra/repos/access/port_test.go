@@ -78,3 +78,42 @@ func TestInspectorRefusesExactlyLikeTheStore(t *testing.T) {
 		}
 	}
 }
+
+// Distinct values in every field make a swapped field (Revision for
+// Generation, OwnerID for ComputerID) visible without a store or native flag.
+func TestInspectorMappingCopiesEveryField(t *testing.T) {
+	binding := port.ClosedAccessBinding{ProfileID: "profile-1", OwnerID: "owner-2", ComputerID: "computer-3"}
+	if got, want := portJSON(t, repoBinding(binding)), portJSON(t, binding); got != want {
+		t.Fatalf("binding mapping changed:\n got %s\nwant %s", got, want)
+	}
+	var digest [32]byte
+	for i := range digest {
+		digest[i] = byte(i + 1)
+	}
+	for _, approval := range []bool{true, false} {
+		source := ClosedInspection{Binding: Binding{ProfileID: "profile-4", OwnerID: "owner-5", ComputerID: "computer-6"}, Digest: digest, Status: Status{Revision: 7, Generation: 8, ApprovalPresent: approval}}
+		calls, want := 0, errors.New("visitor error")
+		err := accessVisitor(func(v port.ClosedAccessInspection) error {
+			calls++
+			if got, expected := portJSON(t, v), portJSON(t, source); got != expected {
+				t.Fatalf("access mapping changed:\n got %s\nwant %s", got, expected)
+			}
+			return want
+		})(source)
+		if err != want || calls != 1 {
+			t.Fatal("visitor not called once or error replaced", err, calls)
+		}
+	}
+	if accessVisitor(nil) != nil {
+		t.Fatal("nil visitor became non-nil")
+	}
+}
+
+func portJSON(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}

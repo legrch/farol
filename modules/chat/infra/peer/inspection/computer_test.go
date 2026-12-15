@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -24,9 +25,18 @@ func peerJSON(t *testing.T, v any) string {
 var (
 	peerIdentity = computer.Identity{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", Scope: "external-connector", ProfileID: "profile", ComputerID: "computer"}
 	peerRoot     = computer.Root{Path: "/computer", Device: 11, Inode: 12, OwnerUID: 501}
-	peerRetained = []computer.RetainedRecord{{Key: "a", SHA256: "b", Identity: peerIdentity}, {Key: "c", SHA256: "d", Identity: peerIdentity}}
+	peerRetained = []computer.RetainedRecord{peerRecord(0), peerRecord(1)}
+	peerFive     = [5]computer.RetainedRecord{peerRecord(10), peerRecord(11), peerRecord(12), peerRecord(13), peerRecord(14)}
 	peerEmpty    = computer.EmptyInspection{Root: peerRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16}
 )
+
+// peerRecord gives every element distinct values, so a dropped, repeated or
+// reordered element changes the JSON.
+func peerRecord(i int) computer.RetainedRecord {
+	id := peerIdentity
+	id.OperationID, id.TaskEpoch = fmt.Sprintf("operation-%d", i), uint64(70+i)
+	return computer.RetainedRecord{Key: fmt.Sprintf("key-%d", i), SHA256: fmt.Sprintf("sha-%d", i), Identity: id}
+}
 
 // fakeContract is a labelled double of the published Computer contract. It
 // records the request fields it received (as JSON), whether the visitor was
@@ -37,6 +47,14 @@ type fakeContract struct {
 	received []string
 	nilVisit []bool
 	err      error
+	list     *[]computer.RetainedRecord // preserved and owner Retained; nil selects peerRetained
+}
+
+func (f *fakeContract) retainedList() []computer.RetainedRecord {
+	if f.list != nil {
+		return *f.list
+	}
+	return peerRetained
 }
 
 func (f *fakeContract) enter(name string, visitNil bool, fields ...any) func() {
@@ -73,7 +91,7 @@ func (f *fakeContract) InspectInterrupted(_ context.Context, r computer.InspectI
 	if f.err != nil || r.Visit == nil {
 		return nil, f.err
 	}
-	if err := r.Visit(computer.InterruptedInspection{Root: peerRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [5]computer.RetainedRecord{peerRetained[0], peerRetained[1], peerRetained[0], peerRetained[1], peerRetained[0]}}); err != nil {
+	if err := r.Visit(computer.InterruptedInspection{Root: peerRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: peerFive}); err != nil {
 		return nil, err
 	}
 	return &computer.InspectInterruptedResponse{}, nil
@@ -84,7 +102,7 @@ func (f *fakeContract) InspectPreserved(_ context.Context, r computer.InspectPre
 	if f.err != nil || r.Visit == nil {
 		return nil, f.err
 	}
-	if err := r.Visit(computer.PreservedInspection{Root: peerRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: peerRetained, ReservedProcesses: 4}); err != nil {
+	if err := r.Visit(computer.PreservedInspection{Root: peerRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: f.retainedList(), ReservedProcesses: 4}); err != nil {
 		return nil, err
 	}
 	return &computer.InspectPreservedResponse{}, nil
@@ -106,7 +124,7 @@ func (f *fakeContract) InspectOwner(_ context.Context, r computer.InspectOwnerRe
 	if f.err != nil || r.Visit == nil {
 		return nil, f.err
 	}
-	if err := r.Visit(computer.OwnerInspection{Root: peerRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: peerRetained}); err != nil {
+	if err := r.Visit(computer.OwnerInspection{Root: peerRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: f.retainedList()}); err != nil {
 		return nil, err
 	}
 	return &computer.InspectOwnerResponse{}, nil
@@ -160,7 +178,7 @@ func TestPeerMapsEveryFieldBothWays(t *testing.T) {
 	wantSeen := []string{
 		`{"Binding":{"ProfileID":"profile","OwnerID":"owner","ComputerID":"computer"},"Digest":` + peerJSON(t, [32]byte{1, 2}) + `,"Status":{"Revision":2,"Generation":3,"ApprovalPresent":true}}`,
 		meta + `,"Retained":` + retained + `}`,
-		meta + `,"Retained":` + peerJSON(t, []computer.RetainedRecord{peerRetained[0], peerRetained[1], peerRetained[0], peerRetained[1], peerRetained[0]}) + `}`,
+		meta + `,"Retained":` + peerJSON(t, peerFive) + `}`,
 		meta + `,"Retained":` + retained + `,"ReservedProcesses":4}`,
 		meta + `}`,
 		meta + `,"Retained":` + retained + `}`,
@@ -243,5 +261,71 @@ func TestPeerKeepsNilAndErrorsUnchanged(t *testing.T) {
 	}
 	if err := New(nil).InspectAccess(ctx, "", chatport.ComputerAccessBinding{}, [32]byte{}, func(chatport.ComputerAccessInspection) error { return nil }); err == nil {
 		t.Fatal("missing contract inspected")
+	}
+}
+
+func peerOtherBinding() chatport.ComputerMutationBinding {
+	b := peerBinding()
+	b.Identity.OperationID, b.WorkspaceID, b.RequestDigest, b.Connector.CallID, b.Scratch.RootIdentity = "operation-2", "workspace-2", "request-2", "call-2", chatport.ComputerDirectoryIdentity{Device: "18", Inode: "19"}
+	return b
+}
+
+// Retained lists keep nil, empty and every distinct element through the peer,
+// and multi-element selections reach the contract element by element.
+func TestPeerCopiesDistinctListsAndSelections(t *testing.T) {
+	ctx := context.Background()
+	root := chatport.ComputerRoot{Path: "/computer-2", Device: 21, Inode: 22, OwnerUID: 502}
+	selection := chatport.ComputerSelection{OwnerID: "owner-1", ProfileID: "profile-2", ComputerID: "computer-3"}
+	meta := `{"Root":{"Path":"/computer","Device":11,"Inode":12,"OwnerUID":501},"MutationsDevice":13,"MutationsInode":14,"LockDevice":15,"LockInode":16`
+	three := []computer.RetainedRecord{peerRecord(20), peerRecord(21), peerRecord(22)}
+	for _, list := range [][]computer.RetainedRecord{nil, {}, three} {
+		p := &Peer{computer: &fakeContract{t: t, list: &list}}
+		var preserved, owner string
+		if err := p.InspectPreserved(ctx, root, selection, nil, "", func(v chatport.ComputerPreservedInspection) error { preserved = peerJSON(t, v); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.InspectOwner(ctx, root, selection, nil, func(v chatport.ComputerOwnerInspection) error { owner = peerJSON(t, v); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		retained := peerJSON(t, list)
+		if want := meta + `,"Retained":` + retained + `,"ReservedProcesses":4}`; preserved != want {
+			t.Fatalf("preserved list changed:\n got %s\nwant %s", preserved, want)
+		}
+		if want := meta + `,"Retained":` + retained + `}`; owner != want {
+			t.Fatalf("owner list changed:\n got %s\nwant %s", owner, want)
+		}
+	}
+
+	f := &fakeContract{t: t}
+	p := &Peer{computer: f}
+	settled := []chatport.ComputerSettledRecord{{Key: "settled-1", SHA256: "sha-1", Binding: peerBinding()}, {Key: "settled-2", SHA256: "sha-2", Binding: peerOtherBinding()}}
+	preserved := []chatport.ComputerPreservedRecord{{Key: "preserved-1", SHA256: "sha-3", OutputParent: "parent", Identity: peerBinding().Identity}, {Key: "preserved-2", SHA256: "sha-4", Identity: peerOtherBinding().Identity}}
+	owner := []chatport.ComputerOwnerRecord{{Key: "owner-1", SHA256: "sha-5", Binding: peerOtherBinding()}, {Key: "owner-2", SHA256: "sha-6", Binding: peerBinding()}}
+	for _, expected := range []struct {
+		run    func() error
+		want   any
+		suffix string // the preserved request also carries the before-boot session
+	}{
+		{func() error { return p.InspectSettled(ctx, root, selection, settled, nil) }, settled, `]`},
+		{func() error {
+			return p.InspectInterrupted(ctx, root, selection, []chatport.ComputerSettledRecord{}, nil)
+		}, []chatport.ComputerSettledRecord{}, `]`},
+		{func() error { return p.InspectPreserved(ctx, root, selection, preserved, "", nil) }, preserved, `,""]`},
+		{func() error {
+			return p.InspectPreserved(ctx, root, selection, []chatport.ComputerPreservedRecord{}, "", nil)
+		}, []chatport.ComputerPreservedRecord{}, `,""]`},
+		{func() error { return p.InspectOwner(ctx, root, selection, owner, nil) }, owner, `]`},
+		{func() error { return p.InspectOwner(ctx, root, selection, []chatport.ComputerOwnerRecord{}, nil) }, []chatport.ComputerOwnerRecord{}, `]`},
+	} {
+		if err := expected.run(); err != nil {
+			t.Fatal(err)
+		}
+		got := f.received[len(f.received)-1]
+		if want := `[` + peerJSON(t, root) + `,` + peerJSON(t, selection) + `,` + peerJSON(t, expected.want) + expected.suffix; got != want {
+			t.Fatalf("selection changed:\n got %s\nwant %s", got, want)
+		}
+	}
+	if got, want := peerJSON(t, chatIdentity(computerIdentity(peerOtherBinding().Identity))), peerJSON(t, peerOtherBinding().Identity); got != want {
+		t.Fatalf("identity round trip changed:\n got %s\nwant %s", got, want)
 	}
 }

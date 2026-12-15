@@ -81,6 +81,79 @@ func TestInspectorMappingCopiesEveryField(t *testing.T) {
 	}
 }
 
+// Every field and every element carries a distinct value, so a swapped field
+// (LockDevice for LockInode, Key for SHA256) or a dropped element changes the
+// JSON. Portable: no store, lock or native flag is involved.
+func portTestRetained(i int) SettledRetainedRecord {
+	identity := portTestIdentity()
+	identity.OperationID = fmt.Sprintf("operation-%d", i)
+	identity.TaskEpoch = uint64(70 + i)
+	return SettledRetainedRecord{Key: fmt.Sprintf("key-%d", i), SHA256: fmt.Sprintf("sha-%d", i), Identity: identity}
+}
+
+func portTestVisit[V, S any](t *testing.T, name string, wrap func(func(V) error) func(S) error, source S) {
+	t.Helper()
+	calls, want := 0, errors.New(name+" visitor error")
+	err := wrap(func(v V) error {
+		calls++
+		if got, expected := portTestJSON(t, v), portTestJSON(t, source); got != expected {
+			t.Fatalf("%s mapping changed:\n got %s\nwant %s", name, got, expected)
+		}
+		return want
+	})(source)
+	if err != want || calls != 1 {
+		t.Fatal(name, "visitor not called once or error replaced", err, calls)
+	}
+	if wrap(nil) != nil {
+		t.Fatal(name, "nil visitor became non-nil")
+	}
+}
+
+func TestInspectorVisitorsAndOwnerRecordsCopyEveryField(t *testing.T) {
+	root := Root{Path: "/profile/computer", Device: 11, Inode: 12, OwnerUID: 501}
+	settled := SettledInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [2]SettledRetainedRecord{portTestRetained(0), portTestRetained(1)}}
+	portTestVisit(t, "settled", settledVisitor, settled)
+	interrupted := InterruptedChatSettledInspection{Root: root, MutationsDevice: 23, MutationsInode: 24, LockDevice: 25, LockInode: 26}
+	for i := range interrupted.Retained {
+		interrupted.Retained[i] = portTestRetained(10 + i)
+	}
+	portTestVisit(t, "interrupted", interruptedVisitor, interrupted)
+	for _, retained := range [][]SettledRetainedRecord{nil, {}, {portTestRetained(20), portTestRetained(21), portTestRetained(22)}} {
+		portTestVisit(t, "preserved", preservedVisitor, PreservedInspection{Root: root, MutationsDevice: 33, MutationsInode: 34, LockDevice: 35, LockInode: 36, Retained: retained, ReservedProcesses: 37})
+	}
+	for _, retained := range [][]OwnerRetainedRecord{nil, {}, {OwnerRetainedRecord(portTestRetained(30)), OwnerRetainedRecord(portTestRetained(31))}} {
+		portTestVisit(t, "owner", ownerVisitor, OwnerInspection{Root: root, MutationsDevice: 43, MutationsInode: 44, LockDevice: 45, LockInode: 46, Retained: retained})
+	}
+	visits := 0
+	if err := ownerVisitor(func(v port.ClosedOwnerInspection) error {
+		visits++
+		if v.Retained != nil {
+			t.Fatal("nil owner retained became non-nil")
+		}
+		return nil
+	})(OwnerInspection{}); err != nil || visits != 1 {
+		t.Fatal(err, visits)
+	}
+
+	selection := port.ClosedMutationSelection{OwnerID: "owner-1", ProfileID: "profile-2", ComputerID: "computer-3"}
+	if portTestJSON(t, ownerSelection(selection)) != portTestJSON(t, selection) || portTestJSON(t, repoSelection(selection)) != portTestJSON(t, selection) {
+		t.Fatal("selection mapping changed")
+	}
+	first, second := portTestBinding(), portTestBinding()
+	second.Identity.OperationID, second.WorkspaceID, second.Scratch.RootIdentity = "operation-2", "workspace-2", domain.DirectoryIdentity{Device: "18", Inode: "19"}
+	owners := []port.ClosedOwnerRecord{{Key: "owner-key-1", SHA256: "owner-sha-1", Binding: first}, {Key: "owner-key-2", SHA256: "owner-sha-2", Binding: second}}
+	if got, want := portTestJSON(t, ownerRecords(owners)), portTestJSON(t, owners); got != want {
+		t.Fatalf("owner records changed:\n got %s\nwant %s", got, want)
+	}
+	if ownerRecords(nil) != nil || ownerRecords([]port.ClosedOwnerRecord{}) == nil {
+		t.Fatal("owner records nil or empty identity changed")
+	}
+	settledRecs := []port.ClosedSettledRecord{{Key: "settled-key-1", SHA256: "settled-sha-1", Binding: first}, {Key: "settled-key-2", SHA256: "settled-sha-2", Binding: second}}
+	if got, want := portTestJSON(t, settledRecords(settledRecs)), portTestJSON(t, settledRecs); got != want {
+		t.Fatalf("settled records changed:\n got %s\nwant %s", got, want)
+	}
+}
+
 func portTestSame(got, want error) bool {
 	return got != nil && fmt.Sprintf("%T %v", got, got) == fmt.Sprintf("%T %v", want, want)
 }
