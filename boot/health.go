@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -202,4 +203,36 @@ func (s *computerConnector) ownerStoppedHealth(ctx context.Context, scope *conne
 		ObservedAtMillis: pollingDecimal(observed.ObservedAtMillis),
 		ValidUntilMillis: pollingDecimal(observed.ValidUntilMillis),
 	}, nil)
+}
+
+// ObserveHealth is the owner's health observation of one slot.
+func (s *computerConnector) ObserveHealth(ctx context.Context, parts *connectorParts, query port.ConnectorHealthQuery) (*port.ConnectorHealth, error) {
+	observed, err := parts.owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{ExpectedInstanceID: query.ExpectedInstanceID, Snapshot: query.Snapshot})
+	if err != nil {
+		return nil, err
+	}
+	return connectorHealthOf(observed), nil
+}
+
+// ObserveOwnerStoppedHealth is the retired owner's negative observation of a
+// closed slot. A closed origin whose attachment holds no owner is refused
+// here, after the Service's first recovery read; it cannot occur in
+// production, because only a Close that confirmed the owner's stop retires an
+// origin. The earlier handler refused it before that read.
+func (s *computerConnector) ObserveOwnerStoppedHealth(ctx context.Context, parts *connectorParts, expectedInstanceID string) (*port.ConnectorHealth, error) {
+	if parts == nil || parts.owner == nil {
+		return nil, computerUnavailable()
+	}
+	observed, err := parts.owner.ObserveOwnerStoppedHealth(ctx, expectedInstanceID)
+	if err != nil {
+		return nil, err
+	}
+	return connectorHealthOf(observed), nil
+}
+
+func connectorHealthOf(observed *connectorsvc.ObserveHealthResult) *port.ConnectorHealth {
+	return &port.ConnectorHealth{State: observed.State, Reason: observed.Reason, LocalReady: observed.LocalReady,
+		ObservedAtMillis: observed.ObservedAtMillis, ValidUntilMillis: observed.ValidUntilMillis,
+		LastPollSuccessMillis: observed.LastPollSuccessMillis, LastResponseAcceptedMillis: observed.LastResponseAcceptedMillis,
+		NextRetryMillis: observed.NextRetryMillis}
 }
