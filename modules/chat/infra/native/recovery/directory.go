@@ -5,11 +5,11 @@ package recovery
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"sort"
 
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -70,15 +70,23 @@ func Namespaces(ctx context.Context, computer, chat, task profile.Root, steps in
 	if err := Directory(ctx, task, map[string]uint32{}); err != nil {
 		return err
 	}
-	if err := Directory(ctx, computer, map[string]uint32{"computer-access.json": unix.S_IFREG, "computer-access.lock": unix.S_IFREG, ".mutation-writer.lock": unix.S_IFREG, "mutations": unix.S_IFDIR}); err != nil {
+	if err := Directory(ctx, computer, kinds(recoverydomain.ComputerNames())); err != nil {
 		return err
 	}
-	chatNames := map[string]uint32{"chat-lifecycle.claim": unix.S_IFREG, "chat-lifecycle.json": unix.S_IFREG, "chat-handoff.claim": unix.S_IFREG, "chat-results": unix.S_IFDIR}
-	for n := 1; n <= steps; n++ {
-		chatNames[fmt.Sprintf("chat-handoff-%04d.attempt", n)] = unix.S_IFREG
-		chatNames[fmt.Sprintf("chat-handoff-%04d.commit", n)] = unix.S_IFREG
+	return Directory(ctx, chat, kinds(recoverydomain.ChatNames(steps)))
+}
+
+// kinds spells the admitted namespace kinds as the file types Directory
+// requires.
+func kinds(names map[string]recoverydomain.Kind) map[string]uint32 {
+	types := make(map[string]uint32, len(names))
+	for name, kind := range names {
+		types[name] = unix.S_IFREG
+		if kind == recoverydomain.Directory {
+			types[name] = unix.S_IFDIR
+		}
 	}
-	return Directory(ctx, chat, chatNames)
+	return types
 }
 
 // Directory requires root to be the exact private directory it names, holding
