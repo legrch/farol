@@ -173,15 +173,6 @@ func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFu
 		Settings: h.ports, Gate: h.ports, Recovery: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
 }
 
-func (h *harness) enter() *Scope[parts] {
-	h.t.Helper()
-	scope, err := Enter(context.Background(), h.service)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	return scope
-}
-
 // open installs and starts one slot named name in the state a completed Open
 // leaves, with a renewal that records its join.
 func (h *harness) open(name string) *Slot[parts] {
@@ -196,8 +187,11 @@ func (h *harness) open(name string) *Slot[parts] {
 // with the given renewal.
 func (h *harness) started(name string, renewal func(context.Context)) *Slot[parts] {
 	h.t.Helper()
-	scope := h.enter()
-	defer scope.Leave()
+	release, err := FixtureOf(h.service).Hold(context.Background())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer release()
 	slot := h.service.install(SlotSpec[parts]{Guard: guardDouble{h.calls}, Host: port.ConnectorHost{RuntimeID: h.binding.RuntimeID},
 		Publication: connector.Publication{Fence: "1"}, Owner: h.owner, ChallengeDigest: "challenge", Attachment: parts{name}})
 	slot.transport = h.transport
@@ -260,16 +254,9 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 	}
 }
 
-func TestEnterRefusesNilEndedAndCancelledWaitersWithTheServiceRefusal(t *testing.T) {
+// The nil and ended contexts of Enter are pinned through Fixture.Hold.
+func TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal(t *testing.T) {
 	h := newHarness(t)
-	if scope, err := Enter(nil, h.service); !errors.Is(err, errUnavailable) || scope != nil {
-		t.Fatal("nil context admitted", err)
-	}
-	ended, cancel := context.WithCancel(context.Background())
-	cancel()
-	if scope, err := Enter(ended, h.service); !errors.Is(err, errUnavailable) || scope != nil {
-		t.Fatal("ended context admitted", err)
-	}
 	h.admission.Hold()
 	waiting, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -307,15 +294,15 @@ func TestEveryOperationWaitsForTheOneAdmission(t *testing.T) {
 			_, err := h.service.VerifyOriginalClose(context.Background(), VerifyOriginalCloseQuery{})
 			return err
 		},
-		"enter": func() error {
-			scope, err := Enter(context.Background(), h.service)
+		"hold": func() error {
+			release, err := FixtureOf(h.service).Hold(context.Background())
 			if err == nil {
-				scope.Leave()
+				release()
 			}
 			return err
 		},
 	}
-	for _, name := range []string{"stop binding", "verify close", "enter", "close"} {
+	for _, name := range []string{"stop binding", "verify close", "hold", "close"} {
 		h.admission.Hold()
 		done := make(chan error, 1)
 		go func() { done <- operations[name]() }()

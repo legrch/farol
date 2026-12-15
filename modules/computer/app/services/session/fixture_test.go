@@ -117,6 +117,16 @@ func TestFixtureHoldExcludesTheAdmission(t *testing.T) {
 	again()
 }
 
+func requirePanic(t *testing.T, name string, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil {
+			t.Fatal(name, "did not panic")
+		}
+	}()
+	f()
+}
+
 func withoutRenewal(calls []string) []string {
 	var out []string
 	for _, call := range calls {
