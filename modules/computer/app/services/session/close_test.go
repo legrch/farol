@@ -226,3 +226,43 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 		t.Fatal("unsettled close dropped the slot")
 	}
 }
+
+func TestCloseJoinsTheRenewal(t *testing.T) {
+	h := newHarness(t)
+	h.open("first")
+	cancel, done := FixtureOf(h.service).Renewal()
+	if cancel == nil || done == nil {
+		t.Fatal("renewal not started")
+	}
+	select {
+	case <-done:
+		t.Fatal("renewal ended before Close")
+	default:
+	}
+	if _, err := h.close("close", nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	default:
+		t.Fatal("Close returned before the renewal join")
+	}
+}
+
+// Each Close keeps an origin with a sequence of its own, which is what lets a
+// later recheck tell the origin it read from a successor.
+func TestCloseGivesEachKeptOriginItsOwnSequence(t *testing.T) {
+	h := newHarness(t)
+	h.open("first")
+	if _, err := h.close("first-close", nil); err != nil {
+		t.Fatal(err)
+	}
+	first := FixtureOf(h.service).Closed().sequence
+	h.open("second")
+	if _, err := h.close("second-close", nil); err != nil {
+		t.Fatal(err)
+	}
+	if second := FixtureOf(h.service).Closed().sequence; second == first {
+		t.Fatal("a later Close kept the earlier origin's identity", second)
+	}
+}

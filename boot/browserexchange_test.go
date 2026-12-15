@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -287,6 +288,12 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 // one delivered Send stays in flight, then prove that call still settles from
 // its own reply and that an old reply is still refused (never re-delivered).
 func TestBrowserExchangeOutlivesFormerLifetimeCommandBudget(t *testing.T) {
+	// Keep the held Send's real deadline contract, but let the 4100 exchanges
+	// consume CPU without charging host scheduling delays to that deadline.
+	synctest.Test(t, exerciseBrowserExchangeLifetimeBudget)
+}
+
+func exerciseBrowserExchangeLifetimeBudget(t *testing.T) {
 	b, _, held := exchangeFixture(t)
 	held.DeadlineMillis = uint64(time.Now().Add(14 * time.Second).UnixMilli())
 	heldDone := beginBrowserCall(b, context.Background(), held)
