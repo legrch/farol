@@ -310,11 +310,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/historyauthority.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/installcontract.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1545,18 +1540,6 @@
       "file": "boot/health.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/historyauthority.go",
-      "detail": "conditions other than err != nil",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/historyauthority.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -3021,11 +3004,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/historyauthority_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/ingressnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -3943,11 +3921,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/freshsessionunsupported.go",
       "detail": "File name outside the admitted vocabulary: freshsessionunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/historyauthority.go",
-      "detail": "File name outside the admitted vocabulary: historyauthority"
     },
     {
       "code": "GO_FILE_WORD",

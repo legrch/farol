@@ -1,0 +1,95 @@
+package history
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/pkg/kernel/domain/id"
+)
+
+// Authority is the Chat history read authority. The inherited Desktop pipe has
+// one trusted selected profile owner. This authority authorizes only that
+// owner's retained local Chat content in this exact live backend. It is not a
+// Computer/workspace lease, provider account approval, disclosure grant, or
+// permission to resume a conversation. No wire body can select a different
+// owner/profile or reactivate a closed lifetime.
+//
+// The injected Gate serializes admission, inspection and Close; no concrete
+// synchronization belongs to app.
+type Authority struct {
+	gate     port.Gate
+	lifetime context.Context
+	scope    port.HistoryReadScope
+	qualify  func() error
+	closed   bool
+}
+type lease struct{ owner *Authority }
+
+// New pins scope to the backend lifetime. The qualify callback is the
+// adapter's physical qualification of the profile root; New runs it once and
+// every admission and inspection runs it again. The gate is dedicated to this
+// authority.
+func New(lifetime context.Context, scope port.HistoryReadScope, gate port.Gate, qualify func() error) (*Authority, error) {
+	if lifetime == nil || lifetime.Err() != nil || !id.Valid(scope.ProfileID) || !id.Valid(scope.BackendGeneration) || !id.Valid(scope.OwnerID) || gate == nil || qualify == nil {
+		return nil, errors.New("chat_history_authority_invalid")
+	}
+	if err := qualify(); err != nil {
+		return nil, err
+	}
+	return &Authority{gate: gate, lifetime: lifetime, scope: scope, qualify: qualify}, nil
+}
+
+func (a *Authority) current(ctx context.Context) error {
+	if ctx == nil || ctx.Err() != nil || a.closed || a.lifetime.Err() != nil {
+		return errors.New("chat_history_authority_unavailable")
+	}
+	// Physical qualification is an adapter operation, outside the app's pure
+	// inspection callback. The qualified profile owns its own descriptor lock.
+	if err := a.qualify(); err != nil {
+		return err
+	}
+	if ctx.Err() != nil || a.lifetime.Err() != nil {
+		return errors.New("chat_history_authority_unavailable")
+	}
+	return nil
+}
+func (a *Authority) AdmitHistoryRead(ctx context.Context) (port.HistoryReadLease, error) {
+	if a == nil {
+		return nil, errors.New("chat_history_authority_unavailable")
+	}
+	a.gate.Lock()
+	defer a.gate.Unlock()
+	if err := a.current(ctx); err != nil {
+		return nil, err
+	}
+	return &lease{owner: a}, nil
+}
+func (l *lease) WithCurrent(ctx context.Context, inspect func(port.HistoryReadScope) error) error {
+	if l == nil || l.owner == nil || inspect == nil {
+		return errors.New("chat_history_authority_invalid")
+	}
+	a := l.owner
+	a.gate.Lock()
+	defer a.gate.Unlock()
+	if err := a.current(ctx); err != nil {
+		return err
+	}
+	if err := inspect(a.scope); err != nil {
+		return err
+	}
+	return a.current(ctx)
+}
+
+// Close revokes the authority for good. It is idempotent and nil-safe.
+func (a *Authority) Close() {
+	if a == nil {
+		return
+	}
+	a.gate.Lock()
+	a.closed = true
+	a.gate.Unlock()
+}
+
+var _ port.HistoryReadAuthority = (*Authority)(nil)
+var _ port.HistoryReadLease = (*lease)(nil)

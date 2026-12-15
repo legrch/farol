@@ -8,6 +8,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
@@ -45,7 +46,7 @@ func (r *NativeRuntime) composeChat(ctx, lifetime context.Context, launch Native
 // Chat read and the retired archive share.
 func (r *NativeRuntime) composeHistoryAuthority(lifetime context.Context, launch NativeLaunch, scope chatport.JournalScope, qualified *QualifiedProfile) error {
 	var err error
-	r.historyAuthority, err = newHistoryReadAuthority(lifetime, chatport.HistoryReadScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: launch.OwnerID}, func() error {
+	r.historyAuthority, err = chathistory.New(lifetime, chatport.HistoryReadScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: launch.OwnerID}, gate.New(), func() error {
 		_, _, err := qualified.Roots()
 		return err
 	})

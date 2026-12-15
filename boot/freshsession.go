@@ -35,7 +35,7 @@ func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
 			if r.fresh.verify() != nil || r.closeCodexRead() != nil || r.ingress.freezeForRetirement(ctx) != nil {
 				return fail()
 			}
-			r.historyAuthority.close()
+			r.historyAuthority.Close()
 			if r.settingsDelivery.freezeForRetirement(ctx) != nil || r.connector.drainProcessesForRetirement(ctx) != nil || r.mutations.freezeForRetirement() != nil || r.chat.FreezeAdmissions(ctx) != nil {
 				return fail()
 			}

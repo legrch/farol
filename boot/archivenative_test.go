@@ -91,7 +91,7 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 	}
 	// Revoke the real history authority of this backend: the methods already
 	// handed out must refuse before any archive read, without data.
-	current.historyAuthority.close()
+	current.historyAuthority.Close()
 	refused := desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
 	if out := call("chat.retired.list", wire.ChatArchiveListRequest{After: ""}); !reflect.DeepEqual(*out, refused) {
 		t.Fatal("revoked authority still listed the archive", out)
@@ -199,7 +199,14 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			entry := page.Entries[0]
 			// The real authority and the real retired store of this reader,
 			// composed as boot/chat.go composes them, with a pause after I/O.
-			scope := current.historyAuthority.scope
+			var scope chatport.HistoryReadScope
+			lease, err := current.historyAuthority.AdmitHistoryRead(context.Background())
+			if err == nil {
+				err = lease.WithCurrent(context.Background(), func(s chatport.HistoryReadScope) error { scope = s; return nil })
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
 			store := &pausedStore{inner: results.NewRetiredArchive(results.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: uint32(os.Getuid())}}), reached: make(chan struct{}), resume: make(chan struct{})}
 			service, err := chatarchive.New(chatport.JournalScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, chatarchive.Dependencies{Authority: current.historyAuthority, Store: store})
 			if err != nil {

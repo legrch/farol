@@ -258,7 +258,7 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 				t.Fatal("old live handles were restored")
 			}
 		} else {
-			next.historyAuthority.close()
+			next.historyAuthority.Close()
 			if got := retainedNativeHistoryRead(t, next, "chat.history.result", wirePage.Entries[0].Key); got.Status == "ok" || len(got.Data) != 0 {
 				t.Fatal("wire exposed revoked history")
 			}
