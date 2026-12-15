@@ -177,6 +177,7 @@ type participantDouble struct {
 	p                                               *openPorts
 	publishErr, resumeErr, ceilingErr, reconnectErr error
 	ceiling                                         *port.ConnectorExecutionCeiling
+	onPublish                                       func() // runs at Publish, before its error
 }
 
 func (d *participantDouble) written(name string) {
@@ -187,6 +188,9 @@ func (d *participantDouble) written(name string) {
 }
 func (d *participantDouble) Publish(context.Context) error {
 	d.written("publish")
+	if d.onPublish != nil {
+		d.onPublish()
+	}
 	return d.publishErr
 }
 func (d *participantDouble) Resume(context.Context) error {
@@ -704,10 +708,12 @@ func TestOpenManualForgetsTheClosedOriginBeforePublication(t *testing.T) {
 	}
 	h.ports.ownerErr = nil
 	h.ports.participant.publishErr = errors.New("lost")
+	kept := true
+	h.ports.participant.onPublish = func() { kept = h.service.closed != nil }
 	if _, err := h.openWith(h.openCommand("manual")); err == nil {
 		t.Fatal("publish failure opened")
 	}
-	if FixtureOf(h.service).Closed() != nil {
+	if kept || FixtureOf(h.service).Closed() != nil {
 		t.Fatal("the publication kept the old recovery opportunity")
 	}
 }
