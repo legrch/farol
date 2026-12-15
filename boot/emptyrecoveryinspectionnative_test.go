@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
@@ -275,49 +276,6 @@ func TestNativeEmptyRecoveryInspectionCommandUsesBoundedReadonlyProjection(t *te
 	}
 }
 
-func TestNativeEmptyRecoveryTaskBaselineSpansBothScanBoundaries(t *testing.T) {
-	for _, boundary := range []string{"before-first", "after-first", "before-final", "after-final"} {
-		t.Run(boundary, func(t *testing.T) {
-			in := emptyRecoveryFixture(t)
-			q, err := QualifyProfile(in.Profile)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer q.Close()
-			root, err := q.TaskRoot()
-			if err != nil {
-				t.Fatal(err)
-			}
-			calls := 0
-			change := func() {
-				p := filepath.Join(root.Path, "transient-task")
-				if err := os.WriteFile(p, []byte("retained"), 0600); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Remove(p); err != nil {
-					t.Fatal(err)
-				}
-			}
-			err = withEmptyRecoveryTaskInventory(context.Background(), root, func() error { return nil }, func() error {
-				calls++
-				before := (calls == 1 && boundary == "before-first") || (calls == 2 && boundary == "before-final")
-				after := (calls == 1 && boundary == "after-first") || (calls == 2 && boundary == "after-final")
-				if before {
-					change()
-				}
-				err := inspectExactRecoveryDirectory(context.Background(), root, map[string]uint32{})
-				if after {
-					change()
-				}
-				return err
-			})
-			if err == nil || calls != 2 {
-				t.Fatal("scan gap hid transient task membership", calls, err)
-			}
-		})
-	}
-}
-
 // Seam characterization (ADR-0003 C0). These pins are written against the
 // direct Computer stores first and must hold unchanged after the Chat peer
 // replaces them: the Computer observations a visitor receives are compared
@@ -547,4 +505,141 @@ func TestNativeSeamEmptyRecoveryRefusalsAndLockOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// emptyRecoveryFaultOutput delivers, shortens or fails the inspection's one
+// write and may change the profile while the command still holds its claims.
+type emptyRecoveryFaultOutput struct {
+	bytes.Buffer
+	fault  string
+	during func()
+	writes int
+	closes int
+}
+
+func (o *emptyRecoveryFaultOutput) Write(b []byte) (int, error) {
+	o.writes++
+	if o.during != nil {
+		o.during()
+	}
+	switch o.fault {
+	case "error":
+		return 0, syscall.EPIPE
+	case "short":
+		return o.Buffer.Write(b[:len(b)-1])
+	}
+	return o.Buffer.Write(b)
+}
+func (o *emptyRecoveryFaultOutput) Close() error { o.closes++; return nil }
+
+// inspect-empty-recovery writes its one line inside the claims, before the
+// final rechecks. A short or failed write, and a change caught by the final
+// recheck after a complete write, all exit 1 with the one diagnostic; in the
+// last case the complete line was already delivered. A full observer keeps the
+// command, and its claims, waiting with no deadline of its own until the
+// observer drains or vanishes. The caller's streams are never closed.
+func TestNativeEmptyRecoveryInspectionCommandDeliveryFailures(t *testing.T) {
+	for _, fault := range []string{"short", "error", "late-change"} {
+		t.Run(fault, func(t *testing.T) {
+			in := emptyRecoveryFixture(t)
+			binding := in.Profile
+			in.Profile = ProfileBinding{}
+			raw, err := json.Marshal(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+			out := &emptyRecoveryFaultOutput{fault: fault}
+			if fault == "late-change" {
+				out.fault = ""
+				out.during = func() {
+					if err := os.WriteFile(filepath.Join(binding.Root, "task", "late"), []byte("retained"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			input := &emptyRecoveryClosingInput{Reader: bytes.NewReader(raw)}
+			var diagnostics bytes.Buffer
+			if code := Run(args, input, out, &diagnostics); code != 1 || diagnostics.String() != "EMPTY_RECOVERY_INSPECTION_REFUSED\n" || out.writes != 1 || out.closes != 0 || input.closes != 0 {
+				t.Fatal(code, diagnostics.String(), out.writes, out.closes, input.closes)
+			}
+			switch fault {
+			case "error":
+				if out.Len() != 0 {
+					t.Fatal("failed write delivered", out.String())
+				}
+			case "short":
+				if out.Len() == 0 || bytes.HasSuffix(out.Bytes(), []byte{'\n'}) {
+					t.Fatal("short write", out.String())
+				}
+			default:
+				var projected struct {
+					Schema string `json:"schema"`
+				}
+				if !bytes.HasSuffix(out.Bytes(), []byte{'\n'}) || json.Unmarshal(out.Bytes(), &projected) != nil || projected.Schema != "farol-empty-recovery-inspection/1" {
+					t.Fatal("complete line not delivered before the final recheck", out.String())
+				}
+			}
+		})
+	}
+	t.Run("full-observer", func(t *testing.T) {
+		in := emptyRecoveryFixture(t)
+		binding := in.Profile
+		in.Profile = ProfileBinding{}
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hostOutput, output, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer hostOutput.Close()
+		defer output.Close()
+		control, err := output.SyscallConn()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fillErr error
+		full := false
+		if err := control.Control(func(fd uintptr) {
+			if fillErr = syscall.SetNonblock(int(fd), true); fillErr != nil {
+				return
+			}
+			for n := 0; n < 1024 && !full; n++ {
+				if _, fillErr = syscall.Write(int(fd), bytes.Repeat([]byte("x"), 4096)); fillErr == syscall.EAGAIN {
+					full, fillErr = true, nil
+				}
+			}
+		}); err != nil || fillErr != nil || !full {
+			t.Fatal("observer not full", err, fillErr)
+		}
+		args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+		var diagnostics bytes.Buffer
+		result := make(chan int, 1)
+		go func() { result <- Run(args, io.NopCloser(bytes.NewReader(raw)), output, &diagnostics) }()
+		select {
+		case code := <-result:
+			t.Fatal("full observer did not hold the command", code)
+		case <-time.After(500 * time.Millisecond):
+		}
+		if writer, err := accessrepo.Open(filepath.Join(binding.Root, "computer"), accessrepo.Binding{ProfileID: binding.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, accessrepo.Clock{}); err == nil {
+			writer.Close()
+			t.Fatal("access claim released while the observer was full")
+		}
+		if err := hostOutput.Close(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case code := <-result:
+			if code != 1 || diagnostics.String() != "EMPTY_RECOVERY_INSPECTION_REFUSED\n" {
+				t.Fatal(code, diagnostics.String())
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("vanished observer did not release the command")
+		}
+		if _, err := output.Stat(); err != nil {
+			t.Fatal("caller's stdout closed", err)
+		}
+	})
 }

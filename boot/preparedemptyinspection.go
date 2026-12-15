@@ -19,6 +19,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
@@ -69,7 +70,7 @@ func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
 }
 
 func preparedEmptyPendingMatches(raw []byte, in preparedEmptyInspectionInput) bool {
-	if len(raw) < 2 || len(raw) > 65536 || sha256.Sum256(raw) != in.PendingSHA || ipc.ValidateJSON(raw) != nil || !emptyRecoveryCanonicalFields(raw, reflect.TypeFor[emptyRecoveryInspectionInput]()) {
+	if len(raw) < 2 || len(raw) > 65536 || sha256.Sum256(raw) != in.PendingSHA || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[emptyRecoveryInspectionInput]()) {
 		return false
 	}
 	var original emptyRecoveryInspectionInput
@@ -83,12 +84,12 @@ func preparedEmptyPendingMatches(raw []byte, in preparedEmptyInspectionInput) bo
 	return err == nil && expectedErr == nil && bytes.Equal(raw, canonical) && bytes.Equal(raw, expected)
 }
 
-func inspectPreparedEmptyPending(in preparedEmptyInspectionInput) (value emptyRecoveryFile, resultErr error) {
-	before, err := emptyRecoveryPendingFile(in.Original.Profile.Root)
+func inspectPreparedEmptyPending(in preparedEmptyInspectionInput) (value recoverynative.File, resultErr error) {
+	before, err := recoverynative.PendingFile(in.Original.Profile.Root)
 	if err != nil || before.SHA256 != in.PendingSHA {
 		return value, handoff.Refused
 	}
-	path := emptyRecoveryPendingPath(in.Original.Profile.Root)
+	path := recoverynative.PendingPath(in.Original.Profile.Root)
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return value, handoff.Refused
@@ -100,10 +101,10 @@ func inspectPreparedEmptyPending(in preparedEmptyInspectionInput) (value emptyRe
 		return value, handoff.Refused
 	}
 	raw, err := limit.Read(f, 65536)
-	if err != nil || int64(len(raw)) != a.Size || unix.Fstat(fd, &b) != nil || unix.Lstat(path, &named) != nil || !sameEmptyRecoveryStat(a, b) || !sameEmptyRecoveryStat(b, named) || !preparedEmptyPendingMatches(raw, in) {
+	if err != nil || int64(len(raw)) != a.Size || unix.Fstat(fd, &b) != nil || unix.Lstat(path, &named) != nil || !recoverynative.SameStat(a, b) || !recoverynative.SameStat(b, named) || !preparedEmptyPendingMatches(raw, in) {
 		return value, handoff.Refused
 	}
-	after, err := emptyRecoveryPendingFile(in.Original.Profile.Root)
+	after, err := recoverynative.PendingFile(in.Original.Profile.Root)
 	if err != nil || before != after {
 		return value, handoff.Refused
 	}
@@ -119,11 +120,11 @@ func preparedEmptyChatNames(steps int) map[string]uint32 {
 	return names
 }
 
-func inspectPreparedEmptyArchive(ctx context.Context, in preparedEmptyInspectionInput, archive NativeRoot) (map[string]emptyRecoveryFile, error) {
-	if err := inspectExactRecoveryDirectory(ctx, archive, preparedEmptyChatNames(in.OriginalSteps)); err != nil {
+func inspectPreparedEmptyArchive(ctx context.Context, in preparedEmptyInspectionInput, archive NativeRoot) (map[string]recoverynative.File, error) {
+	if err := recoverynative.Directory(ctx, archive, preparedEmptyChatNames(in.OriginalSteps)); err != nil {
 		return nil, err
 	}
-	files, err := emptyRecoveryArchiveFiles(ctx, archive)
+	files, err := recoverynative.ArchiveFiles(ctx, archive)
 	if err != nil {
 		return nil, err
 	}
@@ -156,13 +157,13 @@ func inspectPreparedEmptyArchive(ctx context.Context, in preparedEmptyInspection
 		return nil, handoff.Refused
 	}
 	root := NativeRoot{Path: filepath.Join(archive.Path, "chat-results"), Device: resultDir.Device, Inode: resultDir.Inode, OwnerUID: resultDir.OwnerUID, Mode: 0700}
-	if err := inspectExactRecoveryDirectory(ctx, root, map[string]uint32{"chat-results.claim": unix.S_IFREG}); err != nil {
+	if err := recoverynative.Directory(ctx, root, map[string]uint32{"chat-results.claim": unix.S_IFREG}); err != nil {
 		return nil, err
 	}
 	return files, nil
 }
 
-func readPreparedEmptyArchiveRecord(path string, expected emptyRecoveryFile) (raw []byte, resultErr error) {
+func readPreparedEmptyArchiveRecord(path string, expected recoverynative.File) (raw []byte, resultErr error) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, handoff.Refused
@@ -174,13 +175,13 @@ func readPreparedEmptyArchiveRecord(path string, expected emptyRecoveryFile) (ra
 		return nil, handoff.Refused
 	}
 	raw, err = limit.Read(f, 16384)
-	if err != nil || int64(len(raw)) != a.Size || sha256.Sum256(raw) != expected.SHA256 || unix.Fstat(fd, &b) != nil || unix.Lstat(path, &n) != nil || !sameEmptyRecoveryStat(a, b) || !sameEmptyRecoveryStat(b, n) {
+	if err != nil || int64(len(raw)) != a.Size || sha256.Sum256(raw) != expected.SHA256 || unix.Fstat(fd, &b) != nil || unix.Lstat(path, &n) != nil || !recoverynative.SameStat(a, b) || !recoverynative.SameStat(b, n) {
 		return nil, handoff.Refused
 	}
 	return raw, nil
 }
 
-func preparedEmptyObservation(in preparedEmptyInspectionInput, chat NativeRoot, head *chatport.HandoffHead, life *lifecyclerepo.Inspection, result results.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
+func preparedEmptyObservation(in preparedEmptyInspectionInput, chat NativeRoot, head *chatport.HandoffHead, life *lifecyclerepo.Inspection, result results.ClosedInspection, files map[string]recoverynative.File) (preparedEmptyInspection, error) {
 	s := in.Original.Selection
 	root := chatport.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	expected := chatport.HandoffBinding{ProfileID: in.Original.Profile.ProfileID, BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
@@ -232,7 +233,7 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 	old := o.Selection.Current.ChatRoot
 	archive := NativeRoot{Path: filepath.Join(o.Profile.Root, "chat-retired-"+o.Selection.OperationID), ProfileID: o.Profile.ProfileID, Device: old.Device, Inode: old.Inode, OwnerUID: old.OwnerUID, Mode: 0700}
 	computers := chatComputerInspection()
-	return withEmptyRecoveryTask(ctx, task, func() error {
+	return recoverynative.WithTask(ctx, task, func() error {
 		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: o.Profile.ProfileID, OwnerID: o.OwnerID, ComputerID: o.ComputerID}, o.AccessDigest, func(chatport.ComputerAccessInspection) (resultErr error) {
 			expected := chatport.HandoffBinding{ProfileID: o.Profile.ProfileID, BackendGeneration: o.Selection.Next.BackendGeneration, BuildID: o.Selection.BuildID, HostLifetimeID: o.Selection.HostLifetimeID, ChildLaunchID: o.Selection.ChildLaunchID, ParentRoot: o.Selection.Current.ParentRoot, ChatRoot: newRoot}
 			h, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(NativeLaunch{Profile: o.Profile}, chat), expected, o.Selection.OperationID)
@@ -267,7 +268,7 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 				if err := errors.Join(h.Verify(), r.Verify()); err != nil {
 					return err
 				}
-				if err := inspectEmptyRecoveryNamespaces(ctx, computer, chat, task, 2); err != nil {
+				if err := recoverynative.Namespaces(ctx, computer, chat, task, 2); err != nil {
 					return err
 				}
 				currentPending, e := inspectPreparedEmptyPending(in)

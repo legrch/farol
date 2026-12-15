@@ -11,6 +11,7 @@ import (
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/transport/cli"
 )
 
 type inspectionRoot struct {
@@ -84,31 +85,8 @@ func inspectNativeState(ctx context.Context, binding ProfileBinding) (result *na
 	}, nil
 }
 
-func nativeInspectionBinding(args []string) (ProfileBinding, bool) {
-	values := make(map[string]string)
-	if len(args) != 10 {
-		return ProfileBinding{}, false
-	}
-	for i := 0; i < len(args); i += 2 {
-		name := args[i]
-		if values[name] != "" || args[i+1] == "" {
-			return ProfileBinding{}, false
-		}
-		switch name {
-		case "--profile", "--profile-root", "--profile-device", "--profile-inode", "--expected-build":
-			values[name] = args[i+1]
-		default:
-			return ProfileBinding{}, false
-		}
-	}
-	device, de := strconv.ParseUint(values["--profile-device"], 10, 64)
-	inode, ie := strconv.ParseUint(values["--profile-inode"], 10, 64)
-	b := ProfileBinding{ProfileID: values["--profile"], Root: values["--profile-root"], Device: device, Inode: inode}
-	return b, de == nil && ie == nil && strconv.FormatUint(device, 10) == values["--profile-device"] && strconv.FormatUint(inode, 10) == values["--profile-inode"] && values["--expected-build"] == BuildID && validProfileBinding(b)
-}
-
 func runNativeStateInspection(args []string, out io.Writer, diagnostics io.Writer, inspect func(context.Context, ProfileBinding) (*nativeStateInspection, error)) int {
-	binding, ok := nativeInspectionBinding(args)
+	binding, ok := cli.Binding(args, BuildID)
 	if !ok || inspect == nil {
 		fmt.Fprintln(diagnostics, "NATIVE_STATE_INSPECTION_INPUT_INVALID")
 		return 2

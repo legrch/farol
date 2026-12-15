@@ -12,18 +12,19 @@ import (
 
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // This separate diagnostic mode has no NativeRuntime/serve/provider/admission
 // path. Its terminal zero qualifies this observation only, never recovery.
 func runEmptyRecoveryInspection(args []string, in io.Reader, out io.Writer, diagnostics io.Writer) int {
-	binding, ok := nativeInspectionBinding(args)
+	binding, ok := cli.Binding(args, BuildID)
 	if !ok {
 		fmt.Fprintln(diagnostics, "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID")
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	if err != nil || ipc.ValidateJSON(raw) != nil || !emptyRecoveryCanonicalFields(raw, reflect.TypeFor[emptyRecoveryInspectionInput]()) {
+	if err != nil || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[emptyRecoveryInspectionInput]()) {
 		return 2
 	}
 	var selected emptyRecoveryInspectionInput
@@ -85,39 +86,4 @@ func runEmptyRecoveryInspection(args []string, in io.Reader, out io.Writer, diag
 		return 1
 	}
 	return 0
-}
-
-// encoding/json accepts case aliases even with DisallowUnknownFields. Require
-// exact destination spellings recursively before any native observation so two
-// differently spelled keys cannot overwrite one selected identity.
-func emptyRecoveryCanonicalFields(raw json.RawMessage, target reflect.Type) bool {
-	switch target.Kind() {
-	case reflect.Pointer:
-		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-			return true
-		}
-		return emptyRecoveryCanonicalFields(raw, target.Elem())
-	case reflect.Struct:
-		var object map[string]json.RawMessage
-		if json.Unmarshal(raw, &object) != nil || object == nil {
-			return false
-		}
-		for name, value := range object {
-			field, ok := target.FieldByName(name)
-			if !ok || field.PkgPath != "" || field.Name != name || !emptyRecoveryCanonicalFields(value, field.Type) {
-				return false
-			}
-		}
-	case reflect.Array, reflect.Slice:
-		var elements []json.RawMessage
-		if json.Unmarshal(raw, &elements) != nil {
-			return false
-		}
-		for _, value := range elements {
-			if !emptyRecoveryCanonicalFields(value, target.Elem()) {
-				return false
-			}
-		}
-	}
-	return true
 }

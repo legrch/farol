@@ -33,7 +33,7 @@ func shellLaunchRefusal() error { return connectorProcessRefusal("SHELL_LAUNCH_M
 
 func decodeShellLaunch(raw []byte, launch NativeLaunch) (*shellinfra.Config, error) {
 	if len(raw) == 0 || len(raw) > shellLaunchMaximumBytes || ipc.ValidateJSON(raw) != nil ||
-		!emptyRecoveryCanonicalFields(raw, reflect.TypeFor[shellLaunchPayload]()) ||
+		!ipc.CanonicalFields(raw, reflect.TypeFor[shellLaunchPayload]()) ||
 		!launch.SettingsMutations || !desktop.ValidID(launch.HostLifetimeID) || !desktop.ValidID(launch.ChildLaunchID) {
 		return nil, shellLaunchRefusal()
 	}

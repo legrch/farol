@@ -10,20 +10,20 @@ import (
 	"math"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
-type Code string
-
-func (c Code) Error() string { return string(c) }
+// The handoff codes live in the Chat domain; these names keep their identity.
+type Code = domainhandoff.Code
 
 const (
-	Invalid   Code = "CHAT_HANDOFF_INVALID"
-	Refused   Code = "CHAT_HANDOFF_REFUSED"
-	Nonempty  Code = "CHAT_HANDOFF_NONEMPTY"
-	Unknown   Code = "CHAT_HANDOFF_UNKNOWN"
-	Cancelled Code = "CHAT_HANDOFF_CANCELLED"
+	Invalid   = domainhandoff.Invalid
+	Refused   = domainhandoff.Refused
+	Nonempty  = domainhandoff.Nonempty
+	Unknown   = domainhandoff.Unknown
+	Cancelled = domainhandoff.Cancelled
 )
 
 func validBinding(b port.HandoffBinding) bool {

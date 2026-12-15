@@ -190,21 +190,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoveryinspectionnative.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoveryinspectionunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoverypipesnative.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/emptyrecoverypreparation.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1020,19 +1005,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/emptyrecoverycommand.go",
       "detail": "conditions other than err != nil",
-      "amount": 13
+      "amount": 8
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/emptyrecoverycommand.go",
       "detail": "for statements",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverycommand.go",
-      "detail": "switch statements",
-      "amount": 1
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1044,49 +1023,25 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/emptyrecoveryinspection.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoveryinspectionnative.go",
-      "detail": "conditions other than err != nil",
-      "amount": 14
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoveryinspectionnative.go",
-      "detail": "for statements",
-      "amount": 2
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/emptyrecoverypreparation.go",
       "detail": "conditions other than err != nil",
       "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverypreparation.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/emptyrecoverypreparecommand.go",
       "detail": "conditions other than err != nil",
-      "amount": 15
+      "amount": 12
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/emptyrecoverypreservationnative.go",
       "detail": "conditions other than err != nil",
-      "amount": 33
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverypreservationnative.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 11
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1170,19 +1125,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeinspection.go",
       "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeinspection.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeinspection.go",
-      "detail": "switch statements",
-      "amount": 1
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -3096,21 +3039,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/emptyrecoveryinspection.go",
       "detail": "File name outside the admitted vocabulary: emptyrecoveryinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoveryinspectionnative.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoveryinspectionnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoveryinspectionunsupported.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoveryinspectionunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoverypipesnative.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoverypipesnative"
     },
     {
       "code": "GO_FILE_WORD",
