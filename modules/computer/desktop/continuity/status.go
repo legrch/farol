@@ -19,12 +19,14 @@ func (a *Adapter) status() desktop.Method {
 			wire.Validate("ComputerContinuityStatusRequest", r.Body) != nil {
 			return desktop.InvalidRequest()
 		}
+		// Both refusals take the same desktop.Result path as before the move,
+		// so a later classification of StoreUnavailable reaches them unchanged.
 		if !a.ready() {
-			return nil, workspacect.StoreUnavailable()
+			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
-		status, err := a.owner.Status(ctx)
+		status, err := a.owner.Status(ctx, continuitysvc.StatusQuery{})
 		if errors.Is(err, continuitysvc.ErrUnavailable) {
-			return nil, workspacect.StoreUnavailable()
+			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
 		if err != nil {
 			return desktop.Result(nil, err)

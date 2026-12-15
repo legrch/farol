@@ -35,23 +35,23 @@ func custodyOf(restricted, present bool, entries ...journal.Entry) journal.Custo
 	return journal.Custody{Present: present, Restricted: restricted, Delivery: "not_recorded", Journal: journal.Journal{Entries: entries}}
 }
 
-func statusOf(t *testing.T, c *custody) (Status, error) {
+func statusOf(t *testing.T, c *custody) (*StatusResult, error) {
 	t.Helper()
 	service, err := New(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return service.Status(context.Background())
+	return service.Status(context.Background(), StatusQuery{})
 }
 
 func TestStatusIsUnavailableForANilServiceOrContext(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	service, _ := New(&custody{state: custodyOf(false, true)})
-	for name, call := range map[string]func() (Status, error){
-		"nil service": func() (Status, error) { return (*Service)(nil).Status(context.Background()) },
-		"nil context": func() (Status, error) { return service.Status(nil) },
-		"cancelled":   func() (Status, error) { return service.Status(cancelled) },
+	for name, call := range map[string]func() (*StatusResult, error){
+		"nil service": func() (*StatusResult, error) { return (*Service)(nil).Status(context.Background(), StatusQuery{}) },
+		"nil context": func() (*StatusResult, error) { return service.Status(nil, StatusQuery{}) },
+		"cancelled":   func() (*StatusResult, error) { return service.Status(cancelled, StatusQuery{}) },
 	} {
 		if _, err := call(); !errors.Is(err, ErrUnavailable) {
 			t.Fatalf("%s: %v", name, err)

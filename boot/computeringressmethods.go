@@ -22,6 +22,7 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 		"computer.settings.inspect":  s.settingsInspectMethod(),
 		"computer.settings.search":   s.settingsSearchMethod(),
 		"computer.settings.snapshot": s.settingsSnapshotMethod(),
+		"computer.continuity.status": continuity.ForOwner(s.continuityOwner).Methods()["computer.continuity.status"],
 		"computer.authority.deactivate": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityDeactivateRequest", r.Body) != nil {
 				return desktop.InvalidRequest()
@@ -52,9 +53,6 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 // body IDs and the presence of a registered read capability create no authority.
 func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
-	for name, method := range continuity.ForOwner(s.continuityOwner).Methods() {
-		methods[name] = method
-	}
 	for name, method := range stop.ForOwner(s.stopOwner).Methods() {
 		methods[name] = method
 	}

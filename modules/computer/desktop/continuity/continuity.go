@@ -12,7 +12,7 @@ import (
 
 // Owner is the consumer-owned view of the continuity service.
 type Owner interface {
-	Status(context.Context) (continuitysvc.Status, error)
+	Status(context.Context, continuitysvc.StatusQuery) (*continuitysvc.StatusResult, error)
 }
 
 // Adapter serves the continuity-status method over one Owner.

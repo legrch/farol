@@ -6,9 +6,13 @@ import (
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 )
 
-// Status is the diagnostic continuity observation. Matching historical
+// StatusQuery asks for the diagnostic continuity observation. It carries no
+// operation identity.
+type StatusQuery struct{}
+
+// StatusResult is the diagnostic continuity observation. Matching historical
 // settings bytes or a terminal certificate never constitutes current authority.
-type Status struct {
+type StatusResult struct {
 	Present            bool
 	Restricted         bool
 	CurrentQualified   bool
@@ -21,25 +25,25 @@ type Status struct {
 // Status reads the protected original Go WAL. A cancelled context, a recorded
 // delivery claim or more than one pending entry is ErrUnavailable; a custody
 // read error passes through unchanged.
-func (s *Service) Status(ctx context.Context) (Status, error) {
+func (s *Service) Status(ctx context.Context, _ StatusQuery) (*StatusResult, error) {
 	if s == nil || s.custody == nil || ctx == nil || ctx.Err() != nil {
-		return Status{}, ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	state, err := s.custody.TransitionStatus(ctx)
 	if err != nil {
-		return Status{}, err
+		return nil, err
 	}
-	result := Status{
+	result := StatusResult{
 		Present: state.Present, Restricted: state.Restricted,
 		EntryCount: uint32(len(state.Journal.Entries)), Delivery: state.Delivery,
 	}
 	if result.Delivery != "not_recorded" {
-		return Status{}, ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	for _, entry := range state.Journal.Entries {
 		if !entryDischarged(entry) && entry.Phase != journal.Committed && entry.Phase != journal.Refused {
 			if result.PendingOperationID != nil {
-				return Status{}, ErrUnavailable
+				return nil, ErrUnavailable
 			}
 			id, phase := entry.Request.OperationID, string(entry.Phase)
 			result.PendingOperationID, result.PendingPhase = &id, &phase
@@ -50,7 +54,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 			result.CurrentQualified = true
 		}
 	}
-	return result, nil
+	return &result, nil
 }
 
 func entryDischarged(e journal.Entry) bool { return e.DischargedBy != "" }
