@@ -12,8 +12,9 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 )
 
-// ErrUnavailable reports a service built without its stores.
-var ErrUnavailable = errors.New("COMPUTER_INSPECTION_UNAVAILABLE")
+// ErrUnavailable reports a service built without its stores. It is an internal
+// sentinel matched by identity, not a public outcome code.
+var ErrUnavailable = errors.New("computer inspection unavailable")
 
 type Service struct {
 	access   port.ClosedAccessInspector
