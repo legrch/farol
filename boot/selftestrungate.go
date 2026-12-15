@@ -20,17 +20,17 @@ type selfTestRunLease struct {
 	stop                 func() bool
 	autoStop             func() bool
 	released             chan struct{}
-	active               bool                         // protected by ledger.mu
-	callDone             chan struct{}                // protected by ledger.mu
-	cleanupStarted       bool                         // protected by ledger.mu; never retried
-	fixtureWriteStarted  bool                         // protected by ledger.mu; never retried
-	fixtureEditStarted   bool                         // protected by ledger.mu; never retried
+	active               bool                         // protected by the ledger gate (lockLedger)
+	callDone             chan struct{}                // protected by the ledger gate (lockLedger)
+	cleanupStarted       bool                         // protected by the ledger gate (lockLedger); never retried
+	fixtureWriteStarted  bool                         // protected by the ledger gate (lockLedger); never retried
+	fixtureEditStarted   bool                         // protected by the ledger gate (lockLedger); never retried
 	fixtureWriteHash     string                       // set only from the durable original receipt
 	fixtureFileIdentity  mutation.DirectoryIdentity   // in-memory native publication witness
 	fixtureFileHash      string                       // bound to that exact witness
 	fixtureOperation     string                       // exact durable connector operation
-	fixtureCustody       port.ScratchFileCustody      // protected by ledger.mu
-	scratchCustody       port.ScratchDirectoryCustody // protected by ledger.mu
+	fixtureCustody       port.ScratchFileCustody      // protected by the ledger gate (lockLedger)
+	scratchCustody       port.ScratchDirectoryCustody // protected by the ledger gate (lockLedger)
 	scratchIdentity      mutation.DirectoryIdentity
 }
 

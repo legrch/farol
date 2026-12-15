@@ -38,7 +38,7 @@ func (g *selfTestParentGate) originalOperation() string {
 	return g.operation
 }
 
-// Caller holds ledger.mu when coordinating with recovery reservation.
+// Caller holds the ledger gate when coordinating with recovery reservation.
 func (g *selfTestParentGate) disposition() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
