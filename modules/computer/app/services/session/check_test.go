@@ -1,0 +1,579 @@
+package session
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/fake"
+)
+
+// held reports whether the admission is taken by an operation.
+func held(a *fake.Admission) bool {
+	enters, leaves := a.Counts()
+	return enters > leaves
+}
+
+type checkStoreDouble struct {
+	calls      *calls
+	admission  *fake.Admission
+	generation uint64
+	absent     bool
+	err        error
+}
+
+func (c *checkStoreDouble) ApprovalGeneration(context.Context) (uint64, bool, error) {
+	c.calls.add("store held=%v", held(c.admission))
+	return c.generation, !c.absent, c.err
+}
+
+// verifierDouble serves one verification owner for every attachment, none
+// when owner is nil.
+type verifierDouble struct {
+	owner *proofOwner
+}
+
+func (v *verifierDouble) VerificationOwner(parts) port.VerificationOwner {
+	if v.owner == nil {
+		return nil
+	}
+	return v.owner
+}
+
+type proofOwner struct {
+	calls     *calls
+	admission *fake.Admission
+	proof     *port.ConnectorVerification
+	err       error
+}
+
+func (o *proofOwner) CheckVerificationChallenge(context.Context, [32]byte) error {
+	o.calls.add("challenge held=%v", held(o.admission))
+	return nil
+}
+func (o *proofOwner) CurrentVerification(context.Context) (*port.ConnectorVerification, error) {
+	o.calls.add("proof held=%v", held(o.admission))
+	if o.err != nil || o.proof == nil {
+		return nil, o.err
+	}
+	value := *o.proof
+	return &value, nil
+}
+func (o *proofOwner) BeginVerification(_ context.Context, _ [32]byte, workspaceID, callID string) error {
+	o.calls.add("begin %s %s held=%v", workspaceID, callID, held(o.admission))
+	return nil
+}
+func (o *proofOwner) BeginCatalogueVerification(_ context.Context, _ [32]byte, callID string) error {
+	o.calls.add("begin catalogue %s held=%v", callID, held(o.admission))
+	return nil
+}
+func (o *proofOwner) RecordVerification(_ context.Context, _ [32]byte, observed port.ConnectorVerification) error {
+	o.calls.add("record %s %s held=%v", observed.WorkspaceID, observed.CallID, held(o.admission))
+	value := observed
+	o.proof = &value
+	return nil
+}
+
+const (
+	testParent = "parent"
+	testCheck  = "11111111-1111-4111-8111-111111111111"
+	testOther  = "22222222-2222-4222-8222-222222222222"
+)
+
+type checkHarness struct {
+	*harness
+	store    *checkStoreDouble
+	verifier *verifierDouble
+	owner    *proofOwner
+}
+
+// newCheckHarness opens one slot whose challenge is the digest of
+// "challenge" and whose owner holds a proof when proven.
+func newCheckHarness(t *testing.T, proven bool) *checkHarness {
+	t.Helper()
+	h := newHarness(t)
+	h.binding.BuildID = digestOf("build")
+	h.transport.endpoint.Binding = h.binding
+	c := &checkHarness{harness: h, store: &checkStoreDouble{calls: h.calls, admission: h.admission, generation: 3}}
+	c.owner = &proofOwner{calls: h.calls, admission: h.admission}
+	c.verifier = &verifierDouble{owner: c.owner}
+	h.service.checks, h.service.verifier = c.store, c.verifier
+	c.slot().challengeDigest = digestOf("challenge")
+	if proven {
+		c.prove()
+	}
+	h.calls.take()
+	return c
+}
+
+func (c *checkHarness) slot() *Slot[parts] {
+	if c.service.current == nil {
+		return c.started("first", func(ctx context.Context) { <-ctx.Done() })
+	}
+	return c.service.current
+}
+
+func (c *checkHarness) prove() {
+	var challenge [32]byte
+	copy(challenge[:], mustHex(digestOf("challenge")))
+	c.owner.proof = &port.ConnectorVerification{ChallengeDigest: challenge, WorkspaceID: "work", CallID: "call"}
+}
+
+func digestOf(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
+func mustHex(value string) []byte {
+	raw, err := hex.DecodeString(value)
+	if err != nil {
+		panic(err)
+	}
+	return raw
+}
+
+func (c *checkHarness) proofDigest() string {
+	raw, err := json.Marshal(c.owner.proof)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// scope is a valid scope of mode naming the current slot's endpoint.
+func (c *checkHarness) scope(mode connector.Mode, checkID string) connector.Scope {
+	c.t.Helper()
+	b := c.binding
+	scope := connector.Scope{Mode: mode, ScopeDigest: digestOf("scope"), BuildID: b.BuildID, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID,
+		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: "3", TunnelID: "tunnel", AppName: "app", WorkspaceID: "work",
+		ChallengeDigest: digestOf("challenge"), Model: "temporary-instant", PromptDigest: digestOf("prompt"), DocumentDigest: digestOf("document")}
+	if mode == connector.Status {
+		scope.CheckID, scope.AttachmentDigest = checkID, digestOf("none")
+		if c.owner.proof != nil {
+			scope.AttachmentDigest = c.proofDigest()
+		}
+	} else {
+		scope.Challenge = "challenge"
+	}
+	if !connector.ValidScope(scope) {
+		c.t.Fatalf("invalid scope %+v", scope)
+	}
+	return scope
+}
+
+func (c *checkHarness) state() string {
+	slot := c.service.current
+	if slot == nil {
+		return "no slot"
+	}
+	return fmt.Sprintf("parent=%q expected=%q ack=%q send=%v", slot.checkParentID, slot.expectedStatusCheckID, slot.statusCheckID, slot.statusSendRecorded)
+}
+
+func (c *checkHarness) arm(parent, checkID string) {
+	c.t.Helper()
+	mode := connector.Status
+	if checkID == "" {
+		mode = connector.Bootstrap
+	}
+	if _, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: parent, CheckID: checkID, Scope: c.scope(mode, checkID)}); err != nil {
+		c.t.Fatal(err)
+	}
+	c.calls.take()
+}
+
+// unadmitted requires call to return without entering the admission.
+func (c *checkHarness) unadmitted(call func() error) error {
+	c.t.Helper()
+	before, _ := c.admission.Counts()
+	err := call()
+	if after, _ := c.admission.Counts(); after != before {
+		c.t.Fatal("the call took the admission")
+	}
+	return err
+}
+
+// waits requires call to wait for the held admission and returns its error
+// after release.
+func (c *checkHarness) waits(call func() error) error {
+	c.t.Helper()
+	c.admission.Hold()
+	done := make(chan error, 1)
+	go func() { done <- call() }()
+	bound, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	if err := c.admission.AwaitWaiting(bound, 1); err != nil {
+		c.t.Fatal("the call did not wait for the admission", err)
+	}
+	c.admission.Release()
+	return <-done
+}
+
+func TestCurrentCheckObservesTheSlotThenTheStoreThenTheProofUnderTheAdmission(t *testing.T) {
+	for _, proven := range []bool{false, true} {
+		c := newCheckHarness(t, proven)
+		var out *CurrentCheckResult
+		err := c.waits(func() error {
+			var err error
+			out, err = c.service.CurrentCheck(context.Background(), CurrentCheckQuery{})
+			return err
+		})
+		want := CurrentCheckResult{Binding: c.binding, ComputerGeneration: "3", ChallengeDigest: digestOf("challenge")}
+		if proven {
+			want.ProofCurrent, want.ProofDigest, want.ProofWorkspaceID = true, c.proofDigest(), "work"
+		}
+		if err != nil || *out != want {
+			t.Fatal(proven, out, err)
+		}
+		requireCalls(t, c.calls.take(), "store held=true", "proof held=true")
+	}
+	owner := errors.New("pending")
+	for _, row := range []struct {
+		name    string
+		prepare func(*checkHarness)
+		want    error
+		calls   []string
+	}{
+		{"no slot", func(c *checkHarness) { c.service.current = nil }, errUnavailable, nil},
+		{"closing", func(c *checkHarness) { c.slot().closing = true }, errUnavailable, nil},
+		{"startup uncertain", func(c *checkHarness) { c.slot().startupUncertain = true }, errUnavailable, nil},
+		{"no owner", func(c *checkHarness) { c.verifier.owner = nil }, errUnavailable, nil},
+		{"no verifier", func(c *checkHarness) { c.service.verifier = nil }, errUnavailable, nil},
+		{"no challenge", func(c *checkHarness) { c.slot().challengeDigest = "" }, errUnavailable, nil},
+		{"no runtime", func(c *checkHarness) { c.slot().opened.Endpoint.Binding.RuntimeID = "" }, errUnavailable, nil},
+		{"store failure", func(c *checkHarness) { c.store.err = errors.New("store") }, errUnavailable, []string{"store held=true"}},
+		{"approval absent", func(c *checkHarness) { c.store.absent = true }, errUnavailable, []string{"store held=true"}},
+		{"no store", func(c *checkHarness) { c.service.checks = nil }, errUnavailable, nil},
+		{"owner failure is unmapped", func(c *checkHarness) { c.owner.err = owner }, owner, []string{"store held=true", "proof held=true"}},
+		{"proof of another challenge", func(c *checkHarness) { c.owner.proof.ChallengeDigest = [32]byte{1} }, errUnavailable, []string{"store held=true", "proof held=true"}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			c := newCheckHarness(t, true)
+			row.prepare(c)
+			out, err := c.service.CurrentCheck(context.Background(), CurrentCheckQuery{})
+			if !errors.Is(err, row.want) || out != nil {
+				t.Fatal(out, err)
+			}
+			requireCalls(t, c.calls.take(), row.calls...)
+		})
+	}
+}
+
+func TestArmCheckReadsTheStoreFirstAndReplacesTheSlotCheck(t *testing.T) {
+	t.Run("status replaces an acknowledged sent check", func(t *testing.T) {
+		c := newCheckHarness(t, true)
+		c.arm("earlier", testOther)
+		c.slot().statusCheckID, c.slot().statusSendRecorded = testOther, true
+		err := c.waits(func() error {
+			_, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: testParent, CheckID: testCheck, Scope: c.scope(connector.Status, testCheck)})
+			return err
+		})
+		if err != nil || c.state() != `parent="parent" expected="11111111-1111-4111-8111-111111111111" ack="" send=false` {
+			t.Fatal(err, c.state())
+		}
+		requireCalls(t, c.calls.take(), "store held=true", "proof held=true")
+	})
+	t.Run("bootstrap clears the expectation", func(t *testing.T) {
+		c := newCheckHarness(t, false)
+		c.slot().expectedStatusCheckID, c.slot().statusCheckID, c.slot().statusSendRecorded, c.slot().checkParentID = testOther, testOther, true, "earlier"
+		if _, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: testParent, Scope: c.scope(connector.Bootstrap, "")}); err != nil ||
+			c.state() != `parent="parent" expected="" ack="" send=false` {
+			t.Fatal(err, c.state())
+		}
+	})
+	t.Run("before the admission", func(t *testing.T) {
+		for name, change := range map[string]func(*ArmCheckCommand){
+			"invalid scope":      func(cmd *ArmCheckCommand) { cmd.Scope.Model = "other" },
+			"no document digest": func(cmd *ArmCheckCommand) { cmd.Scope.DocumentDigest = "" },
+			"no parent":          func(cmd *ArmCheckCommand) { cmd.ParentID = "" },
+		} {
+			c := newCheckHarness(t, true)
+			cmd := ArmCheckCommand{ParentID: testParent, CheckID: testCheck, Scope: c.scope(connector.Status, testCheck)}
+			change(&cmd)
+			err := c.unadmitted(func() error { _, err := c.service.ArmCheck(context.Background(), cmd); return err })
+			if !errors.Is(err, errUnavailable) || len(c.calls.take()) != 0 {
+				t.Fatal(name, err)
+			}
+		}
+	})
+	owner := errors.New("pending")
+	storeOnly, both := []string{"store held=true"}, []string{"store held=true", "proof held=true"}
+	for _, row := range []struct {
+		name    string
+		proven  bool
+		mode    connector.Mode
+		prepare func(c *checkHarness, cmd *ArmCheckCommand)
+		want    error
+		calls   []string
+	}{
+		{"store failure", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.store.err = errors.New("store") }, errUnavailable, storeOnly},
+		{"approval absent", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.store.absent = true }, errUnavailable, storeOnly},
+		{"other generation", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.ComputerGeneration = "4" }, errUnavailable, storeOnly},
+		{"no slot", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.service.current = nil }, errUnavailable, storeOnly},
+		{"closing", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.slot().closing = true }, errUnavailable, storeOnly},
+		{"startup uncertain", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.slot().startupUncertain = true }, errUnavailable, storeOnly},
+		{"no owner", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.verifier.owner = nil }, errUnavailable, storeOnly},
+		{"same parent", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.slot().checkParentID = testParent }, errUnavailable, storeOnly},
+		{"other check ID", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.CheckID = testOther }, errUnavailable, storeOnly},
+		{"other challenge", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.ChallengeDigest = digestOf("other") }, errUnavailable, storeOnly},
+		{"other endpoint", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.RuntimeID = "other" }, errUnavailable, storeOnly},
+		{"owner failure is unmapped", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.owner.err = owner }, owner, both},
+		{"status without proof", false, connector.Status, func(*checkHarness, *ArmCheckCommand) {}, errUnavailable, both},
+		{"other attachment", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.AttachmentDigest = digestOf("other") }, errUnavailable, both},
+		{"other workspace", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.WorkspaceID = "other" }, errUnavailable, both},
+		{"bootstrap with proof", true, connector.Bootstrap, func(*checkHarness, *ArmCheckCommand) {}, errUnavailable, both},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			c := newCheckHarness(t, row.proven)
+			id := testCheck
+			if row.mode == connector.Bootstrap {
+				id = ""
+			}
+			cmd := ArmCheckCommand{ParentID: testParent, CheckID: id, Scope: c.scope(row.mode, id)}
+			row.prepare(c, &cmd)
+			before := c.state()
+			if _, err := c.service.ArmCheck(context.Background(), cmd); !errors.Is(err, row.want) || c.state() != before {
+				t.Fatal(err, c.state())
+			}
+			requireCalls(t, c.calls.take(), row.calls...)
+		})
+	}
+}
+
+func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
+	c := newCheckHarness(t, true)
+	c.arm(testParent, testCheck)
+	before := c.state()
+	if err := c.unadmitted(func() error {
+		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{Scope: connector.Scope{Mode: connector.Bootstrap}})
+		return err
+	}); err != nil || c.state() != before {
+		t.Fatal("bootstrap", err)
+	}
+	invalid := c.scope(connector.Status, testCheck)
+	invalid.Model = "other"
+	for name, cmd := range map[string]RecordCheckSendCommand{
+		"invalid scope": {ParentID: testParent, Scope: invalid},
+		"no parent":     {Scope: c.scope(connector.Status, testCheck)},
+	} {
+		if err := c.unadmitted(func() error { _, err := c.service.RecordCheckSend(context.Background(), cmd); return err }); !errors.Is(err, errUnavailable) {
+			t.Fatal(name, err)
+		}
+	}
+	for name, cmd := range map[string]RecordCheckSendCommand{
+		"other parent": {ParentID: "other", Scope: c.scope(connector.Status, testCheck)},
+		"other check":  {ParentID: testParent, Scope: c.scope(connector.Status, testOther)},
+	} {
+		if _, err := c.service.RecordCheckSend(context.Background(), cmd); !errors.Is(err, errUnavailable) || c.state() != before {
+			t.Fatal(name, err, c.state())
+		}
+	}
+	for name, mark := range map[string]func(*Slot[parts], bool){
+		"closing":           func(s *Slot[parts], v bool) { s.closing = v },
+		"startup uncertain": func(s *Slot[parts], v bool) { s.startupUncertain = v },
+	} {
+		mark(c.slot(), true)
+		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)})
+		mark(c.slot(), false)
+		if !errors.Is(err, errUnavailable) || c.state() != before {
+			t.Fatal(name, err)
+		}
+	}
+	scope := c.scope(connector.Status, testCheck)
+	scope.RuntimeID = "other" // the binding is not compared
+	err := c.waits(func() error {
+		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope})
+		return err
+	})
+	if err != nil || c.state() != `parent="parent" expected="11111111-1111-4111-8111-111111111111" ack="" send=true` || len(c.calls.take()) != 0 {
+		t.Fatal(err, c.state())
+	}
+	slot := c.slot()
+	c.service.current = nil
+	if _, err = c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope}); !errors.Is(err, errUnavailable) {
+		t.Fatal("no slot", err)
+	}
+	c.service.current = slot
+}
+
+func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
+	confirmed := func(c *checkHarness) {
+		c.arm(testParent, testCheck)
+		c.slot().statusCheckID = testCheck
+	}
+	t.Run("status", func(t *testing.T) {
+		c := newCheckHarness(t, true)
+		confirmed(c)
+		before := c.state()
+		var out *ConfirmCheckResult
+		err := c.waits(func() error {
+			var err error
+			out, err = c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)})
+			return err
+		})
+		want, _ := connector.CheckCorrelation(testParent, digestOf("scope"), testCheck, c.proofDigest(), c.binding.RuntimeID)
+		if err != nil || out.Digest != want || c.state() != before {
+			t.Fatal(out, err)
+		}
+		requireCalls(t, c.calls.take(), "store held=true", "proof held=true")
+	})
+	t.Run("bootstrap", func(t *testing.T) {
+		c := newCheckHarness(t, false)
+		c.arm(testParent, "")
+		c.prove()
+		out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Bootstrap, "")})
+		want, _ := connector.CheckCorrelation(testParent, digestOf("scope"), "", c.proofDigest(), c.binding.RuntimeID)
+		if err != nil || out.Digest != want {
+			t.Fatal(out, err)
+		}
+	})
+	t.Run("before the admission", func(t *testing.T) {
+		c := newCheckHarness(t, true)
+		for name, change := range map[string]func(*connector.Scope){
+			"invalid scope":      func(s *connector.Scope) { s.Model = "other" },
+			"no document digest": func(s *connector.Scope) { s.DocumentDigest = "" },
+		} {
+			scope := c.scope(connector.Status, testCheck)
+			change(&scope)
+			if err := c.unadmitted(func() error {
+				_, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: scope})
+				return err
+			}); !errors.Is(err, errUnavailable) {
+				t.Fatal(name, err)
+			}
+		}
+	})
+	storeOnly, both := []string{"store held=true"}, []string{"store held=true", "proof held=true"}
+	for _, row := range []struct {
+		name    string
+		prepare func(c *checkHarness, q *ConfirmCheckQuery)
+		calls   []string
+	}{
+		{"store failure", func(c *checkHarness, _ *ConfirmCheckQuery) { c.store.err = errors.New("store") }, storeOnly},
+		{"other generation", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.ComputerGeneration = "4" }, storeOnly},
+		{"no slot", func(c *checkHarness, _ *ConfirmCheckQuery) { c.service.current = nil }, storeOnly},
+		{"closing", func(c *checkHarness, _ *ConfirmCheckQuery) { c.slot().closing = true }, storeOnly},
+		{"startup uncertain", func(c *checkHarness, _ *ConfirmCheckQuery) { c.slot().startupUncertain = true }, storeOnly},
+		{"other parent", func(_ *checkHarness, q *ConfirmCheckQuery) { q.ParentID = "other" }, storeOnly},
+		{"other challenge", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.ChallengeDigest = digestOf("other") }, storeOnly},
+		{"other endpoint", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.BackendGeneration = "other" }, storeOnly},
+		{"no owner", func(c *checkHarness, _ *ConfirmCheckQuery) { c.verifier.owner = nil }, storeOnly},
+		{"owner failure is mapped", func(c *checkHarness, _ *ConfirmCheckQuery) { c.owner.err = errors.New("pending") }, both},
+		{"no proof", func(c *checkHarness, _ *ConfirmCheckQuery) { c.owner.proof = nil }, both},
+		{"other workspace", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.WorkspaceID = "other" }, both},
+		{"other attachment", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.AttachmentDigest = digestOf("other") }, both},
+		{"other check", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.CheckID = testOther }, both},
+		{"not acknowledged", func(c *checkHarness, _ *ConfirmCheckQuery) { c.slot().statusCheckID = "" }, both},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			c := newCheckHarness(t, true)
+			confirmed(c)
+			q := ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}
+			row.prepare(c, &q)
+			if out, err := c.service.ConfirmCheck(context.Background(), q); !errors.Is(err, errUnavailable) || out != nil {
+				t.Fatal(out, err)
+			}
+			requireCalls(t, c.calls.take(), row.calls...)
+		})
+	}
+}
+
+func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
+	const cleared = `parent="" expected="" ack="" send=false`
+	retired := func(c *checkHarness) {
+		c.arm(testParent, testCheck)
+		c.slot().statusCheckID, c.slot().statusSendRecorded = testCheck, true
+	}
+	t.Run("an empty request waits for the admission", func(t *testing.T) {
+		c := newCheckHarness(t, true)
+		retired(c)
+		before := c.state()
+		err := c.waits(func() error {
+			_, err := c.service.RetireCheck(context.Background(), RetireCheckCommand{})
+			return err
+		})
+		if !errors.Is(err, errUnavailable) || c.state() != before {
+			t.Fatal(err, c.state())
+		}
+	})
+	for _, row := range []struct {
+		name    string
+		prepare func(c *checkHarness, cmd *RetireCheckCommand)
+		ok      bool
+	}{
+		{"no slot", func(c *checkHarness, _ *RetireCheckCommand) { c.service.current = nil }, false},
+		{"other parent", func(_ *checkHarness, cmd *RetireCheckCommand) { cmd.ParentID = "other" }, false},
+		{"other runtime", func(_ *checkHarness, cmd *RetireCheckCommand) { cmd.Scope.RuntimeID = "other" }, false},
+		{"other backend generation", func(_ *checkHarness, cmd *RetireCheckCommand) { cmd.Scope.BackendGeneration = "other" }, false},
+		{"other check", func(_ *checkHarness, cmd *RetireCheckCommand) { cmd.Scope.CheckID = testOther }, false},
+		{"other build", func(_ *checkHarness, cmd *RetireCheckCommand) { cmd.Scope.BuildID = "other" }, true},
+		{"other connector generation", func(_ *checkHarness, cmd *RetireCheckCommand) { cmd.Scope.ConnectorGeneration = "other" }, true},
+		{"closing", func(c *checkHarness, _ *RetireCheckCommand) { c.slot().closing = true }, true},
+		{"startup uncertain", func(c *checkHarness, _ *RetireCheckCommand) { c.slot().startupUncertain = true }, true},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			c := newCheckHarness(t, true)
+			retired(c)
+			cmd := RetireCheckCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}
+			row.prepare(c, &cmd)
+			before := c.state()
+			_, err := c.service.RetireCheck(context.Background(), cmd)
+			if row.ok && (err != nil || c.state() != cleared) || !row.ok && (!errors.Is(err, errUnavailable) || c.state() != before) {
+				t.Fatal(err, c.state())
+			}
+			requireCalls(t, c.calls.take())
+		})
+	}
+}
+
+// NF-1512-SCOPE: after Close and an Open of another runtime whose slot is
+// armed with the same parent and check, Arm, Confirm and Retire requests
+// naming the closed slot's endpoint are refused and change nothing. The Send
+// record does not compare the binding (a separate fix follows).
+func TestCheckRequestsNamingAClosedSlotAreRefusedAfterReopen(t *testing.T) {
+	c := newCheckHarness(t, true)
+	old := c.scope(connector.Status, testCheck)
+	c.arm(testParent, testCheck)
+	if _, err := c.close("close", nil); err != nil {
+		t.Fatal(err)
+	}
+	c.binding.RuntimeID = "runtime-b"
+	c.transport.endpoint.Binding = c.binding
+	c.slot().challengeDigest = digestOf("challenge")
+	c.arm(testParent, testCheck)
+	c.slot().statusCheckID, c.slot().statusSendRecorded = testCheck, true
+	before := c.state()
+	if _, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: "fresh", CheckID: testCheck, Scope: old}); !errors.Is(err, errUnavailable) {
+		t.Fatal("arm", err)
+	}
+	if out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: old}); !errors.Is(err, errUnavailable) || out != nil {
+		t.Fatal("confirm", out, err)
+	}
+	if _, err := c.service.RetireCheck(context.Background(), RetireCheckCommand{ParentID: testParent, Scope: old}); !errors.Is(err, errUnavailable) {
+		t.Fatal("retire", err)
+	}
+	if c.state() != before {
+		t.Fatal("a closed slot's request changed the new slot", c.state())
+	}
+	current := c.scope(connector.Status, testCheck)
+	if out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: current}); err != nil || out.Digest == "" {
+		t.Fatal("the new slot's own confirmation", err)
+	}
+}
+
+func TestNewKeepsTheCheckPorts(t *testing.T) {
+	h := newHarness(t)
+	d := h.dependencies(h.lifetime, func() {})
+	store, verifier := &checkStoreDouble{}, &verifierDouble{}
+	d.Checks, d.Verifier = store, verifier
+	s, err := New(d)
+	if err != nil || s.checks != store || s.verifier != verifier {
+		t.Fatal("check ports", err)
+	}
+}

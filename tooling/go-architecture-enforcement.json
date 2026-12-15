@@ -1003,7 +1003,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerchecknative.go",
       "detail": "conditions other than err != nil",
-      "amount": 30
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
