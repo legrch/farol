@@ -33,9 +33,7 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 	if _, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", "invalid", connectordesktop.PublicationFromWire(in.Publication)); err == nil {
 		t.Fatal("invalid identity accepted")
 	}
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
 	if execution.preflight(context.Background()) == nil || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("closed owner accepted")
 	}

@@ -69,9 +69,7 @@ func processWireFixtureWithPolicy(t *testing.T, policy authority.FilePolicy) (*c
 	access.approval.FilePolicy = policy
 	access.PutApproval(access.approval)
 	s.root.publication.approval = access.approval.Clone()
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
 	n := &processWireNative{connectorProcessNativeDouble: native}
 	s.processes = n.selectShell
 	connectorOpen(t, s, "wire-open", launch)
@@ -101,9 +99,8 @@ func processWireCancel(t *testing.T, s *computerConnector) wire.ComputerConnecto
 
 func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *testing.T) {
 	s, _, _, _, launch := connectorProcessFixture(t)
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
+	s.processes = nil // the normal composition has no process owner
 	connectorOpen(t, s, "normal-open", launch)
 	for _, name := range []string{"computer.process.start", "computer.process.read", "computer.process.cancel"} {
 		if connectorEndpointOf(t, s).methods[name].Handle != nil {
@@ -163,9 +160,7 @@ func TestConnectorProcessWireOneStartReadAndReconnect(t *testing.T) {
 	if out.Status != "ok" || json.Unmarshal(out.Data, &result) != nil || result.State != "running" || result.StdoutBase64 != "c2F2ZWQ=" || result.StderrBase64 != "ZXJy" || result.StdoutNext != "5" {
 		t.Fatal("read lost exact output", out.Status, out.Code)
 	}
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
 	launch.RuntimeId = "next-runtime"
 	launch.ConnectorGeneration = "2"
 	connectorOpen(t, s, "next-open", launch)
@@ -317,9 +312,7 @@ func TestConnectorProcessWireRepeatedHostMetadataCannotRestoreControl(t *testing
 	s, _, n, launch := processWireFixture(t)
 	processWireStarted(t, s)
 	original := *connectorEndpointOf(t, s).current(t)
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
 	connectorOpen(t, s, "same-metadata-reopen", launch)
 	// The wire results show a distinct connector (a new execution) with
 	// identical host metadata (the same binding and launch input).

@@ -19,9 +19,7 @@ func TestConnectorSupervisedResultPreservesFactsWithoutSettlingUnknownGroup(t *t
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
 	child.terminal, child.supervisor = true, processsvc.SupervisorExited
 	collectionDone := processCollectionDone(s, start.OperationID)
 	close(child.completed)

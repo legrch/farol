@@ -21,12 +21,19 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// verificationFailedNative fails every inspection while fail is set, with
+// code when one is given. It is the root's native before Open, so the slot's
+// route inspects through it.
 type verificationFailedNative struct {
 	*settingsNativeFixture
+	fail bool
 	code string
 }
 
-func (n verificationFailedNative) Inspect(ctx context.Context, request port.ListRequest) (*port.DirectoryBinding, error) {
+func (n *verificationFailedNative) Inspect(ctx context.Context, request port.ListRequest) (*port.DirectoryBinding, error) {
+	if !n.fail {
+		return n.settingsNativeFixture.Inspect(ctx, request)
+	}
 	_, _ = n.settingsNativeFixture.Inspect(ctx, request)
 	if n.code != "" {
 		return nil, authority.Fail(n.code, "native-workspace")
@@ -35,8 +42,9 @@ func (n verificationFailedNative) Inspect(ctx context.Context, request port.List
 }
 
 func TestComputerConnectorVerificationFailedInspectionIsNeverRepeated(t *testing.T) {
-	s, _, native, _ := verificationOpen(t)
-	s.slotNow().Attachment().route.workspace = verificationFailedNative{settingsNativeFixture: native}
+	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+		return &verificationFailedNative{settingsNativeFixture: native, fail: true}
+	})
 	method := connectorEndpointOf(t, s).methods["computer.connector.verify"]
 	for _, call := range []string{"original", "must-not-repeat"} {
 		out, err := verificationInvoke(t, method, wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: call})
@@ -52,9 +60,10 @@ func TestComputerConnectorVerificationFailedInspectionIsNeverRepeated(t *testing
 func TestComputerConnectorVerificationPreservesInspectionRefusalWithoutPoisoning(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_RACE_DETECTED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_PATH_REFUSED"} {
 		t.Run(code, func(t *testing.T) {
-			s, journal, native, opened := verificationOpen(t)
+			s, journal, native, opened := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+				return &verificationFailedNative{settingsNativeFixture: native, fail: true, code: code}
+			})
 			before := journal.revision
-			s.slotNow().Attachment().route.workspace = verificationFailedNative{settingsNativeFixture: native, code: code}
 			out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original"})
 			if err != nil || out == nil || out.Status != "refused" || out.Code != code {
 				t.Fatalf("lost classified refusal: %+v %v", out, err)
@@ -80,7 +89,18 @@ func verificationInvoke(t *testing.T, method desktop.Method, body any) (*desktop
 }
 func verificationOpen(t *testing.T) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *wire.ComputerConnectorOpened) {
 	t.Helper()
+	return verificationOpenThrough(t, nil)
+}
+
+// verificationOpenThrough opens with the root's native replaced by
+// wrap(native) first, so the slot's route uses the wrapper. A nil wrap keeps
+// the native.
+func verificationOpenThrough(t *testing.T, wrap func(*settingsNativeFixture) port.Workspace) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *wire.ComputerConnectorOpened) {
+	t.Helper()
 	s, journal, native, _, input := newConnectorFixture(t)
+	if wrap != nil {
+		s.root.native = wrap(native)
+	}
 	hash := sha256.Sum256([]byte("visible-challenge"))
 	value := hex.EncodeToString(hash[:])
 	input.ChallengeSha256 = &value
@@ -185,8 +205,9 @@ func (verificationNoListingNative) List(context.Context, port.ListRequest) (*por
 }
 
 func TestComputerConnectorVerificationDoesNotEnumerateChangingChildren(t *testing.T) {
-	s, _, native, _ := verificationOpen(t)
-	s.slotNow().Attachment().route.workspace = verificationNoListingNative{native}
+	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+		return verificationNoListingNative{native}
+	})
 	out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "one-check"})
 	state := verificationState(t, out, err)
 	if state.Receipt == nil || state.Receipt.EntryCount != 0 || state.Receipt.Truncated || native.calls != 1 {
@@ -284,9 +305,13 @@ type checkNativeFixture struct {
 	journal  *connectorJournalFixture
 	status   *checkStatusStore
 	native   *settingsNativeFixture
+	failing  *verificationFailedNative
 	endpoint *connectorEndpointFixture
 	input    wire.ComputerConnectorOpen
 	opened   *wire.ComputerConnectorOpened
+	// proof is the digest of the slot's current proof, kept when verify
+	// records it.
+	proof string
 }
 
 // newCheckNativeFixture opens the slot; verified also records its one
@@ -297,6 +322,8 @@ func newCheckNativeFixture(t *testing.T, verified bool) *checkNativeFixture {
 	BuildID = strings.Repeat("b", 64)
 	t.Cleanup(func() { BuildID = previous })
 	s, journal, native, endpoint, input := newConnectorFixture(t)
+	failing := &verificationFailedNative{settingsNativeFixture: native}
+	s.root.native = failing
 	status := &checkStatusStore{settingsStoreFixture: journal.settingsStoreFixture}
 	s.root.store = status
 	digest := sha256.Sum256([]byte("visible-challenge"))
@@ -304,7 +331,7 @@ func newCheckNativeFixture(t *testing.T, verified bool) *checkNativeFixture {
 	input.ChallengeSha256 = &challenge
 	opened := connectorOpen(t, s, "open", input)
 	t.Cleanup(func() { _ = s.Shutdown() })
-	f := &checkNativeFixture{t: t, s: s, journal: journal, status: status, native: native, endpoint: endpoint, input: input, opened: opened}
+	f := &checkNativeFixture{t: t, s: s, journal: journal, status: status, native: native, failing: failing, endpoint: endpoint, input: input, opened: opened}
 	if verified {
 		f.verify()
 	}
@@ -315,12 +342,28 @@ func (f *checkNativeFixture) verify() {
 	f.t.Helper()
 	out, err := verificationInvoke(f.t, connectorEndpointOf(f.t, f.s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "check-call"})
 	_ = verificationState(f.t, out, err)
+	f.recordProof()
+}
+
+// recordProof keeps the digest of the slot's current proof, as the
+// connection-check read reports it. That Store read is the fixture's own and
+// is not counted.
+func (f *checkNativeFixture) recordProof() {
+	f.t.Helper()
+	reads := f.status.reads
+	current, err := f.s.CurrentConnectionCheck(context.Background())
+	f.status.reads = reads
+	if err != nil || !current.ProofCurrent {
+		f.t.Fatal("no current proof after verification", err)
+	}
+	f.proof = current.ProofDigest
 }
 
 // pend leaves the slot's one verification attempt reserved without a proof.
 func (f *checkNativeFixture) pend() {
 	f.t.Helper()
-	f.s.slotNow().Attachment().route.workspace = verificationFailedNative{settingsNativeFixture: f.native}
+	f.failing.fail = true
+	defer func() { f.failing.fail = false }()
 	out, err := verificationInvoke(f.t, connectorEndpointOf(f.t, f.s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "pending-call"})
 	if err == nil && out != nil && out.Status == "ok" {
 		f.t.Fatal("a failed inspection recorded a proof")
@@ -330,19 +373,7 @@ func (f *checkNativeFixture) pend() {
 // proofDigest is the digest of the slot's current proof, "" without one.
 func (f *checkNativeFixture) proofDigest() string {
 	f.t.Helper()
-	proof, err := f.s.slotNow().Attachment().owner.CurrentVerification(context.Background())
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	if proof == nil {
-		return ""
-	}
-	raw, err := json.Marshal(proof)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	return f.proof
 }
 
 // scope is a valid check scope of mode for the current slot. A Status scope
@@ -372,13 +403,56 @@ func (f *checkNativeFixture) scope(mode check.Mode, checkID string) check.Scope 
 	return scope
 }
 
-// state is the current slot's check state.
-func (f *checkNativeFixture) state() string {
-	slot := f.s.slotNow()
-	if slot == nil {
-		return "no slot"
+// checkObserved is what confirmation discloses of the slot's check without
+// changing it: the parent and check a Status confirmation accepts and the
+// parent a Bootstrap confirmation accepts, among the fixture's parents and
+// checks. Without a usable slot or a proof nothing is accepted.
+type checkObserved struct{ status, statusID, bootstrap string }
+
+// observed reads checkObserved through ConfirmOriginalConnectionCheck. The
+// slot's exact check state (parent, expectation, acknowledgement and
+// recorded Send) is no longer read here; the session tests pin every
+// transition and every refusal that changes nothing:
+// TestArmCheckReadsTheStoreFirstAndReplacesTheSlotCheck,
+// TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent,
+// TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck,
+// TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot and
+// TestObserveVerificationAcknowledgesOnlyTheArmedCheck. The probes' Store
+// reads are not counted.
+func (f *checkNativeFixture) observed() checkObserved {
+	f.t.Helper()
+	reads, hook := f.status.reads, f.status.onStatus
+	f.status.onStatus = nil
+	defer func() { f.status.reads, f.status.onStatus = reads, hook }()
+	var out checkObserved
+	for _, parent := range []string{checkParent, checkOtherParent} {
+		for _, id := range []string{checkID, checkOtherID} {
+			if _, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), parent, f.scope(check.Status, id)); err == nil {
+				out.status, out.statusID = parent, id
+			}
+		}
+		if _, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), parent, f.scope(check.Bootstrap, "")); err == nil {
+			out.bootstrap = parent
+		}
 	}
-	return fmt.Sprintf("parent=%q expected=%q ack=%q send=%v", slot.CheckParentID(), slot.ExpectedStatusCheckID(), slot.StatusCheckID(), slot.StatusSendRecorded())
+	return out
+}
+
+// closeFails leaves the slot current and closing after a Close its
+// endpoint failed.
+func (f *checkNativeFixture) closeFails() {
+	f.t.Helper()
+	f.endpoint.closeFails(f.t, f.s)
+}
+
+// uncertain closes the slot and opens the next one startup-uncertain, with
+// the fixture's challenge.
+func (f *checkNativeFixture) uncertain() {
+	f.t.Helper()
+	f.close()
+	in := f.input
+	in.RuntimeId = "runtime-uncertain"
+	f.opened = f.endpoint.openUncertain(f.t, f.s, "reopen-uncertain", in)
 }
 
 // unadmitted runs call while the test holds the connector admission: the
@@ -524,11 +598,12 @@ func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T)
 	}{
 		{"no slot", func(f *checkNativeFixture, _ *wire.ComputerConnectorVerificationQuery) func() { f.close(); return nil }},
 		{"closing", func(f *checkNativeFixture, _ *wire.ComputerConnectorVerificationQuery) func() {
-			f.s.sessionFixture().MarkClosing(true)
-			return func() { f.s.sessionFixture().MarkClosing(false) }
+			f.closeFails()
+			return nil
 		}},
-		{"startup uncertain", func(f *checkNativeFixture, _ *wire.ComputerConnectorVerificationQuery) func() {
-			f.s.sessionFixture().MarkStartupUncertain()
+		{"startup uncertain", func(f *checkNativeFixture, query *wire.ComputerConnectorVerificationQuery) func() {
+			f.uncertain()
+			query.Binding = f.opened.Endpoint.Binding
 			return nil
 		}},
 		{"other binding", func(_ *checkNativeFixture, query *wire.ComputerConnectorVerificationQuery) func() {
@@ -539,11 +614,11 @@ func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T)
 		for _, name := range []string{"host", "socket"} {
 			t.Run(row.name+" "+name, func(t *testing.T) {
 				f := newCheckNativeFixture(t, true)
-				method := methods(f)[name]
 				query := wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding}
 				refreshes := 0
 				f.journal.after = func() { refreshes++ }
 				restore := row.prepare(f, &query)
+				method := methods(f)[name]
 				refreshes = 0
 				out, err := checkInvoke(context.Background(), method, "", query)
 				if restore != nil {
@@ -555,18 +630,21 @@ func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T)
 			})
 		}
 	}
-	t.Run("another slot socket", func(t *testing.T) {
-		f := newCheckNativeFixture(t, true)
-		method := methods(f)["socket"]
-		refreshes := 0
-		f.journal.after = func() { refreshes++ }
-		original := f.s.sessionFixture().ReplaceCurrent(f.s.sessionFixture().CopyCurrent())
-		out, err := checkInvoke(context.Background(), method, "", wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding})
-		f.s.sessionFixture().ReplaceCurrent(original)
-		if got := outcomeClass(out, err); got != refused || refreshes != 0 {
-			t.Fatal(got, refreshes)
-		}
-	})
+	// A socket method of another slot with the same binding: no host
+	// sequence installs such a copy. The session test
+	// TestObserveVerificationRefusesBeforeAnyEffectAndAcknowledgesNothingOnFailure
+	// ("another slot") pins the refusal; TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect
+	// covers a closed slot's socket after a reopen with the same binding.
+}
+
+// acknowledged reports whether the host observation echoes id: the slot's
+// armed check is id and its own socket acknowledged it. The host observation
+// never acknowledges, so reading it changes nothing.
+func (f *checkNativeFixture) acknowledged(id string) bool {
+	f.t.Helper()
+	out, err := verificationInvoke(f.t, f.s.Methods()["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id})
+	state := verificationState(f.t, out, err)
+	return state.CheckId != nil && *state.CheckId == id
 }
 
 // P6a pins: the one status-check transition outside the check owner. Only
@@ -574,7 +652,11 @@ func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T)
 // exact ID, or argument-free once its Send is recorded and while nothing is
 // acknowledged yet. The host observation never acknowledges and echoes only
 // the acknowledged armed ID it is asked for. A failed observation
-// acknowledges nothing.
+// acknowledges nothing. Every state here is reached through the check
+// operations; a socket's acknowledgement is read back through the host
+// observation. The session test TestObserveVerificationAcknowledgesOnlyTheArmedCheck
+// pins the exact state after each row, including an acknowledgement of
+// another check, which no host sequence leaves armed.
 func TestVerificationObservationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 	for _, row := range []struct {
 		name, expected, ack string
@@ -588,24 +670,31 @@ func TestVerificationObservationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 		{"socket argument-free before send", checkID, "", false, true, "", "", ""},
 		{"socket argument-free after send", checkID, "", true, true, "", checkID, checkID},
 		{"socket argument-free already acknowledged", checkID, checkID, true, true, "", "", checkID},
-		{"socket argument-free over another acknowledgement", checkID, checkOtherID, true, true, "", "", checkOtherID},
 		{"socket exact before send", checkID, "", false, true, checkID, checkID, checkID},
 		{"socket exact again", checkID, checkID, false, true, checkID, checkID, checkID},
-		{"socket exact over another acknowledgement", checkID, checkOtherID, false, true, checkID, checkID, checkID},
 		{"socket other ID after send", checkID, "", true, true, checkOtherID, "", ""},
 		{"host argument-free after send", checkID, "", true, false, "", "", ""},
 		{"host exact unacknowledged", checkID, "", true, false, checkID, "", ""},
 		{"host exact acknowledged", checkID, checkID, true, false, checkID, checkID, checkID},
 		{"host argument-free acknowledged", checkID, checkID, true, false, "", "", checkID},
-		{"host other acknowledgement", checkID, checkOtherID, true, false, checkOtherID, "", checkOtherID},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			f := newCheckNativeFixture(t, false)
-			if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", f.scope(check.Bootstrap, "")); err != nil {
+			f := newCheckNativeFixture(t, row.expected != "")
+			if row.expected == "" {
+				if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", f.scope(check.Bootstrap, "")); err != nil {
+					t.Fatal(err)
+				}
+				f.verify()
+			} else if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, row.expected, f.scope(check.Status, row.expected)); err != nil {
 				t.Fatal(err)
 			}
-			f.verify()
-			f.s.sessionFixture().SetStatusCheck(row.expected, row.ack)
+			if row.ack != "" {
+				id := row.ack
+				out, err := verificationInvoke(t, f.endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id})
+				if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != id {
+					t.Fatal("the fixture's acknowledgement failed")
+				}
+			}
 			if row.send {
 				if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(check.Status, row.expected)); err != nil {
 					t.Fatal(err)
@@ -625,20 +714,23 @@ func TestVerificationObservationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 			if state.CheckId != nil {
 				echo = *state.CheckId
 			}
-			if echo != row.echo || f.s.slotNow().StatusCheckID() != row.after || f.s.slotNow().StatusSendRecorded() != row.send ||
-				f.s.slotNow().ExpectedStatusCheckID() != row.expected || f.s.slotNow().CheckParentID() != checkParent {
-				t.Fatalf("echo %q, %s", echo, f.state())
+			if echo != row.echo || f.acknowledged(checkID) != (row.after == checkID) {
+				t.Fatalf("echo %q, acknowledged %v", echo, f.acknowledged(checkID))
 			}
 		})
 	}
 	t.Run("pending proof", func(t *testing.T) {
+		// No check can be armed without a proof, so this proves only the
+		// outcome; the session test
+		// TestObserveVerificationRefusesBeforeAnyEffectAndAcknowledgesNothingOnFailure
+		// ("disclosure failed") pins that a failed observation acknowledges
+		// nothing.
 		f := newCheckNativeFixture(t, false)
 		f.pend()
-		f.s.sessionFixture().SetStatusCheck(checkID, "")
 		id := checkID
 		out, err := verificationInvoke(t, f.endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id})
-		if got := outcomeClass(out, err); got != "unknown COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" || f.s.slotNow().StatusCheckID() != "" {
-			t.Fatal(got, f.state())
+		if got := outcomeClass(out, err); got != "unknown COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
+			t.Fatal(got)
 		}
 	})
 }
@@ -695,21 +787,20 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 			}
 		}
 	})
+	// A method of another current slot with the same binding is not
+	// reachable: the session test TestVerifyRefusesBeforeAnyEffectOrStopsAtTheFailingStep ("another
+	// slot") pins its refusal.
 	for _, row := range []struct {
 		name    string
 		prepare func(f *checkNativeFixture) (desktop.Method, func())
 	}{
 		{"closing", func(f *checkNativeFixture) (desktop.Method, func()) {
-			f.s.sessionFixture().MarkClosing(true)
-			return f.endpoint.methods["computer.connector.verify"], func() { f.s.sessionFixture().MarkClosing(false) }
-		}},
-		{"startup uncertain", func(f *checkNativeFixture) (desktop.Method, func()) {
-			f.s.sessionFixture().MarkStartupUncertain()
+			f.closeFails()
 			return f.endpoint.methods["computer.connector.verify"], nil
 		}},
-		{"another current slot", func(f *checkNativeFixture) (desktop.Method, func()) {
-			original := f.s.sessionFixture().ReplaceCurrent(f.s.sessionFixture().CopyCurrent())
-			return f.endpoint.methods["computer.connector.verify"], func() { f.s.sessionFixture().ReplaceCurrent(original) }
+		{"startup uncertain", func(f *checkNativeFixture) (desktop.Method, func()) {
+			f.uncertain()
+			return f.endpoint.methods["computer.connector.verify"], nil
 		}},
 		{"closed slot after reopen", func(f *checkNativeFixture) (desktop.Method, func()) {
 			old := f.endpoint.methods["computer.connector.verify"]
@@ -735,13 +826,14 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 			if got := outcomeClass(out, err); got != refused || refreshes != 0 || f.native.calls != 0 {
 				t.Fatal(got, refreshes, f.native.calls)
 			}
-			if f.s.slotNow().StartupUncertain() {
+			if row.name != "closed slot after reopen" {
+				// A closing or uncertain slot stays so; the session test
+				// TestVerifyRefusesBeforeAnyEffectOrStopsAtTheFailingStep pins that the refusal
+				// reserves no attempt.
 				return
 			}
-			proof, err := f.s.slotNow().Attachment().owner.CurrentVerification(context.Background())
-			if err != nil || proof != nil {
-				t.Fatal("a refused verification reserved the attempt", proof, err)
-			}
+			// The refusal reserved no attempt: the slot's own verification
+			// still runs its one inspection.
 			out, err = verificationInvoke(t, f.endpoint.methods["computer.connector.verify"], body)
 			if state := verificationState(t, out, err); state.Receipt == nil || f.native.calls != 1 {
 				t.Fatal("the slot's own verification failed after the refusal")
@@ -752,12 +844,15 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 		f := newCheckNativeFixture(t, false)
 		old := f.endpoint.methods["computer.connector.verification"]
 		f.close()
-		opened := connectorOpen(t, f.s, "reopen", f.input)
-		f.s.sessionFixture().SetStatusCheck(checkID, "")
+		f.opened = connectorOpen(t, f.s, "reopen", f.input)
+		f.verify()
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+			t.Fatal(err)
+		}
 		id := checkID
-		out, err := verificationInvoke(t, old, wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding, CheckId: &id})
-		if got := outcomeClass(out, err); got != refused || f.s.slotNow().StatusCheckID() != "" {
-			t.Fatal(got, f.state())
+		out, err := verificationInvoke(t, old, wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id})
+		if got := outcomeClass(out, err); got != refused || f.acknowledged(checkID) {
+			t.Fatal(got)
 		}
 	})
 }

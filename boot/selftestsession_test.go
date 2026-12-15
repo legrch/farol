@@ -73,9 +73,7 @@ func TestSelfTestShellRefusesInvalidOrReplacedAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
 	if _, err := check.start(context.Background()); err == nil {
 		t.Fatal("retired owner admitted")
 	}

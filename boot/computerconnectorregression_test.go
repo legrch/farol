@@ -509,7 +509,7 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 				challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
 				in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
 			}
-			publications, withdrawals, attempts := j.publications, j.withdrawals, s.sessionFixture().RecentOpens()
+			publications, withdrawals := j.publications, j.withdrawals
 			p := probeConnectorOpen(s, j)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -525,18 +525,21 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 				t.Fatal("failed Open kept the root publication lock")
 			}
 			s.root.effects.Unlock()
-			slot := s.slotNow()
-			if slot == nil || !slot.StartupUncertain() || !connectorGuardClosed(slot) || (slot.Transport() != nil) != test.transport {
-				t.Fatal("failed Open did not keep its uncertain slot behind a closed guard with its transport")
+			// The failed Open keeps its slot: the next Open is refused before
+			// its claim, and Shutdown settles the slot's transport and
+			// participant. The session test
+			// TestOpenFailuresAfterPublicationAreUnknown pins the slot itself
+			// (startup uncertain, closed guard, transport) and the attempt
+			// window; TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal pins
+			// the consumed origin of a failed recovery.
+			if j.publications != publications+1 || j.withdrawals != withdrawals || s.root.claims().State("failed-open") == fence.Absent {
+				t.Fatal("failed Open published, withdrew or consumed the wrong amount", j.publications-publications, j.withdrawals-withdrawals)
 			}
-			if j.publications != publications+1 || j.withdrawals != withdrawals || s.sessionFixture().RecentOpens() != attempts+1 || s.root.claims().State("failed-open") == fence.Absent {
-				t.Fatal("failed Open published, withdrew or consumed the wrong amount", j.publications-publications, j.withdrawals-withdrawals, s.sessionFixture().RecentOpens()-attempts)
-			}
-			if test.recovery && (connectorRecoveryReserved(s) || !s.sessionFixture().Closed().Consumed) {
-				t.Fatal("failed recovery Open leaked its reservation or restored its origin")
+			if test.recovery && connectorRecoveryReserved(s) {
+				t.Fatal("failed recovery Open leaked its reservation")
 			}
 			if again, err := s.Open(context.Background(), "after-failed-open", in); again != nil || err == nil || j.publications != publications+1 ||
-				s.sessionFixture().RecentOpens() != attempts+1 || s.root.claims().State("after-failed-open") != fence.Absent || len(p.take()) != 0 {
+				s.root.claims().State("after-failed-open") != fence.Absent || len(p.take()) != 0 {
 				t.Fatal("an Open after the unknown one republished or consumed anything", again, err)
 			}
 			first, second := s.Shutdown(), s.Shutdown()
@@ -558,9 +561,9 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 // has consumed both. The probe log pins the owner approval reads made.
 func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) {
 	type outcome struct {
-		claimed, attempted bool
-		log                []string
-		class              string
+		claimed bool
+		log     []string
+		class   string
 	}
 	const storeUnavailable = "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 	top := outcome{class: storeUnavailable}
@@ -617,11 +620,11 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 		{"foreign publication", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
 			in.Publication.ApprovalDigest = strings.Repeat("c", 64)
 			return context.Background()
-		}, outcome{claimed: true, attempted: true, class: storeUnavailable}},
+		}, outcome{claimed: true, class: storeUnavailable}},
 		{"approval refresh", func(_ *testing.T, _ *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			j.approval.ExpiresAt = j.approval.ExpiresAt.Add(time.Second)
 			return context.Background()
-		}, outcome{claimed: true, attempted: true, log: []string{"approval"}, class: storeUnavailable}},
+		}, outcome{claimed: true, log: []string{"approval"}, class: storeUnavailable}},
 		{"settings authority after refresh", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			p.onApproval = func() {
 				p.onApproval = nil
@@ -630,19 +633,19 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 				s.root.mu.Unlock()
 			}
 			return context.Background()
-		}, outcome{claimed: true, attempted: true, log: []string{"approval"}, class: storeUnavailable}},
+		}, outcome{claimed: true, log: []string{"approval"}, class: storeUnavailable}},
 		{"current approval", func(_ *testing.T, _ *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			j.revision = 3 // older than the Settings publication's Store revision
 			return context.Background()
-		}, outcome{claimed: true, attempted: true, log: []string{"approval", "approval"}, class: storeUnavailable}},
+		}, outcome{claimed: true, log: []string{"approval", "approval"}, class: storeUnavailable}},
 		{"zero connector generation", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
 			in.ConnectorGeneration = "0"
 			return context.Background()
-		}, outcome{claimed: true, attempted: true, log: []string{"approval", "approval"}, class: storeUnavailable}},
+		}, outcome{claimed: true, log: []string{"approval", "approval"}, class: storeUnavailable}},
 		{"owner constructor", func(_ *testing.T, _ *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			j.clock.now = j.approval.ExpiresAt.Add(time.Second)
 			return context.Background()
-		}, outcome{claimed: true, attempted: true, log: []string{"approval", "approval"}, class: "AUTHORITY_EXPIRED"}},
+		}, outcome{claimed: true, log: []string{"approval", "approval"}, class: "AUTHORITY_EXPIRED"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, j, _, _, in := newConnectorFixture(t)
@@ -668,8 +671,12 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 				t.Fatalf("effects %v, want %v", log, test.want.log)
 			}
 			claimed := s.root.claims().State("refused-open") != fence.Absent
-			if j.publications != 0 || j.withdrawals != 0 || s.slotNow() != nil || claimed != test.want.claimed || (s.sessionFixture().RecentOpens() == 1) != test.want.attempted {
-				t.Fatal("refusal before publication had an effect", j.publications, j.withdrawals, claimed, s.sessionFixture().RecentOpens())
+			// No slot is installed: Shutdown below has nothing to settle. The
+			// attempt window follows the claim; the session tests
+			// TestOpenRefusalsBeforeTheClaimConsumeNothing and
+			// TestOpenRefusalsAfterTheClaimPublishNothing pin it.
+			if j.publications != 0 || j.withdrawals != 0 || claimed != test.want.claimed {
+				t.Fatal("refusal before publication had an effect", j.publications, j.withdrawals, claimed)
 			}
 			if !s.root.effects.TryLock() {
 				t.Fatal("refused Open kept the root publication lock")

@@ -300,16 +300,21 @@ func TestSelfTestWireRefusesWithoutUsableCurrentSlot(t *testing.T) {
 		name  string
 		setup func(t *testing.T, r *selfTestWireRig) context.Context
 	}{
-		{"no current slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
-			r.s.sessionFixture().ReplaceCurrent(nil)
+		// No slot is current after an owner stop; its closed origin answers
+		// only the owner-stopped health.
+		{"no current slot", func(t *testing.T, r *selfTestWireRig) context.Context {
+			reason := "owner_stop"
+			if _, err := r.s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, r.s).current(t).Endpoint.Binding, Reason: &reason}); err != nil {
+				t.Fatal(err)
+			}
 			return context.Background()
 		}},
-		{"closing slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
-			r.s.sessionFixture().MarkClosing(true)
+		{"closing slot", func(t *testing.T, r *selfTestWireRig) context.Context {
+			connectorEndpointOf(t, r.s).closeFails(t, r.s)
 			return context.Background()
 		}},
-		{"startup uncertain slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
-			r.s.sessionFixture().MarkStartupUncertain()
+		{"startup uncertain slot", func(t *testing.T, r *selfTestWireRig) context.Context {
+			connectorUncertain(t, r.s)
 			return context.Background()
 		}},
 		{"closed slot", func(t *testing.T, r *selfTestWireRig) context.Context {

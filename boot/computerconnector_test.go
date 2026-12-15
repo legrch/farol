@@ -70,6 +70,45 @@ func (j *connectorJournalFixture) WithdrawConnector(_ context.Context, id string
 	return nil
 }
 
+// WithdrawConnectorForStop is the original Stop's withdrawal; it withdraws
+// as WithdrawConnector does.
+func (j *connectorJournalFixture) WithdrawConnectorForStop(ctx context.Context, _, id string) error {
+	return j.WithdrawConnector(ctx, id)
+}
+
+// connectorStopParent is the one original Stop parent the fixtures' validator
+// admits; an original-stop Close names it.
+const connectorStopParent = "parent"
+
+type connectorOriginalStopFixture struct{}
+
+func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Context, parent, _, _, _, _ string) error {
+	if parent != connectorStopParent {
+		return errors.New("foreign original stop parent")
+	}
+	return nil
+}
+
+// connectorOriginalStopClose closes the endpoint's current slot under the
+// original Stop parent and returns the digest of the exact reply bytes, which
+// the original close verification compares.
+func connectorOriginalStopClose(t *testing.T, s *computerConnector, operation string) string {
+	t.Helper()
+	parent := connectorStopParent
+	e := connectorEndpointOf(t, s)
+	closed, err := s.Close(context.Background(), operation, wire.ComputerConnectorClose{Binding: e.current(t).Endpoint.Binding, OriginalStopParent: &parent})
+	if err != nil || closed == nil || !closed.Closed {
+		t.Fatal("original stop Close", closed, err)
+	}
+	e.live = false
+	raw, err := json.Marshal(closed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
 type connectorEndpointFixture struct {
 	value      wire.ComputerConnectorEndpoint
 	methods    map[string]desktop.Method
@@ -88,6 +127,12 @@ type connectorEndpointFixture struct {
 	// kept is the wire Open result of the slot this endpoint started last,
 	// as the fixture that opened it received it.
 	kept *wire.ComputerConnectorOpened
+	// closeRequests numbers connectorClose's operations.
+	closeRequests int
+	// live is set by the fixtures' Opens and cleared by connectorClose.
+	live bool
+	// request is the Open request of the kept result.
+	request wire.ComputerConnectorOpen
 }
 
 // connectorEndpoints maps each fixture connector to its endpoint double, so
@@ -112,11 +157,74 @@ func (e *connectorEndpointFixture) open(t *testing.T, s *computerConnector, oper
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.kept = out
+	e.kept, e.live, e.request = out, true, in
 	return out
 }
 
-// connectorOpen opens through s and keeps the wire result on its endpoint
+// openUncertain opens through s while the launch publication's
+// acknowledgement is lost: Open fails with the publication unknown and leaves
+// its slot installed and startup-uncertain. The wire Open result kept is the
+// one the published launch carried.
+func (e *connectorEndpointFixture) openUncertain(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
+	t.Helper()
+	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
+	if in.ChallengeSha256 == nil {
+		in.ChallengeSha256 = &challenge
+	}
+	in.LifecycleRoot = &root
+	e.publishErr = errors.New("publication acknowledgement lost")
+	defer func() { e.publishErr = nil }()
+	if out, err := s.Open(context.Background(), operation, in); out != nil || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("the lost launch acknowledgement did not leave the startup unknown", out, err)
+	}
+	var launch struct {
+		Opened wire.ComputerConnectorOpened `json:"opened"`
+	}
+	if err := json.Unmarshal(e.published, &launch); err != nil || launch.Opened.Endpoint.Binding != e.value.Binding {
+		t.Fatal("no published launch for the uncertain slot", err)
+	}
+	e.kept, e.live = &launch.Opened, true
+	return e.kept
+}
+
+// connectorUncertain closes the endpoint's current slot and opens the next
+// one startup-uncertain, from the kept Open request with another runtime. It
+// returns the uncertain slot's kept wire Open result.
+func connectorUncertain(t *testing.T, s *computerConnector) *wire.ComputerConnectorOpened {
+	t.Helper()
+	e := connectorEndpointOf(t, s)
+	in := e.request
+	connectorClose(t, s)
+	in.RuntimeId = "runtime-uncertain"
+	return e.openUncertain(t, s, "reopen-uncertain", in)
+}
+
+// closeFails closes the endpoint's current slot through s while the
+// transport fails to close: the Close is refused and leaves the slot current
+// and closing, as an unsettled endpoint does. Its owner is still withdrawn.
+func (e *connectorEndpointFixture) closeFails(t *testing.T, s *computerConnector) {
+	t.Helper()
+	e.fail = true
+	if out, err := s.Close(context.Background(), "close-unsettled", wire.ComputerConnectorClose{Binding: e.current(t).Endpoint.Binding}); err == nil || out != nil {
+		t.Fatal("an unsettled endpoint closed", out, err)
+	}
+}
+
+// connectorClose closes the endpoint's current slot through the host Close,
+// as an ordinary close request names it.
+func connectorClose(t *testing.T, s *computerConnector) *wire.ComputerConnectorClosed {
+	t.Helper()
+	e := connectorEndpointOf(t, s)
+	e.closeRequests++
+	out, err := s.Close(context.Background(), fmt.Sprintf("close-%d", e.closeRequests), wire.ComputerConnectorClose{Binding: e.current(t).Endpoint.Binding})
+	if err != nil || out == nil || !out.Closed {
+		t.Fatal("the current slot did not close", out, err)
+	}
+	e.live = false
+	return out
+}
+
+// connectorOpen opens through s and keeps// connectorOpen opens through s and keeps the wire result on its endpoint
 // double.
 func connectorOpen(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
 	t.Helper()
@@ -298,7 +406,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods
 		return e, nil
-	}, nil, store)
+	}, connectorOriginalStopFixture{}, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -636,7 +744,9 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	health := operation{"health", "computer.connector.health", "", wire.ComputerConnectorHealthRequest{Binding: binding, ExpectedInstanceId: binding.RuntimeId}}
 	polling := operation{"polling", "computer.connector.polling", "", wire.ComputerConnectorPollingRequest{Binding: binding}}
 	reopen := operation{"second open", "computer.connector.open", "open-again", in}
-	closing := operation{"close", "computer.connector.close", "close", wire.ComputerConnectorClose{Binding: binding}}
+	parent := connectorStopParent
+	closing := operation{"close", "computer.connector.close", "close", wire.ComputerConnectorClose{Binding: binding, OriginalStopParent: &parent}}
+	owner := connectorSlotHandle(t, s).Attachment().owner
 	var release func()
 	hold := func() {
 		t.Helper()
@@ -654,7 +764,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 		cancel()
 		connectorGateRequireUnavailable(t, op.name, connectorGateResultOf(t, op.name, done))
 		release()
-		if s.slotNow() == nil || s.slotNow().Closing() || endpoint.closes != 0 || j.withdrawals != 0 || j.publications != 1 {
+		if endpoint.closes != 0 || j.withdrawals != 0 || j.publications != 1 {
 			t.Fatalf("%s changed the slot while refused", op.name)
 		}
 	}
@@ -669,10 +779,13 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	}
 	// The remaining entry points that read the current slot. A cancelled waiter
 	// returns the refusal its method gives for an ended context and changes
-	// nothing; with a live context it completes after release.
+	// nothing the ports or the owner see; with a live context it completes
+	// after release, so the slot is still current and open. The session test
+	// TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal pins
+	// that such a waiter never takes the admission.
 	state := func() string {
-		verified, _ := s.slotNow().Attachment().owner.CurrentVerification(context.Background())
-		return fmt.Sprint(s.slotNow(), s.slotNow().Closing(), s.sessionFixture().Closed(), s.sessionFixture().ClosedDigest(), endpoint.closes, j.publications, j.withdrawals, native.calls, verified != nil)
+		verified, _ := owner.CurrentVerification(context.Background())
+		return fmt.Sprint(endpoint.closes, j.publications, j.withdrawals, native.calls, verified != nil)
 	}
 	handler := func(method desktop.Method, operation string, body any) func(context.Context) connectorGateResult {
 		return func(ctx context.Context) connectorGateResult {
@@ -701,17 +814,20 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 		return connectorGateCall(context.Background(), methods[closing.method], closing.id, closing.body)
 	})
 	release()
-	connectorGateRequireOK(t, closing.name, connectorGateResultOf(t, closing.name, done))
-	if s.slotNow() != nil || endpoint.closes != 1 {
+	closed := connectorGateResultOf(t, closing.name, done)
+	connectorGateRequireOK(t, closing.name, closed)
+	if endpoint.closes != 1 {
 		t.Fatal("close after release left the slot")
 	}
-	// The original close acknowledgement is verifiable only with no current slot.
-	s.sessionFixture().SetClosedParent("parent")
+	endpoint.live = false
+	// The original close acknowledgement is verifiable only with no current
+	// slot, by the digest of the exact reply bytes.
+	sum := sha256.Sum256(closed.out.Data)
 	verifyClose := func(ctx context.Context) connectorGateResult {
-		return connectorGateErr(s.VerifyOriginalClose(ctx, "parent", "close", s.sessionFixture().ClosedDigest(), "backend", "runtime"))
+		return connectorGateErr(s.VerifyOriginalClose(ctx, connectorStopParent, "close", hex.EncodeToString(sum[:]), "backend", "runtime"))
 	}
 	closedState := func() string {
-		return fmt.Sprint(s.slotNow(), s.sessionFixture().Closed(), s.sessionFixture().ClosedDigest(), s.sessionFixture().ClosedParent(), endpoint.closes, j.withdrawals)
+		return fmt.Sprint(endpoint.closes, j.withdrawals, j.publications)
 	}
 	connectorGateExercise(t, s, "original close verification", closedState, verifyClose, failedUnavailable, succeeded)
 	hold()
@@ -720,7 +836,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	})
 	release()
 	connectorGateRequireOK(t, reopen.name, connectorGateResultOf(t, reopen.name, done))
-	if s.slotNow() == nil || j.publications != 2 {
+	if j.publications != 2 {
 		t.Fatal("second open after release did not publish")
 	}
 }
@@ -771,9 +887,10 @@ func connectorGateExercise(t *testing.T, s *computerConnector, name string, stat
 
 func TestComputerConnectorAdmissionSerializesCatalogueVerification(t *testing.T) {
 	s, _, native, endpoint, _ := emptyVerificationOpen(t)
+	owner := connectorSlotHandle(t, s).Attachment().owner
 	state := func() string {
-		verified, _ := s.slotNow().Attachment().owner.CurrentVerification(context.Background())
-		return fmt.Sprint(s.slotNow(), native.calls, verified != nil)
+		verified, _ := owner.CurrentVerification(context.Background())
+		return fmt.Sprint(native.calls, verified != nil)
 	}
 	body, err := json.Marshal(wire.ComputerConnectorCatalogueVerify{Challenge: "visible-challenge", CallId: "gate-catalogue"})
 	if err != nil {
@@ -1218,7 +1335,8 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := test.open(t)
-			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, s).current(t).Endpoint.Binding})
+			parent := connectorStopParent
+			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, s).current(t).Endpoint.Binding, OriginalStopParent: &parent})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1226,18 +1344,17 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 			if err != nil || string(raw) != test.body {
 				t.Fatalf("close acknowledgement bytes changed: %s %v", raw, err)
 			}
-			if s.sessionFixture().ClosedDigest() != test.digest {
-				t.Fatalf("close acknowledgement digest changed: %s", s.sessionFixture().ClosedDigest())
+			if sum := sha256.Sum256(raw); hex.EncodeToString(sum[:]) != test.digest {
+				t.Fatalf("close acknowledgement digest changed: %x", sum)
 			}
-			// The original stop parent is admitted elsewhere; set it directly so
-			// the comparison itself is pinned against the golden literal.
-			s.sessionFixture().SetClosedParent("parent")
-			if err := s.VerifyOriginalClose(context.Background(), "parent", "close", test.digest, "backend", "runtime"); err != nil {
+			// The original stop parent is the validator's; the comparison
+			// itself is pinned against the golden literal.
+			if err := s.VerifyOriginalClose(context.Background(), connectorStopParent, "close", test.digest, "backend", "runtime"); err != nil {
 				t.Fatal("golden digest not accepted", err)
 			}
 			flipped := []byte(test.digest)
 			flipped[0] ^= 1
-			if err := s.VerifyOriginalClose(context.Background(), "parent", "close", string(flipped), "backend", "runtime"); err == nil {
+			if err := s.VerifyOriginalClose(context.Background(), connectorStopParent, "close", string(flipped), "backend", "runtime"); err == nil {
 				t.Fatal("altered digest accepted")
 			}
 		})
@@ -1439,7 +1556,12 @@ func TestComputerConnectorProductionCloseJoinsRenewalWithoutRootPublicationLock(
 		t.Run(path, func(t *testing.T) {
 			s, j, _, endpoint, in := newConnectorFixture(t)
 			out := connectorOpen(t, s, "open", in)
-			if cancel, done := s.sessionFixture().Renewal(); cancel == nil || done == nil {
+			// The renewal is attached right before it starts; the session test
+			// TestCloseJoinsTheRenewal pins the start and the join.
+			s.root.mu.Lock()
+			attached := s.root.renewal != nil
+			s.root.mu.Unlock()
+			if !attached {
 				t.Fatal("open started no renewal")
 			}
 			s.root.effects.Lock()

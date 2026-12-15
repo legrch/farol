@@ -425,14 +425,17 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 		name  string
 		setup func(t *testing.T, s *computerConnector, open wire.ComputerConnectorOpen, a *arranged)
 	}{
-		{"closing slot", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
-			s.sessionFixture().MarkClosing(true)
+		{"closing slot", func(t *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
+			connectorEndpointOf(t, s).closeFails(t, s)
 		}},
-		{"startup uncertain slot", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
-			s.sessionFixture().MarkStartupUncertain()
+		// The uncertain slot's own handler with its own execution: the
+		// endpoint starts before the lost launch publication.
+		{"startup uncertain slot", func(t *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, a *arranged) {
+			a.execution = connectorUncertain(t, s).Execution
+			a.methods = connectorMutationWireMethods(t, s)
 		}},
-		{"no current slot", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
-			s.sessionFixture().ReplaceCurrent(nil)
+		{"no current slot", func(t *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
+			connectorClose(t, s)
 		}},
 		{"old handler after Close and Open", func(t *testing.T, s *computerConnector, open wire.ComputerConnectorOpen, _ *arranged) {
 			reconnectMutationFixture(t, s, open)
@@ -441,9 +444,10 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 			reconnectMutationFixture(t, s, open)
 			a.methods = connectorMutationWireMethods(t, s)
 		}},
-		{"other slot with identical binding and execution", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
-			s.sessionFixture().ReplaceCurrent(s.sessionFixture().CopyCurrent())
-		}},
+		// Another slot object with the identical binding and execution is not
+		// reachable through Open; the session test
+		// TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot ("other slot
+		// with equal state") pins its refusal.
 		{"foreign mutation owner", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
 			s.mutations.computer = &ComputerIngress{}
 		}},

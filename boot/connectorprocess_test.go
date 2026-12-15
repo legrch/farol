@@ -4,24 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/services/session"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 // Real connector/host guard/execution issuer/process owners. Persistence,
@@ -218,46 +210,24 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 	return s, access, j, n, input
 }
 
-// Controlled trusted launch, independent of Open's conditional producer gate.
-// Real connector publication and current host gates still run.
+// selectConnectorProcessSlot replaces the connector's slot with a real Open
+// of input that composes the process owner: the current slot, if any, is
+// closed first. The suffix names the Open.
 func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *connectorJournalFixture, input wire.ComputerConnectorOpen, suffix string) {
 	t.Helper()
-	if s.slotNow() != nil {
-		if err := s.closeSlot(context.Background(), ""); err != nil {
-			t.Fatal(err)
+	e := connectorEndpointOf(t, s)
+	if e.live {
+		connectorClose(t, s)
+	}
+	if s.processes == nil {
+		// The family tests select their launch themselves; Open needs only a
+		// process composition to bind the process routes.
+		s.processes = func(context.Context, *execution.Lease, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+			return nil, nil, errors.New("the process fixture selects through the family function")
 		}
 	}
-	a := access.approval.Clone()
-	generation, _ := strconv.ParseUint(input.ConnectorGeneration, 10, 64)
-	host := port.ConnectorHost{ProfileID: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration, BuildID: BuildID, RuntimeID: input.RuntimeId, ConnectorGeneration: generation, LaunchDigest: input.LaunchDigest}
-	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: connectordesktop.PublicationFromWire(input.Publication), fence: s.root.guard.revision}
-	launch := port.ConnectorLaunch{Host: host, Approval: a, TurnCorrelation: "turn-" + suffix,
-		Admission: authority.Admission{Identity: authority.Identity{OwnerID: a.OwnerID, SessionID: "session-" + suffix, TaskID: "task-" + suffix, TaskEpoch: 1},
-			AuthorityID: "admission-" + suffix, ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
-			Policy: authority.Policy{FilePolicy: a.FilePolicy, Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands, ExpiresAt: a.ExpiresAt}},
-		Participant: authority.ParticipantAdmission{ParticipantID: "participant-" + suffix, Role: authority.Main, MutationOwnership: authority.NoOwnership}}
-	owner, err := connectorsvc.New(&sync.Mutex{}, access, guard, s.clock, launch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = owner.Publish(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	ceiling, err := owner.ExecutionCeiling(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	route, err := computerRoute(access, owner, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, s.root.native, s.clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	release, err := s.sessionFixture().Hold(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.sessionFixture().Install(session.SlotSpec[*connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Owner: owner, Attachment: &connectorParts{guard: guard, owner: owner, route: route}},
-		connectordomain.Opened{Execution: connectordomain.Execution{Generation: "1"}})
-	release()
+	access.PutApproval(access.approval)
+	connectorOpen(t, s, "open-"+suffix, input)
 }
 
 func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connectorProcessNativeDouble) *processct.StartResponse {
@@ -274,7 +244,7 @@ func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 	firstSlot := s.slotNow()
 	start := startConnectorProcessFixture(t, s, native)
 	original, scope := journal.intent, journal.scope
-	if original.Binding.SessionID != "session-original" || scope.Host != firstSlot.Host() || scope.CallID != "process-call" || scope.Generation != 1 || scope.ComputerGeneration != 3 || journal.reserves != 1 || native.spawns != 1 {
+	if original.Binding.SessionID != connectorEndpointOf(t, s).current(t).Execution.SessionId || scope.Host != firstSlot.Host() || scope.CallID != "process-call" || scope.Generation != 1 || scope.ComputerGeneration != 3 || journal.reserves != 1 || native.spawns != 1 {
 		t.Fatal("wrong original selection", original, scope)
 	}
 	if out, err := s.startProcess(context.Background(), s.slotNow(), "process-operation", "another-call", native.selectLaunch); out != nil || err == nil || native.selects != 1 {
@@ -403,9 +373,8 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 
 func TestConnectorProcessRootNormalOpenStillRefusesShell(t *testing.T) {
 	s, _, journal, native, input := connectorProcessFixture(t)
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
+	s.processes = nil // the normal composition has no process owner
 	if _, err := s.Open(context.Background(), "normal-open", input); err != nil {
 		t.Fatal(err)
 	}

@@ -49,9 +49,7 @@ func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing
 	originalSlot := s.slotNow()
 	cancel() // The original MCP request is finished, not the owning backend.
 	access.clock.now = access.clock.now.Add(time.Minute)
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
+	connectorClose(t, s)
 	child.terminal = true
 	collectionDone := processCollectionDone(s, start.OperationID)
 	close(child.completed)
