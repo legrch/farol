@@ -2,9 +2,11 @@ package access
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // ConnectorJournal is a narrow adapter over the EXISTING Store. It has no
@@ -22,6 +24,31 @@ func NewConnectorJournal(store *Store) (*ConnectorJournal, error) {
 
 func (r *ConnectorJournal) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	return r.store.WithSnapshot(ctx, id, inspect)
+}
+
+// publicationUnknown classifies a failure once Admit was attempted. A clean
+// refusal from Admit proves nothing was committed and keeps its class; an error
+// that already says the effect is unknown (a CommitFailure) is returned as it is.
+// Everything else, including a mismatch or readback failure after Admit
+// succeeded, may follow a committed participant and is unknown with the
+// publication code, the cause staying reachable. cause may be nil.
+func publicationUnknown(cause error) error {
+	if cause != nil {
+		switch kernel.Of(cause) {
+		case kernel.Refused, kernel.Unavailable:
+			return cause
+		}
+		if kernel.Marked(cause) {
+			return cause
+		}
+	}
+	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "authority-store"), cause)
+}
+
+// committedUnknown is for a failure after Admit returned success: the
+// participant is committed whatever the cause says, so it is always unknown.
+func committedUnknown(cause error) error {
+	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "authority-store"), cause)
 }
 
 func (r *ConnectorJournal) PublishConnector(ctx context.Context, input port.ConnectorLaunch) (port.ConnectorPublication, error) {
@@ -64,10 +91,11 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input port.Conn
 	}
 	p, err := r.store.Admit(ctx, before.Revision, input.Admission, input.Participant)
 	if err != nil {
-		return result, err
+		return result, publicationUnknown(err)
 	}
+	// From here Admit has committed: every failure is unknown, never a refusal.
 	if p == nil || !authority.SameParticipantCeiling(*p, expected) || !p.Grant.ExpiresAt.Equal(expected.Grant.ExpiresAt) {
-		return result, unavailable()
+		return result, committedUnknown(unavailable())
 	}
 	// Admit's known reply is necessary but insufficient: bind the exact revision
 	// and readback under the Store gate. Never retry a revision conflict/unknown.
@@ -79,7 +107,7 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input port.Conn
 		return nil
 	})
 	if err != nil {
-		return port.ConnectorPublication{}, err
+		return port.ConnectorPublication{}, committedUnknown(err)
 	}
 	err = r.store.WithSnapshot(ctx, p.ParticipantID, func(v port.AccessSnapshot) error {
 		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, *p) || !v.Participant.Grant.ExpiresAt.Equal(p.Grant.ExpiresAt) || !authority.SameApprovalPolicy(*v.Approval, result.Approval) {
@@ -89,7 +117,7 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input port.Conn
 		return nil
 	})
 	if err != nil {
-		return port.ConnectorPublication{}, err
+		return port.ConnectorPublication{}, committedUnknown(err)
 	}
 	result.OriginalPublished = true
 	return result, nil

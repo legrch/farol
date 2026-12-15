@@ -3,12 +3,15 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -66,6 +69,8 @@ func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T
 	}
 }
 
+// A publication that may have committed is never a refusal: the handler passes
+// the failure through untouched and the real server reports it as unknown.
 func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testing.T) {
 	s, journal, _, _, in := newConnectorFixture(t)
 	journal.lost = true
@@ -74,12 +79,150 @@ func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testin
 		t.Fatal(err)
 	}
 	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "lost-open", Body: body})
-	if err == nil && out != nil && (out.Status == "ok" || out.Code == "connector_open_refused_before_publication") {
-		t.Fatal("lost publication became a pure refusal", out)
+	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
+		t.Fatal("lost publication was not passed through as an unclassified-or-unknown failure", out, err)
 	}
 	if journal.publications != 1 || s.current == nil || !s.current.startupUncertain || s.Shutdown() == nil {
 		t.Fatal("lost publication did not retain its original uncertainty")
 	}
+
+	for name, setup := range map[string]func(*connectorJournalFixture){
+		"lost reply":      func(j *connectorJournalFixture) { j.lost = true },
+		"failed readback": func(j *connectorJournalFixture) { j.readbackErr = errors.New("readback failed after commit") },
+	} {
+		s, journal, _, _, in := newConnectorFixture(t)
+		setup(journal)
+		methods := map[string]desktop.Method{"computer.connector.open": s.Methods()["computer.connector.open"]}
+		peer := taskWireTestConnectMethods(t, methods, wire.Context{ProfileId: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration})
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := peer.call("computer.connector.open", "wire-open", string(raw))
+		if response.Result == nil || response.Result.Status != "unknown" || response.Result.Code == nil || *response.Result.Code != "owner_outcome_unknown" {
+			t.Fatal(name, "server did not report the possibly committed publication as unknown", response.Result, response.Error)
+		}
+		if journal.publications != 1 || s.current == nil || !s.current.startupUncertain {
+			t.Fatal(name, "uncertainty was not retained")
+		}
+	}
+}
+
+// After Admit succeeded a readback failure may not become a refusal, and the
+// cause the journal reported stays reachable through the failure.
+func TestComputerConnectorFailedReadbackAfterAdmitIsUnknownWithItsCause(t *testing.T) {
+	s, journal, _, _, in := newConnectorFixture(t)
+	readback := errors.New("readback failed after commit")
+	journal.readbackErr = readback
+	body, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "readback-open", Body: body})
+	if out != nil || err == nil || failure.Of(err) != failure.Unknown || !errors.Is(err, readback) {
+		t.Fatal("failed readback was not unknown with its cause", out, err)
+	}
+	var coded *authority.Failure
+	if !errors.As(err, &coded) || coded.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
+		t.Fatal("missing publication code", err)
+	}
+}
+
+// A refusal the journal returns before it attempts Admit proves nothing was
+// published, so it stays the clean wire refusal it always was.
+func TestComputerConnectorPreAdmitRefusalStaysRefused(t *testing.T) {
+	s, journal, _, _, in := newConnectorFixture(t)
+	journal.preAdmitErr = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+	body, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "pre-admit-open", Body: body})
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+		t.Fatal("pre-Admit refusal changed class", out, err)
+	}
+	if journal.publications != 1 {
+		t.Fatal("journal was not reached exactly once", journal.publications)
+	}
+}
+
+// The Open request can be cancelled after the participant was written, inside
+// the endpoint start that still returns a valid endpoint. The reconnect step then
+// fails with a cancelled request, which alone is a refusal, but here the
+// publication already happened: the outcome is unknown and startup stays uncertain.
+func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *testing.T) {
+	s, journal, _, endpoint, in := newConnectorFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	start := s.start
+	s.start = func(lifetime context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+		cancel()
+		return start(lifetime, binding, methods)
+	}
+	body, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	method := s.Methods()["computer.connector.open"]
+	out, err := method.Handle(ctx, desktop.Request{RequestID: "request", OperationID: "cancel-open", Body: body})
+	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
+		t.Fatal("cancelled Open after publication was not unknown", out, err)
+	}
+	var cancelled *authority.Failure
+	if !errors.As(err, &cancelled) || !hasCode(err, "WORKSPACE_REQUEST_CANCELLED") || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("publication code or cancellation cause missing", err)
+	}
+	if journal.publications != 1 || journal.withdrawals != 0 || endpoint.methods == nil || s.current == nil || !s.current.startupUncertain {
+		t.Fatal("cancelled Open replayed, withdrew or lost its uncertainty", journal.publications, journal.withdrawals)
+	}
+
+	// Contrast: a request cancelled before any publication is not marked as a
+	// possibly published one. Its refusal is the unchanged workspace failure, not
+	// the publication code, and nothing was published.
+	before, journal, _, _, in := newConnectorFixture(t)
+	early, stop := context.WithCancel(context.Background())
+	stop()
+	out, err = before.Methods()["computer.connector.open"].Handle(early, desktop.Request{RequestID: "request", OperationID: "early-open", Body: body})
+	if out != nil || err == nil || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !strings.Contains(err.Error(), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") {
+		t.Fatal("cancellation before publication changed its refusal", out, err)
+	}
+	if journal.publications != 0 || before.current != nil {
+		t.Fatal("early cancellation published", journal.publications)
+	}
+
+	// An endpoint that fails to start after publication keeps its own cause.
+	failed, journal, _, _, in := newConnectorFixture(t)
+	sentinel := errors.New("endpoint start sentinel")
+	failed.start = func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (connectorEndpoint, error) {
+		return nil, sentinel
+	}
+	if body, err = json.Marshal(in); err != nil {
+		t.Fatal(err)
+	}
+	out, err = failed.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "start-open", Body: body})
+	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("endpoint start failure after publication lost its cause or certainty", out, err)
+	}
+	if journal.publications != 1 {
+		t.Fatal("endpoint start failure replayed the publication", journal.publications)
+	}
+}
+
+func hasCode(err error, code string) bool {
+	if f, ok := err.(*authority.Failure); ok && f.Code == code {
+		return true
+	}
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, cause := range wrapped.Unwrap() {
+			if hasCode(cause, code) {
+				return true
+			}
+		}
+	case interface{ Unwrap() error }:
+		return hasCode(wrapped.Unwrap(), code)
+	}
+	return false
 }
 
 type connectorRefusedReadFixture struct {

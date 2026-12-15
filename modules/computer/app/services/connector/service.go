@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 type phase uint8
@@ -76,6 +77,62 @@ func classify(err error) error {
 		return err
 	}
 	return failure()
+}
+
+// publicationUnknown classifies a failure after the journal call was
+// dispatched. A clean refusal the journal itself reports keeps its class, and an
+// error that already says the effect is unknown passes through untouched.
+// Anything else (a lost reply, an unclassified error, a readback that does not
+// match) may follow a committed publication, so it is unknown with the
+// publication code and the cause stays reachable. cause may be nil.
+func publicationUnknown(cause error) error {
+	if cause != nil {
+		switch kernel.Of(cause) {
+		case kernel.Refused, kernel.Unavailable:
+			return classify(cause)
+		}
+		if kernel.Marked(cause) {
+			return cause
+		}
+	}
+	return unconfirmed(cause)
+}
+
+// journalFailure classifies a failed or unverifiable journal call. Resume
+// writes nothing, so only an error that already says unknown stays unknown and
+// anything else is a refusal. A publication whose result acknowledges the
+// original write is unknown whatever error comes with it; otherwise the rule of
+// publicationUnknown applies.
+func journalFailure(resume bool, result port.ConnectorPublication, err error) error {
+	switch {
+	case resume && err != nil && kernel.Marked(err):
+		return err
+	case resume && err != nil:
+		return classify(err)
+	case resume:
+		return failure()
+	case result.OriginalPublished:
+		return unconfirmed(err)
+	}
+	return publicationUnknown(err)
+}
+
+// AfterPublication classifies a failure of the caller's own steps that run
+// after Publish or Resume returned nil, while the participant is written and the
+// caller has not yet settled. Such a failure is never a refusal: it is unknown
+// with the publication code and its cause stays reachable. An error that already
+// says unknown passes through, and nil stays nil.
+func AfterPublication(err error) error {
+	if err == nil || kernel.Marked(err) {
+		return err
+	}
+	return unconfirmed(err)
+}
+
+// unconfirmed marks a failure that follows an acknowledged or possibly
+// committed publication as unknown, whatever class its cause has.
+func unconfirmed(cause error) error {
+	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "connector-owner"), cause)
 }
 
 // guarded runs under the owner gate. Host loss/settings fences are terminal for
@@ -156,20 +213,25 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if s.phase != publishing {
-		return failure()
+		// A concurrent withdrawal fenced this owner while the journal call ran.
+		if resume {
+			return failure()
+		}
+		return journalFailure(false, result, err)
 	}
 	// A resumed participant keeps its original admission expiry; time is not
 	// part of the seal and execution reissues it from current approval.
 	known := resume && !result.OriginalPublished || !resume && result.OriginalPublished && result.Participant.Grant.ExpiresAt.Equal(s.ceiling.Participant.Grant.ExpiresAt)
 	if err != nil || ctx.Err() != nil || !known || result.Revision == 0 || !authority.SameParticipantCeiling(result.Participant, s.ceiling.Participant) || !authority.SameApprovalPolicy(result.Approval, s.ceiling.Approval) {
 		s.phase = unavailable
-		if err != nil {
-			return classify(err)
-		}
-		return failure()
+		return journalFailure(resume, result, err)
 	}
 	if err = s.guarded(ctx, func() error { s.phase = active; return nil }); err != nil {
-		return err
+		if resume {
+			return err
+		}
+		// The original publication was acknowledged; a later fence cannot undo it.
+		return unconfirmed(err)
 	}
 	// Retain only the known original publication (or resume readback)
 	// acknowledgement. A later negative currentness check cannot erase it or
