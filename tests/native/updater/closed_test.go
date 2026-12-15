@@ -20,11 +20,10 @@ import (
 	"testing"
 	"time"
 
-	updatercommand "github.com/legrch/farol/modules/release/command/updater"
-
 	releaseport "github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
+	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
 	"github.com/legrch/farol/modules/release/infra/native/processprobe"
