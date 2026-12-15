@@ -14,6 +14,7 @@ import (
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
@@ -351,7 +352,7 @@ func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 	// publication.
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return chatHistoryMethods(conversation.NewHistory(r.history)) }),
-		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return retiredArchiveMethods(r.retiredArchive) }),
+		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
 		r.ingress.Methods(), r.connector.Methods(), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(), r.retirementMethods(), r.freshSessionMethods(),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsDelivery.Methods() }),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsStore.Methods() }),

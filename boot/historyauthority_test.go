@@ -2,10 +2,16 @@ package boot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
+	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 func TestHistoryAuthorityPinsCurrentOwnerWithoutExecutionAuthority(t *testing.T) {
@@ -101,5 +107,54 @@ func TestHistoryAuthorityChecksCancellationBeforeAndAfterInspection(t *testing.T
 				t.Fatal("late invalidation exposed read scope")
 			}
 		})
+	}
+}
+
+// countingArchive is a stored-reply archive that only counts its calls; the
+// real authority in front of it is what this test exercises.
+type countingArchive struct{ calls int }
+
+func (s *countingArchive) ListStoredReplies(context.Context, port.ArchiveListSelection) (*port.ArchivePage, error) {
+	s.calls++
+	return &port.ArchivePage{Entries: []port.ArchiveSummary{}}, nil
+}
+func (s *countingArchive) ReadStoredReply(context.Context, port.ArchiveReadSelection) (*port.ArchivedReply, error) {
+	s.calls++
+	return nil, errors.New("absent")
+}
+
+// A closed history authority refuses a retired read through the Chat desktop
+// adapter before the archive is touched, and keeps refusing afterwards.
+func TestHistoryAuthorityClosedRefusesRetiredArchiveBeforeStore(t *testing.T) {
+	a, err := newHistoryReadAuthority(context.Background(), port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &countingArchive{}
+	service, err := chatarchive.New(port.JournalScope{ProfileID: "profile", BackendGeneration: "current"}, chatarchive.Dependencies{Authority: a, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods := archivedesktop.Methods(service)
+	list := func() *desktop.Outcome {
+		out, err := methods["chat.retired.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
+		if err != nil || out == nil {
+			t.Fatal(out, err)
+		}
+		return out
+	}
+	if out := list(); out.Status != "ok" || store.calls != 1 {
+		t.Fatal("open authority refused the retired archive", out)
+	}
+	a.close()
+	refused := desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
+	for range 2 {
+		if out := list(); !reflect.DeepEqual(*out, refused) || store.calls != 1 {
+			t.Fatal("closed authority reached the archive", out, store.calls)
+		}
+	}
+	read, _ := json.Marshal(map[string]string{"key": strings.Repeat("a", 64), "digest": strings.Repeat("a", 64)})
+	if out, err := methods["chat.retired.read"].Handle(context.Background(), desktop.Request{Body: read}); err != nil || !reflect.DeepEqual(*out, refused) || store.calls != 1 {
+		t.Fatal("closed authority read the archive", out, err)
 	}
 }

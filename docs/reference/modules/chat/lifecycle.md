@@ -268,7 +268,9 @@ for explicit reads of its profile's `chat-retired-<UUID>` result namespaces.
 These methods reuse the existing archive application service, current history
 read authority, canonical result parser and read-only result claim. They never
 open the active Chat writer's result namespace. The recovery-only
-`chat.archive.list/read` methods remain absent from the normal owner.
+`chat.archive.list/read` methods remain absent from the normal owner. The
+desktop adapter `modules/chat/desktop/archive` maps both reads and their closed
+outcomes; `boot` only registers it when the runtime composed the archive.
 
 Retired entries retain `stored_unconfirmed` provenance. Their opaque keys bind
 the fixed retired namespace and original result key; the original record digest
