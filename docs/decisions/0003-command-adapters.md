@@ -77,11 +77,17 @@ A family PR may choose another admitted word; the checker decides.
 
 A command adapter may import its own module's `contracts`, `app` and `domain`;
 kernel `domain` and `app`; kits; `pkg/ipc`; `gen/desktop/v1`; and
-`transport/cli`. It never imports its own `infra`, another module
+`transport/cli`. This is the set the analyzer allows. It never imports its own `infra`, another module
 (`GO_CROSS_MODULE`), kernel infrastructure, any `desktop` package, another
 `command` package (a subpackage of its own feature included), `transport/desktop`,
 `boot` or `cmd`. Shared wire parsing lives in `transport/cli`, a kit, or one
 adapter that serves several families; sibling adapters never import each other.
+
+Review rule, not enforced by the analyzer: an adapter imports `gen/desktop/v1`
+and `pkg/ipc` only when its family owns a wire protocol, and then the
+wire-to-application mapping stays inside that adapter. A family without a wire
+protocol imports neither. The analyzer allows both unconditionally, so
+reviewers hold this limit.
 
 Only `boot` imports a command package in production code. Module `infra`,
 `transport/*`, kits, kernel and generated code may not import one, and
