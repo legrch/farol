@@ -449,7 +449,7 @@ func TestPreservedProfileCommandNativeRejectsNoncanonicalOwnerBindingsBeforeEffe
 	for _, fault := range []string{"omitted-connector", "empty-connector", "partial-connector"} {
 		t.Run(fault, func(t *testing.T) {
 			in, workspace := preservedProfileFixture(t, true)
-			if len(in.Mutations) != 1 || in.Mutations[0].Binding.Identity.Scope != domain.ScopeOwnerSettings || !reflect.DeepEqual(in.Mutations[0].Binding.Connector, domain.ConnectorOrigin{}) {
+			if len(in.Mutations) != 1 || in.Mutations[0].Binding.Identity.Scope != domain.ScopeOwnerSettings || !reflect.DeepEqual(in.Mutations[0].Binding.Connector, chatport.ComputerConnectorOrigin{}) {
 				t.Fatal("fixture did not retain its owner-settings mutation with zero Connector")
 			}
 			profile := in.Profile
