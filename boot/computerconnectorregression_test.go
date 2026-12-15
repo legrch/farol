@@ -189,6 +189,23 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	if journal.publications != 0 || before.current != nil {
 		t.Fatal("early cancellation published", journal.publications)
 	}
+
+	// An endpoint that fails to start after publication keeps its own cause.
+	failed, journal, _, _, in := newConnectorFixture(t)
+	sentinel := errors.New("endpoint start sentinel")
+	failed.start = func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (connectorEndpoint, error) {
+		return nil, sentinel
+	}
+	if body, err = json.Marshal(in); err != nil {
+		t.Fatal(err)
+	}
+	out, err = failed.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "start-open", Body: body})
+	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("endpoint start failure after publication lost its cause or certainty", out, err)
+	}
+	if journal.publications != 1 {
+		t.Fatal("endpoint start failure replayed the publication", journal.publications)
+	}
 }
 
 func hasCode(err error, code string) bool {

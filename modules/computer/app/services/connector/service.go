@@ -98,6 +98,25 @@ func publicationUnknown(cause error) error {
 	return unconfirmed(cause)
 }
 
+// journalFailure classifies a failed or unverifiable journal call. Resume
+// writes nothing, so only an error that already says unknown stays unknown and
+// anything else is a refusal. A publication whose result acknowledges the
+// original write is unknown whatever error comes with it; otherwise the rule of
+// publicationUnknown applies.
+func journalFailure(resume bool, result port.ConnectorPublication, err error) error {
+	switch {
+	case resume && err != nil && kernel.Marked(err):
+		return err
+	case resume && err != nil:
+		return classify(err)
+	case resume:
+		return failure()
+	case result.OriginalPublished:
+		return unconfirmed(err)
+	}
+	return publicationUnknown(err)
+}
+
 // AfterPublication classifies a failure of the caller's own steps that run
 // after Publish or Resume returned nil, while the participant is written and the
 // caller has not yet settled. Such a failure is never a refusal: it is unknown
@@ -198,21 +217,14 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 		if resume {
 			return failure()
 		}
-		return publicationUnknown(err)
+		return journalFailure(false, result, err)
 	}
 	// A resumed participant keeps its original admission expiry; time is not
 	// part of the seal and execution reissues it from current approval.
 	known := resume && !result.OriginalPublished || !resume && result.OriginalPublished && result.Participant.Grant.ExpiresAt.Equal(s.ceiling.Participant.Grant.ExpiresAt)
 	if err != nil || ctx.Err() != nil || !known || result.Revision == 0 || !authority.SameParticipantCeiling(result.Participant, s.ceiling.Participant) || !authority.SameApprovalPolicy(result.Approval, s.ceiling.Approval) {
 		s.phase = unavailable
-		if err != nil {
-			return publicationUnknown(err)
-		}
-		if resume {
-			// Resume wrote nothing: a readback that does not match is a refusal.
-			return failure()
-		}
-		return publicationUnknown(nil)
+		return journalFailure(resume, result, err)
 	}
 	if err = s.guarded(ctx, func() error { s.phase = active; return nil }); err != nil {
 		if resume {

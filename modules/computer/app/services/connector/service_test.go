@@ -57,6 +57,7 @@ type journal struct {
 	publishes, withdrawals    atomic.Int64
 	publishHook, withdrawHook func()
 	publishErr, withdrawErr   error
+	preCommitErr              error
 	changeResult              func(*port.ConnectorPublication)
 	inSnapshot                atomic.Bool
 }
@@ -82,6 +83,9 @@ func (j *journal) PublishConnector(_ context.Context, v port.ConnectorLaunch) (p
 	defer j.gate.Unlock()
 	if j.p != nil || j.revoked {
 		return port.ConnectorPublication{}, errors.New("fixture duplicate/conflict")
+	}
+	if j.preCommitErr != nil {
+		return port.ConnectorPublication{}, j.preCommitErr
 	}
 	g, err := authority.Derive(j.approval, v.Admission, j.clock.Now())
 	if err != nil {
@@ -331,7 +335,12 @@ func TestPublicationFailureAfterDispatchIsUnknownUnlessCleanlyClassified(t *test
 	}{
 		{"lost reply", func(j *journal) { j.publishErr = lost }, kernel.Unknown, code, lost},
 		{"journal's own unknown", func(j *journal) { j.publishErr = ownUnknown }, kernel.Unknown, "", ownUnknown},
-		{"journal's clean refusal", func(j *journal) { j.publishErr = refusal }, kernel.Refused, "COMPUTER_APPROVAL_NOT_FOUND", refusal},
+		{"journal's clean refusal before the write", func(j *journal) { j.preCommitErr = refusal }, kernel.Refused, "COMPUTER_APPROVAL_NOT_FOUND", refusal},
+		{"refusal contradicting an acknowledged write", func(j *journal) { j.publishErr = refusal }, kernel.Unknown, code, refusal},
+		{"lost reply with an acknowledged but unverifiable write", func(j *journal) {
+			j.publishErr = lost
+			j.changeResult = func(v *port.ConnectorPublication) { v.Revision = 0 }
+		}, kernel.Unknown, code, lost},
 		{"not original", func(j *journal) { j.changeResult = func(v *port.ConnectorPublication) { v.OriginalPublished = false } }, kernel.Unknown, code, nil},
 		{"unknown revision", func(j *journal) { j.changeResult = func(v *port.ConnectorPublication) { v.Revision = 0 } }, kernel.Unknown, code, nil},
 		{"conflicting identity", func(j *journal) {
@@ -361,9 +370,8 @@ func TestPublicationFailureAfterDispatchIsUnknownUnlessCleanlyClassified(t *test
 }
 
 // A guard that fails after the original publication was acknowledged cannot
-// undo the participant, so it is unknown too. Resume writes nothing: its
-// unclassified journal error is unknown by the same rule, but a readback that
-// does not match stays a refusal.
+// undo the participant, so it is unknown too. Resume writes nothing: an
+// unclassified read failure and a readback that does not match stay refusals.
 func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testing.T) {
 	f := newFixture(t)
 	var calls int
@@ -387,8 +395,17 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 		t.Fatal(err)
 	}
 	err = owner.Resume(ctx)
-	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, lost) {
-		t.Fatal("lost resume reply was not unknown", err)
+	if kernel.Of(err) != kernel.Refused || errors.As(err, &failure) && failure.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
+		t.Fatal("a read-only resume failure claimed a possible publication", err)
+	}
+	own := kernel.New(kernel.Unknown, "FIXTURE_OWN_UNKNOWN")
+	k := newFixture(t)
+	r = &lostResumeJournal{resumingJournal: &resumingJournal{journal: k.journal}, err: own}
+	if owner, err = connector.New(&sync.Mutex{}, r, k.guard, k.clock, k.launch); err != nil {
+		t.Fatal(err)
+	}
+	if err = owner.Resume(ctx); err != error(own) {
+		t.Fatal("a marked unknown resume error was reclassified", err)
 	}
 
 	h := newFixture(t)
@@ -468,7 +485,11 @@ func TestWithdrawalNegativeBeforePersistenceAndLateCommitStaysUnavailable(t *tes
 	}
 	refused(t, f.owner.Withdraw(ctx)) // Publication has not yet reached the journal.
 	close(release)
-	refused(t, <-done)
+	// The withdrawal fenced the owner, but the journal acknowledged the late
+	// write, so the publication outcome is unknown, never a clean refusal.
+	if late := <-done; kernel.Of(late) != kernel.Unknown {
+		t.Fatal("late acknowledged commit under a fence was not unknown", late)
+	}
 	if f.journal.p == nil {
 		t.Fatal("fixture did not model late commit")
 	}
@@ -975,5 +996,25 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	}
 	if err = plain.Resume(ctx); err == nil {
 		t.Fatal("resume without the journal capability")
+	}
+}
+
+// A withdrawal that fences the owner while the journal call runs cannot turn an
+// acknowledged write into a refusal, even when a refusal comes with it.
+func TestFencedPublicationWithAcknowledgedWriteIsUnknownDespiteRefusal(t *testing.T) {
+	f := newFixture(t)
+	refusal := authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "fixture")
+	f.journal.publishErr = refusal
+	entered, release := make(chan struct{}), make(chan struct{})
+	f.journal.publishHook = func() { close(entered); <-release }
+	done := make(chan error, 1)
+	go func() { done <- f.owner.Publish(ctx) }()
+	<-entered
+	refused(t, f.owner.Withdraw(ctx))
+	close(release)
+	err := <-done
+	var first *authority.Failure
+	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, refusal) || !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
+		t.Fatal("fenced acknowledged write became a refusal", err)
 	}
 }

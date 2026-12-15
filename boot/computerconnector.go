@@ -351,7 +351,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	slot.endpoint, err = s.start(s.lifetime, binding, methods)
 	if err != nil || slot.endpoint == nil {
 		guard.close()
-		return nil, connectorsvc.AfterPublication(computerUnavailable())
+		return nil, connectorsvc.AfterPublication(errors.Join(computerUnavailable(), err))
 	}
 	endpoint := slot.endpoint.Endpoint()
 	if endpoint.Binding != binding || desktop.ValidateValue("ComputerConnectorEndpoint", endpoint) != nil {
@@ -385,7 +385,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		data, encodeErr := json.Marshal(launch)
 		if encodeErr != nil {
 			guard.close()
-			return nil, connectorsvc.AfterPublication(computerUnavailable())
+			return nil, connectorsvc.AfterPublication(errors.Join(computerUnavailable(), encodeErr))
 		}
 		file, digest, publishErr := publisher.PublishLaunch(ctx, append(data, '\n'))
 		if publishErr != nil {
