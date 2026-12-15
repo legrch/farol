@@ -1130,7 +1130,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringressmethods.go",
       "detail": "conditions other than err != nil",
-      "amount": 8
+      "amount": 7
     },
     {
       "code": "GO_BOOT_LOGIC",

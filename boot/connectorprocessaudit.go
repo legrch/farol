@@ -173,6 +173,6 @@ func (s *computerConnector) processAuditMethod() desktop.Method {
 			}
 			result.State, result.Fact = "observed", value
 		}
-		return ingressOutcome(result, nil)
+		return desktop.Result(result, nil)
 	}}
 }

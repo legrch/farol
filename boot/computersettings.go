@@ -159,7 +159,7 @@ func (s *ComputerIngress) settingsListMethod() desktop.Method {
 		if errors.As(err, &failure) {
 			return &desktop.Outcome{Status: "refused", Code: failure.Code}, nil
 		}
-		return ingressOutcome(value, err)
+		return desktop.Result(value, err)
 	}}
 }
 
@@ -203,7 +203,7 @@ func (s *ComputerIngress) settingsInspectMethod() desktop.Method {
 		if errors.As(err, &failure) {
 			return &desktop.Outcome{Status: "refused", Code: failure.Code}, nil
 		}
-		return ingressOutcome(value, err)
+		return desktop.Result(value, err)
 	}}
 }
 
@@ -245,6 +245,6 @@ func (s *ComputerIngress) settingsSnapshotMethod() desktop.Method {
 		if errors.As(err, &failure) {
 			return &desktop.Outcome{Status: "refused", Code: failure.Code}, nil
 		}
-		return ingressOutcome(value, err)
+		return desktop.Result(value, err)
 	}}
 }

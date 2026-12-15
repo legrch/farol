@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func TestClosedAccessInspectionNativeRetainsOriginalStateAndWriterLock(t *testing.T) {
@@ -100,5 +103,15 @@ func TestClosedAccessInspectionNativeRefusesChangedOrMissingInputs(t *testing.T)
 				}
 			}
 		})
+	}
+}
+
+func TestInspectionCallbackFailureIsAClassifiedRefusal(t *testing.T) {
+	err := &inspectionCallbackFailure{cause: errors.New("unclassified visitor cause")}
+	if got := kernel.Of(err); got != kernel.Refused {
+		t.Fatalf("inspection callback failure classified %v, want Refused", got)
+	}
+	if got := (*inspectionCallbackFailure)(nil).Kind(); got != kernel.Unknown {
+		t.Fatalf("nil inspection callback failure classified %v, want Unknown", got)
 	}
 }

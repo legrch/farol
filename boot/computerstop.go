@@ -32,7 +32,7 @@ func stopOutcome(value any, err error) (*desktop.Outcome, error) {
 	case errors.Is(err, journal.ErrStopCapacity):
 		return &desktop.Outcome{Status: "refused", Code: "computer_stop_capacity"}, nil
 	default:
-		return ingressOutcome(value, err)
+		return desktop.Result(value, err)
 	}
 }
 
@@ -73,7 +73,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 					status.PendingOperationID, status.PendingPhase = &id, &phase
 				}
 			}
-			return ingressOutcome(status, nil)
+			return desktop.Result(status, nil)
 		}},
 		"computer.stop.admit": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
@@ -94,7 +94,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 			if !first || entry.Phase != journal.StopEffectIntent {
 				return stopOutcome(nil, journal.ErrStopRefused)
 			}
-			return ingressOutcome(struct {
+			return desktop.Result(struct {
 				ParentOperationID string `json:"parentOperationId"`
 				Phase             string `json:"phase"`
 				First             bool   `json:"first"`
@@ -123,7 +123,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 			if err != nil {
 				return stopOutcome(nil, err)
 			}
-			return ingressOutcome(struct {
+			return desktop.Result(struct {
 				ParentOperationID string `json:"parentOperationId"`
 				Phase             string `json:"phase"`
 				Delivery          string `json:"delivery"`
@@ -144,7 +144,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 			if err := s.stopOwner.RefuseBeforeStop(ctx, req.ParentOperationID); err != nil {
 				return stopOutcome(nil, err)
 			}
-			return ingressOutcome(struct {
+			return desktop.Result(struct {
 				ParentOperationID string `json:"parentOperationId"`
 				Phase             string `json:"phase"`
 			}{req.ParentOperationID, string(journal.StopRefusedBeforeDispatch)}, nil)

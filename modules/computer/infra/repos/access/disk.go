@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/pkg/descriptor"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )
@@ -194,6 +195,14 @@ type publicationRefusal struct{ cause error }
 
 func (e *publicationRefusal) Error() string { return unavailable().Error() }
 func (e *publicationRefusal) Unwrap() error { return errors.Join(unavailable(), e.cause) }
+
+// Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
+func (e *publicationRefusal) Kind() kernel.Kind {
+	if e == nil {
+		return kernel.Unknown
+	}
+	return kernel.Refused
+}
 
 func (d *disk) writeWithPublication(raw []byte, expected [32]byte, withPublication func(func() error) error) (err error) {
 	if err = d.check(); err != nil {

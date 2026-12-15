@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
 )
 
@@ -635,4 +636,27 @@ func TestLateTemporaryCleanupFailureCannotMasqueradeAsKnownRefusal(t *testing.T)
 		t.Fatal("late entry cleanup failure hid its cause or left a usable owner")
 	}
 	safeStoreError(t, err)
+}
+
+func TestStoreWrappersAreClassifiedRefusals(t *testing.T) {
+	cause := errors.New("unclassified native cause")
+	for name, err := range map[string]error{
+		"constructor":  &constructorFailure{cause: cause},
+		"cleanup":      &cleanupFailure{cause: cause},
+		"store":        &storeFailure{cause: cause},
+		"store refuse": refuse(cause),
+	} {
+		if got := kernel.Of(fmt.Errorf("wrapped: %w", err)); got != kernel.Refused {
+			t.Fatalf("%s classified %v, want Refused", name, got)
+		}
+	}
+	for name, got := range map[string]kernel.Kind{
+		"constructor": (*constructorFailure)(nil).Kind(),
+		"cleanup":     (*cleanupFailure)(nil).Kind(),
+		"store":       (*storeFailure)(nil).Kind(),
+	} {
+		if got != kernel.Unknown {
+			t.Fatalf("nil %s classified %v, want Unknown", name, got)
+		}
+	}
 }

@@ -45,7 +45,7 @@ func settingsMutationResult(operation, workspace, path string, generation uint64
 }
 func settingsMutationOutcome(value *wire.ComputerSettingsMutationResponse, err error) (*desktop.Outcome, error) {
 	if err == nil {
-		return ingressOutcome(value, nil)
+		return desktop.Result(value, nil)
 	}
 	var mutation *mutationct.Failure
 	var workspace *workspacect.Failure
