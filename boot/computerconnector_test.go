@@ -24,13 +24,22 @@ type connectorJournalFixture struct {
 	*settingsStoreFixture
 	publications, withdrawals int
 	lost                      bool
+	// preAdmitErr is a refusal the journal returns before it attempts Admit;
+	// readbackErr is a failure after Admit already committed the participant.
+	preAdmitErr, readbackErr error
 }
 
 func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
 	j.publications++
+	if j.preAdmitErr != nil {
+		return port.ConnectorPublication{}, j.preAdmitErr
+	}
 	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
 	if err != nil {
 		return port.ConnectorPublication{}, err
+	}
+	if j.readbackErr != nil {
+		return port.ConnectorPublication{}, j.readbackErr
 	}
 	if j.lost {
 		return port.ConnectorPublication{}, errors.New("lost publication response")

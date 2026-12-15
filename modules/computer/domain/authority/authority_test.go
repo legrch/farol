@@ -263,7 +263,7 @@ func TestNilFailureIsUnknownWithoutCode(t *testing.T) {
 
 func TestUnknownEffectCodesNeverClassifyAsRefusals(t *testing.T) {
 	refused := Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
-	for _, code := range []string{"WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED"} {
+	for _, code := range []string{"WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN"} {
 		for _, source := range []string{"native-workspace", "operation-store", "connector-owner"} {
 			unknown := Fail(code, source)
 			if unknown.Kind() != kernel.Unknown || unknown.FailureCode() != code {
