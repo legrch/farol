@@ -58,7 +58,9 @@ func TestSystemTimerStopWithdrawsUnreadEvent(t *testing.T) {
 		ch, stop := System{}.Timer(time.Millisecond)
 		time.Sleep(time.Second)
 		synctest.Wait()
-		stop()
+		if !stop() {
+			t.Fatal("Stop of an expired, unread timer reported false")
+		}
 		select {
 		case <-ch:
 			t.Fatal("event readable after Stop")

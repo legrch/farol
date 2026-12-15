@@ -39,6 +39,7 @@ func (s *Semaphore) Enter(ctx context.Context) error {
 	}
 }
 
-// Leave releases the slot taken by one successful Enter. Leave without a
-// successful Enter blocks.
+// Leave releases the slot taken by one successful Enter. The caller must call
+// it exactly once for each successful Enter; an unmatched Leave would release
+// another caller's slot or block while the slot is free.
 func (s *Semaphore) Leave() { <-s.slot }

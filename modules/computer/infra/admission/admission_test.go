@@ -2,6 +2,7 @@ package admission
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -76,33 +77,36 @@ func TestCancelledWaiterDoesNotTakeSlot(t *testing.T) {
 	})
 }
 
-// lateEndedContext reports no error on the first Err check, as a live context
-// does at the pre-check, then ends before the select: Done is already closed.
+// lateEndedContext wraps a real cancellable context. Its first Err call (the
+// pre-check) sees a live context; its second call, which Enter makes only after
+// taking the slot, cancels the real context first. That reaches the
+// post-acquisition recheck deterministically with a compliant context.
 type lateEndedContext struct {
 	context.Context
-	done  chan struct{}
-	calls atomic.Int32
+	cancel context.CancelFunc
+	calls  atomic.Int32
 }
 
-func (c *lateEndedContext) Done() <-chan struct{} { return c.done }
-
 func (c *lateEndedContext) Err() error {
-	if c.calls.Add(1) == 1 {
-		return nil
+	if c.calls.Add(1) >= 2 {
+		c.cancel()
 	}
-	return context.Canceled
+	return c.Context.Err()
 }
 
 // A context that ends while the slot is free is never admitted, and the
-// refused caller leaves the slot free for a live one. The select sees both
-// cases ready and picks at random, so many rounds exercise the recheck.
+// refused caller leaves the slot free for a live one.
 func TestEndedContextNeverAdmittedWhenSlotFree(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		s := New()
-		ctx := &lateEndedContext{Context: context.Background(), done: make(chan struct{})}
-		close(ctx.done)
-		if err := s.Enter(ctx); err == nil {
-			t.Fatalf("round %d: caller with an ended context was admitted", i)
+		inner, cancelInner := context.WithCancel(context.Background())
+		ctx := &lateEndedContext{Context: inner, cancel: cancelInner}
+		if err := s.Enter(ctx); !errors.Is(err, context.Canceled) {
+			cancelInner()
+			t.Fatalf("round %d: Enter with a context that ended after the slot was taken = %v, want context.Canceled", i, err)
+		}
+		if ctx.calls.Load() < 2 {
+			t.Fatalf("round %d: Enter did not recheck the context after taking the slot", i)
 		}
 		live, cancel := context.WithTimeout(context.Background(), wait)
 		if err := s.Enter(live); err != nil {

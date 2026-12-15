@@ -57,7 +57,11 @@ func TestTimersFireAndRecord(t *testing.T) {
 	if !f.Fire(1, at) {
 		t.Fatal("a Ticker did not fire again")
 	}
-	<-kc
+	select {
+	case <-kc:
+	default:
+		t.Fatal("second tick not delivered")
+	}
 	if stopTimer() {
 		t.Fatal("Stop of a fired timer reported true, unlike time.Timer")
 	}
