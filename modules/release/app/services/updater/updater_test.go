@@ -50,23 +50,26 @@ func closedHelperNativeSnapshot(file *os.File) (snapshot closedHelperNativeLease
 		return snapshot, err
 	}
 	var inner error
-	err = raw.Control(func(fd uintptr) {
-		var st unix.Stat_t
-		if inner = unix.Fstat(int(fd), &st); inner != nil {
-			return
-		}
-		var flags, fdflags int
-		flags, inner = unix.FcntlInt(fd, unix.F_GETFL, 0)
-		if inner != nil {
-			return
-		}
-		fdflags, inner = unix.FcntlInt(fd, unix.F_GETFD, 0)
-		if inner != nil {
-			return
-		}
-		snapshot = closedHelperNativeLease{uint64(st.Dev), uint64(st.Ino), uint32(st.Mode), st.Size, flags, fdflags}
-	})
+	err = raw.Control(func(fd uintptr) { snapshot, inner = closedHelperNativeSnapshotFD(fd) })
 	return snapshot, errors.Join(err, inner)
+}
+
+// closedHelperNativeSnapshotFD reads one descriptor by number only: nothing is
+// wrapped, closed or reconfigured.
+func closedHelperNativeSnapshotFD(fd uintptr) (closedHelperNativeLease, error) {
+	var st unix.Stat_t
+	if err := unix.Fstat(int(fd), &st); err != nil {
+		return closedHelperNativeLease{}, err
+	}
+	flags, err := unix.FcntlInt(fd, unix.F_GETFL, 0)
+	if err != nil {
+		return closedHelperNativeLease{}, err
+	}
+	fdflags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)
+	if err != nil {
+		return closedHelperNativeLease{}, err
+	}
+	return closedHelperNativeLease{uint64(st.Dev), uint64(st.Ino), uint32(st.Mode), st.Size, flags, fdflags}, nil
 }
 func closedHelperNativeIdentity(file *os.File) (map[string]any, error) {
 	st, err := closedHelperNativeSnapshot(file)
@@ -109,10 +112,10 @@ func TestClosedHelperNativeChild(t *testing.T) {
 	if mode == "" {
 		t.Skip("declared inherited fixture child only")
 	}
-	// The production take wraps fd3..fd6 itself; this wrapper only observes fd5.
-	lease := os.NewFile(5, "fixture-BORROWED-lease")
+	// The production take wraps fd3..fd6 itself, once; fd5 is observed here by
+	// number only, so no second wrapper can close it.
 	until := time.Now().Add(3 * time.Second)
-	before, snapshotErr := closedHelperNativeSnapshot(lease)
+	before, snapshotErr := closedHelperNativeSnapshotFD(5)
 	if snapshotErr != nil {
 		t.Fatal(snapshotErr)
 	}
@@ -122,8 +125,10 @@ func TestClosedHelperNativeChild(t *testing.T) {
 	// is read and closed: all four inherited roles are still their original
 	// descriptors, so no reused number can stand in for a closed role.
 	take := deps.take
+	var borrowed port.UpdaterLease
 	deps.take = func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) {
 		input, channels, lease, err := take()
+		borrowed = lease
 		if err == nil {
 			_ = closedHelperNativeWitness(&receipt)
 		}
@@ -163,7 +168,7 @@ func TestClosedHelperNativeChild(t *testing.T) {
 	if err != nil {
 		receipt.Error = err.Error()
 	}
-	receipt.After, snapshotErr = closedHelperNativeSnapshot(lease)
+	receipt.After, snapshotErr = closedHelperNativeSnapshotFD(5)
 	if snapshotErr != nil {
 		t.Error(snapshotErr)
 	}
@@ -179,9 +184,10 @@ func TestClosedHelperNativeChild(t *testing.T) {
 		t.Fatal(marshalErr)
 	}
 	fmt.Println("CLOSED_HELPER_FIXTURE_TERMINAL " + string(data))
-	// This wrapper is BORROWED. Never Close, seek, change flags, or unlock it.
-	// The fixture process's eventual exit is observed separately by the parent.
-	runtime.KeepAlive(lease)
+	// The production wrapper is BORROWED. Never Close, seek, change flags, or
+	// unlock it; keep it reachable so no finalizer closes fd5. The fixture
+	// process's eventual exit is observed separately by the parent.
+	runtime.KeepAlive(borrowed)
 }
 
 type closedHelperNativeCommand struct {
