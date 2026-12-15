@@ -136,10 +136,19 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 	claims := len(h.claimed)
 	admit := func(name string, cmd port.LedgerAdmission[*attempt]) {
 		t.Helper()
+		// The check precedes the Gate: a malformed admission never waits
+		// behind it, so the armed Lock signal stays open.
+		locked := h.gate.armAttempt()
 		defer func() {
 			if r := recover(); r != ErrNoRecord {
 				t.Fatalf("%s: recovered %v, want ErrNoRecord", name, r)
 			}
+			select {
+			case <-locked:
+				t.Fatalf("%s: took the ledger gate before refusing", name)
+			default:
+			}
+			h.gate.attempt.Store(nil)
 		}()
 		refusal, err := h.view.Admit(context.Background(), cmd)
 		t.Fatalf("%s: returned %v %v instead of panicking", name, refusal, err)
@@ -158,10 +167,15 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 
 func TestViewAdmitReleasesTheGateWhenDecidePanics(t *testing.T) {
 	h := newViewHarness(t)
+	decidePanic := errors.New("decide panicked")
 	func() {
-		defer func() { _ = recover() }()
+		defer func() {
+			if r := recover(); r != decidePanic {
+				t.Fatalf("recovered %v, want the Decide sentinel", r)
+			}
+		}()
 		_, _ = h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{},
-			Decide: func(port.LedgerHeld[*attempt]) ledger.Refusal { panic("decide") }})
+			Decide: func(port.LedgerHeld[*attempt]) ledger.Refusal { panic(decidePanic) }})
 	}()
 	if len(LedgerFixtureOf(h.ledger).Records()) != 0 || len(h.claimed) != 0 {
 		t.Fatal("a panicking Decide inserted or claimed")
