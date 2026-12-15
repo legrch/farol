@@ -2034,7 +2034,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestwire.go",
       "detail": "conditions other than err != nil",
-      "amount": 24
+      "amount": 23
     },
     {
       "code": "GO_BOOT_LOGIC",
