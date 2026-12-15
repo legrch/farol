@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	"strconv"
 	"sync"
 
@@ -156,35 +157,35 @@ func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slo
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	ledger := s.mutations
-	ledger.mu.Lock()
+	held := ledger.lockLedger()
 	runOwnsAdmission := run != nil && ledger.selfTestRun == run && run.ledger == ledger && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !ledger.stagePending && !ledger.stageClosed && ledger.scratchPreflight == nil
-	if run != nil && !runOwnsAdmission || ledger.scratchAdmissionPendingLocked() && !runOwnsAdmission {
-		ledger.mu.Unlock()
+	if run != nil && !runOwnsAdmission || held.ScratchPending() && !runOwnsAdmission {
+		held.Leave()
 		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
 	// Scratch reserves its admission before its durable prepare. Do not let a
 	// Shell start enter between that reservation and the native staging lease.
-	for _, prior := range ledger.operations {
+	for _, prior := range held.Records() {
 		if prior != nil && prior.stageScratch && prior.pending {
-			ledger.mu.Unlock()
+			held.Leave()
 			return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 		}
 	}
 	// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
-	if ledger.frozen || ledger.processDraining || ledger.recoveryReserved || ledger.operations[operation] != nil || len(ledger.operations) >= 4096 {
-		ledger.mu.Unlock()
+	if held.State().Frozen || held.State().Draining || held.State().Reserved || held.Record(operation) != nil || ledgerdomain.Full(held.Len()) {
+		held.Leave()
 		return nil, connectorProcessUnknown()
 	}
 	record := &settingsMutationOperation{generation: generation, pending: true, connectorScope: true, selfTestRun: run, process: &connectorProcessOperation{owner: slot, collectionDone: make(chan struct{}), auditCommand: command}}
-	ledger.operations[operation] = record
-	ledger.mu.Unlock()
+	held.Insert(operation, record)
+	held.Leave()
 	finish := func(err error, beforeStart bool) {
-		ledger.mu.Lock()
+		held := ledger.lockLedger()
 		record.failure, record.pending, record.settled = err, false, beforeStart
 		if beforeStart {
 			close(record.process.collectionDone)
 		}
-		ledger.mu.Unlock()
+		held.Leave()
 	}
 	if err = s.root.claim(operation); err != nil {
 		finish(err, true)
@@ -198,9 +199,9 @@ func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slo
 	// Copy original provenance once and pass the identical value to both owners.
 	selected := processsvc.ConnectorReservationScope{Host: slot.Host(), OwnerID: s.root.ownerID, ComputerID: s.root.computerID,
 		CallID: call, ComputerGeneration: generation, Generation: callGeneration}
-	ledger.mu.Lock()
+	held = ledger.lockLedger()
 	record.process.origin = selected
-	ledger.mu.Unlock()
+	held.Leave()
 	reservation, err := repository.ConnectorProcessReservation(selected)
 	if err != nil || reservation == nil {
 		err = connectorProcessRefusal("PROCESS_UNAVAILABLE")
@@ -224,13 +225,13 @@ func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slo
 		return nil, err
 	}
 	seal := prepared.Seal()
-	ledger.mu.Lock()
+	held = ledger.lockLedger()
 	record.workspace, record.path = seal.WorkspaceID, seal.Cwd
 	record.process.contract, record.process.service, record.process.workspace = contract, service, workspace
 	// A concurrent retirement that saw pending has already permanently refused.
 	// A freeze already visible after selection also prevents entering Start.
-	frozen := ledger.frozen || ledger.processDraining || ledger.recoveryReserved
-	ledger.mu.Unlock()
+	frozen := held.State().Frozen || held.State().Draining || held.State().Reserved
+	held.Leave()
 	if frozen {
 		err = connectorProcessRefusal("PROCESS_UNAVAILABLE")
 		finish(err, true)
@@ -284,23 +285,23 @@ func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorS
 		return nil, err
 	}
 	ledger := s.mutations
-	ledger.mu.Lock()
-	record := ledger.operations[operation]
+	held := ledger.lockLedger()
+	record := held.Record(operation)
 	if record == nil {
-		ledger.mu.Unlock()
+		held.Leave()
 		return s.observeStoredProcess(ctx, current, operation, request, nativeProcessObservation)
 	}
 	if record.process == nil {
-		ledger.mu.Unlock()
+		held.Leave()
 		return nil, connectorProcessRefusal("PROCESS_HANDLE_MISMATCH")
 	}
 	if record.pending || record.process.cancelUnknown || record.process.collectionErr != nil {
-		ledger.mu.Unlock()
+		held.Leave()
 		return nil, connectorProcessUnknown()
 	}
 	retained := record.process
 	contract, workspace := retained.contract, retained.workspace
-	ledger.mu.Unlock()
+	held.Leave()
 	if contract == nil || workspace == nil {
 		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}

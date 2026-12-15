@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -39,8 +40,8 @@ type processReadObservation struct {
 
 // Caller holds the ledger gate. Only the original, still-running publication
 // has a wait witness. A finished attempt without its ACK stays unknown.
-func (a *processReadObservation) ledgerCurrentLocked() (<-chan struct{}, error) {
-	record := a.ledger.operations[a.operation]
+func (a *processReadObservation) ledgerCurrentLocked(held *operationsvc.Scope[*settingsMutationOperation]) (<-chan struct{}, error) {
+	record := held.Record(a.operation)
 	if a.original == nil && record != nil || a.original != nil &&
 		(record != a.original || record.pending || record.process != a.process || a.process == nil || a.process.cancelUnknown || a.process.collectionErr != nil) {
 		return nil, &processsvc.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
@@ -59,9 +60,9 @@ func (a *processReadObservation) WithSnapshot(ctx context.Context, participant s
 		var fence error
 		var pending <-chan struct{}
 		err := a.connectorProcessObservation.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
-			a.ledger.mu.Lock()
-			defer a.ledger.mu.Unlock()
-			pending, fence = a.ledgerCurrentLocked()
+			held := a.ledger.lockLedger()
+			defer held.Leave()
+			pending, fence = a.ledgerCurrentLocked(held)
 			if fence != nil {
 				return fence
 			}

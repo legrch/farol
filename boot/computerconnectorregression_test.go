@@ -61,7 +61,7 @@ func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "connector_open_refused_before_publication" || len(out.Data) != 0 {
 		t.Fatal("pure constructor refusal lost exact phase", out, err)
 	}
-	if journal.publications != 0 || endpoint.methods != nil || s.slotNow() != nil || s.root.used.State(request.OperationID) == fence.Absent {
+	if journal.publications != 0 || endpoint.methods != nil || s.slotNow() != nil || s.root.claims().State(request.OperationID) == fence.Absent {
 		t.Fatal("constructor refusal published or discarded its consumed operation")
 	}
 	if duplicate, err := method.Handle(context.Background(), request); err == nil && duplicate != nil && (duplicate.Status == "ok" || duplicate.Code == "connector_open_refused_before_publication") {
@@ -401,15 +401,15 @@ func connectorGuardClosed(slot *connectorSlot) bool {
 // connectorPendLedger leaves one pending operation in the recovery ledger, so
 // the next recovery checkpoint finds it unsettled.
 func connectorPendLedger(s *computerConnector) {
-	s.mutations.mu.Lock()
-	s.mutations.operations["raced-pending"] = &settingsMutationOperation{pending: true}
-	s.mutations.mu.Unlock()
+	s.mutations.fixture().Gate().Lock()
+	s.mutations.fixture().Records()["raced-pending"] = &settingsMutationOperation{pending: true}
+	s.mutations.fixture().Gate().Unlock()
 }
 
 func connectorRecoveryReserved(s *computerConnector) bool {
-	s.mutations.mu.Lock()
-	defer s.mutations.mu.Unlock()
-	return s.mutations.recoveryReserved
+	s.mutations.fixture().Gate().Lock()
+	defer s.mutations.fixture().Gate().Unlock()
+	return s.mutations.fixture().State().Reserved
 }
 
 func connectorStoreUnavailable(err error) bool {
@@ -529,14 +529,14 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 			if slot == nil || !slot.StartupUncertain() || !connectorGuardClosed(slot) || (slot.Transport() != nil) != test.transport {
 				t.Fatal("failed Open did not keep its uncertain slot behind a closed guard with its transport")
 			}
-			if j.publications != publications+1 || j.withdrawals != withdrawals || s.sessionFixture().RecentOpens() != attempts+1 || s.root.used.State("failed-open") == fence.Absent {
+			if j.publications != publications+1 || j.withdrawals != withdrawals || s.sessionFixture().RecentOpens() != attempts+1 || s.root.claims().State("failed-open") == fence.Absent {
 				t.Fatal("failed Open published, withdrew or consumed the wrong amount", j.publications-publications, j.withdrawals-withdrawals, s.sessionFixture().RecentOpens()-attempts)
 			}
 			if test.recovery && (connectorRecoveryReserved(s) || !s.sessionFixture().Closed().Consumed) {
 				t.Fatal("failed recovery Open leaked its reservation or restored its origin")
 			}
 			if again, err := s.Open(context.Background(), "after-failed-open", in); again != nil || err == nil || j.publications != publications+1 ||
-				s.sessionFixture().RecentOpens() != attempts+1 || s.root.used.State("after-failed-open") != fence.Absent || len(p.take()) != 0 {
+				s.sessionFixture().RecentOpens() != attempts+1 || s.root.claims().State("after-failed-open") != fence.Absent || len(p.take()) != 0 {
 				t.Fatal("an Open after the unknown one republished or consumed anything", again, err)
 			}
 			first, second := s.Shutdown(), s.Shutdown()
@@ -667,7 +667,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			if log := p.take(); !slices.Equal(log, test.want.log) {
 				t.Fatalf("effects %v, want %v", log, test.want.log)
 			}
-			claimed := s.root.used.State("refused-open") != fence.Absent
+			claimed := s.root.claims().State("refused-open") != fence.Absent
 			if j.publications != 0 || j.withdrawals != 0 || s.slotNow() != nil || claimed != test.want.claimed || (s.sessionFixture().RecentOpens() == 1) != test.want.attempted {
 				t.Fatal("refusal before publication had an effect", j.publications, j.withdrawals, claimed, s.sessionFixture().RecentOpens())
 			}

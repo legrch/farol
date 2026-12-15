@@ -17,10 +17,10 @@ func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) 
 		t.Fatal("group-only settlement authorized scratch staging")
 	}
 	const id = "00000000-0000-4000-8000-000000000001"
-	ledger := &SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background(), operations: map[string]*settingsMutationOperation{
+	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, map[string]*settingsMutationOperation{
 		id:      {stageScratch: true, pending: true, path: mutation.ScratchPath(id)},
 		"prior": prior,
-	}}
+	})
 	if lease, err := ledger.beginSelfTestStage(context.Background(), id); err == nil || lease != nil || ledger.stagePending {
 		t.Fatal("group-only prior process crossed the staging gate")
 	}
@@ -71,12 +71,12 @@ func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 
 func TestScratchReservationBlocksFileMutationBeforeEffect(t *testing.T) {
 	s, _, journal, native, _ := connectorMutationFixture(t)
-	s.mutations.operations["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
+	s.mutations.fixture().Records()["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
 	if out, err := s.mutate(context.Background(), s.slotNow(), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("connector mutation crossed scratch reservation", out, err)
 	}
 	owner, _, ownerJournal, ownerNative, in := settingsEditFixture(t)
-	owner.operations["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
+	owner.fixture().Records()["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
 	if out, err := owner.edit(context.Background(), "edit", in); err == nil || out != nil || ownerJournal.admits != 0 || ownerNative.calls != 0 {
 		t.Fatal("settings mutation crossed scratch reservation", out, err)
 	}
@@ -84,10 +84,10 @@ func TestScratchReservationBlocksFileMutationBeforeEffect(t *testing.T) {
 
 func TestStageGateNeverClaimsAdmissionWithoutEvidence(t *testing.T) {
 	for _, ledger := range []*SettingsMutationIngress{
-		{},
-		{stageBaseline: true},
-		{stageOwner: &computerStageOwner{}},
-		{stageBaseline: true, stageOwner: &computerStageOwner{}, operations: nil},
+		withLedger(&SettingsMutationIngress{}, nil),
+		withLedger(&SettingsMutationIngress{stageBaseline: true}, nil),
+		withLedger(&SettingsMutationIngress{stageOwner: &computerStageOwner{}}, nil),
+		withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}}, nil),
 	} {
 		called := false
 		if err := ledger.withSelfTestStage(context.Background(), "00000000-0000-4000-8000-000000000001", func(context.Context, int, NativeRoot) error { called = true; return nil }, func(err error) error { return err }); err == nil || called || ledger.stagePending {
@@ -97,12 +97,12 @@ func TestStageGateNeverClaimsAdmissionWithoutEvidence(t *testing.T) {
 }
 
 func TestStageRetirementPreservesUnconfirmedOutcome(t *testing.T) {
-	ledger := &SettingsMutationIngress{stagePending: true, operations: make(map[string]*settingsMutationOperation)}
+	ledger := withLedger(&SettingsMutationIngress{stagePending: true}, nil)
 	var failure *mutationct.Failure
 	if err := ledger.freezeForRetirement(); !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Retry != "never" {
 		t.Fatal("stage retirement was promoted to settled", err)
 	}
-	if err := ledger.freezeForRetirement(); !errors.As(err, &failure) || !ledger.frozen {
+	if err := ledger.freezeForRetirement(); !errors.As(err, &failure) || !ledger.fixture().State().Frozen {
 		t.Fatal("retirement lost sticky result", err)
 	}
 }

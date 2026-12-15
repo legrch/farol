@@ -58,7 +58,7 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	if err != nil || first == nil || first.Phase != "completed" || first.Publication != "durable" || first.Origin.ConnectorGeneration != 9007199254740993 || first.Origin.CallID != "original-call" {
 		t.Fatal("original mutation failed", first, err)
 	}
-	if len(s.mutations.operations) != 1 || s.mutations.operations["original"].connector == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
+	if len(s.mutations.fixture().Records()) != 1 || s.mutations.fixture().Records()["original"].connector == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
 		t.Fatal("not one shared attempt")
 	}
 	for i := 0; i < 2; i++ {
@@ -106,7 +106,7 @@ func TestConnectorMutationRootPreservesUncertaintyAfterClose(t *testing.T) {
 			}
 			_, _ = s.mutate(context.Background(), s.slotNow(), "original", "call", connectorWriteFixture())
 			reconnectMutationFixture(t, s, in)
-			if len(s.mutations.operations) != 1 {
+			if len(s.mutations.fixture().Records()) != 1 {
 				t.Fatal("connector close discarded mutation owner")
 			}
 			out, err := s.observeMutation(context.Background(), s.slotNow(), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
@@ -131,7 +131,7 @@ func TestConnectorMutationRootLateDisclosureCanObserveWithoutRenewal(t *testing.
 	s, access, journal, native, in := connectorMutationFixture(t)
 	native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
 	out, err := s.mutate(context.Background(), s.slotNow(), "original", "call", connectorWriteFixture())
-	if err == nil || out != nil || journal.saves != 1 || native.calls != 1 || s.mutations.operations["original"].settled {
+	if err == nil || out != nil || journal.saves != 1 || native.calls != 1 || s.mutations.fixture().Records()["original"].settled {
 		t.Fatal("late disclosure treated as completed delivery", out, err)
 	}
 	reconnectMutationFixture(t, s, in)
@@ -165,7 +165,7 @@ func TestConnectorMutationRootSharesSettingsKeyAndRetirement(t *testing.T) {
 	if out, err := s.observeMutation(context.Background(), s.slotNow(), "settings", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); err == nil || out != nil || journal.loads != 0 {
 		t.Fatal("connector observed Settings as its own operation", out, err)
 	}
-	if len(s.mutations.operations) != 2 || len(journal.records) != 2 || s.mutations.freezeForRetirement() != nil {
+	if len(s.mutations.fixture().Records()) != 2 || len(journal.records) != 2 || s.mutations.freezeForRetirement() != nil {
 		t.Fatal("shared ledger did not retain both settled operations")
 	}
 }
@@ -300,5 +300,32 @@ func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *test
 		if out != nil || !errors.As(err, &classified) || classified.Code != code || journal.admits != 1 || journal.loads != 1 || native.calls != 1 {
 			t.Fatal("cold observation ignored a new ledger owner", out, err, code)
 		}
+	}
+}
+
+// The connector mutation ceiling result is its own: a full ledger refuses a
+// fresh connector mutation as outcome-unknown in the operation store, before
+// the operation ID is claimed and before any effect. It is not the Settings,
+// process or scratch ceiling result and is not wrapped as unsettled.
+func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
+	s, _, journal, native, _ := connectorMutationFixture(t)
+	fillSettledLedger(t, s.mutations, 4095)
+	last, err := s.mutate(context.Background(), s.slotNow(), "last-mutation", "last-call", connectorWriteFixture())
+	if err != nil || last == nil || last.Phase != "completed" {
+		t.Fatal("mutation within the ceiling refused", last, err)
+	}
+	claims, admits, calls := operationClaims(s.root), journal.admits, native.calls
+	out, err := s.mutate(context.Background(), s.slotNow(), "over-ceiling", "over-call", connectorWriteFixture())
+	var failure *mutationct.Failure
+	var unsettled *connectorMutationUnsettled
+	if out != nil || !errors.As(err, &failure) || errors.As(err, &unsettled) ||
+		*failure != (mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		t.Fatal("full ledger did not return the connector mutation ceiling result", out, err)
+	}
+	if ledgerSize(s.mutations) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {
+		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
+	}
+	if err := s.root.claim("over-ceiling"); err != nil {
+		t.Fatal("claim set refused a fresh ID beside a full ledger", err)
 	}
 }

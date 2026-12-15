@@ -4,16 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -79,6 +83,46 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 		t.Fatal("rejoin changed state")
 	}
 }
+
+// The initial exclusion check is only a fast refusal. Model a competing
+// reservation after that check, during the approval read and before insertion.
+// The fixture injects ledger state, not a recovery Open or a native self-test.
+func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
+	for _, gate := range []string{"recovery", "scratch"} {
+		t.Run(gate, func(t *testing.T) {
+			s, store, journal, native, in := settingsEditFixture(t)
+			claims := s.computer.claims().Len()
+			reserved := false
+			store.after = func() {
+				store.after = nil
+				if !s.fixture().TryLock() {
+					t.Fatal("approval read held the ledger lock")
+				}
+				defer s.fixture().Gate().Unlock()
+				if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims {
+					t.Fatal("operation already admitted before approval refresh")
+				}
+				if gate == "recovery" {
+					s.fixture().State().Reserved = true
+				} else {
+					s.stagePending = true
+				}
+				reserved = true
+			}
+			out, err := s.edit(context.Background(), "raced-edit", in)
+			if !reserved || out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
+				t.Fatal("late exclusion did not refuse the edit", reserved, out, err)
+			}
+			if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
+				t.Fatal("refused edit recorded a claim or dispatched an effect")
+			}
+			if gate == "recovery" && !s.fixture().State().Reserved || gate == "scratch" && !s.stagePending {
+				t.Fatal("refused edit released another owner's reservation")
+			}
+		})
+	}
+}
+
 func TestSettingsMutationRevocationAndKnownResultRemainDistinct(t *testing.T) {
 	for _, stage := range []string{"before", "after admission", "after effect"} {
 		t.Run(stage, func(t *testing.T) {
@@ -346,5 +390,177 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 	}
 	if err := s.freezeForRetirement(); err != nil {
 		t.Fatal("pure refusal blocked retirement", err)
+	}
+}
+
+// Ledger and claim-set reads and writes for the operation pins below. Each
+// takes the lock that guards its state today; a move of that state changes
+// these helpers, not the pins.
+// fixture reads the operation ledger without its lock, as tests read its
+// fields before the ledger moved.
+func (s *SettingsMutationIngress) fixture() operationsvc.LedgerFixture[*settingsMutationOperation] {
+	return operationsvc.LedgerFixtureOf(s.ledger)
+}
+
+// claims reads the root's claim set without its lock.
+func (s *ComputerIngress) claims() operationsvc.Fixture { return operationsvc.FixtureOf(s.operations) }
+
+// withClaims gives a literal root its claim set, as its constructor does.
+func withClaims(root *ComputerIngress) *ComputerIngress {
+	claims, err := computerClaims(root)
+	if err != nil {
+		panic(err)
+	}
+	root.operations = claims
+	return root
+}
+
+// withLedger gives a literal ledger owner its ledger, as its constructor does,
+// holding records. Without a root it claims through a root of its own.
+func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
+	root := s.computer
+	if root == nil {
+		root = withClaims(&ComputerIngress{})
+	}
+	ledger, err := settingsLedger(s, root.operations)
+	if err != nil {
+		panic(err)
+	}
+	s.ledger = ledger
+	for id, record := range records {
+		s.fixture().Records()[id] = record
+	}
+	return s
+}
+
+func ledgerSize(s *SettingsMutationIngress) int {
+	s.fixture().Gate().Lock()
+	defer s.fixture().Gate().Unlock()
+	return len(s.fixture().Records())
+}
+
+func ledgerRecord(s *SettingsMutationIngress, operation string) (settingsMutationOperation, bool) {
+	s.fixture().Gate().Lock()
+	defer s.fixture().Gate().Unlock()
+	record := s.fixture().Records()[operation]
+	if record == nil {
+		return settingsMutationOperation{}, false
+	}
+	return *record, true
+}
+
+func ledgerRecoveryReserved(s *SettingsMutationIngress) bool {
+	s.fixture().Gate().Lock()
+	defer s.fixture().Gate().Unlock()
+	return s.fixture().State().Reserved
+}
+
+// fillSettledLedger inserts n settled records with no owner, the state a
+// known pure refusal leaves. They block nothing but the ledger ceiling.
+func fillSettledLedger(t *testing.T, s *SettingsMutationIngress, n int) {
+	t.Helper()
+	s.fixture().Gate().Lock()
+	defer s.fixture().Gate().Unlock()
+	for i := range n {
+		s.fixture().Records()[fmt.Sprint("settled-filler-", i)] = &settingsMutationOperation{settled: true}
+	}
+}
+
+func dropLedgerRecord(s *SettingsMutationIngress, operation string) {
+	s.fixture().Gate().Lock()
+	defer s.fixture().Gate().Unlock()
+	delete(s.fixture().Records(), operation)
+}
+
+func operationClaimed(root *ComputerIngress, operation string) bool {
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	return root.claims().State(operation) != fence.Absent
+}
+
+func operationClaims(root *ComputerIngress) int {
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	return root.claims().Len()
+}
+
+// NF-1512-CAP (a). The ledger keeps at most 4,096 records of this lifetime,
+// settled ones included. The edit that fills it succeeds; the next fresh edit
+// is refused with the Settings ceiling result before it claims its operation
+// ID or reaches any effect. The claim set has no such bound: a fresh claim
+// outside the ledger, even of the refused ID, still succeeds.
+func TestSettingsMutationLedgerCeilingRefusesBeforeClaim(t *testing.T) {
+	s, _, journal, native, in := settingsEditFixture(t)
+	// Real edits scan the ledger twice each, so a full run of them is
+	// quadratic; settled fillers stand in for all but one.
+	fillSettledLedger(t, s, 4094)
+	if out, err := s.edit(context.Background(), "edit-0", in); err != nil || out == nil || out.Phase != "completed" {
+		t.Fatal("settled edit failed", out, err)
+	}
+	if ledgerSize(s) != 4095 {
+		t.Fatal("settled edits were not retained", ledgerSize(s))
+	}
+	last, err := s.edit(context.Background(), "last-edit", in)
+	if err != nil || last == nil || last.Phase != "completed" || last.Publication != "durable" {
+		t.Fatal("edit within the ceiling refused", last, err)
+	}
+	claims, admits, saves, calls := operationClaims(s.computer), journal.admits, journal.saves, native.calls
+	out, err := s.edit(context.Background(), "over-ceiling", in)
+	var classified *mutationct.Failure
+	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" || errors.As(err, &classified) {
+		t.Fatal("full ledger did not return the Settings ceiling refusal", out, err)
+	}
+	if ledgerSize(s) != 4096 || operationClaimed(s.computer, "over-ceiling") || operationClaims(s.computer) != claims ||
+		journal.admits != admits || journal.saves != saves || native.calls != calls {
+		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
+	}
+	if _, ok := ledgerRecord(s, "over-ceiling"); ok {
+		t.Fatal("refused edit left a record")
+	}
+	for _, id := range []string{"fresh-claim", "over-ceiling"} {
+		if err := s.computer.claim(id); err != nil {
+			t.Fatal("claim set refused a fresh ID beside a full ledger", id, err)
+		}
+	}
+	if out, err = s.edit(context.Background(), "edit-0", in); out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
+		t.Fatal("settled operation ID regained an attempt", out, err)
+	}
+}
+
+// NF-1512-CAP (b). An ID already claimed elsewhere in this lifetime, with room
+// in the ledger: the edit inserts its record first, then the claim refuses it.
+// The record stays as a settled failure with the claim's refusal and no owner,
+// no effect runs, the original refusal is what an observer reads, and the ID
+// never regains an attempt.
+func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
+	s, _, journal, native, in := settingsEditFixture(t)
+	if err := s.computer.claim("preclaimed"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.edit(context.Background(), "preclaimed", in)
+	var failure *workspacect.Failure
+	if out != nil || !errors.As(err, &failure) || *failure != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
+	}
+	record, ok := ledgerRecord(s, "preclaimed")
+	if !ok || record.pending || !record.settled || record.failure != err || record.contract != nil || record.connectorScope ||
+		record.workspace != in.WorkspaceId || record.path != in.RelativePath || record.generation != 3 {
+		t.Fatalf("preclaimed edit left the wrong record %#v", record)
+	}
+	if journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
+		t.Fatal("preclaimed edit reached an effect")
+	}
+	observed, observeErr := s.observe(context.Background(), settingsRead("preclaimed", in))
+	if observed != nil || observeErr != err || journal.loads != 0 {
+		t.Fatal("observer did not read the retained refusal", observed, observeErr, journal.loads)
+	}
+	if out, err = s.edit(context.Background(), "preclaimed", in); out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
+		t.Fatal("preclaimed operation ID regained an attempt", out, err)
+	}
+	if again, ok := ledgerRecord(s, "preclaimed"); !ok || again != record || ledgerSize(s) != 1 || native.calls != 0 {
+		t.Fatal("repeat changed the settled record")
+	}
+	if err := s.freezeForRetirement(); err != nil {
+		t.Fatal("settled refusal blocked retirement", err)
 	}
 }

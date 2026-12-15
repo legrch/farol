@@ -47,7 +47,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				if out.Status != "unknown" || len(out.Steps) != 1 || out.Steps[0].Status != "unknown" || out.Steps[0].Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Steps[0].Operation != id {
 					t.Fatalf("scratch uncertainty lost its original reason or became a known refusal: %+v", out)
 				}
-				if journal.admits != 0 || native.calls != 0 || s.mutations.operations[id] != nil || s.mutations.selfTestRun != nil {
+				if journal.admits != 0 || native.calls != 0 || s.mutations.fixture().Records()[id] != nil || s.mutations.selfTestRun != nil {
 					t.Fatal("refused scratch reached a child admission or native operation")
 				}
 				phase := state.OutcomeUnknown

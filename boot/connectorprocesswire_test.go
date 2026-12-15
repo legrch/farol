@@ -138,9 +138,9 @@ func TestConnectorProcessWireRetainsOnlyPreFilteredAuditCommand(t *testing.T) {
 			if out.Status != "ok" || native.spawns != 1 {
 				t.Fatal("audit affected process start")
 			}
-			s.mutations.mu.Lock()
-			command := s.mutations.operations["wire-process"].process.auditCommand
-			s.mutations.mu.Unlock()
+			s.mutations.fixture().Gate().Lock()
+			command := s.mutations.fixture().Records()["wire-process"].process.auditCommand
+			s.mutations.fixture().Gate().Unlock()
 			details := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{}, command, test.filter)
 			encoded, err := json.Marshal(details)
 			if err != nil || details.Command.State != test.state || details.Command.Text != test.text || strings.Contains(string(encoded), "PRIVATE-") {
@@ -259,7 +259,7 @@ func TestConnectorProcessWireCancelRetainsOneAckWithoutSettlement(t *testing.T) 
 			t.Fatal("cancel ACK repeated effect or lost identities", out.Status, out.Code)
 		}
 	}
-	if s.mutations.operations["wire-process"].settled {
+	if s.mutations.fixture().Records()["wire-process"].settled {
 		t.Fatal("cancel ACK settled command")
 	}
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-first", processWireCancel(s)); out.Status == "ok" || n.cancels != 1 {
@@ -272,7 +272,7 @@ func TestConnectorProcessWireCancellationFailurePermanentlyFencesOwner(t *testin
 	processWireStarted(t, s)
 	n.cancelErr = errors.New("lost cancellation ACK")
 	n.cancelIO = func() {
-		if s.mutations.operations["wire-process"].settled {
+		if s.mutations.fixture().Records()["wire-process"].settled {
 			t.Fatal("retirement may pass during cancel")
 		}
 	}
@@ -311,7 +311,7 @@ func TestConnectorProcessWireLateCancelWithdrawalCannotDiscloseAck(t *testing.T)
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-late", processWireCancel(s)); out.Status != "unknown" || n.cancels != 1 {
 		t.Fatal("late stale cancellation ACK disclosed", out.Status, out.Code)
 	}
-	p := s.mutations.operations["wire-process"]
+	p := s.mutations.fixture().Records()["wire-process"]
 	if p.settled || !p.process.cancelUnknown {
 		t.Fatal("lost current cancellation settled")
 	}
@@ -417,7 +417,7 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 			if _, err := s.retainProcess(context.Background(), s.slotNow(), started.OperationId); err != nil {
 				t.Fatal(err)
 			}
-			p := s.mutations.operations[started.OperationId].process
+			p := s.mutations.fixture().Records()[started.OperationId].process
 			before := p.publication
 			request := processWireCancel(s)
 			code, status := "PROCESS_ALREADY_EXITED", "refused"
@@ -438,7 +438,7 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 			if out.Status != status || out.Code != code || n.cancels != 0 || p.cancelling {
 				t.Fatalf("unexpected control: %+v signals=%d", out, n.cancels)
 			}
-			if mode == "known" && (p.cancelUnknown || p.publication != before || !s.mutations.operations[started.OperationId].settled) {
+			if mode == "known" && (p.cancelUnknown || p.publication != before || !s.mutations.fixture().Records()[started.OperationId].settled) {
 				t.Fatal("known exit changed original settlement")
 			}
 			if mode == "unknown-cancel" && !p.cancelUnknown {
@@ -461,10 +461,10 @@ func TestConnectorNoOpCancelBeforeExitPublicationDrainsWithoutRewritingResult(t 
 	if out.Status != "ok" || json.Unmarshal(out.Data, &cancelled) != nil || cancelled.Status != "already_terminal" || child.cancels != 1 {
 		t.Fatal("no-op Cancel poisoned the reaped process", out)
 	}
-	s.mutations.mu.Lock()
-	record := s.mutations.operations["wire-process"]
+	s.mutations.fixture().Gate().Lock()
+	record := s.mutations.fixture().Records()["wire-process"]
 	premature := record.settled || publisher.publishes != 0 || record.process.cancelUnknown
-	s.mutations.mu.Unlock()
+	s.mutations.fixture().Gate().Unlock()
 	if premature {
 		t.Fatal("Cancel ACK published or settled an unobserved exit")
 	}

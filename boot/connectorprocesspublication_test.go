@@ -30,7 +30,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
 	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Scope != scope || publisher.result.Intent != intent ||
-		s.mutations.operations[start.OperationID].settled || s.slotNow() == originalSlot {
+		s.mutations.fixture().Records()[start.OperationID].settled || s.slotNow() == originalSlot {
 		t.Fatal("connector replacement lost original publication or provenance")
 	}
 	request := processct.ReadRequest{Handle: start.Handle}
@@ -66,7 +66,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	if out, err := readStoredFixture(cold, current, physical, coldRequest); out != nil || err == nil {
 		t.Fatal("cold saved bytes bypassed a changed physical root", out, err)
 	}
-	if store.loads != 2 || store.reserves != 0 || physical.spawns != 0 || physical.reads != 0 || len(cold.mutations.operations) != 0 {
+	if store.loads != 2 || store.reserves != 0 || physical.spawns != 0 || physical.reads != 0 || len(cold.mutations.fixture().Records()) != 0 {
 		t.Fatal("cold read recreated execution or settlement")
 	}
 }
@@ -95,7 +95,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
 			if publisher.result == nil || publisher.result.Scope != scope || publisher.result.Intent != intent ||
-				string(publisher.result.Observation.Stdout) != "saved" || s.mutations.operations[start.OperationID].settled {
+				string(publisher.result.Observation.Stdout) != "saved" || s.mutations.fixture().Records()[start.OperationID].settled {
 				t.Fatal("late READ fence discarded private original output")
 			}
 			if out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {

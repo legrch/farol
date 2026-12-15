@@ -18,13 +18,13 @@ import (
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	continuitysvc "github.com/legrch/farol/modules/computer/app/services/continuity"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -51,7 +51,7 @@ type ComputerIngress struct {
 	accountClock        chatport.AccountClock
 	peer                wire.Context
 	ownerID, computerID string
-	used                *fence.Fence // every claimed operation ID of this lifetime; mu serialises it
+	operations          *operationsvc.Service // claim set of this lifetime; mu is its gate until P10
 	tasks               map[string]bool
 	turns               map[string]bool
 	unknown             bool
@@ -101,8 +101,23 @@ func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, pee
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID, used: fence.New(), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
+	owner := &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID, tasks: make(map[string]bool), turns: make(map[string]bool)}
+	owner.operations, err = computerClaims(owner)
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	return owner, nil
 }
+
+// computerClaims builds the root's one claim set. The root state lock is its
+// gate until the root state moves (P10), so a poison and a claim stay one
+// serialized decision.
+func computerClaims(root *ComputerIngress) (*operationsvc.Service, error) {
+	return operationsvc.New(operationsvc.Dependencies{Gate: &root.mu, Revoked: root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+}
+
+// revoked is read by the claim set with mu held.
+func (s *ComputerIngress) revoked() bool { return s.unknown }
 
 // The claim set records every consumed operation ID for this backend lifetime.
 // Nothing is evicted and no count refuses a claim: an ID stays claimed until the
@@ -112,12 +127,8 @@ func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, pee
 // Close, read-intent withdrawal and authority Deactivate claim like any other
 // call: with no capacity to reach they need no reserve.
 func (s *ComputerIngress) claim(operation string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.unknown || !desktop.ValidID(operation) || s.used.Claim(operation) != nil {
-		return workspacect.StoreUnavailable()
-	}
-	return nil
+	_, err := s.operations.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+	return err
 }
 func (s *ComputerIngress) poison() {
 	// Withdraw before all separate storage/Chat cleanup. Unknown never permits a

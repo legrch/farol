@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -19,17 +20,17 @@ type selfTestRunLease struct {
 	stop                 func() bool
 	autoStop             func() bool
 	released             chan struct{}
-	active               bool                         // protected by ledger.mu
-	callDone             chan struct{}                // protected by ledger.mu
-	cleanupStarted       bool                         // protected by ledger.mu; never retried
-	fixtureWriteStarted  bool                         // protected by ledger.mu; never retried
-	fixtureEditStarted   bool                         // protected by ledger.mu; never retried
+	active               bool                         // protected by the ledger gate (lockLedger)
+	callDone             chan struct{}                // protected by the ledger gate (lockLedger)
+	cleanupStarted       bool                         // protected by the ledger gate (lockLedger); never retried
+	fixtureWriteStarted  bool                         // protected by the ledger gate (lockLedger); never retried
+	fixtureEditStarted   bool                         // protected by the ledger gate (lockLedger); never retried
 	fixtureWriteHash     string                       // set only from the durable original receipt
 	fixtureFileIdentity  mutation.DirectoryIdentity   // in-memory native publication witness
 	fixtureFileHash      string                       // bound to that exact witness
 	fixtureOperation     string                       // exact durable connector operation
-	fixtureCustody       port.ScratchFileCustody      // protected by ledger.mu
-	scratchCustody       port.ScratchDirectoryCustody // protected by ledger.mu
+	fixtureCustody       port.ScratchFileCustody      // protected by the ledger gate (lockLedger)
+	scratchCustody       port.ScratchDirectoryCustody // protected by the ledger gate (lockLedger)
 	scratchIdentity      mutation.DirectoryIdentity
 }
 
@@ -37,12 +38,12 @@ func (s *SettingsMutationIngress) beginSelfTestRun(ctx context.Context, operatio
 	if s == nil || ctx == nil || ctx.Err() != nil || !mutation.ScratchLeaf(mutation.ScratchPath(operation)) || !mutation.Identifier(workspace, 120) {
 		return nil, workspacect.StoreUnavailable()
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.operations == nil || s.operations[operation] != nil || s.selfTestRun != nil || s.scratchPreflight != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || ctx.Err() != nil {
+	held := s.lockLedger()
+	defer held.Leave()
+	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || held.Record(operation) != nil || s.selfTestRun != nil || s.scratchPreflight != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || ctx.Err() != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	for _, previous := range s.operations {
+	for _, previous := range held.Records() {
 		if !stagingPriorEligible(previous) {
 			return nil, workspacect.StoreUnavailable()
 		}
@@ -62,17 +63,17 @@ func (r *selfTestRunLease) abandonUnstarted() error {
 		return workspacect.StoreUnavailable()
 	}
 	s := r.ledger
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !r.abandonUnstartedLocked() {
+	held := s.lockLedger()
+	defer held.Leave()
+	if !r.abandonUnstartedLocked(held) {
 		return workspacect.StoreUnavailable()
 	}
 	return nil
 }
 
-func (r *selfTestRunLease) abandonUnstartedLocked() bool {
+func (r *selfTestRunLease) abandonUnstartedLocked(held *operationsvc.Scope[*settingsMutationOperation]) bool {
 	s := r.ledger
-	if s.selfTestRun != r || r.active || s.stagePending || s.operations[r.operation] != nil {
+	if s.selfTestRun != r || r.active || s.stagePending || held.Record(r.operation) != nil {
 		return false
 	}
 	s.selfTestRun = nil

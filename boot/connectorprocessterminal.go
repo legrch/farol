@@ -25,11 +25,11 @@ func (s *computerConnector) retainProcessResult(ctx context.Context, operation s
 	if !ok {
 		return "", connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
-	ledger.mu.Lock()
-	record := ledger.operations[operation]
+	held := ledger.lockLedger()
+	record := held.Record(operation)
 	for record != nil && record == original && record.process != nil && record.process.cancelling {
 		done := record.process.cancelDone
-		ledger.mu.Unlock()
+		held.Leave()
 		if done == nil {
 			return "", connectorProcessUnknown()
 		}
@@ -38,51 +38,51 @@ func (s *computerConnector) retainProcessResult(ctx context.Context, operation s
 		case <-ctx.Done():
 			return "", connectorProcessUnknown()
 		}
-		ledger.mu.Lock()
-		record = ledger.operations[operation]
+		held = ledger.lockLedger()
+		record = held.Record(operation)
 	}
-	if ledger.frozen || record == nil || record != original || record.pending || record.process == nil || record.process.cancelUnknown || record.process.collectionErr != nil || record.process.service == nil || capture == nil {
-		ledger.mu.Unlock()
+	if held.State().Frozen || record == nil || record != original || record.pending || record.process == nil || record.process.cancelUnknown || record.process.collectionErr != nil || record.process.service == nil || capture == nil {
+		held.Leave()
 		return "", connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
 	retained := record.process
 	if retained.capturing || retained.publishAttempted {
-		ledger.mu.Unlock()
+		held.Leave()
 		return "", connectorProcessRefusal("PROCESS_RESULT_ATTEMPT_CONSUMED")
 	}
 	retained.capturing = true
-	ledger.mu.Unlock()
+	held.Leave()
 	result, err := capture(ctx)
-	ledger.mu.Lock()
+	held = ledger.lockLedger()
 	if err != nil || result == nil {
 		retained.capturing = false
-		ledger.mu.Unlock()
+		held.Leave()
 		if err != nil {
 			return "", err
 		}
 		return "", connectorProcessUnknown()
 	}
-	if ledger.frozen || ctx.Err() != nil || ledger.operations[operation] != original || record.process != retained ||
+	if held.State().Frozen || ctx.Err() != nil || held.Record(operation) != original || record.process != retained ||
 		retained.cancelling || retained.cancelUnknown || retained.collectionErr != nil ||
 		!processsvc.ValidTerminalResult(*result) || result.Scope != retained.origin || result.Intent.OperationID != operation {
 		retained.capturing = false
-		ledger.mu.Unlock()
+		held.Leave()
 		return "", connectorProcessUnknown()
 	}
 	copy := result.Clone()
 	retained.result, retained.publishAttempted = &copy, true
 	retained.publicationDone = make(chan struct{})
-	ledger.mu.Unlock()
+	held.Leave()
 	// Publication is outside current-owner/app/ledger gates. The retained copy
 	// survives any late error, but visible stored bytes cannot settle a lost ACK.
 	digest, err := publisher.PublishProcessTerminal(ctx, result.Clone())
 	decoded, decodeErr := hex.DecodeString(digest)
-	ledger.mu.Lock()
-	defer ledger.mu.Unlock()
+	held = ledger.lockLedger()
+	defer held.Leave()
 	defer close(retained.publicationDone)
 	retained.capturing = false
 	if err != nil || ctx.Err() != nil || decodeErr != nil || len(decoded) != 32 || strings.ToLower(digest) != digest ||
-		ledger.frozen || ledger.operations[operation] != original || record.process != retained || retained.cancelling || retained.cancelUnknown || retained.collectionErr != nil {
+		held.State().Frozen || held.Record(operation) != original || record.process != retained || retained.cancelling || retained.cancelUnknown || retained.collectionErr != nil {
 		err = connectorProcessUnknown()
 		record.failure = err
 		return "", err

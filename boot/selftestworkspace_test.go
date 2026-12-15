@@ -70,7 +70,7 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	run.scratchIdentity, run.scratchCustody = dirID, &fileWorkspaceHold{}
 	run.fixtureFileIdentity, run.fixtureCustody = fileID, &fileWorkspaceHold{}
 	run.fixtureFileHash, run.fixtureEditStarted, run.fixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
-	s.mutations.operations[runID] = &settingsMutationOperation{workspace: "work", stageScratch: true, scratchCreated: true, settled: true, selfTestRun: run}
+	s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", stageScratch: true, scratchCreated: true, settled: true, selfTestRun: run}
 	ids, _ := selfTestIDsV3(runID)
 	plan := &connectorSelfTestPlan{connector: s, slot: s.slotNow(), workspace: "work", ids: ids, run: run}
 	result := plan.workspaceCheck(context.Background(), "directory search", ids.directorySearch)
@@ -203,7 +203,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				run.fixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
 				run.fixtureCustody = &fileWorkspaceHold{}
 				run.fixtureFileHash, run.fixtureEditStarted, run.fixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
-				s.mutations.operations[runID] = &settingsMutationOperation{workspace: "work", stageScratch: true, scratchCreated: true, settled: true, selfTestRun: run}
+				s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", stageScratch: true, scratchCreated: true, settled: true, selfTestRun: run}
 				if scenario == "withdraw" {
 					wrapper.afterSearch = func() { access.approval.Generation++; access.PutApproval(access.approval) }
 				}

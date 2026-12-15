@@ -463,7 +463,7 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 		}
 	}
 	publications := j.publications
-	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || s.root.used.State("storm") != fence.Absent || s.slotNow() != nil {
+	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || s.root.claims().State("storm") != fence.Absent || s.slotNow() != nil {
 		t.Fatal("burst beyond the window allowance admitted an Open", err)
 	}
 	clock.now = clock.now.Add(connectorOpenWindow)
@@ -975,9 +975,9 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		if connectorAdmissionHeld(s) != 1 {
 			t.Error("gate released while start-window requests were queued")
 		}
-		s.mutations.mu.Lock()
-		operations := len(s.mutations.operations)
-		s.mutations.mu.Unlock()
+		s.mutations.fixture().Gate().Lock()
+		operations := len(s.mutations.fixture().Records())
+		s.mutations.fixture().Gate().Unlock()
 		if operations != 0 || native.calls != 0 || journal.admits != 0 || journal.saves != 0 || selections.Load() != 0 || len(asynchronous) != 0 {
 			t.Errorf("an effect happened while the slot was incomplete: operations=%d native=%d admits=%d saves=%d selections=%d answered=%d",
 				operations, native.calls, journal.admits, journal.saves, selections.Load(), len(asynchronous))
@@ -1034,9 +1034,9 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 			t.Fatal("a start-window handler never finished")
 		}
 	}
-	s.mutations.mu.Lock()
-	operations := len(s.mutations.operations)
-	s.mutations.mu.Unlock()
+	s.mutations.fixture().Gate().Lock()
+	operations := len(s.mutations.fixture().Records())
+	s.mutations.fixture().Gate().Unlock()
 	if operations != 3 || native.calls != 3 || journal.admits != 3 || journal.saves != 3 || selections.Load() != 0 {
 		t.Fatalf("after Open: operations=%d native=%d admits=%d saves=%d selections=%d", operations, native.calls, journal.admits, journal.saves, selections.Load())
 	}
@@ -1334,7 +1334,7 @@ func TestComputerConnectorProductionAdmissionSerializesCloseBehindOpen(t *testin
 	if s.slotNow() != nil || j.publications != 1 || starts.Load() != 1 || endpoint.closes != 1 || j.withdrawals != 1 {
 		t.Fatalf("effects: publications=%d starts=%d closes=%d withdrawals=%d", j.publications, starts.Load(), endpoint.closes, j.withdrawals)
 	}
-	if s.root.used.State("cancelled-close") != fence.Absent {
+	if s.root.claims().State("cancelled-close") != fence.Absent {
 		t.Fatal("the cancelled waiter claimed its operation")
 	}
 }

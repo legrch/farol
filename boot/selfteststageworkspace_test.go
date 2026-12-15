@@ -26,7 +26,7 @@ func (stagedScratchMissingCustody) CreateStagedScratch(_ context.Context, r port
 func TestStagedScratchMissingCustodyIsUnknownBeforeSave(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: "/work", Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := &SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background(), operations: map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stageScratch: true}}}
+	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stageScratch: true}})
 	w := &stagedScratchWorkspace{ledger: ledger, operation: id, native: stagedScratchMissingCustody{}, hold: true}
 	selected, err := w.BeginStage(context.Background(), port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work"}, Operation: mutation.Scratch{Binding: binding}})
 	if err != nil {
@@ -49,7 +49,7 @@ func TestStagedScratchMissingCustodyIsUnknownBeforeSave(t *testing.T) {
 func TestStagedScratchWorkspaceBindsOriginalOperationAndWorkspace(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: "/work", Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := &SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background(), operations: map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stageScratch: true}}}
+	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stageScratch: true}})
 	w := &stagedScratchWorkspace{ledger: ledger, operation: id, native: filesystem.NewMutable("/work")}
 	request := port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work"}, Operation: mutation.Scratch{Binding: binding}}
 	foreign := request
@@ -57,7 +57,7 @@ func TestStagedScratchWorkspaceBindsOriginalOperationAndWorkspace(t *testing.T) 
 	if value, err := w.BeginStage(context.Background(), foreign); value != nil || err == nil {
 		t.Fatal("foreign workspace admitted")
 	}
-	if ledger.operations[id].stageAttempted {
+	if ledger.fixture().Records()[id].stageAttempted {
 		t.Fatal("foreign request consumed original attempt")
 	}
 	selected, err := w.BeginStage(context.Background(), request)
@@ -86,7 +86,7 @@ func TestStagedScratchWorkspaceBindsOriginalOperationAndWorkspace(t *testing.T) 
 func TestStagedScratchExecuteCancellationReachesOriginalLease(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: "/work", Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := &SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background(), operations: map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stageScratch: true}}}
+	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stageScratch: true}})
 	w := &stagedScratchWorkspace{ledger: ledger, operation: id, native: filesystem.NewMutable("/work")}
 	selected, err := w.BeginStage(context.Background(), port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work"}, Operation: mutation.Scratch{Binding: binding}})
 	if err != nil {

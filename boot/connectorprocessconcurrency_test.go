@@ -13,19 +13,19 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 		t.Run(busy, func(t *testing.T) {
 			s, _, child, _ := processWireFixture(t)
 			start := processWireStarted(t, s)
-			s.mutations.mu.Lock()
-			p := s.mutations.operations[start.OperationId].process
+			s.mutations.fixture().Gate().Lock()
+			p := s.mutations.fixture().Records()[start.OperationId].process
 			p.capturing, p.cancelling = busy == "capture", busy == "cancel"
-			s.mutations.mu.Unlock()
+			s.mutations.fixture().Gate().Unlock()
 			out, err := s.cancelProcess(context.Background(), s.slotNow(), "cancel-busy", start.OperationId, start.Handle)
 			var failure *processct.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != 0 {
 				t.Fatal("unadmitted control became unknown or reached the child", out, err)
 			}
-			s.mutations.mu.Lock()
+			s.mutations.fixture().Gate().Lock()
 			p.capturing, p.cancelling = false, false
 			unknown := p.cancelUnknown
-			s.mutations.mu.Unlock()
+			s.mutations.fixture().Gate().Unlock()
 			if unknown {
 				t.Fatal("busy refusal poisoned the original operation")
 			}
@@ -99,7 +99,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			collectionDone := processCollectionDone(s, start.OperationId)
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
-			record := s.mutations.operations[start.OperationId]
+			record := s.mutations.fixture().Records()[start.OperationId]
 			if !record.process.cancelUnknown || record.settled || record.process.collectionErr == nil || child.reads != 0 ||
 				child.spawns != 1 || journal.reserves != 1 || s.drainProcessesForRetirement(context.Background()) == nil {
 				t.Fatal("later root completion erased uncertainty or repeated execution")
