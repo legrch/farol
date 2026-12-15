@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -112,3 +113,113 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 type inspectionBufferCloser struct{ *bytes.Buffer }
 
 func (inspectionBufferCloser) Close() error { return nil }
+
+// Seam characterization for inspect-native-state over a disposable closed
+// profile (real journals and locks; no app, child or provider).
+func seamNativeStateFixture(t *testing.T) ProfileBinding {
+	t.Helper()
+	if !*ingressNative {
+		t.Skip("Requires exclusive native lane and -ingress-native")
+	}
+	parent := filepath.Join("..", "_output", "tmp")
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(parent, "native-state-seam-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root, err = filepath.Abs(root); err == nil {
+		root, err = filepath.EvalSymlinks(root)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(root); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, name := range []string{"computer", "computer/mutations", "chat", "task"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var p, c, m unix.Stat_t
+	if unix.Lstat(root, &p) != nil || unix.Lstat(filepath.Join(root, "chat"), &c) != nil || unix.Lstat(filepath.Join(root, "computer"), &m) != nil {
+		t.Fatal("fixture identity")
+	}
+	journal, err := chatrepo.New(context.Background(), chatrepo.Root{Path: filepath.Join(root, "chat"), ProfileID: "inspection-profile", Device: uint64(c.Dev), Inode: c.Ino, OwnerUID: c.Uid}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := journal.OpenFresh(context.Background(), chatport.JournalScope{ProfileID: "inspection-profile", BackendGeneration: "original-backend"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.Close(); err != nil {
+		t.Fatal(err)
+	}
+	mutations, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: filepath.Join(root, "computer"), Device: uint64(m.Dev), Inode: m.Ino, OwnerUID: m.Uid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mutations.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return ProfileBinding{ProfileID: "inspection-profile", Root: root, Device: uint64(p.Dev), Inode: p.Ino}
+}
+
+func TestNativeSeamNativeStateOutputBytes(t *testing.T) {
+	binding := seamNativeStateFixture(t)
+	args := []string{"inspect-native-state", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+	var output, diagnostics bytes.Buffer
+	if code := Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionBufferCloser{&output}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
+		t.Fatal(code, diagnostics.String())
+	}
+	physical := func(name string) string {
+		var s unix.Stat_t
+		if err := unix.Lstat(filepath.Join(binding.Root, name), &s); err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf(`{"device":"%d","inode":"%d"}`, s.Dev, s.Ino)
+	}
+	snapshot, err := os.ReadFile(filepath.Join(binding.Root, "chat", "chat-lifecycle.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(snapshot)
+	expected := fmt.Sprintf(`{"schema":"farol-native-state-inspection/1","inspectionBuildId":%q,"profileId":"inspection-profile","profileRoot":%s,"chatRoot":%s,"observedChatGeneration":"original-backend","chatSnapshotSha256":%q,"chatVersion":3,"chatWriteCount":0,"chatTurnCount":0,"chatIncarnationCount":1,"chatRetirementRecorded":false,"computerRoot":%s,"emptyMutationRoot":%s,"mutationLock":%s,"recoveryAuthorized":false}`+"\n",
+		BuildID, physical(""), physical("chat"), hex.EncodeToString(digest[:]), physical("computer"), physical("computer/mutations"), physical("computer/.mutation-writer.lock"))
+	if output.String() != expected {
+		t.Fatalf("command bytes changed:\n got %q\nwant %q", output.String(), expected)
+	}
+}
+
+func TestNativeSeamNativeStateRefusals(t *testing.T) {
+	cases := map[string]string{
+		"missing-root":  "*mutation.Failure(COMPUTER_MUTATION_STORE_UNAVAILABLE)",
+		"missing-lock":  "*mutation.Failure(COMPUTER_MUTATION_STORE_UNAVAILABLE)",
+		"staged-record": "*mutation.Failure(COMPUTER_MUTATION_STORE_NOT_EMPTY)",
+	}
+	for _, kind := range []string{"missing-root", "missing-lock", "staged-record"} {
+		t.Run(kind, func(t *testing.T) {
+			binding := seamNativeStateFixture(t)
+			var err error
+			switch kind {
+			case "missing-root":
+				err = os.RemoveAll(filepath.Join(binding.Root, "computer", "mutations"))
+			case "missing-lock":
+				err = os.Remove(filepath.Join(binding.Root, "computer", ".mutation-writer.lock"))
+			case "staged-record":
+				err = os.WriteFile(filepath.Join(binding.Root, "computer", "mutations", ".retained-unknown.tmp"), []byte("unknown staging"), 0600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			value, err := inspectNativeState(context.Background(), binding)
+			if got := seamError(err); got != cases[kind] || value != nil {
+				t.Fatalf("refusal changed: %q visits=0", got)
+			}
+		})
+	}
+}

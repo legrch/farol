@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -505,5 +506,106 @@ func TestPreservedProfileNativeRefusesChangedPriorArchive(t *testing.T) {
 	raw, err := os.ReadFile(file)
 	if err != nil || string(raw) != "changed" {
 		t.Fatal("refusal repaired or discarded changed evidence", err)
+	}
+}
+
+func TestNativeSeamPreservedProfileObservationBytes(t *testing.T) {
+	for _, withFile := range []bool{true, false} {
+		t.Run(fmt.Sprintf("owner-records=%t", withFile), func(t *testing.T) {
+			in, _ := preservedProfileFixture(t, false, withFile)
+			computer := filepath.Join(in.Profile.Root, "computer")
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			var access, retained string
+			visits := 0
+			err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
+				visits++
+				access = seamJSON(t, v.Access)
+				if withFile != (v.Mutations != nil) || withFile == (v.EmptyMutations != nil) {
+					t.Fatal("wrong mutation branch")
+				}
+				if withFile {
+					retained = seamJSON(t, *v.Mutations)
+				} else {
+					retained = seamJSON(t, *v.EmptyMutations)
+				}
+				return nil
+			})
+			if err != nil || visits != 1 {
+				t.Fatal(seamError(err), visits)
+			}
+			if want := seamDirectAccess(t, computer, in.Profile.ProfileID, in.OwnerID, in.ComputerID, in.AccessDigest); access != want {
+				t.Fatalf("access observation bytes changed:\n got %s\nwant %s", access, want)
+			}
+			direct := ""
+			root := seamMutationRoot(t, computer)
+			if withFile {
+				_, err = mutationrepo.InspectOwnerCompleted(ctx, root, mutationrepo.OwnerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, seamConvert[[]mutationrepo.ExpectedOwnerRecord](t, in.Mutations), func(v mutationrepo.OwnerInspection) error {
+					direct = seamJSON(t, v)
+					return nil
+				})
+			} else {
+				err = mutationrepo.WithClosedEmptyInspection(ctx, root, func(v mutationrepo.EmptyInspection) error {
+					direct = seamJSON(t, v)
+					return nil
+				})
+			}
+			if err != nil || retained != direct {
+				t.Fatalf("mutation observation bytes changed: %v\n got %s\nwant %s", err, retained, direct)
+			}
+		})
+		if t.Failed() {
+			return
+		}
+	}
+}
+
+func TestNativeSeamPreservedProfileRefusalsAndLockOrder(t *testing.T) {
+	cases := map[string]string{
+		"access-digest":      "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
+		"access-binding":     "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]",
+		"missing-root":       "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nPROFILE_ROOT_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(PROFILE_ROOT_REFUSED)[*errors.joinError(PROFILE_ROOT_REFUSED)[*errors.joinError(PROFILE_ROOT_REFUSED)[*profile.Failure(PROFILE_ROOT_REFUSED)[profile.Code(PROFILE_ROOT_REFUSED)]]]]]]]]",
+		"expected-record":    "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)[*mutation.Failure(COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)]]]]]]]",
+		"access-and-records": "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
+		"late-chat":          "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*handoff.Failure(CHAT_HANDOFF_STORE_UNAVAILABLE)[handoff.Code(CHAT_HANDOFF_STORE_UNAVAILABLE)]; results.Code(CHAT_RESULT_STORAGE_REFUSED); handoff.Code(CHAT_HANDOFF_REFUSED)]]]]]]]]",
+	}
+	for _, kind := range []string{"access-digest", "access-binding", "missing-root", "expected-record", "access-and-records", "late-chat"} {
+		t.Run(kind, func(t *testing.T) {
+			in, _ := preservedProfileFixture(t, false)
+			switch kind {
+			case "access-digest":
+				in.AccessDigest[0]++
+			case "access-binding":
+				in.ComputerID = "other-computer"
+			case "missing-root":
+				if err := os.RemoveAll(filepath.Join(in.Profile.Root, "computer", "mutations")); err != nil {
+					t.Fatal(err)
+				}
+			case "expected-record":
+				in.Mutations[0].SHA256 = strings.Repeat("f", 64)
+			case "access-and-records":
+				in.AccessDigest[0]++
+				in.Mutations[0].SHA256 = strings.Repeat("f", 64)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			visits := 0
+			err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
+				visits++
+				if kind == "late-chat" {
+					if err := os.WriteFile(filepath.Join(v.Chat.Path, "late-unknown"), []byte("retained"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return nil
+			})
+			wantVisits := 0
+			if kind == "late-chat" {
+				wantVisits = 1
+			}
+			if got := seamError(err); got != cases[kind] || visits != wantVisits {
+				t.Fatalf("refusal changed: %q visits=%d", got, visits)
+			}
+		})
 	}
 }
