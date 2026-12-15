@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -175,5 +177,32 @@ func TestInspectorEmptyRoundTrip(t *testing.T) {
 	})
 	if !errors.Is(err, sentinel) || visits != 1 {
 		t.Fatal(err, visits)
+	}
+}
+
+// The restart variant is the one reached: with the machine's current boot
+// session pinned as the before-session it refuses as an unverified restart,
+// unlike the ordinary preserved inspection given the same input.
+func TestInspectorRestartReachesTheRestartInspection(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the machine-restart inspection is Darwin-only")
+	}
+	raw, err := exec.Command("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := strings.ToLower(strings.TrimSpace(string(raw)))
+	ctx := context.Background()
+	root := Root{Path: "/private/tmp/never-opened-by-port-test", Device: 1, Inode: 2}
+	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	got := Inspector{}.InspectPreservedAfterRestart(ctx, portRoot(root), port.ClosedMutationSelection(selection), nil, session, func(port.ClosedPreservedInspection) error {
+		t.Fatal("unverified restart reached the visitor")
+		return nil
+	})
+	_, want := InspectPreservedAfterMachineRestart(ctx, root, selection, nil, session, func(PreservedInspection) error { return nil })
+	_, ordinary := InspectPreserved(ctx, root, selection, nil, func(PreservedInspection) error { return nil })
+	var failure *Failure
+	if !portTestSame(got, want) || portTestSame(got, ordinary) || !errors.As(got, &failure) || failure.Code != "COMPUTER_MACHINE_RESTART_UNVERIFIED" {
+		t.Fatal("restart inspection not reached", got, want, ordinary)
 	}
 }
