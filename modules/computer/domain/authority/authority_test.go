@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // These are pure policy fixtures, not native filesystem/provider evidence.
@@ -236,4 +238,25 @@ func TestExclusionBudgetAndRootScopedApproval(t *testing.T) {
 	}
 	_, err := Derive(a, n, now)
 	failure(t, err, "AUTHORITY_INFLATION_DENIED", "task-admission")
+}
+
+func TestFailureClassifiesItselfAsARefusal(t *testing.T) {
+	f := Fail("COMPUTER_REFUSED", "source")
+	if f.Kind() != kernel.Refused || f.FailureCode() != "COMPUTER_REFUSED" || f.Retry != "never" {
+		t.Fatalf("got kind %v code %q retry %q", f.Kind(), f.FailureCode(), f.Retry)
+	}
+	if got := kernel.Of(fmt.Errorf("wrapped: %w", f)); got != kernel.Refused {
+		t.Fatalf("wrapped failure classified %v, want Refused", got)
+	}
+	var _ kernel.Classified = f
+}
+
+func TestNilFailureIsUnknownWithoutCode(t *testing.T) {
+	var f *Failure
+	if f.Kind() != kernel.Unknown || f.FailureCode() != "" {
+		t.Fatalf("nil failure answered kind %v code %q", f.Kind(), f.FailureCode())
+	}
+	if got := kernel.Of(error(f)); got != kernel.Unknown {
+		t.Fatalf("nil failure classified %v, want Unknown", got)
+	}
 }

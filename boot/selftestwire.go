@@ -72,7 +72,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if desktop.ValidateValue("ComputerSelfTestMarkerHistory", result) != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			return ingressOutcome(result, nil)
+			return desktop.Result(result, nil)
 		}},
 		"computer.selftest.marker.begin": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSelfTestStart", r.Body) != nil {
@@ -98,7 +98,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 				return &desktop.Outcome{Status: "unknown", Code: "COMPUTER_SELFTEST_MARKER_UNKNOWN"}, nil
 			}
 			version := strconv.FormatUint(uint64(execution.binding.Version), 10)
-			return ingressOutcome(&wire.ComputerSelfTestObserve{OperationId: r.OperationID, WorkspaceId: in.WorkspaceId, ComputerGeneration: in.Publication.Generation, PlanVersion: &version}, nil)
+			return desktop.Result(&wire.ComputerSelfTestObserve{OperationId: r.OperationID, WorkspaceId: in.WorkspaceId, ComputerGeneration: in.Publication.Generation, PlanVersion: &version}, nil)
 		}},
 		"computer.selftest.history": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSelfTestHistoryRequest", r.Body) != nil {
@@ -125,7 +125,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if desktop.ValidateValue("ComputerSelfTestHistory", result) != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			return ingressOutcome(result, nil)
+			return desktop.Result(result, nil)
 		}},
 		"computer.selftest.reserve": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSelfTestStart", r.Body) != nil {
@@ -147,7 +147,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 				return &desktop.Outcome{Status: "unknown", Code: "COMPUTER_SELFTEST_RESERVATION_UNKNOWN"}, nil
 			}
 			version := strconv.FormatUint(uint64(execution.binding.Version), 10)
-			return ingressOutcome(&wire.ComputerSelfTestObserve{OperationId: r.OperationID, WorkspaceId: in.WorkspaceId, ComputerGeneration: in.Publication.Generation, PlanVersion: &version}, nil)
+			return desktop.Result(&wire.ComputerSelfTestObserve{OperationId: r.OperationID, WorkspaceId: in.WorkspaceId, ComputerGeneration: in.Publication.Generation, PlanVersion: &version}, nil)
 		}},
 		"computer.selftest.start": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSelfTestStart", r.Body) != nil {
@@ -172,7 +172,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 				report = selfTestReport{Status: "unknown"}
 			}
 			result, err := selfTestWireResult(execution.binding, report)
-			return ingressOutcome(result, err)
+			return desktop.Result(result, err)
 		}},
 		"computer.selftest.observe": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSelfTestObserve", r.Body) != nil {
@@ -207,7 +207,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
 			result, err := selfTestWireResult(binding, report)
-			return ingressOutcome(result, err)
+			return desktop.Result(result, err)
 		}},
 	}
 }

@@ -7,25 +7,14 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// ingressOutcome forwards to the shared mapper for the Task files that another
+// change is migrating; it goes with them.
 func ingressOutcome(value any, err error) (*desktop.Outcome, error) {
-	if err != nil {
-		var failure *authority.Failure
-		if errors.As(err, &failure) {
-			return &desktop.Outcome{Status: "refused", Code: failure.Code}, nil
-		}
-		// Unclassified/possibly published effects are unknown, never clean absence.
-		return nil, err
-	}
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return &desktop.Outcome{Status: "ok", Data: raw}, nil
+	return desktop.Result(value, err)
 }
 
 // ownerMethods is the closed owner-publication and Settings-read surface.
@@ -41,14 +30,14 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			value, err := s.continuityStatus(ctx)
-			return ingressOutcome(value, err)
+			return desktop.Result(value, err)
 		}},
 		"computer.authority.deactivate": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityDeactivateRequest", r.Body) != nil {
 				return desktop.InvalidRequest()
 			}
 			value, err := s.Deactivate(ctx, r.OperationID)
-			return ingressOutcome(value, err)
+			return desktop.Result(value, err)
 		}},
 		"computer.authority.publish": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityPublishRequest", r.Body) != nil {
@@ -63,7 +52,7 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			value, err := s.Publish(ctx, r.OperationID, body)
-			return ingressOutcome(value, err)
+			return desktop.Result(value, err)
 		}},
 	}
 }
@@ -89,7 +78,7 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 			return desktop.InvalidRequest()
 		}
 		value, err := s.Admit(ctx, r.OperationID, body)
-		return ingressOutcome(value, err)
+		return desktop.Result(value, err)
 	}}
 	// Selector closures capture the actual holder, not a nil startup route or a
 	// mutable method map; the selected route itself rechecks its immutable fence.

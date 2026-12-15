@@ -57,6 +57,6 @@ func (s *ComputerIngress) settingsSearchMethod() desktop.Method {
 		if errors.As(err, &failure) {
 			return &desktop.Outcome{Status: "refused", Code: failure.Code}, nil
 		}
-		return ingressOutcome(value, err)
+		return desktop.Result(value, err)
 	}}
 }

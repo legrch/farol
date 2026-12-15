@@ -30,7 +30,7 @@ func (s *computerConnector) healthMethod() desktop.Method {
 			return desktop.InvalidRequest()
 		}
 		if err := s.enter(ctx); err != nil {
-			return ingressOutcome(nil, err)
+			return desktop.Result(nil, err)
 		}
 		defer func() { <-s.effects }()
 		slot := s.current
@@ -38,19 +38,19 @@ func (s *computerConnector) healthMethod() desktop.Method {
 			return s.ownerStoppedHealth(ctx, input)
 		}
 		if slot.closing || slot.startupUncertain || input.Binding != slot.opened.Endpoint.Binding {
-			return ingressOutcome(nil, computerUnavailable())
+			return desktop.Result(nil, computerUnavailable())
 		}
 		observed, err := slot.owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{
 			ExpectedInstanceID: input.ExpectedInstanceId, Snapshot: snapshot,
 		})
 		if err != nil {
-			return ingressOutcome(nil, err)
+			return desktop.Result(nil, err)
 		}
 		var sampleAt *string
 		if input.Snapshot != nil {
 			sampleAt = healthString(input.Snapshot.SnapshotAtMillis)
 		}
-		return ingressOutcome(&wire.ComputerConnectorHealthState{
+		return desktop.Result(&wire.ComputerConnectorHealthState{
 			Binding: input.Binding, ExpectedInstanceId: input.ExpectedInstanceId, SampleAtMillis: sampleAt,
 			State: observed.State, Reason: observed.Reason, LocalReady: observed.LocalReady,
 			ObservedAtMillis:           pollingDecimal(observed.ObservedAtMillis),
@@ -184,16 +184,16 @@ func healthHTTPStatus(value *uint32) *uint64 {
 func (s *computerConnector) ownerStoppedHealth(ctx context.Context, input wire.ComputerConnectorHealthRequest) (*desktop.Outcome, error) {
 	origin := s.closed
 	if s.current != nil || origin == nil || origin.consumed || !origin.ownerStopped || origin.retiredOwner == nil || input.Snapshot != nil || input.Binding != origin.binding || input.ExpectedInstanceId != origin.binding.RuntimeId || s.recoveryDisposition(ctx, origin, false) != "settled" {
-		return ingressOutcome(nil, computerUnavailable())
+		return desktop.Result(nil, computerUnavailable())
 	}
 	observed, err := origin.retiredOwner.ObserveOwnerStoppedHealth(ctx, input.ExpectedInstanceId)
 	if err != nil {
-		return ingressOutcome(nil, err)
+		return desktop.Result(nil, err)
 	}
 	if ctx.Err() != nil || s.closed != origin || s.current != nil || s.recoveryDisposition(ctx, origin, false) != "settled" {
-		return ingressOutcome(nil, computerUnavailable())
+		return desktop.Result(nil, computerUnavailable())
 	}
-	return ingressOutcome(&wire.ComputerConnectorHealthState{
+	return desktop.Result(&wire.ComputerConnectorHealthState{
 		Binding: input.Binding, ExpectedInstanceId: input.ExpectedInstanceId,
 		State: observed.State, Reason: observed.Reason, LocalReady: false,
 		ObservedAtMillis: pollingDecimal(observed.ObservedAtMillis),

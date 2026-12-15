@@ -676,7 +676,7 @@ func (s *computerConnector) Methods() map[string]desktop.Method {
 			if errors.As(err, &beforePublication) {
 				return &desktop.Outcome{Status: "refused", Code: "connector_open_refused_before_publication"}, nil
 			}
-			return ingressOutcome(value, err)
+			return desktop.Result(value, err)
 		}},
 		"computer.connector.close": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerConnectorClose", r.Body) != nil {
@@ -687,7 +687,7 @@ func (s *computerConnector) Methods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			value, err := s.Close(ctx, r.OperationID, body)
-			return ingressOutcome(value, err)
+			return desktop.Result(value, err)
 		}},
 	}
 	for name, method := range s.selfTestMethods() {

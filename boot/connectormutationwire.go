@@ -111,7 +111,7 @@ func connectorMutationOutcome(value *wire.ComputerConnectorMutationResponse, err
 		}
 		return settingsMutationOutcome(nil, err)
 	}
-	return ingressOutcome(value, nil)
+	return desktop.Result(value, nil)
 }
 
 func (s *computerConnector) mutationMethods(slot *connectorSlot) map[string]desktop.Method {

@@ -30,7 +30,7 @@ func connectorVerificationOutcome(value any, err error) (*desktop.Outcome, error
 	if errors.As(err, &policy) && policy.Code == "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
 		return &desktop.Outcome{Status: "unknown", Code: policy.Code}, nil
 	}
-	return ingressOutcome(value, err)
+	return desktop.Result(value, err)
 }
 
 func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease *execution.Lease) (*wire.ComputerConnectorVerificationState, error) {
