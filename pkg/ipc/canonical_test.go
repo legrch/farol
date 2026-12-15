@@ -149,3 +149,55 @@ func TestExactByteArraysChecksMapValues(t *testing.T) {
 		}
 	}
 }
+
+func TestPresentFields(t *testing.T) {
+	type identity struct {
+		Device   uint64
+		OwnerUID uint32
+	}
+	type frame struct {
+		Name    string
+		Root    identity
+		Digest  [2]byte
+		Pointer *identity
+		List    []identity
+		Map     map[string]identity
+		Bytes   []byte
+		Skipped string `json:"-"`
+		hidden  string
+	}
+	target := reflect.TypeFor[frame]()
+	complete := `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":""}`
+	for _, c := range []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"every field, zero values explicit", complete, true},
+		{"nested elements", `{"Name":"n","Root":{"Device":1,"OwnerUID":5},"Digest":[1,2],"Pointer":{"Device":1,"OwnerUID":5},"List":[{"Device":1,"OwnerUID":0}],"Map":{"a":{"Device":1,"OwnerUID":0}},"Bytes":"AQ=="}`, true},
+		{"omitted nested owner", `{"Name":"","Root":{"Device":1},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":""}`, false},
+		{"null nested owner", `{"Name":"","Root":{"Device":1,"OwnerUID":null},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":""}`, false},
+		{"omitted top-level field", `{"Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":""}`, false},
+		{"null struct", `{"Name":"","Root":null,"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":""}`, false},
+		{"null pointer", `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":null,"List":[],"Map":{},"Bytes":""}`, false},
+		{"null array", `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":null,"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":""}`, false},
+		{"null array element", `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":[0,null],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":""}`, false},
+		{"null slice", `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":null,"Map":{},"Bytes":""}`, false},
+		{"incomplete slice element", `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[{"Device":1}],"Map":{},"Bytes":""}`, false},
+		{"null map", `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":null,"Bytes":""}`, false},
+		{"null map value", `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{"a":null},"Bytes":""}`, false},
+		{"null bytes", `{"Name":"","Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":null}`, false},
+		{"null string", `{"Name":null,"Root":{"Device":1,"OwnerUID":0},"Digest":[0,0],"Pointer":{"Device":0,"OwnerUID":0},"List":[],"Map":{},"Bytes":""}`, false},
+		{"top-level null", `null`, false},
+		{"empty", ``, false},
+		{"not an object", `[]`, false},
+	} {
+		if got := PresentFields([]byte(c.raw), target); got != c.want {
+			t.Errorf("%s: PresentFields(%s) = %v, want %v", c.name, c.raw, got, c.want)
+		}
+	}
+	type embedded struct{ identity }
+	if !PresentFields([]byte(`{"Device":1,"OwnerUID":0}`), reflect.TypeFor[embedded]()) || PresentFields([]byte(`{"Device":1}`), reflect.TypeFor[embedded]()) {
+		t.Fatal("promoted fields of an embedded struct are required at its level")
+	}
+}

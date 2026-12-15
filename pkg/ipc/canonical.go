@@ -110,3 +110,59 @@ func ExactByteArrays(raw json.RawMessage, target reflect.Type) bool {
 	}
 	return true
 }
+
+// PresentFields reports whether raw gives every field of target, recursively,
+// as a present non-null value: every exported struct field by its exact name,
+// every pointer's element, and every array, slice and map element. An
+// omitted or null field decodes as its zero value, so a frame that must be
+// compared whole with an expected value could otherwise match it while
+// incomplete. It accepts no optional field; use it only on such frames.
+// Callers still check spellings and decode strictly.
+func PresentFields(raw json.RawMessage, target reflect.Type) bool {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return false
+	}
+	switch target.Kind() {
+	case reflect.Pointer:
+		return PresentFields(raw, target.Elem())
+	case reflect.Struct:
+		var object map[string]json.RawMessage
+		if json.Unmarshal(raw, &object) != nil {
+			return false
+		}
+		for _, field := range reflect.VisibleFields(target) {
+			if !field.IsExported() || field.Anonymous || field.Tag.Get("json") == "-" {
+				continue
+			}
+			value, ok := object[field.Name]
+			if !ok || !PresentFields(value, field.Type) {
+				return false
+			}
+		}
+	case reflect.Array, reflect.Slice:
+		if target.Kind() == reflect.Slice && target.Elem().Kind() == reflect.Uint8 {
+			return true // a []byte is a base64 string
+		}
+		var elements []json.RawMessage
+		if json.Unmarshal(raw, &elements) != nil {
+			return false
+		}
+		for _, value := range elements {
+			if !PresentFields(value, target.Elem()) {
+				return false
+			}
+		}
+	case reflect.Map:
+		var values map[string]json.RawMessage
+		if json.Unmarshal(raw, &values) != nil {
+			return false
+		}
+		for _, value := range values {
+			if !PresentFields(value, target.Elem()) {
+				return false
+			}
+		}
+	}
+	return true
+}
