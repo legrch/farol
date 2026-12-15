@@ -225,36 +225,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoverycommand.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoveryinspection.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoverypreparation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoverypreparecommand.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoverypreservationnative.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/emptyrecoverypreservationunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/freshsession.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -306,21 +276,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/polling.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/preparedemptycommand.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/preparedemptycommandunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/preparedemptyinspection.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -1228,48 +1183,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverycommand.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverycommand.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoveryinspection.go",
-      "detail": "conditions other than err != nil",
-      "amount": 19
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoveryinspection.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverypreparation.go",
-      "detail": "conditions other than err != nil",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverypreparecommand.go",
-      "detail": "conditions other than err != nil",
-      "amount": 12
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/emptyrecoverypreservationnative.go",
-      "detail": "conditions other than err != nil",
-      "amount": 11
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/freshsession.go",
       "detail": "conditions other than err != nil",
       "amount": 8
@@ -1387,30 +1300,6 @@
       "file": "boot/polling.go",
       "detail": "conditions other than err != nil",
       "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/preparedemptycommand.go",
-      "detail": "conditions other than err != nil",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/preparedemptyinspection.go",
-      "detail": "conditions other than err != nil",
-      "amount": 29
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/preparedemptyinspection.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/preparedemptyinspection.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -3307,36 +3196,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoverycommand.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoverycommand"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoveryinspection.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoveryinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoverypreparation.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoverypreparation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoverypreparecommand.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoverypreparecommand"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoverypreservationnative.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoverypreservationnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/emptyrecoverypreservationunsupported.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecoverypreservationunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/freshsession.go",
       "detail": "File name outside the admitted vocabulary: freshsession"
     },
@@ -3379,21 +3238,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/nativeterminal.go",
       "detail": "File name outside the admitted vocabulary: nativeterminal"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/preparedemptycommand.go",
-      "detail": "File name outside the admitted vocabulary: preparedemptycommand"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/preparedemptycommandunsupported.go",
-      "detail": "File name outside the admitted vocabulary: preparedemptycommandunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/preparedemptyinspection.go",
-      "detail": "File name outside the admitted vocabulary: preparedemptyinspection"
     },
     {
       "code": "GO_FILE_WORD",

@@ -7,19 +7,24 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
+	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
+	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	inspectionpeer "github.com/legrch/farol/modules/chat/infra/peer/inspection"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	computerinspection "github.com/legrch/farol/modules/computer/app/services/inspection"
 	inspectionct "github.com/legrch/farol/modules/computer/contracts/inspection"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // chatComputerInspection gives Chat's recovery and inspection commands their
@@ -27,6 +32,13 @@ import (
 // access and mutation stores. Every part is stateless, so each use builds one.
 func chatComputerInspection() chatport.ComputerInspection {
 	return inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
+}
+
+// chatRecovery composes Chat's closed-profile recovery commands over their
+// Chat-owned ports and the Computer inspection peer.
+func chatRecovery() recoverycommand.Dependencies {
+	service := emptyrecovery.New(emptyrecovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Archive: recoverynative.Archive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interruptedretirement.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
+	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, BuildID: BuildID, Now: time.Now}
 }
 
 // composeChat builds the browser exchange, result store, lifecycle service and

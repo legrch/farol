@@ -16,11 +16,57 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
+
+type (
+	preparedEmptyInspectionInput = chatport.PreparedEmptyInput
+	preparedEmptyInspection      = chatport.PreparedEmptyInspection
+)
+
+// Test-only shims over the moved prepared inspection, composed as boot
+// composes it.
+var (
+	preparedEmptyPendingMatches = recoverynative.PendingMatches
+	preparedEmptyChatNames      = recoverydomain.ChatNames
+)
+
+// recoveryAcknowledgement spells a wire acknowledgement as the port value
+// whose JSON it shares.
+func recoveryAcknowledgement(a wire.CoreRetirementAcknowledged) chatport.RecoveryAcknowledgement {
+	return chatport.RecoveryAcknowledgement{HandoffID: a.HandoffId, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}
+}
+
+func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
+	return emptyrecovery.ValidPrepared(in, desktop.ValidID, recoverynative.Profiles{})
+}
+
+func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectionInput, visit func(preparedEmptyInspection) error) error {
+	_, err := chatRecovery().InspectPrepared(ctx, emptyrecovery.InspectPreparedCommand{Input: in, Visit: visit})
+	return err
+}
+
+func preparedEmptyObservation(in preparedEmptyInspectionInput, chat NativeRoot, head *chatport.HandoffHead, life *lifecyclerepo.Inspection, result results.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
+	var inspected *chatport.RecoveryLifecycleInspection
+	if life != nil {
+		inspected = &chatport.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, WriteCount: life.WriteCount, TurnCount: life.TurnCount, Incarnations: life.Incarnations}
+		if life.Retirement != nil {
+			inspected.Retirement = &chatport.RecoveryLifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
+		}
+	}
+	converted := make(map[string]chatport.RecoveryFile, len(files))
+	for name, file := range files {
+		converted[name] = chatport.RecoveryFile(file)
+	}
+	return emptyrecovery.PreparedObservation(in, chatport.RecoveryRoot(chat), head, inspected, chatport.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, BuildID)
+}
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,
 // original runtime ACK, child facts or recovery effects are established here.
@@ -29,7 +75,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, Nativ
 	parent := chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}
 	old := chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}
 	current := chatport.HandoffBinding{ProfileID: "profile", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: parent, ChatRoot: old}
-	original := emptyRecoveryInspectionInput{Profile: ProfileBinding{ProfileID: "profile", Root: "/private/tmp/synthetic/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Mutations: make([]chatport.ComputerSettledRecord, 2), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: chatport.JournalScope{ProfileID: "profile", BackendGeneration: "original-maintenance"}, BuildID: "original-preparation-build", HostLifetimeID: "original-maintenance-host", ChildLaunchID: "original-maintenance-child"}}
+	original := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile{ProfileID: "profile", Root: "/private/tmp/synthetic/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Mutations: make([]chatport.ComputerSettledRecord, 2), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: chatport.JournalScope{ProfileID: "profile", BackendGeneration: "original-maintenance"}, BuildID: "original-preparation-build", HostLifetimeID: "original-maintenance-host", ChildLaunchID: "original-maintenance-child"}}
 	pending, err := json.Marshal(original)
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +250,7 @@ func TestPreparedEmptyInspectionPureInputRefusesBeforeIO(t *testing.T) {
 			case "pending":
 				bad.PendingSHA = [32]byte{}
 			case "profile":
-				bad.Original.Profile = ProfileBinding{}
+				bad.Original.Profile = emptyRecoveryProfile{}
 			case "operation":
 				bad.Original.Selection.OperationID = "../../other"
 			case "generation":
@@ -301,7 +347,7 @@ func TestNativeSeamPreparedEmptyObservationBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	inventory := sha256.Sum256([]byte(seamJSON(t, files)))
-	expected := seamJSON(t, preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: BuildID, ProfileID: in.Original.Profile.ProfileID, Publication: publication, Acknowledgement: ack,
+	expected := seamJSON(t, preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: BuildID, ProfileID: in.Original.Profile.ProfileID, Publication: publication, Acknowledgement: recoveryAcknowledgement(ack),
 		LifecycleSHA: hex.EncodeToString(life.SnapshotDigest[:]), ArchiveDigest: hex.EncodeToString(inventory[:]), NewChatRoot: chatport.JournalRoot{Device: uint64(chat.Dev), Inode: chat.Ino, OwnerUID: chat.Uid}})
 	if observed != expected {
 		t.Fatalf("prepared observation bytes changed:\n got %s\nwant %s", observed, expected)
@@ -360,7 +406,7 @@ func TestNativeSeamPreparedEmptyRefusalsAndLockOrder(t *testing.T) {
 func TestPreparedEmptyInspectionJSONGolden(t *testing.T) {
 	root := chatport.JournalRoot{Device: 1, Inode: 4, OwnerUID: 501}
 	value := preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: "observer", ProfileID: "p1", Publication: chatport.HandoffPublication{Binding: chatport.HandoffBinding{ProfileID: "p1", BackendGeneration: "next", BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: root}, HandoffID: "handoff", ReceiptDigest: [32]byte{9}},
-		Acknowledgement: wire.CoreRetirementAcknowledged{HandoffId: "handoff", ReceiptDigest: "09", AckDigest: "0a"}, LifecycleSHA: "0b", ArchiveDigest: "0c", NewChatRoot: root}
+		Acknowledgement: recoveryAcknowledgement(wire.CoreRetirementAcknowledged{HandoffId: "handoff", ReceiptDigest: "09", AckDigest: "0a"}), LifecycleSHA: "0b", ArchiveDigest: "0c", NewChatRoot: root}
 	want := `{"schema":"farol-prepared-empty-inspection/1","observerBuildId":"observer","profileId":"p1","publication":{"Binding":{"ProfileID":"p1","BackendGeneration":"next","BuildID":"build","HostLifetimeID":"host","ChildLaunchID":"child","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":4,"OwnerUID":501}},"HandoffID":"handoff","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"acknowledgement":{"handoffId":"handoff","receiptDigest":"09","ackDigest":"0a"},"lifecycleSHA":"0b","archiveInventoryDigest":"0c","newChatRoot":{"Device":1,"Inode":4,"OwnerUID":501}}`
 	if raw, err := json.Marshal(value); err != nil || string(raw) != want {
 		t.Fatalf("prepared observation spelling changed: %v\n got %s\nwant %s", err, raw, want)
@@ -385,7 +431,7 @@ func TestNativePreparedEmptyCommandBytesAndDeliveryFailures(t *testing.T) {
 			}
 			binding := in.Original.Profile
 			frame := in
-			frame.Original.Profile = ProfileBinding{}
+			frame.Original.Profile = emptyRecoveryProfile{}
 			raw, err := json.Marshal(frame)
 			if err != nil {
 				t.Fatal(err)

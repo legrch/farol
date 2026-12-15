@@ -8,11 +8,13 @@ import (
 	"io"
 	"reflect"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -24,7 +26,58 @@ var emptyRecoveryCanonicalFields = ipc.CanonicalFields
 type (
 	emptyRecoveryRecordValidator = handoff.RecordValidator
 	emptyRecoveryFile            = recoverynative.File
+	emptyRecoveryInspectionInput = chatport.EmptyRecoveryInput
+	emptyRecoveryProfile         = chatport.RecoveryProfile
+	interruptedRetirementInput   = chatport.InterruptedRecovery
+	emptyRecoveryInspection      = chatport.EmptyRecoveryInspection
 )
+
+// The family's entry points now live in the Chat recovery adapter and service,
+// composed exactly as boot registers them. These test-only shims keep the
+// existing tests' calls; each adds nothing but the composition.
+func runEmptyRecoveryInspection(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	return recoverycommand.RunInspect(chatRecovery(), args, in, out, diagnostics)
+}
+
+func runEmptyRecoveryPreparation(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	return recoverycommand.RunPrepare(chatRecovery(), args, in, out, diagnostics, false)
+}
+
+func runInstalledEmptyRecoveryPreparation(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	return recoverycommand.RunPrepare(chatRecovery(), args, in, out, diagnostics, true)
+}
+
+// The removed private deadline seam is the adapter's clock: the deadline
+// starts at entry, Timeout after Now.
+func runEmptyRecoveryPreparationDeadline(args []string, in io.Reader, out, diagnostics io.Writer, deadline time.Time) int {
+	d := chatRecovery()
+	d.Now = func() time.Time { return deadline.Add(-recoverycommand.Timeout) }
+	return recoverycommand.RunPrepare(d, args, in, out, diagnostics, false)
+}
+
+func runPreparedEmptyInspection(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	return recoverycommand.RunInspectPrepared(chatRecovery(), args, in, out, diagnostics)
+}
+
+func inspectEmptyRecovery(ctx context.Context, in emptyRecoveryInspectionInput, visit func(emptyRecoveryInspection) error) error {
+	_, err := chatRecovery().Inspect(ctx, emptyrecovery.InspectCommand{Input: in, Visit: visit})
+	return err
+}
+
+// The host callback acknowledges the publication it was given; a nil callback
+// stays nil.
+func prepareEmptyRecovery(ctx context.Context, in emptyRecoveryInspectionInput, hostACK func(chatport.HandoffPublication) error) (wire.CoreRetirementAcknowledged, error) {
+	cmd := emptyrecovery.PrepareCommand{Input: in}
+	if hostACK != nil {
+		cmd.Host = func(p chatport.HandoffPublication) (chatport.HandoffPublication, error) { return p, hostACK(p) }
+	}
+	result, err := chatRecovery().Prepare(ctx, cmd)
+	if err != nil {
+		return wire.CoreRetirementAcknowledged{}, err
+	}
+	a := result.Acknowledgement
+	return wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}, nil
+}
 
 func TestEmptyRecoveryCommandInvalidSelectionRefusesBeforeNativeIO(t *testing.T) {
 	args := []string{"--profile", "synthetic", "--profile-root", "/private/tmp/never-created-by-this-command", "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
@@ -151,7 +204,7 @@ const zeroDigestJSON = `[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 func emptyRecoveryAdmissible(root string) emptyRecoveryInspectionInput {
 	profile := ProfileBinding{ProfileID: "p1", Root: root, Device: 1, Inode: 2}
 	current := chatport.HandoffBinding{ProfileID: "p1", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}}
-	return emptyRecoveryInspectionInput{Profile: profile, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: chatport.JournalScope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
+	return emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(profile), OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: chatport.JournalScope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 }
 
 const (
@@ -301,7 +354,7 @@ func TestEmptyRecoveryInspectionCommandRefusalBytes(t *testing.T) {
 	}
 	valid, err := json.Marshal(func() emptyRecoveryInspectionInput {
 		in := emptyRecoveryAdmissible(emptyRecoveryAbsentDevRoot)
-		in.Profile = ProfileBinding{}
+		in.Profile = emptyRecoveryProfile{}
 		return in
 	}())
 	if err != nil {

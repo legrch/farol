@@ -333,7 +333,7 @@ func TestNativeTerminatedProfileInspectionRefusesAndPreserves(t *testing.T) {
 
 func seamTerminatedSettled(t *testing.T, in terminatedProfileInspectionInput) string {
 	t.Helper()
-	return seamDirectSettled(t, filepath.Join(in.Profile.Root, "computer"), emptyRecoveryInspectionInput{Profile: in.Profile, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Mutations: in.Mutations})
+	return seamDirectSettled(t, filepath.Join(in.Profile.Root, "computer"), emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Mutations: in.Mutations})
 }
 
 func TestNativeSeamTerminatedProfileObservationAndOutputBytes(t *testing.T) {
