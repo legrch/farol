@@ -1014,31 +1014,19 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "conditions other than err != nil",
-      "amount": 78
+      "amount": 55
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "for statements",
-      "amount": 7
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "lines beyond the 400-line budget",
-      "amount": 297
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerconnector.go",
-      "detail": "select statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerconnector.go",
-      "detail": "switch statements",
-      "amount": 1
+      "amount": 146
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1098,12 +1086,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerrenewal.go",
       "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerrenewal.go",
-      "detail": "go statements",
       "amount": 1
     },
     {
