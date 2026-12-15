@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -124,10 +125,53 @@ func TestViewAdmitRefusalInsertsAndClaimsNothing(t *testing.T) {
 	if len(LedgerFixtureOf(h.ledger).Records()) != 0 || len(h.claimed) != 0 {
 		t.Fatal("a refusal inserted or claimed")
 	}
-	if _, err := h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: "op", Decide: func(port.LedgerHeld[*attempt]) ledger.Refusal {
+}
+
+func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
+	h := newViewHarness(t)
+	if got, err := h.admit(t, "op", &attempt{}, ledger.Admitted); got != ledger.Admitted || err != nil {
+		t.Fatal(got, err)
+	}
+	before := LedgerFixtureOf(h.ledger).Records()["op"]
+	claims := len(h.claimed)
+	admit := func(name string, cmd port.LedgerAdmission[*attempt]) {
+		t.Helper()
+		defer func() {
+			if r := recover(); r != ErrNoRecord {
+				t.Fatalf("%s: recovered %v, want ErrNoRecord", name, r)
+			}
+		}()
+		refusal, err := h.view.Admit(context.Background(), cmd)
+		t.Fatalf("%s: returned %v %v instead of panicking", name, refusal, err)
+	}
+	admit("no attempt", port.LedgerAdmission[*attempt]{OperationID: "op", Decide: func(port.LedgerHeld[*attempt]) ledger.Refusal {
 		return ledger.Admitted
-	}}); !errors.Is(err, ErrNoRecord) {
-		t.Fatal("admitted without an attempt", err)
+	}})
+	admit("no decide", port.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{}})
+	records := LedgerFixtureOf(h.ledger).Records()
+	if len(records) != 1 || records["op"] != before || len(h.claimed) != claims {
+		t.Fatal("a malformed admission changed the ledger or claimed", len(records), len(h.claimed))
+	}
+	// The Gate is free: a panicking admission released nothing it held.
+	h.view.With(func(port.LedgerHeld[*attempt]) {})
+}
+
+func TestViewAdmitReleasesTheGateWhenDecidePanics(t *testing.T) {
+	h := newViewHarness(t)
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{},
+			Decide: func(port.LedgerHeld[*attempt]) ledger.Refusal { panic("decide") }})
+	}()
+	if len(LedgerFixtureOf(h.ledger).Records()) != 0 || len(h.claimed) != 0 {
+		t.Fatal("a panicking Decide inserted or claimed")
+	}
+	done := make(chan struct{})
+	go func() { h.view.With(func(port.LedgerHeld[*attempt]) {}); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the Gate stayed held after Decide panicked")
 	}
 }
 

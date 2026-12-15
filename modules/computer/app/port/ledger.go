@@ -19,7 +19,9 @@ type Ledger[A comparable] interface {
 	// the Gate and claims the operation ID in the root's one claim set. A
 	// refusal inserts and claims nothing and returns a nil error. An admitted
 	// record whose claim is refused stays pending, and Admit returns the
-	// claim's refusal with ledger.Admitted: its caller must finish it.
+	// claim's refusal with ledger.Admitted: its caller must finish it. An
+	// admission without an attempt or a Decide is a programming error and
+	// panics; it inserts and claims nothing.
 	Admit(context.Context, LedgerAdmission[A]) (ledger.Refusal, error)
 	// With runs fn once with the Gate held.
 	With(fn func(LedgerHeld[A]))

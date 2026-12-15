@@ -46,13 +46,31 @@ func NewView[P Record, A comparable](l *Ledger[P], a Access[P, A]) (*View[P, A],
 // Admit decides, inserts and releases the Gate in one critical section,
 // then claims. A record already present for the ID is never replaced: it
 // refuses as ledger.Exists whatever Decide returned.
+//
+// An admission without an attempt or a Decide is a programming error: Admit
+// panics before it takes the Gate, so it never reports ledger.Admitted for a
+// record it did not insert, which a caller would then finish.
 func (v *View[P, A]) Admit(_ context.Context, cmd port.LedgerAdmission[A]) (ledger.Refusal, error) {
 	var none A
 	if cmd.Attempt == none || cmd.Decide == nil {
-		return ledger.Admitted, ErrNoRecord
+		panic(ErrNoRecord)
 	}
+	refusal := v.decide(cmd)
+	if refusal != ledger.Admitted {
+		return refusal, nil
+	}
+	return ledger.Admitted, v.a.Claim(cmd.OperationID)
+}
+
+// decide runs Decide and inserts the admitted record in one critical section.
+// The Gate is released even when Decide panics.
+func (v *View[P, A]) decide(cmd port.LedgerAdmission[A]) ledger.Refusal {
 	v.l.gate.Lock()
 	h := &held[P, A]{v: v}
+	defer func() {
+		h.left = true
+		v.l.gate.Unlock()
+	}()
 	refusal := cmd.Decide(h)
 	if _, exists := h.record(cmd.OperationID); refusal == ledger.Admitted && exists {
 		refusal = ledger.Exists
@@ -60,12 +78,7 @@ func (v *View[P, A]) Admit(_ context.Context, cmd port.LedgerAdmission[A]) (ledg
 	if refusal == ledger.Admitted {
 		v.l.records[cmd.OperationID] = v.a.New(cmd.Attempt, cmd.Owner)
 	}
-	h.left = true
-	v.l.gate.Unlock()
-	if refusal != ledger.Admitted {
-		return refusal, nil
-	}
-	return ledger.Admitted, v.a.Claim(cmd.OperationID)
+	return refusal
 }
 
 // With runs fn once with the Gate held.
