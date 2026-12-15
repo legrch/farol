@@ -8,11 +8,13 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	app "github.com/legrch/farol/modules/chat/app/services/archive"
+	"github.com/legrch/farol/modules/chat/app/services/history"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -224,5 +226,57 @@ func TestArchiveIngressMethodSetIsClosedAndConcurrent(t *testing.T) {
 	methods := Methods(s)
 	if len(methods) != 2 || !methods["chat.retired.list"].Concurrent || !methods["chat.retired.read"].Concurrent {
 		t.Fatal("retired archive method set changed", len(methods))
+	}
+}
+
+// testGate is the dedicated per-owner serialization the composition injects.
+type testGate struct{ sync.Mutex }
+
+// countingArchive is a stored-reply archive that only counts its calls; the
+// real authority in front of it is what this test exercises.
+type countingArchive struct{ calls int }
+
+func (s *countingArchive) ListStoredReplies(context.Context, chatport.ArchiveListSelection) (*chatport.ArchivePage, error) {
+	s.calls++
+	return &chatport.ArchivePage{Entries: []chatport.ArchiveSummary{}}, nil
+}
+func (s *countingArchive) ReadStoredReply(context.Context, chatport.ArchiveReadSelection) (*chatport.ArchivedReply, error) {
+	s.calls++
+	return nil, errors.New("absent")
+}
+
+// A closed history authority refuses a retired read through the Chat desktop
+// adapter before the archive is touched, and keeps refusing afterwards.
+func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
+	a, err := history.New(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, new(testGate), func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &countingArchive{}
+	service, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "current"}, app.Dependencies{Authority: a, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods := Methods(service)
+	list := func() *desktop.Outcome {
+		out, err := methods["chat.retired.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
+		if err != nil || out == nil {
+			t.Fatal(out, err)
+		}
+		return out
+	}
+	if out := list(); out.Status != "ok" || store.calls != 1 {
+		t.Fatal("open authority refused the retired archive", out)
+	}
+	a.Close()
+	refused := desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
+	for range 2 {
+		if out := list(); !reflect.DeepEqual(*out, refused) || store.calls != 1 {
+			t.Fatal("closed authority reached the archive", out, store.calls)
+		}
+	}
+	read, _ := json.Marshal(map[string]string{"key": strings.Repeat("a", 64), "digest": strings.Repeat("a", 64)})
+	if out, err := methods["chat.retired.read"].Handle(context.Background(), desktop.Request{Body: read}); err != nil || !reflect.DeepEqual(*out, refused) || store.calls != 1 {
+		t.Fatal("closed authority read the archive", out, err)
 	}
 }
