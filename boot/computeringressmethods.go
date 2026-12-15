@@ -28,10 +28,6 @@ func ingressOutcome(value any, err error) (*desktop.Outcome, error) {
 	return &desktop.Outcome{Status: "ok", Data: raw}, nil
 }
 
-// invalidIngress forwards to the shared refusal for the Task files that another
-// change is migrating; it goes with them.
-func invalidIngress() (*desktop.Outcome, error) { return desktop.InvalidRequest() }
-
 // ownerMethods is the closed owner-publication and Settings-read surface.
 // It creates no Chat, mutation, process, connector or Task capability.
 func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
