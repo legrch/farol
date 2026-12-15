@@ -3,8 +3,8 @@ package session
 import "context"
 
 // Scope is one held admission of a Service for the connector code that has
-// not moved into the Service yet: the health, polling, verification,
-// connection-check, mutation, process and self-test handlers. Its methods
+// not moved into the Service yet: the health, polling, verification and
+// connection-check handlers. Its methods
 // read and change slot state; they exist only on a Scope obtained from Enter,
 // so holding one proves the caller holds the admission. A Scope used after
 // Leave panics.

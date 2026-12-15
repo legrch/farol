@@ -450,6 +450,9 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 		{"foreign mutation owner", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
 			s.mutations.computer = &ComputerIngress{}
 		}},
+		{"no mutation owner", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
+			s.mutations = nil
+		}},
 		{"crossed execution", func(_ *testing.T, _ *computerConnector, _ wire.ComputerConnectorOpen, a *arranged) {
 			a.execution.Generation = "2"
 		}},
@@ -466,6 +469,7 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 		for _, shape := range connectorMutationWireRequests(wire.ComputerConnectorExecution{}, "refused") {
 			t.Run(scenario.name+"/"+shape.method, func(t *testing.T) {
 				s, _, journal, native, open := connectorMutationFixture(t)
+				mutations := s.mutations // a scenario may detach the owner
 				a := arranged{ctx: context.Background(), methods: connectorMutationWireMethods(s), execution: connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution)}
 				scenario.setup(t, s, open, &a)
 				var request connectorMutationWireRequest
@@ -478,7 +482,7 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 				if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 					t.Fatal("unusable slot not refused as store unavailable", out, err)
 				}
-				if native.calls != 0 || journal.admits != 0 || journal.saves != 0 || journal.loads != 0 || len(s.mutations.operations) != 0 {
+				if native.calls != 0 || journal.admits != 0 || journal.saves != 0 || journal.loads != 0 || len(mutations.operations) != 0 {
 					t.Fatal("refused request reached the mutation owner")
 				}
 				if request.operation != "" && s.root.claim(request.operation) != nil {
