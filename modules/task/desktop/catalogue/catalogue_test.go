@@ -1,4 +1,4 @@
-package boot
+package catalogue
 
 import (
 	"context"
@@ -9,8 +9,18 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
+	modelct "github.com/legrch/farol/modules/task/contracts/modelpolicy"
+	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// compose builds the real decoder, digester and service exactly as boot does.
+func compose() map[string]desktop.Method {
+	decoder := modelnative.JSONDecoder{}
+	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
+	return Methods(modelct.NewCatalogue(service, decoder))
+}
 
 // catalogueConfigFixture is this test's own policy config, independent of the
 // resolve test, so either read can move out of boot alone.
@@ -19,7 +29,7 @@ const catalogueConfigFixture = `{"defaultHarness":"codex","harnesses":{"codex":{
 const catalogueFixture = `{"status":"ready","source":"model/list","scope":"fixture-account","observedAt":1,"models":[{"id":"fixture","model":"fixture-model","displayName":"Fixture","hidden":true,"supportedEfforts":["high"]}]}`
 
 func TestTaskModelCatalogueUsesTaskGoOwnerWithoutLifecycle(t *testing.T) {
-	methods := taskModelCatalogueMethods()
+	methods := compose()
 	method := methods["task.models.describe"]
 	if len(methods) != 1 || !method.Concurrent {
 		t.Fatal("catalogue read must not activate Task lifecycle")
@@ -48,7 +58,7 @@ func TestTaskModelCatalogueUsesTaskGoOwnerWithoutLifecycle(t *testing.T) {
 }
 
 func TestTaskModelCatalogueIngressAndCancellation(t *testing.T) {
-	method := taskModelCatalogueMethods()["task.models.describe"]
+	method := compose()["task.models.describe"]
 	for _, raw := range []string{
 		`{}`, `{"revision":"01","config":null,"harness":"codex","catalogue":{}}`,
 		`{"revision":"1","config":null,"harness":"codex","catalogue":{},"grant":true}`,
@@ -122,7 +132,7 @@ func whitespaceTo(object string, size int) string {
 }
 
 func TestTaskModelCatalogueOutcomesAreExact(t *testing.T) {
-	method := taskModelCatalogueMethods()["task.models.describe"]
+	method := compose()["task.models.describe"]
 	const rev = `"1"`
 	const codex = `"codex"`
 	refused := desktop.Outcome{Status: "refused", Code: catalogueRefused}
@@ -237,7 +247,7 @@ func TestTaskModelCatalogueOutcomesAreExact(t *testing.T) {
 }
 
 func TestTaskModelCatalogueMethodSetIsClosedAndConcurrent(t *testing.T) {
-	methods := taskModelCatalogueMethods()
+	methods := compose()
 	if len(methods) != 1 {
 		t.Fatalf("method set %d, want exactly task.models.describe", len(methods))
 	}

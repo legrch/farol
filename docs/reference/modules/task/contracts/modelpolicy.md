@@ -41,6 +41,8 @@ the separately observed catalogue. It preserves configured insertion order,
 the first matching runtime model, hidden-model observations, optional defaults,
 and the existing yes/no/unknown and nullable effort-availability results. An
 unavailable catalogue cannot supply another default or grant account authority.
+The desktop adapter `modules/task/desktop/catalogue` maps the request and its
+closed outcomes; `boot` only composes the service and registers it.
 
 The catalogue JSON is bounded to 1 MiB, with the enclosing desktop frame limit
 also applying to the combined request. Its closed shapes retain the existing
