@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -292,6 +293,17 @@ func TestInstallReleaseCustodyDistinguishesKnownRefusalFromUnknown(t *testing.T)
 		{context.DeadlineExceeded, true},
 		{&installmove.Failure{Code: "move_uncertain", Uncertain: true}, false},
 		{errors.New("unclassified outcome"), false},
+		// Bare cancellation is returned only before dispatch: known no effect.
+		{context.Canceled, true},
+		// After an attempt the move wraps cancellation in an uncertain Failure,
+		// so both are visible at once. The Failure decides: the outcome stays
+		// unknown and pending, never a recorded refusal. Checking cancellation
+		// before the Failure would turn these into a known no-effect.
+		{errors.Join(&installmove.Failure{Code: "move_uncertain", Uncertain: true}, context.Canceled), false},
+		{errors.Join(&installmove.Failure{Code: "move_uncertain", Uncertain: true}, context.DeadlineExceeded), false},
+		{fmt.Errorf("swap: %w", errors.Join(context.Canceled, &installmove.Failure{Code: "move_uncertain", Uncertain: true})), false},
+		// A certain Failure next to a cancellation stays a known refusal.
+		{errors.Join(&installmove.Failure{Code: "fence_refused"}, context.Canceled), true},
 	} {
 		if got := installOutcomeKnownNoEffect(tc.err); got != tc.want {
 			t.Fatalf("%v: known no-effect=%t, want %t", tc.err, got, tc.want)
