@@ -267,3 +267,61 @@ func TestPreservedProfileObservationNativeOriginalPipeDeadlines(t *testing.T) {
 		})
 	}
 }
+
+// Closable deadline doubles for the real command table: Run needs ReadCloser and
+// WriteCloser values that still carry the deadline methods the commands require.
+type preservedTableInput struct{ preservedCommandInput }
+
+func (*preservedTableInput) Close() error { return nil }
+
+type preservedTableOutput struct{ preservedCommandOutput }
+
+func (*preservedTableOutput) Close() error { return nil }
+
+// discover-preserved-profile and observe-preserved-profile refuse every input
+// before an effect in the same way, so only a real fixture tells them apart:
+// observation requires the original generation in the selection, discovery
+// requires it empty and derives it. Both are driven through Run, the real table.
+func TestPreservedProfileCommandTableTellsDiscoveryAndObservationApart(t *testing.T) {
+	in, _ := preservedProfileFixture(t, true)
+	before := snapshotPreservedObservationTree(t, in.Profile.Root)
+	selected := in
+	selected.Profile = ProfileBinding{}
+	selected.Selection.HandoffDigest, selected.Selection.LifecycleDigest, selected.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
+	original := selected
+	empty := selected
+	empty.Selection.Current.Scope.BackendGeneration = ""
+	if original.Selection.Current.Scope.BackendGeneration != "original-generation" {
+		t.Fatal("fixture lost its original generation")
+	}
+	for _, c := range []struct {
+		command, generation string
+		input               preservedProfileInspectionInput
+		confirmed           bool
+	}{
+		{"observe-preserved-profile", "original", original, true},
+		{"observe-preserved-profile", "empty", empty, false},
+		{"discover-preserved-profile", "empty", empty, true},
+		{"discover-preserved-profile", "original", original, false},
+	} {
+		t.Run(c.command+"/"+c.generation, func(t *testing.T) {
+			raw, err := json.Marshal(c.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := &preservedTableInput{preservedCommandInput{Reader: bytes.NewReader(append(raw, '\n'))}}
+			var w preservedTableOutput
+			var diagnostic bytes.Buffer
+			code := Run(append([]string{c.command}, preservedCommandNativeArgs(in.Profile)...), r, &w, &diagnostic)
+			if c.confirmed {
+				var reply preservedProfileObservationReply
+				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {
+					t.Fatal("the matching command did not confirm the original selection", code, diagnostic.String())
+				}
+			} else if code != 1 || w.Len() != 0 || diagnostic.String() != "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n" {
+				t.Fatal("the crossed command was not refused", code, w.Len(), diagnostic.String())
+			}
+		})
+	}
+	unchangedPreservedObservationTree(t, in.Profile.Root, before)
+}

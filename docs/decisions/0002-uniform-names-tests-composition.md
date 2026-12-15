@@ -316,6 +316,8 @@ as `errors`, and the platform or placeholder names `darwin`, `linux`, `unix` and
 Boot may import it. It imports only kits, the standard library and the kernel
 domain: any other import, including a third-party module, is
 `GO_TRANSPORT_DEPENDENCY`. No module, contract, adapter or kit may import it.
+[ADR-0003](0003-command-adapters.md) replaces the sentence "No module, contract,
+adapter or kit may import it" for module command adapters, which may import it.
 
 Package names that shadow a Go predeclared identifier or a standard-library
 package, such as `error` or `json`, are discouraged even though the shared word
