@@ -8,14 +8,33 @@ import (
 )
 
 // Fixture is a test seam over one Service for the boot connector tests that
-// predate this package and set or read slot state directly. It takes no
+// predate this package and set or read slot state directly (Hold, Install,
+// ReplaceCurrent, MarkClosing, and the rest). Apart from Hold, it takes no
 // admission, exactly like the field accesses it replaces, and production code
-// never constructs it. It is removed with Scope (P6), when those tests move
-// next to the operations they exercise.
+// never constructs it. It is removed in P6e, when those tests move next to the
+// operations they exercise.
 type Fixture[A any] struct{ s *Service[A] }
 
 // FixtureOf returns the test seam of s.
 func FixtureOf[A any](s *Service[A]) Fixture[A] { return Fixture[A]{s: s} }
+
+// Hold takes the Service's one admission for a test that must prove an
+// effect waits for it, and returns its release. A nil or ended context, or
+// one that ends while waiting, is refused with the Service's refusal and
+// takes nothing. A second release panics.
+func (f Fixture[A]) Hold(ctx context.Context) (release func(), err error) {
+	if err := f.s.enter(ctx); err != nil {
+		return nil, err
+	}
+	released := false
+	return func() {
+		if released {
+			panic("session: hold released twice")
+		}
+		released = true
+		f.s.admission.Leave()
+	}, nil
+}
 
 // Install makes a started slot current, as a completed Open leaves it, with
 // what it reports. It starts no renewal.

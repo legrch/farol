@@ -2,7 +2,9 @@ package session
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 )
@@ -59,6 +61,60 @@ func TestFixtureCloseSlotNeverRetains(t *testing.T) {
 		t.Fatal("fixture close kept the slot or its participant")
 	}
 	requireCalls(t, withoutRenewal(h.calls.take()), "guard close", "detach first", "transport close", "owner withdraw")
+}
+
+func TestFixtureHoldPanicsOnSecondRelease(t *testing.T) {
+	h := newHarness(t)
+	release, err := FixtureOf(h.service).Hold(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	requirePanic(t, "second release", release)
+	if enters, leaves := h.admission.Counts(); enters != 1 || leaves != 1 {
+		t.Fatal("a refused release left the admission again", enters, leaves)
+	}
+}
+
+func TestFixtureHoldRefusesAnEndedContext(t *testing.T) {
+	h := newHarness(t)
+	f := FixtureOf(h.service)
+	var nilCtx context.Context
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, ctx := range map[string]context.Context{"nil": nilCtx, "cancelled": cancelled} {
+		if release, err := f.Hold(ctx); !errors.Is(err, errUnavailable) || release != nil {
+			t.Fatal(name, "context was not refused with the Service's refusal", err)
+		}
+	}
+	release, err := f.Hold(context.Background())
+	if err != nil {
+		t.Fatal("a refused hold took the admission", err)
+	}
+	release()
+	if enters, leaves := h.admission.Counts(); enters != 1 || leaves != 1 {
+		t.Fatal("a refused hold entered the admission", enters, leaves)
+	}
+}
+
+func TestFixtureHoldExcludesTheAdmission(t *testing.T) {
+	h := newHarness(t)
+	f := FixtureOf(h.service)
+	release, err := f.Hold(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stop()
+	if _, err := f.Hold(waiting); !errors.Is(err, errUnavailable) {
+		t.Fatal("a second hold passed the held admission", err)
+	}
+	release()
+	again, err := f.Hold(context.Background())
+	if err != nil {
+		t.Fatal("the admission was not freed by the release", err)
+	}
+	again()
 }
 
 func withoutRenewal(calls []string) []string {

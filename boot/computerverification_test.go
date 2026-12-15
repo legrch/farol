@@ -391,11 +391,11 @@ func (f *checkNativeFixture) state() string {
 // call must decide without waiting for it.
 func (f *checkNativeFixture) unadmitted(call func(context.Context) error) error {
 	f.t.Helper()
-	held, err := f.s.enter(context.Background())
+	release, err := f.s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	defer held.Leave()
+	defer release()
 	done := make(chan error, 1)
 	go func() { done <- call(context.Background()) }()
 	select {
@@ -411,7 +411,7 @@ func (f *checkNativeFixture) unadmitted(call func(context.Context) error) error 
 // result after release.
 func (f *checkNativeFixture) admitted(name string, call func(context.Context) error) error {
 	f.t.Helper()
-	held, err := f.s.enter(context.Background())
+	release, err := f.s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func (f *checkNativeFixture) admitted(name string, call func(context.Context) er
 		go func() { result <- connectorGateResult{err: call(context.Background())} }()
 		return result
 	})
-	held.Leave()
+	release()
 	return connectorGateResultOf(f.t, name, done).err
 }
 
