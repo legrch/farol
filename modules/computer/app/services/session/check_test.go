@@ -41,6 +41,25 @@ type verifierDouble struct {
 	admission   *fake.Admission
 	admitErr    error
 	discloseErr error
+	refreshErr  error
+	inspectErr  error
+	inspected   *port.VerificationInspected
+}
+
+func (v *verifierDouble) RefreshSlotApproval(_ context.Context, a parts) error {
+	v.calls.add("refresh %s held=%v", a.name, held(v.admission))
+	return v.refreshErr
+}
+
+func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease port.VerificationLease, in port.VerificationInspection) (*port.VerificationInspected, error) {
+	v.calls.add("inspect %s %s %s %s catalogue=%v turn=%s held=%v", a.name, lease.Binding().TurnID, in.WorkspaceID, in.CallID, in.Catalogue, in.Execution.TurnID, held(v.admission))
+	if v.inspectErr != nil {
+		return nil, v.inspectErr
+	}
+	if v.inspected != nil {
+		return v.inspected, nil
+	}
+	return &port.VerificationInspected{WorkspaceID: in.WorkspaceID, CallID: in.CallID}, nil
 }
 
 type leaseDouble struct{ binding port.TaskBinding }

@@ -30,6 +30,23 @@ type VerificationLease interface {
 	Binding() TaskBinding
 }
 
+// VerificationInspection is the one inspection of a verification: the
+// workspace subtree of WorkspaceID, or the explicitly empty catalogue, for
+// the slot's execution and the caller's call ID.
+type VerificationInspection struct {
+	Execution   connector.Execution
+	WorkspaceID string
+	CallID      string
+	Catalogue   bool
+}
+
+// VerificationInspected is what the inspection answered for exactly that
+// request.
+type VerificationInspected struct {
+	WorkspaceID string
+	CallID      string
+}
+
 // VerificationDisclosure is the verification state a slot's edge built and
 // checked inside the lease; the service hands it back unopened.
 type VerificationDisclosure any
@@ -39,11 +56,16 @@ type VerificationDisclosure any
 // never a typed nil, when the attachment has no owner. AdmitVerification
 // admits the lease of one verification or observation, a catalogue lease
 // when catalogue is set, after renewing the approval as every new admission
-// does; it never returns a typed nil lease. Disclose builds the slot's
+// does; it never returns a typed nil lease. RefreshSlotApproval renews the
+// slot's approval before a new verification. InspectVerification runs the
+// one inspection under the lease and refuses an answer to another request.
+// Disclose builds the slot's
 // verification state for binding and execution from the owner's current
 // proof and passes it through the lease's final disclosure.
 type ConnectorVerifier[A any] interface {
 	VerificationOwner(A) VerificationOwner
+	RefreshSlotApproval(ctx context.Context, attachment A) error
 	AdmitVerification(ctx context.Context, attachment A, catalogue bool) (VerificationLease, error)
+	InspectVerification(ctx context.Context, attachment A, lease VerificationLease, in VerificationInspection) (*VerificationInspected, error)
 	Disclose(ctx context.Context, attachment A, lease VerificationLease, binding connector.Binding, execution connector.Execution) (VerificationDisclosure, error)
 }

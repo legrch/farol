@@ -1111,7 +1111,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerverification.go",
       "detail": "conditions other than err != nil",
-      "amount": 24
+      "amount": 17
     },
     {
       "code": "GO_BOOT_LOGIC",
