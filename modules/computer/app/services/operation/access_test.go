@@ -1,0 +1,213 @@
+package operation
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
+)
+
+// attempt is one attempt kind a View reaches.
+type attempt struct{ id string }
+
+// carrier is a ledger record that may keep an attempt.
+type carrier struct {
+	*record
+	a     *attempt
+	owner any
+}
+
+var _ port.Ledger[*attempt] = (*View[*carrier, *attempt])(nil)
+
+// viewHarness is one ledger of carriers over the harness's gates and claim
+// set, and a view whose every port checks which gate it runs under.
+type viewHarness struct {
+	*harness
+	ledger  *Ledger[*carrier]
+	view    *View[*carrier, *attempt]
+	claimed []string
+	// refuse, when set, refuses the next claim.
+	refuse error
+}
+
+func newViewHarness(t *testing.T) *viewHarness {
+	t.Helper()
+	h := &viewHarness{harness: newHarness(t)}
+	var err error
+	h.ledger, err = NewLedger[*carrier](LedgerDependencies{Gate: h.gate, Claims: h.claims, Staging: h.staging.ports()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := func(name string) {
+		if !h.gate.held.Load() {
+			t.Error(name, "ran without the ledger gate")
+		}
+	}
+	h.view, err = NewView(h.ledger, Access[*carrier, *attempt]{
+		Attempt: func(c *carrier) *attempt { held("Attempt"); return c.a },
+		New: func(a *attempt, owner any) *carrier {
+			held("New")
+			return &carrier{record: &record{pending: true}, a: a, owner: owner}
+		},
+		Failure: func(c *carrier) error { held("Failure"); return c.failure },
+		Fail:    func(c *carrier, err error) { held("Fail"); c.failure = err },
+		Settle:  func(c *carrier, settled bool) { held("Settle"); c.settled = settled },
+		Claim: func(id string) error {
+			if h.gate.held.Load() {
+				t.Error("claim under the ledger gate")
+			}
+			if h.refuse != nil {
+				return h.refuse
+			}
+			h.claimed = append(h.claimed, id)
+			_, err := h.claims.Claim(context.Background(), ClaimCommand{OperationID: id})
+			return err
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func (h *viewHarness) admit(t *testing.T, id string, a *attempt, refusal ledger.Refusal) (ledger.Refusal, error) {
+	t.Helper()
+	return h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: id, Attempt: a, Owner: "run",
+		Decide: func(held port.LedgerHeld[*attempt]) ledger.Refusal {
+			if !h.gate.held.Load() {
+				t.Error("Decide ran without the ledger gate")
+			}
+			return refusal
+		}})
+}
+
+func TestNewViewRefusesMissingPorts(t *testing.T) {
+	h := newViewHarness(t)
+	if _, err := NewView[*carrier, *attempt](nil, Access[*carrier, *attempt]{}); !errors.Is(err, ErrDependencies) {
+		t.Fatal(err)
+	}
+	if _, err := NewView(h.ledger, Access[*carrier, *attempt]{Attempt: func(*carrier) *attempt { return nil }}); !errors.Is(err, ErrDependencies) {
+		t.Fatal(err)
+	}
+}
+
+// R2: Decide and every Access port but Claim run under the one ledger Gate;
+// the claim runs after it is released, through the root's one claim set.
+func TestViewAdmitInsertsUnderTheGateThenClaimsOutsideIt(t *testing.T) {
+	h := newViewHarness(t)
+	a := &attempt{id: "a"}
+	refusal, err := h.admit(t, "op", a, ledger.Admitted)
+	if refusal != ledger.Admitted || err != nil || len(h.claimed) != 1 || h.claimed[0] != "op" {
+		t.Fatal(refusal, err, h.claimed)
+	}
+	r := LedgerFixtureOf(h.ledger).Records()["op"]
+	if r == nil || r.a != a || r.owner != "run" || !r.pending {
+		t.Fatal("record not inserted pending with its attempt and owner", r)
+	}
+	if FixtureOf(h.claims).Len() != 1 {
+		t.Fatal("the claim did not reach the claim set")
+	}
+	if refusal, err := h.admit(t, "op", &attempt{}, ledger.Admitted); refusal != ledger.Exists || err != nil || len(h.claimed) != 1 {
+		t.Fatal("an existing record was replaced or claimed again", refusal, err)
+	}
+}
+
+func TestViewAdmitRefusalInsertsAndClaimsNothing(t *testing.T) {
+	h := newViewHarness(t)
+	for _, refusal := range []ledger.Refusal{ledger.Frozen, ledger.Draining, ledger.Reserved, ledger.Staging, ledger.Exhausted} {
+		if got, err := h.admit(t, "op", &attempt{}, refusal); got != refusal || err != nil {
+			t.Fatal(refusal, got, err)
+		}
+	}
+	if len(LedgerFixtureOf(h.ledger).Records()) != 0 || len(h.claimed) != 0 {
+		t.Fatal("a refusal inserted or claimed")
+	}
+	if _, err := h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: "op", Decide: func(port.LedgerHeld[*attempt]) ledger.Refusal {
+		return ledger.Admitted
+	}}); !errors.Is(err, ErrNoRecord) {
+		t.Fatal("admitted without an attempt", err)
+	}
+}
+
+func TestViewAdmitReturnsAClaimRefusalWithThePendingRecord(t *testing.T) {
+	h := newViewHarness(t)
+	h.refuse = errUnavailable
+	refusal, err := h.admit(t, "op", &attempt{}, ledger.Admitted)
+	if refusal != ledger.Admitted || !errors.Is(err, errUnavailable) {
+		t.Fatal(refusal, err)
+	}
+	if r := LedgerFixtureOf(h.ledger).Records()["op"]; r == nil || !r.pending {
+		t.Fatal("a refused claim did not leave the record pending for its caller")
+	}
+}
+
+func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
+	h := newViewHarness(t)
+	a, b := &attempt{id: "a"}, &attempt{id: "b"}
+	records := LedgerFixtureOf(h.ledger).Records()
+	records["a"] = &carrier{record: &record{pending: true}, a: a}
+	records["b"] = &carrier{record: &record{settled: true, scratch: true}, a: b}
+	records["plain"] = &carrier{record: &record{pending: true}}
+	records["nil"] = nil
+	failure := errors.New("lost")
+	calls := 0
+	h.view.With(func(held port.LedgerHeld[*attempt]) {
+		calls++
+		if !h.gate.held.Load() {
+			t.Error("With ran without the ledger gate")
+		}
+		if got, ok := held.Attempt("a"); got != a || !ok {
+			t.Error("attempt a", got, ok)
+		}
+		if got, ok := held.Attempt("plain"); got != nil || !ok {
+			t.Error("a record without this attempt kind", got, ok)
+		}
+		for _, id := range []string{"nil", "absent"} {
+			if got, ok := held.Attempt(id); got != nil || ok || !held.Entry(id).Missing || held.Failure(id) != nil {
+				t.Error("an absent record was found", id)
+			}
+			held.Finish(id, ledger.Outcome{Settled: true})
+			held.Fail(id, failure)
+			held.Settle(id, true)
+		}
+		if held.Entry("a").Phase != ledger.Pending || held.Len() != 4 || held.ScratchPending() {
+			t.Error("entry, length or scratch")
+		}
+		held.Finish("a", ledger.Outcome{Failure: failure})
+		held.Settle("b", false)
+		held.Fail("b", failure)
+		if held.Entry("a").Phase != ledger.Unsettled || held.Failure("a") != failure || held.Entry("b").Phase != ledger.Unsettled || held.Failure("b") != failure {
+			t.Error("finish, settle or fail")
+		}
+		held.State().Draining = true
+		seen := map[string]*attempt{}
+		for id, value := range held.Attempts() {
+			seen[id] = value
+		}
+		if len(seen) != 2 || seen["a"] != a || seen["b"] != b {
+			t.Error("attempts", seen)
+		}
+		entries := 0
+		held.Entries()(func(ledger.Entry) bool { entries++; return true })
+		if entries != 4 {
+			t.Error("entries", entries)
+		}
+	})
+	if calls != 1 || !LedgerFixtureOf(h.ledger).State().Draining || h.gate.held.Load() {
+		t.Fatal("With did not run once and release the gate")
+	}
+}
+
+func TestViewHeldPanicsAfterItsCallback(t *testing.T) {
+	h := newViewHarness(t)
+	var kept port.LedgerHeld[*attempt]
+	h.view.With(func(held port.LedgerHeld[*attempt]) { kept = held })
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a held ledger was used after its callback")
+		}
+	}()
+	kept.Len()
+}
