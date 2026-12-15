@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func connectorMutationInvoke(t *testing.T, s *computerConnector, method, operati
 }
 
 func connectorWireWrite(s *computerConnector) wire.ComputerConnectorWrite {
-	return wire.ComputerConnectorWrite{Execution: s.current.opened.Execution, CallId: "write-call", WorkspaceId: "work", RelativePath: "note.md", Content: "new"}
+	return wire.ComputerConnectorWrite{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "write-call", WorkspaceId: "work", RelativePath: "note.md", Content: "new"}
 }
 
 func connectorWireResult(t *testing.T, out *desktop.Outcome) wire.ComputerConnectorMutationResponse {
@@ -49,7 +50,7 @@ func TestConnectorMutationWireRoundTripAndReadAfterReconnect(t *testing.T) {
 	s, _, journal, native, launch := connectorMutationFixture(t)
 	in := connectorWireWrite(s)
 	first := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.write", "write-operation", in))
-	if first.Origin.Binding != s.current.opened.Endpoint.Binding || first.Origin.Execution != in.Execution || first.Origin.CallId != in.CallId || first.Receipt == nil || first.Receipt.Operation != "write" || first.Origin.Binding.ConnectorGeneration != "9007199254740993" {
+	if first.Origin.Binding != connectordesktop.BindingToWire(s.current.opened.Endpoint.Binding) || first.Origin.Execution != in.Execution || first.Origin.CallId != in.CallId || first.Receipt == nil || first.Receipt.Operation != "write" || first.Origin.Binding.ConnectorGeneration != "9007199254740993" {
 		t.Fatal("crossed original write")
 	}
 	edit := wire.ComputerConnectorEdit{Execution: in.Execution, CallId: "edit-call", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ExpectedSHA256: first.Receipt.AfterSHA256, Edits: []wire.ComputerTextEdit{{OldText: "new", NewText: "edited"}}}
@@ -61,7 +62,7 @@ func TestConnectorMutationWireRoundTripAndReadAfterReconnect(t *testing.T) {
 		t.Fatal("duplicate executed or became retryable")
 	}
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: s.current.opened.Execution, CallId: "read-current", OperationId: "write-operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+	read := wire.ComputerConnectorMutationRead{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "read-current", OperationId: "write-operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
 	result := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if result.Execution != read.Execution || result.CallId != read.CallId || result.Origin != first.Origin || result.Execution == result.Origin.Execution || result.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 || native.calls != 2 || journal.admits != 2 || journal.loads != 0 {
 		t.Fatal("retained observation rewrote original or executed again")
@@ -70,13 +71,13 @@ func TestConnectorMutationWireRoundTripAndReadAfterReconnect(t *testing.T) {
 
 func TestConnectorRemoveWireRetainsOriginalResultWithoutReplay(t *testing.T) {
 	s, _, journal, native, launch := connectorMutationFixture(t)
-	in := wire.ComputerConnectorRemove{Execution: s.current.opened.Execution, CallId: "remove-call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+	in := wire.ComputerConnectorRemove{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "remove-call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
 	first := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.remove", "remove-operation", in))
 	if first.Receipt != nil || first.RemoveReceipt == nil || first.RemoveReceipt.BeforeSHA256 != in.ExpectedSHA256 || first.Origin.Operation != "remove" {
 		t.Fatal("remove receipt was crossed or replaced")
 	}
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: s.current.opened.Execution, CallId: "observe-call", OperationId: "remove-operation", WorkspaceId: "work", RelativePath: "note.md"}
+	read := wire.ComputerConnectorMutationRead{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "observe-call", OperationId: "remove-operation", WorkspaceId: "work", RelativePath: "note.md"}
 	observed := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if observed.RemoveReceipt == nil || *observed.RemoveReceipt != *first.RemoveReceipt || observed.Origin != first.Origin || native.calls != 1 || journal.admits != 1 {
 		t.Fatal("remove replayed or original receipt lost")
@@ -87,7 +88,7 @@ func TestConnectorRemoveRequiresWriteGrantAndApprovedTarget(t *testing.T) {
 	for _, mode := range []string{"read-only", "outside"} {
 		t.Run(mode, func(t *testing.T) {
 			s, access, journal, native, _ := connectorMutationFixture(t)
-			in := wire.ComputerConnectorRemove{Execution: s.current.opened.Execution, CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+			in := wire.ComputerConnectorRemove{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
 			if mode == "read-only" {
 				access.approval.Workspaces[0].Access = authority.ReadAccess
 				access.PutApproval(access.approval)
@@ -105,13 +106,13 @@ func TestConnectorRemoveRequiresWriteGrantAndApprovedTarget(t *testing.T) {
 func TestConnectorRemoveLostPublicationStaysMemoryOnly(t *testing.T) {
 	s, _, journal, native, launch := connectorMutationFixture(t)
 	journal.saveFault = "after"
-	in := wire.ComputerConnectorRemove{Execution: s.current.opened.Execution, CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+	in := wire.ComputerConnectorRemove{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
 	first := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.remove", "remove-operation", in))
 	if first.Publication != "memory_only" || first.RemoveReceipt == nil {
 		t.Fatal("uncertain publication promoted")
 	}
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: s.current.opened.Execution, CallId: "observe", OperationId: "remove-operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+	read := wire.ComputerConnectorMutationRead{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "observe", OperationId: "remove-operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
 	observed := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if observed.Publication != "memory_only" || observed.RemoveReceipt == nil || observed.Origin != first.Origin || native.calls != 1 || journal.admits != 1 {
 		t.Fatal("lost removal publication upgraded or replayed")
@@ -214,7 +215,7 @@ func TestConnectorMutationWireKeepsLostPublicationAndClosedSlot(t *testing.T) {
 	}
 	old := s.current.endpoint.(*connectorEndpointFixture).methods["computer.workspace.write"]
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: s.current.opened.Execution, CallId: "read", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+	read := wire.ComputerConnectorMutationRead{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "read", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
 	result := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if result.Publication != "memory_only" || result.Origin != first.Origin || journal.loads != 0 || native.calls != 1 || s.mutations.freezeForRetirement() == nil {
 		t.Fatal("lost ACK upgraded on reconnect")
@@ -262,7 +263,7 @@ func TestConnectorMutationWireLateDisclosureIsUnknown(t *testing.T) {
 		t.Fatalf("possible effect misclassified: status=%s code=%s saves=%d native=%d", out.Status, out.Code, journal.saves, native.calls)
 	}
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: s.current.opened.Execution, CallId: "observe", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+	read := wire.ComputerConnectorMutationRead{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "observe", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
 	result := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if result.Phase != "completed" || result.Publication != "durable" || result.Origin.CallId != in.CallId || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("unknown delivery lost original completed result")
@@ -331,10 +332,10 @@ func readOnlyConnectorFixture(t *testing.T, change func(*authority.Approval)) (*
 // the original code and never-retry semantics, and nothing reaches the owner.
 func TestConnectorMutationWireExplainsReadOnlyWorkspace(t *testing.T) {
 	remove := func(s *computerConnector) (string, any) {
-		return "computer.workspace.remove", wire.ComputerConnectorRemove{Execution: s.current.opened.Execution, CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+		return "computer.workspace.remove", wire.ComputerConnectorRemove{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
 	}
 	edit := func(s *computerConnector) (string, any) {
-		return "computer.workspace.edit", wire.ComputerConnectorEdit{Execution: s.current.opened.Execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{{OldText: "a", NewText: "b"}}}
+		return "computer.workspace.edit", wire.ComputerConnectorEdit{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{{OldText: "a", NewText: "b"}}}
 	}
 	write := func(s *computerConnector) (string, any) { return "computer.workspace.write", connectorWireWrite(s) }
 	unapproved := func(s *computerConnector) (string, any) {

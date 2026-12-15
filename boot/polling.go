@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -58,7 +59,7 @@ func (s *computerConnector) pollingMethod() desktop.Method {
 		}
 		defer func() { <-s.effects }()
 		slot := s.current
-		if slot == nil || slot.closing || slot.startupUncertain || input.Binding != slot.opened.Endpoint.Binding {
+		if slot == nil || slot.closing || slot.startupUncertain || connectordesktop.BindingFromWire(input.Binding) != slot.opened.Endpoint.Binding {
 			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
 		observed, err := slot.owner.ObservePolling(ctx, connectorsvc.ObservePollingQuery{Cycles: cycles, Errors: errors, LastSuccessMillis: last})

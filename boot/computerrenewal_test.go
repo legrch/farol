@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"reflect"
 	"sync"
 	"testing"
@@ -197,7 +198,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 		if got := renewalList(t, endpoint.methods, out.Execution); got.Status != "ok" {
 			t.Fatalf("%dh: %+v", hours, got)
 		}
-		if s.current.opened.Endpoint.Binding != out.Endpoint.Binding || s.current.opened.Execution != out.Execution ||
+		if connectordesktop.BindingToWire(s.current.opened.Endpoint.Binding) != out.Endpoint.Binding || connectordesktop.ExecutionToWire(s.current.opened.Execution) != out.Execution ||
 			s.root.publication.receipt != receipt || !reflect.DeepEqual(s.root.publication.approval, original) {
 			t.Fatal("renewal replaced host, participant or original publication")
 		}

@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"sync"
 	"testing"
 )
@@ -16,7 +17,7 @@ func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 12 {
 		wg.Go(func() {
-			out, err := s.selectSelfTest(context.Background(), s.current, "work", id, in.Publication)
+			out, err := s.selectSelfTest(context.Background(), s.current, "work", id, connectordesktop.PublicationFromWire(in.Publication))
 			results <- out
 			errs <- err
 		})
@@ -41,7 +42,7 @@ func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {
 	if store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("selection caused effect")
 	}
-	if _, err := s.selectSelfTest(context.Background(), s.current, "other", id, in.Publication); err == nil {
+	if _, err := s.selectSelfTest(context.Background(), s.current, "other", id, connectordesktop.PublicationFromWire(in.Publication)); err == nil {
 		t.Fatal("original rebound")
 	}
 }

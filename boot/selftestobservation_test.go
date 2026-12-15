@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -30,7 +31,7 @@ func TestSelfTestMarkerHistoryChecksCurrentAuthorityAndNeverDispatches(t *testin
 			s, access, journal, native, in := connectorMutationFixture(t)
 			store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
 			s.mutations.dependencies.repository = store
-			execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", "00000000-0000-4000-8000-000000000001", in.Publication)
+			execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", "00000000-0000-4000-8000-000000000001", connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -89,7 +90,7 @@ func TestSelfTestHistoryDisclosesOnlyCurrentWorkspaceUnderReadAuthority(t *testi
 			store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
 			s.mutations.dependencies.repository = store
 			const id = "00000000-0000-4000-8000-000000000001"
-			execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, in.Publication)
+			execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +140,7 @@ func TestSelfTestObservationReadsOnlyOriginalUnderCurrentAuthority(t *testing.T)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, in.Publication)
+	execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
 		t.Fatal(err)
 	}

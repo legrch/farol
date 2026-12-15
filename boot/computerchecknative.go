@@ -23,7 +23,7 @@ func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (connect
 	defer func() { <-s.effects }()
 	slot := s.current
 	if slot == nil || slot.closing || slot.startupUncertain || slot.owner == nil ||
-		slot.challengeDigest == "" || slot.opened.Endpoint.Binding.RuntimeId == "" {
+		slot.challengeDigest == "" || slot.opened.Endpoint.Binding.RuntimeID == "" {
 		return out, workspacect.StoreUnavailable()
 	}
 	status, err := s.root.store.Status(ctx)
@@ -32,8 +32,8 @@ func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (connect
 	}
 	b := slot.opened.Endpoint.Binding
 	out = connectorsvc.ConnectionCheckBinding{
-		BuildID: b.BuildId, BackendGeneration: b.BackendGeneration,
-		RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration,
+		BuildID: b.BuildID, BackendGeneration: b.BackendGeneration,
+		RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration,
 		ComputerGeneration: strconv.FormatUint(status.Generation, 10),
 		ChallengeDigest:    slot.challengeDigest,
 	}
@@ -83,8 +83,8 @@ func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID
 		return workspacect.StoreUnavailable()
 	}
 	b := slot.opened.Endpoint.Binding
-	if b.BuildId != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
-		b.RuntimeId != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
+	if b.BuildID != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
+		b.RuntimeID != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
 		return workspacect.StoreUnavailable()
 	}
 	proof, err := slot.owner.CurrentVerification(ctx)
@@ -174,8 +174,8 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 		return "", workspacect.StoreUnavailable()
 	}
 	b := slot.opened.Endpoint.Binding
-	if b.BuildId != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
-		b.RuntimeId != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
+	if b.BuildID != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
+		b.RuntimeID != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
 		return "", workspacect.StoreUnavailable()
 	}
 	proof, err := slot.owner.CurrentVerification(ctx)
@@ -213,7 +213,7 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 		RuntimeID     string `json:"runtimeId"`
 	}{
 		parentID, scope.ScopeDigest, scope.CheckID,
-		hex.EncodeToString(proofDigest[:]), b.RuntimeId,
+		hex.EncodeToString(proofDigest[:]), b.RuntimeID,
 	}
 	raw, err := json.Marshal(correlation)
 	if err != nil {
@@ -231,7 +231,7 @@ func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, p
 	}
 	defer func() { <-s.effects }()
 	slot := s.current
-	if slot == nil || slot.checkParentID != parentID || slot.opened.Endpoint.Binding.RuntimeId != scope.RuntimeID ||
+	if slot == nil || slot.checkParentID != parentID || slot.opened.Endpoint.Binding.RuntimeID != scope.RuntimeID ||
 		slot.opened.Endpoint.Binding.BackendGeneration != scope.BackendGeneration || slot.expectedStatusCheckID != scope.CheckID {
 		return workspacect.StoreUnavailable()
 	}

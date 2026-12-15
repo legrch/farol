@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"math"
 	"strconv"
 
@@ -38,7 +39,7 @@ func (s *computerConnector) healthMethod() desktop.Method {
 		if slot == nil {
 			return s.ownerStoppedHealth(ctx, input)
 		}
-		if slot.closing || slot.startupUncertain || input.Binding != slot.opened.Endpoint.Binding {
+		if slot.closing || slot.startupUncertain || connectordesktop.BindingFromWire(input.Binding) != slot.opened.Endpoint.Binding {
 			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
 		observed, err := slot.owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{
@@ -184,7 +185,7 @@ func healthHTTPStatus(value *uint32) *uint64 {
 // No detached snapshot, persisted status or public binding can create it.
 func (s *computerConnector) ownerStoppedHealth(ctx context.Context, input wire.ComputerConnectorHealthRequest) (*desktop.Outcome, error) {
 	origin := s.closed
-	if s.current != nil || origin == nil || origin.consumed || !origin.ownerStopped || origin.retiredOwner == nil || input.Snapshot != nil || input.Binding != origin.binding || input.ExpectedInstanceId != origin.binding.RuntimeId || s.recoveryDisposition(ctx, origin, false) != "settled" {
+	if s.current != nil || origin == nil || origin.consumed || !origin.ownerStopped || origin.retiredOwner == nil || input.Snapshot != nil || connectordesktop.BindingFromWire(input.Binding) != origin.binding || input.ExpectedInstanceId != origin.binding.RuntimeID || s.recoveryDisposition(ctx, origin, false) != "settled" {
 		return desktop.Result(nil, workspacect.StoreUnavailable())
 	}
 	observed, err := origin.retiredOwner.ObserveOwnerStoppedHealth(ctx, input.ExpectedInstanceId)

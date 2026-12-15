@@ -2,11 +2,13 @@ package boot
 
 import (
 	"context"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -15,8 +17,8 @@ import (
 // Go cannot prove delivery of the Close reply or client-side UNKNOWN state;
 // runtime/broker closure and client acknowledgement remain host admission gates.
 type connectorRecoveryOrigin struct {
-	binding      wire.ComputerConnectorBinding
-	publication  wire.ComputerAuthorityPublication
+	binding      connectordomain.Binding
+	publication  connectordomain.Publication
 	owner        string
 	computer     string
 	ledger       *SettingsMutationIngress
@@ -36,10 +38,10 @@ func (s *computerConnector) consumeRecovery(in wire.ComputerConnectorOpen) (*con
 	origin.consumed = true // A mismatch or policy refusal also consumes this origin.
 	// ConnectorGeneration is the Settings configuration generation. Recovery
 	// preserves that consent; RuntimeId distinguishes the replacement transport.
-	if *in.RecoveryFrom != origin.binding || in.Publication != origin.publication ||
-		origin.binding.ProfileId != s.root.peer.ProfileId || origin.binding.BackendGeneration != s.root.peer.BackendGeneration ||
-		origin.binding.BuildId != BuildID || origin.owner != s.root.ownerID || origin.computer != s.root.computerID ||
-		in.ConnectorGeneration != origin.binding.ConnectorGeneration || in.RuntimeId == origin.binding.RuntimeId {
+	if connectordesktop.BindingFromWire(*in.RecoveryFrom) != origin.binding || connectordesktop.PublicationFromWire(in.Publication) != origin.publication ||
+		origin.binding.ProfileID != s.root.peer.ProfileId || origin.binding.BackendGeneration != s.root.peer.BackendGeneration ||
+		origin.binding.BuildID != BuildID || origin.owner != s.root.ownerID || origin.computer != s.root.computerID ||
+		in.ConnectorGeneration != origin.binding.ConnectorGeneration || in.RuntimeId == origin.binding.RuntimeID {
 		return nil, workspacect.StoreUnavailable()
 	}
 	return origin, nil
@@ -49,10 +51,10 @@ func (s *computerConnector) consumeRecovery(in wire.ComputerConnectorOpen) (*con
 // existing renewal/authority guards still own Settings revocation and publication.
 func (s *computerConnector) recoveryAuthority(ctx context.Context, origin *connectorRecoveryOrigin) bool {
 	if origin == nil || s.lifetime.Err() != nil || origin.owner != s.root.ownerID || origin.computer != s.root.computerID ||
-		origin.binding.ProfileId != s.root.peer.ProfileId || origin.binding.BackendGeneration != s.root.peer.BackendGeneration || origin.binding.BuildId != BuildID {
+		origin.binding.ProfileID != s.root.peer.ProfileId || origin.binding.BackendGeneration != s.root.peer.BackendGeneration || origin.binding.BuildID != BuildID {
 		return false
 	}
-	current, err := s.root.settingsAuthority(ctx, origin.publication)
+	current, err := s.root.settingsAuthority(ctx, connectordesktop.PublicationToWire(origin.publication))
 	if err != nil {
 		return false
 	}

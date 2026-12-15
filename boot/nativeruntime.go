@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"sync"
 	"sync/atomic"
 
@@ -167,7 +168,8 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		return fail(err)
 	}
 	runtime.connector, err = newComputerConnector(lifetime, runtime.ingress, connectorJournal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
-		return desktop.StartConnector(ctx, binding, methods)
+		listener, err := desktop.StartConnector(ctx, binding, methods)
+		return connectordesktop.NewListener(listener), err
 	})
 	if err != nil {
 		return fail(err)

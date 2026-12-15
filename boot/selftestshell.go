@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -23,7 +23,7 @@ type selfTestShell struct {
 	mu                                          sync.Mutex
 	owner                                       *computerConnector
 	slot                                        *connectorSlot
-	execution                                   wire.ComputerConnectorExecution
+	execution                                   connectordomain.Execution
 	selectLaunch                                connectorShellSelection
 	workspace, operation, call, cancelOperation string
 	kind                                        selfTestShellKind

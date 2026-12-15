@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -87,7 +88,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.selectSelfTest(ctx, slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.selectSelfTest(ctx, slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}
@@ -140,7 +141,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil || !execution.hasLiveMarker() {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}
@@ -162,7 +163,7 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, in.Publication)
+			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}

@@ -108,7 +108,7 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 	if err != nil || strconv.FormatUint(generation, 10) != e.Generation {
 		return step
 	}
-	binding := operationBinding(e.OwnerId, e.SessionId, e.TaskId, epoch, e.ParticipantId, e.TurnId)
+	binding := operationBinding(e.OwnerID, e.SessionID, e.TaskID, epoch, e.ParticipantID, e.TurnID)
 	route := *p.slot.route
 	if name == "list" || name == "search" || name == "directory search" {
 		list, _ := route.workspace.(port.ScratchBoundList)
@@ -142,17 +142,17 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 	switch name {
 	case "catalogue":
 		var out *workspacect.CatalogueResponse
-		out, err = contract.Catalogue(ctx, workspacect.CatalogueRequest{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: epoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: generation, CallID: call})
+		out, err = contract.Catalogue(ctx, workspacect.CatalogueRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch, ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: call})
 		// A refused entry is the catalogue's report that this very folder
 		// cannot be opened; it is not a match and reports its refusal code.
 		match, mismatch = out.Match(p.workspace, mismatch)
 	case "bootstrap":
 		var out *workspacect.BootstrapResponse
-		out, err = contract.Bootstrap(ctx, workspacect.BootstrapRequest{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: epoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: generation, CallID: call, WorkspaceID: p.workspace, RelativeDirectory: "."})
+		out, err = contract.Bootstrap(ctx, workspacect.BootstrapRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch, ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: call, WorkspaceID: p.workspace, RelativeDirectory: "."})
 		match = out != nil && out.Complete && out.WorkspaceID == p.workspace && out.RelativeDirectory == "."
 	case "list":
 		var out *workspacect.ListResponse
-		out, err = contract.List(ctx, workspacect.ListRequest{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: epoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: generation, CallID: call, WorkspaceID: p.workspace, RelativePath: leaf})
+		out, err = contract.List(ctx, workspacect.ListRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch, ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: call, WorkspaceID: p.workspace, RelativePath: leaf})
 		if err == nil && out != nil && out.Truncated {
 			step.Code = "SELF_TEST_SCAN_LIMITED"
 			return step
@@ -166,7 +166,7 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 		if name == "directory search" {
 			path = leaf
 		}
-		out, err = contract.Search(ctx, workspacect.SearchRequest{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: epoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: generation, CallID: call, WorkspaceID: p.workspace, RelativePath: path, Pattern: "Farol self-test verified"})
+		out, err = contract.Search(ctx, workspacect.SearchRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch, ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: call, WorkspaceID: p.workspace, RelativePath: path, Pattern: "Farol self-test verified"})
 		if err == nil && out != nil && (out.ResultLimited || out.ScanLimited) {
 			step.Code = "SELF_TEST_SCAN_LIMITED"
 			return step

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -113,7 +115,9 @@ func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
 	}
 }
 
-func (e *connectorEndpointFixture) Endpoint() wire.ComputerConnectorEndpoint { return e.value }
+func (e *connectorEndpointFixture) Endpoint() connectordomain.Endpoint {
+	return connectordesktop.EndpointFromWire(e.value)
+}
 func (e *connectorEndpointFixture) Close(context.Context) error {
 	e.closes++
 	if e.closing != nil {
@@ -654,7 +658,7 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := test.open(t)
-			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: s.current.opened.Endpoint.Binding})
+			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(s.current.opened.Endpoint.Binding)})
 			if err != nil {
 				t.Fatal(err)
 			}

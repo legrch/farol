@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,7 @@ func (e recoveryClosingEndpoint) Close(ctx context.Context) error {
 
 func closeRecoveryFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) (wire.ComputerConnectorOpen, string) {
 	t.Helper()
-	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: s.current.opened.Endpoint.Binding})
+	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(s.current.opened.Endpoint.Binding)})
 	if err != nil || closed == nil || !closed.Closed || closed.Recovery == nil || desktop.ValidateValue("ComputerConnectorClosed", closed) != nil {
 		t.Fatal("missing successful Close disposition", closed, err)
 	}
@@ -48,12 +49,12 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 	}
 	record := s.mutations.operations["original"]
 	in, disposition := closeRecoveryFixture(t, s, in)
-	if disposition != "settled" || s.mutations.frozen || s.closed.publication != in.Publication || s.closed.binding != originalSlot.opened.Endpoint.Binding {
+	if disposition != "settled" || s.mutations.frozen || s.closed.publication != connectordesktop.PublicationFromWire(in.Publication) || s.closed.binding != originalSlot.opened.Endpoint.Binding {
 		t.Fatal("Close changed owner provenance or froze ledger", disposition)
 	}
 	out, err := s.Open(context.Background(), "recovery-open", in)
 	if err != nil || out == nil || out.Endpoint.Binding.RuntimeId != in.RuntimeId || out.Endpoint.Binding.ConnectorGeneration != originalSlot.opened.Endpoint.Binding.ConnectorGeneration ||
-		in.Publication != s.closed.publication || access.publications != 2 || s.mutations.recoveryReserved {
+		connectordesktop.PublicationFromWire(in.Publication) != s.closed.publication || access.publications != 2 || s.mutations.recoveryReserved {
 		t.Fatal("exact settled recovery failed", out, err)
 	}
 	observed, err := s.observeMutation(context.Background(), s.current, "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})

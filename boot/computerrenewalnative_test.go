@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"net"
 	"os"
 	"path/filepath"
@@ -138,7 +139,8 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		t.Fatal(err)
 	}
 	s, err := newComputerConnector(ctx, root, j, clock, func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
-		return desktop.StartConnector(ctx, b, m)
+		listener, err := desktop.StartConnector(ctx, b, m)
+		return connectordesktop.NewListener(listener), err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -297,7 +299,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			t.Fatal("original result changed")
 		}
 		if s.current != slot || !reflect.DeepEqual(root.publication.approval, originalApproval) || root.publication.receipt != *publication ||
-			slot.opened.Endpoint.Binding != opened.Endpoint.Binding || slot.opened.Execution != e {
+			connectordesktop.BindingToWire(slot.opened.Endpoint.Binding) != opened.Endpoint.Binding || connectordesktop.ExecutionToWire(slot.opened.Execution) != e {
 			t.Fatal("renewal replaced original identities")
 		}
 		read := wire.ComputerReadRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: id(fmt.Sprintf("read-%d", hours)), WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}
@@ -308,7 +310,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			t.Fatal("current Settings", hours, err)
 		}
 		if root.publication.refreshCount != refreshes+1 || !reflect.DeepEqual(root.publication.approval, originalApproval) ||
-			root.publication.receipt != *publication || slot.opened.Endpoint.Binding != opened.Endpoint.Binding {
+			root.publication.receipt != *publication || connectordesktop.BindingToWire(slot.opened.Endpoint.Binding) != opened.Endpoint.Binding {
 			t.Fatal("subsequent reads renewed again or replaced original identities")
 		}
 		if hours == 12 {
