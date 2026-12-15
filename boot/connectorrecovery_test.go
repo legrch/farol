@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -399,5 +400,105 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 				t.Fatal("manual rejoin lost original observation classification", out, err)
 			}
 		})
+	}
+}
+
+// A recovery Open consumes its closed origin as soon as it is admitted, before
+// any other check, and every new admitted attempt retires the origin's owner
+// stop presentation. A refusal at admission entry consumes and retires
+// nothing. A refusal at the reservation or at the first ledger recheck comes
+// after the claim and the attempt window; it publishes nothing and releases
+// the reservation. The probe log pins the owner approval reads made.
+func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) {
+	for _, test := range []struct {
+		name                                  string
+		setup                                 func(s *computerConnector, p *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context
+		consumed, retired, claimed, attempted bool
+		log                                   []string
+	}{
+		{name: "ended context", setup: func(*computerConnector, *connectorOpenProbe, *wire.ComputerConnectorOpen) context.Context {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx
+		}},
+		{name: "origin mismatch", setup: func(_ *computerConnector, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
+			in.RecoveryFrom.RuntimeId = "foreign"
+			return context.Background()
+		}, consumed: true, retired: true},
+		{name: "request guard", setup: func(_ *computerConnector, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
+			challenge, root := strings.Repeat("c", 64), "private/tmp/lifecycle"
+			in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
+			return context.Background()
+		}, consumed: true, retired: true},
+		{name: "reservation", setup: func(s *computerConnector, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
+			connectorPendLedger(s)
+			return context.Background()
+		}, consumed: true, retired: true, claimed: true, attempted: true, log: []string{"approval", "approval", "approval"}},
+		{name: "first ledger recheck", setup: func(s *computerConnector, p *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
+			p.onApproval = func() {
+				if connectorRecoveryReserved(s) {
+					p.onApproval = nil
+					connectorPendLedger(s)
+				}
+			}
+			return context.Background()
+		}, consumed: true, retired: true, claimed: true, attempted: true, log: []string{"approval", "approval", "approval", "approval"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, access, _, _, in := connectorMutationFixture(t)
+			in, disposition := closeRecoveryFixture(t, s, in)
+			if disposition != "settled" {
+				t.Fatal(disposition)
+			}
+			s.sessionFixture().Closed().OwnerStopped = true
+			p := probeConnectorOpen(s, access)
+			retry := in
+			out, err := s.Open(test.setup(s, p, &in), "recovery-refused", in)
+			if out != nil || !connectorStoreUnavailable(err) || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+				t.Fatal("recovery refusal changed class", out, err)
+			}
+			if log := p.take(); !slices.Equal(log, test.log) {
+				t.Fatalf("effects %v, want %v", log, test.log)
+			}
+			closed := s.sessionFixture().Closed()
+			if access.publications != 1 || s.slotNow() != nil || connectorRecoveryReserved(s) || closed.Consumed != test.consumed || closed.OwnerStopped == test.retired ||
+				(s.root.used.State("recovery-refused") != fence.Absent) != test.claimed || (s.sessionFixture().RecentOpens() == 2) != test.attempted {
+				t.Fatal("recovery refusal consumed, claimed or published the wrong things", access.publications, closed.Consumed, closed.OwnerStopped, s.sessionFixture().RecentOpens())
+			}
+			s.mutations.mu.Lock()
+			delete(s.mutations.operations, "raced-pending")
+			s.mutations.mu.Unlock()
+			out, err = s.Open(context.Background(), "recovery-retry", retry)
+			if test.consumed != (err != nil) || access.publications != map[bool]int{false: 2, true: 1}[test.consumed] {
+				t.Fatal("the origin's one recovery attempt was not kept exactly", out, err)
+			}
+		})
+	}
+}
+
+// A manual Open retires the closed origin only after every check before its
+// slot is installed, and before its first possible publication: a manual Open
+// refused earlier, even after its claim, keeps the origin.
+func TestConnectorRecoveryManualOpenForgetsTheOriginBeforePublication(t *testing.T) {
+	s, access, _, _, in := connectorMutationFixture(t)
+	in, _ = closeRecoveryFixture(t, s, in)
+	manual := in
+	manual.RecoveryFrom = nil
+	zero := manual
+	zero.ConnectorGeneration = "0"
+	if out, err := s.Open(context.Background(), "manual-zero", zero); out != nil || err == nil || s.sessionFixture().Closed() == nil {
+		t.Fatal("a manual Open refused at its generation forgot the origin", err)
+	}
+	now := access.clock.now
+	access.clock.now = access.approval.ExpiresAt.Add(time.Second)
+	if out, err := s.Open(context.Background(), "manual-expired", manual); out != nil || err == nil || s.sessionFixture().Closed() == nil {
+		t.Fatal("a manual Open refused at its owner constructor forgot the origin", err)
+	}
+	access.clock.now = now
+	access.lost = true
+	kept := true
+	access.onPublish = func(port.ConnectorLaunch) { kept = s.sessionFixture().Closed() != nil }
+	if out, err := s.Open(context.Background(), "manual-lost", manual); out != nil || err == nil || kept || s.sessionFixture().Closed() != nil || access.publications != 2 {
+		t.Fatal("a manual Open did not forget the origin before its publication", err, kept)
 	}
 }
