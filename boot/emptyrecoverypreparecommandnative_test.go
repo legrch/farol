@@ -515,6 +515,11 @@ func TestNativeEmptyRecoveryPreparationNeverDeliversMissingOrCrossedACK(t *testi
 	for _, variant := range malformedReceipts {
 		answers[variant] = func(p chatport.HandoffPublication) []byte { return malformedReceiptACK(t, p, variant) }
 	}
+	for _, variant := range malformedOwners {
+		answers[variant] = func(p chatport.HandoffPublication) []byte {
+			return []byte(withMalformedOwner(t, string(exactEmptyRecoveryACK(p)), p, variant))
+		}
+	}
 	for name, answer := range answers {
 		t.Run(name, func(t *testing.T) {
 			in := emptyRecoveryFixture(t)

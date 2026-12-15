@@ -134,7 +134,7 @@ func (p *preservedCommandPipe) finish(t *testing.T, code int) preservedCommandTe
 }
 
 func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t *testing.T) {
-	for _, fault := range append([]string{"exact", "omitted-profile-limit", "ack-limit", "lost", "changed-digest", "changed-binding", "case", "nested-case", "duplicate", "unknown", "extra-value", "oversize", "late", "final-short", "final-late"}, malformedReceipts...) {
+	for _, fault := range append([]string{"exact", "omitted-profile-limit", "ack-limit", "lost", "changed-digest", "changed-binding", "case", "nested-case", "duplicate", "unknown", "extra-value", "oversize", "late", "final-short", "final-late"}, append(malformedReceipts, malformedOwners...)...) {
 		t.Run(fault, func(t *testing.T) {
 			in, workspace := preservedProfileFixture(t, true)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -234,6 +234,9 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			if strings.HasPrefix(fault, "receipt-") {
 				ackRaw = bytes.TrimSuffix(malformedReceiptACK(t, publication, fault), []byte("\n"))
 			}
+			if strings.HasPrefix(fault, "owner-") {
+				ackRaw = []byte(withMalformedOwner(t, string(ackRaw), publication, fault))
+			}
 			if fault == "lost" {
 				if err := p.hostInput.Close(); err != nil {
 					t.Fatal(err)
@@ -270,7 +273,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			} else if fault != "final-short" && fault != "final-late" && len(remaining) != 0 {
 				t.Fatal("unconfirmed ACK emitted success")
 			}
-			if strings.HasPrefix(fault, "receipt-") {
+			if strings.HasPrefix(fault, "receipt-") || strings.HasPrefix(fault, "owner-") {
 				requireOnlyCapturedAndFenced(t, profile)
 			}
 			oldChat.Path = filepath.Join(profile.Root, "chat-retired-"+in.Selection.OperationID)

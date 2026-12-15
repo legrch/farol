@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"strconv"
@@ -457,4 +458,27 @@ func withMalformedDigest(t *testing.T, raw, key string, d [32]byte, variant stri
 		t.Fatalf("%s is not one exact digest in %s", key, raw)
 	}
 	return strings.Replace(raw, exact, `"`+key+`":[`+strings.Join(changed, ",")+"]", 1)
+}
+
+// malformedOwners name host ACKs whose parent or Chat root omits OwnerUID or
+// gives it as null; encoding/json decodes either as uid 0.
+var malformedOwners = []string{"owner-omitted-parent", "owner-null-parent", "owner-omitted-chat", "owner-null-chat"}
+
+// withMalformedOwner rewrites the OwnerUID of the named root's identity in an
+// exact ACK line for p.
+func withMalformedOwner(t *testing.T, raw string, p chatport.HandoffPublication, variant string) string {
+	t.Helper()
+	key, identity := "ParentRoot", p.Binding.ParentRoot
+	if strings.HasSuffix(variant, "-chat") {
+		key, identity = "ChatRoot", p.Binding.ChatRoot
+	}
+	exact := fmt.Sprintf(`"%s":{"Device":%d,"Inode":%d,"OwnerUID":%d}`, key, identity.Device, identity.Inode, identity.OwnerUID)
+	changed := fmt.Sprintf(`"%s":{"Device":%d,"Inode":%d}`, key, identity.Device, identity.Inode)
+	if strings.Contains(variant, "-null-") {
+		changed = fmt.Sprintf(`"%s":{"Device":%d,"Inode":%d,"OwnerUID":null}`, key, identity.Device, identity.Inode)
+	}
+	if strings.Count(raw, exact) != 1 {
+		t.Fatalf("%s is not one exact identity in %s", key, raw)
+	}
+	return strings.Replace(raw, exact, changed, 1)
 }

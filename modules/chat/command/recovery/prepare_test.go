@@ -55,6 +55,12 @@ func ackLine(t *testing.T, p port.HandoffPublication) string {
 // fixed publication and acknowledges exactly what the host returned.
 func run(t *testing.T, stdin string, out *stream, now time.Time) (code int, diagnostics string, host port.HandoffPublication, hostErr error) {
 	t.Helper()
+	return runPublication(t, prepared, stdin, out, now)
+}
+
+// runPublication is run for a service that publishes publication.
+func runPublication(t *testing.T, prepared port.HandoffPublication, stdin string, out *stream, now time.Time) (code int, diagnostics string, host port.HandoffPublication, hostErr error) {
+	t.Helper()
 	var read, write time.Time
 	in := &stream{Buffer: bytes.NewBufferString(stdin), read: &read, write: &write}
 	out.read, out.write = &read, &write
@@ -219,5 +225,36 @@ func TestPrepareCommandsAreDistinct(t *testing.T) {
 	}
 	if NewPrepare(d).Run(flags(installedRoot), nil, nil, io.Discard) != 2 || NewPrepareInstalled(d).Run(flags(devRoot), nil, nil, io.Discard) != 2 {
 		t.Fatal("a command accepted the other namespace")
+	}
+}
+
+// rootOwned is a publication whose parent and Chat roots are owned by uid 0,
+// so its OwnerUID fields equal their zero value.
+var rootOwned = port.HandoffPublication{Binding: port.HandoffBinding{ProfileID: "p1", BackendGeneration: "next", BuildID: build, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: port.JournalRoot{Device: 1, Inode: 2}, ChatRoot: port.JournalRoot{Device: 1, Inode: 3}}, HandoffID: "handoff", ReceiptDigest: [32]byte{7}}
+
+func TestPrepareAcknowledgesARootOwnedPublicationOnlyWithItsOwner(t *testing.T) {
+	exact := ackLine(t, rootOwned)
+	out := &stream{Buffer: &bytes.Buffer{}}
+	if code, diagnostics, host, err := runPublication(t, rootOwned, "{}\n"+exact, out, time.Now()); code != 0 || diagnostics != "" || err != nil || host != rootOwned || strings.Count(out.String(), "\n") != 2 {
+		t.Fatalf("explicit zero owner: exit %d, %q, %+v, %v", code, diagnostics, host, err)
+	}
+	// An omitted or null field decodes as zero, which is this publication's
+	// owner; the host frame is still incomplete and never acknowledged.
+	for _, root := range []string{"ParentRoot", "ChatRoot"} {
+		field := `"` + root + `":{"Device":1,"Inode":`
+		at := strings.Index(exact, field)
+		owner := strings.Index(exact[at:], `,"OwnerUID":0}`)
+		if at < 0 || owner < 0 {
+			t.Fatal("owner encoding changed", root)
+		}
+		owner += at
+		for name, replacement := range map[string]string{"omitted": "}", "null": `,"OwnerUID":null}`} {
+			line := exact[:owner] + replacement + exact[owner+len(`,"OwnerUID":0}`):]
+			out := &stream{Buffer: &bytes.Buffer{}}
+			code, diagnostics, host, err := runPublication(t, rootOwned, "{}\n"+line, out, time.Now())
+			if code != 1 || diagnostics != "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n" || host != (port.HandoffPublication{}) || err != handoff.Unknown || strings.Count(out.String(), "\n") != 1 {
+				t.Errorf("%s %s OwnerUID: exit %d, %q, host %+v, %v, output %q", name, root, code, diagnostics, host, err, out.String())
+			}
+		}
 	}
 }
