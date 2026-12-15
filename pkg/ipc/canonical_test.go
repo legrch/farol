@@ -62,3 +62,59 @@ func TestCanonicalFields(t *testing.T) {
 		t.Fatal("a scalar target is not inspected")
 	}
 }
+
+func TestExactByteArrays(t *testing.T) {
+	target := reflect.TypeFor[canonicalOuter]()
+	for _, c := range []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"exact digest", `{"Digest":[0,1,128,255]}`, true},
+		{"spaces", `{"Digest":[ 0 , 1 ,2, 255 ]}`, true},
+		{"absent digest", `{"Name":"n"}`, true},
+		{"empty object", `{}`, true},
+		{"one excess zero", `{"Digest":[0,1,2,3,0]}`, false},
+		{"one excess 255", `{"Digest":[0,1,2,3,255]}`, false},
+		{"truncated", `{"Digest":[0,1,2]}`, false},
+		{"empty array", `{"Digest":[]}`, false},
+		{"null digest", `{"Digest":null}`, false},
+		{"null element", `{"Digest":[0,null,2,3]}`, false},
+		{"256", `{"Digest":[0,1,2,256]}`, false},
+		{"negative", `{"Digest":[0,1,2,-1]}`, false},
+		{"fraction", `{"Digest":[0,1,2,1.5]}`, false},
+		{"exponent", `{"Digest":[0,1,2,1e2]}`, false},
+		{"integral fraction", `{"Digest":[0,1,2,3.0]}`, false},
+		{"string element", `{"Digest":[0,1,2,"3"]}`, false},
+		{"boolean element", `{"Digest":[0,1,2,true]}`, false},
+		{"nested element", `{"Digest":[0,1,2,[3]]}`, false},
+		{"string digest", `{"Digest":"AAECAw=="}`, false},
+		{"object digest", `{"Digest":{}}`, false},
+		{"other values are not inspected", `{"Name":5,"List":[{"ID":"a"}],"Fixed":[{},{}],"Optional":null}`, true},
+		{"unknown field", `{"Other":[1]}`, false},
+		{"case alias", `{"digest":[0,1,2,3]}`, false},
+		{"top-level null", `null`, false},
+		{"malformed", `{`, false},
+	} {
+		if got := ExactByteArrays([]byte(c.raw), target); got != c.want {
+			t.Errorf("%s: ExactByteArrays(%s) = %v, want %v", c.name, c.raw, got, c.want)
+		}
+	}
+	type nested struct {
+		Pointer *struct{ Digest [2]byte }
+		List    []struct{ Digest [2]byte }
+		Bytes   []byte
+	}
+	nestedTarget := reflect.TypeFor[nested]()
+	for raw, want := range map[string]bool{
+		`{"Pointer":null,"List":null,"Bytes":"AAE="}`:            true,
+		`{"Pointer":{"Digest":[1,2]},"List":[{"Digest":[3,4]}]}`: true,
+		`{"Pointer":{"Digest":[1,2,3]}}`:                         false,
+		`{"List":[{"Digest":[3,4]},{"Digest":[5]}]}`:             false,
+		`{"List":[{"Digest":[3,4]},{"Digest":[5,null]}]}`:        false,
+	} {
+		if got := ExactByteArrays([]byte(raw), nestedTarget); got != want {
+			t.Errorf("ExactByteArrays(%s) = %v, want %v", raw, got, want)
+		}
+	}
+}
