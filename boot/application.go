@@ -10,6 +10,7 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -58,52 +59,67 @@ func serve(ctx context.Context, profileID string, launch *NativeLaunch, in io.Re
 	return server.Serve(ctx, in, out)
 }
 
+// oneShotCommands registers every one-shot command by its exact first argument.
+// An entry with another stream signature is a plain forwarding function that
+// passes the same values on; no stream is wrapped.
+func oneShotCommands() (cli.Table, error) {
+	return cli.NewTable(
+		cli.Command{Name: desktopLauncherCommand, Run: runDesktopLauncher},
+		cli.Command{Name: closedReleaseHelperCommand, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runClosedReleaseHelper(args, out, diagnostics)
+		}},
+		cli.Command{Name: liveReleaseHelperCommand, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runLiveReleaseHelper(args, out, diagnostics)
+		}},
+		cli.Command{Name: "discover-preserved-profile", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runPreservedProfileDiscovery(args, in, out, diagnostics)
+		}},
+		cli.Command{Name: "observe-preserved-profile", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runPreservedProfileObservation(args, in, out, diagnostics)
+		}},
+		cli.Command{Name: "prepare-preserved-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runPreservedProfilePreparation(args, in, out, diagnostics)
+		}},
+		cli.Command{Name: "publish-installed-slot-binding", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runInstalledSlotBinding(args, out, diagnostics)
+		}},
+		cli.Command{Name: "prepare-empty-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runEmptyRecoveryPreparation(args, in, out, diagnostics)
+		}},
+		cli.Command{Name: "inspect-empty-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runEmptyRecoveryInspection(args, in, out, diagnostics)
+		}},
+		cli.Command{Name: "inspect-prepared-empty-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runPreparedEmptyInspection(args, in, out, diagnostics)
+		}},
+		cli.Command{Name: "prepare-installed-empty-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runInstalledEmptyRecoveryPreparation(args, in, out, diagnostics)
+		}},
+		cli.Command{Name: "inspect-native-state", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runNativeStateInspection(args, out, diagnostics, inspectNativeState)
+		}},
+		cli.Command{Name: "inspect-terminated-profile", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runTerminatedProfileInspection(args, in, out, diagnostics, inspectTerminatedProfile)
+		}},
+		cli.Command{Name: "record-native-terminal", Run: runNativeTerminal},
+		cli.Command{Name: "run-install-release-swap", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return runInstallReleaseSwap(args, out, diagnostics)
+		}},
+	)
+}
+
 // Run parses only currently implemented command modes; diagnostics never use stdout.
+// A one-shot command runs through the table; serve and every other first token
+// follow as before. A table that cannot be built answers like an unknown
+// command and writes nothing to stdout.
 func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	if len(args) > 0 && args[0] == desktopLauncherCommand {
-		return runDesktopLauncher(args[1:], in, out, diagnostics)
+	commands, err := oneShotCommands()
+	if err != nil {
+		fmt.Fprintln(diagnostics, "usage: farol serve --profile <id>")
+		return 2
 	}
-	if len(args) > 0 && args[0] == closedReleaseHelperCommand {
-		return runClosedReleaseHelper(args[1:], out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == liveReleaseHelperCommand {
-		return runLiveReleaseHelper(args[1:], out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "discover-preserved-profile" {
-		return runPreservedProfileDiscovery(args[1:], in, out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "observe-preserved-profile" {
-		return runPreservedProfileObservation(args[1:], in, out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "prepare-preserved-recovery" {
-		return runPreservedProfilePreparation(args[1:], in, out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "publish-installed-slot-binding" {
-		return runInstalledSlotBinding(args[1:], out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "prepare-empty-recovery" {
-		return runEmptyRecoveryPreparation(args[1:], in, out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "inspect-empty-recovery" {
-		return runEmptyRecoveryInspection(args[1:], in, out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "inspect-prepared-empty-recovery" {
-		return runPreparedEmptyInspection(args[1:], in, out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "prepare-installed-empty-recovery" {
-		return runInstalledEmptyRecoveryPreparation(args[1:], in, out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "inspect-native-state" {
-		return runNativeStateInspection(args[1:], out, diagnostics, inspectNativeState)
-	}
-	if len(args) > 0 && args[0] == "inspect-terminated-profile" {
-		return runTerminatedProfileInspection(args[1:], in, out, diagnostics, inspectTerminatedProfile)
-	}
-	if len(args) > 0 && args[0] == "record-native-terminal" {
-		return runNativeTerminal(args[1:], in, out, diagnostics)
-	}
-	if len(args) > 0 && args[0] == "run-install-release-swap" {
-		return runInstallReleaseSwap(args[1:], out, diagnostics)
+	if code, ok := commands.Dispatch(args, in, out, diagnostics); ok {
+		return code
 	}
 	if len(args) < 1 || args[0] != "serve" {
 		fmt.Fprintln(diagnostics, "usage: farol serve --profile <id>")
