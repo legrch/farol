@@ -276,49 +276,6 @@ func TestNativeEmptyRecoveryInspectionCommandUsesBoundedReadonlyProjection(t *te
 	}
 }
 
-func TestNativeEmptyRecoveryTaskBaselineSpansBothScanBoundaries(t *testing.T) {
-	for _, boundary := range []string{"before-first", "after-first", "before-final", "after-final"} {
-		t.Run(boundary, func(t *testing.T) {
-			in := emptyRecoveryFixture(t)
-			q, err := QualifyProfile(in.Profile)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer q.Close()
-			root, err := q.TaskRoot()
-			if err != nil {
-				t.Fatal(err)
-			}
-			calls := 0
-			change := func() {
-				p := filepath.Join(root.Path, "transient-task")
-				if err := os.WriteFile(p, []byte("retained"), 0600); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Remove(p); err != nil {
-					t.Fatal(err)
-				}
-			}
-			err = withEmptyRecoveryTaskInventory(context.Background(), root, func() error { return nil }, func() error {
-				calls++
-				before := (calls == 1 && boundary == "before-first") || (calls == 2 && boundary == "before-final")
-				after := (calls == 1 && boundary == "after-first") || (calls == 2 && boundary == "after-final")
-				if before {
-					change()
-				}
-				err := inspectExactRecoveryDirectory(context.Background(), root, map[string]uint32{})
-				if after {
-					change()
-				}
-				return err
-			})
-			if err == nil || calls != 2 {
-				t.Fatal("scan gap hid transient task membership", calls, err)
-			}
-		})
-	}
-}
-
 // Seam characterization (ADR-0003 C0). These pins are written against the
 // direct Computer stores first and must hold unchanged after the Chat peer
 // replaces them: the Computer observations a visitor receives are compared

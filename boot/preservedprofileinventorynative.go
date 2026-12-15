@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )
@@ -219,7 +220,7 @@ func verifyPreservedProfileInventory(ctx context.Context, original *preservedPro
 		}
 		expected[original.archiveName] = unix.S_IFDIR
 	}
-	if err := inspectExactRecoveryDirectory(ctx, original.root, expected); err != nil {
+	if err := recoverynative.Directory(ctx, original.root, expected); err != nil {
 		return err
 	}
 	var version unix.Stat_t

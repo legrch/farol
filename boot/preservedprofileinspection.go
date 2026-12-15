@@ -7,6 +7,7 @@ import (
 
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
@@ -159,7 +160,7 @@ func retainPreservedProfileObservation(ctx context.Context, in preservedProfileI
 	}
 	scope := in.Selection.Current.Scope
 	computers := chatComputerInspection()
-	return withEmptyRecoveryTask(ctx, task, func() error {
+	return recoverynative.WithTask(ctx, task, func() error {
 		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access chatport.ComputerAccessInspection) (resultErr error) {
 			h, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(NativeLaunch{Profile: in.Profile}, chat), scope)
 			if err != nil {

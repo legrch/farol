@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
 	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
@@ -104,7 +105,7 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 	}
 	scope := chatport.JournalScope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration}
 	computers := chatComputerInspection()
-	return withEmptyRecoveryTask(ctx, task, func() error {
+	return recoverynative.WithTask(ctx, task, func() error {
 		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access chatport.ComputerAccessInspection) (resultErr error) {
 			acquireHandoff := handoffrepo.AcquireClosedInspection
 			acquireLifecycle := lifecyclerepo.AcquireClosedInspection
@@ -171,7 +172,7 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 				if e = errors.Join(h.Verify(), l.Verify(), r.Verify()); e != nil {
 					return e
 				}
-				return inspectEmptyRecoveryNamespaces(ctx, computer, chat, task, len(hv.Stages))
+				return recoverynative.Namespaces(ctx, computer, chat, task, len(hv.Stages))
 			}
 			if err := verify(); err != nil {
 				return err

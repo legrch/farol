@@ -19,6 +19,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
@@ -120,7 +121,7 @@ func preparedEmptyChatNames(steps int) map[string]uint32 {
 }
 
 func inspectPreparedEmptyArchive(ctx context.Context, in preparedEmptyInspectionInput, archive NativeRoot) (map[string]emptyRecoveryFile, error) {
-	if err := inspectExactRecoveryDirectory(ctx, archive, preparedEmptyChatNames(in.OriginalSteps)); err != nil {
+	if err := recoverynative.Directory(ctx, archive, preparedEmptyChatNames(in.OriginalSteps)); err != nil {
 		return nil, err
 	}
 	files, err := emptyRecoveryArchiveFiles(ctx, archive)
@@ -156,7 +157,7 @@ func inspectPreparedEmptyArchive(ctx context.Context, in preparedEmptyInspection
 		return nil, handoff.Refused
 	}
 	root := NativeRoot{Path: filepath.Join(archive.Path, "chat-results"), Device: resultDir.Device, Inode: resultDir.Inode, OwnerUID: resultDir.OwnerUID, Mode: 0700}
-	if err := inspectExactRecoveryDirectory(ctx, root, map[string]uint32{"chat-results.claim": unix.S_IFREG}); err != nil {
+	if err := recoverynative.Directory(ctx, root, map[string]uint32{"chat-results.claim": unix.S_IFREG}); err != nil {
 		return nil, err
 	}
 	return files, nil
@@ -232,7 +233,7 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 	old := o.Selection.Current.ChatRoot
 	archive := NativeRoot{Path: filepath.Join(o.Profile.Root, "chat-retired-"+o.Selection.OperationID), ProfileID: o.Profile.ProfileID, Device: old.Device, Inode: old.Inode, OwnerUID: old.OwnerUID, Mode: 0700}
 	computers := chatComputerInspection()
-	return withEmptyRecoveryTask(ctx, task, func() error {
+	return recoverynative.WithTask(ctx, task, func() error {
 		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: o.Profile.ProfileID, OwnerID: o.OwnerID, ComputerID: o.ComputerID}, o.AccessDigest, func(chatport.ComputerAccessInspection) (resultErr error) {
 			expected := chatport.HandoffBinding{ProfileID: o.Profile.ProfileID, BackendGeneration: o.Selection.Next.BackendGeneration, BuildID: o.Selection.BuildID, HostLifetimeID: o.Selection.HostLifetimeID, ChildLaunchID: o.Selection.ChildLaunchID, ParentRoot: o.Selection.Current.ParentRoot, ChatRoot: newRoot}
 			h, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(NativeLaunch{Profile: o.Profile}, chat), expected, o.Selection.OperationID)
@@ -267,7 +268,7 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 				if err := errors.Join(h.Verify(), r.Verify()); err != nil {
 					return err
 				}
-				if err := inspectEmptyRecoveryNamespaces(ctx, computer, chat, task, 2); err != nil {
+				if err := recoverynative.Namespaces(ctx, computer, chat, task, 2); err != nil {
 					return err
 				}
 				currentPending, e := inspectPreparedEmptyPending(in)
