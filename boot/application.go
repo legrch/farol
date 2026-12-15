@@ -59,11 +59,6 @@ func serve(ctx context.Context, profileID string, launch *NativeLaunch, in io.Re
 	return server.Serve(ctx, in, out)
 }
 
-// Run parses only currently implemented command modes; diagnostics never use stdout.
-func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	return run(args, in, out, diagnostics, oneShotCommands)
-}
-
 // oneShotCommands registers every one-shot command by its exact first argument.
 // An entry with another stream signature is a plain forwarding function that
 // passes the same values on; no stream is wrapped.
@@ -113,11 +108,12 @@ func oneShotCommands() (cli.Table, error) {
 	)
 }
 
-// run dispatches a one-shot command through the table; serve and every other
-// first token follow as before. A table that cannot be built answers like an
-// unknown command and writes nothing to stdout.
-func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer, build func() (cli.Table, error)) int {
-	commands, err := build()
+// Run parses only currently implemented command modes; diagnostics never use stdout.
+// A one-shot command runs through the table; serve and every other first token
+// follow as before. A table that cannot be built answers like an unknown
+// command and writes nothing to stdout.
+func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+	commands, err := oneShotCommands()
 	if err != nil {
 		fmt.Fprintln(diagnostics, "usage: farol serve --profile <id>")
 		return 2

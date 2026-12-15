@@ -48,15 +48,6 @@ func NewTable(commands ...Command) (Table, error) {
 	return Table{commands: slices.Clone(commands)}, nil
 }
 
-// Names lists the registered names in registration order.
-func (t Table) Names() []string {
-	names := make([]string, len(t.commands))
-	for i, command := range t.commands {
-		names[i] = command.Name
-	}
-	return names
-}
-
 // Dispatch runs the command whose name equals args[0] exactly and reports true
 // with its exit code, unchanged. The command receives args[1:] itself, not a
 // copy, and the caller's stream values as they are. With no arguments or no

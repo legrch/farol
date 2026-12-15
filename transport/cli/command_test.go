@@ -93,8 +93,8 @@ func TestTheZeroTableMatchesNothing(t *testing.T) {
 		t.Fatalf("zero table = %d, %t; want 0, false", code, matched)
 	}
 	empty := table(t)
-	if code, matched := empty.Dispatch([]string{"serve"}, nil, nil, nil); code != 0 || matched || len(empty.Names()) != 0 {
-		t.Fatalf("empty table = %d, %t, %q; want 0, false, none", code, matched, empty.Names())
+	if code, matched := empty.Dispatch([]string{"serve"}, nil, nil, nil); code != 0 || matched {
+		t.Fatalf("empty table = %d, %t; want 0, false", code, matched)
 	}
 }
 
@@ -195,7 +195,7 @@ func TestNewTableRefusesInvalidCommands(t *testing.T) {
 		if !errors.Is(err, ErrTable) || err == nil {
 			t.Errorf("%s: err = %v; want ErrTable", name, err)
 		}
-		if code, matched := built.Dispatch([]string{"serve"}, nil, nil, nil); code != 0 || matched || len(built.Names()) != 0 {
+		if code, matched := built.Dispatch([]string{"serve"}, nil, nil, nil); code != 0 || matched {
 			t.Errorf("%s: the refused table still matches", name)
 		}
 	}
@@ -204,21 +204,19 @@ func TestNewTableRefusesInvalidCommands(t *testing.T) {
 	}
 }
 
-func TestTableKeepsRegistrationOrderAndIgnoresLaterEdits(t *testing.T) {
+func TestTableIgnoresLaterEditsOfTheSourceSlice(t *testing.T) {
 	var a, b recorded
 	commands := []Command{a.command("a", 1), b.command("b", 2)}
 	built := table(t, commands...)
 	commands[0] = b.command("a", 99)
 	commands[1].Name = "z"
-	if names := built.Names(); !slices.Equal(names, []string{"a", "b"}) {
-		t.Fatalf("names %q", names)
-	}
 	if code, matched := built.Dispatch([]string{"a"}, nil, nil, nil); code != 1 || !matched {
 		t.Fatalf("an edit of the source slice reached the table: %d, %t", code, matched)
 	}
-	names := built.Names()
-	names[0] = "mutated"
-	if !slices.Equal(built.Names(), []string{"a", "b"}) {
-		t.Fatal("Names exposes the table's own storage")
+	if code, matched := built.Dispatch([]string{"b"}, nil, nil, nil); code != 2 || !matched {
+		t.Fatalf("a rename of the source slice reached the table: %d, %t", code, matched)
+	}
+	if _, matched := built.Dispatch([]string{"z"}, nil, nil, nil); matched {
+		t.Fatal("a renamed source entry matched")
 	}
 }

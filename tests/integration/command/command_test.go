@@ -1,8 +1,8 @@
-package boot
+package command_test
 
 import (
 	"bytes"
-	"errors"
+	"fmt"
 	"io"
 	"os"
 	"runtime"
@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/boot"
 )
 
-// These tests pin the one-shot command dispatch of Run: which first tokens are
+// These tests pin the one-shot command dispatch of boot.Run: which first tokens are
 // recognised, and the exit code, stdout bytes and diagnostics bytes of every
 // command and of serve on inputs that are refused before any filesystem,
 // descriptor or network effect. They are characterization of today's behavior;
@@ -26,6 +26,12 @@ import (
 // valid arguments reads descriptor 3; inspect-native-state with a valid binding
 // opens the profile; run-install-release-swap with valid flags starts a swap;
 // serve with a valid profile starts the server.
+
+const (
+	desktopLauncherCommand     = "run-desktop-launcher"
+	closedReleaseHelperCommand = "run-closed-release-helper"
+	liveReleaseHelperCommand   = "run-live-release-helper"
+)
 
 const applicationUsage = "usage: farol serve --profile <id>\n"
 
@@ -57,8 +63,9 @@ func (applicationUntouched) Close() error              { panic("unexpected strea
 
 // applicationInput is a deadline-capable stdin that is empty or fails to read.
 type applicationInput struct {
-	err    error
-	closes int
+	err       error
+	closes    int
+	deadlines int
 }
 
 func (s *applicationInput) Read([]byte) (int, error) {
@@ -67,8 +74,8 @@ func (s *applicationInput) Read([]byte) (int, error) {
 	}
 	return 0, io.EOF
 }
-func (s *applicationInput) Close() error                  { s.closes++; return nil }
-func (*applicationInput) SetReadDeadline(time.Time) error { return nil }
+func (s *applicationInput) Close() error                    { s.closes++; return nil }
+func (s *applicationInput) SetReadDeadline(time.Time) error { s.deadlines++; return nil }
 
 // applicationOutput records stdout and whether the command closed it.
 type applicationOutput struct {
@@ -80,7 +87,7 @@ func (s *applicationOutput) Close() error                   { s.closes++; return
 func (*applicationOutput) SetWriteDeadline(time.Time) error { return nil }
 
 func applicationBinding(root string) []string {
-	return []string{"--profile", "p1", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
+	return []string{"--profile", "p1", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", boot.BuildID}
 }
 
 const (
@@ -215,7 +222,7 @@ func TestApplicationRunPinsCommandRefusals(t *testing.T) {
 				stdout = out
 			}
 			var diagnostics bytes.Buffer
-			code := Run(c.args, in, stdout, &diagnostics)
+			code := boot.Run(c.args, in, stdout, &diagnostics)
 			if code != c.code {
 				t.Fatalf("exit code = %d, want %d (diagnostics %q)", code, c.code, diagnostics.String())
 			}
@@ -261,9 +268,9 @@ func TestApplicationRunKeepsFirstTokenExact(t *testing.T) {
 		{"record-native-terminal2", "--profile", "p1"},
 	} {
 		var diagnostics bytes.Buffer
-		code := Run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
+		code := boot.Run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
 		if code != 2 || diagnostics.String() != applicationUsage {
-			t.Errorf("Run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), applicationUsage)
+			t.Errorf("boot.Run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), applicationUsage)
 		}
 	}
 }
@@ -274,7 +281,7 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 	// on its pre-effect refusal path.
 	for _, name := range applicationCommands {
 		var diagnostics bytes.Buffer
-		Run([]string{name, "unexpected"}, applicationUntouched{}, applicationUntouched{}, &diagnostics)
+		boot.Run([]string{name, "unexpected"}, applicationUntouched{}, applicationUntouched{}, &diagnostics)
 		if diagnostics.String() == applicationUsage {
 			t.Errorf("%s fell through to the unknown-command usage", name)
 		}
@@ -309,8 +316,8 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 	}
 	for _, args := range [][]string{{desktopLauncherCommand}, {desktopLauncherCommand, "unexpected"}} {
 		var diagnostics bytes.Buffer
-		if code := Run(args, read, write, &diagnostics); code != 78 || diagnostics.String() != want {
-			t.Errorf("Run(%q) with files = %d, %q; want 78, %q", args, code, diagnostics.String(), want)
+		if code := boot.Run(args, read, write, &diagnostics); code != 78 || diagnostics.String() != want {
+			t.Errorf("boot.Run(%q) with files = %d, %q; want 78, %q", args, code, diagnostics.String(), want)
 		}
 	}
 	// The launcher wrote nothing to stdout in either call.
@@ -330,57 +337,75 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 		"stdout": {read, applicationUntouched{}},
 	} {
 		var diagnostics bytes.Buffer
-		if code := Run([]string{desktopLauncherCommand}, pair.in, pair.out, &diagnostics); code != 78 || diagnostics.Len() != 0 {
+		if code := boot.Run([]string{desktopLauncherCommand}, pair.in, pair.out, &diagnostics); code != 78 || diagnostics.Len() != 0 {
 			t.Errorf("non-file %s = %d, %q; want 78 and no diagnostics", name, code, diagnostics.String())
 		}
 	}
 }
 
-func TestApplicationTableHoldsTheCommandsInTheirOrder(t *testing.T) {
-	table, err := oneShotCommands()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if names := table.Names(); !slices.Equal(names, applicationCommands) {
-		t.Fatalf("table names %q, want %q", names, applicationCommands)
-	}
-}
-
-func TestApplicationRunAnswersLikeAnUnknownCommandWhenTheTableCannotBeBuilt(t *testing.T) {
-	broken := func() (cli.Table, error) { return cli.Table{}, errors.New("broken table") }
-	for _, args := range [][]string{nil, {"serve"}, {"serve", "--profile", "p1"}, {desktopLauncherCommand}, {"unknown"}} {
-		var diagnostics bytes.Buffer
-		code := run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics, broken)
-		if code != 2 || diagnostics.String() != applicationUsage {
-			t.Errorf("run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), applicationUsage)
+// applicationFingerprint is what a pre-effect refusal tells a reader about the
+// command: its code and bytes for one extra argument and for an unknown flag.
+func applicationFingerprint(cases []applicationCase, command string) string {
+	var parts []string
+	for _, c := range cases {
+		if c.name == command+"/extra" || c.name == command+"/unknown-flag" {
+			parts = append(parts, fmt.Sprintf("%s=%d|%q|%q", c.name[len(command):], c.code, c.stdout, c.diagnostics))
 		}
 	}
+	return strings.Join(parts, ";")
 }
 
-func TestApplicationRunHandsTheTableTheOriginalValuesAndFallsThroughToServe(t *testing.T) {
-	var gotArgs []string
-	var gotIn io.ReadCloser
-	var gotOut io.WriteCloser
-	var gotDiagnostics io.Writer
-	build := func() (cli.Table, error) {
-		return cli.NewTable(cli.Command{Name: "probe", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			gotArgs, gotIn, gotOut, gotDiagnostics = args, in, out, diagnostics
-			return 75
-		}})
+func TestApplicationRunGivesMostCommandsTheirOwnRefusal(t *testing.T) {
+	// Commands that share the silent refusal cannot be told apart by an extra
+	// argument alone; this pins exactly which ones, so a change shows up here.
+	cases := applicationCases()
+	groups := map[string][]string{}
+	for _, name := range applicationCommands {
+		f := applicationFingerprint(cases, name)
+		groups[f] = append(groups[f], name)
 	}
-	in, out, diagnostics := &applicationInput{}, &applicationOutput{}, &bytes.Buffer{}
-	if code := run([]string{"probe", "--x", "y"}, in, out, diagnostics, build); code != 75 {
-		t.Fatalf("code = %d, want 75", code)
+	var shared []string
+	for _, names := range groups {
+		if len(names) > 1 {
+			shared = append(shared, names...)
+		}
 	}
-	if !slices.Equal(gotArgs, []string{"--x", "y"}) || gotIn != io.ReadCloser(in) || gotOut != io.WriteCloser(out) || gotDiagnostics != io.Writer(diagnostics) {
-		t.Fatalf("the command saw %q %T %T %T", gotArgs, gotIn, gotOut, gotDiagnostics)
+	slices.Sort(shared)
+	want := []string{
+		"discover-preserved-profile", "inspect-prepared-empty-recovery", "observe-preserved-profile",
+		"prepare-empty-recovery", "prepare-installed-empty-recovery", "prepare-preserved-recovery",
+		"publish-installed-slot-binding",
 	}
-	// A first token the table does not hold is serve's or the usage refusal.
-	diagnostics.Reset()
-	if code := run([]string{"serve", "unexpected"}, applicationUntouched{}, applicationUntouched{}, diagnostics, build); code != 2 || diagnostics.Len() != 0 {
-		t.Fatalf("serve = %d, %q", code, diagnostics.String())
+	if !slices.Equal(shared, want) {
+		t.Fatalf("commands sharing a refusal = %q, want %q", shared, want)
 	}
-	if code := run([]string{"other"}, applicationUntouched{}, applicationUntouched{}, diagnostics, build); code != 2 || diagnostics.String() != applicationUsage {
-		t.Fatalf("other = %d, %q", code, diagnostics.String())
+}
+
+func TestApplicationRunTellsTheRecoveryPreparationsApartByNamespace(t *testing.T) {
+	// With a valid binding and a deadline-capable stdin, a command reaches the
+	// read deadline only when its profile root namespace admits the binding. That
+	// is the one pre-effect difference between the two empty-recovery
+	// preparations; the observation commands reach it for the Dev root.
+	for _, c := range []struct {
+		command, root string
+		deadlines     int
+	}{
+		{"prepare-empty-recovery", applicationDevRoot, 1},
+		{"prepare-empty-recovery", applicationInstalledRoot, 0},
+		{"prepare-installed-empty-recovery", applicationInstalledRoot, 1},
+		{"prepare-installed-empty-recovery", applicationDevRoot, 0},
+		{"discover-preserved-profile", applicationDevRoot, 1},
+		{"observe-preserved-profile", applicationDevRoot, 1},
+		{"prepare-preserved-recovery", applicationDevRoot, 1},
+		{"discover-preserved-profile", applicationInstalledRoot, 0},
+		{"inspect-empty-recovery", applicationDevRoot, 0},
+		{"inspect-terminated-profile", applicationDevRoot, 0},
+	} {
+		in, out := &applicationInput{}, &applicationOutput{}
+		var diagnostics bytes.Buffer
+		code := boot.Run(append([]string{c.command}, applicationBinding(c.root)...), in, out, &diagnostics)
+		if code != 2 || in.deadlines != c.deadlines {
+			t.Errorf("%s %s = %d, read deadlines %d; want 2, %d", c.command, c.root, code, in.deadlines, c.deadlines)
+		}
 	}
 }
