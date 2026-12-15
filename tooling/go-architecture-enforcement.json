@@ -2,19 +2,19 @@
   "version": 3,
   "source": "bb8381d7682318524963506a3ae091a17d6560e0",
   "migrated": {
-    "GO_PACKAGE_NAME": [],
-    "GO_PACKAGE_DIR": [],
-    "GO_FILE_WORD": [],
-    "GO_CATCH_ALL_NAME": [],
-    "GO_TEST_ORPHAN": [],
-    "GO_TEST_MISSING": [],
+    "GO_PACKAGE_NAME": ["command"],
+    "GO_PACKAGE_DIR": ["command"],
+    "GO_FILE_WORD": ["command"],
+    "GO_CATCH_ALL_NAME": ["command"],
+    "GO_TEST_ORPHAN": ["command"],
+    "GO_TEST_MISSING": ["command"],
     "GO_BOOT_TEST": [],
     "GO_BOOT_FILE": [],
     "GO_BOOT_LOGIC": [],
     "GO_OPERATION_SHAPE": [],
     "GO_CAPABILITY_DIRECTION": [],
     "GO_INFRA_SERVICE": [],
-    "GO_DTO_ALIAS": []
+    "GO_DTO_ALIAS": ["command"]
   },
   "exceptions": [],
   "baseline": [
@@ -762,7 +762,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
-      "amount": 26
+      "amount": 12
     },
     {
       "code": "GO_BOOT_LOGIC",

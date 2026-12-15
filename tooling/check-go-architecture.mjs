@@ -188,7 +188,7 @@ const words = new Set(
   canonical cold confirm consume consumer decoder delta digester directory event
   file filter follow grant graph helper infer latest launcher log original pack
   packet pipe promote refresh registry renew retain revision selector serve
-  staging surface swap tick borrow bridge child claim composer deactivate
+  staging surface swap tick borrow bridge child claim command composer deactivate
   dispatch external fingerprint finish fixture fuse image initialize installed
   interop later lookup merge observer offer open packaged parse portable preparer
   preserve proof protection receipt reconcile reconnect recorder recover
@@ -248,6 +248,7 @@ const scopes = [
   "boot",
   "chat",
   "cmd",
+  "command",
   "computer",
   "gen",
   "pkg",
@@ -262,8 +263,13 @@ const bootLineBudget = 400;
 // package paths only by owner decision; none is listed yet.
 const sessionPackages = new Set([]);
 const dtoPattern = /^(.*?)(Command|Query|Request|Response|Result|View)$/u;
+// ADR-0003: a module command adapter (modules/<module>/command/...) is its own
+// scope, so its migration rules block from the first file instead of waiting for
+// its module to migrate.
 const scopeOf = (file) => {
   const parts = file.split("/");
+  if (parts[0] === "modules" && parts[1] && parts[2] === "command")
+    return "command";
   return parts[0] === "modules" && parts[1] ? parts[1] : parts[0];
 };
 const enforcement = enforcementSwitch({
@@ -419,8 +425,9 @@ function classify(directory) {
   if (parts[0] === "boot") return { kind: "boot" };
   if (parts[0] === "transport" && parts[1] === "desktop")
     return { kind: "transport" };
-  // ADR-0002 command-line adapter: boot imports it; it imports only kits, the
-  // standard library and the kernel domain; no module imports it.
+  // ADR-0002 command-line adapter: it imports only kits, the standard library
+  // and the kernel domain. boot and module command adapters (ADR-0003) import
+  // it; no other module layer, kit, kernel or generated code does.
   if (parts[0] === "transport" && parts[1] === "cli") return { kind: "cli" };
   if (parts[0] === "gen" && parts[1] === "desktop" && parts[2] === "v1")
     return { kind: "generated" };
@@ -457,7 +464,9 @@ function classify(directory) {
   if (
     parts[0] === "modules" &&
     modules.has(parts[1]) &&
-    ["domain", "app", "contracts", "infra", "desktop"].includes(parts[2])
+    ["domain", "app", "contracts", "infra", "desktop", "command"].includes(
+      parts[2],
+    )
   ) {
     if (
       parts[2] === "app" &&
@@ -953,9 +962,21 @@ function localRule(from, to, target, source) {
         ["kit", "ipc", "generated", "transport"].includes(to.kind)
         ? null
         : "GO_DESKTOP_DEPENDENCY";
-    // Infrastructure may use stateless kits but never the inbound adapter.
+    // ADR-0003 command adapter: own contracts/app/domain, kernel domain/app,
+    // kits, pkg/ipc, the generated wire and transport/cli. Never its own infra,
+    // a desktop or command package, transport/desktop, boot or cmd (the module
+    // and kernel-infra refusals above already cover another module, boot, cmd
+    // and kernel infrastructure).
+    if (from.layer === "command")
+      return (to.kind === "module" &&
+        ["contracts", "app", "domain"].includes(to.layer)) ||
+        (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
+        ["kit", "ipc", "generated", "cli"].includes(to.kind)
+        ? null
+        : "GO_COMMAND_DEPENDENCY";
+    // Infrastructure may use stateless kits but never an inbound adapter.
     return ["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) &&
-      !(to.kind === "module" && to.layer === "desktop")
+      !(to.kind === "module" && ["desktop", "command"].includes(to.layer))
       ? null
       : "GO_LAYER_DIRECTION";
   }
