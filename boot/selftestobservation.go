@@ -14,7 +14,8 @@ func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, sl
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || !state.Identifier(workspace, 120) {
 		return nil, mutationInvalid()
 	}
-	if err := s.checkMutationSlot(ctx, slot, slot.opened.Execution); err != nil {
+	execution := slot.Execution()
+	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
 	repo, ok := s.mutations.dependencies.repository.(port.SelfTestMarkerHistoryRepository)
@@ -67,7 +68,8 @@ func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, sl
 	if err := check(probe); err != nil {
 		return nil, err
 	}
-	if err := s.checkMutationSlot(ctx, slot, slot.opened.Execution); err != nil {
+	execution = slot.Execution()
+	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -80,7 +82,8 @@ func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *co
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || !state.Identifier(workspace, 120) {
 		return nil, mutationInvalid()
 	}
-	if err := s.checkMutationSlot(ctx, slot, slot.opened.Execution); err != nil {
+	execution := slot.Execution()
+	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
 	repo, ok := s.mutations.dependencies.repository.(port.SelfTestHistoryRepository)
@@ -135,7 +138,8 @@ func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *co
 	if err := checkWorkspace(); err != nil {
 		return nil, err
 	}
-	if err := s.checkMutationSlot(ctx, slot, slot.opened.Execution); err != nil {
+	execution = slot.Execution()
+	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -149,7 +153,8 @@ func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || !binding.Valid() || binding.Identity.OwnerID != s.root.ownerID || binding.Identity.ProfileID != s.root.peer.ProfileId || binding.Identity.ComputerID != s.root.computerID {
 		return unknown, mutationInvalid()
 	}
-	if err := s.checkMutationSlot(ctx, slot, slot.opened.Execution); err != nil {
+	execution := slot.Execution()
+	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return unknown, err
 	}
 	repo, ok := s.mutations.dependencies.repository.(port.SelfTestRepository)

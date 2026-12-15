@@ -1,0 +1,84 @@
+package session
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+)
+
+// Fixture is a test seam over one Service for the boot connector tests that
+// predate this package and set or read slot state directly. It takes no
+// admission, exactly like the field accesses it replaces, and production code
+// never constructs it. It is removed with Scope (P5, P6), when those tests move
+// next to the operations they exercise.
+type Fixture[A any] struct{ s *Service[A] }
+
+// FixtureOf returns the test seam of s.
+func FixtureOf[A any](s *Service[A]) Fixture[A] { return Fixture[A]{s: s} }
+
+// Current reads the current slot without the admission.
+func (f Fixture[A]) Current() *Slot[A] { return f.s.current }
+
+// ReplaceCurrent makes slot current, nil for none, and returns the previous.
+func (f Fixture[A]) ReplaceCurrent(slot *Slot[A]) *Slot[A] {
+	previous := f.s.current
+	f.s.current = slot
+	return previous
+}
+
+// CopyCurrent returns a distinct slot with the current slot's state.
+func (f Fixture[A]) CopyCurrent() *Slot[A] {
+	copy := *f.s.current
+	return &copy
+}
+
+// MarkClosing sets the current slot's closing flag.
+func (f Fixture[A]) MarkClosing(closing bool) { f.s.current.closing = closing }
+
+// MarkStartupUncertain makes the current slot's startup uncertain again.
+func (f Fixture[A]) MarkStartupUncertain() { f.s.current.startupUncertain = true }
+
+// SetStatusCheck sets the current slot's expected and acknowledged status
+// check IDs.
+func (f Fixture[A]) SetStatusCheck(expected, acknowledged string) {
+	f.s.current.expectedStatusCheckID, f.s.current.statusCheckID = expected, acknowledged
+}
+
+// WrapTransport replaces the current slot's transport with wrap's result.
+func (f Fixture[A]) WrapTransport(wrap func(port.ConnectorTransport) port.ConnectorTransport) {
+	f.s.current.transport = wrap(f.s.current.transport)
+}
+
+// Renewal is the current slot's renewal cancel and join, nil before it
+// started.
+func (f Fixture[A]) Renewal() (context.CancelFunc, <-chan struct{}) {
+	if f.s.current == nil || f.s.current.renewalDone == nil {
+		return nil, nil
+	}
+	return f.s.current.renewalCancel, f.s.current.renewalDone
+}
+
+// CloseSlot closes the current slot without the admission or a retained
+// participant, as Shutdown does.
+func (f Fixture[A]) CloseSlot(ctx context.Context, originalStopParent string) error {
+	return f.s.closeSlot(ctx, originalStopParent, false)
+}
+
+// RecentOpens counts the Open attempts inside the window.
+func (f Fixture[A]) RecentOpens() int { return len(f.s.recentOpens) }
+
+// Closed is the kept closed origin, nil when there is none. Tests may change
+// it in place.
+func (f Fixture[A]) Closed() *Closed[A] { return f.s.closed }
+
+// ClosedDigest is the digest of the original Close acknowledgement.
+func (f Fixture[A]) ClosedDigest() string { return f.s.closedDigest }
+
+// ClosedParent is the original Stop parent of the kept Close.
+func (f Fixture[A]) ClosedParent() string { return f.s.closedParentID }
+
+// SetClosedParent sets the original Stop parent of the kept Close.
+func (f Fixture[A]) SetClosedParent(parentID string) { f.s.closedParentID = parentID }
+
+// Retained is the retained participant, nil when there is none.
+func (f Fixture[A]) Retained() *Participant { return f.s.retained }

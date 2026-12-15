@@ -33,10 +33,10 @@ func (*selfTestReadWorkspace) List(context.Context, port.ListRequest) (*port.Lis
 // readFixture borrows custody only while the run fence is held. Ordinary Read
 // admission and final disclosure remain with the selected connector lease.
 func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerConnector, slot *connectorSlot, call string) (*workspacect.ReadResponse, error) {
-	if r == nil || r.ledger == nil || ctx == nil || ctx.Err() != nil || connector == nil || connector.mutations != r.ledger || slot == nil || slot.route == nil || !desktop.ValidID(call) {
+	if r == nil || r.ledger == nil || ctx == nil || ctx.Err() != nil || connector == nil || connector.mutations != r.ledger || slot == nil || slot.Attachment().route == nil || !desktop.ValidID(call) {
 		return nil, workspacect.StoreUnavailable()
 	}
-	native, ok := slot.route.workspace.(port.ScratchBoundWorkspace)
+	native, ok := slot.Attachment().route.workspace.(port.ScratchBoundWorkspace)
 	if !ok || native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
@@ -61,10 +61,11 @@ func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerC
 		close(done)
 		s.mu.Unlock()
 	}()
-	if err := connector.checkMutationSlot(bounded, slot, slot.opened.Execution); err != nil {
+	execution := slot.Execution()
+	if err := connector.checkMutationSlot(bounded, slot, execution); err != nil {
 		return nil, err
 	}
-	e := slot.opened.Execution
+	e := slot.Execution()
 	epoch, err := strconv.ParseUint(e.TaskEpoch, 10, 64)
 	if err != nil || strconv.FormatUint(epoch, 10) != e.TaskEpoch {
 		return nil, workspacect.StoreUnavailable()
@@ -73,11 +74,11 @@ func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerC
 	if err != nil || strconv.FormatUint(generation, 10) != e.Generation {
 		return nil, workspacect.StoreUnavailable()
 	}
-	route := *slot.route
+	route := *slot.Attachment().route
 	route.workspace = &selfTestReadWorkspace{native: native, workspace: r.workspace, binding: binding}
-	contract, err := route.selectContract(bounded, operationBinding(e.OwnerId, e.SessionId, e.TaskId, epoch, e.ParticipantId, e.TurnId), authority.Read)
+	contract, err := route.selectContract(bounded, operationBinding(e.OwnerID, e.SessionID, e.TaskID, epoch, e.ParticipantID, e.TurnID), authority.Read)
 	if err != nil {
 		return nil, err
 	}
-	return contract.Read(bounded, workspacect.ReadRequest{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: epoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: generation, CallID: call, WorkspaceID: r.workspace, RelativePath: state.ScratchPath(r.operation) + "/check.txt"})
+	return contract.Read(bounded, workspacect.ReadRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch, ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: call, WorkspaceID: r.workspace, RelativePath: state.ScratchPath(r.operation) + "/check.txt"})
 }

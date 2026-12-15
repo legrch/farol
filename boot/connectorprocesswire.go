@@ -12,7 +12,9 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -86,7 +88,7 @@ func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, 
 	if !page(out.StdoutBase64, out.StdoutOffset, out.StdoutNext, out.StdoutBytes) || !page(out.StderrBase64, out.StderrOffset, out.StderrNext, out.StderrBytes) {
 		return invalid()
 	}
-	result := &wire.ComputerConnectorProcessResult{Execution: slot.opened.Execution, CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle,
+	result := &wire.ComputerConnectorProcessResult{Execution: connectordesktop.ExecutionToWire(slot.Execution()), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle,
 		State: string(out.State), RootState: string(out.RootState), RootWaited: out.RootWaited, ExitSignal: uint32(out.ExitSignal),
 		GroupCleanup: string(out.GroupCleanup), DescendantCleanup: string(out.DescendantCleanup),
 		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: desktop.Decimal(out.StdoutOffset), StderrOffset: desktop.Decimal(out.StderrOffset),
@@ -160,7 +162,7 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 	p := record.process
 	// Host metadata is correlation, not the original connector instance. Even
 	// an identical Open cannot adopt a previous slot's retained control handle.
-	if p.owner != slot || p.origin.Host != slot.guard.host {
+	if p.owner != slot || p.origin.Host != slot.Host() {
 		ledger.mu.Unlock()
 		return nil, connectorProcessRefusal("PROCESS_CONTROL_LIFETIME_MISMATCH")
 	}
@@ -185,7 +187,7 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 			return nil, connectorProcessRefusal("PROCESS_HANDLE_MISMATCH")
 		}
 		ledger.mu.Unlock()
-		if err := slot.guard.WithConnectorCurrent(ctx, slot.guard.host, func(current bool) error {
+		if err := slot.Attachment().guard.WithConnectorCurrent(ctx, slot.Host(), func(current bool) error {
 			if !current {
 				return connectorProcessRefusal("PROCESS_UNAVAILABLE")
 			}
@@ -209,7 +211,7 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 		record.settled = settled && !p.cancelUnknown
 		ledger.mu.Unlock()
 	}
-	if err := slot.guard.WithConnectorCurrent(ctx, slot.guard.host, func(current bool) error {
+	if err := slot.Attachment().guard.WithConnectorCurrent(ctx, slot.Host(), func(current bool) error {
 		if !current {
 			return connectorProcessRefusal("PROCESS_UNAVAILABLE")
 		}
@@ -236,7 +238,7 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 	if !unknown {
 		// A late withdrawal cannot disclose an ACK as a current success. The
 		// attempted cleanup stays consumed; another current read cannot reset it.
-		unknown = slot.guard.WithConnectorCurrent(ctx, slot.guard.host, func(current bool) error {
+		unknown = slot.Attachment().guard.WithConnectorCurrent(ctx, slot.Host(), func(current bool) error {
 			if !current {
 				return connectorProcessUnknown()
 			}
@@ -253,11 +255,11 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 // startQualifiedShell is the owner-bound path for connector commands. It can
 // also be reused by a foreground check without manufacturing a task, lease,
 // producer, or replacement operation. The original slot remains authoritative.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current wire.ComputerConnectorExecution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection) (*processct.StartResponse, error) {
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection) (*processct.StartResponse, error) {
 	return s.startQualifiedShellForRun(ctx, slot, current, operation, call, request, selectLaunch, nil)
 }
 
-func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectorSlot, current wire.ComputerConnectorExecution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
+func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
 	if ctx == nil || selectLaunch == nil || !shellRelativeCwd(request.RelativeCwd) || strings.ContainsRune(request.Command, 0) {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
@@ -310,14 +312,14 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 			if in.Stdin != nil {
 				request.Stdin = *in.Stdin
 			}
-			out, err := s.startQualifiedShell(ctx, slot, in.Execution, r.OperationID, in.CallId, request, selectLaunch)
+			out, err := s.startQualifiedShell(ctx, slot, connectordesktop.ExecutionFromWire(in.Execution), r.OperationID, in.CallId, request, selectLaunch)
 			if err != nil {
 				return connectorProcessOutcome(nil, err)
 			}
 			if out == nil || out.OperationID != r.OperationID || !desktop.ValidID(out.Handle) {
 				return connectorProcessOutcome(nil, connectorProcessUnknown())
 			}
-			return connectorProcessOutcome(&wire.ComputerConnectorProcessStarted{Execution: slot.opened.Execution, CallId: in.CallId, OperationId: r.OperationID, Handle: out.Handle}, nil)
+			return connectorProcessOutcome(&wire.ComputerConnectorProcessStarted{Execution: connectordesktop.ExecutionToWire(slot.Execution()), CallId: in.CallId, OperationId: r.OperationID, Handle: out.Handle}, nil)
 		}},
 		"computer.process.read": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ComputerConnectorProcessRead
@@ -329,7 +331,8 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 			if !stdoutOK || !stderrOK {
 				return desktop.InvalidRequest()
 			}
-			if err := s.checkMutationSlot(ctx, slot, in.Execution); err != nil {
+			execution := connectordesktop.ExecutionFromWire(in.Execution)
+			if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 				return connectorProcessOutcome(nil, err)
 			}
 			out, err := s.observeProcess(ctx, slot, in.OperationId, processct.ReadRequest{Handle: in.Handle, StdoutOffset: stdout, StderrOffset: stderr})
@@ -344,14 +347,15 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 			if !valid(r, "ComputerConnectorProcessCancel", true) || json.Unmarshal(r.Body, &in) != nil || r.OperationID == in.OperationId {
 				return desktop.InvalidRequest()
 			}
-			if err := s.checkMutationSlot(ctx, slot, in.Execution); err != nil {
+			execution := connectordesktop.ExecutionFromWire(in.Execution)
+			if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 				return connectorProcessOutcome(nil, err)
 			}
 			out, err := s.cancelProcess(ctx, slot, r.OperationID, in.OperationId, in.Handle)
 			if err != nil {
 				return connectorProcessOutcome(nil, err)
 			}
-			return connectorProcessOutcome(&wire.ComputerConnectorProcessCancelled{Execution: slot.opened.Execution, CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle, CancelOperationId: r.OperationID, Status: string(out.Status)}, nil)
+			return connectorProcessOutcome(&wire.ComputerConnectorProcessCancelled{Execution: connectordesktop.ExecutionToWire(slot.Execution()), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle, CancelOperationId: r.OperationID, Status: string(out.Status)}, nil)
 		}},
 	}
 }

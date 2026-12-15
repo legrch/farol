@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -22,7 +23,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				s.mutations.dependencies.repository = store
 				s.mutations.stageBaseline = false
 				const id = "00000000-0000-4000-8000-000000000001"
-				execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, in.Publication)
+				execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -56,7 +57,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				if store.record == nil || store.record.Phase() != phase || store.durablePlanStore.saves != 1 || store.marker.Phase() != state.SelfTestMarkerSelected {
 					t.Fatal("unknown parent or selected marker was settled")
 				}
-				observed, err := s.observeConnectorSelfTest(context.Background(), s.current, execution.binding)
+				observed, err := s.observeConnectorSelfTest(context.Background(), s.slotNow(), execution.binding)
 				if err != nil || observed.Status != "unknown" {
 					t.Fatal("original observation changed uncertainty", observed, err)
 				}

@@ -17,27 +17,28 @@ import (
 // cannot mint an already-verified Go challenge receipt.
 func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (connectorsvc.ConnectionCheckBinding, error) {
 	var out connectorsvc.ConnectionCheckBinding
-	if err := s.enter(ctx); err != nil {
+	scope, err := s.enter(ctx)
+	if err != nil {
 		return out, err
 	}
-	defer func() { <-s.effects }()
-	slot := s.current
-	if slot == nil || slot.closing || slot.startupUncertain || slot.owner == nil ||
-		slot.challengeDigest == "" || slot.opened.Endpoint.Binding.RuntimeId == "" {
+	defer scope.Leave()
+	slot := scope.Current()
+	if slot == nil || slot.Closing() || slot.StartupUncertain() || slot.Attachment().owner == nil ||
+		slot.ChallengeDigest() == "" || slot.Binding().RuntimeID == "" {
 		return out, workspacect.StoreUnavailable()
 	}
 	status, err := s.root.store.Status(ctx)
 	if err != nil || !status.ApprovalPresent {
 		return out, workspacect.StoreUnavailable()
 	}
-	b := slot.opened.Endpoint.Binding
+	b := slot.Binding()
 	out = connectorsvc.ConnectionCheckBinding{
-		BuildID: b.BuildId, BackendGeneration: b.BackendGeneration,
-		RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration,
+		BuildID: b.BuildID, BackendGeneration: b.BackendGeneration,
+		RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration,
 		ComputerGeneration: strconv.FormatUint(status.Generation, 10),
-		ChallengeDigest:    slot.challengeDigest,
+		ChallengeDigest:    slot.ChallengeDigest(),
 	}
-	proof, err := slot.owner.CurrentVerification(ctx)
+	proof, err := slot.Attachment().owner.CurrentVerification(ctx)
 	if err != nil {
 		return connectorsvc.ConnectionCheckBinding{}, err
 	}
@@ -66,28 +67,29 @@ func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID
 	if !check.ValidScope(scope) || scope.DocumentDigest == "" || parentID == "" {
 		return workspacect.StoreUnavailable()
 	}
-	if err := s.enter(ctx); err != nil {
+	admitted, err := s.enter(ctx)
+	if err != nil {
 		return err
 	}
-	defer func() { <-s.effects }()
+	defer admitted.Leave()
 	status, err := s.root.store.Status(ctx)
 	if err != nil || !status.ApprovalPresent || strconv.FormatUint(status.Generation, 10) != scope.ComputerGeneration {
 		return workspacect.StoreUnavailable()
 	}
-	slot := s.current
+	slot := admitted.Current()
 	// A newer owner check replaces an earlier one that never confirmed in this
 	// slot; the Store has already settled that earlier record as unknown.
-	if slot == nil || slot.closing || slot.startupUncertain || slot.owner == nil ||
-		slot.checkParentID == parentID || scope.CheckID != checkID ||
-		scope.ChallengeDigest != slot.challengeDigest {
+	if slot == nil || slot.Closing() || slot.StartupUncertain() || slot.Attachment().owner == nil ||
+		slot.CheckParentID() == parentID || scope.CheckID != checkID ||
+		scope.ChallengeDigest != slot.ChallengeDigest() {
 		return workspacect.StoreUnavailable()
 	}
-	b := slot.opened.Endpoint.Binding
-	if b.BuildId != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
-		b.RuntimeId != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
+	b := slot.Binding()
+	if b.BuildID != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
+		b.RuntimeID != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
 		return workspacect.StoreUnavailable()
 	}
-	proof, err := slot.owner.CurrentVerification(ctx)
+	proof, err := slot.Attachment().owner.CurrentVerification(ctx)
 	if err != nil {
 		return err
 	}
@@ -105,9 +107,7 @@ func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID
 			hex.EncodeToString(proof.ChallengeDigest[:]) != scope.ChallengeDigest {
 			return workspacect.StoreUnavailable()
 		}
-		slot.expectedStatusCheckID = checkID
-		slot.statusCheckID = ""
-		slot.statusSendRecorded = false
+		admitted.ArmStatusCheck(checkID)
 	} else if scope.Mode == check.Bootstrap {
 		if proof != nil || checkID != "" || scope.Challenge == "" {
 			return workspacect.StoreUnavailable()
@@ -116,13 +116,11 @@ func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID
 		return workspacect.StoreUnavailable()
 	}
 	if scope.Mode == check.Bootstrap {
-		slot.expectedStatusCheckID = ""
-		slot.statusCheckID = ""
-		slot.statusSendRecorded = false
+		admitted.ResetStatusCheck()
 	}
 	// This is a transient original-runtime dispatch right. Restart cannot
 	// reconstruct it from the durable record or repeat the source Send.
-	slot.checkParentID = parentID
+	admitted.BindCheckParent(parentID)
 	return nil
 }
 
@@ -138,16 +136,17 @@ func (s *computerConnector) RecordOriginalStatusSend(ctx context.Context, parent
 	if !check.ValidScope(scope) || scope.CheckID == "" || parentID == "" {
 		return workspacect.StoreUnavailable()
 	}
-	if err := s.enter(ctx); err != nil {
+	admitted, err := s.enter(ctx)
+	if err != nil {
 		return err
 	}
-	defer func() { <-s.effects }()
-	slot := s.current
-	if slot == nil || slot.closing || slot.startupUncertain ||
-		slot.checkParentID != parentID || slot.expectedStatusCheckID != scope.CheckID {
+	defer admitted.Leave()
+	slot := admitted.Current()
+	if slot == nil || slot.Closing() || slot.StartupUncertain() ||
+		slot.CheckParentID() != parentID || slot.ExpectedStatusCheckID() != scope.CheckID {
 		return workspacect.StoreUnavailable()
 	}
-	slot.statusSendRecorded = true
+	admitted.RecordStatusSend()
 	return nil
 }
 
@@ -160,25 +159,26 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 	if !check.ValidScope(scope) || scope.DocumentDigest == "" {
 		return "", workspacect.StoreUnavailable()
 	}
-	if err := s.enter(ctx); err != nil {
+	admitted, err := s.enter(ctx)
+	if err != nil {
 		return "", err
 	}
-	defer func() { <-s.effects }()
+	defer admitted.Leave()
 	status, err := s.root.store.Status(ctx)
 	if err != nil || !status.ApprovalPresent || strconv.FormatUint(status.Generation, 10) != scope.ComputerGeneration {
 		return "", workspacect.StoreUnavailable()
 	}
-	slot := s.current
-	if slot == nil || slot.closing || slot.startupUncertain ||
-		slot.checkParentID != parentID || scope.ChallengeDigest != slot.challengeDigest {
+	slot := admitted.Current()
+	if slot == nil || slot.Closing() || slot.StartupUncertain() ||
+		slot.CheckParentID() != parentID || scope.ChallengeDigest != slot.ChallengeDigest() {
 		return "", workspacect.StoreUnavailable()
 	}
-	b := slot.opened.Endpoint.Binding
-	if b.BuildId != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
-		b.RuntimeId != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
+	b := slot.Binding()
+	if b.BuildID != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
+		b.RuntimeID != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
 		return "", workspacect.StoreUnavailable()
 	}
-	proof, err := slot.owner.CurrentVerification(ctx)
+	proof, err := slot.Attachment().owner.CurrentVerification(ctx)
 	if err != nil || proof == nil {
 		return "", workspacect.StoreUnavailable()
 	}
@@ -193,8 +193,8 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 		}
 		d := sha256.Sum256(raw)
 		if hex.EncodeToString(d[:]) != scope.AttachmentDigest ||
-			scope.CheckID == "" || scope.CheckID != slot.expectedStatusCheckID ||
-			scope.CheckID != slot.statusCheckID {
+			scope.CheckID == "" || scope.CheckID != slot.ExpectedStatusCheckID() ||
+			scope.CheckID != slot.StatusCheckID() {
 			return "", workspacect.StoreUnavailable()
 		}
 	} else if scope.Mode != check.Bootstrap {
@@ -213,7 +213,7 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 		RuntimeID     string `json:"runtimeId"`
 	}{
 		parentID, scope.ScopeDigest, scope.CheckID,
-		hex.EncodeToString(proofDigest[:]), b.RuntimeId,
+		hex.EncodeToString(proofDigest[:]), b.RuntimeID,
 	}
 	raw, err := json.Marshal(correlation)
 	if err != nil {
@@ -226,18 +226,16 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 // Trusted application-owner callback only, after VERIFIED was durably published.
 // No socket, observation, timeout or UNKNOWN path can retire this expectation.
 func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, parentID string, scope check.Scope) error {
-	if err := s.enter(ctx); err != nil {
+	admitted, err := s.enter(ctx)
+	if err != nil {
 		return err
 	}
-	defer func() { <-s.effects }()
-	slot := s.current
-	if slot == nil || slot.checkParentID != parentID || slot.opened.Endpoint.Binding.RuntimeId != scope.RuntimeID ||
-		slot.opened.Endpoint.Binding.BackendGeneration != scope.BackendGeneration || slot.expectedStatusCheckID != scope.CheckID {
+	defer admitted.Leave()
+	slot := admitted.Current()
+	if slot == nil || slot.CheckParentID() != parentID || slot.Binding().RuntimeID != scope.RuntimeID ||
+		slot.Binding().BackendGeneration != scope.BackendGeneration || slot.ExpectedStatusCheckID() != scope.CheckID {
 		return workspacect.StoreUnavailable()
 	}
-	slot.checkParentID = ""
-	slot.expectedStatusCheckID = ""
-	slot.statusCheckID = ""
-	slot.statusSendRecorded = false
+	admitted.RetireCheck()
 	return nil
 }

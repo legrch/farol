@@ -30,14 +30,14 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal("read-only connector failed with installed mutation owner", err)
 	}
-	ceiling, err := s.current.owner.ExecutionCeiling(context.Background())
+	ceiling, err := s.slotNow().Attachment().owner.ExecutionCeiling(context.Background())
 	if err != nil || ceiling.Participant.MutationOwnership != authority.NoOwnership {
 		t.Fatal("read-only participant gained mutation ownership", err)
 	}
 	if result := connectorListFixture(t, s, out); result.Status != "ok" || reads.calls != 1 || access.publications != 1 {
 		t.Fatal("read-only connector did not list its approved workspace", result)
 	}
-	if result, err := s.mutate(context.Background(), s.current, "denied-write", "call", connectorWriteFixture()); err == nil || result != nil || records.admits != 0 || writes.calls != 0 {
+	if result, err := s.mutate(context.Background(), s.slotNow(), "denied-write", "call", connectorWriteFixture()); err == nil || result != nil || records.admits != 0 || writes.calls != 0 {
 		t.Fatal("read-only connector gained write authority", result, err)
 	}
 	if s.mutations.freezeForRetirement() != nil || s.Shutdown() != nil {
@@ -58,7 +58,7 @@ func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "connector_open_refused_before_publication" || len(out.Data) != 0 {
 		t.Fatal("pure constructor refusal lost exact phase", out, err)
 	}
-	if journal.publications != 0 || endpoint.methods != nil || s.current != nil || s.root.used.State(request.OperationID) == fence.Absent {
+	if journal.publications != 0 || endpoint.methods != nil || s.slotNow() != nil || s.root.used.State(request.OperationID) == fence.Absent {
 		t.Fatal("constructor refusal published or discarded its consumed operation")
 	}
 	if duplicate, err := method.Handle(context.Background(), request); err == nil && duplicate != nil && (duplicate.Status == "ok" || duplicate.Code == "connector_open_refused_before_publication") {
@@ -82,7 +82,7 @@ func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testin
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal("lost publication was not passed through as an unclassified-or-unknown failure", out, err)
 	}
-	if journal.publications != 1 || s.current == nil || !s.current.startupUncertain || s.Shutdown() == nil {
+	if journal.publications != 1 || s.slotNow() == nil || !s.slotNow().StartupUncertain() || s.Shutdown() == nil {
 		t.Fatal("lost publication did not retain its original uncertainty")
 	}
 
@@ -102,7 +102,7 @@ func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testin
 		if response.Result == nil || response.Result.Status != "unknown" || response.Result.Code == nil || *response.Result.Code != "owner_outcome_unknown" {
 			t.Fatal(name, "server did not report the possibly committed publication as unknown", response.Result, response.Error)
 		}
-		if journal.publications != 1 || s.current == nil || !s.current.startupUncertain {
+		if journal.publications != 1 || s.slotNow() == nil || !s.slotNow().StartupUncertain() {
 			t.Fatal(name, "uncertainty was not retained")
 		}
 	}
@@ -172,7 +172,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	if !errors.As(err, &cancelled) || !hasCode(err, "WORKSPACE_REQUEST_CANCELLED") || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("publication code or cancellation cause missing", err)
 	}
-	if journal.publications != 1 || journal.withdrawals != 0 || endpoint.methods == nil || s.current == nil || !s.current.startupUncertain {
+	if journal.publications != 1 || journal.withdrawals != 0 || endpoint.methods == nil || s.slotNow() == nil || !s.slotNow().StartupUncertain() {
 		t.Fatal("cancelled Open replayed, withdrew or lost its uncertainty", journal.publications, journal.withdrawals)
 	}
 
@@ -186,7 +186,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	if out != nil || err == nil || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !strings.Contains(err.Error(), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") {
 		t.Fatal("cancellation before publication changed its refusal", out, err)
 	}
-	if journal.publications != 0 || before.current != nil {
+	if journal.publications != 0 || before.slotNow() != nil {
 		t.Fatal("early cancellation published", journal.publications)
 	}
 
@@ -205,6 +205,38 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	}
 	if journal.publications != 1 {
 		t.Fatal("endpoint start failure replayed the publication", journal.publications)
+	}
+}
+
+// A start that fails after building part of its transport must still hand that
+// transport to the slot, so Shutdown closes it exactly once. Open stays unknown,
+// keeps the start cause, and nothing is published or withdrawn twice. Moving the
+// transport attachment after the error check leaks the partial transport.
+func TestComputerConnectorPartialStartFailureClosesItsTransportOnce(t *testing.T) {
+	s, journal, _, endpoint, in := newConnectorFixture(t)
+	sentinel := errors.New("partial endpoint start sentinel")
+	start := s.start
+	s.start = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
+		built, err := start(ctx, b, m)
+		if err != nil {
+			t.Fatal("fixture start failed", err)
+		}
+		return built, sentinel
+	}
+	body, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "partial-open", Body: body})
+	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("partial start failure gave an endpoint or lost its cause or uncertainty", out, err)
+	}
+	first, second := s.Shutdown(), s.Shutdown()
+	if first == nil || second == nil {
+		t.Fatal("shutdown of an uncertain slot reported success", first, second)
+	}
+	if endpoint.closes != 1 || journal.publications != 1 || journal.withdrawals != 1 {
+		t.Fatal("partial transport closed, published or withdrawn the wrong number of times", endpoint.closes, journal.publications, journal.withdrawals)
 	}
 }
 

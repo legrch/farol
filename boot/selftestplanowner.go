@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -82,7 +83,7 @@ type connectorSelfTestPlan struct {
 	connector   *computerConnector
 	slot        *connectorSlot
 	workspace   string
-	publication wire.ComputerAuthorityPublication
+	publication connectordomain.Publication
 	ids         selfTestIDs
 	run         *selfTestRunLease
 }
@@ -122,10 +123,11 @@ func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
 	} else if p.ids.catalogue != "" {
 		expectedIDs, validIDs = selfTestIDsV2(p.ids.run)
 	}
-	if p.connector == nil || p.connector.mutations == nil || p.slot == nil || p.slot.guard == nil || p.slot.guard.publication != p.publication || !validIDs || p.ids != expectedIDs || !state.Identifier(p.workspace, 120) {
+	if p.connector == nil || p.connector.mutations == nil || p.slot == nil || p.slot.Attachment().guard == nil || p.slot.Publication() != p.publication || !validIDs || p.ids != expectedIDs || !state.Identifier(p.workspace, 120) {
 		return step
 	}
-	if err := p.connector.checkMutationSlot(ctx, p.slot, p.slot.opened.Execution); err != nil {
+	execution := p.slot.Execution()
+	if err := p.connector.checkMutationSlot(ctx, p.slot, execution); err != nil {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}
 	run, err := p.connector.mutations.beginSelfTestRun(ctx, p.ids.run, p.workspace)
@@ -133,7 +135,7 @@ func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}
 	p.run = run
-	out, err := p.connector.mutations.createSelfTestScratchForRun(ctx, run, p.ids.run, p.workspace, p.publication)
+	out, err := p.connector.mutations.createSelfTestScratchForRun(ctx, run, p.ids.run, p.workspace, connectordesktop.PublicationToWire(p.publication))
 	if err != nil {
 		_ = run.abandonUnstarted()
 		return selfTestFailure(step.Name, step.Operation, err)
@@ -195,7 +197,7 @@ func (p *connectorSelfTestPlan) cleanup(ctx context.Context) selfTestStep {
 	if p.run == nil {
 		return step
 	}
-	out, err := p.connector.mutations.cleanupSelfTestScratchForRun(ctx, p.run, p.publication)
+	out, err := p.connector.mutations.cleanupSelfTestScratchForRun(ctx, p.run, connectordesktop.PublicationToWire(p.publication))
 	if err != nil {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}

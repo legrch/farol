@@ -4,60 +4,49 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// This is correlation for one successful Close in the existing backend owner,
-// not a replacement operation journal. Only the inherited host can present it.
-// Go cannot prove delivery of the Close reply or client-side UNKNOWN state;
-// runtime/broker closure and client acknowledgement remain host admission gates.
-type connectorRecoveryOrigin struct {
-	binding      wire.ComputerConnectorBinding
-	publication  wire.ComputerAuthorityPublication
-	owner        string
-	computer     string
-	ledger       *SettingsMutationIngress
-	consumed     bool
-	ownerStopped bool
-	retiredOwner *connectorsvc.Service
-}
+// The closed origin is correlation for one successful Close in the existing
+// backend owner; the session service keeps it.
+type connectorRecoveryOrigin = session.Closed[*connectorParts]
 
-func (s *computerConnector) consumeRecovery(in wire.ComputerConnectorOpen) (*connectorRecoveryOrigin, error) {
+func (s *computerConnector) consumeRecovery(scope *connectorScope, in wire.ComputerConnectorOpen) (*connectorRecoveryOrigin, error) {
 	if in.RecoveryFrom == nil {
 		return nil, nil
 	}
-	origin := s.closed
-	if origin == nil || origin.consumed {
+	origin, kept := scope.ConsumeRecovery() // A mismatch or policy refusal also consumes this origin.
+	if !kept {
 		return nil, workspacect.StoreUnavailable()
 	}
-	origin.consumed = true // A mismatch or policy refusal also consumes this origin.
 	// ConnectorGeneration is the Settings configuration generation. Recovery
 	// preserves that consent; RuntimeId distinguishes the replacement transport.
-	if *in.RecoveryFrom != origin.binding || in.Publication != origin.publication ||
-		origin.binding.ProfileId != s.root.peer.ProfileId || origin.binding.BackendGeneration != s.root.peer.BackendGeneration ||
-		origin.binding.BuildId != BuildID || origin.owner != s.root.ownerID || origin.computer != s.root.computerID ||
-		in.ConnectorGeneration != origin.binding.ConnectorGeneration || in.RuntimeId == origin.binding.RuntimeId {
+	if connectordesktop.BindingFromWire(*in.RecoveryFrom) != origin.Binding || connectordesktop.PublicationFromWire(in.Publication) != origin.Publication ||
+		origin.Binding.ProfileID != s.root.peer.ProfileId || origin.Binding.BackendGeneration != s.root.peer.BackendGeneration ||
+		origin.Binding.BuildID != BuildID || origin.OwnerID != s.root.ownerID || origin.ComputerID != s.root.computerID ||
+		in.ConnectorGeneration != origin.Binding.ConnectorGeneration || in.RuntimeId == origin.Binding.RuntimeID {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return origin, nil
+	return &origin, nil
 }
 
 // Inspect current consent, never refresh it or freeze retirement. Normal Open's
 // existing renewal/authority guards still own Settings revocation and publication.
 func (s *computerConnector) recoveryAuthority(ctx context.Context, origin *connectorRecoveryOrigin) bool {
-	if origin == nil || s.lifetime.Err() != nil || origin.owner != s.root.ownerID || origin.computer != s.root.computerID ||
-		origin.binding.ProfileId != s.root.peer.ProfileId || origin.binding.BackendGeneration != s.root.peer.BackendGeneration || origin.binding.BuildId != BuildID {
+	if origin == nil || s.lifetime.Err() != nil || origin.OwnerID != s.root.ownerID || origin.ComputerID != s.root.computerID ||
+		origin.Binding.ProfileID != s.root.peer.ProfileId || origin.Binding.BackendGeneration != s.root.peer.BackendGeneration || origin.Binding.BuildID != BuildID {
 		return false
 	}
-	current, err := s.root.settingsAuthority(ctx, origin.publication)
+	current, err := s.root.settingsAuthority(ctx, connectordesktop.PublicationToWire(origin.Publication))
 	if err != nil {
 		return false
 	}
 	return current.WithCurrent(ctx, func(approval *authority.Approval) error {
-		if approval == nil || desktop.Decimal(approval.Generation) != origin.publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
+		if approval == nil || desktop.Decimal(approval.Generation) != origin.Publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
 			return workspacect.StoreUnavailable()
 		}
 		return nil
@@ -111,7 +100,7 @@ func (s *computerConnector) recoveryDisposition(ctx context.Context, origin *con
 		return "authority_unknown"
 	}
 	ledger := s.mutations
-	if ledger == nil || origin.ledger != ledger || ledger.computer != s.root {
+	if ledger == nil || origin.Ledger != ledger || ledger.computer != s.root {
 		return "unavailable"
 	}
 	ledger.mu.Lock()
@@ -124,7 +113,7 @@ func (s *computerConnector) reserveRecovery(ctx context.Context, origin *connect
 		return workspacect.StoreUnavailable()
 	}
 	ledger := s.mutations
-	if ledger == nil || origin.ledger != ledger || ledger.computer != s.root {
+	if ledger == nil || origin.Ledger != ledger || ledger.computer != s.root {
 		return workspacect.StoreUnavailable()
 	}
 	ledger.mu.Lock()
@@ -145,7 +134,12 @@ func (s *computerConnector) checkRecovery(ctx context.Context, origin *connector
 
 func (s *computerConnector) releaseRecovery(origin *connectorRecoveryOrigin) {
 	// The exact existing ledger remains the owner even if composition changes.
-	origin.ledger.mu.Lock()
-	origin.ledger.recoveryReserved = false
-	origin.ledger.mu.Unlock()
+	origin.Ledger.ReleaseRecovery()
+}
+
+// ReleaseRecovery ends the recovery reservation an Open took on this ledger.
+func (s *SettingsMutationIngress) ReleaseRecovery() {
+	s.mu.Lock()
+	s.recoveryReserved = false
+	s.mu.Unlock()
 }

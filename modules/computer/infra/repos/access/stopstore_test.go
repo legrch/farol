@@ -359,3 +359,16 @@ func TestStopLedgerReadbackDetectsReplacedProtectedBytesBeforeDisclosure(t *test
 		t.Fatal("poisoned owner performed new admission")
 	}
 }
+
+func TestStopRestrictedReportsAPendingOriginalStop(t *testing.T) {
+	f := fixtureState(t)
+	ctx := context.Background()
+	if restricted, err := f.store.StopRestricted(ctx); err != nil || restricted {
+		t.Fatal("fresh Store reported a pending Stop", restricted, err)
+	}
+	approve(t, f)
+	admittedStop(t, f, 1)
+	if restricted, err := f.store.StopRestricted(ctx); err != nil || !restricted {
+		t.Fatal("pending original Stop was not reported", restricted, err)
+	}
+}

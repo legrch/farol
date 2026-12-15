@@ -42,7 +42,7 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, ope
 }
 
 func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest, run *selfTestRunLease, bounded *selfTestBoundWorkspace) (*mutationct.ConnectorResponse, error) {
-	if s == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.route == nil || slot.route.issuer == nil || slot.guard == nil || slot.guard.root != s.root ||
+	if s == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.Attachment().route == nil || slot.Attachment().route.issuer == nil || slot.Attachment().guard == nil || slot.Attachment().guard.root != s.root ||
 		ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(call) {
 		return nil, mutationInvalid()
 	}
@@ -64,11 +64,11 @@ func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connect
 	} else if bounded != nil {
 		return nil, mutationInvalid()
 	}
-	generation, err := strconv.ParseUint(slot.guard.publication.Generation, 10, 64)
+	generation, err := strconv.ParseUint(slot.Publication().Generation, 10, 64)
 	if err != nil || generation > state.MaxSafeInteger {
 		return nil, mutationInvalid()
 	}
-	callGeneration, err := strconv.ParseUint(slot.opened.Execution.Generation, 10, 64)
+	callGeneration, err := strconv.ParseUint(slot.Execution().Generation, 10, 64)
 	if err != nil || callGeneration > state.MaxSafeInteger {
 		return nil, mutationInvalid()
 	}
@@ -96,12 +96,12 @@ func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connect
 		finish(nil, err, true)
 		return nil, err
 	}
-	lease, err := slot.route.admit(ctx, authority.Write)
+	lease, err := slot.Attachment().route.admit(ctx, authority.Write)
 	if err != nil {
 		finish(nil, err, true)
 		return nil, err
 	}
-	b, h := lease.Binding(), slot.guard.host
+	b, h := lease.Binding(), slot.Host()
 	selected := mutationsvc.ConnectorSelection{ConnectorOwner: mutationsvc.ConnectorOwner{OperationID: operation, OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID},
 		ComputerGeneration: generation, Origin: state.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
 			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: call, Generation: callGeneration, Operation: kind}}

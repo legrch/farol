@@ -16,20 +16,17 @@ import (
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/computer/app/services/session"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/infra/admission"
 	processinfra "github.com/legrch/farol/modules/computer/infra/process"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-type connectorEndpoint interface {
-	Endpoint() wire.ComputerConnectorEndpoint
-	Close(context.Context) error
-}
-type connectorLaunchPublisher interface {
-	PublishLaunch(context.Context, []byte) (string, string, error)
-}
+type connectorEndpoint = port.ConnectorTransport
 type connectorStart func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (connectorEndpoint, error)
 
 // Only a failed pure constructor establishes that publication was not entered.
@@ -39,21 +36,16 @@ type connectorOpenBeforePublication struct{ cause error }
 func (e *connectorOpenBeforePublication) Error() string { return e.cause.Error() }
 func (e *connectorOpenBeforePublication) Unwrap() error { return e.cause }
 
-// Open attempts are bounded per recent window so a launch storm cannot drain
-// the finite pools behind them. Those pools remain: each Open and each Close
-// claims one ingress operation ID that stays claimed for the backend lifetime
-// (no count bound, never evicted; a durable record is deferred). Reconnects of
-// one connector generation reuse one durable participant; a new generation or
-// backend lifetime admits one more, bounded by the access Store.
+// Open attempts are bounded per recent window; the session service owns it.
 const (
-	connectorOpenBurst  = 32
-	connectorOpenWindow = 10 * time.Minute
+	connectorOpenBurst  = session.OpenBurst
+	connectorOpenWindow = session.OpenWindow
 )
 
-// One slot belongs to this backend lifetime. It is not endpoint discovery or a
-// second authority journal. MCP attachments never construct or replace it.
+// One slot belongs to this backend lifetime; the session service is the only
+// writer of its state. Boot keeps the parts the service never inspects.
 type computerConnector struct {
-	effects   chan struct{}
+	session   *session.Service[*connectorParts]
 	root      *ComputerIngress
 	journal   port.ConnectorJournal
 	lifetime  context.Context
@@ -63,64 +55,29 @@ type computerConnector struct {
 	mutations *SettingsMutationIngress
 	processes connectorShellSelection
 	// Selected by trusted composition only; nil makes audit text unavailable.
-	auditFilter       processsvc.AuditScalarFilter
-	auditSlots        chan struct{}
-	codexRead         *connectorCodexRead
-	selfTests         selfTestRegistry
-	current           *connectorSlot
-	recentOpens       []time.Time              // claimed Open attempts inside connectorOpenWindow
-	closed            *connectorRecoveryOrigin // effects-owned, exact successful Close only
-	closedParentID    string                   // exact C7 original, never inferred from stopped state
-	closedOperationID string
-	closedDigest      string
-
-	// Released by the last clean ordinary Close; effects-owned.
-	retained *connectorRetainedParticipant
-}
-type connectorSlot struct {
-	guard                 *connectorHostGuard
-	owner                 *connectorsvc.Service
-	route                 *ComputerRoute
-	endpoint              connectorEndpoint
-	opened                wire.ComputerConnectorOpened
-	closing               bool
-	closeErr              error
-	startupUncertain      bool
-	renewalCancel         context.CancelFunc
-	renewalDone           chan struct{}
-	renewalScope          *connectorRenewalScope
-	statusCheckID         string // Socket-only read acknowledgement; never attachment authority.
-	expectedStatusCheckID string // Only a first durable C8 dispatch can arm it.
-	statusSendRecorded    bool   // Durable Send acknowledgement for the armed status check.
-	checkParentID         string // exact original C8 UUID of the check armed in this slot
-	challengeDigest       string // original constructor challenge, not caller input
-
-	// Known only after a successful Open; a clean ordinary Close retains it.
-	participant *connectorRetainedParticipant
+	auditFilter processsvc.AuditScalarFilter
+	auditSlots  chan struct{}
+	codexRead   *connectorCodexRead
+	selfTests   selfTestRegistry
 }
 
-// A clean ordinary Close keeps the slot's known live durable participant for
-// the next Open of the SAME connector generation in this backend lifetime, so
-// reconnects do not admit one participant each. The generation is the exact
-// Settings connector generation and consent receipt plus a participant seal
-// derived from current approval that equals the retained one; time is not part
-// of it. Anything else, owner stop, a failed slot and shutdown revoke instead.
-// Volatile liveness is never retained: a later owner must Resume through its
-// own host guard. A restart starts a new backend lifetime and a new participant.
-type connectorRetainedParticipant struct {
-	generation  string
-	publication wire.ComputerAuthorityPublication
-	admission   authority.Admission
-	identity    authority.ParticipantAdmission
-	seal        authority.Participant
-	revokeErr   error // one revocation attempt was not acknowledged; never retried
+// connectorParts are the boot parts of one slot the session service never
+// inspects: the concrete host guard and owner, the route and the renewal
+// scope. They move with Open (P5) and the adapters (P6).
+type connectorParts struct {
+	guard   *connectorHostGuard
+	owner   *connectorsvc.Service
+	route   *ComputerRoute
+	renewal *connectorRenewalScope
 }
+type connectorSlot = session.Slot[*connectorParts]
+type connectorScope = session.Scope[*connectorParts]
 type connectorHostGuard struct {
 	mu          sync.Mutex
 	root        *ComputerIngress
 	lifetime    context.Context
 	host        port.ConnectorHost
-	publication wire.ComputerAuthorityPublication
+	publication connectordomain.Publication
 	fence       uint64
 	closed      bool
 }
@@ -137,51 +94,74 @@ func (g *connectorHostGuard) WithConnectorCurrent(ctx context.Context, host port
 	defer g.root.mu.Unlock()
 	current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
 		!g.root.unknown && !g.root.guard.exhausted && g.root.guard.revision == g.fence &&
-		g.root.publication != nil && g.root.publication.receipt == g.publication
+		g.root.publication != nil && connectordesktop.PublicationFromWire(g.root.publication.receipt) == g.publication
 	return inspect(current)
 }
-func (g *connectorHostGuard) close() { g.mu.Lock(); g.closed = true; g.mu.Unlock() }
+func (g *connectorHostGuard) Close() { g.mu.Lock(); g.closed = true; g.mu.Unlock() }
 
-func newComputerConnector(ctx context.Context, root *ComputerIngress, journal port.ConnectorJournal, clock port.Clock, start connectorStart) (*computerConnector, error) {
+// The one connector admission is constructed here, once per backend lifetime.
+// A nil originalStop or restriction refuses the Close that needs it.
+func newComputerConnector(ctx context.Context, root *ComputerIngress, journal port.ConnectorJournal, clock port.Clock, start connectorStart, originalStop port.OriginalStopValidator, restriction port.StopRestriction) (*computerConnector, error) {
 	if ctx == nil || ctx.Err() != nil || root == nil || journal == nil || clock == nil || start == nil {
 		return nil, computerUnavailable()
 	}
 	lifetime, cancel := context.WithCancel(ctx)
-	return &computerConnector{root: root, journal: journal, lifetime: lifetime, cancel: cancel, clock: clock, start: start, effects: make(chan struct{}, 1), auditSlots: make(chan struct{}, 2), auditFilter: processinfra.NewScalarFilter()}, nil
+	s := &computerConnector{root: root, journal: journal, lifetime: lifetime, cancel: cancel, clock: clock, start: start, auditSlots: make(chan struct{}, 2), auditFilter: processinfra.NewScalarFilter()}
+	var err error
+	s.session, err = session.New(session.Dependencies[*connectorParts]{Lifetime: lifetime, Cancel: cancel, Admission: admission.New(), Clock: clock, Root: s,
+		OriginalStop: originalStop, Restriction: restriction, Unavailable: computerUnavailable})
+	if err != nil {
+		cancel()
+		return nil, computerUnavailable()
+	}
+	return s, nil
 }
 
-func (s *computerConnector) enter(ctx context.Context) error {
-	if ctx == nil || ctx.Err() != nil {
-		return computerUnavailable()
+// enter takes the connector admission for code that has not moved into the
+// session service yet.
+func (s *computerConnector) enter(ctx context.Context) (*connectorScope, error) {
+	return session.Enter(ctx, s.session)
+}
+
+// Root ports the session service calls; their state moves in P5 and P10.
+func (s *computerConnector) Claim(operation string) error { return s.root.claim(operation) }
+func (s *computerConnector) DetachRenewal(parts *connectorParts) {
+	s.root.mu.Lock()
+	if parts != nil && s.root.renewal == parts.renewal {
+		s.root.renewal = nil
 	}
-	select {
-	case s.effects <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return computerUnavailable()
-	}
+	s.root.mu.Unlock()
+}
+func (s *computerConnector) Resumable() bool {
+	_, resumable := s.journal.(port.ConnectorResumer)
+	return resumable
+}
+func (s *computerConnector) WithdrawConnector(ctx context.Context, participantID string) error {
+	return s.journal.WithdrawConnector(ctx, participantID)
+}
+func (s *computerConnector) RecoveryDisposition(ctx context.Context, closed connectorRecoveryOrigin) string {
+	return s.recoveryDisposition(ctx, &closed, false)
 }
 
 // Open is reachable only on the inherited host pipe. Its caller supplies exact
 // acknowledged settings provenance, never workspaces/capabilities or execution IDs.
 func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
-	if err := s.enter(ctx); err != nil {
+	scope, err := s.enter(ctx)
+	if err != nil {
 		return nil, err
 	}
-	defer func() { <-s.effects }()
+	defer scope.Leave()
 	// Consume an automatic attempt before any refusal; another operation ID or
 	// a later ledger observation cannot reopen the same recovery opportunity.
 	// Any new admission attempt retires the prior negative presentation, even
 	// when this attempt is refused before publication. Recovery correlation
 	// retains its existing one-shot consumption rules.
-	if s.closed != nil {
-		s.closed.ownerStopped = false
-	}
-	origin, recoveryErr := s.consumeRecovery(in)
+	scope.RetireOwnerStopPresentation()
+	origin, recoveryErr := s.consumeRecovery(scope, in)
 	if recoveryErr != nil {
 		return nil, recoveryErr
 	}
-	if ctx == nil || ctx.Err() != nil || s.lifetime.Err() != nil || desktop.ValidateValue("ComputerConnectorOpen", in) != nil || s.current != nil || s.retained != nil && s.retained.revokeErr != nil || !s.openAttemptAvailable() {
+	if ctx == nil || ctx.Err() != nil || s.lifetime.Err() != nil || desktop.ValidateValue("ComputerConnectorOpen", in) != nil || scope.Current() != nil || scope.RetainedRevocationUnknown() || !scope.OpenAttemptAvailable() {
 		return nil, computerUnavailable()
 	}
 	if s.mutations != nil && s.mutations.computer != s.root {
@@ -193,7 +173,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if err := s.root.claim(operation); err != nil {
 		return nil, err
 	}
-	s.recentOpens = append(s.recentOpens, s.clock.Now())
+	scope.RecordOpenAttempt()
 	// A genuinely new Open may follow long idle or a confirmed Close. Join the
 	// same standing Settings consent before acquiring the publication IO gate;
 	// renewal owns that gate itself. Exact publication is checked again below.
@@ -232,16 +212,16 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	}
 	fence, _ := strconv.ParseUint(in.Publication.Fence, 10, 64)
 	host := port.ConnectorHost{ProfileID: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration, BuildID: BuildID, RuntimeID: in.RuntimeId, ConnectorGeneration: generation, LaunchDigest: in.LaunchDigest}
-	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: in.Publication, fence: fence}
-	slot := &connectorSlot{guard: guard, startupUncertain: true}
+	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: connectordesktop.PublicationFromWire(in.Publication), fence: fence}
+	spec := session.SlotSpec[*connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Attachment: &connectorParts{guard: guard}}
 	if in.ChallengeSha256 != nil {
-		slot.challengeDigest = *in.ChallengeSha256
+		spec.ChallengeDigest = *in.ChallengeSha256
 	}
 	ids := make([]string, 5)
 	for i := range ids {
 		ids[i], err = desktop.NewID()
 		if err != nil {
-			guard.close()
+			guard.Close()
 			return nil, err
 		}
 	}
@@ -270,61 +250,63 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		// Existing Computer write-ownership policy, not Task/Chat membership.
 		launch.Participant.MutationOwnership = authority.TaskOwnership
 	}
-	resume, err := s.selectRetained(ctx, in, &launch)
+	resume, err := s.selectRetained(ctx, scope, in, &launch)
 	if err != nil {
-		guard.close()
+		guard.Close()
 		return nil, err
 	}
 	if in.ChallengeSha256 != nil {
 		value, decodeErr := hex.DecodeString(*in.ChallengeSha256)
 		if decodeErr != nil || len(value) != len(launch.VerificationChallenge) {
-			guard.close()
+			guard.Close()
 			return nil, computerUnavailable()
 		}
 		copy(launch.VerificationChallenge[:], value)
 	}
-	slot.owner, err = connectorsvc.New(&sync.Mutex{}, s.journal, guard, s.clock, launch)
+	parts := spec.Attachment
+	parts.owner, err = connectorsvc.New(&sync.Mutex{}, s.journal, guard, s.clock, launch)
 	if err != nil {
-		guard.close()
+		guard.Close()
 		return nil, &connectorOpenBeforePublication{cause: err}
 	}
+	spec.Owner, spec.Attachment = parts.owner, parts
 	if origin != nil {
 		if err = s.checkRecovery(ctx, origin); err != nil {
-			guard.close()
+			guard.Close()
 			return nil, err
 		}
 	}
 	// A manual Open also retires the old recovery opportunity. It still uses
 	// the ordinary retained-observation route, even with an unsettled ledger.
 	if origin == nil {
-		s.closed = nil
+		scope.ForgetClosed()
 	}
-	s.current = slot // Retain the slot before the first possible publication.
+	slot := scope.InstallSlot(spec) // Retain the slot before the first possible publication.
 	if resume {
 		// The identity now belongs to this slot: its own Close settles it.
-		s.retained = nil
-		err = slot.owner.Resume(ctx)
+		scope.ForgetRetained()
+		err = parts.owner.Resume(ctx)
 	} else {
-		err = slot.owner.Publish(ctx)
+		err = parts.owner.Publish(ctx)
 	}
 	if err != nil {
-		guard.close()
+		guard.Close()
 		return nil, err
 	}
-	ceiling, err := slot.owner.ExecutionCeiling(ctx) // written: every failure below is unknown
+	ceiling, err := parts.owner.ExecutionCeiling(ctx) // written: every failure below is unknown
 	if err != nil {
-		guard.close()
+		guard.Close()
 		return nil, connectorsvc.AfterPublication(err)
 	}
-	slot.route, err = computerRoute(s.journal, slot.owner, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, s.root.native, s.clock)
+	parts.route, err = computerRoute(s.journal, parts.owner, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, s.root.native, s.clock)
 	if err != nil {
-		guard.close()
+		guard.Close()
 		return nil, connectorsvc.AfterPublication(err)
 	}
-	binding := wire.ComputerConnectorBinding{BuildId: host.BuildID, ProfileId: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeId: host.RuntimeID, ConnectorGeneration: in.ConnectorGeneration}
-	methods := slot.route.Methods(s.root.peer)
-	renewal := &connectorRenewalScope{guard: guard, owner: slot.owner, seal: *ceiling}
-	slot.route.beforeAdmission = func(ctx context.Context) error { return s.root.refreshApproval(ctx, renewal) }
+	binding := connectordomain.Binding{BuildID: host.BuildID, ProfileID: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeID: host.RuntimeID, ConnectorGeneration: in.ConnectorGeneration}
+	methods := parts.route.Methods(s.root.peer)
+	renewal := &connectorRenewalScope{guard: guard, owner: parts.owner, seal: *ceiling}
+	parts.route.beforeAdmission = func(ctx context.Context) error { return s.root.refreshApproval(ctx, renewal) }
 	methods["computer.connector.verify"] = s.verificationMethod(slot)
 	methods["computer.connector.catalogueverify"] = s.catalogueVerificationMethod(slot)
 	methods["computer.connector.verification"] = s.verificationObservationMethodFor(slot)
@@ -344,80 +326,76 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	}
 	if origin != nil {
 		if err = s.checkRecovery(ctx, origin); err != nil {
-			guard.close()
+			guard.Close()
 			return nil, connectorsvc.AfterPublication(err)
 		}
 	}
-	slot.endpoint, err = s.start(s.lifetime, binding, methods)
-	if err != nil || slot.endpoint == nil {
-		guard.close()
+	transport, err := s.start(s.lifetime, connectordesktop.BindingToWire(binding), methods)
+	scope.AttachTransport(transport)
+	if err != nil || transport == nil {
+		guard.Close()
 		return nil, connectorsvc.AfterPublication(errors.Join(computerUnavailable(), err))
 	}
-	endpoint := slot.endpoint.Endpoint()
-	if endpoint.Binding != binding || desktop.ValidateValue("ComputerConnectorEndpoint", endpoint) != nil {
-		guard.close()
+	endpoint := transport.Endpoint()
+	if endpoint.Binding != binding || desktop.ValidateValue("ComputerConnectorEndpoint", connectordesktop.EndpointToWire(endpoint)) != nil {
+		guard.Close()
 		return nil, connectorsvc.AfterPublication(computerUnavailable())
 	}
-	slot.opened = wire.ComputerConnectorOpened{Endpoint: endpoint, AdmissionOperationId: operation,
-		Execution: wire.ComputerConnectorExecution{OwnerId: approval.OwnerID, SessionId: launch.Admission.SessionID, TaskId: launch.Admission.TaskID, TaskEpoch: "1", ParticipantId: launch.Participant.ParticipantID, TurnId: ids[4], Generation: "1"}}
+	opened := connectordomain.Opened{Endpoint: endpoint, AdmissionOperationID: operation, Execution: connectordomain.Execution{OwnerID: approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID, TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: ids[4], Generation: "1"}}
 	if readSeal != nil {
-		value := readSeal.selection
-		slot.opened.CodexRead = &value
+		value := connectordesktop.CodexReadFromWire(readSeal.selection)
+		opened.CodexRead = &value
 	}
+	scope.RecordOpened(opened)
 	if in.LifecycleRoot != nil {
 		if origin != nil {
 			if err = s.checkRecovery(ctx, origin); err != nil {
-				guard.close()
+				guard.Close()
 				return nil, connectorsvc.AfterPublication(err)
 			}
-		}
-		publisher, ok := slot.endpoint.(connectorLaunchPublisher)
-		if !ok {
-			guard.close()
-			return nil, connectorsvc.AfterPublication(computerUnavailable())
 		}
 		launch := struct {
 			Schema          string                       `json:"schema"`
 			Opened          wire.ComputerConnectorOpened `json:"opened"`
 			LifecycleRoot   string                       `json:"lifecycleRoot"`
 			ChallengeSHA256 string                       `json:"challengeSha256"`
-		}{"farol-go-connector/1", slot.opened, *in.LifecycleRoot, *in.ChallengeSha256}
+		}{"farol-go-connector/1", connectordesktop.OpenedToWire(slot.Opened()), *in.LifecycleRoot, *in.ChallengeSha256}
 		data, encodeErr := json.Marshal(launch)
 		if encodeErr != nil {
-			guard.close()
+			guard.Close()
 			return nil, connectorsvc.AfterPublication(errors.Join(computerUnavailable(), encodeErr))
 		}
-		file, digest, publishErr := publisher.PublishLaunch(ctx, append(data, '\n'))
+		file, digest, publishErr := transport.PublishLaunch(ctx, append(data, '\n'))
 		if publishErr != nil {
-			guard.close()
+			guard.Close()
 			return nil, connectorsvc.AfterPublication(publishErr)
 		}
-		slot.opened.LaunchFile, slot.opened.LaunchSha256 = &file, &digest
-		if desktop.ValidateValue("ComputerConnectorOpened", slot.opened) != nil {
-			guard.close()
+		scope.RecordLaunch(file, digest)
+		if desktop.ValidateValue("ComputerConnectorOpened", connectordesktop.OpenedToWire(slot.Opened())) != nil {
+			guard.Close()
 			return nil, connectorsvc.AfterPublication(computerUnavailable())
 		}
 	}
 	// Late settings withdrawal or request loss cannot publish a usable endpoint.
-	if _, err = slot.owner.Reconnect(ctx); err != nil {
-		guard.close()
+	if _, err = parts.owner.Reconnect(ctx); err != nil {
+		guard.Close()
 		return nil, connectorsvc.AfterPublication(err)
 	}
 	if origin != nil {
 		if err = s.checkRecovery(ctx, origin); err != nil {
-			guard.close()
+			guard.Close()
 			return nil, connectorsvc.AfterPublication(err)
 		}
 	}
-	slot.startupUncertain = false
-	slot.participant = &connectorRetainedParticipant{generation: in.ConnectorGeneration, publication: in.Publication,
-		admission: launch.Admission, identity: launch.Participant, seal: ceiling.Participant.Clone()}
+	scope.MarkStarted()
+	scope.RecordParticipant(session.Participant{Generation: in.ConnectorGeneration, Publication: guard.publication,
+		Admission: launch.Admission, Identity: launch.Participant, Seal: ceiling.Participant.Clone()})
 	s.root.mu.Lock()
 	s.root.renewal = renewal
-	slot.renewalScope = renewal
+	parts.renewal = renewal
 	s.root.mu.Unlock()
-	s.startRenewal(slot, renewal)
-	result := slot.opened
+	s.startRenewal(scope, renewal)
+	result := connectordesktop.OpenedToWire(slot.Opened())
 	return &result, nil
 }
 
@@ -427,204 +405,88 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 // that is no longer live needs nothing. A live one of another generation is
 // revoked ONCE before a new admission; an unacknowledged revocation refuses
 // this and every later Open, as an unknown Close does.
-func (s *computerConnector) selectRetained(ctx context.Context, in wire.ComputerConnectorOpen, launch *port.ConnectorLaunch) (bool, error) {
-	r := s.retained
-	if r == nil {
+func (s *computerConnector) selectRetained(ctx context.Context, scope *connectorScope, in wire.ComputerConnectorOpen, launch *port.ConnectorLaunch) (bool, error) {
+	r, retained := scope.Retained()
+	if !retained {
 		return false, nil
 	}
 	live := false
-	if err := s.journal.WithSnapshot(ctx, r.seal.ParticipantID, func(v port.AccessSnapshot) error {
-		live = v.Participant != nil && authority.SameParticipantCeiling(*v.Participant, r.seal)
+	if err := s.journal.WithSnapshot(ctx, r.Seal.ParticipantID, func(v port.AccessSnapshot) error {
+		live = v.Participant != nil && authority.SameParticipantCeiling(*v.Participant, r.Seal)
 		return nil
 	}); err != nil {
 		return false, err
 	}
 	if !live {
-		s.retained = nil
+		scope.ForgetRetained()
 		return false, nil
 	}
 	candidate := *launch
-	candidate.Admission.Identity, candidate.Admission.AuthorityID = r.admission.Identity, r.admission.AuthorityID
-	candidate.Participant.ParticipantID = r.identity.ParticipantID
-	if in.ConnectorGeneration == r.generation && in.Publication == r.publication {
+	candidate.Admission.Identity, candidate.Admission.AuthorityID = r.Admission.Identity, r.Admission.AuthorityID
+	candidate.Participant.ParticipantID = r.Identity.ParticipantID
+	if in.ConnectorGeneration == r.Generation && connectordesktop.PublicationFromWire(in.Publication) == r.Publication {
 		if g, err := authority.Derive(candidate.Approval, candidate.Admission, s.clock.Now()); err == nil {
-			if p, err := authority.Create(*g, candidate.Participant); err == nil && authority.SameParticipantCeiling(*p, r.seal) {
+			if p, err := authority.Create(*g, candidate.Participant); err == nil && authority.SameParticipantCeiling(*p, r.Seal) {
 				*launch = candidate
 				return true, nil
 			}
 		}
 	}
-	if err := s.journal.WithdrawConnector(ctx, r.seal.ParticipantID); err != nil {
-		r.revokeErr = err
+	if err := s.journal.WithdrawConnector(ctx, r.Seal.ParticipantID); err != nil {
+		scope.RecordRetainedRevocationFailure(err)
 		return false, err
 	}
-	s.retained = nil
+	scope.ForgetRetained()
 	return false, nil
 }
 
-// openAttemptAvailable forgets claimed attempts older than the window and
-// reports whether another fits. A clock that moved backwards keeps an attempt
-// (a negative age is inside the window), so it can only delay, never widen.
-func (s *computerConnector) openAttemptAvailable() bool {
-	now := s.clock.Now()
-	kept := s.recentOpens[:0]
-	for _, at := range s.recentOpens {
-		if now.Sub(at) < connectorOpenWindow {
-			kept = append(kept, at)
-		}
-	}
-	s.recentOpens = kept
-	return len(kept) < connectorOpenBurst
-}
-
-func (s *computerConnector) closeSlot(ctx context.Context, originalStopParent string) error {
-	return s.closeSlotRetaining(ctx, originalStopParent, false)
-}
-
-// retain releases a clean slot's participant for the next Open of the same
-// connector generation instead of revoking it; see connectorRetainedParticipant.
-func (s *computerConnector) closeSlotRetaining(ctx context.Context, originalStopParent string, retain bool) error {
-	slot := s.current
-	if slot == nil {
-		return nil
-	}
-	if slot.closing {
-		return slot.closeErr
-	}
-	slot.closing = true
-	slot.guard.close() // Negative authority precedes all shutdown IO.
-	s.root.mu.Lock()
-	if s.root.renewal == slot.renewalScope {
-		s.root.renewal = nil
-	}
-	s.root.mu.Unlock()
-	var failures []error
-	if slot.renewalCancel != nil {
-		slot.renewalCancel()
-		select {
-		case <-slot.renewalDone:
-		case <-ctx.Done():
-			failures = append(failures, ctx.Err())
-		}
-	}
-	if slot.startupUncertain {
-		failures = append(failures, computerUnavailable())
-	}
-	if slot.endpoint != nil {
-		failures = append(failures, slot.endpoint.Close(ctx))
-	}
-	released := false
-	if _, resumable := s.journal.(port.ConnectorResumer); !resumable {
-		retain = false
-	}
-	if slot.owner != nil {
-		switch {
-		case originalStopParent != "":
-			failures = append(failures, slot.owner.WithdrawOriginalStop(ctx, originalStopParent))
-		// Release only when every earlier close step acknowledged; otherwise
-		// the one durable revocation attempt below is kept, as before.
-		case retain && slot.participant != nil && errors.Join(failures...) == nil && slot.owner.Release(ctx) == nil:
-			released = true
-		default:
-			failures = append(failures, slot.owner.Withdraw(ctx))
-		}
-	}
-	slot.closeErr = errors.Join(failures...)
-	if slot.closeErr == nil {
-		s.current = nil
-		if released {
-			s.retained = slot.participant
-		}
-	}
-	return slot.closeErr
-}
+// Close validates the wire request and hands the slot's Close to the session
+// service. The acknowledgement digest is taken over the exact reply bytes.
 func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
-	if err := s.enter(ctx); err != nil {
-		return nil, err
-	}
-	defer func() { <-s.effects }()
-	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerConnectorClose", in) != nil || s.current == nil || s.current.opened.Endpoint.Binding != in.Binding {
+	if desktop.ValidateValue("ComputerConnectorClose", in) != nil {
 		return nil, computerUnavailable()
 	}
 	parent := ""
 	if in.OriginalStopParent != nil {
 		parent = *in.OriginalStopParent
-		validator, ok := s.root.store.(interface {
-			ValidateOriginalStopConnector(context.Context, string, string, string, string, string) error
-		})
-		if !ok || validator.ValidateOriginalStopConnector(ctx, parent, in.Binding.BuildId,
-			in.Binding.BackendGeneration, in.Binding.RuntimeId, in.Binding.ConnectorGeneration) != nil {
-			return nil, computerUnavailable()
-		}
-	} else {
-		reader, ok := s.root.store.(interface {
-			StopStatus(context.Context) (accessrepo.StopState, error)
-		})
-		if !ok {
-			return nil, computerUnavailable()
-		}
-		state, err := reader.StopStatus(ctx)
-		if err != nil || state.Restricted {
-			return nil, computerUnavailable()
-		}
 	}
-	if err := s.root.claim(operation); err != nil {
-		return nil, err
-	}
-	slot := s.current
-	if err := s.closeSlotRetaining(ctx, parent, parent == "" && in.Reason == nil); err != nil {
-		return nil, err
-	}
-	s.closed = &connectorRecoveryOrigin{binding: in.Binding, publication: slot.guard.publication,
-		owner: s.root.ownerID, computer: s.root.computerID, ledger: s.mutations}
-	// The original endpoint close and journal withdrawal already acknowledged.
-	// Presentation refusal can hide stopped health, never erase that Close.
-	if in.Reason != nil && *in.Reason == "owner_stop" && slot.owner.ConfirmOwnerStop(ctx) == nil {
-		s.closed.ownerStopped = true
-		s.closed.retiredOwner = slot.owner
-	}
-	disposition := s.recoveryDisposition(ctx, s.closed, false)
-	result := &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true, Recovery: &disposition}
-	bytes, err := json.Marshal(result)
+	var result *wire.ComputerConnectorClosed
+	_, err := s.session.Close(ctx, session.CloseCommand{OperationID: operation, Binding: connectordesktop.BindingFromWire(in.Binding),
+		OriginalStopParent: parent, Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
+		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations,
+		Acknowledge: func(recovery string) (string, error) {
+			result = &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true, Recovery: &recovery}
+			bytes, err := json.Marshal(result)
+			if err != nil {
+				return "", err
+			}
+			d := sha256.Sum256(bytes)
+			return hex.EncodeToString(d[:]), nil
+		}})
 	if err != nil {
-		return nil, computerUnavailable()
+		return nil, err
 	}
-	d := sha256.Sum256(bytes)
-	s.closedParentID, s.closedOperationID, s.closedDigest = parent, operation, hex.EncodeToString(d[:])
 	return result, nil
 }
 
 // CurrentStopBinding captures the active original Go connector before C7
 // durable Stop admission. It exposes no endpoint token or new host authority.
 func (s *computerConnector) CurrentStopBinding(ctx context.Context) (connectorsvc.StopConnectorBinding, error) {
-	if err := s.enter(ctx); err != nil {
+	out, err := s.session.CurrentStopBinding(ctx, session.CurrentStopBindingQuery{})
+	if err != nil {
 		return connectorsvc.StopConnectorBinding{}, err
 	}
-	defer func() { <-s.effects }()
-	if s.current == nil || s.current.closing || s.current.startupUncertain ||
-		s.current.opened.Endpoint.Binding.RuntimeId == "" {
-		return connectorsvc.StopConnectorBinding{}, computerUnavailable()
-	}
-	b := s.current.opened.Endpoint.Binding
-	return connectorsvc.StopConnectorBinding{BuildID: b.BuildId, BackendGeneration: b.BackendGeneration,
-		RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}, nil
+	b := out.Binding
+	return connectorsvc.StopConnectorBinding{BuildID: b.BuildID, BackendGeneration: b.BackendGeneration,
+		RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}, nil
 }
 
 // VerifyOriginalClose proves the ORIGINAL Go close acknowledgement retained
 // by this endpoint owner. It does not replay Close or infer success from idle.
 func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, operationID, receiptDigest, backendGeneration, runtimeID string) error {
-	if err := s.enter(ctx); err != nil {
-		return err
-	}
-	defer func() { <-s.effects }()
-	if parentID == "" || operationID == "" || receiptDigest == "" ||
-		s.closed == nil || s.current != nil || s.closedParentID != parentID ||
-		s.closedOperationID != operationID || s.closedDigest != receiptDigest ||
-		s.closed.binding.BackendGeneration != backendGeneration ||
-		s.closed.binding.RuntimeId != runtimeID {
-		return computerUnavailable()
-	}
-	return nil
+	_, err := s.session.VerifyOriginalClose(ctx, session.VerifyOriginalCloseQuery{ParentID: parentID, OperationID: operationID,
+		ReceiptDigest: receiptDigest, BackendGeneration: backendGeneration, RuntimeID: runtimeID})
+	return err
 }
 
 func (s *computerConnector) Shutdown() error {
@@ -636,22 +498,7 @@ func (s *computerConnector) Shutdown() error {
 	return s.shutdown(ctx)
 }
 func (s *computerConnector) shutdown(ctx context.Context) error {
-	s.cancel() // Negative liveness precedes even waiting for another effect.
-	if err := s.enter(ctx); err != nil {
-		return err
-	}
-	defer func() { <-s.effects }()
-	err := s.closeSlot(ctx, "")
-	// A backend lifetime never hands its participant to the next one. An
-	// earlier unacknowledged revocation is reported, never retried.
-	if r := s.retained; r != nil {
-		if r.revokeErr == nil {
-			if r.revokeErr = s.journal.WithdrawConnector(ctx, r.seal.ParticipantID); r.revokeErr == nil {
-				s.retained = nil
-			}
-		}
-		err = errors.Join(err, r.revokeErr)
-	}
+	_, err := s.session.Shutdown(ctx, session.ShutdownCommand{})
 	return err
 }
 func (s *computerConnector) Methods() map[string]desktop.Method {

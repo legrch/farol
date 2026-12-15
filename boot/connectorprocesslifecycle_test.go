@@ -42,11 +42,11 @@ func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
 	ctx, cancel := context.WithCancel(context.Background())
-	start, err := s.startProcess(ctx, s.current, "process-operation", "process-call", child.selectLaunch)
+	start, err := s.startProcess(ctx, s.slotNow(), "process-operation", "process-call", child.selectLaunch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	originalSlot := s.current
+	originalSlot := s.slotNow()
 	cancel() // The original MCP request is finished, not the owning backend.
 	access.clock.now = access.clock.now.Add(time.Minute)
 	if err := s.closeSlot(context.Background(), ""); err != nil {
@@ -76,7 +76,7 @@ func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 	s.mutations.dependencies.repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
-	if out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle}); err != nil || out.State != processct.Terminal {
+	if out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle}); err != nil || out.State != processct.Terminal {
 		t.Fatal("controlled terminal read failed", err)
 	}
 	if publisher.publishes != 0 || s.mutations.operations[start.OperationID].settled {
@@ -94,8 +94,8 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
-	child.afterSpawn = func() { s.current.guard.close() }
-	start, err := s.startProcess(context.Background(), s.current, "process-operation", "process-call", child.selectLaunch)
+	child.afterSpawn = func() { s.slotNow().Attachment().guard.Close() }
+	start, err := s.startProcess(context.Background(), s.slotNow(), "process-operation", "process-call", child.selectLaunch)
 	if start != nil || err == nil || child.spawns != 1 {
 		t.Fatal("fixture did not lose original disclosure")
 	}
@@ -145,7 +145,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			published := publisher.publishes
 			child.completionErr, child.readErr, publisher.err, publisher.after = nil, nil, nil, nil
 			publisher.digest = strings.Repeat("a", 64)
-			if out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+			if out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh live read erased collection uncertainty")
 			}
 			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations.freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
@@ -179,7 +179,7 @@ func TestConnectorProcessLifecycleRetirementWaitsForKnownPublication(t *testing.
 	drained := make(chan error, 1)
 	go func() { drained <- s.drainProcessesForRetirement(ctx) }()
 	<-ctx.entered
-	if _, err := s.startProcess(context.Background(), s.current, "another-process", "another-call", child.selectLaunch); err == nil || child.spawns != 1 {
+	if _, err := s.startProcess(context.Background(), s.slotNow(), "another-process", "another-call", child.selectLaunch); err == nil || child.spawns != 1 {
 		t.Error("retirement allowed another process")
 	}
 	select {
@@ -270,7 +270,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 			}
 			cancelled := make(chan cancelResult, 1)
 			go func() {
-				out, err := s.cancelProcess(context.Background(), s.current, "cancel-lifecycle", start.OperationId, start.Handle)
+				out, err := s.cancelProcess(context.Background(), s.slotNow(), "cancel-lifecycle", start.OperationId, start.Handle)
 				cancelled <- cancelResult{out, err}
 			}()
 			<-entered

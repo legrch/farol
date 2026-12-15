@@ -54,7 +54,7 @@ func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func
 		endpoint.value = wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: "/fixture/connector.sock", Token: strings.Repeat("a", 64)}
 		endpoint.methods = methods
 		return endpoint, nil
-	})
+	}, nil, readConnectorJournal{p.store})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,5 +221,43 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 				t.Fatal("late failure disclosed or replaced", out, err)
 			}
 		})
+	}
+}
+
+// Open's tail after the launch publication must not write slot state the
+// selected Codex read route reads without the admission. Run under -race.
+func TestSelectedCodexReadRouteDoesNotRaceTheOpenTail(t *testing.T) {
+	f := newTaskReadSourceFixture(t)
+	p := f.publication
+	p.ingress.store = readConnectorJournal{p.store}
+	f.input.HostID, p.f.task.pipe.selection.Binding.HostID = "codex", "codex"
+	endpoint := &connectorEndpointFixture{}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s, err := newComputerConnector(ctx, p.ingress, readConnectorJournal{p.store}, p.store.clock, func(_ context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+		endpoint.value = wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: "/fixture/connector.sock", Token: strings.Repeat("a", 64)}
+		endpoint.methods = methods
+		return endpoint, nil
+	}, nil, readConnectorJournal{p.store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.codexRead = &connectorCodexRead{hostID: "codex", reader: f.selectReader(t)}
+	var readers *connectorUnadmittedReaders
+	endpoint.afterPublish = func(published []byte) {
+		readers = startConnectorUnadmittedReaders(published, func([]byte) {
+			_, _ = endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+		})
+	}
+	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
+	in := wire.ComputerConnectorOpen{Publication: p.ingress.publication.receipt, RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64),
+		ChallengeSha256: &challenge, LifecycleRoot: &root}
+	opened, err := s.Open(ctx, "connector-open", in)
+	calls := readers.join(t)
+	if err != nil || opened == nil || opened.CodexRead == nil || opened.LaunchFile == nil || calls == 0 {
+		t.Fatal("open with a reachable codex read route", opened, err, calls)
+	}
+	if err := s.Shutdown(); err != nil {
+		t.Fatal(err)
 	}
 }

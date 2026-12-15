@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -23,7 +23,7 @@ type selfTestShell struct {
 	mu                                          sync.Mutex
 	owner                                       *computerConnector
 	slot                                        *connectorSlot
-	execution                                   wire.ComputerConnectorExecution
+	execution                                   connectordomain.Execution
 	selectLaunch                                connectorShellSelection
 	workspace, operation, call, cancelOperation string
 	kind                                        selfTestShellKind
@@ -36,7 +36,7 @@ func newSelfTestShell(owner *computerConnector, slot *connectorSlot, workspace, 
 	if owner == nil || slot == nil || owner.processes == nil || !desktop.ValidID(workspace) || !desktop.ValidID(operation) || !desktop.ValidID(call) || !desktop.ValidID(cancelOperation) || operation == cancelOperation || (kind != selfTestShellQuick && kind != selfTestShellCancel && kind != selfTestShellGitVersion) {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
-	return &selfTestShell{owner: owner, slot: slot, execution: slot.opened.Execution, selectLaunch: owner.processes, workspace: workspace, operation: operation, call: call, cancelOperation: cancelOperation, kind: kind}, nil
+	return &selfTestShell{owner: owner, slot: slot, execution: slot.Execution(), selectLaunch: owner.processes, workspace: workspace, operation: operation, call: call, cancelOperation: cancelOperation, kind: kind}, nil
 }
 
 func (s *selfTestShell) start(ctx context.Context) (*processct.StartResponse, error) {
