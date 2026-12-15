@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
 )
@@ -380,4 +381,101 @@ func TestAuthorityCopiesShareRevocation(t *testing.T) {
 		t.Fatal("zero authority admitted a read")
 	}
 	zero.Close()
+}
+
+// watchedGate reports every Lock attempt before it blocks, so a test can see a
+// caller waiting on the same gate that an inspection holds.
+type watchedGate struct {
+	sync.Mutex
+	attempts chan struct{}
+}
+
+func (g *watchedGate) Lock() {
+	g.attempts <- struct{}{}
+	g.Mutex.Lock()
+}
+
+// attempted waits for the next Lock attempt; a caller that never takes the
+// gate fails the test instead of hanging it.
+func (g *watchedGate) attempted(t *testing.T, who string) {
+	t.Helper()
+	select {
+	case <-g.attempts:
+	case <-time.After(10 * time.Second):
+		t.Fatal(who, "never tried the shared gate")
+	}
+}
+
+// Close through a copied handle waits for an active inspection on the shared
+// gate; once it wins, no handle, earlier lease or waiting admission runs the
+// qualifier or an inspection again, while the lifetime is still live.
+func TestAuthorityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T) {
+	gate := &watchedGate{attempts: make(chan struct{}, 16)}
+	var qualifications int
+	a, err := New(context.Background(), port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, gate, func() error {
+		qualifications++
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := a.AdmitHistoryRead(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate.attempted(t, "admission")
+	copied := *a
+	inside, release, inspected := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		inspected <- l.WithCurrent(context.Background(), func(port.HistoryReadScope) error {
+			close(inside)
+			<-release
+			return nil
+		})
+	}()
+	<-inside
+	gate.attempted(t, "inspection")
+	closed := make(chan struct{})
+	go func() { copied.Close(); close(closed) }()
+	gate.attempted(t, "Close")
+	admitted := make(chan port.HistoryReadLease, 1)
+	go func() {
+		waiting, err := a.AdmitHistoryRead(context.Background())
+		if err != nil {
+			waiting = nil
+		}
+		admitted <- waiting
+	}()
+	gate.attempted(t, "waiting admission")
+	select {
+	case <-closed:
+		t.Fatal("Close completed while an inspection held the gate")
+	default:
+	}
+	close(release)
+	if err := <-inspected; err != nil {
+		t.Fatal("the inspection that held the gate lost its result", err)
+	}
+	<-closed
+	waiting := <-admitted
+	after := qualifications
+	ran := false
+	inspect := func(port.HistoryReadScope) error { ran = true; return nil }
+	leases := []port.HistoryReadLease{l}
+	if waiting != nil {
+		leases = append(leases, waiting)
+	}
+	for _, lease := range leases {
+		if err := lease.WithCurrent(context.Background(), inspect); err == nil {
+			t.Fatal("a lease stayed usable after Close")
+		}
+	}
+	for _, h := range []*Authority{a, &copied} {
+		if _, err := h.AdmitHistoryRead(context.Background()); err == nil {
+			t.Fatal("a handle admitted a read after Close")
+		}
+	}
+	if ran || qualifications != after {
+		t.Fatal("qualification or inspection ran after Close won", ran, qualifications-after)
+	}
 }
