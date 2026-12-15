@@ -70,9 +70,11 @@ func computerRoute(access computerport.AccessRepository, current computerport.Cu
 	}
 	return &ComputerRoute{issuer: issuer, sealed: seal.Approval.Clone(), workspace: native, clock: clock}, nil
 }
-func computerUnavailable() error {
-	return &workspacect.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
-}
+
+// computerUnavailable forwards to the contract failure for computerconnector.go
+// alone, whose file budget leaves no room for the import; it goes when the
+// connector moves out of boot.
+func computerUnavailable() error { return workspacect.StoreUnavailable() }
 func computerFailure(err error) error {
 	var failure *authority.Failure
 	if errors.As(err, &failure) && failure != nil {

@@ -9,6 +9,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
@@ -19,14 +20,14 @@ import (
 // Runtime activation requires the exclusive handoff independently of this join.
 func NewChatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress, journal *mutationrepo.Repository, native *filesystem.Mutable) (*ChatComputerIngress, error) {
 	if journal == nil || native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return chatComputerMutationIngress(chat, computer, computerMutationDependencies{repository: journal, native: native, digester: filesystem.Digester{}})
 }
 
 func chatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress, dependencies computerMutationDependencies) (*ChatComputerIngress, error) {
 	if dependencies.repository == nil || dependencies.native == nil || dependencies.digester == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	joined, err := NewChatComputerIngress(chat, computer)
 	if err != nil {
@@ -117,12 +118,12 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 	s.mu.Lock()
 	if _, exists := s.calls[key]; exists {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	turn := s.turns[h.handle]
 	if turn != nil && (turn.binding != h.binding || turn.last == nil || !turn.last.settled) {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if turn == nil {
 		turn = &chatComputerTurn{binding: h.binding}
@@ -186,7 +187,7 @@ func (s *ChatComputerIngress) observeMutation(ctx context.Context, input wire.Ch
 	}
 	s.mu.Unlock()
 	if operation == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	output, err := operation.read(ctx)
 	if err != nil {

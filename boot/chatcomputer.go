@@ -30,11 +30,11 @@ type computerIngressStore interface {
 
 func currentConversation(ctx context.Context, current *chatct.Current, expected conversation.Binding) error {
 	if current == nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	return current.WithCurrent(ctx, func(v *chatct.TaskBinding) error {
 		if v == nil || v.OwnerID != expected.OwnerID || v.SessionID != expected.SessionID || v.TaskID != expected.TaskID || v.TaskEpoch != expected.TaskEpoch || v.ParticipantID != expected.ParticipantID || v.TurnID != expected.TurnID {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		return nil
 	})
@@ -55,12 +55,12 @@ func (s *ComputerIngress) bindConversation(ctx context.Context, operation string
 // replaced with a wider route when a later tool asks to write.
 func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string, intent computerConversationIntent) (*ComputerRoute, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil || s.store == nil || s.native == nil || binding.ProfileID != s.peer.ProfileId || binding.BackendGeneration != s.peer.BackendGeneration || binding.OwnerID != s.ownerID {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	s.effects.Lock()
 	defer s.effects.Unlock()
 	if s.retiring {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if err := currentConversation(ctx, current, binding); err != nil {
 		return nil, err
@@ -69,15 +69,15 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	publication, unknown := s.publication, s.unknown
 	s.mu.Unlock()
 	if unknown || publication == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	fence, e := strconv.ParseUint(publication.receipt.Fence, 10, 64)
 	if e != nil || !s.guard.inactive(fence) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	revision, e := strconv.ParseUint(publication.receipt.StoreRevision, 10, 64)
 	if e != nil || revision == math.MaxUint64 {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	policy, ownership, e := conversationIntentPolicy(publication.approval, workspaces, intent)
 	if e != nil {
@@ -85,7 +85,7 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	}
 	before, e := s.store.Status(ctx)
 	if e != nil || !before.ApprovalPresent || before.Revision != revision || before.Generation != publication.approval.Generation {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	authorityID, e := desktop.NewID()
 	if e != nil {
@@ -109,7 +109,7 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 		return nil, e
 	}
 	if !s.guard.inactive(fence) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if e = s.claim(operation); e != nil {
 		return nil, e
@@ -161,7 +161,7 @@ func (s *ComputerIngress) readConversation(ctx context.Context, h *conversation.
 // for a distinct call in this SAME live turn; unknown calls cannot reach here.
 func (s *ComputerIngress) readConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string, route *ComputerRoute) (*workspacect.ReadResponse, *conversation.ComputerCall, *ComputerRoute, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil || h == nil || !desktop.ValidID(operation) || !desktop.ValidID(callID) || !desktop.ValidID(workspaceID) {
-		return nil, nil, nil, computerUnavailable()
+		return nil, nil, nil, workspacect.StoreUnavailable()
 	}
 	current, err := h.Admission()
 	if err != nil {

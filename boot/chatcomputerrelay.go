@@ -10,6 +10,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -45,14 +46,14 @@ type ChatComputerIngress struct {
 
 func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*ChatComputerIngress, error) {
 	if chat == nil || computer == nil || chat.facade == nil || chat.peer != computer.peer || chat.owner != computer.ownerID {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	// Trusted composition shares the same facade before the first read admission.
 	// Promotion and subsequent Follow must retain the original facade identity.
 	computer.effects.Lock()
 	defer computer.effects.Unlock()
 	if len(computer.readIntents) != 0 || computer.conversations != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	computer.readFacade, computer.conversations = chat.facade, chat
 	return &ChatComputerIngress{chat: chat, computer: computer, calls: make(map[chatComputerKey]*chatComputerReturn), turns: make(map[*conversation.Handle]*chatComputerTurn)}, nil
@@ -60,7 +61,7 @@ func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*Chat
 
 func (s *ChatComputerIngress) read(ctx context.Context, operation string, input wire.ChatComputerRead) (*wire.ChatComputerOutput, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatComputerRead", input) != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	h, err := s.chat.get(input.HandleId)
 	if err != nil {
@@ -79,12 +80,12 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 	s.mu.Lock()
 	if _, exists := s.calls[key]; exists {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	turn := s.turns[h.handle]
 	if turn != nil && (turn.binding != h.binding || turn.last == nil || !turn.last.settled) {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if turn == nil {
 		turn = &chatComputerTurn{binding: h.binding}
@@ -131,13 +132,13 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 
 func (s *ChatComputerIngress) returned(ctx context.Context, receipt wire.ChatComputerReceipt) error {
 	if s == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatComputerReceipt", receipt) != nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
 	record := s.calls[chatComputerKey{receipt.HandleId, receipt.CallId}]
 	if record == nil || record.call == nil || record.receipt != receipt || record.attempted {
 		s.mu.Unlock()
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	// Claim before calling the owner. A lost Resolve journal ACK is never retried
 	// with another transport operation, even if the write actually committed.

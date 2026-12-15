@@ -10,6 +10,7 @@ import (
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -30,12 +31,12 @@ func conversationIntentPolicy(approval authority.Approval, ids []string, intent 
 		return policy, authority.NoOwnership, nil
 	}
 	if intent != computerWriteIntent || !slices.Contains(approval.Capabilities, authority.Write) {
-		return authority.Policy{}, authority.NoOwnership, computerUnavailable()
+		return authority.Policy{}, authority.NoOwnership, workspacect.StoreUnavailable()
 	}
 	for i, scope := range policy.Workspaces {
 		approved, ok := authority.FindApproved(approval, scope.WorkspaceID)
 		if !ok || approved.Access != authority.WriteAccess {
-			return authority.Policy{}, authority.NoOwnership, computerUnavailable()
+			return authority.Policy{}, authority.NoOwnership, workspacect.StoreUnavailable()
 		}
 		policy.Workspaces[i].Access = authority.WriteAccess
 	}
@@ -85,7 +86,7 @@ func mutationInvalid() error {
 
 func (r *ComputerRoute) selectMutation(ctx context.Context, input mutationct.ExecuteRequest, dependencies computerMutationDependencies) (*computerMutationOperation, error) {
 	if r == nil || r.issuer == nil || ctx == nil || ctx.Err() != nil || dependencies.repository == nil || dependencies.native == nil || dependencies.digester == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	input.Operation = mutationInputCopy(input.Operation)
 	if _, err := mutationct.New(mutationsvc.New()).Check(ctx, input); err != nil {

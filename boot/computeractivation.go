@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -30,7 +31,7 @@ func (g *activationFence) deactivate() (uint64, error) {
 	g.active = false
 	if g.exhausted || g.revision == math.MaxUint64 {
 		g.exhausted = true
-		return 0, computerUnavailable()
+		return 0, workspacect.StoreUnavailable()
 	}
 	g.revision++
 	return g.revision, nil
@@ -44,7 +45,7 @@ func (g *activationFence) activate(fence uint64) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.active || g.exhausted || fence == 0 || g.revision != fence {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	g.active = true
 	return nil
@@ -60,7 +61,7 @@ type activatedAdmission struct {
 
 func (a *activatedAdmission) WithCurrent(ctx context.Context, inspect func(*computerport.TaskBinding) error) error {
 	if a == nil || a.guard == nil || a.current == nil || ctx == nil || inspect == nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	if ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
@@ -68,7 +69,7 @@ func (a *activatedAdmission) WithCurrent(ctx context.Context, inspect func(*comp
 	a.guard.mu.Lock()
 	defer a.guard.mu.Unlock()
 	if !a.guard.active || a.guard.exhausted || a.guard.revision != a.fence {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	return a.current.WithCurrent(ctx, inspect)
 }

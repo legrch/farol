@@ -8,6 +8,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 )
@@ -30,13 +31,13 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	}
 	native, ok := s.dependencies.native.(stagedScratchNative)
 	if !ok || native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if run == nil {
 		s.mu.Lock()
 		if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.selfTestRun != nil || s.scratchPreflight != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil {
 			s.mu.Unlock()
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		done := make(chan struct{})
 		s.scratchPreflight = done
@@ -57,7 +58,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 		s.mu.Lock()
 		if s.selfTestRun != run || run.ledger != s || run.operation != operation || run.workspace != workspace || run.active || run.ctx.Err() != nil || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil {
 			s.mu.Unlock()
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		run.active = true
 		run.callDone = make(chan struct{})
@@ -82,7 +83,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	reserved := s.recoveryReserved || (run == nil && s.selfTestRun != nil)
 	s.mu.Unlock()
 	if reserved {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if err := s.computer.refreshCurrentApproval(ctx); err != nil {
 		return nil, err
@@ -95,12 +96,12 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
 	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.stageClosed || s.stagePending || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || s.operations == nil || s.operations[operation] != nil || len(s.operations) >= 4096 || s.selfTestRun != run || (run != nil && (run.ledger != s || run.operation != operation || run.workspace != workspace || run.ctx.Err() != nil)) {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	for _, previous := range s.operations {
 		if !stagingPriorEligible(previous) {
 			s.mu.Unlock()
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 	}
 	record := &settingsMutationOperation{workspace: workspace, path: leaf, generation: generation, pending: true, stageScratch: true, selfTestRun: run, scratchDone: make(chan struct{})}
@@ -132,7 +133,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	if run != nil && settled && result.Phase == "completed" {
 		if stage.custody == nil || result.Receipt == nil {
 			settled = false
-			err = computerUnavailable()
+			err = workspacect.StoreUnavailable()
 		} else {
 			s.mu.Lock()
 			run.scratchCustody, run.scratchIdentity = stage.custody, result.Receipt.Directory
@@ -143,7 +144,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	if stage.custody != nil {
 		if closeErr := stage.custody.Close(); closeErr != nil {
 			settled = false
-			err = computerUnavailable()
+			err = workspacect.StoreUnavailable()
 		}
 	}
 	finish(service, err, settled, settled && result.Phase == "completed")
@@ -167,7 +168,7 @@ func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, op
 		}
 		if record.pending {
 			s.mu.Unlock()
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		service, failure = record.scratch, record.failure
 	}
@@ -181,7 +182,7 @@ func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, op
 		if failure != nil {
 			return nil, failure
 		}
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	observer, err := mutationsvc.NewOwnerObserver(s.selection(operation, generation), s.dependencies.repository)
 	if err != nil {

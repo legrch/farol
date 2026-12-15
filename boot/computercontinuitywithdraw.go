@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 )
@@ -21,22 +22,22 @@ import (
 // exact-original-intent TransitionEffectSnapshot, not an authority read.
 func (s *ComputerIngress) withdrawForContinuity(ctx context.Context, original string, planned journal.Receipt) (journal.Receipt, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil || original == "" || planned.EffectID == "" || planned.Digest == "" {
-		return journal.Receipt{}, computerUnavailable()
+		return journal.Receipt{}, workspacect.StoreUnavailable()
 	}
 	s.effects.Lock()
 	defer s.effects.Unlock()
 	if s.retiring {
-		return journal.Receipt{}, computerUnavailable()
+		return journal.Receipt{}, workspacect.StoreUnavailable()
 	}
 	store, ok := s.store.(interface {
 		TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (accessrepo.Status, error)
 	})
 	if !ok {
-		return journal.Receipt{}, computerUnavailable()
+		return journal.Receipt{}, workspacect.StoreUnavailable()
 	}
 	current, err := store.TransitionEffectSnapshot(ctx, original, journal.WithdrawIntent, planned)
 	if err != nil || !current.ApprovalPresent || ctx.Err() != nil {
-		return journal.Receipt{}, computerUnavailable()
+		return journal.Receipt{}, workspacect.StoreUnavailable()
 	}
 	// Reserve the native effect before invocation. Its in-memory lease never
 	// survives restart; the Go owner will not restore original held handles.
@@ -46,7 +47,7 @@ func (s *ComputerIngress) withdrawForContinuity(ctx context.Context, original st
 	fence, err := s.guard.deactivate()
 	if err != nil || ctx.Err() != nil {
 		s.poison()
-		return journal.Receipt{}, computerUnavailable()
+		return journal.Receipt{}, workspacect.StoreUnavailable()
 	}
 	// The acknowledgement binds the actual fence revision to the pre-withdraw
 	// protected Store state and planned intent. It cannot be fabricated from

@@ -51,7 +51,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 		receiptType := "ComputerConnectorVerificationReceipt"
 		if proof.Catalogue {
 			if proof.WorkspaceID != "" || proof.EntryCount != 0 || proof.Truncated {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			state.Receipt = nil
 			state.CatalogueReceipt = &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: state.Binding, Execution: slot.opened.Execution,
@@ -60,7 +60,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 		}
 		data, encodeErr := json.Marshal(receiptValue)
 		if encodeErr != nil || wire.Validate(receiptType, data) != nil {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		digest := sha256.Sum256(data)
 		value := hex.EncodeToString(digest[:])
@@ -71,7 +71,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 	if err = lease.WithSnapshot(ctx, slot.opened.Execution.ParticipantId, func(port.AccessSnapshot) error {
 		data, e := json.Marshal(state)
 		if e != nil || wire.Validate("ComputerConnectorVerificationState", data) != nil {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		return nil
 	}); err != nil {
@@ -106,7 +106,7 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 		}
 		defer func() { <-s.effects }()
 		if s.current != slot || slot.closing || slot.startupUncertain {
-			return connectorVerificationOutcome(nil, computerUnavailable())
+			return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 		}
 		digest := sha256.Sum256([]byte(in.Challenge))
 		if err := s.root.refreshApproval(ctx, slot.renewalScope); err != nil {
@@ -141,7 +141,7 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 		}
 		if previous != nil {
 			if previous.Catalogue != catalogue || previous.WorkspaceID != in.WorkspaceId || previous.ChallengeDigest != digest {
-				return connectorVerificationOutcome(nil, computerUnavailable())
+				return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 			}
 			state, err := connectorVerificationState(ctx, slot, lease)
 			return connectorVerificationOutcome(state, err)
@@ -162,7 +162,7 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 			}
 			if out == nil || out.OwnerID != input.OwnerID || out.SessionID != input.SessionID || out.TaskID != input.TaskID || out.TaskEpoch != input.TaskEpoch ||
 				out.ParticipantID != input.ParticipantID || out.TurnID != input.TurnID || out.Generation != input.Generation || out.CallID != input.CallID || out.Workspaces == nil || len(out.Workspaces) != 0 {
-				return connectorVerificationOutcome(nil, computerUnavailable())
+				return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 			}
 			observed := port.ConnectorVerification{Host: slot.guard.host, Binding: lease.Binding(), ChallengeDigest: digest, CallID: out.CallID, Catalogue: true}
 			if err := slot.owner.RecordVerification(ctx, digest, observed); err != nil {
@@ -180,7 +180,7 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 		if out == nil || out.OwnerID != input.OwnerID || out.SessionID != input.SessionID || out.TaskID != input.TaskID || out.TaskEpoch != input.TaskEpoch ||
 			out.ParticipantID != input.ParticipantID || out.TurnID != input.TurnID || out.Generation != input.Generation || out.CallID != input.CallID ||
 			out.WorkspaceID != input.WorkspaceID || out.RelativePath != "." || out.Scope != "subtree" {
-			return connectorVerificationOutcome(nil, computerUnavailable())
+			return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 		}
 		observed := port.ConnectorVerification{Host: slot.guard.host, Binding: lease.Binding(), ChallengeDigest: digest,
 			WorkspaceID: out.WorkspaceID, CallID: out.CallID, EntryCount: 0, Truncated: false}
@@ -215,7 +215,7 @@ func (s *computerConnector) verificationObservationMethodFor(expected *connector
 		defer func() { <-s.effects }()
 		slot := s.current
 		if slot == nil || expected != nil && slot != expected || slot.closing || slot.startupUncertain || in.Binding != slot.opened.Endpoint.Binding {
-			return connectorVerificationOutcome(nil, computerUnavailable())
+			return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 		}
 		lease, err := slot.route.admitCatalogue(ctx)
 		if err != nil {

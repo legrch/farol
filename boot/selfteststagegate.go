@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"sync"
 )
@@ -80,33 +81,33 @@ func (s *SettingsMutationIngress) beginSelfTestStage(ctx context.Context, operat
 
 func (s *SettingsMutationIngress) beginSelfTestStageForWorkspace(ctx context.Context, operation, workspace string) (*selfTestStageLease, error) {
 	if !mutation.Identifier(workspace, 120) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return s.beginSelfTestStageBound(ctx, operation, workspace)
 }
 
 func (s *SettingsMutationIngress) beginSelfTestStageBound(ctx context.Context, operation, workspace string) (*selfTestStageLease, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil || !mutation.ScratchLeaf(mutation.ScratchPath(operation)) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
 	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.operations == nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.retirementErr != nil || s.recoveryReserved || ctx.Err() != nil {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	own := s.operations[operation]
 	if own == nil || (workspace != "" && own.workspace != workspace) || !own.stageScratch || own.stageAttempted || !own.pending || own.settled || own.process != nil || own.path != mutation.ScratchPath(operation) {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if s.selfTestRun != own.selfTestRun || (own.selfTestRun != nil && (own.selfTestRun.operation != operation || own.selfTestRun.workspace != own.workspace || own.selfTestRun.ctx.Err() != nil)) {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	for key, record := range s.operations {
 		if key != operation && !stagingPriorEligible(record) {
 			s.mu.Unlock()
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 	}
 	own.stageAttempted = true
@@ -124,12 +125,12 @@ func (s *SettingsMutationIngress) beginSelfTestStageBound(ctx context.Context, o
 // entered once, and cannot race a release or be reentered.
 func (l *selfTestStageLease) run(use func(context.Context, int, NativeRoot) error) error {
 	if l == nil || use == nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	l.mu.Lock()
 	if l.releasing || l.runDone != nil {
 		l.mu.Unlock()
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	done := make(chan struct{})
 	l.runDone = done
@@ -171,7 +172,7 @@ func (l *selfTestStageLease) release() {
 // withSelfTestStage remains a synchronous fixture for the existing gate tests.
 func (s *SettingsMutationIngress) withSelfTestStage(ctx context.Context, operation string, use func(context.Context, int, NativeRoot) error, finish func(error) error) error {
 	if use == nil || finish == nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	lease, err := s.beginSelfTestStage(ctx, operation)
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
@@ -71,14 +72,14 @@ type knownComputerPublication struct {
 
 func NewComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native *filesystem.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
 	if native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return newComputerIngress(store, chat, native, peer, ownerID, computerID)
 }
 
 func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native computerport.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
 	if chat == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	owner, err := newOwnerIngress(store, native, peer, ownerID, computerID)
 	if err != nil {
@@ -92,7 +93,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 // membership. Only full composition attaches Chat and Task selection here.
 func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
 	if store == nil || native == nil || !desktop.ValidID(ownerID) || !desktop.ValidID(computerID) || desktop.ValidateValue("Context", peer) != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return &ComputerIngress{store: store, native: native, peer: peer, ownerID: ownerID, computerID: computerID, used: fence.New(), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
 }
@@ -108,7 +109,7 @@ func (s *ComputerIngress) claim(operation string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.unknown || !desktop.ValidID(operation) || s.used.Claim(operation) != nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	return nil
 }
@@ -122,7 +123,7 @@ func (s *ComputerIngress) poison() {
 }
 func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if e := s.claim(operation); e != nil {
 		return nil, e
@@ -141,7 +142,7 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire
 	s.effects.Lock()
 	defer s.effects.Unlock()
 	if s.retiring || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerAuthorityPublishRequest", in) != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	approval, e := parseDesktopApproval(in.Approval, s.ownerID, s.computerID)
 	if e != nil {
@@ -168,13 +169,13 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire
 		return nil, e
 	}
 	if !s.guard.inactive(fence) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
 	republished := s.publication != nil && s.publication.receipt.Fence == in.Fence
 	s.mu.Unlock()
 	if republished {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if e := s.claim(operation); e != nil {
 		return nil, e
@@ -214,19 +215,19 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 	s.effects.Lock()
 	defer s.effects.Unlock()
 	if s.chat == nil || s.retiring || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatComputerAdmissionRequest", in) != nil || !desktop.ValidID(in.SessionId) || !desktop.ValidID(in.TaskId) || !desktop.ValidID(in.TurnId) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
 	publication := s.publication
 	duplicate := s.tasks[in.TaskId] || s.turns[in.TurnId]
 	s.mu.Unlock()
 	if publication == nil || publication.receipt != in.Publication || duplicate {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	fence, _ := strconv.ParseUint(in.Publication.Fence, 10, 64)
 	revision, _ := strconv.ParseUint(in.Publication.StoreRevision, 10, 64)
 	if !s.guard.inactive(fence) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	policy, e := readIntentPolicy(publication.approval, in.WorkspaceIds)
 	if e != nil {
@@ -245,7 +246,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 	// create a stranded live Chat membership. Store.Admit rechecks at commit.
 	statusBefore, e := s.store.Status(ctx)
 	if e != nil || !statusBefore.ApprovalPresent || statusBefore.Revision != revision || statusBefore.Generation != publication.approval.Generation {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	admission := authority.Admission{Identity: authority.Identity{OwnerID: s.ownerID, SessionID: in.SessionId, TaskID: in.TaskId, TaskEpoch: 1}, AuthorityID: authorityID, ComputerID: s.computerID, ComputerGeneration: publication.approval.Generation, Policy: policy}
 	if _, e := authority.Derive(publication.approval, admission, (accessrepo.Clock{}).Now()); e != nil {
@@ -335,13 +336,13 @@ func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, err
 		hasRead = hasRead || capability == authority.Read
 	}
 	if !hasList || !hasRead || len(ids) < 1 || len(ids) > 32 {
-		return authority.Policy{}, computerUnavailable()
+		return authority.Policy{}, workspacect.StoreUnavailable()
 	}
 	policy := authority.Policy{FilePolicy: a.FilePolicy, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: a.ExpiresAt}
 	selected := make(map[string]bool)
 	for _, id := range ids {
 		if !desktop.ValidID(id) || selected[id] {
-			return authority.Policy{}, computerUnavailable()
+			return authority.Policy{}, workspacect.StoreUnavailable()
 		}
 		selected[id] = true
 		found := false
@@ -353,7 +354,7 @@ func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, err
 			}
 		}
 		if !found {
-			return authority.Policy{}, computerUnavailable()
+			return authority.Policy{}, workspacect.StoreUnavailable()
 		}
 	}
 	for _, e := range a.ExcludedPaths {
@@ -367,7 +368,7 @@ func (s *ComputerIngress) selectedRoute() (*ComputerRoute, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.unknown || s.route == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return s.route, nil
 }

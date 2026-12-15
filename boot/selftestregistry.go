@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -31,7 +32,7 @@ func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorS
 		return existing, nil
 	}
 	if len(r.entries) >= 256 {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if r.entries == nil {
 		r.entries = make(map[string]*durableSelfTestExecution)
@@ -50,7 +51,7 @@ func (s *computerConnector) reservedSelfTest(slot *connectorSlot, workspace, ope
 	defer s.selfTests.mu.Unlock()
 	execution := s.selfTests.entries[operation]
 	if execution == nil || execution.binding.Identity.OperationID != operation || execution.binding.WorkspaceID != workspace || desktop.Decimal(execution.binding.ComputerGeneration) != publication.Generation || execution.execution == nil || execution.originSlot != slot || execution.originPublication != publication {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return execution, nil
 }

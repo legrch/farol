@@ -75,3 +75,13 @@ func TestCatalogueMatchReportsRefusalAndMissing(t *testing.T) {
 		t.Fatal("nil receiver")
 	}
 }
+
+func TestStoreUnavailableNamesTheStoreAndNeverRetry(t *testing.T) {
+	var out *Failure
+	if err := StoreUnavailable(); !errors.As(err, &out) || *out != (Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}) {
+		t.Fatalf("wrong store failure %#v", out)
+	}
+	if StoreUnavailable() == StoreUnavailable() {
+		t.Fatal("each failure must be its own value")
+	}
+}

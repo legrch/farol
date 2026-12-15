@@ -4,6 +4,7 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 )
@@ -13,14 +14,14 @@ import (
 // bytes or a terminal certificate never constitutes current authority.
 func (s *ComputerIngress) continuityStatus(ctx context.Context) (*wire.ComputerContinuityStatusResponse, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	store, ok := s.store.(interface {
 		TransitionStatus(context.Context) (accessrepo.TransitionState, error)
 		CurrentContinuityStatus(context.Context) (accessrepo.CurrentTransitionReceipt, error)
 	})
 	if !ok {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	state, err := store.TransitionStatus(ctx)
 	if err != nil {
@@ -31,12 +32,12 @@ func (s *ComputerIngress) continuityStatus(ctx context.Context) (*wire.ComputerC
 		EntryCount: uint32(len(state.Journal.Entries)), Delivery: state.Delivery,
 	}
 	if result.Delivery != "not_recorded" {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	for _, entry := range state.Journal.Entries {
 		if !entryDischarged(entry) && entry.Phase != journal.Committed && entry.Phase != journal.Refused {
 			if result.PendingOperationId != nil {
-				return nil, computerUnavailable()
+				return nil, workspacect.StoreUnavailable()
 			}
 			id, phase := entry.Request.OperationID, string(entry.Phase)
 			result.PendingOperationId, result.PendingPhase = &id, &phase
