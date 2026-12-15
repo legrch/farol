@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -523,67 +524,80 @@ func TestRuntimeLostOriginalAcknowledgementsRemainUnknownWithoutHTTPReplay(t *te
 }
 
 func TestRuntimeOriginalCompleteIntentChangesForSameProviderBytes(t *testing.T) {
-	for _, kind := range []string{"omitted original", "byte reserve", "codepoint reserve", "token reserve"} {
+	// Each body runs in a synctest bubble so the estimate deadline is measured on
+	// virtual time: it cannot expire from host scheduling delay.
+	for _, kind := range []string{"omitted original", "byte reserve", "codepoint reserve", "token reserve", "estimate expired after virtual advance"} {
 		t.Run(kind, func(t *testing.T) {
-			f := newFixture(t)
-			if got := f.runtime.Infer(context.Background(), f.prepared); got.State != inference.Completed {
-				t.Fatal(got)
-			}
-			if kind == "omitted original" {
-				f.source.changeOmitted()
-			} else {
-				switch kind {
-				case "byte reserve":
-					f.policy.Reserve.Bytes++
-				case "codepoint reserve":
-					f.policy.Reserve.CodePoints++
-				case "token reserve":
-					f.policy.Reserve.EstimatedTokens++
+			synctest.Test(t, func(t *testing.T) {
+				f := newFixture(t)
+				if got := f.runtime.Infer(context.Background(), f.prepared); got.State != inference.Completed {
+					t.Fatal(got)
 				}
-			}
-			s, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			prepared, err := s.Prepare(context.Background(), f.source.value.Binding, "checkpoint", "context-operation", f.policy)
-			if err != nil {
-				t.Fatal(err)
-			}
-			projection, err := s.MaterializePlan(context.Background(), prepared, f.source.value.Binding)
-			if err != nil {
-				t.Fatal(err)
-			}
-			view, err := projection.View(context.Background())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !bytes.Equal(view.ProviderJSON, f.original.ProviderJSON) || view.Receipt.IdentityHash == f.original.Receipt.IdentityHash {
-				t.Fatal("not a same-provider/different-original counterexample")
-			}
-			c := f.capture
-			c.Plan = projection
-			snap := c.Estimate.Snapshot()
-			snap.Estimate.InputTokens.Value = view.Receipt.EstimatedTokens
-			c.Estimate, err = ms.CaptureEstimate(c.Resolved, view.Receipt.InputHash, snap.Observation, snap.Estimate)
-			if err != nil {
-				t.Fatal(err)
-			}
-			c.Budget.MaxInputTokens.Value = view.Receipt.TokenLimit
-			next, err := runtime.Prepare(context.Background(), c, intent.SHA256{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			// Compare identical inference operation IDs and final wire bytes. Full sidecar
-			// must remain in the owning journal's intent, not only in a validation wrapper.
-			if got := f.runtime.Infer(context.Background(), next); got.State != inference.NotSent || got.Code != inference.AlreadyReserved {
-				t.Fatal(got)
-			}
-			if len(f.ledger.hashes) != 2 || f.ledger.hashes[0] == f.ledger.hashes[1] || f.writer.calls != 1 {
-				t.Fatal("full original/reservation identity collapsed or operation replayed")
-			}
-			if next.Reference().Receipt.Source == f.prepared.Reference().Receipt.Source && kind == "omitted original" {
-				t.Fatal("full original source lost")
-			}
+				if kind == "omitted original" {
+					f.source.changeOmitted()
+				} else {
+					switch kind {
+					case "byte reserve", "estimate expired after virtual advance":
+						f.policy.Reserve.Bytes++
+					case "codepoint reserve":
+						f.policy.Reserve.CodePoints++
+					case "token reserve":
+						f.policy.Reserve.EstimatedTokens++
+					}
+				}
+				s, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				prepared, err := s.Prepare(context.Background(), f.source.value.Binding, "checkpoint", "context-operation", f.policy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				projection, err := s.MaterializePlan(context.Background(), prepared, f.source.value.Binding)
+				if err != nil {
+					t.Fatal(err)
+				}
+				view, err := projection.View(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !bytes.Equal(view.ProviderJSON, f.original.ProviderJSON) || view.Receipt.IdentityHash == f.original.Receipt.IdentityHash {
+					t.Fatal("not a same-provider/different-original counterexample")
+				}
+				c := f.capture
+				c.Plan = projection
+				snap := c.Estimate.Snapshot()
+				snap.Estimate.InputTokens.Value = view.Receipt.EstimatedTokens
+				c.Estimate, err = ms.CaptureEstimate(c.Resolved, view.Receipt.InputHash, snap.Observation, snap.Estimate)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c.Budget.MaxInputTokens.Value = view.Receipt.TokenLimit
+				next, err := runtime.Prepare(context.Background(), c, intent.SHA256{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if kind == "estimate expired after virtual advance" {
+					// Negative control: virtual time past the 1000 ms estimate must still
+					// withdraw before the ledger is consulted.
+					time.Sleep(1100 * time.Millisecond)
+					if got := f.runtime.Infer(context.Background(), next); got.State != inference.NotSent || got.Code != inference.Withdrawn || f.writer.calls != 1 {
+						t.Fatal(got)
+					}
+					return
+				}
+				// Compare identical inference operation IDs and final wire bytes. Full sidecar
+				// must remain in the owning journal's intent, not only in a validation wrapper.
+				if got := f.runtime.Infer(context.Background(), next); got.State != inference.NotSent || got.Code != inference.AlreadyReserved {
+					t.Fatal(got)
+				}
+				if len(f.ledger.hashes) != 2 || f.ledger.hashes[0] == f.ledger.hashes[1] || f.writer.calls != 1 {
+					t.Fatal("full original/reservation identity collapsed or operation replayed")
+				}
+				if next.Reference().Receipt.Source == f.prepared.Reference().Receipt.Source && kind == "omitted original" {
+					t.Fatal("full original source lost")
+				}
+			})
 		})
 	}
 }
