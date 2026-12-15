@@ -7,6 +7,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -18,15 +19,13 @@ func (s *computerConnector) currentSelfTestSlot(ctx context.Context) (*connector
 	if s == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	scope, err := s.enter(ctx)
+	out, err := s.session.SelfTestSlot(ctx, session.SelfTestSlotQuery{})
 	if err != nil {
 		return nil, err
 	}
-	defer scope.Leave()
-	if scope.Current() == nil || scope.Current().Closing() || scope.Current().StartupUncertain() {
-		return nil, workspacect.StoreUnavailable()
-	}
-	return scope.Current(), nil
+	// Temporary until P9: the self-test family still takes the slot itself. The
+	// session service only ever hands out its own slots, so the assertion holds.
+	return out.Slot.(*connectorSlot), nil
 }
 
 func selfTestWireResult(binding state.SelfTestBinding, report selfTestReport) (*wire.ComputerSelfTestReport, error) {
