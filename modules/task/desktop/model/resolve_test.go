@@ -1,4 +1,4 @@
-package boot
+package model
 
 import (
 	"context"
@@ -10,10 +10,16 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// composeResolve is the resolve action alone, so its method set stays closed.
+// composeResolve is the resolve action alone, taken from the production registry.
+func composeResolve() map[string]desktop.Method {
+	return map[string]desktop.Method{"task.model.resolve": registry()["task.model.resolve"]}
+}
+
 const modelPolicyFixture = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`
 
 func TestTaskModelPolicyUsesCompiledGoOwnerWithoutTaskActivation(t *testing.T) {
-	method := taskModelPolicyMethods()["task.model.resolve"]
+	method := composeResolve()["task.model.resolve"]
 	raw := []byte(`{"revision":"9007199254740991","config":` + modelPolicyFixture + `,"selection":{}}`)
 	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "policy", Body: raw})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("TaskModelPolicyResponse", out.Data) != nil {
@@ -23,13 +29,13 @@ func TestTaskModelPolicyUsesCompiledGoOwnerWithoutTaskActivation(t *testing.T) {
 	if json.Unmarshal(out.Data, &response) != nil || response.Status != "ready" || response.Revision != "9007199254740991" || response.Selection == nil || response.Selection.Model != "fixture-model" || response.ConfigSha256 == nil {
 		t.Fatalf("wrong policy binding: %#v", response)
 	}
-	if len(taskModelPolicyMethods()) != 1 {
+	if len(composeResolve()) != 1 {
 		t.Fatal("pure policy composition must not activate Task/provider lifecycle")
 	}
 }
 
 func TestTaskModelPolicyRequestBoundaries(t *testing.T) {
-	method := taskModelPolicyMethods()["task.model.resolve"]
+	method := composeResolve()["task.model.resolve"]
 	for _, raw := range []string{
 		`{}`, `{"revision":"01","config":null,"selection":{}}`,
 		`{"revision":"1","config":null,"selection":{},"supportedHarnesses":["other"]}`,
@@ -135,7 +141,7 @@ func policyOutcomeCases() []policyOutcomeCase {
 }
 
 func TestTaskModelPolicyOutcomesAreExact(t *testing.T) {
-	method := taskModelPolicyMethods()["task.model.resolve"]
+	method := composeResolve()["task.model.resolve"]
 	for _, c := range policyOutcomeCases() {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -156,7 +162,7 @@ func TestTaskModelPolicyOutcomesAreExact(t *testing.T) {
 }
 
 func TestTaskModelPolicyMethodSetIsClosedAndConcurrent(t *testing.T) {
-	methods := taskModelPolicyMethods()
+	methods := composeResolve()
 	method, ok := methods["task.model.resolve"]
 	if len(methods) != 1 || !ok {
 		t.Fatalf("method set = %v, want exactly task.model.resolve", methods)

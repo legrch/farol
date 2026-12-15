@@ -1,7 +1,4 @@
-// Package catalogue is the Task desktop adapter for the model catalogue read.
-// It accepts observations, not account or execution authority: the Task owner
-// validates the saved policy and Electron supplies no decision.
-package catalogue
+package model
 
 import (
 	"context"
@@ -12,10 +9,12 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// Methods exposes the one pure catalogue read. It needs no native runtime and
-// activates no Task lifecycle, so it may run concurrently.
-func Methods(catalogue *contract.CatalogueContract) map[string]desktop.Method {
-	return map[string]desktop.Method{"task.models.describe": {Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+// describe is the pure catalogue read. It accepts observations, not account or
+// execution authority: the Task owner validates the saved policy and Electron
+// supplies no decision. It needs no native runtime and activates no Task
+// lifecycle, so it may run concurrently.
+func describe(catalogue *contract.CatalogueContract) desktop.Method {
+	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 		var body wire.TaskModelCatalogueRequest
 		if !desktop.DecodeRead(request, "TaskModelCatalogueRequest", &body) {
 			return desktop.InvalidRequest()
@@ -33,7 +32,7 @@ func Methods(catalogue *contract.CatalogueContract) map[string]desktop.Method {
 			return nil, err
 		}
 		return &desktop.Outcome{Status: "ok", Data: raw}, nil
-	}}}
+	}}
 }
 
 func unavailable() (*desktop.Outcome, error) {

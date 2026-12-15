@@ -1,4 +1,4 @@
-package catalogue
+package model
 
 import (
 	"context"
@@ -15,11 +15,22 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// compose builds the real decoder, digester and service exactly as boot does.
-func compose() map[string]desktop.Method {
+// composeService builds the real decoder, digester and service exactly as boot does.
+func composeService() (*modelapp.Service, modelnative.JSONDecoder) {
 	decoder := modelnative.JSONDecoder{}
-	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	return Methods(modelct.NewCatalogue(service, decoder))
+	return modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"}), decoder
+}
+
+// registry is the production method set, built exactly as boot builds it, so
+// every outcome test reaches its handler through the real registration.
+func registry() map[string]desktop.Method {
+	service, decoder := composeService()
+	return Methods(modelct.New(service), modelct.NewCatalogue(service, decoder))
+}
+
+// compose is the describe action alone, taken from the production registry.
+func compose() map[string]desktop.Method {
+	return map[string]desktop.Method{"task.models.describe": registry()["task.models.describe"]}
 }
 
 // catalogueConfigFixture is this test's own policy config, independent of the
