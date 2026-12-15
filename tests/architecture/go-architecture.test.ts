@@ -199,6 +199,19 @@ describe("the executable root Go architecture boundary", () => {
     ["modules/chat/desktop/turn", "gen/desktop/v1"],
     ["modules/chat/desktop/turn", "transport/desktop"],
     ["boot", "modules/chat/desktop/turn"],
+    // ADR-0003 module-owned command adapter: own contracts/app/domain, kernel
+    // domain/app, kits, pkg/ipc, the generated wire and transport/cli.
+    ["modules/chat/command/recovery", "modules/chat/contracts/turn"],
+    ["modules/chat/command/recovery", "modules/chat/app/services/turn"],
+    ["modules/chat/command/recovery", "modules/chat/app/port"],
+    ["modules/chat/command/recovery", "modules/chat/domain/turn"],
+    ["modules/chat/command/recovery", "pkg/kernel/domain/digest"],
+    ["modules/chat/command/recovery", "pkg/kernel/app/port/clock"],
+    ["modules/chat/command/recovery", "pkg/limit"],
+    ["modules/chat/command/recovery", "pkg/ipc"],
+    ["modules/chat/command/recovery", "gen/desktop/v1"],
+    ["modules/chat/command/recovery", "transport/cli"],
+    ["boot", "modules/chat/command/recovery"],
     ["boot", "pkg/kernel/infra/peer"],
     // ADR-0002 command-line adapter: boot imports it; it imports kits and the
     // kernel domain (and the standard library, checked separately below).
@@ -367,6 +380,140 @@ describe("the executable root Go architecture boundary", () => {
       "modules/chat/desktop/turn",
       "GO_TRANSPORT_DEPENDENCY",
     ],
+    // ADR-0003 command adapter: never its own infra, another module, a desktop
+    // or command package, transport/desktop, kernel infrastructure, boot or cmd.
+    [
+      "modules/chat/command/recovery",
+      "modules/chat/infra/client",
+      "GO_COMMAND_DEPENDENCY",
+    ],
+    [
+      "modules/chat/command/recovery",
+      "modules/chat/infra/peer",
+      "GO_COMMAND_DEPENDENCY",
+    ],
+    [
+      "modules/chat/command/recovery",
+      "modules/chat/desktop/turn",
+      "GO_COMMAND_DEPENDENCY",
+    ],
+    [
+      "modules/chat/command/recovery",
+      "modules/chat/command/inspection",
+      "GO_COMMAND_DEPENDENCY",
+    ],
+    [
+      "modules/chat/command/recovery",
+      "modules/chat/command/recovery/shared",
+      "GO_COMMAND_DEPENDENCY",
+    ],
+    [
+      "modules/chat/command/recovery",
+      "transport/desktop",
+      "GO_COMMAND_DEPENDENCY",
+    ],
+    [
+      "modules/chat/command/recovery",
+      "modules/task/contracts/task",
+      "GO_CROSS_MODULE",
+    ],
+    [
+      "modules/chat/command/recovery",
+      "modules/task/command/launcher",
+      "GO_CROSS_MODULE",
+    ],
+    ["modules/chat/command/recovery", "boot", "GO_MODULE_TO_BOOT"],
+    ["modules/chat/command/recovery", "cmd/farol", "GO_MODULE_TO_BOOT"],
+    [
+      "modules/chat/command/recovery",
+      "pkg/kernel/infra/peer",
+      "GO_MODULE_TO_KERNEL_INFRA",
+    ],
+    // Nothing but boot imports a command adapter in production code.
+    [
+      "modules/chat/domain/turn",
+      "modules/chat/command/recovery",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "modules/chat/app/services/turn",
+      "modules/chat/command/recovery",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "modules/chat/contracts/turn",
+      "modules/chat/command/recovery",
+      "GO_CONTRACT_LEAK",
+    ],
+    [
+      "modules/chat/infra/client",
+      "modules/chat/command/recovery",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "modules/chat/infra/peer",
+      "modules/chat/command/recovery",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "modules/chat/desktop/turn",
+      "modules/chat/command/recovery",
+      "GO_DESKTOP_DEPENDENCY",
+    ],
+    [
+      "modules/task/domain/task",
+      "modules/chat/command/recovery",
+      "GO_CROSS_MODULE",
+    ],
+    [
+      "modules/task/infra/peer/chat",
+      "modules/chat/command/recovery",
+      "GO_CROSS_MODULE",
+    ],
+    [
+      "transport/desktop",
+      "modules/chat/command/recovery",
+      "GO_TRANSPORT_DEPENDENCY",
+    ],
+    [
+      "transport/cli",
+      "modules/chat/command/recovery",
+      "GO_TRANSPORT_DEPENDENCY",
+    ],
+    ["pkg/limit", "modules/chat/command/recovery", "GO_KIT_DEPENDENCY"],
+    [
+      "pkg/kernel/domain/digest",
+      "modules/chat/command/recovery",
+      "GO_KERNEL_TO_MODULE",
+    ],
+    [
+      "pkg/kernel/infra/peer",
+      "modules/chat/command/recovery",
+      "GO_KERNEL_TO_MODULE",
+    ],
+    ["pkg/ipc", "modules/chat/command/recovery", "GO_IPC_DEPENDENCY"],
+    [
+      "gen/desktop/v1",
+      "modules/chat/command/recovery",
+      "GO_GENERATED_DEPENDENCY",
+    ],
+    ["cmd/farol", "modules/chat/command/recovery", "GO_CMD_NOT_THIN"],
+    // transport/cli stays closed to every other module layer; only boot and a
+    // command adapter import it.
+    [
+      "modules/chat/app/capabilities/guard",
+      "transport/cli",
+      "GO_LAYER_DIRECTION",
+    ],
+    ["modules/chat/app/port", "transport/cli", "GO_LAYER_DIRECTION"],
+    ["modules/chat/infra/peer/task", "transport/cli", "GO_LAYER_DIRECTION"],
+    ["transport/cli", "modules/chat/contracts/turn", "GO_TRANSPORT_DEPENDENCY"],
+    [
+      "transport/cli",
+      "modules/chat/app/services/turn",
+      "GO_TRANSPORT_DEPENDENCY",
+    ],
+    ["transport/cli", "modules/chat/infra/client", "GO_TRANSPORT_DEPENDENCY"],
     // ADR-0002 command-line adapter: no module, kit, kernel or generated code
     // imports it, and it reaches only kits and the kernel domain.
     ["modules/chat/domain/turn", "transport/cli", "GO_LAYER_DIRECTION"],
@@ -900,7 +1047,16 @@ const migrationCodes = [
 // The migration switch only grows. When a module migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
 // migrated scope from the file fails this floor.
-const migratedFloor: Record<string, string[]> = {};
+const migratedFloor: Record<string, string[]> = {
+  // ADR-0003: module command adapters block from their first file.
+  GO_PACKAGE_NAME: ["command"],
+  GO_PACKAGE_DIR: ["command"],
+  GO_FILE_WORD: ["command"],
+  GO_CATCH_ALL_NAME: ["command"],
+  GO_TEST_ORPHAN: ["command"],
+  GO_TEST_MISSING: ["command"],
+  GO_DTO_ALIAS: ["command"],
+};
 type Row = Finding & { amount?: number };
 type Enforcement = {
   version: number;
@@ -1894,4 +2050,134 @@ it("excludes only registered ignored child worktrees while retaining parent and 
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+describe("ADR-0003 module command adapters", () => {
+  const commandRules = [
+    "GO_PACKAGE_NAME",
+    "GO_PACKAGE_DIR",
+    "GO_FILE_WORD",
+    "GO_CATCH_ALL_NAME",
+    "GO_TEST_ORPHAN",
+    "GO_TEST_MISSING",
+    "GO_DTO_ALIAS",
+  ];
+  const migratedCommand = enforcement({
+    migrated: Object.fromEntries(
+      migrationCodes.map((code) => [
+        code,
+        commandRules.includes(code) ? ["command"] : [],
+      ]),
+    ),
+  });
+  const adapter = "modules/release/command/launcher";
+  const behavior = (name: string) =>
+    `package launcher\nfunc ${name}() int { return 0 }\n`;
+
+  it("recognises modules/<module>/command/<feature> as a module layer", () => {
+    // A command adapter is not unclassified Go, and it sits in a scope of its
+    // own so its migration rules can block before the module migrates.
+    const result = check({
+      [`${adapter}/launcher.go`]: behavior("Run"),
+      [`${adapter}/launcher_test.go`]: "package launcher\n",
+      [enforcementFile]: migratedCommand,
+    });
+    expect(result.status, JSON.stringify(result.report)).toBe(0);
+    expect(result.report.productionFiles).toBe(1);
+  });
+
+  it("blocks names and test pairing in a command adapter from its first file", () => {
+    const file = `${adapter}/launchpolicy.go`;
+    const result = check({
+      [file]: behavior("Run"),
+      [enforcementFile]: migratedCommand,
+    });
+    denied(result, "GO_FILE_WORD", file);
+    denied(result, "GO_TEST_MISSING", file);
+    const orphan = check({
+      [`${adapter}/launcher.go`]: behavior("Run"),
+      [`${adapter}/launcher_test.go`]: "package launcher\n",
+      [`${adapter}/other_test.go`]: "package launcher\n",
+      [enforcementFile]: migratedCommand,
+    });
+    denied(orphan, "GO_TEST_ORPHAN", `${adapter}/other_test.go`);
+    denied(
+      check({
+        "modules/release/command/helper/launcher.go": behavior("Run"),
+        "modules/release/command/helper/launcher_test.go": "package helper\n",
+        [enforcementFile]: migratedCommand,
+      }),
+      "GO_CATCH_ALL_NAME",
+      "modules/release/command/helper",
+    );
+    denied(
+      check({
+        [`${adapter}/launcher.go`]: "package other\n",
+        [enforcementFile]: migratedCommand,
+      }),
+      "GO_PACKAGE_DIR",
+      adapter,
+    );
+  });
+
+  it("keeps the same findings a report outside the command scope", () => {
+    const file = "modules/release/infra/native/launcher/launchpolicy.go";
+    const result = check({
+      [file]: behavior("Run"),
+      [enforcementFile]: migratedCommand,
+    });
+    expect(result.status, JSON.stringify(result.report)).toBe(1);
+    expect(
+      result.report.violations.filter(({ code }) => code === "GO_FILE_WORD"),
+    ).toEqual([]);
+    // Only the unbaselined rows of the unmigrated release scope are reported.
+    expect(result.report.violations.map(({ code }) => code)).toEqual(
+      Array(result.report.violations.length).fill("GO_REPORT_NEW"),
+    );
+    const scopes = new Set(
+      result.report.report.findings.map(({ scope }) => scope),
+    );
+    expect([...scopes]).toEqual(["release"]);
+  });
+
+  it("assigns a command finding to the command scope, not its module", () => {
+    const file = `${adapter}/launchpolicy.go`;
+    const result = check({ [file]: behavior("Run") });
+    expect(result.status, JSON.stringify(result.report)).toBe(0);
+    expect(
+      result.report.report.findings.filter(
+        ({ code, file: name }) => code === "GO_FILE_WORD" && name === file,
+      ),
+    ).toEqual([
+      {
+        code: "GO_FILE_WORD",
+        file,
+        detail: "File name outside the admitted vocabulary: launchpolicy",
+        scope: "command",
+      },
+    ]);
+  });
+
+  it("admits command packages only under a known module", () => {
+    for (const file of [
+      "modules/other/command/launcher/launcher.go",
+      "modules/release/command.go",
+      "modules/release/commands/launcher/launcher.go",
+      "command/launcher/launcher.go",
+      "transport/command/launcher.go",
+    ])
+      denied(check({ [file]: "package launcher\n" }), "GO_UNCLASSIFIED", file);
+  });
+
+  it("applies no pure-layer rule to a command adapter", () => {
+    // The adapter owns the process boundary: it may read streams and the
+    // environment through the standard library, like a desktop adapter.
+    const result = check({
+      [`${adapter}/launcher.go`]:
+        'package launcher\nimport ("io"; "os")\nvar _ = io.EOF\nvar _ = os.Args\n',
+      [`${adapter}/launcher_test.go`]: "package launcher\n",
+      [enforcementFile]: migratedCommand,
+    });
+    expect(result.status, JSON.stringify(result.report)).toBe(0);
+  });
 });

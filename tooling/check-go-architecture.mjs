@@ -248,6 +248,7 @@ const scopes = [
   "boot",
   "chat",
   "cmd",
+  "command",
   "computer",
   "gen",
   "pkg",
@@ -262,8 +263,13 @@ const bootLineBudget = 400;
 // package paths only by owner decision; none is listed yet.
 const sessionPackages = new Set([]);
 const dtoPattern = /^(.*?)(Command|Query|Request|Response|Result|View)$/u;
+// ADR-0003: a module command adapter (modules/<module>/command/...) is its own
+// scope, so its migration rules block from the first file instead of waiting for
+// its module to migrate.
 const scopeOf = (file) => {
   const parts = file.split("/");
+  if (parts[0] === "modules" && parts[1] && parts[2] === "command")
+    return "command";
   return parts[0] === "modules" && parts[1] ? parts[1] : parts[0];
 };
 const enforcement = enforcementSwitch({
@@ -457,7 +463,9 @@ function classify(directory) {
   if (
     parts[0] === "modules" &&
     modules.has(parts[1]) &&
-    ["domain", "app", "contracts", "infra", "desktop"].includes(parts[2])
+    ["domain", "app", "contracts", "infra", "desktop", "command"].includes(
+      parts[2],
+    )
   ) {
     if (
       parts[2] === "app" &&
@@ -953,9 +961,21 @@ function localRule(from, to, target, source) {
         ["kit", "ipc", "generated", "transport"].includes(to.kind)
         ? null
         : "GO_DESKTOP_DEPENDENCY";
-    // Infrastructure may use stateless kits but never the inbound adapter.
+    // ADR-0003 command adapter: own contracts/app/domain, kernel domain/app,
+    // kits, pkg/ipc, the generated wire and transport/cli. Never its own infra,
+    // a desktop or command package, transport/desktop, boot or cmd (the module
+    // and kernel-infra refusals above already cover another module, boot, cmd
+    // and kernel infrastructure).
+    if (from.layer === "command")
+      return (to.kind === "module" &&
+        ["contracts", "app", "domain"].includes(to.layer)) ||
+        (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
+        ["kit", "ipc", "generated", "cli"].includes(to.kind)
+        ? null
+        : "GO_COMMAND_DEPENDENCY";
+    // Infrastructure may use stateless kits but never an inbound adapter.
     return ["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) &&
-      !(to.kind === "module" && to.layer === "desktop")
+      !(to.kind === "module" && ["desktop", "command"].includes(to.layer))
       ? null
       : "GO_LAYER_DIRECTION";
   }
