@@ -36,7 +36,7 @@ type ComputerRoute struct {
 // original admission, never decoded startup metadata or request correlation.
 func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal execution.Ceiling, native *filesystem.Workspace) (*ComputerRoute, error) {
 	if store == nil || current == nil || native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	peer, err := admissionpeer.NewChat(current)
 	if err != nil {
@@ -49,7 +49,7 @@ func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal exec
 // of every desktop request. Boot keeps this route for that owner's lifetime.
 func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal execution.Ceiling, native *filesystem.Workspace) (*ComputerRoute, error) {
 	if store == nil || current == nil || native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	peer, err := admissionpeer.NewTask(current)
 	if err != nil {
@@ -62,7 +62,7 @@ func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal exe
 // aggregate doubles. Public production constructors require concrete owners.
 func computerRoute(access computerport.AccessRepository, current computerport.CurrentTaskAdmission, seal execution.Ceiling, native computerport.Workspace, clock computerport.Clock) (*ComputerRoute, error) {
 	if native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	issuer, err := execution.New(access, current, clock, seal)
 	if err != nil {
@@ -84,7 +84,7 @@ func computerFailure(err error) error {
 		// Connector lifetime withdrawal is an unavailable current authority,
 		// expressed through the existing public workspace refusal vocabulary.
 		if failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && failure.Source == "connector-owner" {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		return &workspacect.Failure{Code: failure.Code, Source: failure.Source, Retry: "never"}
 	}
@@ -92,7 +92,7 @@ func computerFailure(err error) error {
 }
 func (r *ComputerRoute) selectContract(ctx context.Context, expected computerport.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
 	if r == nil || r.issuer == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	// Exactly one immutable ordinary read lease for this entire parsed operation.
 	// Computer's snapshot gate encloses the existing Task/Chat no-IO owner gate.
@@ -102,7 +102,7 @@ func (r *ComputerRoute) selectContract(ctx context.Context, expected computerpor
 
 func (r *ComputerRoute) selectCatalogueContract(ctx context.Context, expected computerport.TaskBinding) (*workspacect.Contract, error) {
 	if r == nil || r.issuer == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	lease, err := r.admitCatalogue(ctx)
 	return r.contractForLease(lease, err, expected)
