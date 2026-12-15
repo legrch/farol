@@ -208,6 +208,38 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	}
 }
 
+// A start that fails after building part of its transport must still hand that
+// transport to the slot, so Shutdown closes it exactly once. Open stays unknown,
+// keeps the start cause, and nothing is published or withdrawn twice. Moving the
+// transport attachment after the error check leaks the partial transport.
+func TestComputerConnectorPartialStartFailureClosesItsTransportOnce(t *testing.T) {
+	s, journal, _, endpoint, in := newConnectorFixture(t)
+	sentinel := errors.New("partial endpoint start sentinel")
+	start := s.start
+	s.start = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
+		built, err := start(ctx, b, m)
+		if err != nil {
+			t.Fatal("fixture start failed", err)
+		}
+		return built, sentinel
+	}
+	body, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "partial-open", Body: body})
+	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("partial start failure gave an endpoint or lost its cause or uncertainty", out, err)
+	}
+	first, second := s.Shutdown(), s.Shutdown()
+	if first == nil || second == nil {
+		t.Fatal("shutdown of an uncertain slot reported success", first, second)
+	}
+	if endpoint.closes != 1 || journal.publications != 1 || journal.withdrawals != 1 {
+		t.Fatal("partial transport closed, published or withdrawn the wrong number of times", endpoint.closes, journal.publications, journal.withdrawals)
+	}
+}
+
 func hasCode(err error, code string) bool {
 	if f, ok := err.(*authority.Failure); ok && f.Code == code {
 		return true
