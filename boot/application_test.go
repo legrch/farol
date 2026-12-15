@@ -302,7 +302,7 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer read.Close()
-	defer write.Close()
+	defer write.Close() // a second Close after the stdout check is harmless
 	want := "desktop_launcher_unsupported\n"
 	if runtime.GOOS == "darwin" {
 		want = "desktop_launcher_location_invalid\n"
@@ -313,7 +313,15 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 			t.Errorf("Run(%q) with files = %d, %q; want 78, %q", args, code, diagnostics.String(), want)
 		}
 	}
-	// A wrapped or non-file stream on either side is refused without output.
+	// The launcher wrote nothing to stdout in either call.
+	if err := write.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := io.ReadAll(read); err != nil || len(data) != 0 {
+		t.Errorf("launcher stdout = %q, %v; want empty", data, err)
+	}
+	// A wrapped or non-file stream on either side is refused without output:
+	// the same 78, silently, so the code alone does not tell the cases apart.
 	for name, pair := range map[string]struct {
 		in  io.ReadCloser
 		out io.WriteCloser

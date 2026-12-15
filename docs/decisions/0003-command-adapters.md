@@ -34,7 +34,7 @@ Facts the move must respect:
 - Exit codes differ per command. `publish-installed-slot-binding` exits 75
   when its acknowledgement is short; `inspect-native-state` exits 1 with a
   diagnostic; the closed and live helpers make exactly one attempt and return
-  the original code; the launcher returns 78 only where it does today. There is
+  the original code; the launcher passes every native code through unchanged. There is
   no shared settlement rule.
 - `cli.ReadPipe` already consumes and closes its descriptor on every path. The
   launcher passes `*os.File` streams through unchanged; a wrapper that takes
@@ -140,15 +140,15 @@ A command's settlement and output rule is its product contract and is pinned
 before the command moves and kept by the move. The contract is per command, not
 shared:
 
-| Command                               | Rule that must survive                                                                                                                            |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `publish-installed-slot-binding`      | Exit 0 only after the full `SLOT_BINDING_OK\n` write; a short write or an unknown publication exits 75 and never permits replay                   |
-| `inspect-native-state`                | Exit 1 with a diagnostic line on refusal                                                                                                          |
-| `record-native-terminal`              | Fencing holds while the retirement store is open; acknowledgement only after the store result                                                     |
-| closed and live release helper        | Exactly one attempt; the original code is returned unchanged                                                                                      |
-| empty and preserved recovery commands | In-scope publication and the exact host acknowledgement precede the final acknowledgement; a missing or crossed one is never treated as delivered |
-| `run-desktop-launcher`                | Streams pass through unwrapped and stay `*os.File`; exit 78 exactly where it is returned today and nowhere else                                   |
-| the others                            | Characterized from today's behavior, one row each, before any move                                                                                |
+| Command                               | Rule that must survive                                                                                                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `publish-installed-slot-binding`      | Exit 0 only after the full `SLOT_BINDING_OK\n` write; a short write or an unknown publication exits 75 and never permits replay                                                                         |
+| `inspect-native-state`                | Exit 1 with a diagnostic line on refusal                                                                                                                                                                |
+| `record-native-terminal`              | Fencing holds while the retirement store is open; acknowledgement only after the store result                                                                                                           |
+| closed and live release helper        | Exactly one attempt; the original code is returned unchanged                                                                                                                                            |
+| empty and preserved recovery commands | In-scope publication and the exact host acknowledgement precede the final acknowledgement; a missing or crossed one is never treated as delivered                                                       |
+| `run-desktop-launcher`                | Streams pass through unwrapped and stay `*os.File`; every native exit code passes through unchanged; exit 78 with the platform's own diagnostic line for real files, and silently for a non-file stream |
+| the others                            | Characterized from today's behavior, one row each, before any move                                                                                                                                      |
 
 Delivery failures (a full or vanished observer, a short write, a missing or
 crossed acknowledgement) are tested separately from successful output.
