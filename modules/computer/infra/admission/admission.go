@@ -17,7 +17,9 @@ type Semaphore struct{ slot chan struct{} }
 func New() *Semaphore { return &Semaphore{slot: make(chan struct{}, 1)} }
 
 // Enter blocks until the caller holds the slot or ctx ends. A nil or
-// already-ended context is refused without taking the slot.
+// already-ended context is refused without taking the slot. A caller whose
+// context ended is never admitted, even when the slot became free at the same
+// moment.
 func (s *Semaphore) Enter(ctx context.Context) error {
 	if ctx == nil {
 		return ErrNilContext
@@ -27,6 +29,10 @@ func (s *Semaphore) Enter(ctx context.Context) error {
 	}
 	select {
 	case s.slot <- struct{}{}:
+		if ctx.Err() != nil {
+			<-s.slot
+			return context.Cause(ctx)
+		}
 		return nil
 	case <-ctx.Done():
 		return context.Cause(ctx)

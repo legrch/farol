@@ -2,6 +2,7 @@ package clock
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -18,37 +19,87 @@ func TestSystemNow(t *testing.T) {
 }
 
 func TestSystemTimerFires(t *testing.T) {
-	ch, stop := System{}.Timer(time.Millisecond)
-	select {
-	case <-ch:
-	case <-time.After(5 * time.Second):
-		t.Fatal("timer did not fire")
-	}
-	if stop() {
-		t.Fatal("Stop after firing reported true")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ch, stop := System{}.Timer(time.Millisecond)
+		time.Sleep(time.Millisecond)
+		synctest.Wait()
+		select {
+		case <-ch:
+		default:
+			t.Fatal("timer did not fire")
+		}
+		if stop() {
+			t.Fatal("Stop after the event was read reported true")
+		}
+	})
 }
 
 func TestSystemTimerStopBeforeFire(t *testing.T) {
-	ch, stop := System{}.Timer(time.Hour)
-	if !stop() {
-		t.Fatal("Stop before firing reported false")
-	}
-	select {
-	case <-ch:
-		t.Fatal("stopped timer fired")
-	case <-time.After(20 * time.Millisecond):
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ch, stop := System{}.Timer(time.Hour)
+		if !stop() {
+			t.Fatal("Stop before firing reported false")
+		}
+		if stop() {
+			t.Fatal("second Stop reported true")
+		}
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		select {
+		case <-ch:
+			t.Fatal("stopped timer fired")
+		default:
+		}
+	})
+}
+
+func TestSystemTimerStopWithdrawsUnreadEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch, stop := System{}.Timer(time.Millisecond)
+		time.Sleep(time.Second)
+		synctest.Wait()
+		stop()
+		select {
+		case <-ch:
+			t.Fatal("event readable after Stop")
+		default:
+		}
+	})
 }
 
 func TestSystemTickerTicksAndStops(t *testing.T) {
-	ch, stop := System{}.Ticker(time.Millisecond)
-	for i := 0; i < 2; i++ {
+	synctest.Test(t, func(t *testing.T) {
+		ch, stop := System{}.Ticker(time.Minute)
+		for i := 0; i < 2; i++ {
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			select {
+			case <-ch:
+			default:
+				t.Fatal("ticker did not tick")
+			}
+		}
+		stop()
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
 		select {
 		case <-ch:
-		case <-time.After(5 * time.Second):
-			t.Fatal("ticker did not tick")
+			t.Fatal("stopped ticker ticked")
+		default:
 		}
-	}
-	stop()
+	})
+}
+
+func TestSystemTickerStopWithdrawsUnreadEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch, stop := System{}.Ticker(time.Minute)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		stop()
+		select {
+		case <-ch:
+			t.Fatal("event readable after Stop")
+		default:
+		}
+	})
 }

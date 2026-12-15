@@ -11,7 +11,8 @@ type System struct{}
 func (System) Now() time.Time { return time.Now() }
 
 // Timer starts a timer that fires once after d. The returned func stops it and
-// reports whether it stopped before firing.
+// reports whether it stopped before its event was read. Go 1.23+ timers
+// withdraw an unread value on Stop, so nothing is received afterward.
 func (System) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	t := time.NewTimer(d)
 	return t.C, t.Stop

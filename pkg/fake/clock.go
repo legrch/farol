@@ -30,14 +30,21 @@ type timerEntry struct {
 
 // Timer records d and returns a channel the test fires once, and a stop func
 // that, like time.Timer.Stop, reports whether this call stopped a timer that
-// had neither fired nor been stopped.
+// had not fired, or had fired with the event still unread (the event is
+// withdrawn). It reports false once the event was read or after an earlier
+// Stop.
 func (f *Timers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	e := f.add(d, true)
 	return e.ch, func() bool { return f.stop(e) }
 }
 
-// Ticker records d and returns a channel the test fires, and a stop func.
+// Ticker records d and returns a channel the test fires, and a stop func that
+// also withdraws an unread event. Like time.NewTicker it panics when d is not
+// positive.
 func (f *Timers) Ticker(d time.Duration) (<-chan time.Time, func()) {
+	if d <= 0 {
+		panic("fake: non-positive interval for Ticker")
+	}
 	e := f.add(d, false)
 	return e.ch, func() { f.stop(e) }
 }
@@ -53,8 +60,15 @@ func (f *Timers) add(d time.Duration, once bool) *timerEntry {
 func (f *Timers) stop(e *timerEntry) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	active := !e.stopped && !e.fired
+	active := !e.stopped
 	e.stopped = true
+	select {
+	case <-e.ch: // withdraw an unread event, as Go 1.23+ timers do
+	default:
+		if e.fired {
+			active = false
+		}
+	}
 	return active
 }
 

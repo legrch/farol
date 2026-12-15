@@ -81,3 +81,58 @@ func TestTimersFireAndRecord(t *testing.T) {
 		t.Fatal("Fire after Stop delivered")
 	}
 }
+
+func TestTimersStopWithdrawsUnreadEvent(t *testing.T) {
+	var f Timers
+	at := time.Date(2026, 12, 15, 1, 2, 3, 0, time.UTC)
+	tc, stopTimer := f.Timer(time.Hour)
+	kc, stopTicker := f.Ticker(time.Hour)
+	if !f.Fire(0, at) || !f.Fire(1, at) {
+		t.Fatal("Fire not delivered")
+	}
+	if !stopTimer() {
+		t.Fatal("Stop of a fired but unread timer reported false")
+	}
+	stopTicker()
+	select {
+	case <-tc:
+		t.Fatal("timer readable after Stop")
+	default:
+	}
+	select {
+	case <-kc:
+		t.Fatal("ticker readable after Stop")
+	default:
+	}
+	if f.Fire(1, at) {
+		t.Fatal("stopped ticker fired")
+	}
+	if stopTimer() {
+		t.Fatal("second Stop reported true")
+	}
+}
+
+func TestTimersFireStoppedFreshTimer(t *testing.T) {
+	var f Timers
+	_, stop := f.Timer(time.Hour)
+	if !stop() {
+		t.Fatal("Stop before firing reported false")
+	}
+	if f.Fire(0, time.Time{}) {
+		t.Fatal("Fire of a stopped timer reported delivery")
+	}
+}
+
+func TestTickerRejectsNonPositivePeriod(t *testing.T) {
+	for _, d := range []time.Duration{0, -time.Second} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("Ticker(%v) did not panic", d)
+				}
+			}()
+			var f Timers
+			f.Ticker(d)
+		}()
+	}
+}
