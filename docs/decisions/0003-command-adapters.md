@@ -113,9 +113,14 @@ unchanged, and returns `(0, false)` for no match or no arguments, so `boot`
 continues to `serve` as before. The runner adds no deadline, logging or
 recovery: each family creates its deadline at the same event as today. An entry
 with another signature is registered through a plain forwarding function that
-passes the same values, never a stream wrapper. `boot` builds the table once per
-call; a construction error answers like an unknown command (exit 2, usage line)
-and writes nothing to stdout.
+passes the same values, never a stream wrapper. The table is static: `boot`
+builds it from a fixed list on each call. That the real table builds is proven
+by the characterization test that recognises every command, and `NewTable`'s
+refusals (empty, duplicate and missing-entry commands) are pinned by the
+`transport/cli` tests. The fallback for a construction error (exit 2, usage line,
+nothing on stdout, as for an unknown command) is therefore unreachable by
+construction and kept only as a guard against a panic; it has no test of its own
+and no injection seam.
 
 ### 5. Descriptors, infrastructure and shared helpers
 
