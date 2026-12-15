@@ -206,3 +206,59 @@ func TestNativeEmptyRecoveryPreparationCommandRequiresSeparateExactACK(t *testin
 		})
 	}
 }
+
+// Drop just the framing newline. The synthetic peer can still parse the JSON
+// and offer an exact ACK, so EOF cannot mask an ignored short publication.
+type shortRecoveryOutput struct {
+	*emptyRecoveryCommandPeer
+	shortAt int
+	writes  int
+}
+
+func (p *shortRecoveryOutput) Write(b []byte) (int, error) {
+	p.writes++
+	if p.writes == p.shortAt {
+		b = bytes.TrimSuffix(b, []byte{'\n'})
+	}
+	return p.emptyRecoveryCommandPeer.Write(b)
+}
+
+func TestNativeEmptyRecoveryPreparationRejectsShortOutput(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		shortAt int
+	}{
+		{"publication", 1},
+		{"final acknowledgement", 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			in := emptyRecoveryFixture(t)
+			profile := in.Profile
+			in.Profile = ProfileBinding{}
+			raw, err := json.Marshal(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			peer := &emptyRecoveryCommandPeer{input: bytes.NewReader(append(raw, '\n'))}
+			out := &shortRecoveryOutput{emptyRecoveryCommandPeer: peer, shortAt: test.shortAt}
+			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+			var diagnostics bytes.Buffer
+			code := runEmptyRecoveryPreparation(args, peer, out, &diagnostics)
+			if code != 1 || out.writes != test.shortAt || peer.publications != 1 || peer.ack == nil {
+				t.Fatal(code, out.writes, peer.publications, diagnostics.String())
+			}
+			if bytes.HasSuffix(peer.out.Bytes(), []byte{'\n'}) {
+				t.Fatal("fault did not truncate the frame")
+			}
+			if (test.shortAt == 1 && peer.ack.Len() != int(peer.ack.Size())) || (test.shortAt == 2 && peer.ack.Len() != 0) {
+				t.Fatal("host ACK must be consumed only after a complete publication")
+			}
+			if _, err := os.Lstat(emptyRecoveryPendingPath(profile.Root)); err != nil {
+				t.Fatal("pending fence missing", err)
+			}
+			if err := refusePendingEmptyRecovery(profile); err == nil {
+				t.Fatal("short output cleared the host/process fence")
+			}
+		})
+	}
+}
