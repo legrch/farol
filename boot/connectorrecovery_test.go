@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -544,4 +545,254 @@ func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
 	if _, err = s.Open(context.Background(), "recovered", in); err != nil {
 		t.Fatal("the origin did not survive the invalid requests", err)
 	}
+}
+
+// settingsEditWaitsInRefresh reports whether a goroutine is blocked on a
+// mutex inside the approval refresh a Settings edit called after its early
+// exclusion check, before its ledger recheck.
+func settingsEditWaitsInRefresh() bool {
+	buffer := make([]byte, 1<<20)
+	for {
+		n := runtime.Stack(buffer, true)
+		if n < len(buffer) {
+			buffer = buffer[:n]
+			break
+		}
+		buffer = make([]byte, 2*len(buffer))
+	}
+	for _, g := range strings.Split(string(buffer), "\n\n") {
+		header, _, _ := strings.Cut(g, "\n")
+		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
+			strings.Contains(g, "(*ComputerIngress).refreshApproval(") && strings.Contains(g, "(*SettingsMutationIngress).edit(") {
+			return true
+		}
+	}
+	return false
+}
+
+type settingsEditOutcome struct {
+	out *wire.ComputerSettingsMutationResponse
+	err error
+}
+
+// pauseSettingsEditInRefresh starts an edit while the test holds the root
+// publication lock, as a recovery Open holds it when it reserves, and returns
+// once the edit has passed its early check and waits inside its approval
+// refresh. The caller releases the lock.
+func pauseSettingsEditInRefresh(t *testing.T, s *computerConnector, ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) <-chan settingsEditOutcome {
+	t.Helper()
+	done := make(chan settingsEditOutcome, 1)
+	s.root.effects.Lock()
+	go func() {
+		out, err := s.mutations.edit(ctx, operation, in)
+		done <- settingsEditOutcome{out, err}
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !settingsEditWaitsInRefresh() {
+		select {
+		case r := <-done:
+			s.root.effects.Unlock()
+			t.Fatal("edit finished while the root publication lock was held", r.out, r.err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			s.root.effects.Unlock()
+			t.Fatal("edit never waited inside its approval refresh")
+		}
+		runtime.Gosched()
+	}
+	return done
+}
+
+func recoveryOrigin(t *testing.T, s *computerConnector) port.ConnectorRecoveryOrigin {
+	t.Helper()
+	closed := s.sessionFixture().Closed()
+	if closed == nil {
+		t.Fatal("no closed origin")
+	}
+	return closed.Recovery()
+}
+
+// R11, edit first. An edit passed its early exclusion check, then a recovery
+// Open reserved the settled ledger, then the edit reached its admission: the
+// edit is refused at the recheck with no record, claim or effect, the
+// reservation stands, and nothing of the refused attempt outlives it.
+func TestConnectorRecoveryReservedAfterSettingsEarlyCheckRefusesEdit(t *testing.T) {
+	s, _, journal, native, in := connectorMutationFixture(t)
+	in, disposition := closeRecoveryFixture(t, s, in)
+	if disposition != "settled" {
+		t.Fatal(disposition)
+	}
+	origin := recoveryOrigin(t, s)
+	claims := operationClaims(s.root)
+	done := pauseSettingsEditInRefresh(t, s, context.Background(), "paused-edit", recoverySettingsEdit(in))
+	reserveErr := s.ReserveRecovery(context.Background(), origin)
+	s.root.effects.Unlock()
+	edit := <-done
+	if reserveErr != nil {
+		t.Fatal("recovery could not reserve a settled ledger", reserveErr)
+	}
+	if edit.out != nil || edit.err == nil || edit.err.Error() != "settings_mutation_attempt_consumed" {
+		t.Fatal("edit crossed a recovery reservation taken after its early check", edit.out, edit.err)
+	}
+	if ledgerSize(s.mutations) != 0 || operationClaimed(s.root, "paused-edit") || operationClaims(s.root) != claims ||
+		journal.admits != 0 || native.calls != 0 || !ledgerRecoveryReserved(s.mutations) {
+		t.Fatal("refused edit recorded, claimed, reached an effect or released the reservation")
+	}
+	if err := s.CheckRecovery(context.Background(), origin); err != nil {
+		t.Fatal("refused edit unsettled the reserved ledger", err)
+	}
+	s.mutations.ReleaseRecovery()
+	if out, err := s.mutations.edit(context.Background(), "after-release", recoverySettingsEdit(in)); err != nil || out == nil || out.Phase != "completed" {
+		t.Fatal("released reservation still refused a fresh edit", out, err)
+	}
+}
+
+// R11, recovery after an admitted edit. While an admitted edit is pending,
+// after its claim and before its effect, recovery cannot reserve the ledger
+// and holds nothing; the edit completes with one effect, and only then can
+// the settled ledger be reserved.
+func TestConnectorRecoveryRefusesReservationWhileSettingsEditPending(t *testing.T) {
+	s, _, journal, native, in := connectorMutationFixture(t)
+	in, disposition := closeRecoveryFixture(t, s, in)
+	if disposition != "settled" {
+		t.Fatal(disposition)
+	}
+	origin := recoveryOrigin(t, s)
+	entered, release := make(chan struct{}), make(chan struct{})
+	journal.beforeAdmit = func() {
+		journal.beforeAdmit = nil
+		close(entered)
+		<-release
+	}
+	done := make(chan settingsEditOutcome, 1)
+	go func() {
+		out, err := s.mutations.edit(context.Background(), "pending-edit", recoverySettingsEdit(in))
+		done <- settingsEditOutcome{out, err}
+	}()
+	<-entered
+	record, ok := ledgerRecord(s.mutations, "pending-edit")
+	reserveErr := s.ReserveRecovery(context.Background(), origin)
+	reserved := ledgerRecoveryReserved(s.mutations)
+	close(release)
+	edit := <-done
+	if !ok || !record.pending || !operationClaimed(s.root, "pending-edit") {
+		t.Fatal("edit was not admitted and claimed before its effect")
+	}
+	if reserveErr == nil || reserved {
+		t.Fatal("recovery reserved a ledger with a pending edit")
+	}
+	if edit.err != nil || edit.out == nil || edit.out.Phase != "completed" || journal.admits != 1 || native.calls != 1 {
+		t.Fatal("refused recovery disturbed the admitted edit", edit.out, edit.err)
+	}
+	if record, ok = ledgerRecord(s.mutations, "pending-edit"); !ok || record.pending || !record.settled {
+		t.Fatal("completed edit did not settle its record")
+	}
+	if err := s.ReserveRecovery(context.Background(), origin); err != nil {
+		t.Fatal("settled ledger refused recovery", err)
+	}
+	if out, err := s.mutations.edit(context.Background(), "reserved-edit", recoverySettingsEdit(in)); out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
+		t.Fatal("edit crossed the later reservation", out, err)
+	}
+	s.mutations.ReleaseRecovery()
+}
+
+// R11, cancellation. Every terminal path of a cancelled edit leaves the ledger
+// without a pending record: cancelled before admission it leaves nothing and
+// consumes nothing; cancelled after its claim it leaves a terminal, unsettled
+// record that refuses recovery and the ID for good. A cancelled recovery Open
+// releases its reservation.
+func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T) {
+	type expect struct {
+		recorded, settled, effect bool
+		reserve                   bool // recovery can reserve the ledger afterwards
+	}
+	for _, test := range []struct {
+		name string
+		want expect
+	}{
+		{"before admission", expect{reserve: true}},
+		{"after claim", expect{recorded: true, settled: false, reserve: false}},
+		{"during effect", expect{recorded: true, settled: false, effect: true, reserve: false}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, _, journal, native, in := connectorMutationFixture(t)
+			in, disposition := closeRecoveryFixture(t, s, in)
+			if disposition != "settled" {
+				t.Fatal(disposition)
+			}
+			origin := recoveryOrigin(t, s)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var edit settingsEditOutcome
+			switch test.name {
+			case "before admission":
+				done := pauseSettingsEditInRefresh(t, s, ctx, "cancelled-edit", recoverySettingsEdit(in))
+				cancel()
+				s.root.effects.Unlock()
+				edit = <-done
+			case "after claim":
+				journal.beforeAdmit = func() { journal.beforeAdmit = nil; cancel() }
+				edit.out, edit.err = s.mutations.edit(ctx, "cancelled-edit", recoverySettingsEdit(in))
+			case "during effect":
+				native.after = func() { native.after = nil; cancel() }
+				edit.out, edit.err = s.mutations.edit(ctx, "cancelled-edit", recoverySettingsEdit(in))
+			}
+			if edit.err == nil || edit.out != nil {
+				t.Fatal("cancelled edit disclosed a result", edit.out, edit.err)
+			}
+			record, recorded := ledgerRecord(s.mutations, "cancelled-edit")
+			if recorded != test.want.recorded || recorded && (record.pending || record.settled != test.want.settled) {
+				t.Fatalf("cancelled edit left the wrong record: recorded=%v %#v", recorded, record)
+			}
+			if operationClaimed(s.root, "cancelled-edit") != test.want.recorded || (native.calls == 1) != test.want.effect || native.calls > 1 {
+				t.Fatal("cancelled edit claimed or reached an effect", native.calls)
+			}
+			if err := s.ReserveRecovery(context.Background(), origin); (err == nil) != test.want.reserve {
+				t.Fatal("recovery reservation after cancellation", err)
+			}
+			if test.want.reserve {
+				s.mutations.ReleaseRecovery()
+			}
+			// Refused before admission, the ID was never consumed; once
+			// admitted, it never regains an attempt.
+			out, err := s.mutations.edit(context.Background(), "cancelled-edit", recoverySettingsEdit(in))
+			if test.want.recorded && (out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed") ||
+				!test.want.recorded && (err != nil || out == nil || out.Phase != "completed" || native.calls != 1) {
+				t.Fatal("repeat after cancellation", out, err)
+			}
+			if native.calls > 1 || ledgerRecoveryReserved(s.mutations) {
+				t.Fatal("repeat replayed the effect or reservation leaked")
+			}
+		})
+	}
+	t.Run("recovery open", func(t *testing.T) {
+		s, _, journal, native, in := connectorMutationFixture(t)
+		in, disposition := closeRecoveryFixture(t, s, in)
+		if disposition != "settled" {
+			t.Fatal(disposition)
+		}
+		start := s.start
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		entered := make(chan bool, 1)
+		s.start = func(startCtx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+			entered <- ledgerRecoveryReserved(s.mutations)
+			cancel()
+			return start(startCtx, binding, methods)
+		}
+		out, err := s.Open(ctx, "cancelled-recovery", in)
+		if !<-entered {
+			t.Fatal("recovery Open started its endpoint without the reservation")
+		}
+		if out != nil || err == nil {
+			t.Fatal("cancelled recovery Open disclosed an endpoint", out, err)
+		}
+		if ledgerRecoveryReserved(s.mutations) || ledgerSize(s.mutations) != 0 {
+			t.Fatal("cancelled recovery Open kept its reservation or changed the ledger")
+		}
+		if out, err := s.mutations.edit(context.Background(), "after-cancelled-recovery", recoverySettingsEdit(in)); err != nil || out == nil || out.Phase != "completed" || journal.admits != 1 || native.calls != 1 {
+			t.Fatal("released reservation still refused a fresh edit", out, err)
+		}
+	})
 }

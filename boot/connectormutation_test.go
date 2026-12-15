@@ -302,3 +302,30 @@ func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *test
 		}
 	}
 }
+
+// The connector mutation ceiling result is its own: a full ledger refuses a
+// fresh connector mutation as outcome-unknown in the operation store, before
+// the operation ID is claimed and before any effect. It is not the Settings,
+// process or scratch ceiling result and is not wrapped as unsettled.
+func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
+	s, _, journal, native, _ := connectorMutationFixture(t)
+	fillSettledLedger(t, s.mutations, 4095)
+	last, err := s.mutate(context.Background(), s.slotNow(), "last-mutation", "last-call", connectorWriteFixture())
+	if err != nil || last == nil || last.Phase != "completed" {
+		t.Fatal("mutation within the ceiling refused", last, err)
+	}
+	claims, admits, calls := operationClaims(s.root), journal.admits, native.calls
+	out, err := s.mutate(context.Background(), s.slotNow(), "over-ceiling", "over-call", connectorWriteFixture())
+	var failure *mutationct.Failure
+	var unsettled *connectorMutationUnsettled
+	if out != nil || !errors.As(err, &failure) || errors.As(err, &unsettled) ||
+		*failure != (mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		t.Fatal("full ledger did not return the connector mutation ceiling result", out, err)
+	}
+	if ledgerSize(s.mutations) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {
+		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
+	}
+	if err := s.root.claim("over-ceiling"); err != nil {
+		t.Fatal("claim set refused a fresh ID beside a full ledger", err)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -718,5 +719,38 @@ func TestNativeStandaloneScratchJoinsApprovalBeforeAdmission(t *testing.T) {
 	runtime.mutations.mu.Unlock()
 	if record != nil || pending != nil {
 		t.Fatal("cancelled standalone preflight left an operation")
+	}
+}
+
+// The scratch ceiling result is its own: a full ledger refuses a fresh scratch
+// creation as authority store unavailable, before the operation ID is claimed
+// and before any filesystem effect. One slot freed admits the same creation,
+// so the refusal is the ceiling, not the settled records' eligibility.
+func TestNativeScratchLedgerCeilingRefusesBeforeClaim(t *testing.T) {
+	launch, runtime := retirementStorageFixture(t, true)
+	workspace := filepath.Join(launch.Profile.Root, "workspace")
+	if err := os.Mkdir(workspace, 0700); err != nil {
+		t.Fatal(err)
+	}
+	publication := nativeSettingsPublication(t, runtime, workspace, 1)
+	const id = "00000000-0000-4000-8000-000000000005"
+	const ws = "00000000-0000-4000-8000-000000000004"
+	fillSettledLedger(t, runtime.mutations, 4096)
+	claims := operationClaims(runtime.ingress)
+	result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
+	var failure *workspacect.Failure
+	if result != nil || !errors.As(err, &failure) || *failure != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+		t.Fatal("full ledger did not return the scratch ceiling result", result, err)
+	}
+	if ledgerSize(runtime.mutations) != 4096 || operationClaimed(runtime.ingress, id) || operationClaims(runtime.ingress) != claims {
+		t.Fatal("ceiling refusal recorded or claimed")
+	}
+	if _, err := os.Lstat(filepath.Join(workspace, state.ScratchPath(id))); !os.IsNotExist(err) {
+		t.Fatal("ceiling refusal reached the filesystem", err)
+	}
+	dropLedgerRecord(runtime.mutations, "settled-filler-0")
+	result, err = runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
+	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" || !operationClaimed(runtime.ingress, id) {
+		t.Fatal("creation within the ceiling refused", result, err)
 	}
 }

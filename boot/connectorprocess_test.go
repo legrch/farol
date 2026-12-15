@@ -473,3 +473,25 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 		})
 	}
 }
+
+// The process ceiling result is its own: a full ledger refuses a fresh process
+// start as a process outcome-unknown, before the operation ID is claimed and
+// before reservation, selection or spawn.
+func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
+	s, _, journal, native, _ := connectorProcessFixture(t)
+	fillSettledLedger(t, s.mutations, 4095)
+	startConnectorProcessFixture(t, s, native)
+	claims, reserves, selects, spawns := operationClaims(s.root), journal.reserves, native.selects, native.spawns
+	out, err := s.startProcess(context.Background(), s.slotNow(), "over-ceiling", "over-call", native.selectLaunch)
+	var failure *processct.Failure
+	if out != nil || !errors.As(err, &failure) || *failure != (processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}) {
+		t.Fatal("full ledger did not return the process ceiling result", out, err)
+	}
+	if ledgerSize(s.mutations) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims ||
+		journal.reserves != reserves || native.selects != selects || native.spawns != spawns {
+		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
+	}
+	if err := s.root.claim("over-ceiling"); err != nil {
+		t.Fatal("claim set refused a fresh ID beside a full ledger", err)
+	}
+}
