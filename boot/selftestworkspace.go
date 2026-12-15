@@ -20,18 +20,18 @@ type selfTestSearchListWorkspace struct {
 }
 
 func (*selfTestSearchListWorkspace) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
-	return nil, computerUnavailable()
+	return nil, workspacect.StoreUnavailable()
 }
 func (w *selfTestSearchListWorkspace) List(ctx context.Context, request port.ListRequest) (*port.ListResponse, error) {
 	if w.list == nil || request.Workspace.WorkspaceID != w.workspace || request.RelativePath != state.ScratchPath(w.binding.RunID) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return w.list.ListScratch(ctx, request, w.binding)
 }
 func (w *selfTestSearchListWorkspace) Search(ctx context.Context, request port.SearchRequest) (*port.SearchResponse, error) {
 	leaf := state.ScratchPath(w.binding.RunID)
 	if w.search == nil || request.Workspace.WorkspaceID != w.workspace || (request.RelativePath != leaf+"/check.txt" && request.RelativePath != leaf) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return w.search.SearchScratch(ctx, request, w.binding)
 }

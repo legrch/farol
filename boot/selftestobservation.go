@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -18,7 +19,7 @@ func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, sl
 	}
 	repo, ok := s.mutations.dependencies.repository.(port.SelfTestMarkerHistoryRepository)
 	if !ok || repo == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	guard, err := s.mutationObservation(ctx, slot)
 	if err != nil {
@@ -48,12 +49,12 @@ func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, sl
 	for _, entry := range entries {
 		b := entry.Binding
 		if !b.Valid() || b.Identity.OwnerID != s.root.ownerID || b.Identity.ProfileID != s.root.peer.ProfileId || b.Identity.ComputerID != s.root.computerID {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		switch entry.Phase {
 		case state.SelfTestMarkerSelected, state.SelfTestMarkerSettling, state.SelfTestMarkerSettled:
 		default:
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		if b.WorkspaceID != workspace {
 			continue
@@ -84,7 +85,7 @@ func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *co
 	}
 	repo, ok := s.mutations.dependencies.repository.(port.SelfTestHistoryRepository)
 	if !ok || repo == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	guard, err := s.mutationObservation(ctx, slot)
 	if err != nil {
@@ -106,12 +107,12 @@ func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *co
 	for _, entry := range entries {
 		binding := entry.Binding
 		if !binding.Valid() || binding.Identity.OwnerID != s.root.ownerID || binding.Identity.ProfileID != s.root.peer.ProfileId || binding.Identity.ComputerID != s.root.computerID {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		switch entry.Phase {
 		case state.Prepared, state.Completed, state.Failed, state.OutcomeUnknown:
 		default:
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		if binding.WorkspaceID != workspace {
 			continue
@@ -153,7 +154,7 @@ func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *
 	}
 	repo, ok := s.mutations.dependencies.repository.(port.SelfTestRepository)
 	if !ok || repo == nil {
-		return unknown, computerUnavailable()
+		return unknown, workspacect.StoreUnavailable()
 	}
 	guard, err := s.mutationObservation(ctx, slot)
 	if err != nil {
@@ -186,7 +187,7 @@ func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *
 			return nil
 		}
 		if record.Binding() != binding {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		disclosed = observeSelfTestState(record)
 		return nil

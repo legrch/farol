@@ -20,6 +20,12 @@ func New(service *workspacesvc.Service) *Contract { return &Contract{service: se
 type Failure struct{ Code, Source, Retry, Stage, Reason, DiagnosticBinding string }
 
 func (f *Failure) Error() string { return f.Code + " (" + f.Source + ")" }
+
+// StoreUnavailable is the boundary failure for an authority store that cannot
+// answer. It names no native cause and never authorizes a retry.
+func StoreUnavailable() error {
+	return &Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
+}
 func failure(err error) error {
 	var classified *authority.Failure
 	if errors.As(err, &classified) && codes[classified.Code] && sources[classified.Source] {

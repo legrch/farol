@@ -7,6 +7,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -58,7 +59,7 @@ func (s *computerConnector) pollingMethod() desktop.Method {
 		defer func() { <-s.effects }()
 		slot := s.current
 		if slot == nil || slot.closing || slot.startupUncertain || input.Binding != slot.opened.Endpoint.Binding {
-			return desktop.Result(nil, computerUnavailable())
+			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
 		observed, err := slot.owner.ObservePolling(ctx, connectorsvc.ObservePollingQuery{Cycles: cycles, Errors: errors, LastSuccessMillis: last})
 		if err != nil {

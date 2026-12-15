@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
@@ -25,7 +26,7 @@ func (f *continuityStatusStore) TransitionStatus(context.Context) (accessrepo.Tr
 func (f *continuityStatusStore) CurrentContinuityStatus(context.Context) (accessrepo.CurrentTransitionReceipt, error) {
 	f.qualifications++
 	if !f.qualified {
-		return accessrepo.CurrentTransitionReceipt{}, computerUnavailable()
+		return accessrepo.CurrentTransitionReceipt{}, workspacect.StoreUnavailable()
 	}
 	return accessrepo.CurrentTransitionReceipt{OperationID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}, nil
 }

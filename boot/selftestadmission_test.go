@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -77,7 +78,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 func TestSelfTestWorkspaceFailureAfterPossibleEffectStaysUnknown(t *testing.T) {
 	// This same failure can follow a native result with missing directory
 	// custody. Its no-retry classification never proves absence of an effect.
-	out := selfTestFailure("scratch", "original", computerUnavailable())
+	out := selfTestFailure("scratch", "original", workspacect.StoreUnavailable())
 	if out.Status != "unknown" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Operation != "original" {
 		t.Fatal("workspace failure became effect settlement", out)
 	}

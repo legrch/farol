@@ -6,6 +6,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -15,7 +16,7 @@ import (
 func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication wire.ComputerAuthorityPublication) (*durableSelfTestExecution, error) {
 	ids, valid := selfTestIDsV4(operation)
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.guard == nil || !valid || !state.Identifier(workspace, 120) || slot.guard.publication != publication {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if err := s.checkMutationSlot(ctx, slot, slot.opened.Execution); err != nil {
 		return nil, err
@@ -29,7 +30,7 @@ func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *conn
 	}
 	repo, ok := s.mutations.dependencies.repository.(port.SelfTestRepository)
 	if !ok || repo == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	binding := state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: operation, OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID}, WorkspaceID: workspace, ComputerGeneration: generation, Version: 4}
 	if !binding.Valid() {
