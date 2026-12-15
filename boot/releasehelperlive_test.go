@@ -50,6 +50,7 @@ type liveHelperFixture struct {
 	beforeReady                                                   func(closedReleaseHelper)
 	routesPreErr, routeClose                                      error
 	beforeRoutes                                                  func()
+	routesFiles                                                   helperroutes.Files
 	readyCalls, execCalls                                         int
 	framesAtReady                                                 int
 	execFn                                                        func(context.Context, closedHelperExecution) (*executionapp.Result, error)
@@ -96,7 +97,7 @@ func (r liveHelperFixtureRoutes) WithFiles(_ context.Context, fn func(helperrout
 	if r.f.routesPreErr != nil {
 		return r.f.routesPreErr
 	}
-	return fn(helperroutes.Files{})
+	return fn(r.f.routesFiles)
 }
 func (r liveHelperFixtureRoutes) Close() error { r.f.event("routes-close"); return r.f.routeClose }
 

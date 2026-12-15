@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	releaseport "github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
+	"github.com/legrch/farol/modules/release/app/services/processwait"
 	"golang.org/x/sys/unix"
 )
 
@@ -259,5 +262,228 @@ func TestHelperEntryBudgetCoversEveryDesktopWaitPlusExecution(t *testing.T) {
 	}
 	if time.Since(before) > time.Second {
 		t.Fatal("refusal waited on the budget")
+	}
+}
+
+// oneShotEvents are the seam events each entry reaches at most once. Only the
+// custody fence ("check") repeats by design; every other step is one attempt,
+// including after its own or a later failure.
+var oneShotEvents = []string{"take", "read", "borrow", "open", "with-files", "admission", "acquire", "capture", "ready", "confirm", "emit", "continue", "wait", "quit", "callback", "execute", "milestone", "admission-close", "routes-close", "channels-close", "input-close"}
+
+func requireOneAttempt(t *testing.T, events []string, frames, exit int) {
+	t.Helper()
+	for _, e := range oneShotEvents {
+		n := 0
+		for _, got := range events {
+			if got == e {
+				n++
+			}
+		}
+		if n > 1 {
+			t.Fatalf("%s attempted %d times: %v", e, n, events)
+		}
+	}
+	if frames > 1 {
+		t.Fatalf("%d frames written, at most one is permitted", frames)
+	}
+	if exit != 0 && exit != 70 && exit != 79 {
+		t.Fatalf("exit %d outside the helper contract", exit)
+	}
+}
+
+// Exactly one attempt: no step of either entry is repeated after any failure,
+// whether before the frame, after it, in execution or in cleanup.
+func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
+	boom := errors.New("private one-shot failure")
+	clean := &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
+	probe := newClosedHelperFixture(t)
+	if _, exit := closedHelperEntryRun(t, probe); exit != 0 {
+		t.Fatal("control run", exit)
+	}
+	closedFinal := probe.checks
+	t.Run("closed", func(t *testing.T) {
+		for name, set := range map[string]func(*closedHelperFixture, *closedHelperDependencies){
+			"success": func(*closedHelperFixture, *closedHelperDependencies) {},
+			"take": func(f *closedHelperFixture, d *closedHelperDependencies) {
+				take := d.take
+				d.take = func(files closedHelperFiles) (closedHelperInput, closedHelperChannels, error) {
+					i, c, _ := take(files)
+					return i, c, boom
+				}
+			},
+			"read":         func(f *closedHelperFixture, _ *closedHelperDependencies) { f.inputErr = boom },
+			"routes":       func(f *closedHelperFixture, _ *closedHelperDependencies) { f.routesPreErr = boom },
+			"first-fence":  func(f *closedHelperFixture, _ *closedHelperDependencies) { f.failCheck, f.checkErr = 1, boom },
+			"ready-opaque": func(f *closedHelperFixture, _ *closedHelperDependencies) { f.readyErr = boom },
+			"ready-clean":  func(f *closedHelperFixture, _ *closedHelperDependencies) { f.readyErr = clean },
+			"ready-clean-frame-fails": func(f *closedHelperFixture, _ *closedHelperDependencies) {
+				f.readyErr, f.emitErr = clean, boom
+			},
+			"emit":           func(f *closedHelperFixture, _ *closedHelperDependencies) { f.emitErr = boom },
+			"continuation":   func(f *closedHelperFixture, _ *closedHelperDependencies) { f.continueErr = boom },
+			"mismatch":       func(f *closedHelperFixture, _ *closedHelperDependencies) { f.continuation = []byte("{}") },
+			"update-lock":    func(f *closedHelperFixture, _ *closedHelperDependencies) { f.acquireErr = boom },
+			"post-ack-fence": func(f *closedHelperFixture, _ *closedHelperDependencies) { f.failCheck, f.checkErr = 3, boom },
+			"execute-clean": func(f *closedHelperFixture, _ *closedHelperDependencies) {
+				f.execFn = func(context.Context, closedHelperExecution) (*executionapp.Result, error) { return nil, clean }
+			},
+			"execute-uncertain": func(f *closedHelperFixture, _ *closedHelperDependencies) {
+				f.execFn = func(context.Context, closedHelperExecution) (*executionapp.Result, error) {
+					return nil, &executionapp.Failure{Phase: "new_installed", Code: "move_uncertain", Uncertain: true}
+				}
+			},
+			"execute-opaque": func(f *closedHelperFixture, _ *closedHelperDependencies) {
+				f.execFn = func(context.Context, closedHelperExecution) (*executionapp.Result, error) { return nil, boom }
+			},
+			"execute-panic": func(f *closedHelperFixture, _ *closedHelperDependencies) {
+				f.execFn = func(context.Context, closedHelperExecution) (*executionapp.Result, error) { panic("execute") }
+			},
+			"execute-nil": func(f *closedHelperFixture, _ *closedHelperDependencies) {
+				f.execFn = func(context.Context, closedHelperExecution) (*executionapp.Result, error) { return nil, nil }
+			},
+			"final-fence": func(f *closedHelperFixture, _ *closedHelperDependencies) { f.failCheck, f.checkErr = closedFinal, boom },
+			"cleanup": func(f *closedHelperFixture, _ *closedHelperDependencies) {
+				f.channelClose, f.admissionClose = boom, boom
+			},
+			"routes-close": func(f *closedHelperFixture, _ *closedHelperDependencies) { f.routeClose = boom },
+			"open-opaque": func(f *closedHelperFixture, d *closedHelperDependencies) {
+				d.open = func(context.Context, releaseport.HelperRequest, time.Time) (closedHelperRoutes, error) {
+					f.event("open")
+					return nil, boom
+				}
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				f := newClosedHelperFixture(t)
+				deps := f.deps()
+				set(f, &deps)
+				_, exit := closedHelperEntry(context.Background(), closedHelperFiles{}, time.Now().Add(10*time.Second), deps)
+				requireOneAttempt(t, f.events, len(f.frames), exit)
+				if f.execCalls > 1 || f.readyCalls > 1 || f.acquired > 1 || f.callback > 1 {
+					t.Fatalf("exec %d ready %d acquire %d callback %d", f.execCalls, f.readyCalls, f.acquired, f.callback)
+				}
+			})
+		}
+	})
+	liveProbe := newLiveHelperFixture(t)
+	if _, exit := liveProbe.entry(); exit != 0 {
+		t.Fatal("control run", exit)
+	}
+	liveFinal := liveProbe.checks
+	t.Run("live", func(t *testing.T) {
+		for name, set := range map[string]func(*liveHelperFixture, *liveHelperDependencies){
+			"success":      func(*liveHelperFixture, *liveHelperDependencies) {},
+			"routes":       func(f *liveHelperFixture, _ *liveHelperDependencies) { f.routesPreErr = boom },
+			"first-fence":  func(f *liveHelperFixture, _ *liveHelperDependencies) { f.failCheck, f.checkErr = 1, boom },
+			"update-lock":  func(f *liveHelperFixture, _ *liveHelperDependencies) { f.acquireErr = boom },
+			"marker":       func(f *liveHelperFixture, _ *liveHelperDependencies) { f.captureErr = boom },
+			"ready-opaque": func(f *liveHelperFixture, _ *liveHelperDependencies) { f.readyErr = boom },
+			"ready-clean":  func(f *liveHelperFixture, _ *liveHelperDependencies) { f.readyErr = clean },
+			"ready-clean-frame-fails": func(f *liveHelperFixture, _ *liveHelperDependencies) {
+				f.readyErr, f.emitErr = clean, boom
+			},
+			"identity-clean": func(f *liveHelperFixture, _ *liveHelperDependencies) {
+				f.confirmErr = &processwait.Failure{Code: "process_reused"}
+			},
+			"identity-opaque": func(f *liveHelperFixture, _ *liveHelperDependencies) { f.confirmErr = boom },
+			"emit":            func(f *liveHelperFixture, _ *liveHelperDependencies) { f.emitErr = boom },
+			"wait": func(f *liveHelperFixture, _ *liveHelperDependencies) {
+				f.waitErr = &processwait.Failure{Code: "process_running"}
+			},
+			"wait-panic":      func(f *liveHelperFixture, _ *liveHelperDependencies) { f.waitPanic = "wait" },
+			"quit":            func(f *liveHelperFixture, _ *liveHelperDependencies) { f.quitErr = boom },
+			"post-quit-fence": func(f *liveHelperFixture, _ *liveHelperDependencies) { f.failCheck, f.checkErr = 5, boom },
+			"execute-clean": func(f *liveHelperFixture, _ *liveHelperDependencies) {
+				f.execFn = func(context.Context, closedHelperExecution) (*executionapp.Result, error) { return nil, clean }
+			},
+			"execute-uncertain": func(f *liveHelperFixture, _ *liveHelperDependencies) {
+				f.execFn = func(context.Context, closedHelperExecution) (*executionapp.Result, error) {
+					return nil, &executionapp.Failure{Phase: "new_installed", Code: "move_uncertain", Uncertain: true}
+				}
+			},
+			"execute-panic": func(f *liveHelperFixture, _ *liveHelperDependencies) {
+				f.execFn = func(context.Context, closedHelperExecution) (*executionapp.Result, error) { panic("execute") }
+			},
+			"final-fence":  func(f *liveHelperFixture, _ *liveHelperDependencies) { f.failCheck, f.checkErr = liveFinal, boom },
+			"cleanup":      func(f *liveHelperFixture, _ *liveHelperDependencies) { f.channelClose = boom },
+			"routes-close": func(f *liveHelperFixture, _ *liveHelperDependencies) { f.routeClose = boom },
+			"milestone": func(f *liveHelperFixture, d *liveHelperDependencies) {
+				d.milestone = func(context.Context, releaseport.HelperRequest, ...releaseport.HelperRecoveryPolicies) (*executionapp.Milestone, error) {
+					f.event("milestone")
+					return nil, clean
+				}
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				f := newLiveHelperFixture(t)
+				deps := f.deps()
+				set(f, &deps)
+				_, exit := liveHelperEntry(context.Background(), liveHelperFiles{}, time.Now().Add(10*time.Second), deps)
+				requireOneAttempt(t, f.events, len(f.frames), exit)
+				if f.execCalls > 1 || f.readyCalls > 1 || f.acquired > 1 {
+					t.Fatalf("exec %d ready %d acquire %d", f.execCalls, f.readyCalls, f.acquired)
+				}
+			})
+		}
+	})
+}
+
+// Every outcome an execution reports reaches the terminal line unchanged: its
+// own phase and code, the request's operation ID and the exit its kind selects
+// (0 without a code, 70 with one or for a clean refusal). Both entries carry
+// the one Execute result through custody and cleanup without remapping it.
+func TestHelperEntryPassesEveryOutcomeCodeThrough(t *testing.T) {
+	type outcome struct {
+		result *executionapp.Result
+		err    error
+		phase  string
+		code   string
+		exit   int
+	}
+	var outcomes []outcome
+	for _, phase := range []string{"verified", "rolled_back", "completed", "cancelled", "rollback_completed"} {
+		outcomes = append(outcomes, outcome{result: &executionapp.Result{Phase: phase}, phase: phase, exit: 0})
+	}
+	for _, r := range []executionapp.Result{
+		{Phase: "launch_requested", Code: "launch_failed"},
+		{Phase: "rolled_back", Code: "target_verification"},
+		{Phase: "rolled_back", Code: "target_uncertain"},
+		{Phase: "verified", Code: "launch_unavailable"},
+	} {
+		outcomes = append(outcomes, outcome{result: &executionapp.Result{Phase: r.Phase, Code: r.Code}, phase: r.Phase, code: r.Code, exit: 70})
+	}
+	for _, phase := range []string{"refused", "prepared", "new_installed", "verified", "rolled_back", "launch_requested"} {
+		for _, code := range []string{"app_missing", "canceled", "closed_rollback_journal_changed", "closed_rollback_pair", "closed_rollback_pair_changed", "digest", "effect", "exchange_identity", "exchange_unsupported", "failed_type", "failed_unexpected", "failure", "input", "journal_invalid", "journal_mismatch", "launch_failed", "launch_helper_identity", "launch_phase", "launch_unavailable", "lease_changed", "move_uncertain", "operation_exists", "predecessor_missing", "predecessor_state_unqualified", "readiness_required", "record_unknown", "recovery_pair", "recovery_policy_required", "rename_identity", "rollback_pair", "rollback_phase", "rollback_uncertain", "source_replaced", "staged_changed", "staged_missing", "staged_unexpected", "target_uncertain", "target_verification", "tree"} {
+			outcomes = append(outcomes, outcome{err: &executionapp.Failure{Phase: phase, Code: code}, phase: phase, code: code, exit: 70})
+		}
+	}
+	for _, f := range []helperrecovery.Failure{{Phase: "prepared", Code: "recovery_pair"}, {Phase: "prepared", Code: "predecessor_missing"}, {Phase: "refused", Code: "digest"}} {
+		outcomes = append(outcomes, outcome{err: &helperrecovery.Failure{Phase: f.Phase, Code: f.Code}, phase: f.Phase, code: f.Code, exit: 70})
+	}
+	for _, o := range outcomes {
+		want := `{"phase": "` + o.phase + `"`
+		if o.code != "" {
+			want += `, "error": "` + o.code + `"`
+		}
+		want += `, "operationId": "` + closedHelperEntryTestID + `"}` + "\n"
+		execute := func(context.Context, closedHelperExecution) (*executionapp.Result, error) {
+			if o.result != nil {
+				copied := *o.result
+				return &copied, o.err
+			}
+			return nil, o.err
+		}
+		t.Run(o.phase+"/"+o.code, func(t *testing.T) {
+			f := newClosedHelperFixture(t)
+			f.execFn = execute
+			if line, exit := closedHelperEntryRun(t, f); exit != o.exit || string(line) != want || f.execCalls != 1 {
+				t.Fatalf("closed: exit %d line %q exec %d, want %d %q", exit, line, f.execCalls, o.exit, want)
+			}
+			g := newLiveHelperFixture(t)
+			g.execFn = execute
+			if line, exit := g.entry(); exit != o.exit || string(line) != want || g.execCalls != 1 {
+				t.Fatalf("live: exit %d line %q exec %d, want %d %q", exit, line, g.execCalls, o.exit, want)
+			}
+		})
 	}
 }

@@ -13,6 +13,7 @@ import (
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
+	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
 	"github.com/legrch/farol/modules/release/app/services/processwait"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
@@ -37,7 +38,10 @@ const (
 	siteConfirm   refusalSite = "confirm"   // Live only: process identity.
 	siteAcquire   refusalSite = "acquire"   // Live only: update lock.
 	// siteRoutes is an error WithFiles returns before invoking the callback.
-	siteRoutes refusalSite = "routes"
+	siteRoutes    refusalSite = "routes"
+	siteOpen      refusalSite = "open"      // Route opening.
+	siteCapture   refusalSite = "capture"   // Live only: original running marker.
+	siteMilestone refusalSite = "milestone" // Live only: Milestone construction.
 )
 
 type refusalRun struct {
@@ -53,6 +57,8 @@ type refusalRun struct {
 type refusalInput struct {
 	site refusalSite
 	err  error
+	// boundary selects the custody fence for siteCheck; zero is the first.
+	boundary int
 	// Seam behaviours.
 	emitErr, channelClose error
 	retainBeforeReady     bool
@@ -77,10 +83,15 @@ func closedRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteReady:
 		f.readyErr = in.err
 	case siteCheck:
-		f.failCheck, f.checkErr = 1, in.err
+		f.failCheck, f.checkErr = max(in.boundary, 1), in.err
 	case siteAdmission:
 		deps.admission = func(helperroutes.Files, *os.File, releaseport.HelperRequest, []byte, time.Time) (closedHelperAdmission, error) {
 			f.event("admission")
+			return nil, in.err
+		}
+	case siteOpen:
+		deps.open = func(context.Context, releaseport.HelperRequest, time.Time) (closedHelperRoutes, error) {
+			f.event("open")
 			return nil, in.err
 		}
 	case siteRoutes:
@@ -113,16 +124,28 @@ func liveRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteReady:
 		f.readyErr = in.err
 	case siteCheck:
-		f.failCheck, f.checkErr = 1, in.err
+		f.failCheck, f.checkErr = max(in.boundary, 1), in.err
 	case siteAdmission:
 		deps.admission = func(helperroutes.Files, releaseport.HelperRequest, []byte, time.Time) (liveHelperAdmission, error) {
 			f.event("admission")
+			return nil, in.err
+		}
+	case siteOpen:
+		deps.open = func(context.Context, releaseport.HelperRequest, time.Time) (closedHelperRoutes, error) {
+			f.event("open")
 			return nil, in.err
 		}
 	case siteConfirm:
 		f.confirmErr = in.err
 	case siteAcquire:
 		f.acquireErr = in.err
+	case siteCapture:
+		f.captureErr = in.err
+	case siteMilestone:
+		deps.milestone = func(context.Context, releaseport.HelperRequest, ...releaseport.HelperRecoveryPolicies) (*executionapp.Milestone, error) {
+			f.event("milestone")
+			return nil, in.err
+		}
 	case siteRoutes:
 		f.routesPreErr, f.routeClose = in.err, in.routeClose
 	default:
@@ -323,4 +346,157 @@ func TestHelperNoRefusedFrameAfterTheFirstFrame(t *testing.T) {
 			})
 		}
 	})
+}
+
+// closedHelperRefusalOf is the one classification of a direct pre-ACK error.
+// Each owner's own flags and canonical text decide; nothing unwraps, and a
+// phase or code outside the parser patterns is never a refusal.
+func TestHelperRefusalOfClassifiesEachOwnerDirectly(t *testing.T) {
+	var (
+		nilRecord    *closedHelperRefusalRecord
+		nilExecution *executionapp.Failure
+		nilRecovery  *helperrecovery.Failure
+		nilHandoff   *handoff.Failure
+		nilSlot      *slotbinding.VerificationFailure
+		nilRoutes    *helperroutes.Error
+		nilLocks     *helperlocks.Failure
+		nilInput     *inputapp.Failure
+		nilProtocol  *protocolapp.Failure
+		nilWait      *processwait.Failure
+	)
+	clean := &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
+	for _, tc := range []struct {
+		name        string
+		err         error
+		phase, code string
+	}{
+		{name: "record", err: &closedHelperRefusalRecord{phase: "prepared", code: "digest"}, phase: "prepared", code: "digest"},
+		{name: "record-bad-phase", err: &closedHelperRefusalRecord{phase: "Prepared", code: "digest"}},
+		{name: "record-typed-nil", err: nilRecord},
+		{name: "execution", err: &executionapp.Failure{Phase: "verified", Code: "target_verification"}, phase: "verified", code: "target_verification"},
+		{name: "execution-with-cause", err: &executionapp.Failure{Phase: "refused", Code: "journal_invalid", Cause: context.Canceled}, phase: "refused", code: "journal_invalid"},
+		{name: "execution-internal", err: &executionapp.Failure{Phase: "refused", Code: "internal", Internal: true}},
+		{name: "execution-uncertain", err: &executionapp.Failure{Phase: "refused", Code: "operation_exists", Uncertain: true}},
+		{name: "execution-typed-nil", err: nilExecution},
+		{name: "execution-long-code", err: &executionapp.Failure{Phase: "refused", Code: "a" + string(bytes.Repeat([]byte("b"), 80))}},
+		{name: "execution-long-phase", err: &executionapp.Failure{Phase: string(bytes.Repeat([]byte("a"), 41)), Code: "x"}},
+		{name: "execution-empty-code", err: &executionapp.Failure{Phase: "refused"}},
+		{name: "recovery", err: &helperrecovery.Failure{Phase: "prepared", Code: "recovery_pair"}, phase: "prepared", code: "recovery_pair"},
+		{name: "recovery-internal", err: &helperrecovery.Failure{Phase: "prepared", Code: "recovery_pair", Internal: true}},
+		{name: "recovery-uncertain", err: &helperrecovery.Failure{Phase: "prepared", Code: "recovery_pair", Uncertain: true}},
+		{name: "recovery-typed-nil", err: nilRecovery},
+		{name: "handoff-failure", err: &handoff.Failure{Code: handoff.ErrProcessRunning}, phase: "refused", code: "closed_process_running"},
+		{name: "handoff-failure-internal", err: &handoff.Failure{Code: handoff.ErrProcessRunning, Internal: true}},
+		{name: "handoff-failure-uncertain", err: &handoff.Failure{Code: handoff.ErrProcessRunning, Uncertain: true}},
+		{name: "handoff-failure-typed-nil", err: nilHandoff},
+		{name: "handoff-code", err: handoff.ErrQuitStale, phase: "refused", code: string(handoff.ErrQuitStale)},
+		{name: "handoff-code-canceled", err: handoff.ErrCanceled, phase: "refused", code: "context_cancelled"},
+		{name: "slot", err: &slotbinding.VerificationFailure{Code: "slot_binding_changed"}, phase: "refused", code: "slot_binding_changed"},
+		{name: "slot-internal-code", err: &slotbinding.VerificationFailure{Code: "slot_binding_internal"}},
+		{name: "slot-internal-flag", err: &slotbinding.VerificationFailure{Code: "slot_binding_mismatch", Internal: true}},
+		{name: "slot-unlisted-code", err: &slotbinding.VerificationFailure{Code: "slot_binding_other"}},
+		{name: "slot-typed-nil", err: nilSlot},
+		{name: "routes", err: &helperroutes.Error{Code: helperroutes.CodeMissing}, phase: "refused", code: "missing"},
+		{name: "routes-native-code", err: &helperroutes.Error{Code: helperroutes.CodeNative}, phase: "refused", code: "native"},
+		{name: "routes-unlisted-code", err: &helperroutes.Error{Code: "other"}},
+		{name: "routes-internal", err: &helperroutes.Error{Code: helperroutes.CodeChanged, Internal: true}},
+		{name: "routes-typed-nil", err: nilRoutes},
+		{name: "locks", err: &helperlocks.Failure{Code: "owner_lease_held"}, phase: "refused", code: "owner_lease_held"},
+		{name: "locks-io", err: &helperlocks.Failure{Code: "lock_io"}},
+		{name: "locks-unlisted-code", err: &helperlocks.Failure{Code: "lock_other"}},
+		{name: "locks-internal", err: &helperlocks.Failure{Code: "update_busy", Internal: true}},
+		{name: "locks-uncertain", err: &helperlocks.Failure{Code: "update_busy", Uncertain: true}},
+		{name: "locks-typed-nil", err: nilLocks},
+		{name: "input", err: &inputapp.Failure{Code: "input_schema"}, phase: "refused", code: "input_schema"},
+		{name: "input-bad-code", err: &inputapp.Failure{Code: "Input"}},
+		{name: "input-typed-nil", err: nilInput},
+		{name: "protocol", err: &protocolapp.Failure{Code: "slot_binding_invalid"}, phase: "refused", code: "slot_binding_invalid"},
+		{name: "protocol-internal", err: &protocolapp.Failure{Code: "internal", Internal: true}},
+		{name: "protocol-typed-nil", err: nilProtocol},
+		{name: "wait", err: &processwait.Failure{Code: "process_identity"}, phase: "refused", code: "process_identity"},
+		{name: "wait-uncertain", err: &processwait.Failure{Code: "process_unknown", Uncertain: true}},
+		{name: "wait-typed-nil", err: nilWait},
+		{name: "process-probe", err: &releaseport.ProcessProbeFailure{Kind: releaseport.ProcessProbeInput}},
+		{name: "recovery-port", err: &releaseport.HelperRecoveryFailure{Phase: "refused", Code: "digest"}},
+		{name: "nil", err: nil},
+		{name: "opaque", err: errors.New("operation_exists")},
+		{name: "joined", err: errors.Join(clean)},
+		{name: "wrapped", err: fmt.Errorf("wrapped: %w", clean)},
+		{name: "scope-failure", err: closedHelperFail(false, clean)},
+		{name: "sent-refusal", err: &closedHelperRefused{operationID: closedHelperEntryTestID, phase: "refused", code: "digest"}},
+		{name: "canceled", err: context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			phase, code, ok := closedHelperRefusalOf(tc.err)
+			if ok != (tc.code != "") || phase != tc.phase || code != tc.code {
+				t.Fatalf("got %q %q %t, want %q %q", phase, code, ok, tc.phase, tc.code)
+			}
+		})
+	}
+}
+
+// Every pre-ACK site that can see a provably clean refusal sends exactly the one
+// refused frame the protocol owner builds and reports the refusal's own phase,
+// code and operation ID with exit 70; nothing after it runs. The boundary of a
+// custody fence is its position in the composition's order.
+func TestHelperCleanRefusalAtEveryPreACKSite(t *testing.T) {
+	type tc struct {
+		name        string
+		in          refusalInput
+		phase, code string
+		// readied: the site follows readiness (a later boundary).
+		readied bool
+	}
+	closed := []tc{
+		{name: "open", in: refusalInput{site: siteOpen, err: &helperroutes.Error{Code: helperroutes.CodeMissing}}, phase: "refused", code: "missing"},
+		{name: "routes-before-callback", in: refusalInput{site: siteRoutes, err: &helperroutes.Error{Code: helperroutes.CodeType}}, phase: "refused", code: "type"},
+		{name: "admission", in: refusalInput{site: siteAdmission, err: handoff.ErrLeaseIdentity}, phase: "refused", code: string(handoff.ErrLeaseIdentity)},
+		{name: "first-fence", in: refusalInput{site: siteCheck, boundary: 1, err: &helperlocks.Failure{Code: "lock_replaced"}}, phase: "refused", code: "lock_replaced"},
+		{name: "readiness-recovery-owner", in: refusalInput{site: siteReady, err: &helperrecovery.Failure{Phase: "prepared", Code: "recovery_pair"}}, phase: "prepared", code: "recovery_pair", readied: true},
+		{name: "readiness-record", in: refusalInput{site: siteReady, err: &closedHelperRefusalRecord{phase: "refused", code: "closed_rollback_pair"}}, phase: "refused", code: "closed_rollback_pair", readied: true},
+		{name: "fence-after-readiness", in: refusalInput{site: siteCheck, boundary: 2, err: &slotbinding.VerificationFailure{Code: "slot_binding_missing"}}, phase: "refused", code: "slot_binding_missing", readied: true},
+	}
+	live := []tc{
+		{name: "milestone", in: refusalInput{site: siteMilestone, err: &executionapp.Failure{Phase: "refused", Code: "input"}}, phase: "refused", code: "input"},
+		{name: "open", in: refusalInput{site: siteOpen, err: &helperroutes.Error{Code: helperroutes.CodeMissing}}, phase: "refused", code: "missing"},
+		{name: "routes-before-callback", in: refusalInput{site: siteRoutes, err: &helperroutes.Error{Code: helperroutes.CodeType}}, phase: "refused", code: "type"},
+		{name: "admission", in: refusalInput{site: siteAdmission, err: &slotbinding.VerificationFailure{Code: "slot_binding_type"}}, phase: "refused", code: "slot_binding_type"},
+		{name: "first-fence", in: refusalInput{site: siteCheck, boundary: 1, err: &helperlocks.Failure{Code: "lock_replaced"}}, phase: "refused", code: "lock_replaced"},
+		{name: "update-lock", in: refusalInput{site: siteAcquire, err: &helperlocks.Failure{Code: "lock_parent_changed"}}, phase: "refused", code: "lock_parent_changed"},
+		{name: "fence-after-update-lock", in: refusalInput{site: siteCheck, boundary: 2, err: handoff.ErrStateChanged}, phase: "refused", code: string(handoff.ErrStateChanged)},
+		{name: "marker", in: refusalInput{site: siteCapture, err: &handoff.Failure{Code: handoff.ErrPathReplaced}}, phase: "refused", code: string(handoff.ErrPathReplaced)},
+		{name: "fence-after-marker", in: refusalInput{site: siteCheck, boundary: 3, err: &slotbinding.VerificationFailure{Code: "slot_binding_changed"}}, phase: "refused", code: "slot_binding_changed"},
+		{name: "readiness-recovery-owner", in: refusalInput{site: siteReady, err: &helperrecovery.Failure{Phase: "prepared", Code: "recovery_pair"}}, phase: "prepared", code: "recovery_pair", readied: true},
+		{name: "readiness-record", in: refusalInput{site: siteReady, err: &closedHelperRefusalRecord{phase: "refused", code: "rollback_pair"}}, phase: "refused", code: "rollback_pair", readied: true},
+		{name: "identity", in: refusalInput{site: siteConfirm, err: &processwait.Failure{Code: "process_reused"}}, phase: "refused", code: "process_reused", readied: true},
+		{name: "fence-before-frame", in: refusalInput{site: siteCheck, boundary: 4, err: handoff.ErrProcessRunning}, phase: "refused", code: "closed_process_running", readied: true},
+	}
+	for _, h := range refusalHarnesses {
+		cases := closed
+		if h.live {
+			cases = live
+		}
+		for _, c := range cases {
+			t.Run(h.name+"/"+c.name, func(t *testing.T) {
+				r := h.run(t, c.in)
+				if r.exit != 70 || string(r.line) != refusalLine(c.phase, c.code) {
+					t.Fatalf("exit %d line %q events %v", r.exit, r.line, r.events)
+				}
+				if len(r.frames) != 1 || !bytes.Equal(r.frames[0], wantRefusedFrame(t, r.input, c.code)) {
+					t.Fatalf("frames %q", r.frames)
+				}
+				if r.effects != 0 {
+					t.Fatalf("a refusal reached an effect: %v", r.events)
+				}
+				if closedHelperHas(r.events, "ready") != c.readied {
+					t.Fatalf("site precedes or follows readiness unexpectedly: %v", r.events)
+				}
+				for _, e := range []string{"continue", "execute", "callback", "wait", "quit"} {
+					if closedHelperHas(r.events, e) {
+						t.Fatalf("refusal reached %s: %v", e, r.events)
+					}
+				}
+			})
+		}
+	}
 }

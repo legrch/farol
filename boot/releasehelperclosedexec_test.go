@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	releaseport "github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
@@ -436,5 +437,145 @@ func TestClosedHelperTerminalMapping(t *testing.T) {
 	p, e, o := bytes.Index(line, []byte(`"phase"`)), bytes.Index(line, []byte(`"error"`)), bytes.Index(line, []byte(`"operationId"`))
 	if !(0 < p+1 && p < e && e < o) {
 		t.Fatal("key order", string(line))
+	}
+}
+
+// A refusal whose frame was already sent reports its own operation ID, phase
+// and code with exit 70, whatever ID the entry learned; a malformed one is
+// unknown and names the learned ID only when that is well formed.
+func TestClosedHelperTerminalMapsASentRefusal(t *testing.T) {
+	id, other := closedHelperExecID, strings.Repeat("2", 32)
+	unknown := func(withID bool) string {
+		if withID {
+			return `{"phase": "unknown", "error": "internal", "operationId": "` + id + `"}` + "\n"
+		}
+		return `{"phase": "unknown", "error": "internal"}` + "\n"
+	}
+	var typedNil *closedHelperRefused
+	for _, tc := range []struct {
+		name    string
+		learned string
+		err     error
+		line    string
+		exit    int
+	}{
+		{"sent", id, &closedHelperRefused{operationID: id, phase: "refused", code: "digest"}, `{"phase": "refused", "error": "digest", "operationId": "` + id + `"}` + "\n", 70},
+		{"sent-before-the-id-was-learned", "", &closedHelperRefused{operationID: other, phase: "prepared", code: "staged_changed"}, `{"phase": "prepared", "error": "staged_changed", "operationId": "` + other + `"}` + "\n", 70},
+		{"sent-names-its-own-id", id, &closedHelperRefused{operationID: other, phase: "refused", code: "digest"}, `{"phase": "refused", "error": "digest", "operationId": "` + other + `"}` + "\n", 70},
+		{"bad-id", id, &closedHelperRefused{operationID: "abc", phase: "refused", code: "digest"}, unknown(true), 79},
+		{"bad-id-unlearned", "", &closedHelperRefused{operationID: "abc", phase: "refused", code: "digest"}, unknown(false), 79},
+		{"bad-phase", id, &closedHelperRefused{operationID: id, phase: "Refused", code: "digest"}, unknown(true), 79},
+		{"bad-code", id, &closedHelperRefused{operationID: id, phase: "refused", code: "Digest"}, unknown(true), 79},
+		{"typed-nil", id, typedNil, unknown(true), 79},
+		{"wrapped", id, closedHelperFail(true, &closedHelperRefused{operationID: id, phase: "refused", code: "digest"}), unknown(true), 79},
+		{"record-is-not-sent", id, &closedHelperRefusalRecord{phase: "refused", code: "digest"}, unknown(true), 79},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line, exit := closedHelperTerminal(tc.learned, &executionapp.Result{Phase: "verified"}, tc.err)
+			if exit != tc.exit || string(line) != tc.line {
+				t.Fatalf("got %d %q, want %d %q", exit, line, tc.exit, tc.line)
+			}
+		})
+	}
+}
+
+// The runtime receives the live admission's Quit note and nothing from the
+// closed one, and every custody capability of the scope.
+func TestClosedHelperNativeConfigCarriesTheLiveQuitNoteOnly(t *testing.T) {
+	request := releaseport.HelperRequest{OperationID: closedHelperExecID}
+	until := time.Now().Add(time.Minute)
+	for _, tc := range []struct {
+		name      string
+		admission closedHelperAdmission
+		note      string
+	}{
+		{"live", &liveHelperNativeAdmission{quitNote: "predecessor_drain_unconfirmed"}, "predecessor_drain_unconfirmed"},
+		{"live-without-note", &liveHelperNativeAdmission{}, ""},
+		{"closed", &closedHelperNativeAdmission{}, ""},
+		{"symbolic", closedHelperFixtureAdmission{}, ""},
+		{"none", nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			helper := closedReleaseHelper{&closedReleaseHelperState{admission: tc.admission}}
+			config := closedHelperNativeConfig(closedHelperExecution{request: request, until: until, helper: helper}, nil, nil)
+			if config.QuitNote != tc.note {
+				t.Fatalf("quit note %q, want %q", config.QuitNote, tc.note)
+			}
+			if config.Request.OperationID != closedHelperExecID || !config.Until.Equal(until) || config.Reverify == nil || config.Unknown == nil || config.RetainUnknown == nil || config.PhaseLog == nil {
+				t.Fatal("runtime configuration lost a scope capability")
+			}
+		})
+	}
+	if config := closedHelperNativeConfig(closedHelperExecution{}, nil, nil); config.QuitNote != "" {
+		t.Fatal("a scopeless execution carried a quit note")
+	}
+}
+
+// The closed entry admits exactly a confirmed-closed predecessor with its lease
+// identity and an explicit location, for apply or rollback without relaunch.
+// Every other shape is unknown before custody, without a frame or an ID.
+func TestClosedHelperAdmitsOnlyTheClosedSubset(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+		admit  bool
+	}{
+		{"apply", func(map[string]any) {}, true},
+		{"rollback", func(r map[string]any) { r["action"] = "rollback" }, true},
+		{"shared-location", func(r map[string]any) { r["installLocation"] = "shared" }, true},
+		{"recover", func(r map[string]any) { r["action"] = "recover" }, false},
+		{"recover-relaunch", func(r map[string]any) { r["action"], r["relaunch"] = "recover", true }, false},
+		{"apply-relaunch", func(r map[string]any) { r["relaunch"] = true }, false},
+		{"rollback-relaunch", func(r map[string]any) { r["action"], r["relaunch"] = "rollback", true }, false},
+		{"no-predecessor", func(r map[string]any) { delete(r, "predecessor"); delete(r, "leaseIdentity") }, false},
+		{"no-lease-identity", func(r map[string]any) { delete(r, "leaseIdentity") }, false},
+		{"no-location", func(r map[string]any) { delete(r, "installLocation") }, false},
+		{"live-predecessor-kind", func(r map[string]any) { r["predecessor"].(map[string]any)["kind"] = "live" }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newClosedHelperFixture(t)
+			r := closedHelperRequestFixture()
+			tc.mutate(r)
+			f.input = closedHelperJSON(t, r)
+			f.continuation = closedHelperJSON(t, closedHelperContinuation(r))
+			line, exit := closedHelperEntryRun(t, f)
+			if closedHelperHas(f.events, "borrow") != tc.admit {
+				t.Fatalf("custody reached = %t, want %t: %v", !tc.admit, tc.admit, f.events)
+			}
+			if !tc.admit && (exit != 79 || string(line) != `{"phase": "unknown", "error": "internal"}`+"\n" || len(f.frames) != 0) {
+				t.Fatalf("refused shape: exit %d line %q frames %d", exit, line, len(f.frames))
+			}
+			if tc.admit && exit != 0 {
+				t.Fatalf("admitted shape: exit %d line %q", exit, line)
+			}
+		})
+	}
+}
+
+// The live entry admits a live predecessor (no closed proof, no lease identity)
+// with an explicit location, for apply or rollback with or without relaunch, or
+// recover with relaunch only.
+func TestLiveHelperValidAdmitsOnlyTheLiveSubset(t *testing.T) {
+	location := "legacy"
+	predecessor := &releaseport.HelperPredecessor{Kind: "confirmed_closed"}
+	lease := &releaseport.HelperIdentity{Device: "1", Inode: "2"}
+	for _, action := range []string{"apply", "rollback", "recover", "other", ""} {
+		for _, relaunch := range []bool{false, true} {
+			for _, shape := range []string{"live", "closed-proof", "lease-identity", "no-location"} {
+				r := releaseport.HelperRequest{Action: action, Relaunch: relaunch, InstallLocation: &location}
+				switch shape {
+				case "closed-proof":
+					r.Predecessor = predecessor
+				case "lease-identity":
+					r.LeaseIdentity = lease
+				case "no-location":
+					r.InstallLocation = nil
+				}
+				want := shape == "live" && (action == "apply" || action == "rollback" || action == "recover" && relaunch)
+				if got := liveHelperValid(r); got != want {
+					t.Fatalf("%s relaunch=%t %s: admitted %t, want %t", action, relaunch, shape, got, want)
+				}
+			}
+		}
 	}
 }

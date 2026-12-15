@@ -408,6 +408,8 @@ func TestLiveHelperNativeApplyThenRollback(t *testing.T) {
 	if err := closedHelperNativeContention(filepath.Join(f.update, "lock")); err == nil {
 		t.Fatal("update lock still held after the helper exited")
 	}
+	liveStarted := []string{"starting:", "waiting_for_exit:", "predecessor_exited:"}
+	execNativeRequireLog(t, f.operation, liveStarted, execNativeApplyLog)
 
 	// Rollback: a fresh scratch "live app" (the target now running).
 	f.arm(t, "")
@@ -424,6 +426,7 @@ func TestLiveHelperNativeApplyThenRollback(t *testing.T) {
 	if execNativeRead(t, filepath.Join(f.operation, "failed.app/Contents/Info.plist")) != execNativeTestdata(t, "oracle.bplist") {
 		t.Fatal("rolled-back target not retained")
 	}
+	execNativeRequireLog(t, f.operation, liveStarted, execNativeApplyLog, liveStarted, execNativeRollbackLog)
 }
 
 // There is deliberately no successful relaunch witness on the compiled
@@ -474,6 +477,7 @@ func TestLiveHelperNativeNeverExitsIsUnknownWithoutEffect(t *testing.T) {
 	f.wantWaitingFrame(t, request, o.ack)
 	f.requireTerminal(t, o.execNativeOutcome, `{"phase": "unknown", "error": "internal", "operationId": "`+strings.Repeat("1", 32)+`"}`+"\n", 79)
 	f.noEffect(t)
+	execNativeRequireLog(t, f.operation, []string{"starting:", "waiting_for_exit:", "failed:helper_failed"})
 	if elapsed < 2*time.Second || elapsed > 12*time.Second {
 		t.Fatalf("wait bound not honoured: %v", elapsed)
 	}

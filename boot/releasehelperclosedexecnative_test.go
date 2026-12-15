@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -94,6 +95,38 @@ func execNativeRead(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// execNativeLog is the operation's helper log as "phase:code" in write order.
+func execNativeLog(t *testing.T, operation string) []string {
+	t.Helper()
+	var records []string
+	for _, line := range strings.Split(strings.TrimSuffix(execNativeRead(t, filepath.Join(operation, "helper.log.jsonl")), "\n"), "\n") {
+		var record struct{ Phase, Code string }
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			t.Fatal(err)
+		}
+		records = append(records, record.Phase+":"+record.Code)
+	}
+	return records
+}
+
+// execNativeApplyLog and execNativeRollbackLog are the execution records of one
+// compiled apply and rollback, after the composition's own records.
+var (
+	execNativeApplyLog    = []string{"execution_recheck_started:", "execution_recheck_completed:", "execution_started:", "journal_opened:", "rejection_opened:", "prepared:", "new_installed:", "verified:", "verified:"}
+	execNativeRollbackLog = []string{"execution_recheck_started:", "execution_recheck_completed:", "execution_started:", "journal_opened:", "rejection_opened:", "rollback_started:", "rolled_back:", "rolled_back:"}
+)
+
+func execNativeRequireLog(t *testing.T, operation string, want ...[]string) {
+	t.Helper()
+	var all []string
+	for _, w := range want {
+		all = append(all, w...)
+	}
+	if got := execNativeLog(t, operation); !reflect.DeepEqual(got, all) {
+		t.Fatalf("helper log\n got %q\nwant %q", got, all)
+	}
 }
 
 func execNativeTestdata(t *testing.T, name string) string {
@@ -400,6 +433,7 @@ func TestClosedHelperNativeExecApplyThenRollback(t *testing.T) {
 		t.Fatal("previous app not preserved or staged tree remains")
 	}
 	f.requireLeaseAndLock(t, true)
+	execNativeRequireLog(t, f.operation, execNativeApplyLog)
 
 	rollback := f.request("rollback", false)
 	o = f.run(t, "rollback", rollback)
@@ -415,6 +449,7 @@ func TestClosedHelperNativeExecApplyThenRollback(t *testing.T) {
 		t.Fatal("rolled-back target not retained")
 	}
 	f.requireLeaseAndLock(t, true)
+	execNativeRequireLog(t, f.operation, execNativeApplyLog, execNativeRollbackLog)
 }
 
 // A pre-ACK refusal: custody passes, then the production readiness finds no
