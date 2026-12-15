@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -189,5 +190,285 @@ func TestSelfTestWireStartRequiresOriginalLiveReservation(t *testing.T) {
 	out, err = methods["computer.selftest.start"].Handle(context.Background(), desktop.Request{RequestID: "late-start", OperationID: id, Body: body})
 	if err != nil || out == nil || native.calls != 0 || store.durablePlanStore.saves != 0 {
 		t.Fatal("old reservation executed", out, err)
+	}
+}
+
+// selfTestWireRig is one open connector whose self-test routes run over
+// injected stores and an injected plan, with the registry entry the first
+// route would select already in place. The six requests are valid for it.
+type selfTestWireRig struct {
+	s        *computerConnector
+	store    *selfTestAdmissionProbeStore
+	native   *chatMutationNative
+	journal  *chatMutationJournal
+	plan     *durablePlanFake
+	open     wire.ComputerConnectorOpen
+	id       string
+	methods  map[string]desktop.Method
+	requests []selfTestWireRequest
+}
+
+type selfTestWireRequest struct {
+	method string
+	desktop.Request
+}
+
+var selfTestWireMethodNames = []string{"computer.selftest.marker.history", "computer.selftest.marker.begin", "computer.selftest.history", "computer.selftest.reserve", "computer.selftest.start", "computer.selftest.observe"}
+
+func newSelfTestWireRig(t *testing.T) *selfTestWireRig {
+	t.Helper()
+	s, _, journal, native, in := connectorMutationFixture(t)
+	store := &selfTestAdmissionProbeStore{observationHistoryJournal: &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}}
+	s.mutations.dependencies.repository = store
+	const id = "00000000-0000-4000-8000-000000000001"
+	execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, _ := selfTestIDsV4(id)
+	plan := &durablePlanFake{ids: ids}
+	execution.execution = &selfTestExecution{owner: plan, version: 4}
+	s.selfTests.entries = map[string]*durableSelfTestExecution{id: execution}
+	store.markers = []port.SelfTestMarkerHistoryEntry{{Binding: execution.binding, Phase: state.SelfTestMarkerSelected}}
+	store.entries = []port.SelfTestHistoryEntry{{Binding: execution.binding, Phase: state.Prepared}}
+	history, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
+	start, _ := json.Marshal(wire.ComputerSelfTestStart{Publication: in.Publication, WorkspaceId: "work"})
+	version := "4"
+	observe, _ := json.Marshal(wire.ComputerSelfTestObserve{OperationId: id, WorkspaceId: "work", ComputerGeneration: in.Publication.Generation, PlanVersion: &version})
+	return &selfTestWireRig{s: s, store: store, native: native, journal: journal, plan: plan, open: in, id: id, methods: s.Methods(), requests: []selfTestWireRequest{
+		{"computer.selftest.marker.history", desktop.Request{RequestID: "markers", Body: history}},
+		{"computer.selftest.marker.begin", desktop.Request{RequestID: "marker", OperationID: id, Body: start}},
+		{"computer.selftest.history", desktop.Request{RequestID: "history", Body: history}},
+		{"computer.selftest.reserve", desktop.Request{RequestID: "reserve", OperationID: id, Body: start}},
+		{"computer.selftest.start", desktop.Request{RequestID: "start", OperationID: id, Body: start}},
+		{"computer.selftest.observe", desktop.Request{RequestID: "observe", Body: observe}},
+	}}
+}
+
+// selfTestAdmissionProbeStore runs probe, when set, at each durable write and
+// read of a self-test: those effects belong after the admission is released.
+type selfTestAdmissionProbeStore struct {
+	*observationHistoryJournal
+	probe func()
+}
+
+func (p *selfTestAdmissionProbeStore) hit() {
+	if p.probe != nil {
+		p.probe()
+	}
+}
+func (p *selfTestAdmissionProbeStore) AdmitSelfTestMarker(ctx context.Context, marker *state.SelfTestMarker) (port.SelfTestMarkerAdmission, error) {
+	p.hit()
+	return p.observationHistoryJournal.AdmitSelfTestMarker(ctx, marker)
+}
+func (p *selfTestAdmissionProbeStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (port.SelfTestAdmission, error) {
+	p.hit()
+	return p.observationHistoryJournal.AdmitSelfTest(ctx, v)
+}
+func (p *selfTestAdmissionProbeStore) LoadSelfTest(ctx context.Context, b state.SelfTestBinding) (*state.SelfTestState, error) {
+	p.hit()
+	return p.observationHistoryJournal.LoadSelfTest(ctx, b)
+}
+func (p *selfTestAdmissionProbeStore) SaveSelfTest(ctx context.Context, v *state.SelfTestState) error {
+	p.hit()
+	return p.observationHistoryJournal.SaveSelfTest(ctx, v)
+}
+func (p *selfTestAdmissionProbeStore) ListSelfTestMarkers(ctx context.Context, a, b, c string) ([]port.SelfTestMarkerHistoryEntry, error) {
+	p.hit()
+	return p.observationHistoryJournal.ListSelfTestMarkers(ctx, a, b, c)
+}
+func (p *selfTestAdmissionProbeStore) ListSelfTests(ctx context.Context, a, b, c string) ([]port.SelfTestHistoryEntry, error) {
+	p.hit()
+	return p.observationHistoryJournal.ListSelfTests(ctx, a, b, c)
+}
+
+// effects is every durable, plan and native effect the routes can cause.
+func (r *selfTestWireRig) effects() string {
+	d := r.store.durablePlanStore
+	return fmt.Sprint(d.markerAdmissions, d.admits, d.saves, d.loads, r.plan.calls, r.native.calls, r.journal.admits, r.journal.saves, len(r.s.selfTests.entries))
+}
+
+func (r *selfTestWireRig) handle(ctx context.Context, request selfTestWireRequest) (*desktop.Outcome, error) {
+	return r.methods[request.method].Handle(ctx, request.Request)
+}
+
+// With no usable current slot every self-test route answers store unavailable,
+// whatever the request, and causes no durable, plan or native effect.
+func TestSelfTestWireRefusesWithoutUsableCurrentSlot(t *testing.T) {
+	var nilContext context.Context
+	scenarios := []struct {
+		name  string
+		setup func(t *testing.T, r *selfTestWireRig) context.Context
+	}{
+		{"no current slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
+			r.s.sessionFixture().ReplaceCurrent(nil)
+			return context.Background()
+		}},
+		{"closing slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
+			r.s.sessionFixture().MarkClosing(true)
+			return context.Background()
+		}},
+		{"startup uncertain slot", func(_ *testing.T, r *selfTestWireRig) context.Context {
+			r.s.sessionFixture().MarkStartupUncertain()
+			return context.Background()
+		}},
+		{"closed slot", func(t *testing.T, r *selfTestWireRig) context.Context {
+			if _, err := r.s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(r.s.slotNow().Opened().Endpoint.Binding)}); err != nil {
+				t.Fatal(err)
+			}
+			return context.Background()
+		}},
+		{"cancelled context", func(*testing.T, *selfTestWireRig) context.Context {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx
+		}},
+		{"nil context", func(*testing.T, *selfTestWireRig) context.Context { return nilContext }},
+	}
+	for _, scenario := range scenarios {
+		for _, name := range selfTestWireMethodNames {
+			t.Run(scenario.name+"/"+name, func(t *testing.T) {
+				r := newSelfTestWireRig(t)
+				ctx := scenario.setup(t, r)
+				before := r.effects()
+				var request selfTestWireRequest
+				for _, candidate := range r.requests {
+					if candidate.method == name {
+						request = candidate
+					}
+				}
+				out, err := r.handle(ctx, request)
+				if err != nil || out == nil || out.Status != "unavailable" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(out.Data) != 0 {
+					t.Fatal("unusable slot not answered as store unavailable", out, err)
+				}
+				if r.effects() != before {
+					t.Fatal("refused request caused an effect", before, r.effects())
+				}
+			})
+		}
+	}
+}
+
+// Each route resolves the current slot when it is called: after Close and Open
+// the original selection of the closed slot is no longer reservable, and the
+// refusal is the self-test's own.
+func TestSelfTestWireUsesTheSlotCurrentAtTheRequest(t *testing.T) {
+	r := newSelfTestWireRig(t)
+	begin, reserve := r.requests[1], r.requests[3]
+	if out, err := r.handle(context.Background(), begin); err != nil || out == nil || out.Status != "ok" || r.store.markerAdmissions != 1 {
+		t.Fatal("marker admission failed", out, err)
+	}
+	reconnectMutationFixture(t, r.s, r.open)
+	out, err := r.handle(context.Background(), reserve)
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_SELFTEST_UNAVAILABLE" || r.store.durablePlanStore.admits != 0 {
+		t.Fatal("selection of the closed slot was reserved", out, err)
+	}
+}
+
+// Every route waits for the admission. A waiter whose context ends while it
+// waits is answered as store unavailable and changes nothing; with a live
+// context it proceeds after release, in the order a real self-test uses them.
+func TestSelfTestWireWaitsForAdmission(t *testing.T) {
+	r := newSelfTestWireRig(t)
+	order := []string{"computer.selftest.marker.begin", "computer.selftest.reserve", "computer.selftest.start", "computer.selftest.observe", "computer.selftest.history", "computer.selftest.marker.history"}
+	for _, name := range order {
+		var request selfTestWireRequest
+		for _, candidate := range r.requests {
+			if candidate.method == name {
+				request = candidate
+			}
+		}
+		connectorGateExercise(t, r.s, name, r.effects, func(ctx context.Context) connectorGateResult {
+			out, err := r.handle(ctx, request)
+			return connectorGateResult{out: out, err: err}
+		}, "outcome unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "outcome ok ")
+	}
+}
+
+// The admission is held only to resolve the slot. Every durable write and read
+// the routes make, and every plan step, runs with the admission free.
+func TestSelfTestWireReleasesAdmissionBeforeAnyEffect(t *testing.T) {
+	r := newSelfTestWireRig(t)
+	var probes []int
+	probe := func() { probes = append(probes, connectorAdmissionHeld(r.s)) }
+	r.store.probe = probe
+	r.store.durablePlanStore.afterLoad = probe
+	execution := r.s.selfTests.entries[r.id]
+	execution.execution = &selfTestExecution{owner: &admissionProbePlan{durablePlanFake: r.plan, probe: probe}, version: 4}
+	for _, request := range r.requests {
+		probes = nil
+		out, err := r.handle(context.Background(), request)
+		if err != nil || out == nil || out.Status != "ok" {
+			t.Fatal(request.method, "failed", out, err)
+		}
+		if len(probes) == 0 {
+			t.Fatal(request.method, "made no effect to witness")
+		}
+		for _, held := range probes {
+			if held != 0 {
+				t.Fatal(request.method, "ran an effect under the admission", probes)
+			}
+		}
+	}
+}
+
+// admissionProbePlan runs probe at the plan's first step, which runs inside
+// start after the slot was resolved.
+type admissionProbePlan struct {
+	*durablePlanFake
+	probe func()
+}
+
+func (p *admissionProbePlan) create(ctx context.Context) selfTestStep {
+	p.probe()
+	return p.durablePlanFake.create(ctx)
+}
+
+// A malformed request is refused before the admission is taken: with the
+// admission held elsewhere it is still answered at once, and identically.
+func TestSelfTestWireValidatesBeforeTakingAdmission(t *testing.T) {
+	r := newSelfTestWireRig(t)
+	version := "4"
+	observe := func(generation string) []byte {
+		body, _ := json.Marshal(wire.ComputerSelfTestObserve{OperationId: r.id, WorkspaceId: "work", ComputerGeneration: generation, PlanVersion: &version})
+		return body
+	}
+	invalid := []selfTestWireRequest{
+		{"computer.selftest.marker.history", desktop.Request{RequestID: "markers", OperationID: "unexpected", Body: r.requests[0].Body}},
+		{"computer.selftest.marker.begin", desktop.Request{RequestID: "marker", Body: r.requests[1].Body}},
+		{"computer.selftest.history", desktop.Request{RequestID: "history", Body: []byte(`{}`)}},
+		{"computer.selftest.reserve", desktop.Request{RequestID: "reserve", OperationID: r.id, Body: []byte(`{"workspaceId":"work"}`)}},
+		{"computer.selftest.start", desktop.Request{RequestID: "start", OperationID: r.id, Body: append([]byte(`{"workspaceId":"work",`), r.requests[4].Body[1:]...)}},
+		{"computer.selftest.observe", desktop.Request{RequestID: "observe", OperationID: "unexpected", Body: r.requests[5].Body}},
+		{"computer.selftest.observe", desktop.Request{RequestID: "observe", Body: observe("0123")}},
+		{"computer.selftest.observe", desktop.Request{RequestID: "observe", Body: observe("9007199254740992")}},
+	}
+	free := make([]string, len(invalid))
+	for i, request := range invalid {
+		out, err := r.handle(context.Background(), request)
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+			t.Fatal(request.method, "invalid request not refused", i, out, err)
+		}
+		free[i] = out.Status + " " + out.Code
+	}
+	before := r.effects()
+	held, err := r.s.enter(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Leave()
+	for i, request := range invalid {
+		done := make(chan connectorGateResult, 1)
+		go func() {
+			out, err := r.handle(context.Background(), request)
+			done <- connectorGateResult{out: out, err: err}
+		}()
+		got := connectorGateResultOf(t, request.method, done)
+		if got.err != nil || got.out == nil || got.out.Status+" "+got.out.Code != free[i] || connectorGateCount() != 0 {
+			t.Fatal(request.method, "invalid request waited for the admission or changed", i, got.out, got.err)
+		}
+	}
+	if r.effects() != before {
+		t.Fatal("invalid request caused an effect")
 	}
 }

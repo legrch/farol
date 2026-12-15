@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	mutationstate "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -380,5 +382,244 @@ func TestConnectorMutationWireExplainsReadOnlyWorkspace(t *testing.T) {
 				t.Fatal("refused write reached the mutation owner")
 			}
 		})
+	}
+}
+
+// connectorMutationWireRequest is one request of each registered mutation
+// route: three effects and the retained-result read.
+type connectorMutationWireRequest struct {
+	method, operation string
+	body              any
+}
+
+func connectorMutationWireRequests(execution wire.ComputerConnectorExecution, prefix string) []connectorMutationWireRequest {
+	hash := strings.Repeat("a", 64)
+	return []connectorMutationWireRequest{
+		{"computer.workspace.write", prefix + "-write", wire.ComputerConnectorWrite{Execution: execution, CallId: "write-call", WorkspaceId: "work", RelativePath: "note.md", Content: "new"}},
+		{"computer.workspace.edit", prefix + "-edit", wire.ComputerConnectorEdit{Execution: execution, CallId: "edit-call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: hash, Edits: []wire.ComputerTextEdit{{OldText: "a", NewText: "b"}}}},
+		{"computer.workspace.remove", prefix + "-remove", wire.ComputerConnectorRemove{Execution: execution, CallId: "remove-call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: hash}},
+		{"computer.workspace.mutation.read", "", wire.ComputerConnectorMutationRead{Execution: execution, CallId: "read-call", OperationId: prefix + "-original", WorkspaceId: "work", RelativePath: "note.md"}},
+	}
+}
+
+func connectorMutationWireHandle(ctx context.Context, methods map[string]desktop.Method, request connectorMutationWireRequest) (*desktop.Outcome, error) {
+	raw, err := json.Marshal(request.body)
+	if err != nil {
+		return nil, err
+	}
+	return methods[request.method].Handle(ctx, desktop.Request{RequestID: "request", OperationID: request.operation, Body: raw})
+}
+
+func connectorMutationWireMethods(s *computerConnector) map[string]desktop.Method {
+	return s.slotNow().Transport().(*connectorEndpointFixture).methods
+}
+
+// Every refusal of the slot comparison is the store-unavailable refusal, whatever
+// part of the slot is wrong, and it happens before any claim, journal read or
+// write, or native effect.
+func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing.T) {
+	type arranged struct {
+		ctx       context.Context
+		methods   map[string]desktop.Method
+		execution wire.ComputerConnectorExecution
+	}
+	var nilContext context.Context
+	scenarios := []struct {
+		name  string
+		setup func(t *testing.T, s *computerConnector, open wire.ComputerConnectorOpen, a *arranged)
+	}{
+		{"closing slot", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
+			s.sessionFixture().MarkClosing(true)
+		}},
+		{"startup uncertain slot", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
+			s.sessionFixture().MarkStartupUncertain()
+		}},
+		{"no current slot", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
+			s.sessionFixture().ReplaceCurrent(nil)
+		}},
+		{"old handler after Close and Open", func(t *testing.T, s *computerConnector, open wire.ComputerConnectorOpen, _ *arranged) {
+			reconnectMutationFixture(t, s, open)
+		}},
+		{"new handler with the old execution", func(t *testing.T, s *computerConnector, open wire.ComputerConnectorOpen, a *arranged) {
+			reconnectMutationFixture(t, s, open)
+			a.methods = connectorMutationWireMethods(s)
+		}},
+		{"other slot with identical binding and execution", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
+			s.sessionFixture().ReplaceCurrent(s.sessionFixture().CopyCurrent())
+		}},
+		{"foreign mutation owner", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
+			s.mutations.computer = &ComputerIngress{}
+		}},
+		{"crossed execution", func(_ *testing.T, _ *computerConnector, _ wire.ComputerConnectorOpen, a *arranged) {
+			a.execution.Generation = "2"
+		}},
+		{"cancelled context", func(_ *testing.T, _ *computerConnector, _ wire.ComputerConnectorOpen, a *arranged) {
+			ctx, cancel := context.WithCancel(a.ctx)
+			cancel()
+			a.ctx = ctx
+		}},
+		{"nil context", func(_ *testing.T, _ *computerConnector, _ wire.ComputerConnectorOpen, a *arranged) {
+			a.ctx = nilContext
+		}},
+	}
+	for _, scenario := range scenarios {
+		for _, shape := range connectorMutationWireRequests(wire.ComputerConnectorExecution{}, "refused") {
+			t.Run(scenario.name+"/"+shape.method, func(t *testing.T) {
+				s, _, journal, native, open := connectorMutationFixture(t)
+				a := arranged{ctx: context.Background(), methods: connectorMutationWireMethods(s), execution: connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution)}
+				scenario.setup(t, s, open, &a)
+				var request connectorMutationWireRequest
+				for _, candidate := range connectorMutationWireRequests(a.execution, "refused") {
+					if candidate.method == shape.method {
+						request = candidate
+					}
+				}
+				out, err := connectorMutationWireHandle(a.ctx, a.methods, request)
+				if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+					t.Fatal("unusable slot not refused as store unavailable", out, err)
+				}
+				if native.calls != 0 || journal.admits != 0 || journal.saves != 0 || journal.loads != 0 || len(s.mutations.operations) != 0 {
+					t.Fatal("refused request reached the mutation owner")
+				}
+				if request.operation != "" && s.root.claim(request.operation) != nil {
+					t.Fatal("refused request consumed its operation ID")
+				}
+			})
+		}
+	}
+}
+
+// After Close and Open the new slot's handlers serve the new execution, and the
+// old handlers of the closed slot stay refused.
+func TestConnectorMutationWireServesOnlyTheCurrentSlotAfterReopen(t *testing.T) {
+	s, _, journal, native, open := connectorMutationFixture(t)
+	old := connectorMutationWireMethods(s)
+	oldExecution := connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution)
+	reconnectMutationFixture(t, s, open)
+	current := connectorMutationWireMethods(s)
+	execution := connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution)
+	if execution == oldExecution {
+		t.Fatal("reopen kept the execution")
+	}
+	if out, err := connectorMutationWireHandle(context.Background(), old, connectorMutationWireRequests(oldExecution, "old")[0]); err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || native.calls != 0 || journal.admits != 0 {
+		t.Fatal("closed slot's handler served", out, err)
+	}
+	out, err := connectorMutationWireHandle(context.Background(), current, connectorMutationWireRequests(execution, "new")[0])
+	if err != nil || out == nil {
+		t.Fatal("current handler failed", err)
+	}
+	if result := connectorWireResult(t, out); result.Execution != execution || native.calls != 1 || journal.admits != 1 {
+		t.Fatal("current handler did not serve the new execution", result.Execution, native.calls)
+	}
+}
+
+// The admission is held only for the slot comparison. Every journal and native
+// effect of the three mutations, and the journal read of the retained-result
+// observation, runs with the admission free.
+func TestConnectorMutationWireReleasesAdmissionBeforeAnyEffect(t *testing.T) {
+	s, _, journal, native, _ := connectorMutationFixture(t)
+	var probes []int
+	record := func() { probes = append(probes, connectorAdmissionHeld(s)) }
+	journal.beforeAdmit, native.after = record, record
+	methods := connectorMutationWireMethods(s)
+	execution := connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution)
+	for _, request := range connectorMutationWireRequests(execution, "span")[:3] {
+		probes = nil
+		out, err := connectorMutationWireHandle(context.Background(), methods, request)
+		if err != nil || out == nil || out.Status != "ok" {
+			t.Fatal(request.method, "failed", out, err)
+		}
+		if len(probes) != 2 || probes[0] != 0 || probes[1] != 0 {
+			t.Fatal(request.method, "ran an effect under the admission", probes)
+		}
+	}
+	probing := &mutationAdmissionProbe{chatMutationJournal: journal, probe: record}
+	s.mutations.dependencies.repository = probing
+	probes = nil
+	out, err := connectorMutationWireHandle(context.Background(), methods, connectorMutationWireRequests(execution, "unseen")[3])
+	if err != nil || out == nil || probing.loads == 0 {
+		t.Fatal("observation did not read the journal", out, err)
+	}
+	for _, held := range probes {
+		if held != 0 {
+			t.Fatal("observation read the journal under the admission", probes)
+		}
+	}
+}
+
+// mutationAdmissionProbe runs probe at the journal read of an observation.
+type mutationAdmissionProbe struct {
+	*chatMutationJournal
+	probe func()
+	loads int
+}
+
+func (p *mutationAdmissionProbe) Load(ctx context.Context, key mutationstate.Identity) (*mutationstate.State, error) {
+	p.loads++
+	p.probe()
+	return p.chatMutationJournal.Load(ctx, key)
+}
+
+// Each mutation route waits for the admission. A waiter whose context ends
+// while it waits is refused with store unavailable and changes nothing; with a
+// live context it proceeds after release.
+func TestConnectorMutationWireWaitsForAdmission(t *testing.T) {
+	s, _, journal, native, _ := connectorMutationFixture(t)
+	methods := connectorMutationWireMethods(s)
+	execution := connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution)
+	original := connectorMutationWireRequests(execution, "gate")[0]
+	if out, err := connectorMutationWireHandle(context.Background(), methods, original); err != nil || out == nil || out.Status != "ok" {
+		t.Fatal("original write failed", out, err)
+	}
+	state := func() string {
+		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, len(s.mutations.operations), s.slotNow().Closing())
+	}
+	read := connectorMutationWireRequests(execution, "gate")[3]
+	read.body = wire.ComputerConnectorMutationRead{Execution: execution, CallId: "gate-read", OperationId: original.operation, WorkspaceId: "work", RelativePath: "note.md"}
+	for _, request := range []connectorMutationWireRequest{connectorMutationWireRequests(execution, "gate-live")[0], connectorMutationWireRequests(execution, "gate-live")[1], connectorMutationWireRequests(execution, "gate-live")[2], read} {
+		connectorGateExercise(t, s, request.method, state, func(ctx context.Context) connectorGateResult {
+			out, err := connectorMutationWireHandle(ctx, methods, request)
+			return connectorGateResult{out: out, err: err}
+		}, "outcome refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "outcome ok ")
+	}
+}
+
+// A wire request is validated before the admission is taken: with the
+// admission held elsewhere an invalid request is still refused at once, and the
+// same request is refused identically with it free.
+func TestConnectorMutationWireValidatesBeforeTakingAdmission(t *testing.T) {
+	s, _, _, _, _ := connectorMutationFixture(t)
+	methods := connectorMutationWireMethods(s)
+	execution := connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution)
+	requests := connectorMutationWireRequests(execution, "invalid")
+	invalid := []connectorMutationWireRequest{
+		{requests[0].method, "", requests[0].body},
+		{requests[1].method, requests[1].operation, wire.ComputerConnectorEdit{Execution: execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{}}},
+		{requests[2].method, requests[2].operation, json.RawMessage(`{"execution":{}}`)},
+		{requests[3].method, "unexpected-effect", requests[3].body},
+	}
+	free := make([]string, len(invalid))
+	for i, request := range invalid {
+		out, err := connectorMutationWireHandle(context.Background(), methods, request)
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+			t.Fatal(request.method, "invalid request not refused", out, err)
+		}
+		free[i] = out.Status + " " + out.Code
+	}
+	held, err := s.enter(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Leave()
+	for i, request := range invalid {
+		done := make(chan connectorGateResult, 1)
+		go func() {
+			out, err := connectorMutationWireHandle(context.Background(), methods, request)
+			done <- connectorGateResult{out: out, err: err}
+		}()
+		got := connectorGateResultOf(t, request.method, done)
+		if got.err != nil || got.out == nil || got.out.Status+" "+got.out.Code != free[i] || connectorGateCount() != 0 {
+			t.Fatal(request.method, "invalid request waited for the admission or changed", got.out, got.err)
+		}
 	}
 }
