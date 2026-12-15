@@ -11,6 +11,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	mutationstate "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -627,5 +628,217 @@ func TestConnectorMutationWireValidatesBeforeTakingAdmission(t *testing.T) {
 		if got.err != nil || got.out == nil || got.out.Status+" "+got.out.Code != free[i] || connectorGateCount() != 0 {
 			t.Fatal(request.method, "invalid request waited for the admission or changed", got.out, got.err)
 		}
+	}
+}
+
+// connectorExactOutcome compares a refused or unknown wire outcome field by
+// field: status, code, both closed reasons and no data.
+func connectorExactOutcome(t *testing.T, name string, got *desktop.Outcome, want desktop.Outcome) {
+	t.Helper()
+	if got == nil || got.Status != want.Status || got.Code != want.Code || got.RefusalReason != want.RefusalReason ||
+		got.NativeRefusalReason != want.NativeRefusalReason || len(got.Data) != 0 {
+		t.Fatalf("%s: outcome %+v, want %+v", name, got, want)
+	}
+}
+
+// Every refusal and unknown outcome of the four connector mutation methods,
+// with its exact wire bytes, the claim it leaves and the effects it reaches.
+// A claim refusal leaves a settled record with that refusal, which a read of
+// the same operation returns again.
+func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
+	unknown := desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}
+	refused := func(code string) desktop.Outcome { return desktop.Outcome{Status: "refused", Code: code} }
+	invalid := refused("invalid_ingress_request")
+	insert := func(s *computerConnector, id string, record *settingsMutationOperation) {
+		s.mutations.fixture().Gate().Lock()
+		s.mutations.fixture().Records()[id] = record
+		s.mutations.fixture().Gate().Unlock()
+	}
+	state := func(s *computerConnector, change func(*ledgerdomain.State)) {
+		s.mutations.fixture().Gate().Lock()
+		change(s.mutations.fixture().State())
+		s.mutations.fixture().Gate().Unlock()
+	}
+	read := func(s *computerConnector, id, path string) wire.ComputerConnectorMutationRead {
+		return wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read-call", OperationId: id, WorkspaceId: "work", RelativePath: path}
+	}
+	for _, tc := range []struct {
+		name    string
+		prepare func(*computerConnector, *chatMutationJournal)
+		request func(*computerConnector) (method, operation string, body any)
+		want    desktop.Outcome
+		claimed bool
+		effects int
+	}{
+		{name: "write-effectless", request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.write", "", connectorWireWrite(t, s)
+		}, want: invalid},
+		{name: "read-effect", request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.mutation.read", "read-effect", read(s, "original", "note.md")
+		}, want: invalid},
+		{name: "edit-empty", request: func(s *computerConnector) (string, string, any) {
+			in := connectorWireWrite(t, s)
+			return "computer.workspace.edit", "edit-op", wire.ComputerConnectorEdit{Execution: in.Execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{}}
+		}, want: invalid},
+		{name: "write-crossed-execution", request: func(s *computerConnector) (string, string, any) {
+			in := connectorWireWrite(t, s)
+			in.Execution.TurnId = "other"
+			return "computer.workspace.write", "crossed", in
+		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE")},
+		{name: "read-crossed-execution", request: func(s *computerConnector) (string, string, any) {
+			in := read(s, "original", "note.md")
+			in.Execution.TurnId = "other"
+			return "computer.workspace.mutation.read", "", in
+		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE")},
+		{name: "write-unapproved-workspace", request: func(s *computerConnector) (string, string, any) {
+			in := connectorWireWrite(t, s)
+			in.WorkspaceId = "unapproved"
+			return "computer.workspace.write", "unapproved", in
+		}, want: refused("AUTHORITY_PATH_DENIED"), claimed: true},
+		{name: "write-claimed-elsewhere", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			if err := s.root.claim("claimed"); err != nil {
+				t.Fatal(err)
+			}
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.write", "claimed", connectorWireWrite(t, s)
+		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), claimed: true},
+		{name: "write-duplicate", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			insert(s, "duplicate", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md"})
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.write", "duplicate", connectorWireWrite(t, s)
+		}, want: unknown},
+		{name: "write-frozen", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			state(s, func(v *ledgerdomain.State) { v.Frozen = true })
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.write", "frozen", connectorWireWrite(t, s)
+		}, want: unknown},
+		{name: "write-reserved", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			state(s, func(v *ledgerdomain.State) { v.Reserved = true })
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.write", "reserved", connectorWireWrite(t, s)
+		}, want: unknown},
+		{name: "write-draining", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			state(s, func(v *ledgerdomain.State) { v.Draining = true })
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.write", "draining", connectorWireWrite(t, s)
+		}, want: desktop.Outcome{Status: "ok"}, claimed: true, effects: 1},
+		{name: "write-scratch-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			insert(s, "scratch", &settingsMutationOperation{stageScratch: true, pending: true})
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.write", "behind-scratch", connectorWireWrite(t, s)
+		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
+		{name: "write-unsettled", prepare: func(_ *computerConnector, journal *chatMutationJournal) {
+			journal.admitFault = "after"
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.write", "unsettled", connectorWireWrite(t, s)
+		}, want: unknown, claimed: true},
+		{name: "read-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			insert(s, "pending", &settingsMutationOperation{connectorScope: true, pending: true, workspace: "work", path: "note.md"})
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.mutation.read", "", read(s, "pending", "note.md")
+		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
+		{name: "read-other-path", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			insert(s, "other-path", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "other.md"})
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
+		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
+		{name: "read-process-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			insert(s, "process", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", process: &connectorProcessOperation{}})
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.mutation.read", "", read(s, "process", "note.md")
+		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
+		{name: "read-settings-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			insert(s, "settings", &settingsMutationOperation{settled: true, workspace: "work", path: "note.md"})
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.mutation.read", "", read(s, "settings", "note.md")
+		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
+		{name: "read-refused-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			insert(s, "refused", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", failure: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}})
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.mutation.read", "", read(s, "refused", "note.md")
+		}, want: refused("AUTHORITY_PATH_DENIED")},
+		{name: "read-ownerless-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
+			insert(s, "ownerless", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md"})
+		}, request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.mutation.read", "", read(s, "ownerless", "note.md")
+		}, want: refused("COMPUTER_INVALID_REQUEST")},
+		{name: "read-cold-absent", request: func(s *computerConnector) (string, string, any) {
+			return "computer.workspace.mutation.read", "", read(s, "absent", "note.md")
+		}, want: refused("COMPUTER_MUTATION_OPERATION_NOT_FOUND")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, journal, native, _ := connectorMutationFixture(t)
+			if tc.prepare != nil {
+				tc.prepare(s, journal)
+			}
+			method, operation, body := tc.request(s)
+			out := connectorMutationInvoke(t, s, method, operation, body)
+			if tc.want.Status == "ok" {
+				if out.Status != "ok" {
+					t.Fatalf("outcome %+v, want ok", out)
+				}
+			} else {
+				connectorExactOutcome(t, tc.name, out, tc.want)
+			}
+			if operation != "" && operationClaimed(s.root, operation) != tc.claimed {
+				t.Fatal("claim state changed", operationClaimed(s.root, operation))
+			}
+			if native.calls != tc.effects {
+				t.Fatal("effects", native.calls)
+			}
+			if tc.name == "write-claimed-elsewhere" {
+				record, ok := ledgerRecord(s.mutations, "claimed")
+				if !ok || record.pending || !record.settled || record.connector != nil || journal.admits != 0 {
+					t.Fatal("claim refusal left no settled record", record)
+				}
+				again := connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read(s, "claimed", "note.md"))
+				connectorExactOutcome(t, "read-claimed", again, tc.want)
+			}
+		})
+	}
+}
+
+// An attempt whose outcome may have happened is never retried: the same
+// operation ID through any mutation method is refused as unknown with no
+// second admission, effect or publication, and retirement stays fenced.
+func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
+	for _, fault := range []string{"admit-after", "save-before", "late-disclosure"} {
+		t.Run(fault, func(t *testing.T) {
+			s, access, journal, native, _ := connectorMutationFixture(t)
+			switch fault {
+			case "admit-after":
+				journal.admitFault = "after"
+			case "save-before":
+				journal.saveFault = "before"
+			case "late-disclosure":
+				native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
+			}
+			in := connectorWireWrite(t, s)
+			first := connectorMutationInvoke(t, s, "computer.workspace.write", "uncertain", in)
+			if fault == "save-before" {
+				// The effect is known but its publication is not: memory only.
+				if result := connectorWireResult(t, first); result.Publication != "memory_only" || result.Phase != "completed" {
+					t.Fatal("uncertain publication promoted", result.Publication, result.Phase)
+				}
+			} else {
+				connectorExactOutcome(t, "first", first, desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
+			}
+			journal.admitFault, journal.saveFault, native.after = "", "", nil
+			admits, saves, calls := journal.admits, journal.saves, native.calls
+			edit := wire.ComputerConnectorEdit{Execution: in.Execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{{OldText: "new", NewText: "next"}}}
+			remove := wire.ComputerConnectorRemove{Execution: in.Execution, CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+			for _, retry := range []struct {
+				method string
+				body   any
+			}{{"computer.workspace.write", in}, {"computer.workspace.edit", edit}, {"computer.workspace.remove", remove}} {
+				connectorExactOutcome(t, retry.method, connectorMutationInvoke(t, s, retry.method, "uncertain", retry.body), desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
+			}
+			if journal.admits != admits || journal.saves != saves || native.calls != calls || ledgerSize(s.mutations) != 1 {
+				t.Fatal("unknown outcome was retried", journal.admits, journal.saves, native.calls)
+			}
+			if record, _ := ledgerRecord(s.mutations, "uncertain"); record.settled || record.pending || s.mutations.freezeForRetirement() == nil {
+				t.Fatal("unknown outcome settled or retired", record.settled, record.pending)
+			}
+		})
 	}
 }

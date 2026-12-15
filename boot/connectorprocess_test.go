@@ -4,16 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Real connector/host guard/execution issuer/process owners. Persistence,
@@ -457,4 +462,78 @@ func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	if err := s.root.claim("over-ceiling"); err != nil {
 		t.Fatal("claim set refused a fresh ID beside a full ledger", err)
 	}
+}
+
+// ledgerProbeGate is the root's claim gate with a witness: each claim first
+// reports whether the operation ledger's gate was free when the claim began.
+type ledgerProbeGate struct {
+	root   *sync.Mutex
+	ledger *SettingsMutationIngress
+	free   []bool // guarded by root
+}
+
+func (g *ledgerProbeGate) Lock() {
+	free := g.ledger.fixture().TryLock()
+	if free {
+		g.ledger.fixture().Gate().Unlock()
+	}
+	g.root.Lock()
+	g.free = append(g.free, free)
+}
+func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
+
+// probeConnectorClaims gives the root a claim set over the same root lock
+// whose gate records, for every later claim, that the ledger gate was free.
+// Only the connector paths claim through it; the Settings ledger keeps the
+// claim set it was built with.
+func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
+	t.Helper()
+	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations}
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.root.mu.Lock()
+	s.root.operations = claims
+	s.root.mu.Unlock()
+	return probe
+}
+
+func probedClaims(s *computerConnector, probe *ledgerProbeGate) []bool {
+	s.root.mu.Lock()
+	defer s.root.mu.Unlock()
+	return slices.Clone(probe.free)
+}
+
+// R2 and R10. Every connector mutation and process entry claims its operation
+// ID in the root's one claim set, never while it holds the ledger gate, and
+// the claim it consumed refuses that ID to every other entry point.
+func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
+	t.Run("mutation", func(t *testing.T) {
+		s, _, _, native, _ := connectorMutationFixture(t)
+		probe := probeConnectorClaims(t, s)
+		connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.write", "write-op", connectorWireWrite(t, s)))
+		if got := probedClaims(s, probe); !slices.Equal(got, []bool{true}) || native.calls != 1 {
+			t.Fatal("mutation claimed under the ledger gate or more than once", got)
+		}
+		if err := s.root.claim("write-op"); err == nil {
+			t.Fatal("mutation ID stayed claimable")
+		}
+	})
+	t.Run("process", func(t *testing.T) {
+		s, _, n, _ := processWireFixture(t)
+		probe := probeConnectorClaims(t, s)
+		processWireStarted(t, s)
+		if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-op", processWireCancel(t, s)); out.Status != "ok" || n.cancels != 1 {
+			t.Fatal("cancel refused", out)
+		}
+		if got := probedClaims(s, probe); !slices.Equal(got, []bool{true, true}) {
+			t.Fatal("process claimed under the ledger gate or more than once", got)
+		}
+		for _, id := range []string{"wire-process", "cancel-op"} {
+			if err := s.root.claim(id); err == nil {
+				t.Fatal("process ID stayed claimable", id)
+			}
+		}
+	})
 }

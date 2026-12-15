@@ -12,7 +12,9 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Real registered connector methods and Computer/process owners. The endpoint,
@@ -487,5 +489,215 @@ func TestConnectorNativeRefusalWirePreservesOnlyClosedReason(t *testing.T) {
 				t.Fatalf("invalid/unsafe wire: %s", encoded)
 			}
 		}
+	}
+}
+
+// Every refusal and unknown outcome of the three connector process methods,
+// with its exact wire bytes, the claim it leaves and the effects it reaches.
+// A pre-effect refusal outside the process vocabulary (a crossed execution, a
+// claim refused by the shared claim set) reports PROCESS_OUTCOME_UNKNOWN today.
+func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
+	unknown := desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"}
+	refused := func(code string) desktop.Outcome { return desktop.Outcome{Status: "refused", Code: code} }
+	invalid := refused("invalid_ingress_request")
+	insert := func(s *computerConnector, id string, record *settingsMutationOperation) {
+		s.mutations.fixture().Gate().Lock()
+		s.mutations.fixture().Records()[id] = record
+		s.mutations.fixture().Gate().Unlock()
+	}
+	change := func(s *computerConnector, edit func(*ledgerdomain.State, *settingsMutationOperation)) {
+		s.mutations.fixture().Gate().Lock()
+		edit(s.mutations.fixture().State(), s.mutations.fixture().Records()["wire-process"])
+		s.mutations.fixture().Gate().Unlock()
+	}
+	start := func(s *computerConnector) (string, string, any) {
+		return "computer.process.start", "start-op", processWireStart(t, s)
+	}
+	read := func(s *computerConnector) (string, string, any) {
+		return "computer.process.read", "", processWireRead(t, s)
+	}
+	cancel := func(s *computerConnector) (string, string, any) {
+		return "computer.process.cancel", "cancel-op", processWireCancel(t, s)
+	}
+	for _, tc := range []struct {
+		name     string
+		started  bool
+		prepare  func(*computerConnector, *connectorProcessJournalDouble, *processWireNative)
+		request  func(*computerConnector) (method, operation string, body any)
+		want     desktop.Outcome
+		claimed  bool
+		reserves int
+		spawns   int // -1 for none despite a reservation
+		cancels  int
+	}{
+		{name: "start-effectless", request: func(s *computerConnector) (string, string, any) {
+			return "computer.process.start", "", processWireStart(t, s)
+		}, want: invalid},
+		{name: "start-crossed-execution", request: func(s *computerConnector) (string, string, any) {
+			in := processWireStart(t, s)
+			in.Execution.TurnId = "other"
+			return "computer.process.start", "start-op", in
+		}, want: unknown},
+		{name: "start-claimed-elsewhere", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			if err := s.root.claim("start-op"); err != nil {
+				t.Fatal(err)
+			}
+		}, request: start, want: unknown, claimed: true},
+		{name: "start-duplicate", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			insert(s, "start-op", &settingsMutationOperation{connectorScope: true, settled: true})
+		}, request: start, want: unknown},
+		{name: "start-frozen", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(v *ledgerdomain.State, _ *settingsMutationOperation) { v.Frozen = true })
+		}, request: start, want: unknown},
+		{name: "start-draining", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(v *ledgerdomain.State, _ *settingsMutationOperation) { v.Draining = true })
+		}, request: start, want: unknown},
+		{name: "start-reserved", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(v *ledgerdomain.State, _ *settingsMutationOperation) { v.Reserved = true })
+		}, request: start, want: unknown},
+		{name: "start-scratch-pending", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			insert(s, "scratch", &settingsMutationOperation{stageScratch: true, pending: true})
+		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
+		{name: "start-no-reservation-owner", prepare: func(s *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
+			s.mutations.dependencies.repository = j.chatMutationJournal
+		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
+		{name: "start-lost-reservation", prepare: func(_ *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
+			j.reserveFail = true
+		}, request: start, want: desktop.Outcome{Status: "unknown", Code: "PROCESS_RESERVATION_UNKNOWN"}, claimed: true, reserves: 1, spawns: -1},
+		{name: "start-scope-refused", prepare: func(_ *computerConnector, _ *connectorProcessJournalDouble, n *processWireNative) {
+			n.seal.Cwd = "/disposable/other"
+		}, request: start, want: refused("PROCESS_PREPARATION_SCOPE_REFUSED"), claimed: true},
+		{name: "read-effect", started: true, request: func(s *computerConnector) (string, string, any) {
+			return "computer.process.read", "read-op", processWireRead(t, s)
+		}, want: invalid, reserves: 1},
+		{name: "read-crossed-execution", started: true, request: func(s *computerConnector) (string, string, any) {
+			in := processWireRead(t, s)
+			in.Execution.TurnId = "other"
+			return "computer.process.read", "", in
+		}, want: unknown, reserves: 1},
+		{name: "read-absent-without-stored-results", request: read, want: refused("PROCESS_HANDLE_MISMATCH")},
+		{name: "read-file-record", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			insert(s, "wire-process", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md"})
+		}, request: read, want: refused("PROCESS_HANDLE_MISMATCH")},
+		{name: "read-pending", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			insert(s, "wire-process", &settingsMutationOperation{connectorScope: true, pending: true, process: &connectorProcessOperation{}})
+		}, request: read, want: unknown},
+		{name: "read-ownerless", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			insert(s, "wire-process", &settingsMutationOperation{connectorScope: true, settled: true, process: &connectorProcessOperation{}})
+		}, request: read, want: refused("PROCESS_UNAVAILABLE")},
+		{name: "read-cancel-unknown", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(_ *ledgerdomain.State, r *settingsMutationOperation) { r.process.cancelUnknown = true })
+		}, request: read, want: unknown, reserves: 1},
+		{name: "cancel-same-operation", started: true, request: func(s *computerConnector) (string, string, any) {
+			return "computer.process.cancel", "wire-process", processWireCancel(t, s)
+		}, want: invalid, claimed: true, reserves: 1},
+		{name: "cancel-absent", request: cancel, want: refused("PROCESS_UNAVAILABLE")},
+		{name: "cancel-crossed-execution", started: true, request: func(s *computerConnector) (string, string, any) {
+			in := processWireCancel(t, s)
+			in.Execution.TurnId = "other"
+			return "computer.process.cancel", "cancel-op", in
+		}, want: unknown, reserves: 1},
+		{name: "cancel-frozen", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(v *ledgerdomain.State, _ *settingsMutationOperation) { v.Frozen = true })
+		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
+		{name: "cancel-reserved", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(v *ledgerdomain.State, _ *settingsMutationOperation) { v.Reserved = true })
+		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
+		{name: "cancel-capturing", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(_ *ledgerdomain.State, r *settingsMutationOperation) { r.process.capturing = true })
+		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
+		{name: "cancel-unknown", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(_ *ledgerdomain.State, r *settingsMutationOperation) { r.process.cancelUnknown = true })
+		}, request: cancel, want: unknown, reserves: 1},
+		{name: "cancel-unacknowledged-publication", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			change(s, func(_ *ledgerdomain.State, r *settingsMutationOperation) { r.process.publishAttempted = true })
+		}, request: cancel, want: unknown, reserves: 1},
+		{name: "cancel-withdrawn", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			connectorSlotHandle(t, s).Attachment().guard.Close()
+		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
+		{name: "cancel-claimed-elsewhere", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
+			if err := s.root.claim("cancel-op"); err != nil {
+				t.Fatal(err)
+			}
+		}, request: cancel, want: unknown, claimed: true, reserves: 1},
+		{name: "cancel-wrong-handle", started: true, request: func(s *computerConnector) (string, string, any) {
+			in := processWireCancel(t, s)
+			in.Handle = "other-child"
+			return "computer.process.cancel", "cancel-op", in
+		}, want: refused("PROCESS_HANDLE_MISMATCH"), claimed: true, reserves: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, journal, n, _ := processWireFixture(t)
+			if tc.started {
+				processWireStarted(t, s)
+			}
+			if tc.prepare != nil {
+				tc.prepare(s, journal, n)
+			}
+			method, operation, body := tc.request(s)
+			connectorExactOutcome(t, tc.name, connectorMutationInvoke(t, s, method, operation, body), tc.want)
+			if operation != "" && operationClaimed(s.root, operation) != tc.claimed {
+				t.Fatal("claim state changed", operationClaimed(s.root, operation))
+			}
+			spawns := tc.reserves
+			if tc.spawns < 0 {
+				spawns = 0
+			}
+			if journal.reserves != tc.reserves || n.spawns != spawns || n.cancels != tc.cancels {
+				t.Fatal("effects", journal.reserves, n.spawns, n.cancels)
+			}
+			if tc.name == "cancel-claimed-elsewhere" {
+				// A refused cancel claim consumes no control: the cancel flag is
+				// cleared and a fresh cancel ID still reaches the child once.
+				s.mutations.fixture().Gate().Lock()
+				p := s.mutations.fixture().Records()["wire-process"].process
+				busy, unknown := p.cancelling, p.cancelUnknown
+				s.mutations.fixture().Gate().Unlock()
+				if busy || unknown {
+					t.Fatal("refused cancel claim consumed control", busy, unknown)
+				}
+				if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-fresh", processWireCancel(t, s)); out.Status != "ok" || n.cancels != 1 {
+					t.Fatal("fresh cancel refused", out)
+				}
+			}
+		})
+	}
+}
+
+// A process start or collection whose outcome may have happened is never
+// retried: the same operation ID is refused as unknown with no second
+// reservation or spawn, a read stays unknown, and retirement stays fenced.
+func TestConnectorProcessWireUnknownOutcomeIsNeverRetried(t *testing.T) {
+	for _, fault := range []string{"lost-reservation", "lost-collection"} {
+		t.Run(fault, func(t *testing.T) {
+			s, journal, n, _ := processWireFixture(t)
+			switch fault {
+			case "lost-reservation":
+				journal.reserveFail = true
+				connectorExactOutcome(t, "first", connectorMutationInvoke(t, s, "computer.process.start", "wire-process", processWireStart(t, s)),
+					desktop.Outcome{Status: "unknown", Code: "PROCESS_RESERVATION_UNKNOWN"})
+				journal.reserveFail = false
+			case "lost-collection":
+				processWireStarted(t, s)
+				n.completionErr = errors.New("controlled lost completion notification")
+				done := processCollectionDone(s, "wire-process")
+				close(n.completed)
+				awaitProcessCollectionDone(t, done)
+			}
+			reserves, spawns := journal.reserves, n.spawns
+			connectorExactOutcome(t, "retry", connectorMutationInvoke(t, s, "computer.process.start", "wire-process", processWireStart(t, s)),
+				desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
+			// The collector of an entered Start settles it first; until then a
+			// read of a start without a child is refused as a handle mismatch.
+			awaitProcessCollection(t, s, "wire-process")
+			connectorExactOutcome(t, "read", connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s)),
+				desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
+			if journal.reserves != reserves || n.spawns != spawns || n.reads != 0 || ledgerSize(s.mutations) != 1 {
+				t.Fatal("unknown outcome was retried", journal.reserves, n.spawns, n.reads)
+			}
+			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations.freezeForRetirement() == nil {
+				t.Fatal("unknown outcome retired")
+			}
+		})
 	}
 }

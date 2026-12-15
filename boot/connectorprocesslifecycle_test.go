@@ -2,13 +2,17 @@ package boot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // These are actual root/service/connector owners with a controlled child and
@@ -287,6 +291,82 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				}
 			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != processct.CancelRequested || s.drainProcessesForRetirement(context.Background()) != nil {
 				t.Fatal("known original cancel failed terminal retention")
+			}
+		})
+	}
+}
+
+// After a reopen the original collector still retains the terminal result
+// on its one record, and only the current slot discloses it, under the
+// current execution and call. The replaced slot's methods disclose nothing
+// and control nothing; a cancel through the current slot is refused before
+// it claims its operation ID.
+func TestConnectorProcessWireReopenDeliversTerminalOnlyToCurrentSlot(t *testing.T) {
+	s, journal, n, launch := processWireFixture(t)
+	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	s.mutations.dependencies.repository = publisher
+	processWireStarted(t, s)
+	replaced := maps.Clone(connectorEndpointOf(t, s).methods)
+	oldRead, oldCancel := processWireRead(t, s), processWireCancel(t, s)
+	connectorClose(t, s)
+	launch.RuntimeId, launch.ConnectorGeneration = "next-runtime", "2"
+	connectorOpen(t, s, "next-open", launch)
+	n.terminal = true
+	done := processCollectionDone(s, "wire-process")
+	close(n.completed)
+	awaitProcessCollectionDone(t, done)
+	if record, _ := ledgerRecord(s.mutations, "wire-process"); publisher.publishes != 1 || !record.settled || record.process.publication == "" {
+		t.Fatal("collector did not retain the original result after reopen")
+	}
+	current := connectorEndpointOf(t, s).current(t).Execution
+	out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s))
+	var result wire.ComputerConnectorProcessResult
+	if out.Status != "ok" || json.Unmarshal(out.Data, &result) != nil || result.Execution != current || result.Execution == oldRead.Execution ||
+		result.CallId != "read-call" || result.OperationId != "wire-process" || result.State != "terminal" || result.ExitCode == nil || *result.ExitCode != 7 || result.StdoutBase64 != "c2F2ZWQ=" {
+		t.Fatal("current slot did not read the retained result", out.Status, out.Code, string(out.Data))
+	}
+	reads := n.reads
+	for _, stale := range []struct {
+		method, operation string
+		body              any
+	}{{"computer.process.read", "", oldRead}, {"computer.process.cancel", "stale-cancel", oldCancel}} {
+		raw, _ := json.Marshal(stale.body)
+		got, err := replaced[stale.method].Handle(context.Background(), desktop.Request{OperationID: stale.operation, Body: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		connectorExactOutcome(t, "replaced "+stale.method, got, desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
+	}
+	connectorExactOutcome(t, "current cancel", connectorMutationInvoke(t, s, "computer.process.cancel", "current-cancel", processWireCancel(t, s)),
+		desktop.Outcome{Status: "refused", Code: "PROCESS_CONTROL_LIFETIME_MISMATCH"})
+	if n.reads != reads || n.cancels != 0 || operationClaimed(s.root, "stale-cancel") || operationClaimed(s.root, "current-cancel") || publisher.publishes != 1 || n.spawns != 1 {
+		t.Fatal("replaced slot or refused control reached an effect or a claim")
+	}
+}
+
+// Cancel against a published exit on the original slot is refused before it
+// claims its operation ID or signals: already exited while the connector is
+// current, unavailable once it is withdrawn.
+func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
+	for _, mode := range []string{"current", "withdrawn"} {
+		t.Run(mode, func(t *testing.T) {
+			s, journal, n, _ := processWireFixture(t)
+			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			s.mutations.dependencies.repository = publisher
+			processWireStarted(t, s)
+			n.terminal = true
+			done := processCollectionDone(s, "wire-process")
+			close(n.completed)
+			awaitProcessCollectionDone(t, done)
+			want := desktop.Outcome{Status: "refused", Code: "PROCESS_ALREADY_EXITED"}
+			if mode == "withdrawn" {
+				connectorSlotHandle(t, s).Attachment().guard.Close()
+				want.Code = "PROCESS_UNAVAILABLE"
+			}
+			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
+			record, _ := ledgerRecord(s.mutations, "wire-process")
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.process.cancelling || record.process.cancelUnknown || !record.settled || publisher.publishes != 1 {
+				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})
 	}
