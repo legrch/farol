@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	check "github.com/legrch/farol/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -387,15 +389,33 @@ func connectorGateCall(ctx context.Context, method desktop.Method, operation str
 	return done
 }
 
-// connectorGateWaits fails if the call completed while the gate was held. The
-// window is bounded and only a premature completion can fail the test.
-func connectorGateWaits(t *testing.T, name string, done <-chan connectorGateResult) {
+// connectorGateQueue starts a call and returns only once that specific call is
+// blocked in the admission: the number of goroutines blocked in the gate's
+// select (counted from the goroutine stacks) must rise by exactly one. A call
+// that completes instead failed to wait. After the barrier a short window
+// still checks that the call has not completed.
+func connectorGateQueue(t *testing.T, name string, start func() <-chan connectorGateResult) <-chan connectorGateResult {
 	t.Helper()
+	base := connectorGateCount()
+	done := start()
+	deadline := time.Now().Add(10 * time.Second)
+	for connectorGateCount() != base+1 {
+		select {
+		case r := <-done:
+			t.Fatalf("%s passed the held admission: %+v %v", name, r.out, r.err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never blocked in the admission (blocked: %d, before: %d)", name, connectorGateCount(), base)
+		}
+		runtime.Gosched()
+	}
 	select {
 	case r := <-done:
 		t.Fatalf("%s passed the held admission: %+v %v", name, r.out, r.err)
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(20 * time.Millisecond):
 	}
+	return done
 }
 
 func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateResult) connectorGateResult {
@@ -457,8 +477,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	for _, op := range []operation{health, polling, reopen, closing} {
 		hold()
 		ctx, cancel := context.WithCancel(context.Background())
-		done := connectorGateCall(ctx, methods[op.method], op.id, op.body)
-		connectorGateWaits(t, op.name, done)
+		done := connectorGateQueue(t, op.name, func() <-chan connectorGateResult { return connectorGateCall(ctx, methods[op.method], op.id, op.body) })
 		cancel()
 		connectorGateRequireUnavailable(t, op.name, connectorGateResultOf(t, op.name, done))
 		<-s.effects
@@ -469,8 +488,9 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	// With a live context each waiter proceeds after release, in this order.
 	for _, op := range []operation{health, polling} {
 		hold()
-		done := connectorGateCall(context.Background(), methods[op.method], op.id, op.body)
-		connectorGateWaits(t, op.name, done)
+		done := connectorGateQueue(t, op.name, func() <-chan connectorGateResult {
+			return connectorGateCall(context.Background(), methods[op.method], op.id, op.body)
+		})
 		<-s.effects
 		connectorGateRequireOK(t, op.name, connectorGateResultOf(t, op.name, done))
 	}
@@ -504,8 +524,9 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	}
 	connectorGateExercise(t, s, "current stop binding", state, stop, failedUnavailable, succeeded)
 	hold()
-	done := connectorGateCall(context.Background(), methods[closing.method], closing.id, closing.body)
-	connectorGateWaits(t, closing.name, done)
+	done := connectorGateQueue(t, closing.name, func() <-chan connectorGateResult {
+		return connectorGateCall(context.Background(), methods[closing.method], closing.id, closing.body)
+	})
 	<-s.effects
 	connectorGateRequireOK(t, closing.name, connectorGateResultOf(t, closing.name, done))
 	if s.current != nil || endpoint.closes != 1 {
@@ -521,8 +542,9 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	}
 	connectorGateExercise(t, s, "original close verification", closedState, verifyClose, failedUnavailable, succeeded)
 	hold()
-	done = connectorGateCall(context.Background(), methods[reopen.method], reopen.id, reopen.body)
-	connectorGateWaits(t, reopen.name, done)
+	done = connectorGateQueue(t, reopen.name, func() <-chan connectorGateResult {
+		return connectorGateCall(context.Background(), methods[reopen.method], reopen.id, reopen.body)
+	})
 	<-s.effects
 	connectorGateRequireOK(t, reopen.name, connectorGateResultOf(t, reopen.name, done))
 	if s.current == nil || j.publications != 2 {
@@ -553,8 +575,7 @@ func connectorGateExercise(t *testing.T, s *computerConnector, name string, stat
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	done := run(ctx)
-	connectorGateWaits(t, name, done)
+	done := connectorGateQueue(t, name, func() <-chan connectorGateResult { return run(ctx) })
 	cancel()
 	got := connectorGateResultOf(t, name, done)
 	<-s.effects
@@ -567,8 +588,7 @@ func connectorGateExercise(t *testing.T, s *computerConnector, name string, stat
 	if err := s.enter(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	done = run(context.Background())
-	connectorGateWaits(t, name, done)
+	done = connectorGateQueue(t, name, func() <-chan connectorGateResult { return run(context.Background()) })
 	<-s.effects
 	if class := connectorGateClass(connectorGateResultOf(t, name, done)); class != wantOK {
 		t.Fatalf("%s after release: %s, want %s", name, class, wantOK)
@@ -590,6 +610,153 @@ func TestComputerConnectorAdmissionSerializesCatalogueVerification(t *testing.T)
 		return connectorGateResult{out: out, err: err}
 	}
 	connectorGateExercise(t, s, "catalogue verification", state, call, "outcome refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "outcome ok ")
+}
+
+// The connection-check entry points read and update the current slot's check
+// expectation. Each is driven with a valid Status scope, in the order a real
+// check uses them, and must wait for the admission, answer a cancelled waiter
+// with the store-unavailable failure while changing nothing, and succeed after
+// release.
+func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testing.T) {
+	previous := BuildID
+	BuildID = strings.Repeat("e", 64) // a connection-check scope carries the build as a digest
+	t.Cleanup(func() { BuildID = previous })
+	s, j, native, endpoint, in := newConnectorFixture(t)
+	hash := func(value string) string {
+		sum := sha256.Sum256([]byte(value))
+		return hex.EncodeToString(sum[:])
+	}
+	challenge := hash("visible-challenge")
+	in.ChallengeSha256 = &challenge
+	opened, err := s.Open(context.Background(), "open", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := verificationInvoke(t, endpoint.methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "check-call"})
+	verificationState(t, out, err)
+	proof, err := s.current.owner.CurrentVerification(context.Background())
+	if err != nil || proof == nil {
+		t.Fatal("no verification proof", err)
+	}
+	raw, err := json.Marshal(proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := s.root.store.Status(context.Background())
+	if err != nil || !status.ApprovalPresent {
+		t.Fatal("no approval", err)
+	}
+	b := opened.Endpoint.Binding
+	const parent, checkID = "check-parent", "11111111-1111-4111-8111-111111111111"
+	scope := check.Scope{Mode: check.Status, ScopeDigest: hash("scope"), BuildID: b.BuildId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId,
+		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: strconv.FormatUint(status.Generation, 10), TunnelID: "tunnel", AppName: "app", WorkspaceID: "work",
+		ChallengeDigest: challenge, AttachmentDigest: hash(string(raw)), CheckID: checkID, Model: "temporary-instant", PromptDigest: hash("prompt"), DocumentDigest: hash("document")}
+	if !check.ValidScope(scope) {
+		t.Fatal("fixture scope is not valid")
+	}
+	state := func() string {
+		slot := s.current
+		return fmt.Sprint(slot, slot.closing, slot.checkParentID, slot.expectedStatusCheckID, slot.statusCheckID, slot.statusSendRecorded, native.calls, j.publications, j.withdrawals, endpoint.closes)
+	}
+	const (
+		failedUnavailable = "failure COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
+		succeeded         = "outcome ok "
+	)
+	var confirmed string
+	connectorGateExercise(t, s, "current connection check", state, func(ctx context.Context) connectorGateResult {
+		_, err := s.CurrentConnectionCheck(ctx)
+		return connectorGateErr(err)
+	}, failedUnavailable, succeeded)
+	connectorGateExercise(t, s, "arm original status check", state, func(ctx context.Context) connectorGateResult {
+		return connectorGateErr(s.ArmOriginalStatusCheck(ctx, parent, checkID, scope))
+	}, failedUnavailable, succeeded)
+	if s.current.checkParentID != parent || s.current.expectedStatusCheckID != checkID {
+		t.Fatal("check was not armed")
+	}
+	connectorGateExercise(t, s, "record original status send", state, func(ctx context.Context) connectorGateResult {
+		return connectorGateErr(s.RecordOriginalStatusSend(ctx, parent, scope))
+	}, failedUnavailable, succeeded)
+	if !s.current.statusSendRecorded {
+		t.Fatal("send was not recorded")
+	}
+	// The public status call acknowledges the armed check on the socket.
+	query := wire.ComputerConnectorVerificationQuery{Binding: b, CheckId: &[]string{checkID}[0]}
+	out, err = verificationInvoke(t, endpoint.methods["computer.connector.verification"], query)
+	if got := verificationState(t, out, err); got.CheckId == nil || *got.CheckId != checkID {
+		t.Fatal("status call did not acknowledge the check")
+	}
+	connectorGateExercise(t, s, "confirm original connection check", state, func(ctx context.Context) connectorGateResult {
+		var err error
+		confirmed, err = s.ConfirmOriginalConnectionCheck(ctx, parent, scope)
+		return connectorGateErr(err)
+	}, failedUnavailable, succeeded)
+	if len(confirmed) != 64 {
+		t.Fatal("no confirmation receipt", confirmed)
+	}
+	connectorGateExercise(t, s, "retire original connection check", state, func(ctx context.Context) connectorGateResult {
+		return connectorGateErr(s.RetireOriginalConnectionCheck(ctx, parent, scope))
+	}, failedUnavailable, succeeded)
+	if s.current.checkParentID != "" || s.current.expectedStatusCheckID != "" {
+		t.Fatal("check was not retired")
+	}
+}
+
+// Shutdown cancels the lifetime first, so the slot is no longer current before
+// it waits for the admission, and retires the slot only once the admission is
+// free. A shutdown whose own context ends while waiting retires nothing.
+func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testing.T) {
+	s, j, _, endpoint, in := newConnectorFixture(t)
+	_, err := s.Open(context.Background(), "open", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := func() bool {
+		var live bool
+		guard := s.current.guard
+		if err := guard.WithConnectorCurrent(context.Background(), guard.host, func(value bool) error { live = value; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return live
+	}
+	if !current() || s.lifetime.Err() != nil {
+		t.Fatal("fixture slot is not current")
+	}
+	retired := func() bool { return s.current == nil || endpoint.closes != 0 || j.withdrawals != 0 }
+	for _, mode := range []string{"context ends", "admission freed"} {
+		if err := s.enter(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		done := connectorGateQueue(t, "shutdown "+mode, func() <-chan connectorGateResult {
+			result := make(chan connectorGateResult, 1)
+			go func() { result <- connectorGateErr(s.shutdown(ctx)) }()
+			return result
+		})
+		// Blocked in the admission, yet the lifetime is already cancelled and
+		// the slot is no longer current; nothing is retired.
+		if s.lifetime.Err() == nil || current() || retired() || s.current.closing {
+			t.Fatalf("%s: shutdown did not cancel first and leave the slot for the admission", mode)
+		}
+		if mode == "context ends" {
+			cancel()
+			if class := connectorGateClass(connectorGateResultOf(t, mode, done)); class != "failure COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+				t.Fatalf("%s: %s", mode, class)
+			}
+			<-s.effects
+			if retired() || s.current.closing {
+				t.Fatalf("%s: a cancelled shutdown retired the slot", mode)
+			}
+			continue
+		}
+		<-s.effects
+		if class := connectorGateClass(connectorGateResultOf(t, mode, done)); class != "outcome ok " {
+			t.Fatalf("%s: %s", mode, class)
+		}
+		cancel()
+		if s.current != nil || endpoint.closes != 1 || j.withdrawals != 1 {
+			t.Fatal("shutdown did not retire the slot once the admission was free")
+		}
+	}
 }
 
 // Characterization of the start window: the connector endpoint may begin
@@ -798,22 +965,35 @@ func (n *serialMutationNative) Mutate(ctx context.Context, input port.MutationRe
 	return n.chatMutationNative.Mutate(ctx, input)
 }
 
-// connectorGateBlocked waits, bounded, until n goroutines are blocked in select
-// inside the connector's admission gate (enter). It reads goroutine stacks, so
-// it observes the blocking itself instead of assuming it after a delay.
+// connectorGateCount reports how many goroutines are blocked in select inside
+// the connector's admission gate (enter). It reads goroutine stacks, so it
+// observes the blocking itself instead of assuming it after a delay.
+func connectorGateCount() int {
+	buffer := make([]byte, 1<<20)
+	for {
+		n := runtime.Stack(buffer, true)
+		if n < len(buffer) {
+			buffer = buffer[:n]
+			break
+		}
+		buffer = make([]byte, 2*len(buffer))
+	}
+	count := 0
+	for _, g := range strings.Split(string(buffer), "\n\n") {
+		header, _, _ := strings.Cut(g, "\n")
+		if strings.Contains(header, "[select") && strings.Contains(g, "(*computerConnector).enter(") {
+			count++
+		}
+	}
+	return count
+}
+
+// connectorGateBlocked waits, bounded, until exactly n goroutines are blocked
+// in the admission gate.
 func connectorGateBlocked(n int) bool {
 	deadline := time.Now().Add(10 * time.Second)
-	buffer := make([]byte, 1<<20)
 	for time.Now().Before(deadline) {
-		stacks := string(buffer[:runtime.Stack(buffer, true)])
-		count := 0
-		for _, g := range strings.Split(stacks, "\n\n") {
-			header, _, _ := strings.Cut(g, "\n")
-			if strings.Contains(header, "[select") && strings.Contains(g, "(*computerConnector).enter(") {
-				count++
-			}
-		}
-		if count == n {
+		if connectorGateCount() == n {
 			return true
 		}
 		runtime.Gosched()
