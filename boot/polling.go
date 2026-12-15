@@ -54,15 +54,16 @@ func (s *computerConnector) pollingMethod() desktop.Method {
 		if err != nil {
 			return desktop.InvalidRequest()
 		}
-		if err := s.enter(ctx); err != nil {
+		scope, err := s.enter(ctx)
+		if err != nil {
 			return desktop.Result(nil, err)
 		}
-		defer func() { <-s.effects }()
-		slot := s.current
-		if slot == nil || slot.closing || slot.startupUncertain || connectordesktop.BindingFromWire(input.Binding) != slot.opened.Endpoint.Binding {
+		defer scope.Leave()
+		slot := scope.Current()
+		if slot == nil || slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(input.Binding) != slot.Opened().Endpoint.Binding {
 			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
-		observed, err := slot.owner.ObservePolling(ctx, connectorsvc.ObservePollingQuery{Cycles: cycles, Errors: errors, LastSuccessMillis: last})
+		observed, err := slot.Attachment().owner.ObservePolling(ctx, connectorsvc.ObservePollingQuery{Cycles: cycles, Errors: errors, LastSuccessMillis: last})
 		if err != nil {
 			return desktop.Result(nil, err)
 		}

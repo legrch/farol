@@ -90,6 +90,13 @@ func (s *Store) StopStatus(ctx context.Context) (StopState, error) {
 	}, nil
 }
 
+// StopRestricted reports whether a durable original Stop is pending, which
+// refuses an ordinary connector Close. A failed status read is returned as is.
+func (s *Store) StopRestricted(ctx context.Context) (bool, error) {
+	state, err := s.StopStatus(ctx)
+	return state.Restricted, err
+}
+
 // ObserveOriginalStop returns only the original protected phase. It cannot
 // issue a fresh effect permit or fabricate historical delivery after restart.
 func (s *Store) ObserveOriginalStop(ctx context.Context, id string) (stop.StopEntry, error) {

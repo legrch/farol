@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/port"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -18,7 +20,7 @@ func stopOwnerFixture(t *testing.T) (*computerConnector, *connectorJournalFixtur
 	t.Helper()
 	s, j, _, _, in := connectorMutationFixture(t)
 	reason := "owner_stop"
-	binding := s.current.opened.Endpoint.Binding
+	binding := s.slotNow().Opened().Endpoint.Binding
 	closed, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason})
 	if err != nil || closed == nil || closed.Recovery == nil || *closed.Recovery != "settled" {
 		t.Fatal("fixture did not close original", closed, err)
@@ -28,8 +30,8 @@ func stopOwnerFixture(t *testing.T) (*computerConnector, *connectorJournalFixtur
 
 func TestOwnerStoppedHealthUsesOriginalRetiredOwnerWithoutEffects(t *testing.T) {
 	s, j, _, query := stopOwnerFixture(t)
-	origin := s.closed
-	attempts, revision, withdrawals := len(s.recentOpens), j.revision, j.withdrawals
+	origin := s.sessionFixture().Closed()
+	attempts, revision, withdrawals := s.sessionFixture().RecentOpens(), j.revision, j.withdrawals
 	expiry := j.approval.ExpiresAt
 	got := healthRead(t, s, query)
 	if got.State != "stopped" || got.Reason != "owner_stopped" || got.LocalReady || got.ObservedAtMillis == nil || got.ValidUntilMillis == nil || got.LastPollSuccessMillis != nil || got.LastResponseAcceptedMillis != nil || got.NextRetryMillis != nil {
@@ -37,10 +39,10 @@ func TestOwnerStoppedHealthUsesOriginalRetiredOwnerWithoutEffects(t *testing.T) 
 	}
 	j.clock.now = j.clock.now.Add(time.Second)
 	next := healthRead(t, s, query)
-	if *next.ObservedAtMillis == *got.ObservedAtMillis || s.current != nil || s.closed != origin || origin.consumed || len(s.recentOpens) != attempts || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || s.mutations.recoveryReserved {
+	if *next.ObservedAtMillis == *got.ObservedAtMillis || s.slotNow() != nil || s.sessionFixture().Closed() != origin || origin.Consumed || s.sessionFixture().RecentOpens() != attempts || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || s.mutations.recoveryReserved {
 		t.Fatal("negative read altered lifecycle or authority")
 	}
-	if _, err := origin.retiredOwner.Reconnect(context.Background()); err == nil {
+	if _, err := origin.Attachment.owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("negative read reactivated old authority")
 	}
 }
@@ -58,11 +60,11 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "snapshot":
 				query.Snapshot = healthWireQuery(uint64(s.clock.Now().UnixMilli()), query.Binding).Snapshot
 			case "consumed":
-				s.closed.consumed = true
+				s.sessionFixture().Closed().Consumed = true
 			case "cause":
-				s.closed.ownerStopped = false
+				s.sessionFixture().Closed().OwnerStopped = false
 			case "owner":
-				s.closed.owner = "foreign"
+				s.sessionFixture().Closed().OwnerID = "foreign"
 			case "settings":
 				_, _ = s.root.guard.deactivate()
 			case "expired":
@@ -102,16 +104,16 @@ func TestGenericOrFailedCloseCannotProduceOwnerStoppedHealth(t *testing.T) {
 	for _, mode := range []string{"generic", "endpoint-failure", "startup-unknown"} {
 		t.Run(mode, func(t *testing.T) {
 			s, _, _, _, _ := connectorMutationFixture(t)
-			binding := s.current.opened.Endpoint.Binding
+			binding := s.slotNow().Opened().Endpoint.Binding
 			reason := "owner_stop"
 			request := wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason}
 			switch mode {
 			case "generic":
 				request.Reason = nil
 			case "endpoint-failure":
-				s.current.endpoint.(*connectorEndpointFixture).fail = true
+				s.slotNow().Transport().(*connectorEndpointFixture).fail = true
 			case "startup-unknown":
-				s.current.startupUncertain = true
+				s.sessionFixture().MarkStartupUncertain()
 			}
 			_, err := s.Close(context.Background(), "close", request)
 			if (err != nil) != (mode != "generic") {
@@ -127,32 +129,34 @@ func TestGenericOrFailedCloseCannotProduceOwnerStoppedHealth(t *testing.T) {
 // Deterministic injected endpoint ordering, not a native scheduling witness.
 func TestOwnerStopRenewalReadAfterGuardClosureKeepsKnownAcknowledgement(t *testing.T) {
 	s, j, _, _, _ := connectorMutationFixture(t)
-	slot := s.current
-	if slot.renewalScope == nil {
+	slot := s.slotNow()
+	if slot.Attachment().renewal == nil {
 		t.Fatal("fixture lacks original renewal scope")
 	}
 	checked := false
-	slot.endpoint = recoveryClosingEndpoint{connectorEndpoint: slot.endpoint, after: func() {
-		called := false
-		err := s.root.withRenewalCurrent(context.Background(), slot.renewalScope, func() error { called = true; return nil })
-		if err == nil || called {
-			t.Fatal("closed guard allowed renewal currentness")
-		}
-		checked = true
-	}}
+	s.sessionFixture().WrapTransport(func(transport port.ConnectorTransport) port.ConnectorTransport {
+		return recoveryClosingEndpoint{connectorEndpoint: transport, after: func() {
+			called := false
+			err := s.root.withRenewalCurrent(context.Background(), slot.Attachment().renewal, func() error { called = true; return nil })
+			if err == nil || called {
+				t.Fatal("closed guard allowed renewal currentness")
+			}
+			checked = true
+		}}
+	})
 	reason := "owner_stop"
-	closed, err := s.Close(context.Background(), "owner-stop-after-renewal", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(slot.opened.Endpoint.Binding), Reason: &reason})
+	closed, err := s.Close(context.Background(), "owner-stop-after-renewal", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(slot.Opened().Endpoint.Binding), Reason: &reason})
 	if err != nil || closed == nil || !closed.Closed {
 		t.Fatalf("known successful closure lost to renewal: %+v %v", closed, err)
 	}
-	if !checked || s.current != nil || j.withdrawals != 1 || j.publications != 1 {
+	if !checked || s.slotNow() != nil || j.withdrawals != 1 || j.publications != 1 {
 		t.Fatal("close did not retain original acknowledgement")
 	}
 	got := healthRead(t, s, wire.ComputerConnectorHealthRequest{Binding: closed.Binding, ExpectedInstanceId: closed.Binding.RuntimeId})
 	if got.State != "stopped" || got.Reason != "owner_stopped" || got.LocalReady {
 		t.Fatal("original confirmed stop was not observable", got)
 	}
-	if _, err := slot.owner.Reconnect(context.Background()); err == nil {
+	if _, err := slot.Attachment().owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("negative stop revived old admission")
 	}
 }
@@ -184,7 +188,7 @@ func TestOwnerStopPresentationRefusalCannotEraseAcknowledgedClose(t *testing.T) 
 	if err != nil || closed == nil || !closed.Closed {
 		t.Fatalf("presentation refusal erased known close: %+v %v", closed, err)
 	}
-	if s.current != nil || endpoint.closes != 1 || j.withdrawals != 1 || j.publications != 1 || s.closed == nil || s.closed.ownerStopped {
+	if s.slotNow() != nil || endpoint.closes != 1 || j.withdrawals != 1 || j.publications != 1 || s.sessionFixture().Closed() == nil || s.sessionFixture().Closed().OwnerStopped {
 		t.Fatal("presentation refusal changed closure or invented stopped proof")
 	}
 	out, err := healthCall(t, s, context.Background(), wire.ComputerConnectorHealthRequest{Binding: closed.Binding, ExpectedInstanceId: closed.Binding.RuntimeId}, "")

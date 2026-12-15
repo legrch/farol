@@ -270,6 +270,12 @@ func (s *chatComputerStore) StopStatus(context.Context) (accessrepo.StopState, e
 	return accessrepo.StopState{}, nil
 }
 
+// StopRestricted is the connector Close view of the same fresh Stop custody.
+func (s *chatComputerStore) StopRestricted(ctx context.Context) (bool, error) {
+	state, err := s.StopStatus(ctx)
+	return state.Restricted, err
+}
+
 func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
 	if s.fault == "status-after" && s.admits > 0 {
 		return accessrepo.Status{}, errors.New("controlled status unavailable")

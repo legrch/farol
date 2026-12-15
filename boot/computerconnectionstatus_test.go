@@ -34,7 +34,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 		}
 	})
 	ctx := context.Background()
-	out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{
+	out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{
 		Challenge: "visible-challenge", WorkspaceId: "work", CallId: "existing-attachment",
 	})
 	_ = verificationState(t, out, err)
@@ -74,7 +74,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 		!strings.Contains(prompt, "with no arguments") {
 		t.Fatal("original Go prompt/nonce", err)
 	}
-	if owner.ReceiptAvailable(ctx, id) || s.current.expectedStatusCheckID != "" {
+	if owner.ReceiptAvailable(ctx, id) || s.slotNow().ExpectedStatusCheckID() != "" {
 		t.Fatal("saved attachment or preparation counted as fresh evidence")
 	}
 	if _, err = owner.Arm(ctx, id); err != nil {
@@ -88,7 +88,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	wrong := "49a0cb44-5c67-4aae-9b56-41db024507d3"
 	wrongQuery := query
 	wrongQuery.CheckId = &wrong
-	out, err = verificationInvoke(t, s.verificationObservationMethodFor(s.current), wrongQuery)
+	out, err = verificationInvoke(t, s.verificationObservationMethodFor(s.slotNow()), wrongQuery)
 	if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, id) {
 		t.Fatal("wrong provider ID accepted")
 	}
@@ -102,7 +102,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	}
 	passive := query
 	passive.CheckId = nil
-	out, err = verificationInvoke(t, s.verificationObservationMethodFor(s.current), passive)
+	out, err = verificationInvoke(t, s.verificationObservationMethodFor(s.slotNow()), passive)
 	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !owner.ReceiptAvailable(ctx, id) {
 		t.Fatal("argument-free provider call was not observed")
 	}
@@ -166,7 +166,7 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 	if initial.Receipt != nil || native.calls != 0 {
 		t.Fatal("status performed List or invented proof")
 	}
-	out, err = verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "initial-proof"})
+	out, err = verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "initial-proof"})
 	proof := verificationState(t, out, err)
 	if proof.Receipt == nil || native.calls != 1 {
 		t.Fatal("fixture needs exactly one original verification")
@@ -180,7 +180,7 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 	}
 	// Model the original Go owner arming a fresh status check on this slot.
 	checkID := "fresh-status-check"
-	s.current.expectedStatusCheckID = checkID
+	s.sessionFixture().SetStatusCheck(checkID, s.slotNow().StatusCheckID())
 	checkedQuery := query
 	checkedQuery.CheckId = &checkID
 	out, err = verificationInvoke(t, s.verificationObservationMethod(), checkedQuery)
@@ -211,8 +211,7 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 		t.Fatal("unarmed nonce was acknowledged")
 	}
 	// Simulate retirement of the old original and a fresh original slot owner.
-	s.current.expectedStatusCheckID = otherID
-	s.current.statusCheckID = ""
+	s.sessionFixture().SetStatusCheck(otherID, "")
 	out, err = verificationInvoke(t, method, checkedQuery)
 	late := verificationState(t, out, err)
 	if late.CheckId != nil {
@@ -227,11 +226,9 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 	}
 	// Even a matching public binding cannot transfer an old endpoint's method
 	// to another retained slot. This is a synthetic slot-identity regression.
-	original := s.current
-	other := *original
-	s.current = &other
+	original := s.sessionFixture().ReplaceCurrent(s.sessionFixture().CopyCurrent())
 	out, err = verificationInvoke(t, method, query)
-	s.current = original
+	s.sessionFixture().ReplaceCurrent(original)
 	if err == nil && out != nil && out.Status == "ok" {
 		t.Fatal("old socket observed a different retained slot")
 	}
@@ -259,9 +256,9 @@ func TestConnectorSocketObservationRechecksCurrentAuthority(t *testing.T) {
 			case "expired":
 				journal.clock.now = journal.clock.now.Add(24 * time.Hour)
 			case "startup-unknown":
-				s.current.startupUncertain = true
+				s.sessionFixture().MarkStartupUncertain()
 			case "closing":
-				s.current.closing = true
+				s.sessionFixture().MarkClosing(true)
 			case "crossed-binding":
 				query.Binding.RuntimeId = "foreign"
 			case "cancelled":
@@ -302,7 +299,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 		}
 	})
 	ctx := context.Background()
-	out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{
+	out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{
 		Challenge: "visible-challenge", WorkspaceId: "work", CallId: "existing-attachment",
 	})
 	_ = verificationState(t, out, err)
@@ -333,7 +330,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
 	}
-	socket := s.verificationObservationMethodFor(s.current)
+	socket := s.verificationObservationMethodFor(s.slotNow())
 	argumentFree := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding}
 	armed := func(id, fingerprint string) check.Entry {
 		t.Helper()
@@ -414,7 +411,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 		}
 	})
 	ctx := context.Background()
-	out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{
+	out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{
 		Challenge: "visible-challenge", WorkspaceId: "work", CallId: "existing-attachment",
 	})
 	_ = verificationState(t, out, err)
@@ -454,7 +451,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	if _, err = owner.Arm(ctx, id); err != nil {
 		t.Fatal("arm", err)
 	}
-	s.current.closing = true
+	s.sessionFixture().MarkClosing(true)
 	// The explicit host-pipe advance carries the recorded Send to the real owner
 	// and maps its classified failure to the outcome the caller sees. The
 	// recorder keeps the owner's own error, so one Send proves both the
@@ -464,7 +461,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 		OperationID: "0311add3-b03c-4f89-b916-aea6a0a39243",
 		Body:        []byte(`{"operationId":"` + id + `","stage":"sent"}`),
 	})
-	s.current.closing = false
+	s.sessionFixture().MarkClosing(false)
 	if !errors.Is(recorder.err, check.ErrUnknown) || !errors.Is(recorder.err, check.ErrSendUnrecorded) {
 		t.Fatal("an unrecorded Send was swallowed or not classified", recorder.err)
 	}
@@ -475,7 +472,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	if e, ok, err := store.CheckStatus(ctx, id); err != nil || !ok || e.Phase != check.OutcomeUnknown {
 		t.Fatal("the journal does not show the check ended unknown", e.Phase, err)
 	}
-	out, err = verificationInvoke(t, s.verificationObservationMethodFor(s.current), wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding})
+	out, err = verificationInvoke(t, s.verificationObservationMethodFor(s.slotNow()), wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding})
 	if state := verificationState(t, out, err); state.CheckId != nil {
 		t.Fatal("an argument-free call acknowledged a check whose Send was not recorded")
 	}
@@ -527,7 +524,7 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 	})
 	newSocket := endpoint.methods["computer.connector.verification"]
 	ctx := context.Background()
-	out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{
+	out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{
 		Challenge: "visible-challenge", WorkspaceId: "work", CallId: "reopened-attachment",
 	})
 	_ = verificationState(t, out, err)

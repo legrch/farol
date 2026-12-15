@@ -59,7 +59,7 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 			used := s.root.used.Len()
 			native := s.root.native.(*settingsNativeFixture)
 			calls := native.calls
-			out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-missing-approval-check"})
+			out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-missing-approval-check"})
 			if mode == "missing" || mode == "already-unknown" {
 				if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(out.Data) != 0 {
 					t.Fatalf("known missing approval became unknown or authorized: %+v %v", out, err)
@@ -189,7 +189,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 	start := store.clock.Now()
 	original := s.root.publication.approval.Clone()
 	receipt := s.root.publication.receipt
-	ceiling, err := s.current.owner.ExecutionCeiling(context.Background())
+	ceiling, err := s.slotNow().Attachment().owner.ExecutionCeiling(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,11 +198,11 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 		if got := renewalList(t, endpoint.methods, out.Execution); got.Status != "ok" {
 			t.Fatalf("%dh: %+v", hours, got)
 		}
-		if connectordesktop.BindingToWire(s.current.opened.Endpoint.Binding) != out.Endpoint.Binding || connectordesktop.ExecutionToWire(s.current.opened.Execution) != out.Execution ||
+		if connectordesktop.BindingToWire(s.slotNow().Opened().Endpoint.Binding) != out.Endpoint.Binding || connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution) != out.Execution ||
 			s.root.publication.receipt != receipt || !reflect.DeepEqual(s.root.publication.approval, original) {
 			t.Fatal("renewal replaced host, participant or original publication")
 		}
-		after, err := s.current.owner.ExecutionCeiling(context.Background())
+		after, err := s.slotNow().Attachment().owner.ExecutionCeiling(context.Background())
 		if err != nil || !reflect.DeepEqual(ceiling, after) {
 			t.Fatal("original seal changed", err)
 		}
@@ -227,7 +227,7 @@ func TestComputerRenewalCoalescesConcurrentNewAdmissions(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := s.current.route.admit(context.Background(), authority.List)
+			_, err := s.slotNow().Attachment().route.admit(context.Background(), authority.List)
 			errs <- err
 		}()
 	}
@@ -245,13 +245,13 @@ func TestComputerRenewalCoalescesConcurrentNewAdmissions(t *testing.T) {
 
 func TestComputerRenewalKeepsExistingExecutionDeadline(t *testing.T) {
 	s, store, _, _ := renewalFixture(t, true)
-	old, err := s.current.route.admit(context.Background(), authority.List)
+	old, err := s.slotNow().Attachment().route.admit(context.Background(), authority.List)
 	if err != nil {
 		t.Fatal(err)
 	}
 	deadline := old.Deadline()
 	store.clock.now = store.approval.ExpiresAt
-	if _, err := s.current.route.admit(context.Background(), authority.List); err != nil {
+	if _, err := s.slotNow().Attachment().route.admit(context.Background(), authority.List); err != nil {
 		t.Fatal(err)
 	}
 	if !old.Deadline().Equal(deadline) {
@@ -390,7 +390,7 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 				case "withdraw":
 					_, _ = s.root.guard.deactivate()
 				case "host-close":
-					s.current.guard.close()
+					s.slotNow().Attachment().guard.Close()
 				case "lifetime-cancel":
 					s.cancel()
 				case "caller-cancel":
@@ -407,7 +407,7 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 			if err := s.root.freezeForRetirement(context.Background()); err != nil {
 				t.Fatal("known acknowledgement prevented clean retirement", err)
 			}
-			if _, err := s.current.route.admit(context.Background(), authority.List); err == nil || store.updates != 1 {
+			if _, err := s.slotNow().Attachment().route.admit(context.Background(), authority.List); err == nil || store.updates != 1 {
 				t.Fatal("closed authority revived or effect repeated")
 			}
 		})
@@ -426,7 +426,7 @@ func TestComputerRenewalKnownPreWriteRevocationDoesNotBecomeUnknown(t *testing.T
 		s.root.publication.refreshCount != 0 || !reflect.DeepEqual(store.approval, previous) {
 		t.Fatal("known revocation corrupted acknowledgement/uncertainty")
 	}
-	if _, err := s.current.route.admit(context.Background(), authority.List); err == nil || store.updates != 1 {
+	if _, err := s.slotNow().Attachment().route.admit(context.Background(), authority.List); err == nil || store.updates != 1 {
 		t.Fatal("revocation renewed or repeated")
 	}
 	if err := s.root.freezeForRetirement(context.Background()); err != nil {
@@ -451,7 +451,7 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 					case "withdraw":
 						_, _ = s.root.guard.deactivate()
 					case "host-close":
-						s.current.guard.close()
+						s.slotNow().Attachment().guard.Close()
 					case "lifetime-cancel":
 						s.cancel()
 					case "caller-cancel":
@@ -463,7 +463,7 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 				}
 				var selected *connectorRenewalScope
 				if scope == "connector" {
-					selected = s.current.renewalScope
+					selected = s.slotNow().Attachment().renewal
 				}
 				if err := s.root.refreshApproval(ctx, selected); err == nil || s.root.unknown || store.updates != 1 ||
 					store.revision != revision || !reflect.DeepEqual(store.approval, previous) ||
@@ -519,7 +519,7 @@ func TestComputerRenewalProactiveHeartbeatAndStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan struct{})
-	go func() { defer close(done); s.pollRenewal(ctx, s.current.renewalScope, ticks) }()
+	go func() { defer close(done); s.pollRenewal(ctx, s.slotNow().Attachment().renewal, ticks) }()
 	// Tick time is not consent and is intentionally old. Root samples the
 	// independently current clock inside its guarded owner read.
 	ticks <- time.UnixMilli(1)
@@ -553,7 +553,7 @@ func TestComputerRenewalClosedConnectorDoesNotBlockSettings(t *testing.T) {
 		if got, err := s.root.settingsList(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.publication.receipt, WorkspaceId: "work", RelativePath: "."}); err != nil || got == nil {
 			t.Fatal("closed scope poisoned independent Settings", hours, err)
 		}
-		if s.root.renewal != nil || s.current != nil {
+		if s.root.renewal != nil || s.slotNow() != nil {
 			t.Fatal("Settings reopened connector")
 		}
 	}

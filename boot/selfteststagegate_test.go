@@ -72,7 +72,7 @@ func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 func TestScratchReservationBlocksFileMutationBeforeEffect(t *testing.T) {
 	s, _, journal, native, _ := connectorMutationFixture(t)
 	s.mutations.operations["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
-	if out, err := s.mutate(context.Background(), s.current, "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
+	if out, err := s.mutate(context.Background(), s.slotNow(), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("connector mutation crossed scratch reservation", out, err)
 	}
 	owner, _, ownerJournal, ownerNative, in := settingsEditFixture(t)

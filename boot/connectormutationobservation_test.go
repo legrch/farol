@@ -22,7 +22,7 @@ func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connecto
 	if _, err := s.Open(context.Background(), "open", in); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := s.mutationObservation(context.Background(), s.current)
+	reader, err := s.mutationObservation(context.Background(), s.slotNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestConnectorMutationReadGuardUsesCurrentReadLease(t *testing.T) {
 	if err := reader.WithMutationObservation(context.Background(), id, "work", "note.md", inspect); err == nil || called != 1 {
 		t.Fatal("expired original read lease renewed", err, called)
 	}
-	fresh, err := s.mutationObservation(context.Background(), s.current)
+	fresh, err := s.mutationObservation(context.Background(), s.slotNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,9 +71,9 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 			case "traversal":
 				path = "../note.md"
 			case "withdrawn":
-				s.current.guard.close()
+				s.slotNow().Attachment().guard.Close()
 			case "revoked":
-				journal.RevokeParticipant(s.current.opened.Execution.ParticipantID)
+				journal.RevokeParticipant(s.slotNow().Opened().Execution.ParticipantID)
 			case "excluded":
 				journal.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/disposable/note.md"}}
 				journal.PutApproval(journal.approval)
@@ -91,7 +91,7 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 	if _, err := s.Open(context.Background(), "open", in); err != nil {
 		t.Fatal(err)
 	}
-	if reader, err := s.mutationObservation(context.Background(), s.current); err == nil || reader != nil {
+	if reader, err := s.mutationObservation(context.Background(), s.slotNow()); err == nil || reader != nil {
 		t.Fatal("list-only connector obtained metadata read", err)
 	}
 }
@@ -129,7 +129,7 @@ func TestConnectorMutationReadOriginalReceiptAndFinalWithdrawal(t *testing.T) {
 		}
 		records := &connectorObservationRecordFixture{record: completed}
 		if withdraw {
-			records.after = s.current.guard.close
+			records.after = s.slotNow().Attachment().guard.Close
 		}
 		reader, err := mutationsvc.NewConnectorObserver(mutationsvc.ConnectorOwner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}, records, guard)
 		if err != nil {

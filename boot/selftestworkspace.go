@@ -53,7 +53,7 @@ func selfTestReadFailure(name, operation string, err error) selfTestStep {
 // stored or exposed. The read step uses the pinned scratch adapter.
 func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call string) selfTestStep {
 	step := selfTestStep{Name: name, Operation: call, Status: "unknown"}
-	if p == nil || p.run == nil || p.connector == nil || p.slot == nil || p.slot.route == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(call) {
+	if p == nil || p.run == nil || p.connector == nil || p.slot == nil || p.slot.Attachment().route == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(call) {
 		return step
 	}
 	if name == "read" {
@@ -96,10 +96,11 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 		ledger.mu.Unlock()
 	}()
 	ctx = bounded
-	if err := p.connector.checkMutationSlot(ctx, p.slot, p.slot.opened.Execution); err != nil {
+	execution := p.slot.Opened().Execution
+	if err := p.connector.checkMutationSlot(ctx, p.slot, execution); err != nil {
 		return selfTestReadFailure(name, call, err)
 	}
-	e := p.slot.opened.Execution
+	e := p.slot.Opened().Execution
 	epoch, err := strconv.ParseUint(e.TaskEpoch, 10, 64)
 	if err != nil || strconv.FormatUint(epoch, 10) != e.TaskEpoch {
 		return step
@@ -109,7 +110,7 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 		return step
 	}
 	binding := operationBinding(e.OwnerID, e.SessionID, e.TaskID, epoch, e.ParticipantID, e.TurnID)
-	route := *p.slot.route
+	route := *p.slot.Attachment().route
 	if name == "list" || name == "search" || name == "directory search" {
 		list, _ := route.workspace.(port.ScratchBoundList)
 		search, _ := route.workspace.(port.ScratchBoundSearch)

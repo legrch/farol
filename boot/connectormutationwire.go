@@ -21,11 +21,12 @@ import (
 // Release this short admission gate before repository or native IO; the original
 // execution/read lease rechecks authority at the existing effect/disclosure gates.
 func (s *computerConnector) checkMutationSlot(ctx context.Context, slot *connectorSlot, current connectordomain.Execution) error {
-	if err := s.enter(ctx); err != nil {
+	scope, err := s.enter(ctx)
+	if err != nil {
 		return err
 	}
-	defer func() { <-s.effects }()
-	if slot == nil || s.current != slot || slot.closing || slot.startupUncertain || slot.opened.Execution != current || s.mutations == nil || s.mutations.computer != s.root {
+	defer scope.Leave()
+	if slot == nil || scope.Current() != slot || slot.Closing() || slot.StartupUncertain() || slot.Opened().Execution != current || s.mutations == nil || s.mutations.computer != s.root {
 		return workspacect.StoreUnavailable()
 	}
 	return nil
@@ -44,16 +45,16 @@ func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace
 	if o.ConnectorGeneration == 0 || o.TaskEpoch == 0 || o.TaskEpoch > state.MaxSafeInteger || o.Generation == 0 || o.Generation > state.MaxSafeInteger {
 		return invalid()
 	}
-	current := slot.opened.Execution
+	current := slot.Opened().Execution
 	origin := wire.ComputerConnectorMutationOrigin{
-		Binding:   wire.ComputerConnectorBinding{BuildId: o.BuildID, ProfileId: slot.opened.Endpoint.Binding.ProfileID, BackendGeneration: o.BackendGeneration, RuntimeId: o.RuntimeID, ConnectorGeneration: desktop.Decimal(o.ConnectorGeneration)},
+		Binding:   wire.ComputerConnectorBinding{BuildId: o.BuildID, ProfileId: slot.Opened().Endpoint.Binding.ProfileID, BackendGeneration: o.BackendGeneration, RuntimeId: o.RuntimeID, ConnectorGeneration: desktop.Decimal(o.ConnectorGeneration)},
 		Execution: wire.ComputerConnectorExecution{OwnerId: current.OwnerID, SessionId: o.SessionID, TaskId: o.TaskID, TaskEpoch: desktop.Decimal(o.TaskEpoch), ParticipantId: o.ParticipantID, TurnId: o.TurnID, Generation: desktop.Decimal(o.Generation)},
 		CallId:    o.CallID, Operation: o.Operation,
 	}
 	var before *string
 	if input != nil {
 		_, kind := connectorMutationTarget(input)
-		if connectordesktop.BindingFromWire(origin.Binding) != slot.opened.Endpoint.Binding || connectordesktop.ExecutionFromWire(origin.Execution) != current || origin.CallId != call || origin.Operation != string(kind) || desktop.Decimal(out.ComputerGeneration) != slot.guard.publication.Generation {
+		if connectordesktop.BindingFromWire(origin.Binding) != slot.Opened().Endpoint.Binding || connectordesktop.ExecutionFromWire(origin.Execution) != current || origin.CallId != call || origin.Operation != string(kind) || desktop.Decimal(out.ComputerGeneration) != slot.Publication().Generation {
 			return invalid()
 		}
 		switch v := input.(type) {
@@ -127,7 +128,7 @@ func (s *computerConnector) mutationMethods(slot *connectorSlot) map[string]desk
 			outcome, failure := connectorMutationOutcome(nil, err)
 			path, _ := connectorMutationTarget(op)
 			return outcome.WithRefusalReason(func(code string) string {
-				return authority.WriteRefusalReason(code, slot.route.sealed, workspace, path)
+				return authority.WriteRefusalReason(code, slot.Attachment().route.sealed, workspace, path)
 			}), failure
 		}
 		path, _ := connectorMutationTarget(op)

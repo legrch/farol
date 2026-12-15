@@ -18,7 +18,7 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil || execution == nil || execution.binding.Identity.OperationID != id || execution.binding.WorkspaceID != "work" || execution.binding.Version != 4 || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("factory selected or admitted incorrectly", err)
 	}
@@ -27,10 +27,10 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 	}
 	changed := in.Publication
 	changed.Generation = "99"
-	if out, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, connectordesktop.PublicationFromWire(changed)); err == nil || out != nil {
+	if out, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(changed)); err == nil || out != nil {
 		t.Fatal("changed publication accepted")
 	}
-	if _, err := s.newConnectorSelfTest(context.Background(), s.current, "work", "invalid", connectordesktop.PublicationFromWire(in.Publication)); err == nil {
+	if _, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", "invalid", connectordesktop.PublicationFromWire(in.Publication)); err == nil {
 		t.Fatal("invalid identity accepted")
 	}
 	if err := s.closeSlot(context.Background(), ""); err != nil {

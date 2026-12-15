@@ -54,7 +54,7 @@ func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func
 		endpoint.value = wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: "/fixture/connector.sock", Token: strings.Repeat("a", 64)}
 		endpoint.methods = methods
 		return endpoint, nil
-	})
+	}, nil, readConnectorJournal{p.store})
 	if err != nil {
 		t.Fatal(err)
 	}

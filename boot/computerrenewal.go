@@ -217,15 +217,12 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connect
 
 // Wall-clock expiry is rechecked on every new request after wake; this poll is
 // only proactive coverage. A failed attempt ends polling, never retries an effect.
-func (s *computerConnector) startRenewal(slot *connectorSlot, scope *connectorRenewalScope) {
-	ctx, cancel := context.WithCancel(s.lifetime)
-	slot.renewalCancel, slot.renewalDone = cancel, make(chan struct{})
-	go func() {
-		defer close(slot.renewalDone)
+func (s *computerConnector) startRenewal(admitted *connectorScope, scope *connectorRenewalScope) {
+	admitted.StartRenewal(func(ctx context.Context) {
 		timer := time.NewTicker(time.Minute)
 		defer timer.Stop()
 		s.pollRenewal(ctx, scope, timer.C)
-	}()
+	})
 }
 
 func (s *computerConnector) pollRenewal(ctx context.Context, scope *connectorRenewalScope, ticks <-chan time.Time) {
