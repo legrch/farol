@@ -22,23 +22,28 @@ import (
 
 // Real existing root, connector and ledger owners; injected journals, endpoint,
 // workspace and process doubles only. No native/host/client closure qualification.
-type recoveryClosingEndpoint struct {
-	connectorEndpoint
-	after func()
-}
-
-func (e recoveryClosingEndpoint) Close(ctx context.Context) error {
-	err := e.connectorEndpoint.Close(ctx)
-	e.after()
-	return err
+// healthStoppedQuery is the owner-stopped health query of the endpoint's
+// current slot.
+func healthStoppedQuery(t *testing.T, s *computerConnector) wire.ComputerConnectorHealthRequest {
+	t.Helper()
+	binding := connectorEndpointOf(t, s).current(t).Endpoint.Binding
+	return wire.ComputerConnectorHealthRequest{Binding: binding, ExpectedInstanceId: binding.RuntimeId}
 }
 
 func closeRecoveryFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) (wire.ComputerConnectorOpen, string) {
 	t.Helper()
-	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(s.slotNow().Opened().Endpoint.Binding)})
+	return closeRecoveryFixtureFor(t, s, in, nil)
+}
+
+// closeRecoveryFixtureFor is closeRecoveryFixture with the Close's reason; an
+// owner_stop Close leaves an origin that answers owner-stopped health.
+func closeRecoveryFixtureFor(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen, reason *string) (wire.ComputerConnectorOpen, string) {
+	t.Helper()
+	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, s).current(t).Endpoint.Binding, Reason: reason})
 	if err != nil || closed == nil || !closed.Closed || closed.Recovery == nil || desktop.ValidateValue("ComputerConnectorClosed", closed) != nil {
 		t.Fatal("missing successful Close disposition", closed, err)
 	}
+	connectorEndpointOf(t, s).live = false
 	in.RecoveryFrom = &closed.Binding
 	in.RuntimeId = "recovery-runtime"
 	in.ConnectorGeneration = closed.Binding.ConnectorGeneration
@@ -47,30 +52,37 @@ func closeRecoveryFixture(t *testing.T, s *computerConnector, in wire.ComputerCo
 
 func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 	s, access, journal, native, in := connectorMutationFixture(t)
-	originalSlot := s.slotNow()
-	first, err := s.mutate(context.Background(), originalSlot, "original", "original-call", connectorWriteFixture())
+	original := connectorEndpointOf(t, s).current(t).Endpoint.Binding
+	first, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "original", "original-call", connectorWriteFixture())
 	if err != nil {
 		t.Fatal(err)
 	}
 	record := s.mutations.fixture().Records()["original"]
 	in, disposition := closeRecoveryFixture(t, s, in)
-	if disposition != "settled" || s.mutations.fixture().State().Frozen || s.sessionFixture().Closed().Publication != connectordesktop.PublicationFromWire(in.Publication) || s.sessionFixture().Closed().Binding != originalSlot.Opened().Endpoint.Binding {
+	// The closed origin keeps the original binding and publication: the
+	// recovery Open below names both exactly, and an Open naming another is
+	// refused (TestConnectorRecoveryExactOriginAndCurrentConsent).
+	if disposition != "settled" || s.mutations.fixture().State().Frozen || *in.RecoveryFrom != original {
 		t.Fatal("Close changed owner provenance or froze ledger", disposition)
 	}
-	out, err := s.Open(context.Background(), "recovery-open", in)
-	if err != nil || out == nil || out.Endpoint.Binding.RuntimeId != in.RuntimeId || out.Endpoint.Binding.ConnectorGeneration != originalSlot.Opened().Endpoint.Binding.ConnectorGeneration ||
-		connectordesktop.PublicationFromWire(in.Publication) != s.sessionFixture().Closed().Publication || access.publications != 2 || s.mutations.fixture().State().Reserved {
-		t.Fatal("exact settled recovery failed", out, err)
+	out := connectorOpen(t, s, "recovery-open", in)
+	if out.Endpoint.Binding.RuntimeId != in.RuntimeId || out.Endpoint.Binding.ConnectorGeneration != original.ConnectorGeneration ||
+		access.publications != 2 || s.mutations.fixture().State().Reserved {
+		t.Fatal("exact settled recovery failed", out)
 	}
-	observed, err := s.observeMutation(context.Background(), s.slotNow(), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || observed == nil || observed.Origin != first.Origin || observed.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 ||
 		s.mutations.fixture().Records()["original"] != record || journal.admits != 1 || native.calls != 1 {
 		t.Fatal("recovery replaced or replayed original result", observed, err)
 	}
-	if err := s.closeSlot(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Open(context.Background(), "recovery-replay", in); err == nil || access.publications != 2 {
+	// The recovered slot's own Close leaves a new closed origin, so the replay
+	// of the first origin is refused as a recovery of another origin. It
+	// still publishes nothing and runs nothing again. The session test
+	// TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal pins the refusal of
+	// a consumed origin that is still the closed one.
+	connectorClose(t, s)
+	if _, err := s.Open(context.Background(), "recovery-replay", in); err == nil || access.publications != 2 ||
+		s.mutations.fixture().Records()["original"] != record || journal.admits != 1 || native.calls != 1 {
 		t.Fatal("same origin replayed")
 	}
 }
@@ -78,7 +90,7 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) {
 	s, access, journal, native, in := connectorMutationFixture(t)
 	journal.saveFault = "after"
-	if out, err := s.mutate(context.Background(), s.slotNow(), "original", "call", connectorWriteFixture()); err != nil || out == nil || out.Publication != "memory_only" {
+	if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "original", "call", connectorWriteFixture()); err != nil || out == nil || out.Publication != "memory_only" {
 		t.Fatal("fixture did not lose durable publication ACK", out, err)
 	}
 	record := s.mutations.fixture().Records()["original"]
@@ -90,10 +102,8 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 		t.Fatal("unknown mutation admitted automatic recovery")
 	}
 	in.RecoveryFrom = nil
-	if _, err := s.Open(context.Background(), "manual", in); err != nil {
-		t.Fatal(err)
-	}
-	out, err := s.observeMutation(context.Background(), s.slotNow(), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	connectorOpen(t, s, "manual", in)
+	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || out == nil || out.Publication != "memory_only" || s.mutations.fixture().Records()["original"] != record || record.settled || journal.admits != 1 || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("manual observation reset unknown mutation", out, err)
 	}
@@ -104,7 +114,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
 	started := processWireStarted(t, s)
-	originalSlot := s.slotNow()
+	originalSlot := connectorSlotHandle(t, s)
 	child.terminal = true
 	collectionDone := processCollectionDone(s, started.OperationId)
 	close(child.completed)
@@ -122,18 +132,24 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 		<-release
 		return start(ctx, binding, methods)
 	}
-	done := make(chan error, 1)
-	go func() { _, err := s.Open(context.Background(), "automatic", in); done <- err }()
+	type openResult struct {
+		out *wire.ComputerConnectorOpened
+		err error
+	}
+	done := make(chan openResult, 1)
+	go func() { out, err := s.Open(context.Background(), "automatic", in); done <- openResult{out, err} }()
 	<-entered
 	if out, err := s.cancelProcess(context.Background(), originalSlot, "reserved-cancel", started.OperationId, started.Handle); out != nil || err == nil ||
 		original.cancelDone != nil || original.cancelling || s.root.claims().State("reserved-cancel") != fence.Absent {
 		t.Error("control entered during recovery reservation", out, err)
 	}
 	close(release)
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	opened := <-done
+	if opened.err != nil {
+		t.Fatal(opened.err)
 	}
-	out, err := s.observeProcess(context.Background(), s.slotNow(), started.OperationId, processct.ReadRequest{Handle: started.Handle})
+	connectorEndpointOf(t, s).keep(t, s, in, opened.out)
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
 	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" ||
 		s.mutations.fixture().Records()[started.OperationId] != record || record.process != original || publisher.publishes != 1 || journal.reserves != 1 || child.spawns != 1 || child.cancels != 0 {
 		t.Fatal("recovery changed original process result/control", out, err)
@@ -178,9 +194,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			case "unqualified":
 				s.mutations.dependencies.digester, want = nil, "unavailable"
 			case "shared-authority-unknown":
-				s.sessionFixture().WrapTransport(func(transport port.ConnectorTransport) port.ConnectorTransport {
-					return recoveryClosingEndpoint{connectorEndpoint: transport, after: func() { s.root.unknown = true }}
-				})
+				connectorEndpointOf(t, s).afterClose = func() { s.root.unknown = true }
 				want = "authority_unknown"
 			}
 			s.mutations.fixture().Records()["original"] = record
@@ -188,13 +202,14 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			if disposition != want {
 				t.Fatalf("disposition %s, want %s", disposition, want)
 			}
-			if out, err := s.Open(context.Background(), "recovery-refused", in); err == nil || out != nil || access.publications != 1 || s.slotNow() != nil || s.mutations.fixture().State().Reserved {
+			if out, err := s.Open(context.Background(), "recovery-refused", in); err == nil || out != nil || access.publications != 1 || s.mutations.fixture().State().Reserved {
 				t.Fatal("unsettled recovery admitted or leaked reservation", out, err)
 			}
-			if !s.sessionFixture().Closed().Consumed || s.mutations.fixture().Records()["original"] != record {
-				t.Fatal("refusal lost original state or consumption")
+			if s.mutations.fixture().Records()["original"] != record {
+				t.Fatal("refusal lost original state")
 			}
-			// Test-only repaired facts cannot restore the consumed automatic attempt.
+			// Test-only repaired facts cannot restore the consumed automatic
+			// attempt: the refused retry is what shows the consumption.
 			record.pending, record.settled, record.process = false, true, nil
 			s.root.unknown = false
 			if out, err := s.Open(context.Background(), "recovery-retry", in); err == nil || out != nil || access.publications != 1 {
@@ -209,6 +224,11 @@ func TestConnectorRecoveryExactOriginAndCurrentConsent(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			s, access, _, _, in := connectorMutationFixture(t)
 			in, _ = closeRecoveryFixture(t, s, in)
+			// The exact request keeps its own origin binding: the modes write
+			// through in.RecoveryFrom.
+			exact := in
+			from := *in.RecoveryFrom
+			exact.RecoveryFrom = &from
 			switch mode {
 			case "profile":
 				in.RecoveryFrom.ProfileId = "foreign"
@@ -242,8 +262,19 @@ func TestConnectorRecoveryExactOriginAndCurrentConsent(t *testing.T) {
 				deps, _, _ := chatMutationDependencies()
 				s.mutations, _ = settingsMutationIngress(s.root, deps)
 			}
-			if out, err := s.Open(context.Background(), "recovery-refused", in); out != nil || err == nil || access.publications != 1 || !s.sessionFixture().Closed().Consumed {
-				t.Fatal("crossed recovery admitted or left reusable", out, err)
+			if out, err := s.Open(context.Background(), "recovery-refused", in); out != nil || err == nil || access.publications != 1 {
+				t.Fatal("crossed recovery admitted", out, err)
+			}
+			// A crossed request leaves the current consent as it was, so the
+			// exact request is refused only because the origin is consumed.
+			// For a changed consent the session test
+			// TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal pins the
+			// consumption.
+			if strings.HasPrefix(mode, "current-") || mode == "revoke" || mode == "replaced-ledger" {
+				return
+			}
+			if out, err := s.Open(context.Background(), "recovery-exact", exact); out != nil || err == nil || access.publications != 1 {
+				t.Fatal("crossed recovery left the origin reusable", out, err)
 			}
 		})
 	}
@@ -277,7 +308,7 @@ func recoverySettingsEdit(in wire.ComputerConnectorOpen) wire.ComputerSettingsEd
 
 func TestConnectorRecoveryReservationRefusesConcurrentAdmissions(t *testing.T) {
 	s, journal, child, in := processWireFixture(t)
-	originalSlot := s.slotNow()
+	originalSlot := connectorSlotHandle(t, s)
 	in, disposition := closeRecoveryFixture(t, s, in)
 	if disposition != "settled" {
 		t.Fatal(disposition)
@@ -296,14 +327,16 @@ func TestConnectorRecoveryReservationRefusesConcurrentAdmissions(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { _, err := s.Open(context.Background(), "recovery-open", in); done <- err }()
 	<-entered
-	// Both original and newly constructing slots must honor the same ledger gate.
-	for _, slot := range []*connectorSlot{originalSlot, s.slotNow()} {
-		if out, err := s.mutate(context.Background(), slot, "raced-mutation", "call", connectorWriteFixture()); out != nil || err == nil {
-			t.Error("mutation crossed recovery reservation")
-		}
-		if out, err := s.startProcess(context.Background(), slot, "raced-process", "call", child.selectLaunch); out != nil || err == nil {
-			t.Error("process crossed recovery reservation")
-		}
+	// The original slot honors the ledger gate. The newly constructing slot is
+	// not reachable while its Open holds the admission; the ledger gate does
+	// not depend on the slot, and the operation test
+	// TestRecoveryReservationBeforeAdmission pins that a reservation refuses
+	// every admission.
+	if out, err := s.mutate(context.Background(), originalSlot, "raced-mutation", "call", connectorWriteFixture()); out != nil || err == nil {
+		t.Error("mutation crossed recovery reservation")
+	}
+	if out, err := s.startProcess(context.Background(), originalSlot, "raced-process", "call", child.selectLaunch); out != nil || err == nil {
+		t.Error("process crossed recovery reservation")
 	}
 	editDone := make(chan error, 1)
 	go func() {
@@ -340,8 +373,11 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 				access.afterAdmit = func() { _, _ = s.root.guard.deactivate() }
 			}
 			out, err := s.Open(context.Background(), "recovery-open", in)
-			if out != nil || err == nil || s.mutations.fixture().State().Reserved || !s.sessionFixture().Closed().Consumed || s.slotNow() == nil || !s.slotNow().StartupUncertain() ||
-				(stage == "before-endpoint" && starts != 0) {
+			// The retry below is refused and publishes nothing. The session
+			// tests TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal and
+			// TestOpenFailuresAfterPublicationAreUnknown pin the consumed
+			// origin and the failed Open's startup-uncertain slot.
+			if out != nil || err == nil || s.mutations.fixture().State().Reserved || (stage == "before-endpoint" && starts != 0) {
 				t.Fatal("late revoke disclosed or reset publication uncertainty", out, err)
 			}
 			if _, err := s.Open(context.Background(), "recovery-retry", in); err == nil || access.publications != 2 {
@@ -352,10 +388,8 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 }
 
 func TestConnectorRecoveryMissingLedgerKeepsManualReadRejoin(t *testing.T) {
-	s, access, _, _, in := newConnectorFixture(t)
-	if _, err := s.Open(context.Background(), "open", in); err != nil {
-		t.Fatal(err)
-	}
+	s, access, _, endpoint, in := newConnectorFixture(t)
+	connectorOpen(t, s, "open", in)
 	in, disposition := closeRecoveryFixture(t, s, in)
 	if disposition != "unavailable" {
 		t.Fatal("missing ledger treated as settled", disposition)
@@ -365,7 +399,7 @@ func TestConnectorRecoveryMissingLedgerKeepsManualReadRejoin(t *testing.T) {
 	}
 	in.RecoveryFrom = nil
 	out, err := s.Open(context.Background(), "manual", in)
-	if err != nil || out == nil || connectorListFixture(t, s, out).Status != "ok" || access.publications != 2 {
+	if err != nil || out == nil || connectorListFixture(t, endpoint.methods, out).Status != "ok" || access.publications != 2 {
 		t.Fatal("missing ledger blocked ordinary manual read rejoin", out, err)
 	}
 }
@@ -377,7 +411,7 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 			started := processWireStarted(t, s)
 			if unknownCancel {
 				child.cancelErr = errors.New("lost original control ACK")
-				if out, err := s.cancelProcess(context.Background(), s.slotNow(), "cancel-original", started.OperationId, started.Handle); out != nil || err == nil {
+				if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-original", started.OperationId, started.Handle); out != nil || err == nil {
 					t.Fatal("fixture did not retain cancel UNKNOWN")
 				}
 			}
@@ -394,10 +428,8 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 				t.Fatal("blocked recovery changed original child/control")
 			}
 			in.RecoveryFrom = nil
-			if _, err := s.Open(context.Background(), "manual", in); err != nil {
-				t.Fatal("manual retained observation blocked", err)
-			}
-			out, err := s.observeProcess(context.Background(), s.slotNow(), started.OperationId, processct.ReadRequest{Handle: started.Handle})
+			connectorOpen(t, s, "manual", in)
+			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
 			if unknownCancel && (out != nil || err == nil) || !unknownCancel && (err != nil || out == nil || out.State != processct.Running) {
 				t.Fatal("manual rejoin lost original observation classification", out, err)
 			}
@@ -413,10 +445,10 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 // the reservation. The probe log pins the owner approval reads made.
 func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) {
 	for _, test := range []struct {
-		name                                  string
-		setup                                 func(s *computerConnector, p *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context
-		consumed, retired, claimed, attempted bool
-		log                                   []string
+		name                       string
+		setup                      func(s *computerConnector, p *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context
+		consumed, retired, claimed bool
+		log                        []string
 	}{
 		{name: "ended context", setup: func(*computerConnector, *connectorOpenProbe, *wire.ComputerConnectorOpen) context.Context {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -435,7 +467,7 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 		{name: "reservation", setup: func(s *computerConnector, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			connectorPendLedger(s)
 			return context.Background()
-		}, consumed: true, retired: true, claimed: true, attempted: true, log: []string{"approval", "approval", "approval"}},
+		}, consumed: true, retired: true, claimed: true, log: []string{"approval", "approval", "approval"}},
 		{name: "first ledger recheck", setup: func(s *computerConnector, p *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			p.onApproval = func() {
 				if connectorRecoveryReserved(s) {
@@ -444,15 +476,19 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 				}
 			}
 			return context.Background()
-		}, consumed: true, retired: true, claimed: true, attempted: true, log: []string{"approval", "approval", "approval", "approval"}},
+		}, consumed: true, retired: true, claimed: true, log: []string{"approval", "approval", "approval", "approval"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, access, _, _, in := connectorMutationFixture(t)
-			in, disposition := closeRecoveryFixture(t, s, in)
+			stopped := healthStoppedQuery(t, s)
+			reason := "owner_stop"
+			in, disposition := closeRecoveryFixtureFor(t, s, in, &reason)
 			if disposition != "settled" {
 				t.Fatal(disposition)
 			}
-			s.sessionFixture().Closed().OwnerStopped = true
+			if got := healthRead(t, s, stopped); got.State != "stopped" {
+				t.Fatal("the owner-stopped origin did not answer stopped", got)
+			}
 			p := probeConnectorOpen(s, access)
 			retry := in
 			out, err := s.Open(test.setup(s, p, &in), "recovery-refused", in)
@@ -462,10 +498,14 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 			if log := p.take(); !slices.Equal(log, test.log) {
 				t.Fatalf("effects %v, want %v", log, test.log)
 			}
-			closed := s.sessionFixture().Closed()
-			if access.publications != 1 || s.slotNow() != nil || connectorRecoveryReserved(s) || closed.Consumed != test.consumed || closed.OwnerStopped == test.retired ||
-				(s.root.claims().State("recovery-refused") != fence.Absent) != test.claimed || (s.sessionFixture().RecentOpens() == 2) != test.attempted {
-				t.Fatal("recovery refusal consumed, claimed or published the wrong things", access.publications, closed.Consumed, closed.OwnerStopped, s.sessionFixture().RecentOpens())
+			// The origin answers stopped health only while it is neither
+			// consumed nor retired; the session test
+			// TestOpenRecoveryRefusalsConsumeExactly pins each of the two
+			// and the attempt window apart.
+			answered, _ := healthCall(t, s, context.Background(), stopped, "")
+			if access.publications != 1 || connectorRecoveryReserved(s) || (answered != nil && answered.Status == "ok") == (test.consumed || test.retired) ||
+				(s.root.claims().State("recovery-refused") != fence.Absent) != test.claimed {
+				t.Fatal("recovery refusal consumed, claimed or published the wrong things", access.publications, answered)
 			}
 			s.mutations.fixture().Gate().Lock()
 			delete(s.mutations.fixture().Records(), "raced-pending")
@@ -480,7 +520,10 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 
 // A manual Open retires the closed origin only after every check before its
 // slot is installed, and before its first possible publication: a manual Open
-// refused earlier, even after its claim, keeps the origin.
+// refused earlier, even after its claim, keeps the origin, so the recovery
+// Open after it is admitted. That a manual Open that reaches its publication
+// has forgotten the origin by then is pinned by the session test
+// TestOpenManualForgetsTheClosedOriginBeforePublication.
 func TestConnectorRecoveryManualOpenForgetsTheOriginBeforePublication(t *testing.T) {
 	s, access, _, _, in := connectorMutationFixture(t)
 	in, _ = closeRecoveryFixture(t, s, in)
@@ -488,20 +531,17 @@ func TestConnectorRecoveryManualOpenForgetsTheOriginBeforePublication(t *testing
 	manual.RecoveryFrom = nil
 	zero := manual
 	zero.ConnectorGeneration = "0"
-	if out, err := s.Open(context.Background(), "manual-zero", zero); out != nil || err == nil || s.sessionFixture().Closed() == nil {
-		t.Fatal("a manual Open refused at its generation forgot the origin", err)
+	if out, err := s.Open(context.Background(), "manual-zero", zero); out != nil || err == nil {
+		t.Fatal("a manual Open at generation zero opened", err)
 	}
 	now := access.clock.now
 	access.clock.now = access.approval.ExpiresAt.Add(time.Second)
-	if out, err := s.Open(context.Background(), "manual-expired", manual); out != nil || err == nil || s.sessionFixture().Closed() == nil {
-		t.Fatal("a manual Open refused at its owner constructor forgot the origin", err)
+	if out, err := s.Open(context.Background(), "manual-expired", manual); out != nil || err == nil {
+		t.Fatal("a manual Open past its approval opened", err)
 	}
 	access.clock.now = now
-	access.lost = true
-	kept := true
-	access.onPublish = func(port.ConnectorLaunch) { kept = s.sessionFixture().Closed() != nil }
-	if out, err := s.Open(context.Background(), "manual-lost", manual); out != nil || err == nil || kept || s.sessionFixture().Closed() != nil || access.publications != 2 {
-		t.Fatal("a manual Open did not forget the origin before its publication", err, kept)
+	if out := connectorOpen(t, s, "recovery", in); out.Endpoint.Binding.RuntimeId != in.RuntimeId || access.publications != 2 {
+		t.Fatal("a refused manual Open forgot the origin", out)
 	}
 }
 
@@ -514,8 +554,9 @@ func TestConnectorRecoveryManualOpenForgetsTheOriginBeforePublication(t *testing
 // difference of the move).
 func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
 	s, access, _, _, in := connectorMutationFixture(t)
-	in, _ = closeRecoveryFixture(t, s, in)
-	s.sessionFixture().Closed().OwnerStopped = true
+	stopped := healthStoppedQuery(t, s)
+	reason := "owner_stop"
+	in, _ = closeRecoveryFixtureFor(t, s, in, &reason)
 	invalid := in
 	invalid.LaunchDigest = "not a digest"
 	if desktop.ValidateValue("ComputerConnectorOpen", invalid) == nil {
@@ -525,12 +566,15 @@ func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The origin still answers stopped health, so it is neither consumed nor
+	// retired, and the recovery Open at the end is admitted. The attempt
+	// window is not observable here; the refusal comes before the admission
+	// (TestOpenRefusalsBeforeTheClaimConsumeNothing pins the window).
 	unchanged := func(operation string) {
 		t.Helper()
-		closed := s.sessionFixture().Closed()
-		if closed == nil || closed.Consumed || !closed.OwnerStopped || s.root.claims().State(operation) != fence.Absent ||
-			s.sessionFixture().RecentOpens() != 1 || access.publications != 1 || s.slotNow() != nil || connectorRecoveryReserved(s) {
-			t.Fatal("an invalid Open changed connector state", operation, closed, s.sessionFixture().RecentOpens(), access.publications)
+		if got := healthRead(t, s, stopped); got.State != "stopped" || s.root.claims().State(operation) != fence.Absent ||
+			access.publications != 1 || connectorRecoveryReserved(s) {
+			t.Fatal("an invalid Open changed connector state", operation, got, access.publications)
 		}
 	}
 	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "invalid-open", Body: body})
@@ -604,12 +648,16 @@ func pauseSettingsEditInRefresh(t *testing.T, s *computerConnector, ctx context.
 	return done
 }
 
+// recoveryOrigin is the recovery origin of the endpoint's last closed slot,
+// built from its kept wire Open result as the Close built it.
 func recoveryOrigin(t *testing.T, s *computerConnector) port.ConnectorRecoveryOrigin {
 	t.Helper()
-	closed := s.sessionFixture().Closed()
-	if closed == nil {
+	e := connectorEndpointOf(t, s)
+	if e.live || e.kept == nil {
 		t.Fatal("no closed origin")
 	}
+	closed := connectorRecoveryOrigin{Binding: connectordesktop.BindingFromWire(e.kept.Endpoint.Binding), Publication: connectordesktop.PublicationFromWire(e.request.Publication),
+		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations}
 	return closed.Recovery()
 }
 

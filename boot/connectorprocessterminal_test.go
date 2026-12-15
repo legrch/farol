@@ -44,11 +44,8 @@ func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Conte
 		return "", errors.New("publication under ledger gate")
 	}
 	p.s.mutations.fixture().Gate().Unlock()
-	if p.s.slotNow() != nil {
-		if !p.s.slotNow().Attachment().guard.mu.TryLock() {
-			return "", errors.New("publication under current host gate")
-		}
-		p.s.slotNow().Attachment().guard.mu.Unlock()
+	if !connectorGuardFree(p.s) {
+		return "", errors.New("publication under current host gate")
 	}
 	p.publishes++
 	if !processsvc.ValidTerminalResult(result) || result.Intent != p.intent || result.Scope != p.scope {
@@ -68,15 +65,15 @@ func TestConnectorProcessTerminalKnownPublicationSettlesOriginal(t *testing.T) {
 	s.mutations.dependencies.repository = publisher
 	start := startConnectorProcessFixture(t, s, native)
 	// A running capture is read-only and does not consume a publication attempt.
-	if digest, err := s.retainProcess(context.Background(), s.slotNow(), start.OperationID); digest != "" || err == nil || publisher.publishes != 0 {
+	if digest, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); digest != "" || err == nil || publisher.publishes != 0 {
 		t.Fatal("running result published", digest, err)
 	}
 	native.terminal = true
-	digest, err := s.retainProcess(context.Background(), s.slotNow(), start.OperationID)
+	digest, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID)
 	if err != nil || digest != publisher.digest || publisher.publishes != 1 || publisher.result == nil || string(publisher.result.Observation.Stdout) != "saved" || string(publisher.result.Observation.Stderr) != "err" {
 		t.Fatal("known original terminal missing", digest, err)
 	}
-	if digest, err := s.retainProcess(context.Background(), s.slotNow(), start.OperationID); digest != "" || err == nil || publisher.publishes != 1 {
+	if digest, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); digest != "" || err == nil || publisher.publishes != 1 {
 		t.Fatal("publication repeated", digest, err)
 	}
 	if s.mutations.freezeForRetirement() != nil || native.spawns != 1 || journal.reserves != 1 {
@@ -108,16 +105,16 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 					}
 				}
 			case "withdraw-before-capture":
-				s.slotNow().Attachment().guard.Close()
+				connectorSlotHandle(t, s).Attachment().guard.Close()
 			}
-			digest, err := s.retainProcess(ctx, s.slotNow(), start.OperationID)
+			digest, err := s.retainProcess(ctx, connectorSlotHandle(t, s), start.OperationID)
 			if digest != "" || err == nil {
 				t.Fatal("lost/denied publication passed", digest, err)
 			}
 			// Valid-looking saved bytes and a fresh caller do not retry the
 			// original lost publication, even before retirement freezes the ledger.
 			publisher.err, publisher.after, publisher.digest = nil, nil, strings.Repeat("a", 64)
-			if digest, err := s.retainProcess(context.Background(), s.slotNow(), start.OperationID); digest != "" || err == nil || publisher.publishes > 1 {
+			if digest, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); digest != "" || err == nil || publisher.publishes > 1 {
 				t.Fatal("later valid-looking bytes retried publication", digest, err)
 			}
 			if s.mutations.freezeForRetirement() == nil {

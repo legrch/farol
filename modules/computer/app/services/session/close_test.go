@@ -24,10 +24,10 @@ func TestCloseRunsItsStepsInOrder(t *testing.T) {
 	}
 	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach first", "renewal joined",
 		"transport close", "owner release", "disposition first", "acknowledge settled")
-	if FixtureOf(h.service).Current() != nil || FixtureOf(h.service).ClosedDigest() != "digest-close" {
+	if h.service.current != nil || h.service.closedDigest != "digest-close" {
 		t.Fatal("closed slot stayed current or lost its digest")
 	}
-	if r := FixtureOf(h.service).Retained(); r == nil || r.Seal.ParticipantID != "participant-first" {
+	if r := h.service.retained; r == nil || r.Seal.ParticipantID != "participant-first" {
 		t.Fatal("clean ordinary close did not retain its participant")
 	}
 }
@@ -41,7 +41,7 @@ func TestOriginalStopCloseValidatesItsParentAndConsumesTheParticipant(t *testing
 	}
 	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
 		"renewal joined", "transport close", "owner withdraw stop parent", "disposition first", "acknowledge settled")
-	if FixtureOf(h.service).Retained() != nil || FixtureOf(h.service).ClosedParent() != "parent" {
+	if h.service.retained != nil || h.service.closedParentID != "parent" {
 		t.Fatal("original stop retained its participant or lost its parent")
 	}
 }
@@ -85,7 +85,7 @@ func TestCloseRefusesBeforeAnyEffect(t *testing.T) {
 					t.Fatal("refused close had an effect", call, cmd.OperationID)
 				}
 			}
-			if FixtureOf(h.service).Current() != slot || slot.Closing() {
+			if h.service.current != slot || slot.Closing() {
 				t.Fatal("refused close changed the slot")
 			}
 		})
@@ -114,7 +114,7 @@ func TestFailedCloseIsMemoizedWithoutSecondIO(t *testing.T) {
 	}
 	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach first", "renewal joined",
 		"transport close", "owner withdraw")
-	if FixtureOf(h.service).Current() != slot || !slot.Closing() || FixtureOf(h.service).Retained() != nil {
+	if h.service.current != slot || !slot.Closing() || h.service.retained != nil {
 		t.Fatal("failed close dropped the slot or retained its participant")
 	}
 	h.transport.closeErr = nil
@@ -141,7 +141,7 @@ func TestOnlyACleanOrdinaryCloseRetainsTheParticipant(t *testing.T) {
 		"not resumable":      {func(h *harness, _ *CloseCommand) { h.root.resumable = false }, "owner withdraw", false},
 		"release refused":    {func(h *harness, _ *CloseCommand) { h.owner.releaseErr = errors.New("unconfirmed") }, "owner withdraw", false},
 		"no participant":     {func(h *harness, _ *CloseCommand) { h.service.current.participant = nil }, "owner withdraw", false},
-		"uncertain start":    {func(h *harness, _ *CloseCommand) { FixtureOf(h.service).MarkStartupUncertain() }, "owner withdraw", false},
+		"uncertain start":    {func(h *harness, _ *CloseCommand) { h.service.current.startupUncertain = true }, "owner withdraw", false},
 		"original stop":      {func(_ *harness, c *CloseCommand) { c.OriginalStopParent = "parent" }, "owner withdraw stop parent", false},
 		"endpoint unsettled": {func(h *harness, _ *CloseCommand) { h.transport.closeErr = errors.New("unsettled") }, "owner withdraw", false},
 	} {
@@ -161,8 +161,8 @@ func TestOnlyACleanOrdinaryCloseRetainsTheParticipant(t *testing.T) {
 			if !found {
 				t.Fatal("missing", test.want, calls)
 			}
-			if (FixtureOf(h.service).Retained() != nil) != test.retain {
-				t.Fatal("retained", FixtureOf(h.service).Retained())
+			if (h.service.retained != nil) != test.retain {
+				t.Fatal("retained", h.service.retained)
 			}
 		})
 	}
@@ -178,7 +178,7 @@ func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
 		if _, err := h.close("close", func(c *CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
 			t.Fatal(err)
 		}
-		closed := FixtureOf(h.service).Closed()
+		closed := h.service.closed
 		if closed == nil || closed.OwnerStopped != confirmed || closed.Retired != confirmed || closed.Attachment.name != "first" ||
 			closed.OwnerID != "owner" || closed.ComputerID != "computer" || closed.Binding != h.binding {
 			t.Fatal("closed origin", confirmed, closed)
@@ -195,7 +195,7 @@ func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing
 		c.OriginalStopParent = "parent"
 		c.Acknowledge = func(string) (string, error) { return "", errors.New("encode") }
 	})
-	if !errors.Is(err, errUnavailable) || FixtureOf(h.service).Current() != nil || FixtureOf(h.service).Closed() == nil || FixtureOf(h.service).ClosedDigest() != "" {
+	if !errors.Is(err, errUnavailable) || h.service.current != nil || h.service.closed == nil || h.service.closedDigest != "" {
 		t.Fatal("failed acknowledgement", err)
 	}
 	q := VerifyOriginalCloseQuery{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
@@ -222,7 +222,7 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 		t.Fatal("unjoined renewal not reported", err)
 	}
 	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach stuck", "transport close", "owner withdraw")
-	if FixtureOf(h.service).Current() != slot || !slot.Closing() {
+	if h.service.current != slot || !slot.Closing() {
 		t.Fatal("unsettled close dropped the slot")
 	}
 }
@@ -230,7 +230,7 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 func TestCloseJoinsTheRenewal(t *testing.T) {
 	h := newHarness(t)
 	h.open("first")
-	cancel, done := FixtureOf(h.service).Renewal()
+	cancel, done := h.renewal()
 	if cancel == nil || done == nil {
 		t.Fatal("renewal not started")
 	}
@@ -257,12 +257,12 @@ func TestCloseGivesEachKeptOriginItsOwnSequence(t *testing.T) {
 	if _, err := h.close("first-close", nil); err != nil {
 		t.Fatal(err)
 	}
-	first := FixtureOf(h.service).Closed().sequence
+	first := h.service.closed.sequence
 	h.open("second")
 	if _, err := h.close("second-close", nil); err != nil {
 		t.Fatal(err)
 	}
-	if second := FixtureOf(h.service).Closed().sequence; second == first {
+	if second := h.service.closed.sequence; second == first {
 		t.Fatal("a later Close kept the earlier origin's identity", second)
 	}
 }

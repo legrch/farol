@@ -40,20 +40,20 @@ func TestSelfTestFileUsesRetainedCustodyThroughWriteAndEdit(t *testing.T) {
 	s, run, journal, native := selfTestFileFixture(t)
 	run.scratchCustody = &fileWorkspaceHold{}
 	run.scratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"}
-	write, err := run.mutateFixture(context.Background(), s, s.slotNow(), "self-write", "write-call", false)
+	write, err := run.mutateFixture(context.Background(), s, connectorSlotHandle(t, s), "self-write", "write-call", false)
 	if err != nil || write == nil || write.Phase != "completed" || write.Publication != "durable" || run.fixtureCustody == nil || run.fixtureOperation != "self-write" {
 		t.Fatal("write", write, err)
 	}
 	old := run.fixtureCustody.(*fileWorkspaceHold)
-	edit, err := run.mutateFixture(context.Background(), s, s.slotNow(), "self-edit", "edit-call", true)
+	edit, err := run.mutateFixture(context.Background(), s, connectorSlotHandle(t, s), "self-edit", "edit-call", true)
 	if err != nil || edit == nil || edit.Phase != "completed" || edit.Publication != "durable" || old.closed != 1 || run.fixtureCustody == nil || run.fixtureOperation != "self-edit" || run.fixtureFileIdentity.Inode != "21" || run.fixtureFileHash != selfTestFileHash(selfTestFileAfter) {
 		t.Fatal("edit", edit, err)
 	}
-	observation, err := s.observeMutation(context.Background(), s.slotNow(), "self-edit", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: state.ScratchPath(run.operation) + "/check.txt"})
+	observation, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "self-edit", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: state.ScratchPath(run.operation) + "/check.txt"})
 	if err != nil || observation == nil || observation.Receipt == nil || observation.Receipt.AfterSHA256 != selfTestFileHash(selfTestFileAfter) {
 		t.Fatal("observation", observation, err)
 	}
-	if out, err := s.mutate(context.Background(), s.slotNow(), "ordinary-write", "ordinary-call", connectorWriteFixture()); err == nil || out != nil {
+	if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "ordinary-write", "ordinary-call", connectorWriteFixture()); err == nil || out != nil {
 		t.Fatal("run fence bypassed")
 	}
 	if native.bound != 2 || journal.admits != 2 || journal.saves != 2 {
@@ -70,11 +70,11 @@ func TestSelfTestFileLostSaveDoesNotTransferCustodyOrRepeat(t *testing.T) {
 	run.scratchCustody = &fileWorkspaceHold{}
 	run.scratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"}
 	journal.saveFault = "after"
-	out, err := run.mutateFixture(context.Background(), s, s.slotNow(), "self-write", "write-call", false)
+	out, err := run.mutateFixture(context.Background(), s, connectorSlotHandle(t, s), "self-write", "write-call", false)
 	if (err == nil && (out == nil || out.Publication != "memory_only")) || run.fixtureCustody != nil || native.bound != 1 {
 		t.Fatal("unconfirmed write", out, err)
 	}
-	if out, err := run.mutateFixture(context.Background(), s, s.slotNow(), "self-edit", "edit-call", true); err == nil || out != nil || native.bound != 1 {
+	if out, err := run.mutateFixture(context.Background(), s, connectorSlotHandle(t, s), "self-edit", "edit-call", true); err == nil || out != nil || native.bound != 1 {
 		t.Fatal("unconfirmed write authorized edit")
 	}
 }
@@ -83,19 +83,19 @@ func TestSelfTestFileCloseUnknownDoesNotCloseOldHandleTwice(t *testing.T) {
 	s, run, _, native := selfTestFileFixture(t)
 	run.scratchCustody = &fileWorkspaceHold{}
 	run.scratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"}
-	if out, err := run.mutateFixture(context.Background(), s, s.slotNow(), "self-write", "write-call", false); err != nil || out == nil || out.Phase != "completed" {
+	if out, err := run.mutateFixture(context.Background(), s, connectorSlotHandle(t, s), "self-write", "write-call", false); err != nil || out == nil || out.Phase != "completed" {
 		t.Fatal("write", out, err)
 	}
 	old := run.fixtureCustody.(*fileWorkspaceHold)
 	old.closeErr = errors.New("lost close acknowledgement")
-	out, err := run.mutateFixture(context.Background(), s, s.slotNow(), "self-edit", "edit-call", true)
+	out, err := run.mutateFixture(context.Background(), s, connectorSlotHandle(t, s), "self-edit", "edit-call", true)
 	if err != nil || out == nil || out.Phase != "outcome_unknown" || old.closed != 1 || run.fixtureCustody != nil {
 		t.Fatal("close uncertainty", out, err)
 	}
 	if err := s.mutations.closeSelfTestCustody(); err != nil || old.closed != 1 {
 		t.Fatal("old close repeated", err, old.closed)
 	}
-	if out, err := run.mutateFixture(context.Background(), s, s.slotNow(), "edit-again", "another-call", true); err == nil || out != nil || native.bound != 2 {
+	if out, err := run.mutateFixture(context.Background(), s, connectorSlotHandle(t, s), "edit-again", "another-call", true); err == nil || out != nil || native.bound != 2 {
 		t.Fatal("uncertain edit repeated")
 	}
 }
@@ -132,7 +132,7 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 	s, run, journal, native := selfTestFileFixture(t)
 	for _, edit := range []bool{false, true} {
-		out, err := run.mutateFixture(context.Background(), s, s.slotNow(), "fixture-operation", "fixture-call", edit)
+		out, err := run.mutateFixture(context.Background(), s, connectorSlotHandle(t, s), "fixture-operation", "fixture-call", edit)
 		if err == nil || out != nil || native.calls != 0 || native.bound != 0 || journal.admits != 0 {
 			t.Fatal("unqualified file mutation had effects", out, err)
 		}

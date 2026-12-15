@@ -14,7 +14,7 @@ import (
 
 func TestSelfTestShellCheckPreservesUnknownCancellation(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "check-process", "check-call", "check-cancel", selfTestShellCancel)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellCancel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 		t.Fatal(err)
 	}
 	ledger.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), stageScratch: true, scratchCreated: true, settled: true, scratch: &mutationsvc.OwnerService{}, selfTestRun: run}
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "check-process", "check-call", "check-cancel", selfTestShellCancel)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellCancel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 	if repeat := run.checkShellForRun(context.Background(), check); repeat.Status != "fail" || native.spawns != 1 || native.cancels != 1 {
 		t.Fatal("unknown shell repeated", repeat)
 	}
-	if out, err := s.startProcess(context.Background(), s.slotNow(), "other-process", "other-call", native.selectLaunch); err == nil || out != nil || native.spawns != 1 {
+	if out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "other-process", "other-call", native.selectLaunch); err == nil || out != nil || native.spawns != 1 {
 		t.Fatal("ordinary shell crossed retained run fence")
 	}
 	ledger.fixture().Gate().Lock()
@@ -73,7 +73,7 @@ func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestSelfTestRunCannotAuthorizeAnotherShellScope(t *testing.T) {
 		{WorkspaceID: "work", RelativeCwd: "other", Command: "pwd"},
 		{WorkspaceID: "work", RelativeCwd: ".", Command: "pwd", Write: true},
 	} {
-		out, err := s.startQualifiedShellForRun(context.Background(), s.slotNow(), s.slotNow().Opened().Execution, "other-process", "call", request, native.selectShell, run)
+		out, err := s.startQualifiedShellForRun(context.Background(), connectorSlotHandle(t, s), connectorEndpointOf(t, s).opened(t).Execution, "other-process", "call", request, native.selectShell, run)
 		if err == nil || out != nil || native.spawns != 0 || journal.reserves != 0 {
 			t.Fatal("other scope admitted", request)
 		}
@@ -138,7 +138,7 @@ func (c *observedDeadlineContext) expire() {
 
 func TestSelfTestShellCheckDeadlineIsUnknown(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestSelfTestShellCheckDeadlineIsUnknown(t *testing.T) {
 
 func TestSelfTestShellCheckReadFailureDoesNotSettleStartedProcess(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestSelfTestShellCheckReadFailureDoesNotSettleStartedProcess(t *testing.T) 
 
 func TestSelfTestGitVersionUsesOneReadOnlyConfinedCommand(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "git-check", "git-call", "git-unused-cancel", selfTestShellGitVersion)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "git-check", "git-call", "git-unused-cancel", selfTestShellGitVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestSelfTestGitVersionReportsOnlyConfirmedBoundedOutput(t *testing.T) {
 			if scenario == "bad-output" {
 				native.stdoutData = []byte("unexpected output\n")
 			}
-			check, err := newSelfTestShell(s, s.slotNow(), "work", "git-check", "git-call", "git-unused-cancel", selfTestShellGitVersion)
+			check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "git-check", "git-call", "git-unused-cancel", selfTestShellGitVersion)
 			if err != nil {
 				t.Fatal(err)
 			}
