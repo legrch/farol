@@ -58,12 +58,11 @@ func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 	if err := confirm(slot, mutationExecution); err != nil {
 		t.Fatal("exact slot refused", err)
 	}
-	fixture := FixtureOf(h.service)
 	var typedNil *Slot[parts]
 	for name, arrange := range map[string]func() (SlotHandle, connector.Execution){
 		"no handle":                   func() (SlotHandle, connector.Execution) { return nil, mutationExecution },
 		"typed nil handle":            func() (SlotHandle, connector.Execution) { return typedNil, mutationExecution },
-		"other slot with equal state": func() (SlotHandle, connector.Execution) { return fixture.CopyCurrent(), mutationExecution },
+		"other slot with equal state": func() (SlotHandle, connector.Execution) { return h.copyCurrent(), mutationExecution },
 		"owner":                       func() (SlotHandle, connector.Execution) { e := mutationExecution; e.OwnerID = "other"; return slot, e },
 		"session": func() (SlotHandle, connector.Execution) {
 			e := mutationExecution
@@ -85,16 +84,16 @@ func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 			t.Fatal(name, "confirmed", err)
 		}
 	}
-	if err := confirm(slot, mutationExecution); err != nil || fixture.Current() != slot {
+	if err := confirm(slot, mutationExecution); err != nil || h.service.current != slot {
 		t.Fatal("a refusal changed the slot", err)
 	}
 }
 
 func TestConfirmMutationSlotRefusesAnUnusableSlot(t *testing.T) {
 	for name, arrange := range map[string]func(*harness, *Slot[parts]){
-		"closing":           func(h *harness, _ *Slot[parts]) { FixtureOf(h.service).MarkClosing(true) },
-		"startup uncertain": func(h *harness, _ *Slot[parts]) { FixtureOf(h.service).MarkStartupUncertain() },
-		"no current slot":   func(h *harness, _ *Slot[parts]) { FixtureOf(h.service).ReplaceCurrent(nil) },
+		"closing":           func(h *harness, _ *Slot[parts]) { h.service.current.closing = true },
+		"startup uncertain": func(h *harness, _ *Slot[parts]) { h.service.current.startupUncertain = true },
+		"no current slot":   func(h *harness, _ *Slot[parts]) { h.service.current = nil },
 		"no write owner":    func(h *harness, _ *Slot[parts]) { h.ports.composition = port.ConnectorComposition{} },
 		"foreign write owner": func(h *harness, _ *Slot[parts]) {
 			h.ports.composition = port.ConnectorComposition{Write: true, Foreign: true}
@@ -129,7 +128,7 @@ func TestConfirmMutationSlotRefusesTheClosedSlotAfterReopen(t *testing.T) {
 	if _, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: current, Execution: mutationExecution}); err != nil {
 		t.Fatal("the new slot was refused", err)
 	}
-	FixtureOf(h.service).ReplaceCurrent(nil)
+	h.service.current = nil
 	if _, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: (*Slot[parts])(nil), Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
 		t.Fatal("a typed nil handle matched the absent current slot", err)
 	}

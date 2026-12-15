@@ -8,7 +8,7 @@ func TestSlotHandleIsTheSlotsIdentity(t *testing.T) {
 	h := newHarness(t)
 	slot := h.open("first")
 	var handle SlotHandle = slot
-	if handle != SlotHandle(slot) || handle == SlotHandle(FixtureOf(h.service).CopyCurrent()) {
+	if handle != SlotHandle(slot) || handle == SlotHandle(h.copyCurrent()) {
 		t.Fatal("handle is not the slot's identity")
 	}
 	if handle.Binding() != slot.Binding() || handle.Execution() != slot.Execution() {

@@ -282,7 +282,7 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 		ownership != authority.TaskOwnership || launch.VerificationChallenge != challenge {
 		t.Fatalf("launch %+v", launch)
 	}
-	slot := FixtureOf(h.service).Current()
+	slot := h.service.current
 	if slot == nil || slot != h.ports.routeSlot || slot.StartupUncertain() || slot.Transport() == nil || slot.ChallengeDigest() != *cmd.Challenge ||
 		slot.Host() != launch.Host || slot.Publication() != cmd.Publication || slot.Attachment().name != "opened" || h.ports.startLifetime != h.lifetime {
 		t.Fatal("slot", slot)
@@ -291,8 +291,8 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 		p.Admission.AuthorityID != "id-3" || p.Seal.ParticipantID != "id-4" {
 		t.Fatal("participant", p)
 	}
-	if FixtureOf(h.service).RecentOpens() != 1 || !slices.Equal(h.ports.timers.Durations(), []time.Duration{RenewalPeriod}) {
-		t.Fatal("attempt or renewal", FixtureOf(h.service).RecentOpens(), h.ports.timers.Durations())
+	if len(h.service.recentOpens) != 1 || !slices.Equal(h.ports.timers.Durations(), []time.Duration{RenewalPeriod}) {
+		t.Fatal("attempt or renewal", len(h.service.recentOpens), h.ports.timers.Durations())
 	}
 	if _, err := h.close("close", nil); err != nil {
 		t.Fatal(err)
@@ -365,13 +365,13 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			cmd := h.openCommand("refused")
 			ctx := test.arrange(h, &cmd)
 			h.calls.take()
-			before := FixtureOf(h.service).RecentOpens()
+			before := len(h.service.recentOpens)
 			out, err := h.service.Open(ctx, cmd)
 			if out != nil || !errors.Is(err, errUnavailable) {
 				t.Fatal(out, err)
 			}
-			if log := h.calls.take(); len(log) != 0 || FixtureOf(h.service).RecentOpens() != before {
-				t.Fatal("refused before the claim", log, FixtureOf(h.service).RecentOpens())
+			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != before {
+				t.Fatal("refused before the claim", log, len(h.service.recentOpens))
 			}
 			if enters, leaves := h.admission.Counts(); enters != leaves {
 				t.Fatal("admission kept", enters, leaves)
@@ -422,10 +422,10 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 				t.Fatal("before-publication receipt", err)
 			}
 			requireCalls(t, h.calls.take(), test.log...)
-			if FixtureOf(h.service).RecentOpens() != test.attempts || len(h.ports.timers.Durations()) != 0 {
-				t.Fatal("attempts or renewal", FixtureOf(h.service).RecentOpens())
+			if len(h.service.recentOpens) != test.attempts || len(h.ports.timers.Durations()) != 0 {
+				t.Fatal("attempts or renewal", len(h.service.recentOpens))
 			}
-			if slot := FixtureOf(h.service).Current(); (slot != nil) != (test.name == "publish") || slot != nil && !slot.StartupUncertain() {
+			if slot := h.service.current; (slot != nil) != (test.name == "publish") || slot != nil && !slot.StartupUncertain() {
 				t.Fatal("slot", slot)
 			}
 		})
@@ -486,7 +486,7 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 				slices.ContainsFunc(log, func(e string) bool { return strings.HasPrefix(e, "attach renewal") }) {
 				t.Fatal("steps", log)
 			}
-			slot := FixtureOf(h.service).Current()
+			slot := h.service.current
 			if slot == nil || !slot.StartupUncertain() || slot.participant != nil || len(h.ports.timers.Durations()) != 0 {
 				t.Fatal("slot after an unknown Open", slot)
 			}
@@ -495,7 +495,7 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 			}
 			// Its Close withdraws the participant and still reports the
 			// uncertain startup.
-			if err := FixtureOf(h.service).CloseSlot(context.Background(), ""); !errors.Is(err, errUnavailable) || !slot.Closing() {
+			if err := h.service.closeSlot(context.Background(), "", false); !errors.Is(err, errUnavailable) || !slot.Closing() {
 				t.Fatal("close of an uncertain slot", err)
 			}
 			if log := h.calls.take(); countOf(log, "owner withdraw") != 1 || countOf(log, "transport close") != boolInt(slot.Transport() != nil) {
@@ -530,11 +530,11 @@ func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
 			cmd := h.recoveryCommand()
 			mismatch(h, &cmd)
 			out, err := h.openWith(cmd)
-			closed := FixtureOf(h.service).Closed()
+			closed := h.service.closed
 			if out != nil || err == nil || closed == nil || !closed.Consumed || closed.OwnerStopped || !closed.Retired {
 				t.Fatal(out, err, closed)
 			}
-			if log := h.calls.take(); len(log) != 0 || FixtureOf(h.service).RecentOpens() != OpenBurst*boolInt(name == "spent window") {
+			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != OpenBurst*boolInt(name == "spent window") {
 				t.Fatal("refused recovery", log)
 			}
 			h.root.claimErr = nil
@@ -625,7 +625,7 @@ func (h *harness) closeForRecovery() {
 	}); err != nil {
 		h.t.Fatal(err)
 	}
-	if closed := FixtureOf(h.service).Closed(); closed == nil || !closed.OwnerStopped {
+	if closed := h.service.closed; closed == nil || !closed.OwnerStopped {
 		h.t.Fatal("no closed origin")
 	}
 	h.calls.take()
@@ -633,18 +633,18 @@ func (h *harness) closeForRecovery() {
 
 func (h *harness) recoveryCommand() OpenCommand {
 	cmd := h.openCommand("recover")
-	cmd.Publication = FixtureOf(h.service).closedPublication()
+	cmd.Publication = h.closedPublication()
 	cmd.RuntimeID = "recovered"
 	from := h.binding
 	cmd.RecoveryFrom = &from
 	return cmd
 }
 
-func (f Fixture[A]) closedPublication() connector.Publication {
-	if f.s.closed == nil {
+func (h *harness) closedPublication() connector.Publication {
+	if h.service.closed == nil {
 		return connector.Publication{Fence: "1"}
 	}
-	return f.s.closed.Publication
+	return h.service.closed.Publication
 }
 
 // A recovery Open reserves the ledger under the gate, rechecks it before the
@@ -663,7 +663,7 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 		"owner id-4*", "check 1 runtime*", "publish*", "ceiling*", "route opened id-4*", "check 2 runtime*", "start opened recovered*",
 		"check 3 runtime*", "encode id-5 /profile/lifecycle "+*cmd.Challenge+"*", "launch 6*", "reconnect*", "check 4 runtime*",
 		"attach renewal opened*", "release recovery", "gate free")
-	if closed := FixtureOf(h.service).Closed(); closed == nil || !closed.Consumed {
+	if closed := h.service.closed; closed == nil || !closed.Consumed {
 		t.Fatal("a recovery Open forgot its origin", closed)
 	}
 	for check, plain := range map[int]bool{1: true, 2: false, 3: false, 4: false} {
@@ -703,7 +703,7 @@ func TestOpenManualForgetsTheClosedOriginBeforePublication(t *testing.T) {
 	if _, err := h.openWith(h.openCommand("refused")); err == nil {
 		t.Fatal("owner failure opened")
 	}
-	if closed := FixtureOf(h.service).Closed(); closed == nil || closed.Consumed || closed.OwnerStopped || !closed.Retired {
+	if closed := h.service.closed; closed == nil || closed.Consumed || closed.OwnerStopped || !closed.Retired {
 		t.Fatal("a refused manual Open changed the origin beyond its presentation", closed)
 	}
 	h.ports.ownerErr = nil
@@ -713,7 +713,7 @@ func TestOpenManualForgetsTheClosedOriginBeforePublication(t *testing.T) {
 	if _, err := h.openWith(h.openCommand("manual")); err == nil {
 		t.Fatal("publish failure opened")
 	}
-	if kept || FixtureOf(h.service).Closed() != nil {
+	if kept || h.service.closed != nil {
 		t.Fatal("the publication kept the old recovery opportunity")
 	}
 }
@@ -725,7 +725,7 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 	h := newHarness(t)
 	h.ports.settingsErr = errors.New("refused")
 	for range OpenBurst {
-		if _, err := h.openWith(h.openCommand(fmt.Sprint("open-", FixtureOf(h.service).RecentOpens()))); !errors.Is(err, h.ports.settingsErr) {
+		if _, err := h.openWith(h.openCommand(fmt.Sprint("open-", len(h.service.recentOpens)))); !errors.Is(err, h.ports.settingsErr) {
 			t.Fatal("refused inside the allowance", err)
 		}
 	}
@@ -739,7 +739,7 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 		t.Fatal("a clock moved backwards widened the window")
 	}
 	h.clock.now = start.Add(OpenWindow)
-	if !h.service.openAttemptAvailable() || FixtureOf(h.service).RecentOpens() != 0 {
+	if !h.service.openAttemptAvailable() || len(h.service.recentOpens) != 0 {
 		t.Fatal("attempts outside the window were kept")
 	}
 }

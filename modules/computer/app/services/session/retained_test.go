@@ -29,7 +29,7 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.service.current.participant.Seal = seal.Clone()
-		if _, err = h.close("close", nil); err != nil || FixtureOf(h.service).Retained() == nil {
+		if _, err = h.close("close", nil); err != nil || h.service.retained == nil {
 			t.Fatal("not retained", err)
 		}
 		h.calls.take()
@@ -38,7 +38,7 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 	}
 	t.Run("not live", func(t *testing.T) {
 		h, _ := retain(t)
-		if _, err := h.openWith(h.openCommand("next")); err != nil || FixtureOf(h.service).Retained() != nil {
+		if _, err := h.openWith(h.openCommand("next")); err != nil || h.service.retained != nil {
 			t.Fatal(err)
 		}
 		if log := h.calls.take(); !slices.Contains(log, "snapshot id-4*") || !slices.Contains(log, "publish*") || slices.Contains(log, "withdraw retained id-4") {
@@ -48,7 +48,7 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 	t.Run("snapshot failure", func(t *testing.T) {
 		h, _ := retain(t)
 		h.ports.snapshotErr = errors.New("store")
-		if _, err := h.openWith(h.openCommand("next")); !errors.Is(err, h.ports.snapshotErr) || unknownPublication(err) || FixtureOf(h.service).Retained() == nil {
+		if _, err := h.openWith(h.openCommand("next")); !errors.Is(err, h.ports.snapshotErr) || unknownPublication(err) || h.service.retained == nil {
 			t.Fatal(err)
 		}
 		log := h.calls.take()
@@ -67,7 +67,7 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		cmd := h.openCommand("next")
 		cmd.ConnectorGeneration = "8"
 		out, err := h.openWith(cmd)
-		if err != nil || out.Opened.Execution.ParticipantID != "id-14" || FixtureOf(h.service).Retained() != nil {
+		if err != nil || out.Opened.Execution.ParticipantID != "id-14" || h.service.retained != nil {
 			t.Fatal(out, err)
 		}
 		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || slices.Index(log, "withdraw retained id-4") > slices.Index(log, "owner id-14*") {
@@ -109,10 +109,10 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		if countOf(log, "resume*") != 1 || countOf(log, "publish*") != 0 || countOf(log, "guard close") != 1 || countOf(log, "withdraw retained id-4") != 0 {
 			t.Fatal(log)
 		}
-		if FixtureOf(h.service).Retained() != nil {
+		if h.service.retained != nil {
 			t.Fatal("a failed resume kept the retained participant")
 		}
-		if slot := FixtureOf(h.service).Current(); slot == nil || !slot.StartupUncertain() {
+		if slot := h.service.current; slot == nil || !slot.StartupUncertain() {
 			t.Fatal("the failed resume did not leave its startup uncertain slot", slot)
 		}
 		if _, err := h.openWith(h.openCommand("again")); !errors.Is(err, errUnavailable) {
@@ -127,7 +127,7 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		h.ports.live = &seal
 		out, err := h.openWith(h.openCommand("next"))
 		if err != nil || out.Opened.Execution.ParticipantID != "id-4" || out.Opened.Execution.SessionID != "id-1" || out.Opened.Execution.TurnID != "id-15" ||
-			FixtureOf(h.service).Retained() != nil {
+			h.service.retained != nil {
 			t.Fatal(out, err)
 		}
 		if log := h.calls.take(); !slices.Contains(log, "resume*") || slices.Contains(log, "publish*") || slices.Contains(log, "withdraw retained id-4") {
