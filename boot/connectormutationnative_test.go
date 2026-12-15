@@ -14,7 +14,6 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -50,7 +49,8 @@ func openNativeMutationPeer(t *testing.T, runtime *NativeRuntime, publication wi
 	t.Cleanup(func() {
 		// Close the exact selected owner before test-owned unlink. Changed or
 		// failed roots remain evidence; no glob or stale cleanup is performed.
-		if runtime.connector.slotNow() != nil && connectordesktop.EndpointToWire(runtime.connector.slotNow().Opened().Endpoint) == opened.Endpoint {
+		if current, err := runtime.connector.CurrentStopBinding(context.Background()); err == nil && current.RuntimeID == opened.Endpoint.Binding.RuntimeId &&
+			current.BackendGeneration == opened.Endpoint.Binding.BackendGeneration && current.ConnectorGeneration == opened.Endpoint.Binding.ConnectorGeneration {
 			if _, err := runtime.connector.Close(context.Background(), "close-"+suffix, wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil {
 				t.Error(err)
 				return

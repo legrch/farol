@@ -133,6 +133,32 @@ type connectorEndpointFixture struct {
 	live bool
 	// request is the Open request of the kept result.
 	request wire.ComputerConnectorOpen
+	// guard is the host guard of the slot the fixtures' last successful Open
+	// started; the lock witnesses of the doubles read it from their own
+	// goroutines, where the admission may be held.
+	guard atomic.Pointer[connectorHostGuard]
+}
+
+// connectorKeptGuard is the host guard of s's last slot opened through the
+// fixtures, or nil.
+func connectorKeptGuard(s *computerConnector) *connectorHostGuard {
+	if e, ok := connectorEndpoints.Load(s); ok {
+		return e.(*connectorEndpointFixture).guard.Load()
+	}
+	return nil
+}
+
+// connectorGuardFree reports whether s's kept host guard, if any, is not held.
+func connectorGuardFree(s *computerConnector) bool {
+	guard := connectorKeptGuard(s)
+	if guard == nil {
+		return true
+	}
+	if !guard.mu.TryLock() {
+		return false
+	}
+	guard.mu.Unlock()
+	return true
 }
 
 // connectorEndpoints maps each fixture connector to its endpoint double, so
@@ -158,6 +184,7 @@ func (e *connectorEndpointFixture) open(t *testing.T, s *computerConnector, oper
 		t.Fatal(err)
 	}
 	e.kept, e.live, e.request = out, true, in
+	e.guard.Store(connectorSlotHandle(t, s).Attachment().guard)
 	return out
 }
 
@@ -184,6 +211,7 @@ func (e *connectorEndpointFixture) openUncertain(t *testing.T, s *computerConnec
 		t.Fatal("no published launch for the uncertain slot", err)
 	}
 	e.kept, e.live = &launch.Opened, true
+	e.guard.Store(nil) // the uncertain slot is not handed out
 	return e.kept
 }
 
@@ -415,9 +443,22 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	return s, j, native, e, wire.ComputerConnectorOpen{Publication: request.Publication, RuntimeId: "runtime", ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}
 }
 
-// slotNow reads the current slot without the admission, as these tests read
-// the connector's own field before the session move.
-func (s *computerConnector) slotNow() *connectorSlot { return s.sessionFixture().Current() }
+// connectorSlotUsable reports whether s has a usable current slot, read
+// through the admission by the original Stop's binding read. No slot, a
+// closing slot and a startup-uncertain one all read false; the session test
+// TestCurrentStopBindingRefusesEveryIncompleteSlot tells them apart.
+func connectorSlotUsable(s *computerConnector) bool {
+	_, err := s.CurrentStopBinding(context.Background())
+	return err == nil
+}
+
+// connectorShutdownKeepsUncertainty reports whether s keeps a slot that is
+// not usable and whose Shutdown reports the unknown startup; it shuts s down.
+// The session test TestOpenFailuresAfterPublicationAreUnknown pins the
+// installed startup-uncertain slot itself.
+func connectorShutdownKeepsUncertainty(s *computerConnector) bool {
+	return !connectorSlotUsable(s) && s.Shutdown() != nil
+}
 
 // connectorSlotHandle is the usable current slot, read through the admission
 // as a self-test request reads it. Temporary until P8/P9: the family
@@ -437,12 +478,6 @@ func (s *computerConnector) sessionFixture() session.Fixture[*connectorParts] {
 	return session.FixtureOf(s.session)
 }
 
-// closeSlot closes the current slot without the admission or a retained
-// participant, as Shutdown does.
-func (s *computerConnector) closeSlot(ctx context.Context, originalStopParent string) error {
-	return s.sessionFixture().CloseSlot(ctx, originalStopParent)
-}
-
 // connectorListFixture lists the approved workspace through the socket
 // methods the slot's start received.
 func connectorListFixture(t *testing.T, methods map[string]desktop.Method, out *wire.ComputerConnectorOpened) *desktop.Outcome {
@@ -457,11 +492,11 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 	if out.Endpoint.Binding.ConnectorGeneration != in.ConnectorGeneration || out.AdmissionOperationId != "open" || j.publications != 1 {
 		t.Fatal("crossed admission")
 	}
-	route := s.slotNow().Attachment().route
+	route := connectorSlotHandle(t, s).Attachment().route
 	if value := connectorListFixture(t, endpoint.methods, out); value.Status != "ok" || native.calls != 1 {
 		t.Fatal("list did not reach selected owner", value)
 	}
-	if _, err := s.slotNow().Attachment().owner.Reconnect(context.Background()); err != nil || s.slotNow().Attachment().route != route {
+	if _, err := connectorSlotHandle(t, s).Attachment().owner.Reconnect(context.Background()); err != nil || connectorSlotHandle(t, s).Attachment().route != route {
 		t.Fatal("reconnect replaced route", err)
 	}
 	if _, err := s.Open(context.Background(), "duplicate", in); err == nil || j.publications != 1 {
@@ -471,7 +506,7 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 		t.Fatal("fabricated Chat/Task")
 	}
 	closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding})
-	if err != nil || !closed.Closed || endpoint.closes != 1 || j.withdrawals != 1 || s.slotNow() != nil {
+	if err != nil || !closed.Closed || endpoint.closes != 1 || j.withdrawals != 1 || connectorSlotUsable(s) {
 		t.Fatal("unsettled close", err)
 	}
 	if err := s.Shutdown(); err != nil || endpoint.closes != 1 || j.withdrawals != 1 {
@@ -524,11 +559,12 @@ func TestComputerConnectorRejectsLateAuthorityAndLostPublication(t *testing.T) {
 func TestComputerConnectorCloseFailureRetainsFenceAndNeverRetries(t *testing.T) {
 	s, j, _, endpoint, in := newConnectorFixture(t)
 	out := connectorOpen(t, s, "open", in)
+	owner := connectorSlotHandle(t, s).Attachment().owner
 	endpoint.fail = true
 	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err == nil {
 		t.Fatal("unknown close accepted")
 	}
-	if _, err := s.slotNow().Attachment().owner.Reconnect(context.Background()); err == nil {
+	if _, err := owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("close retained positive authority")
 	}
 	if err := s.Shutdown(); err == nil || endpoint.closes != 1 || j.withdrawals != 1 {
@@ -640,7 +676,7 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 		}
 	}
 	publications := j.publications
-	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || s.root.claims().State("storm") != fence.Absent || s.slotNow() != nil {
+	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || s.root.claims().State("storm") != fence.Absent || connectorSlotUsable(s) {
 		t.Fatal("burst beyond the window allowance admitted an Open", err)
 	}
 	clock.now = clock.now.Add(connectorOpenWindow)
@@ -922,7 +958,7 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 	opened := connectorOpen(t, s, "open", in)
 	out, err := verificationInvoke(t, endpoint.methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "check-call"})
 	verificationState(t, out, err)
-	proof, err := s.slotNow().Attachment().owner.CurrentVerification(context.Background())
+	proof, err := connectorSlotHandle(t, s).Attachment().owner.CurrentVerification(context.Background())
 	if err != nil || proof == nil {
 		t.Fatal("no verification proof", err)
 	}
@@ -942,9 +978,15 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 	if !connectordomain.ValidScope(scope) {
 		t.Fatal("fixture scope is not valid")
 	}
+	// state is what the ports see and whether the check confirms; Confirm
+	// changes nothing. Each step below succeeds only after the one before it
+	// (Record needs the armed check, the argument-free status call counts only
+	// after the recorded send, Confirm needs its acknowledgement), so the
+	// sequence shows each step's effect. The session check tests pin the slot's
+	// check state itself.
 	state := func() string {
-		slot := s.slotNow()
-		return fmt.Sprint(slot, slot.Closing(), slot.CheckParentID(), slot.ExpectedStatusCheckID(), slot.StatusCheckID(), slot.StatusSendRecorded(), native.calls, j.publications, j.withdrawals, endpoint.closes)
+		_, confirmErr := s.ConfirmOriginalConnectionCheck(context.Background(), parent, scope)
+		return fmt.Sprint(native.calls, j.publications, j.withdrawals, endpoint.closes, confirmErr == nil)
 	}
 	const (
 		failedUnavailable = "failure COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
@@ -958,20 +1000,15 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 	connectorGateExercise(t, s, "arm original status check", state, func(ctx context.Context) connectorGateResult {
 		return connectorGateErr(s.ArmOriginalStatusCheck(ctx, parent, checkID, scope))
 	}, failedUnavailable, succeeded)
-	if s.slotNow().CheckParentID() != parent || s.slotNow().ExpectedStatusCheckID() != checkID {
-		t.Fatal("check was not armed")
-	}
 	connectorGateExercise(t, s, "record original status send", state, func(ctx context.Context) connectorGateResult {
 		return connectorGateErr(s.RecordOriginalStatusSend(ctx, parent, scope))
 	}, failedUnavailable, succeeded)
-	if !s.slotNow().StatusSendRecorded() {
-		t.Fatal("send was not recorded")
-	}
-	// The public status call acknowledges the armed check on the socket.
-	query := wire.ComputerConnectorVerificationQuery{Binding: b, CheckId: &[]string{checkID}[0]}
+	// The argument-free public status call acknowledges the armed check on
+	// the socket only after its send was recorded.
+	query := wire.ComputerConnectorVerificationQuery{Binding: b}
 	out, err = verificationInvoke(t, endpoint.methods["computer.connector.verification"], query)
 	if got := verificationState(t, out, err); got.CheckId == nil || *got.CheckId != checkID {
-		t.Fatal("status call did not acknowledge the check")
+		t.Fatal("send was not recorded or the status call did not acknowledge the check")
 	}
 	connectorGateExercise(t, s, "confirm original connection check", state, func(ctx context.Context) connectorGateResult {
 		var err error
@@ -984,7 +1021,7 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 	connectorGateExercise(t, s, "retire original connection check", state, func(ctx context.Context) connectorGateResult {
 		return connectorGateErr(s.RetireOriginalConnectionCheck(ctx, parent, scope))
 	}, failedUnavailable, succeeded)
-	if s.slotNow().CheckParentID() != "" || s.slotNow().ExpectedStatusCheckID() != "" {
+	if _, err := s.ConfirmOriginalConnectionCheck(context.Background(), parent, scope); err == nil {
 		t.Fatal("check was not retired")
 	}
 }
@@ -995,9 +1032,9 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testing.T) {
 	s, j, _, endpoint, in := newConnectorFixture(t)
 	connectorOpen(t, s, "open", in)
+	guard := connectorSlotHandle(t, s).Attachment().guard
 	current := func() bool {
 		var live bool
-		guard := s.slotNow().Attachment().guard
 		if err := guard.WithConnectorCurrent(context.Background(), guard.host, func(value bool) error { live = value; return nil }); err != nil {
 			t.Fatal(err)
 		}
@@ -1006,7 +1043,9 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 	if !current() || s.lifetime.Err() != nil {
 		t.Fatal("fixture slot is not current")
 	}
-	retired := func() bool { return s.slotNow() == nil || endpoint.closes != 0 || j.withdrawals != 0 }
+	// While the admission is held only the ports can be read; once it is free,
+	// the slot reads usable until Shutdown retires it.
+	retired := func() bool { return endpoint.closes != 0 || j.withdrawals != 0 }
 	for _, mode := range []string{"context ends", "admission freed"} {
 		release, err := s.sessionFixture().Hold(context.Background())
 		if err != nil {
@@ -1020,7 +1059,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 		})
 		// Blocked in the admission, yet the lifetime is already cancelled and
 		// the slot is no longer current; nothing is retired.
-		if s.lifetime.Err() == nil || current() || retired() || s.slotNow().Closing() {
+		if s.lifetime.Err() == nil || current() || retired() {
 			t.Fatalf("%s: shutdown did not cancel first and leave the slot for the admission", mode)
 		}
 		if mode == "context ends" {
@@ -1029,7 +1068,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 				t.Fatalf("%s: %s", mode, class)
 			}
 			release()
-			if retired() || s.slotNow().Closing() {
+			if retired() || !connectorSlotUsable(s) {
 				t.Fatalf("%s: a cancelled shutdown retired the slot", mode)
 			}
 			continue
@@ -1039,7 +1078,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 			t.Fatalf("%s: %s", mode, class)
 		}
 		cancel()
-		if s.slotNow() != nil || endpoint.closes != 1 || j.withdrawals != 1 {
+		if connectorSlotUsable(s) || endpoint.closes != 1 || j.withdrawals != 1 {
 			t.Fatal("shutdown did not retire the slot once the admission was free")
 		}
 	}
@@ -1501,7 +1540,7 @@ func TestComputerConnectorProductionAdmissionSerializesCloseBehindOpen(t *testin
 		t.Fatal("open", class)
 	}
 	connectorGateRequireOK(t, "close behind open", connectorGateResultOf(t, "close behind open", closing))
-	if s.slotNow() != nil || j.publications != 1 || starts.Load() != 1 || endpoint.closes != 1 || j.withdrawals != 1 {
+	if connectorSlotUsable(s) || j.publications != 1 || starts.Load() != 1 || endpoint.closes != 1 || j.withdrawals != 1 {
 		t.Fatalf("effects: publications=%d starts=%d closes=%d withdrawals=%d", j.publications, starts.Load(), endpoint.closes, j.withdrawals)
 	}
 	if s.root.claims().State("cancelled-close") != fence.Absent {
@@ -1583,7 +1622,7 @@ func TestComputerConnectorProductionCloseJoinsRenewalWithoutRootPublicationLock(
 			case <-time.After(10 * time.Second):
 				t.Fatal(path, "waited for the root publication lock")
 			}
-			if s.slotNow() != nil || j.publications != 1 || endpoint.closes != 1 || j.withdrawals != 1 {
+			if connectorSlotUsable(s) || j.publications != 1 || endpoint.closes != 1 || j.withdrawals != 1 {
 				t.Fatalf("effects: publications=%d closes=%d withdrawals=%d", j.publications, endpoint.closes, j.withdrawals)
 			}
 		})

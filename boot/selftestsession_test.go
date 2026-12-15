@@ -9,7 +9,7 @@ import (
 func TestSelfTestScratchReservationBlocksConcurrentShellBeforeNativeAdmission(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
 	s.mutations.fixture().Records()["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
-	out, err := s.startProcess(context.Background(), s.slotNow(), "concurrent-process", "concurrent-call", native.selectLaunch)
+	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "concurrent-process", "concurrent-call", native.selectLaunch)
 	if err == nil || out != nil || native.selects != 0 || journal.reserves != 0 {
 		t.Fatal("shell entered while scratch admission was pending", out, err)
 	}
@@ -17,7 +17,7 @@ func TestSelfTestScratchReservationBlocksConcurrentShellBeforeNativeAdmission(t 
 
 func TestSelfTestShellControlsOriginalOwnerOnce(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "self-process", "self-call", "self-cancel", selfTestShellCancel)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selfTestShellCancel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestSelfTestShellControlsOriginalOwnerOnce(t *testing.T) {
 
 func TestSelfTestShellUnknownCancelNeverRetries(t *testing.T) {
 	s, _, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "self-process", "self-call", "self-cancel", selfTestShellCancel)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selfTestShellCancel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +66,10 @@ func TestSelfTestShellUnknownCancelNeverRetries(t *testing.T) {
 
 func TestSelfTestShellRefusesInvalidOrReplacedAuthority(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	if _, err := newSelfTestShell(s, s.slotNow(), "work", "same", "call", "same", selfTestShellCancel); err == nil {
+	if _, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "same", "call", "same", selfTestShellCancel); err == nil {
 		t.Fatal("same operation IDs accepted")
 	}
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "self-process", "self-call", "self-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selfTestShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestSelfTestShellRefusesInvalidOrReplacedAuthority(t *testing.T) {
 
 func TestSelfTestQuickCommandDoesNotCancel(t *testing.T) {
 	s, _, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, s.slotNow(), "work", "quick-process", "quick-call", "quick-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "quick-process", "quick-call", "quick-cancel", selfTestShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}

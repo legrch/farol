@@ -17,7 +17,7 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 			p := s.mutations.fixture().Records()[start.OperationId].process
 			p.capturing, p.cancelling = busy == "capture", busy == "cancel"
 			s.mutations.fixture().Gate().Unlock()
-			out, err := s.cancelProcess(context.Background(), s.slotNow(), "cancel-busy", start.OperationId, start.Handle)
+			out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-busy", start.OperationId, start.Handle)
 			var failure *processct.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != 0 {
 				t.Fatal("unadmitted control became unknown or reached the child", out, err)
@@ -40,7 +40,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			s, journal, child, launch := processWireFixture(t)
 			start := processWireStarted(t, s)
-			originalSlot := s.slotNow()
+			originalSlot := connectorSlotHandle(t, s)
 			original := *connectorEndpointOf(t, s).current(t)
 			revision := s.root.guard.revision
 			child.cancelIO = func() {
@@ -84,10 +84,10 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			if reopened := connectorEndpointOf(t, s).current(t); reopened.Execution == original.Execution || reopened.Endpoint.Binding != original.Endpoint.Binding {
 				t.Fatal("fixture did not create a distinct connector with identical host metadata")
 			}
-			if out, err := s.cancelProcess(context.Background(), s.slotNow(), "cancel-reconnected", start.OperationId, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" || child.cancels != 1 {
+			if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-reconnected", start.OperationId, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" || child.cancels != 1 {
 				t.Fatal("reconnected slot adopted uncertain control", out, err)
 			}
-			if out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationId, processct.ReadRequest{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || child.reads != 0 {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processct.ReadRequest{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || child.reads != 0 {
 				t.Fatal("fresh admitted READ cleared lost cancellation ACK", out, err)
 			}
 			child.terminal = true

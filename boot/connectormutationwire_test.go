@@ -230,7 +230,7 @@ func TestConnectorMutationWireKeepsLostPublicationAndClosedSlot(t *testing.T) {
 func TestConnectorMutationWireRejectsCrossedResult(t *testing.T) {
 	s, _, _, _, _ := connectorMutationFixture(t)
 	in := connectorWriteFixture()
-	original, err := s.mutate(context.Background(), s.slotNow(), "operation", "call", in)
+	original, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "operation", "call", in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestConnectorMutationWireRejectsCrossedResult(t *testing.T) {
 		receipt := *original.Receipt
 		copy.Receipt = &receipt
 		change(&copy)
-		if out, err := connectorMutationWireResult(s.slotNow(), "call", "operation", in.WorkspaceID, "note.md", in.Operation, &copy); err == nil || out != nil {
+		if out, err := connectorMutationWireResult(connectorSlotHandle(t, s), "call", "operation", in.WorkspaceID, "note.md", in.Operation, &copy); err == nil || out != nil {
 			t.Fatal("crossed result accepted")
 		}
 	}
@@ -576,8 +576,9 @@ func TestConnectorMutationWireWaitsForAdmission(t *testing.T) {
 	if out, err := connectorMutationWireHandle(context.Background(), methods, original); err != nil || out == nil || out.Status != "ok" {
 		t.Fatal("original write failed", out, err)
 	}
+	// The slot stays open: each call succeeds after release.
 	state := func() string {
-		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, len(s.mutations.fixture().Records()), s.slotNow().Closing())
+		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, len(s.mutations.fixture().Records()))
 	}
 	read := connectorMutationWireRequests(execution, "gate")[3]
 	read.body = wire.ComputerConnectorMutationRead{Execution: execution, CallId: "gate-read", OperationId: original.operation, WorkspaceId: "work", RelativePath: "note.md"}

@@ -70,7 +70,7 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 		access.publications != 2 || s.mutations.fixture().State().Reserved {
 		t.Fatal("exact settled recovery failed", out)
 	}
-	observed, err := s.observeMutation(context.Background(), s.slotNow(), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || observed == nil || observed.Origin != first.Origin || observed.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 ||
 		s.mutations.fixture().Records()["original"] != record || journal.admits != 1 || native.calls != 1 {
 		t.Fatal("recovery replaced or replayed original result", observed, err)
@@ -90,7 +90,7 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) {
 	s, access, journal, native, in := connectorMutationFixture(t)
 	journal.saveFault = "after"
-	if out, err := s.mutate(context.Background(), s.slotNow(), "original", "call", connectorWriteFixture()); err != nil || out == nil || out.Publication != "memory_only" {
+	if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "original", "call", connectorWriteFixture()); err != nil || out == nil || out.Publication != "memory_only" {
 		t.Fatal("fixture did not lose durable publication ACK", out, err)
 	}
 	record := s.mutations.fixture().Records()["original"]
@@ -103,7 +103,7 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 	}
 	in.RecoveryFrom = nil
 	connectorOpen(t, s, "manual", in)
-	out, err := s.observeMutation(context.Background(), s.slotNow(), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || out == nil || out.Publication != "memory_only" || s.mutations.fixture().Records()["original"] != record || record.settled || journal.admits != 1 || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("manual observation reset unknown mutation", out, err)
 	}
@@ -114,7 +114,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
 	started := processWireStarted(t, s)
-	originalSlot := s.slotNow()
+	originalSlot := connectorSlotHandle(t, s)
 	child.terminal = true
 	collectionDone := processCollectionDone(s, started.OperationId)
 	close(child.completed)
@@ -143,7 +143,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.observeProcess(context.Background(), s.slotNow(), started.OperationId, processct.ReadRequest{Handle: started.Handle})
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
 	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" ||
 		s.mutations.fixture().Records()[started.OperationId] != record || record.process != original || publisher.publishes != 1 || journal.reserves != 1 || child.spawns != 1 || child.cancels != 0 {
 		t.Fatal("recovery changed original process result/control", out, err)
@@ -401,7 +401,7 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 			started := processWireStarted(t, s)
 			if unknownCancel {
 				child.cancelErr = errors.New("lost original control ACK")
-				if out, err := s.cancelProcess(context.Background(), s.slotNow(), "cancel-original", started.OperationId, started.Handle); out != nil || err == nil {
+				if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-original", started.OperationId, started.Handle); out != nil || err == nil {
 					t.Fatal("fixture did not retain cancel UNKNOWN")
 				}
 			}
@@ -421,7 +421,7 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 			if _, err := s.Open(context.Background(), "manual", in); err != nil {
 				t.Fatal("manual retained observation blocked", err)
 			}
-			out, err := s.observeProcess(context.Background(), s.slotNow(), started.OperationId, processct.ReadRequest{Handle: started.Handle})
+			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
 			if unknownCancel && (out != nil || err == nil) || !unknownCancel && (err != nil || out == nil || out.State != processct.Running) {
 				t.Fatal("manual rejoin lost original observation classification", out, err)
 			}

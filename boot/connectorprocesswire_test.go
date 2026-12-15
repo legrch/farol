@@ -107,7 +107,7 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 			t.Fatal("unqualified method exposed", name)
 		}
 	}
-	if _, err := s.slotNow().Attachment().route.issuer.Admit(context.Background(), "shell"); err == nil {
+	if _, err := connectorSlotHandle(t, s).Attachment().route.issuer.Admit(context.Background(), "shell"); err == nil {
 		t.Fatal("normal startup admitted Shell")
 	}
 }
@@ -277,7 +277,7 @@ func TestConnectorProcessWireCancellationFailurePermanentlyFencesOwner(t *testin
 	if out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s)); out.Status != "unknown" || n.reads != 0 {
 		t.Fatal("live bytes cleared control uncertainty")
 	}
-	if _, err := s.retainProcess(context.Background(), s.slotNow(), "wire-process"); err == nil {
+	if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), "wire-process"); err == nil {
 		t.Fatal("terminal retention cleared control uncertainty")
 	}
 }
@@ -298,7 +298,7 @@ func TestConnectorProcessWireWrongCancelHandleDoesNotPoisonOriginal(t *testing.T
 func TestConnectorProcessWireLateCancelWithdrawalCannotDiscloseAck(t *testing.T) {
 	s, _, n, _ := processWireFixture(t)
 	processWireStarted(t, s)
-	n.cancelIO = func() { s.slotNow().Attachment().guard.Close() }
+	n.cancelIO = connectorSlotHandle(t, s).Attachment().guard.Close
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-late", processWireCancel(t, s)); out.Status != "unknown" || n.cancels != 1 {
 		t.Fatal("late stale cancellation ACK disclosed", out.Status, out.Code)
 	}
@@ -334,12 +334,12 @@ func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
 		s, _, n, _ := processWireFixture(t)
 		processWireStarted(t, s)
 		in := processWireRead(t, s)
-		out, err := s.observeProcess(context.Background(), s.slotNow(), in.OperationId, processct.ReadRequest{Handle: n.Handle()})
+		out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), in.OperationId, processct.ReadRequest{Handle: n.Handle()})
 		if err != nil {
 			t.Fatal(err)
 		}
 		change(out)
-		if result, err := processReadWire(s.slotNow(), in, out); err == nil || result != nil {
+		if result, err := processReadWire(connectorSlotHandle(t, s), in, out); err == nil || result != nil {
 			t.Fatal("crossed result serialized")
 		}
 	}
@@ -403,7 +403,7 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 			s.mutations.dependencies.repository = publisher
 			started := processWireStarted(t, s)
 			n.terminal = true
-			if _, err := s.retainProcess(context.Background(), s.slotNow(), started.OperationId); err != nil {
+			if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId); err != nil {
 				t.Fatal(err)
 			}
 			p := s.mutations.fixture().Records()[started.OperationId].process

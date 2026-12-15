@@ -69,7 +69,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 	access.PutApproval(access.approval)
 	s.root.publication.approval = access.approval.Clone()
 	selectConnectorProcessSlot(t, s, access, launch, "shell")
-	lease, err := s.slotNow().Attachment().route.admit(context.Background(), authority.Shell)
+	lease, err := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.Shell)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,7 +20,7 @@ func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connecto
 	s.root.publication.approval = journal.approval.Clone()
 	journal.PutApproval(journal.approval)
 	connectorOpen(t, s, "open", in)
-	reader, err := s.mutationObservation(context.Background(), s.slotNow())
+	reader, err := s.mutationObservation(context.Background(), connectorSlotHandle(t, s))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestConnectorMutationReadGuardUsesCurrentReadLease(t *testing.T) {
 	if err := reader.WithMutationObservation(context.Background(), id, "work", "note.md", inspect); err == nil || called != 1 {
 		t.Fatal("expired original read lease renewed", err, called)
 	}
-	fresh, err := s.mutationObservation(context.Background(), s.slotNow())
+	fresh, err := s.mutationObservation(context.Background(), connectorSlotHandle(t, s))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 			case "traversal":
 				path = "../note.md"
 			case "withdrawn":
-				s.slotNow().Attachment().guard.Close()
+				connectorSlotHandle(t, s).Attachment().guard.Close()
 			case "revoked":
 				journal.RevokeParticipant(connectorEndpointOf(t, s).opened(t).Execution.ParticipantID)
 			case "excluded":
@@ -87,7 +87,7 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 	}
 	s, _, _, _, in := newConnectorFixture(t) // list-only ceiling
 	connectorOpen(t, s, "open", in)
-	if reader, err := s.mutationObservation(context.Background(), s.slotNow()); err == nil || reader != nil {
+	if reader, err := s.mutationObservation(context.Background(), connectorSlotHandle(t, s)); err == nil || reader != nil {
 		t.Fatal("list-only connector obtained metadata read", err)
 	}
 }
@@ -125,7 +125,7 @@ func TestConnectorMutationReadOriginalReceiptAndFinalWithdrawal(t *testing.T) {
 		}
 		records := &connectorObservationRecordFixture{record: completed}
 		if withdraw {
-			records.after = s.slotNow().Attachment().guard.Close
+			records.after = connectorSlotHandle(t, s).Attachment().guard.Close
 		}
 		reader, err := mutationsvc.NewConnectorObserver(mutationsvc.ConnectorOwner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}, records, guard)
 		if err != nil {

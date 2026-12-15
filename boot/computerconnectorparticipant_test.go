@@ -444,7 +444,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			catalogue := computerInvoke(t, endpoint.methods["computer.workspace.catalogue"],
 				wire.ComputerCatalogueRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "catalogue"})
 			// Process observation reads the same lease snapshot (observe.go).
-			lease, leaseErr := s.slotNow().Attachment().route.admit(context.Background(), authority.List)
+			lease, leaseErr := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.List)
 			var leased time.Time
 			if leaseErr == nil {
 				leaseErr = lease.WithSnapshot(context.Background(), e.ParticipantId, func(v port.AccessSnapshot) error {
@@ -533,11 +533,11 @@ func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, insp
 	return j.resumableJournalFixture.WithSnapshot(ctx, id, inspect)
 }
 func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
-	j.log = append(j.log, connectorPublicationStep(j.s, "resume"))
+	j.log = append(j.log, "resume")
 	return j.resumableJournalFixture.ResumeConnector(ctx, in)
 }
 func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
-	j.log = append(j.log, connectorPublicationStep(j.s, "publish"))
+	j.log = append(j.log, "publish")
 	return j.resumableJournalFixture.PublishConnector(ctx, in)
 }
 func (j *retainedJournalProbe) WithdrawConnector(ctx context.Context, id string) error {
