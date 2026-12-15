@@ -81,7 +81,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 		t.Fatal("durable dispatch arm", err)
 	}
 	query := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding, CheckId: &prepared.Scope.CheckID}
-	out, err = verificationInvoke(t, s.verificationObservationMethod(), query)
+	out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], query)
 	if host := verificationState(t, out, err); host.CheckId != nil || owner.ReceiptAvailable(ctx, id) {
 		t.Fatal("host observation acknowledged a provider call")
 	}
@@ -183,7 +183,7 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 	s.sessionFixture().SetStatusCheck(checkID, s.slotNow().StatusCheckID())
 	checkedQuery := query
 	checkedQuery.CheckId = &checkID
-	out, err = verificationInvoke(t, s.verificationObservationMethod(), checkedQuery)
+	out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], checkedQuery)
 	armed := verificationState(t, out, err)
 	if armed.CheckId != nil {
 		t.Fatal("desktop observation fabricated a socket acknowledgement")
@@ -197,7 +197,7 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 	if checked.CheckId == nil || *checked.CheckId != checkID || *checked.Receipt != *proof.Receipt || native.calls != 1 {
 		t.Fatal("matching socket check failed or changed retained proof")
 	}
-	out, err = verificationInvoke(t, s.verificationObservationMethod(), checkedQuery)
+	out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], checkedQuery)
 	observed := verificationState(t, out, err)
 	if observed.CheckId == nil || *observed.CheckId != checkID {
 		t.Fatal("desktop failed to observe matching acknowledgement")
@@ -219,7 +219,7 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 	}
 	out, err = verificationInvoke(t, method, otherQuery)
 	_ = verificationState(t, out, err)
-	out, err = verificationInvoke(t, s.verificationObservationMethod(), otherQuery)
+	out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], otherQuery)
 	observed = verificationState(t, out, err)
 	if observed.CheckId == nil || *observed.CheckId != otherID || native.calls != 1 {
 		t.Fatal("current original acknowledgement missing")
@@ -379,7 +379,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 	hostQuery := argumentFree
 	hostQuery.CheckId = &prepared.Scope.CheckID
 	for _, q := range []wire.ComputerConnectorVerificationQuery{argumentFree, hostQuery} {
-		out, err = verificationInvoke(t, s.verificationObservationMethod(), q)
+		out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], q)
 		if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, later) {
 			t.Fatal("host observation acknowledged the check")
 		}
