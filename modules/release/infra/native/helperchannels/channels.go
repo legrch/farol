@@ -36,6 +36,11 @@ type Failure struct {
 func (f *Failure) Error() string { return f.Code }
 func (f *Failure) Unwrap() error { return f.cause }
 
+// UpdaterUnknown classifies the failure for the release updater: nil,
+// uncertain and unconfirmed-cleanup failures are unknown
+// (port.UpdaterClassified). A channel failure is never a clean refusal.
+func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain || f.CleanupUnconfirmed }
+
 func failure(code string, uncertain bool, causes ...error) error {
 	f := &Failure{Code: "helper_channels_" + code, Uncertain: uncertain, cause: errors.Join(causes...)}
 	pending := append([]error(nil), causes...)

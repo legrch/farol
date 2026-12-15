@@ -628,3 +628,29 @@ func TestConfigureRefusesClosedDescriptor(t *testing.T) {
 		t.Fatal("configure accepted a closed descriptor")
 	}
 }
+
+// The release updater's classification of a channel failure, row for row the
+// former boot case: unknown when nil, uncertain or with unconfirmed cleanup.
+// A channel failure is never a refusal.
+func TestFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *Failure
+	for _, c := range []struct {
+		name    string
+		f       *Failure
+		unknown bool
+	}{
+		{"certain", &Failure{Code: "helper_channels_input"}, false},
+		{"uncertain", &Failure{Code: "helper_channels_ack_unknown", Uncertain: true}, true},
+		{"cleanup", &Failure{Code: "helper_channels_cleanup", CleanupUnconfirmed: true}, true},
+		{"typed-nil", none, true},
+	} {
+		if c.f.UpdaterUnknown() != c.unknown {
+			t.Fatalf("%s: unknown %v", c.name, c.f.UpdaterUnknown())
+		}
+	}
+	if _, refusal := any(&Failure{}).(interface {
+		UpdaterRefusal() (string, string, bool)
+	}); refusal {
+		t.Fatal("a channel failure can be a refusal")
+	}
+}

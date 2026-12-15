@@ -21,6 +21,18 @@ type Failure struct{ Code string }
 
 func (f *Failure) Error() string { return f.Code }
 
+// UpdaterUnknown classifies the failure for the release updater: only a nil
+// failure is unknown (port.UpdaterClassified).
+func (f *Failure) UpdaterUnknown() bool { return f == nil }
+
+// UpdaterRefusal is the input refusal (port.UpdaterRefusal).
+func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
+	if f == nil {
+		return "", "", false
+	}
+	return "refused", f.Code, true
+}
+
 func (s *Service) Parse(ctx context.Context, input []byte) (port.HelperRequest, error) {
 	refuse := func(code string) (port.HelperRequest, error) {
 		return port.HelperRequest{}, &Failure{Code: code}

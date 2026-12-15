@@ -444,3 +444,28 @@ func TestInvalidInputsAndUint64CanonicalIdentity(t *testing.T) {
 	_, e = AcquireUpdate(context.Background(), closed.dir, time.Now().Add(time.Minute))
 	failure(t, e, "lock_io", true, false)
 }
+
+// The release updater's classification of a lock failure, row for row the
+// former boot cases: a refusal needs its own canonical code, never lock_io.
+func TestFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *Failure
+	for _, c := range []struct {
+		name    string
+		f       *Failure
+		unknown bool
+		code    string
+		ok      bool
+	}{
+		{"refusal", &Failure{Code: "owner_lease_held"}, false, "owner_lease_held", true},
+		{"lock-io", &Failure{Code: "lock_io"}, false, "", false},
+		{"unlisted", &Failure{Code: "lock_other"}, false, "", false},
+		{"internal", &Failure{Code: "update_busy", Internal: true}, true, "", false},
+		{"uncertain", &Failure{Code: "update_busy", Uncertain: true}, true, "", false},
+		{"typed-nil", none, true, "", false},
+	} {
+		phase, code, ok := c.f.UpdaterRefusal()
+		if c.f.UpdaterUnknown() != c.unknown || code != c.code || ok != c.ok || (ok && phase != "refused") || (!ok && phase != "") {
+			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+}

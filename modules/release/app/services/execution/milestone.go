@@ -208,3 +208,39 @@ func (o *operation) completeLaunch(launch port.HelperRelaunchEffects) error {
 	}
 	return o.write("completed")
 }
+
+// Milestones constructs the release updater's Milestones
+// (port.UpdaterMilestones). The readiness it returns is opaque to the updater
+// and only its own Milestone reads it back.
+type Milestones struct{}
+
+var _ port.UpdaterMilestones = Milestones{}
+
+func (Milestones) New(ctx context.Context, r port.HelperRequest, recovery ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+	m, err := NewMilestone(ctx, r, recovery...)
+	if m == nil {
+		return nil, err
+	}
+	return updaterMilestone{m}, err
+}
+
+type updaterMilestone struct{ milestone *Milestone }
+
+func (u updaterMilestone) Inspect(ctx context.Context, observation port.HelperInstallationObservation) (port.UpdaterReadiness, error) {
+	ready, err := u.milestone.Inspect(ctx, observation)
+	if ready == nil {
+		return nil, err
+	}
+	return ready, err
+}
+
+// Execute hands native to Milestone.Execute as both the admitted runtime and
+// its launch port, exactly as the composition always did.
+func (u updaterMilestone) Execute(ctx context.Context, native port.UpdaterRuntime, ready port.UpdaterReadiness) (*port.UpdaterResult, error) {
+	readiness, _ := ready.(*Readiness)
+	result, err := u.milestone.Execute(ctx, native, readiness, native)
+	if result == nil {
+		return nil, err
+	}
+	return &port.UpdaterResult{Phase: result.Phase, Code: result.Code}, err
+}

@@ -327,3 +327,34 @@ func TestControlledPostSwapFailuresAlwaysSettle(t *testing.T) {
 		})
 	}
 }
+
+// The release updater's classification of an execution failure, row for row
+// the former boot cases: unknown when nil, internal or uncertain; a direct
+// clean refusal carries its own phase and code; any non-nil failure logs its
+// code.
+func TestFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *Failure
+	for _, c := range []struct {
+		name        string
+		f           *Failure
+		unknown     bool
+		phase, code string
+		refusal     bool
+		logged      string
+		logs        bool
+	}{
+		{"clean", &Failure{Phase: "verified", Code: "target_verification"}, false, "verified", "target_verification", true, "target_verification", true},
+		{"with-cause", &Failure{Phase: "refused", Code: "journal_invalid", Cause: context.Canceled}, false, "refused", "journal_invalid", true, "journal_invalid", true},
+		{"internal", &Failure{Phase: "refused", Code: "internal", Internal: true}, true, "", "", false, "internal", true},
+		{"uncertain", &Failure{Phase: "refused", Code: "operation_exists", Uncertain: true}, true, "", "", false, "operation_exists", true},
+		{"empty-code", &Failure{Phase: "refused"}, false, "refused", "", true, "", true},
+		{"typed-nil", none, true, "", "", false, "", false},
+	} {
+		phase, code, ok := c.f.UpdaterRefusal()
+		outcomePhase, outcomeCode, outcome := c.f.UpdaterOutcome()
+		logged, logs := c.f.UpdaterLogCode()
+		if c.f.UpdaterUnknown() != c.unknown || phase != c.phase || code != c.code || ok != c.refusal || outcomePhase != phase || outcomeCode != code || outcome != ok || logged != c.logged || logs != c.logs {
+			t.Fatalf("%s: unknown %v refusal %q %q %v outcome %q %q %v log %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok, outcomePhase, outcomeCode, outcome, logged, logs)
+		}
+	}
+}

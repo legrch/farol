@@ -478,3 +478,28 @@ func TestSlotCallerRetainsBorrowedCustodyThroughNativeAndCleanupReturn(t *testin
 		})
 	}
 }
+
+// The release updater's classification of a verification failure, row for row
+// the former boot cases: a refusal needs its own canonical code, never
+// slot_binding_internal.
+func TestVerificationFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *VerificationFailure
+	for _, c := range []struct {
+		name    string
+		f       *VerificationFailure
+		unknown bool
+		code    string
+		ok      bool
+	}{
+		{"refusal", &VerificationFailure{Code: "slot_binding_changed"}, false, "slot_binding_changed", true},
+		{"internal-code", &VerificationFailure{Code: "slot_binding_internal"}, false, "", false},
+		{"internal-flag", &VerificationFailure{Code: "slot_binding_mismatch", Internal: true}, true, "", false},
+		{"unlisted", &VerificationFailure{Code: "slot_binding_other"}, false, "", false},
+		{"typed-nil", none, true, "", false},
+	} {
+		phase, code, ok := c.f.UpdaterRefusal()
+		if c.f.UpdaterUnknown() != c.unknown || code != c.code || ok != c.ok || (ok && phase != "refused") || (!ok && phase != "") {
+			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+}

@@ -258,3 +258,99 @@ func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 		}
 	}
 }
+
+// The release updater's classification of a protocol failure, row for row the
+// former boot cases: only a nil failure is unknown (Internal stays certain),
+// and a non-internal failure is a clean refusal with its own code.
+func TestFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *Failure
+	for _, c := range []struct {
+		name    string
+		f       *Failure
+		unknown bool
+		code    string
+		ok      bool
+	}{
+		{"refusal", &Failure{Code: "slot_binding_invalid"}, false, "slot_binding_invalid", true},
+		{"internal", &Failure{Code: "internal", Internal: true}, false, "", false},
+		{"typed-nil", none, true, "", false},
+	} {
+		phase, code, ok := c.f.UpdaterRefusal()
+		if c.f.UpdaterUnknown() != c.unknown || code != c.code || ok != c.ok || (ok && phase != "refused") || (!ok && phase != "") {
+			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+}
+
+// binderCodec records which codec each bound method used.
+type binderCodec struct {
+	codecFixture
+	used []string
+}
+
+func (c *binderCodec) Handoff(f port.HelperHandoffFrame) ([]byte, error) {
+	c.used = append(c.used, "handoff")
+	return c.codecFixture.Handoff(f)
+}
+func (c *binderCodec) SlotBinding(b port.HelperSlotBinding) ([]byte, error) {
+	c.used = append(c.used, "slot")
+	return []byte(b.OperationID), nil
+}
+func (c *binderCodec) Relaunch(h port.HelperRelaunchHint) ([]byte, error) {
+	c.used = append(c.used, "relaunch")
+	return []byte(h.OperationID + "/" + h.Phase), nil
+}
+
+// The Binder returns exactly what the bound Service returns with the same
+// parser and codec, for every method, and never a typed-nil owner.
+func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
+	ctx := context.Background()
+	r := requestFixture()
+	r.Predecessor, r.LeaseIdentity = nil, nil
+	parser := parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return r, nil })
+	codec := &binderCodec{codecFixture: codecFixture{
+		handoff: func(f port.HelperHandoffFrame) ([]byte, error) { return []byte(f.Phase + "\n"), nil },
+		continuation: func([]byte) (port.HelperContinueFrame, error) {
+			return port.HelperContinueFrame{}, errors.New("rejected")
+		},
+	}}
+	bound, err := Binder{Parser: parser, Codec: codec}.Bind(ctx, []byte("captured input"))
+	if err != nil || bound == nil {
+		t.Fatal(bound, err)
+	}
+	service, err := Bind(ctx, []byte("captured input"), parser, codec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := bound.Request(ctx)
+	want, wantErr := service.Request(ctx)
+	if err != wantErr || got.OperationID != want.OperationID || got.Action != want.Action {
+		t.Fatalf("request %+v %v", got, err)
+	}
+	frame, err := bound.BuildHandoff(ctx, WaitingForExit, nil)
+	wantFrame, wantErr := service.BuildHandoff(ctx, WaitingForExit, nil)
+	if string(frame) != string(wantFrame) || (err == nil) != (wantErr == nil) {
+		t.Fatalf("handoff %q %v", frame, err)
+	}
+	codec.used = nil
+	slot, err := bound.BuildSlotBinding(ctx)
+	wantSlot, wantErr := service.BuildSlotBinding(ctx, codec)
+	if string(slot) != string(wantSlot) || (err == nil) != (wantErr == nil) || len(codec.used) != 2 || codec.used[0] != codec.used[1] {
+		t.Fatalf("slot %q %v used %v", slot, err, codec.used)
+	}
+	self := port.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}
+	codec.used = nil
+	arguments, err := bound.BuildRelaunchArguments(ctx, "completed", self)
+	wantArguments, wantErr := service.BuildRelaunchArguments(ctx, "completed", self, codec)
+	if strings.Join(arguments, " ") != strings.Join(wantArguments, " ") || (err == nil) != (wantErr == nil) || len(codec.used) != 2 || codec.used[0] != codec.used[1] {
+		t.Fatalf("relaunch %q %v used %v", arguments, err, codec.used)
+	}
+	if err = bound.ValidateContinuation(ctx, []byte("{}")); err == nil {
+		t.Fatal("rejected continuation accepted")
+	}
+	none, err := Binder{Parser: parser, Codec: codec}.Bind(ctx, nil)
+	if none != nil {
+		t.Fatal("a refused bind returned an owner")
+	}
+	requireFailure(t, err, "input", false)
+}
