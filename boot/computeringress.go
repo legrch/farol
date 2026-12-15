@@ -99,7 +99,7 @@ func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, pee
 	}
 	continuityOwner, err := continuitysvc.New(store)
 	if err != nil {
-		return nil, err
+		return nil, workspacect.StoreUnavailable()
 	}
 	return &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID, used: fence.New(), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
 }
