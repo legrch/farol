@@ -222,8 +222,10 @@ func TestWithTaskHoldsTheEmptyTaskAcrossTheVisitor(t *testing.T) {
 	other := recoveryRoot(t, "", "other")
 	other.Inode++
 	for name, call := range map[string]func() error{
-		"nil visitor":    func() error { return WithTask(context.Background(), recoveryRoot(t, "", "task"), nil) },
-		"other identity": func() error { return WithTask(context.Background(), other, func() error { t.Fatal("visited"); return nil }) },
+		"nil visitor": func() error { return WithTask(context.Background(), recoveryRoot(t, "", "task"), nil) },
+		"other identity": func() error {
+			return WithTask(context.Background(), other, func() error { t.Fatal("visited"); return nil })
+		},
 		"entry before": func() error {
 			r := recoveryRoot(t, "", "task")
 			writePrivate(t, filepath.Join(r.Path, "pending"), "")

@@ -5,8 +5,10 @@
 package recovery
 
 import (
+	"context"
 	"path/filepath"
 
+	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -36,4 +38,54 @@ type File struct {
 	Device, Inode  uint64
 	Mode, OwnerUID uint32
 	SHA256         [32]byte
+}
+
+// Archive lends the preservation, its recheck and the prepared evidence reads
+// to the recovery service as its port.
+type Archive struct{}
+
+var _ port.RecoveryArchive = Archive{}
+
+// Preserve durably preserves the inspected empty Chat.
+func (Archive) Preserve(ctx context.Context, in port.EmptyRecoveryInput, v port.EmptyRecoveryInspection, rechecks port.RecoveryRechecks) (*port.RecoveryPreservation, error) {
+	p, err := preserve(ctx, in, v, rechecks)
+	if err != nil {
+		return nil, err
+	}
+	files := make(map[string]port.RecoveryFile, len(p.Files))
+	for name, file := range p.Files {
+		files[name] = port.RecoveryFile(file)
+	}
+	return &port.RecoveryPreservation{Archive: port.RecoveryRoot(p.Archive), NewChat: port.RecoveryRoot(p.NewChat), Files: files, PendingDigest: p.PendingDigest, PendingIdentity: port.RecoveryFile(p.PendingIdentity)}, nil
+}
+
+// Verify applies Verify to the preserved evidence.
+func (Archive) Verify(ctx context.Context, binding port.RecoveryProfile, computer, task port.RecoveryRoot, p *port.RecoveryPreservation) error {
+	var preserved *Preservation
+	if p != nil {
+		preserved = &Preservation{Archive: profile.Root(p.Archive), NewChat: profile.Root(p.NewChat), Files: make(map[string]File, len(p.Files)), PendingDigest: p.PendingDigest, PendingIdentity: File(p.PendingIdentity)}
+		for name, file := range p.Files {
+			preserved.Files[name] = File(file)
+		}
+	}
+	return Verify(ctx, profile.Binding(binding), profile.Root(computer), profile.Root(task), preserved)
+}
+
+// Pending reads the prepared pending intent.
+func (Archive) Pending(in port.PreparedEmptyInput) (port.RecoveryFile, error) {
+	file, err := pending(in)
+	return port.RecoveryFile(file), err
+}
+
+// Archived reads the original Chat archive of a prepared recovery.
+func (Archive) Archived(ctx context.Context, in port.PreparedEmptyInput) (map[string]port.RecoveryFile, error) {
+	files, err := archived(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	converted := make(map[string]port.RecoveryFile, len(files))
+	for name, file := range files {
+		converted[name] = port.RecoveryFile(file)
+	}
+	return converted, nil
 }
