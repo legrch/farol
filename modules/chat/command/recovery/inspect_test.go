@@ -29,10 +29,9 @@ type clock struct {
 
 func (c *clock) now() time.Time { c.reads++; return c.at }
 
-var start = time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
-
 func TestInspectRefusesInvalidFlagsAndSelectionsBeforeTheDeadline(t *testing.T) {
-	c := &clock{at: start}
+	// The clock must never be read, so its instant is irrelevant.
+	c := &clock{at: time.Now()}
 	d := Dependencies{BuildID: build, Now: c.now, Inspect: func(context.Context, emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error) {
 		t.Fatal("refused input reached the service")
 		return nil, nil
@@ -53,6 +52,8 @@ func TestInspectRefusesInvalidFlagsAndSelectionsBeforeTheDeadline(t *testing.T) 
 }
 
 func TestInspectStartsItsDeadlineAfterParsingAndWritesTheSummaryInsideTheClaims(t *testing.T) {
+	// The service runs under a real deadline, so the clock is the real start.
+	start := time.Now()
 	c := &clock{at: start}
 	var got emptyrecovery.InspectCommand
 	d := Dependencies{BuildID: build, Now: c.now, Inspect: func(ctx context.Context, cmd emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error) {
