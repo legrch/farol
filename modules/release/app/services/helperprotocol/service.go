@@ -26,6 +26,19 @@ type Failure struct {
 
 func (f *Failure) Error() string { return f.Code }
 
+// UpdaterUnknown classifies the failure for the release updater: only a nil
+// failure is unknown; Internal stays certain (port.UpdaterClassified).
+func (f *Failure) UpdaterUnknown() bool { return f == nil }
+
+// UpdaterRefusal is a protocol refusal that is not internal
+// (port.UpdaterRefusal).
+func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
+	if f == nil || f.Internal {
+		return "", "", false
+	}
+	return "refused", f.Code, true
+}
+
 func failure(code string) error { return &Failure{Code: code} }
 func internal() error           { return &Failure{Code: "internal", Internal: true} }
 
@@ -227,4 +240,48 @@ func validCode(s string) bool {
 		}
 	}
 	return true
+}
+
+// Binder binds the release updater's requests with one parser and codec
+// (port.UpdaterProtocols).
+type Binder struct {
+	Parser port.HelperRequestParser
+	Codec  port.UpdaterCodec
+}
+
+var _ port.UpdaterProtocols = Binder{}
+
+// Bind returns the bound request's protocol owner; a typed-nil service is
+// never returned as an owner.
+func (b Binder) Bind(ctx context.Context, input []byte) (port.UpdaterProtocol, error) {
+	s, err := Bind(ctx, input, b.Parser, b.Codec)
+	if s == nil {
+		return nil, err
+	}
+	return bound{service: s, codec: b.Codec}, err
+}
+
+type bound struct {
+	service *Service
+	codec   port.UpdaterCodec
+}
+
+func (b bound) Request(ctx context.Context) (port.HelperRequest, error) {
+	return b.service.Request(ctx)
+}
+
+func (b bound) BuildSlotBinding(ctx context.Context) ([]byte, error) {
+	return b.service.BuildSlotBinding(ctx, b.codec)
+}
+
+func (b bound) BuildHandoff(ctx context.Context, phase string, code *string) ([]byte, error) {
+	return b.service.BuildHandoff(ctx, phase, code)
+}
+
+func (b bound) ValidateContinuation(ctx context.Context, input []byte) error {
+	return b.service.ValidateContinuation(ctx, input)
+}
+
+func (b bound) BuildRelaunchArguments(ctx context.Context, completion string, self port.HelperSelfIdentity) ([]string, error) {
+	return b.service.BuildRelaunchArguments(ctx, completion, self, b.codec)
 }

@@ -231,3 +231,26 @@ func TestResultsOwnOptionalValues(t *testing.T) {
 		t.Fatal("decoder mutation changed prior result")
 	}
 }
+
+// The release updater's classification of an input failure, row for row the
+// former boot cases: only a nil failure is unknown, and every failure is a
+// refusal with its own code.
+func TestFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *Failure
+	for _, c := range []struct {
+		name    string
+		f       *Failure
+		unknown bool
+		code    string
+		ok      bool
+	}{
+		{"refusal", &Failure{Code: "input_schema"}, false, "input_schema", true},
+		{"bad-code", &Failure{Code: "Input"}, false, "Input", true},
+		{"typed-nil", none, true, "", false},
+	} {
+		phase, code, ok := c.f.UpdaterRefusal()
+		if c.f.UpdaterUnknown() != c.unknown || code != c.code || ok != c.ok || (ok && phase != "refused") || (!ok && phase != "") {
+			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+}

@@ -563,3 +563,105 @@ func TestReentrantProbeClockAndSleepNeverHoldServiceGate(t *testing.T) {
 	}
 	checkFailure(t, s.WaitExit(context.Background(), epoch.Add(time.Second)), "process_running", false)
 }
+
+// The release updater's classification of a wait failure, row for row the
+// former boot cases: unknown when nil or uncertain; a certain failure is a
+// clean refusal with its own code.
+func TestFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *processwait.Failure
+	for _, c := range []struct {
+		name    string
+		f       *processwait.Failure
+		unknown bool
+		code    string
+		ok      bool
+	}{
+		{"certain", &processwait.Failure{Code: "process_identity"}, false, "process_identity", true},
+		{"uncertain", &processwait.Failure{Code: "process_unknown", Uncertain: true}, true, "", false},
+		{"typed-nil", none, true, "", false},
+	} {
+		phase, code, ok := c.f.UpdaterRefusal()
+		if c.f.UpdaterUnknown() != c.unknown || code != c.code || ok != c.ok || (ok && phase != "refused") || (!ok && phase != "") {
+			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+}
+
+// measureProbe scripts one observation and counts the joins of it.
+type measureProbe struct {
+	observation port.ProcessObservation
+	observeErr  error
+	joinErr     error
+	observed    int
+	joined      int
+}
+
+func (p *measureProbe) Observe(context.Context, time.Time) (port.ProcessObservation, error) {
+	p.observed++
+	return p.observation, p.observeErr
+}
+func (p *measureProbe) Join() error { p.joined++; return p.joinErr }
+
+// The measurement joins the original observation on EVERY path, and a join
+// failure is never a clean identity. A clean observation refusal is the one
+// launch_helper_identity refusal; everything else stays opaque and uncertain.
+func TestWaitsMeasureJoinsTheObservationOnEveryPath(t *testing.T) {
+	until := epoch.Add(time.Second)
+	present := port.ProcessObservation{Presence: port.ProcessPresent, Start: "Mon Oct 19 12:00:00 2026"}
+	for _, tc := range []struct {
+		name    string
+		probe   measureProbe
+		ok      bool
+		refusal bool // a clean launch_helper_identity refusal
+	}{
+		{"present", measureProbe{observation: present}, true, false},
+		{"absent", measureProbe{observation: port.ProcessObservation{Presence: port.ProcessAbsent}}, false, true},
+		{"observation failed", measureProbe{observeErr: &port.ProcessProbeFailure{Kind: port.ProcessProbeStartFailure}}, false, false},
+		{"join failed after a good observation", measureProbe{observation: present, joinErr: &port.ProcessProbeFailure{Kind: port.ProcessProbeCleanupUnknown}}, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			probe := tc.probe
+			self, err := processwait.Waits{}.Measure(context.Background(), until, 4321, &probe, &clock{now: epoch})
+			if probe.joined != 1 {
+				t.Fatalf("the original observation was joined %d times", probe.joined)
+			}
+			if tc.ok {
+				if err != nil || self != (port.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}) {
+					t.Fatal("identity", self, err)
+				}
+				return
+			}
+			if err == nil || self != (port.HelperSelfIdentity{}) {
+				t.Fatal("an unqualified measurement produced an identity", self, err)
+			}
+			var refusal *port.HelperRecoveryFailure
+			if got := errors.As(err, &refusal) && refusal.Code == "launch_helper_identity" && !refusal.Uncertain && !refusal.Internal; got != tc.refusal {
+				t.Fatalf("classification: clean launch_helper_identity refusal = %v, want %v (%v)", got, tc.refusal, err)
+			}
+			if !tc.refusal {
+				var failure *port.UpdaterFailure
+				if !errors.As(err, &failure) || !failure.Uncertain() {
+					t.Fatalf("an unqualified measurement is not an uncertain updater failure: %#v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestWaitsNewNeverReturnsATypedNilWaiter(t *testing.T) {
+	probe := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+		return port.ProcessObservation{}, nil
+	})
+	waiter, err := processwait.Waits{}.New(birth, probe, &clock{now: epoch})
+	if err != nil || waiter == nil {
+		t.Fatal(waiter, err)
+	}
+	if _, ok := waiter.(*processwait.Service); !ok {
+		t.Fatalf("waiter %T", waiter)
+	}
+	waiter, err = processwait.Waits{}.New(" bad", probe, &clock{now: epoch})
+	var f *processwait.Failure
+	if waiter != nil || !errors.As(err, &f) || f.Code != "process_input" {
+		t.Fatalf("invalid token: %v %v", waiter, err)
+	}
+}

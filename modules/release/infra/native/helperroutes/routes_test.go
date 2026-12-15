@@ -483,3 +483,28 @@ func TestCallbackCausesSurviveCancellationAndRouteChange(t *testing.T) {
 	classified(t, (&Routes{}).Close(), CodeDependency, true)
 	classified(t, r.WithFiles(context.Background(), nil), CodeDependency, true)
 }
+
+// The release updater's classification of a route error, row for row the
+// former boot cases: a refusal needs its own canonical text, and the native
+// code is a refusal like any other closed code.
+func TestErrorClassifiesForTheUpdater(t *testing.T) {
+	var none *Error
+	for _, c := range []struct {
+		name    string
+		e       *Error
+		unknown bool
+		code    string
+		ok      bool
+	}{
+		{"refusal", &Error{Code: CodeMissing}, false, "missing", true},
+		{"native", &Error{Code: CodeNative}, false, "native", true},
+		{"unlisted", &Error{Code: "other"}, false, "", false},
+		{"internal", &Error{Code: CodeChanged, Internal: true}, true, "", false},
+		{"typed-nil", none, true, "", false},
+	} {
+		phase, code, ok := c.e.UpdaterRefusal()
+		if c.e.UpdaterUnknown() != c.unknown || code != c.code || ok != c.ok || (ok && phase != "refused") || (!ok && phase != "") {
+			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.e.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+}

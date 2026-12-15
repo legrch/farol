@@ -784,3 +784,13 @@ func FuzzQuitTimestamp(f *testing.F) {
 		}
 	})
 }
+
+// A bare code is a certain refusal with its own text, as the boot cases had it.
+func TestCodeClassifiesForTheUpdater(t *testing.T) {
+	for _, c := range []Code{ErrQuitStale, ErrCanceled, ErrInput} {
+		phase, code, ok := c.UpdaterRefusal()
+		if c.UpdaterUnknown() || phase != "refused" || code != string(c) || !ok {
+			t.Fatalf("%s: unknown %v refusal %q %q %v", c, c.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+}

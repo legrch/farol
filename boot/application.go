@@ -10,12 +10,23 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"time"
 
+	"github.com/legrch/farol/modules/release/app/services/execution"
+	"github.com/legrch/farol/modules/release/app/services/helperinput"
+	"github.com/legrch/farol/modules/release/app/services/helperprotocol"
+	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
 	installapp "github.com/legrch/farol/modules/release/app/services/install"
+	"github.com/legrch/farol/modules/release/app/services/processwait"
+	updaterapp "github.com/legrch/farol/modules/release/app/services/updater"
 	installcommand "github.com/legrch/farol/modules/release/command/install"
 	"github.com/legrch/farol/modules/release/command/launcher"
+	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 	desktoplauncher "github.com/legrch/farol/modules/release/infra/native/desktop"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
 	installnative "github.com/legrch/farol/modules/release/infra/native/install"
+	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -71,12 +82,8 @@ func serve(ctx context.Context, profileID string, launch *NativeLaunch, in io.Re
 func oneShotCommands() (cli.Table, error) {
 	return cli.NewTable(
 		launcher.New(launcher.Dependencies{Executable: os.Executable, Launch: desktoplauncher.Run}),
-		cli.Command{Name: closedReleaseHelperCommand, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runClosedReleaseHelper(args, out, diagnostics)
-		}},
-		cli.Command{Name: liveReleaseHelperCommand, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runLiveReleaseHelper(args, out, diagnostics)
-		}},
+		updatercommand.NewClosed(updatercommand.Dependencies{Closed: updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: processwait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: helperprotocol.Binder{Parser: helperinput.New(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{}}).Closed, Now: time.Now}),
+		updatercommand.NewLive(updatercommand.Dependencies{Live: updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: processwait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: helperprotocol.Binder{Parser: helperinput.New(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{}}).Live, Now: time.Now}),
 		cli.Command{Name: "discover-preserved-profile", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 			return runPreservedProfileDiscovery(args, in, out, diagnostics)
 		}},

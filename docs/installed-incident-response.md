@@ -85,11 +85,12 @@ including one launched by a visible Electron application, does not qualify the
 shared `/Applications` slot, ordinary installed updater or automatic relaunch.
 Do not repeat the uncertain update to obtain missing diagnostics.
 
-The explicit `FAROL_SHARED_READONLY_NATIVE=1` boot probes read the canonical
+The explicit `FAROL_SHARED_READONLY_NATIVE=1` updater probes
+(`tests/native/updater/shared_test.go`) read the canonical
 shared application with pinned `FAROL_TEST_SHARED_SOURCE_DIGEST` and a selected
 `FAROL_TEST_TARGET_PACKAGE`. All home-bound state and locks are disposable. One
 case denies every journal CAS; another allows only the first private `prepared`
-CAS. Both deny every shared namespace effect and expose no relaunch capability.
+CAS. Both deny every shared namespace effect and refuse every relaunch effect.
 Expected injected uncertainty is not an OTA success. The probes read back the
 shared app identity and full digest and join their own native cleanup.
 

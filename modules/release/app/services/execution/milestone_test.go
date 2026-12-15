@@ -685,3 +685,45 @@ func TestHelperMilestoneClosedRollbackNeverAdoptsLatePair(t *testing.T) {
 		})
 	}
 }
+
+func TestMilestonesKeepTheMilestoneValuesAndErrors(t *testing.T) {
+	ctx := context.Background()
+	r := port.HelperRequest{Action: "apply"}
+	m, err := Milestones{}.New(ctx, r)
+	if err != nil || m == nil {
+		t.Fatal(m, err)
+	}
+	if _, err = (Milestones{}).New(ctx, port.HelperRequest{Action: "relaunch"}); err == nil {
+		t.Fatal("unsupported action accepted")
+	} else if f, ok := err.(*Failure); !ok || f.Code != "input" {
+		t.Fatalf("error not passed unchanged: %#v", err)
+	}
+	if none, err := (Milestones{}).New(ctx, port.HelperRequest{Action: "nope"}); none != nil || err == nil {
+		t.Fatal("a refused construction returned a Milestone")
+	}
+	if _, err = (Milestones{}).New(ctx, r, nil, nil); err == nil {
+		t.Fatal("two recovery policies accepted")
+	}
+	// A canceled Inspect returns the Milestone's own failure and no readiness:
+	// a nil readiness is never a non-nil interface.
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	ready, err := m.Inspect(canceled, nil)
+	if ready != nil || err == nil {
+		t.Fatalf("canceled inspect: %v %v", ready, err)
+	}
+	// Execute consumes the one attempt even with no runtime, and reports the
+	// Milestone's internal refusal unchanged with no result.
+	result, err := m.Execute(ctx, nil, ready)
+	if result != nil {
+		t.Fatal("result without runtime")
+	}
+	if f, ok := err.(*Failure); !ok || f.Code != "internal" || !f.Internal {
+		t.Fatalf("execute error %#v", err)
+	}
+	if _, err = m.Execute(ctx, nil, nil); err == nil {
+		t.Fatal("second execute accepted")
+	} else if f, ok := err.(*Failure); !ok || f.Code != "execution_attempt_unknown" || !f.Uncertain {
+		t.Fatalf("second execute error %#v", err)
+	}
+}
