@@ -1026,7 +1026,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "lines beyond the 400-line budget",
-      "amount": 146
+      "amount": 144
     },
     {
       "code": "GO_BOOT_LOGIC",
