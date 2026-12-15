@@ -14,6 +14,10 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/execution"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -349,5 +353,329 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 	clock.now = clock.now.Add(connectorOpenWindow)
 	if err := cycle(cycles + connectorOpenBurst); err != nil {
 		t.Fatal("Open refused after the window passed", err)
+	}
+}
+
+// Characterization of the connector's single admission (effects) gate. It pins
+// what every operation that reads the current slot does while another operation
+// holds the gate, so a later move of that gate must preserve it.
+type connectorGateResult struct {
+	out *desktop.Outcome
+	err error
+}
+
+func connectorGateCall(ctx context.Context, method desktop.Method, operation string, body any) <-chan connectorGateResult {
+	done := make(chan connectorGateResult, 1)
+	go func() {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			done <- connectorGateResult{err: err}
+			return
+		}
+		out, err := method.Handle(ctx, desktop.Request{RequestID: "gate-" + operation, OperationID: operation, Body: raw})
+		done <- connectorGateResult{out: out, err: err}
+	}()
+	return done
+}
+
+// connectorGateWaits fails if the call completed while the gate was held. The
+// window is bounded and only a premature completion can fail the test.
+func connectorGateWaits(t *testing.T, name string, done <-chan connectorGateResult) {
+	t.Helper()
+	select {
+	case r := <-done:
+		t.Fatalf("%s passed the held admission: %+v %v", name, r.out, r.err)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateResult) connectorGateResult {
+	t.Helper()
+	select {
+	case r := <-done:
+		return r
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s did not finish", name)
+	}
+	return connectorGateResult{}
+}
+
+// A refused gate entry is not an Outcome: the registered method returns no
+// outcome and the classified store-unavailable failure, which the server reports
+// as status "unknown", code "owner_outcome_unknown".
+func connectorGateRequireUnavailable(t *testing.T, name string, r connectorGateResult) {
+	t.Helper()
+	var failure *workspacect.Failure
+	if r.out != nil || !errors.As(r.err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
+		t.Fatalf("%s: outcome %+v err %v, want the store-unavailable failure and no outcome", name, r.out, r.err)
+	}
+}
+
+func connectorGateRequireOK(t *testing.T, name string, r connectorGateResult) {
+	t.Helper()
+	if r.err != nil || r.out == nil || r.out.Status != "ok" {
+		t.Fatalf("%s: outcome %+v err %v", name, r.out, r.err)
+	}
+}
+
+func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testing.T) {
+	s, j, _, endpoint, in := newConnectorFixture(t)
+	opened, err := s.Open(context.Background(), "open", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods := s.Methods()
+	binding := opened.Endpoint.Binding
+	type operation struct {
+		name, method, id string
+		body             any
+	}
+	health := operation{"health", "computer.connector.health", "", wire.ComputerConnectorHealthRequest{Binding: binding, ExpectedInstanceId: binding.RuntimeId}}
+	polling := operation{"polling", "computer.connector.polling", "", wire.ComputerConnectorPollingRequest{Binding: binding}}
+	reopen := operation{"second open", "computer.connector.open", "open-again", in}
+	closing := operation{"close", "computer.connector.close", "close", wire.ComputerConnectorClose{Binding: binding}}
+	hold := func() {
+		t.Helper()
+		if err := s.enter(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A waiter whose context ends while the gate is held returns the same
+	// refusal as an ended context: unavailable, with no effect on the slot.
+	for _, op := range []operation{health, polling, reopen, closing} {
+		hold()
+		ctx, cancel := context.WithCancel(context.Background())
+		done := connectorGateCall(ctx, methods[op.method], op.id, op.body)
+		connectorGateWaits(t, op.name, done)
+		cancel()
+		connectorGateRequireUnavailable(t, op.name, connectorGateResultOf(t, op.name, done))
+		<-s.effects
+		if s.current == nil || s.current.closing || endpoint.closes != 0 || j.withdrawals != 0 || j.publications != 1 {
+			t.Fatalf("%s changed the slot while refused", op.name)
+		}
+	}
+	// With a live context each waiter proceeds after release, in this order.
+	for _, op := range []operation{health, polling} {
+		hold()
+		done := connectorGateCall(context.Background(), methods[op.method], op.id, op.body)
+		connectorGateWaits(t, op.name, done)
+		<-s.effects
+		connectorGateRequireOK(t, op.name, connectorGateResultOf(t, op.name, done))
+	}
+	hold()
+	done := connectorGateCall(context.Background(), methods[closing.method], closing.id, closing.body)
+	connectorGateWaits(t, closing.name, done)
+	<-s.effects
+	connectorGateRequireOK(t, closing.name, connectorGateResultOf(t, closing.name, done))
+	if s.current != nil || endpoint.closes != 1 {
+		t.Fatal("close after release left the slot")
+	}
+	hold()
+	done = connectorGateCall(context.Background(), methods[reopen.method], reopen.id, reopen.body)
+	connectorGateWaits(t, reopen.name, done)
+	<-s.effects
+	connectorGateRequireOK(t, reopen.name, connectorGateResultOf(t, reopen.name, done))
+	if s.current == nil || j.publications != 2 {
+		t.Fatal("second open after release did not publish")
+	}
+}
+
+// Characterization of the start window: the connector endpoint may begin
+// accepting inside start, before Open assigns slot.opened. Every handler the
+// endpoint receives that reads slot.opened does so only after entering the
+// admission gate Open holds for its whole duration, so a request that arrives in
+// the window waits for Open (or ends with its context) and never sees a
+// half-built slot. This test calls those handlers from inside start, both
+// synchronously and from goroutines, and relies on the race detector.
+func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T) {
+	s, access, _, endpoint, in := newConnectorFixture(t)
+	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+	access.approval.Workspaces[0].Access = authority.WriteAccess
+	access.PutApproval(access.approval)
+	s.root.publication.approval = access.approval.Clone()
+	deps, _, _ := chatMutationDependencies()
+	var err error
+	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+		t.Fatal(err)
+	}
+	s.processes = func(context.Context, *execution.Lease, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+		return nil, nil, errors.New("start window must never reach shell selection")
+	}
+	id := func(n int) string { return fmt.Sprintf("%032x", n) }
+	probe := wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: id(1), TaskId: id(2), TaskEpoch: "1", ParticipantId: id(3), TurnId: id(4), Generation: "1"}
+	digest := strings.Repeat("d", 64)
+	type probeCall struct {
+		operation string
+		body      any
+	}
+	probes := map[string]probeCall{
+		"computer.workspace.write":         {id(10), wire.ComputerConnectorWrite{Execution: probe, CallId: "call", WorkspaceId: "work", RelativePath: "note.md", Content: "x"}},
+		"computer.workspace.edit":          {id(11), wire.ComputerConnectorEdit{Execution: probe, CallId: "call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: digest, Edits: []wire.ComputerTextEdit{{OldText: "a", NewText: "b"}}}},
+		"computer.workspace.remove":        {id(12), wire.ComputerConnectorRemove{Execution: probe, CallId: "call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: digest}},
+		"computer.workspace.mutation.read": {"", wire.ComputerConnectorMutationRead{Execution: probe, CallId: "call", WorkspaceId: "work", RelativePath: "note.md", OperationId: id(10)}},
+		"computer.process.start":           {id(13), wire.ComputerConnectorProcessStart{Execution: probe, CallId: "call", WorkspaceId: "work", RelativeCwd: ".", Command: "probe"}},
+		"computer.process.read":            {"", wire.ComputerConnectorProcessRead{Execution: probe, CallId: "call", OperationId: id(13), Handle: "handle", StdoutOffset: "0", StderrOffset: "0"}},
+		"computer.process.cancel":          {id(14), wire.ComputerConnectorProcessCancel{Execution: probe, CallId: "call", OperationId: id(13), Handle: "handle"}},
+		"computer.connector.verification":  {"", wire.ComputerConnectorVerificationQuery{Binding: wire.ComputerConnectorBinding{BuildId: BuildID, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: in.ConnectorGeneration}}},
+	}
+	call := func(ctx context.Context, method desktop.Method, p probeCall) connectorGateResult {
+		raw, err := json.Marshal(p.body)
+		if err != nil {
+			t.Error(err)
+			return connectorGateResult{}
+		}
+		out, err := method.Handle(ctx, desktop.Request{RequestID: "window", OperationID: p.operation, Body: raw})
+		return connectorGateResult{out: out, err: err}
+	}
+	synchronous := map[string]connectorGateResult{}
+	asynchronous := make(chan struct {
+		name   string
+		result connectorGateResult
+	}, len(probes))
+	started := 0
+	s.start = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+		if len(s.effects) != 1 {
+			t.Error("Open does not hold the admission gate while start runs")
+		}
+		for name, method := range methods {
+			if method.Concurrent {
+				if _, ok := probes[name]; !ok {
+					t.Errorf("Concurrent handler %s is not probed", name)
+				}
+			}
+		}
+		for name, p := range probes {
+			method, ok := methods[name]
+			if !ok || method.Handle == nil {
+				t.Errorf("start did not receive %s", name)
+				continue
+			}
+			if name != "computer.connector.verification" && !method.Concurrent {
+				t.Errorf("%s is no longer Concurrent", name)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+			synchronous[name] = call(ctx, method, p)
+			cancel()
+			started++
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				asynchronous <- struct {
+					name   string
+					result connectorGateResult
+				}{name, call(ctx, method, p)}
+			}()
+		}
+		endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
+		endpoint.methods = methods
+		return endpoint, nil
+	}
+	if _, err := s.Open(context.Background(), "open", in); err != nil {
+		t.Fatal(err)
+	}
+	if started != len(probes) || len(synchronous) != len(probes) {
+		t.Fatalf("probed %d of %d handlers", started, len(probes))
+	}
+	// While Open holds the gate a call ends with its context. The same request
+	// that entered the gate after Open saw the finished slot: the verification
+	// query, whose binding equals the opened one, is answered.
+	const (
+		storeRefused   = "outcome refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
+		processUnknown = "outcome unknown PROCESS_OUTCOME_UNKNOWN"
+	)
+	inStart := map[string]string{
+		"computer.workspace.write": storeRefused, "computer.workspace.edit": storeRefused, "computer.workspace.remove": storeRefused,
+		"computer.workspace.mutation.read": storeRefused, "computer.connector.verification": storeRefused,
+		"computer.process.start": processUnknown, "computer.process.read": processUnknown, "computer.process.cancel": processUnknown,
+	}
+	afterOpen := map[string]string{}
+	for name, class := range inStart {
+		afterOpen[name] = class
+	}
+	afterOpen["computer.connector.verification"] = "outcome ok "
+	for name, got := range synchronous {
+		if class := connectorGateClass(got); class != inStart[name] {
+			t.Errorf("in-start %s: %s, want %s", name, class, inStart[name])
+		}
+	}
+	for range probes {
+		select {
+		case got := <-asynchronous:
+			// The same request after Open is the baseline: a goroutine that
+			// entered after Open sees the finished slot, never a partial one.
+			after := call(context.Background(), endpoint.methods[got.name], probes[got.name])
+			if class := connectorGateClass(got.result); class != afterOpen[got.name] {
+				t.Errorf("window %s: %s, want %s", got.name, class, afterOpen[got.name])
+			}
+			if class := connectorGateClass(after); class != afterOpen[got.name] {
+				t.Errorf("after open %s: %s, want %s", got.name, class, afterOpen[got.name])
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("a start-window handler never finished")
+		}
+	}
+}
+
+func connectorGateClass(r connectorGateResult) string {
+	var failure *workspacect.Failure
+	switch {
+	case r.out == nil && errors.As(r.err, &failure):
+		return "failure " + failure.Code
+	case r.out != nil && r.err == nil:
+		return "outcome " + r.out.Status + " " + r.out.Code
+	}
+	return fmt.Sprintf("other %+v %v", r.out, r.err)
+}
+
+// The original-close acknowledgement digest crosses the wire: a later stop
+// verification compares it byte for byte. The expected values below are golden
+// values taken from main 17c02f23; a move of the connector must not change them.
+func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.T) {
+	previous := BuildID
+	BuildID = "golden-build"
+	t.Cleanup(func() { BuildID = previous })
+	for _, test := range []struct {
+		name, body, digest string
+		open               func(*testing.T) *computerConnector
+	}{
+		{"no ledger", `{"recovery":"unavailable","binding":{"buildId":"golden-build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`,
+			"c3c10baf8cf853549fc54390c7d3b69da0dce61d1a8b11f2abfb9e6483cffe41", func(t *testing.T) *computerConnector {
+				s, _, _, _, in := newConnectorFixture(t)
+				if _, err := s.Open(context.Background(), "open", in); err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}},
+		{"settled ledger", `{"recovery":"settled","binding":{"buildId":"golden-build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`,
+			"810211d797c9419fea5e47a75f5c0fdaca80a89b27124cec52b9d592d39444e1", func(t *testing.T) *computerConnector {
+				s, _, _, _, _ := connectorMutationFixture(t)
+				return s
+			}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := test.open(t)
+			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: s.current.opened.Endpoint.Binding})
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := json.Marshal(closed)
+			if err != nil || string(raw) != test.body {
+				t.Fatalf("close acknowledgement bytes changed: %s %v", raw, err)
+			}
+			if s.closedDigest != test.digest {
+				t.Fatalf("close acknowledgement digest changed: %s", s.closedDigest)
+			}
+			// The original stop parent is admitted elsewhere; set it directly so
+			// the comparison itself is pinned against the golden literal.
+			s.closedParentID = "parent"
+			if err := s.VerifyOriginalClose(context.Background(), "parent", "close", test.digest, "backend", "runtime"); err != nil {
+				t.Fatal("golden digest not accepted", err)
+			}
+			flipped := []byte(test.digest)
+			flipped[0] ^= 1
+			if err := s.VerifyOriginalClose(context.Background(), "parent", "close", string(flipped), "backend", "runtime"); err == nil {
+				t.Fatal("altered digest accepted")
+			}
+		})
 	}
 }
