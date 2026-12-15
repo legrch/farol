@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -117,23 +118,9 @@ func journalFailure(resume bool, result port.ConnectorPublication, err error) er
 	return publicationUnknown(err)
 }
 
-// AfterPublication classifies a failure of the caller's own steps that run
-// after Publish or Resume returned nil, while the participant is written and the
-// caller has not yet settled. Such a failure is never a refusal: it is unknown
-// with the publication code and its cause stays reachable. An error that already
-// says unknown passes through, and nil stays nil.
-func AfterPublication(err error) error {
-	if err == nil || kernel.Marked(err) {
-		return err
-	}
-	return unconfirmed(err)
-}
-
 // unconfirmed marks a failure that follows an acknowledged or possibly
 // committed publication as unknown, whatever class its cause has.
-func unconfirmed(cause error) error {
-	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "connector-owner"), cause)
-}
+func unconfirmed(cause error) error { return connectordomain.Unconfirmed(cause) }
 
 // guarded runs under the owner gate. Host loss/settings fences are terminal for
 // this owner; a later positive guard value cannot reactivate it. Consumer errors

@@ -296,12 +296,12 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	ceiling, err := parts.owner.ExecutionCeiling(ctx) // written: every failure below is unknown
 	if err != nil {
 		guard.Close()
-		return nil, connectorsvc.AfterPublication(err)
+		return nil, connectordomain.AfterPublication(err)
 	}
 	parts.route, err = computerRoute(s.journal, parts.owner, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, s.root.native, s.clock)
 	if err != nil {
 		guard.Close()
-		return nil, connectorsvc.AfterPublication(err)
+		return nil, connectordomain.AfterPublication(err)
 	}
 	binding := connectordomain.Binding{BuildID: host.BuildID, ProfileID: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeID: host.RuntimeID, ConnectorGeneration: in.ConnectorGeneration}
 	methods := parts.route.Methods(s.root.peer)
@@ -327,19 +327,19 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if origin != nil {
 		if err = s.checkRecovery(ctx, origin); err != nil {
 			guard.Close()
-			return nil, connectorsvc.AfterPublication(err)
+			return nil, connectordomain.AfterPublication(err)
 		}
 	}
 	transport, err := s.start(s.lifetime, connectordesktop.BindingToWire(binding), methods)
 	scope.AttachTransport(transport)
 	if err != nil || transport == nil {
 		guard.Close()
-		return nil, connectorsvc.AfterPublication(errors.Join(computerUnavailable(), err))
+		return nil, connectordomain.AfterPublication(errors.Join(computerUnavailable(), err))
 	}
 	endpoint := transport.Endpoint()
 	if endpoint.Binding != binding || desktop.ValidateValue("ComputerConnectorEndpoint", connectordesktop.EndpointToWire(endpoint)) != nil {
 		guard.Close()
-		return nil, connectorsvc.AfterPublication(computerUnavailable())
+		return nil, connectordomain.AfterPublication(computerUnavailable())
 	}
 	opened := connectordomain.Opened{Endpoint: endpoint, AdmissionOperationID: operation, Execution: connectordomain.Execution{OwnerID: approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID, TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: ids[4], Generation: "1"}}
 	if readSeal != nil {
@@ -351,7 +351,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		if origin != nil {
 			if err = s.checkRecovery(ctx, origin); err != nil {
 				guard.Close()
-				return nil, connectorsvc.AfterPublication(err)
+				return nil, connectordomain.AfterPublication(err)
 			}
 		}
 		launch := struct {
@@ -363,28 +363,28 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		data, encodeErr := json.Marshal(launch)
 		if encodeErr != nil {
 			guard.Close()
-			return nil, connectorsvc.AfterPublication(errors.Join(computerUnavailable(), encodeErr))
+			return nil, connectordomain.AfterPublication(errors.Join(computerUnavailable(), encodeErr))
 		}
 		file, digest, publishErr := transport.PublishLaunch(ctx, append(data, '\n'))
 		if publishErr != nil {
 			guard.Close()
-			return nil, connectorsvc.AfterPublication(publishErr)
+			return nil, connectordomain.AfterPublication(publishErr)
 		}
 		scope.RecordLaunch(file, digest)
 		if desktop.ValidateValue("ComputerConnectorOpened", connectordesktop.OpenedToWire(slot.Opened())) != nil {
 			guard.Close()
-			return nil, connectorsvc.AfterPublication(computerUnavailable())
+			return nil, connectordomain.AfterPublication(computerUnavailable())
 		}
 	}
 	// Late settings withdrawal or request loss cannot publish a usable endpoint.
 	if _, err = parts.owner.Reconnect(ctx); err != nil {
 		guard.Close()
-		return nil, connectorsvc.AfterPublication(err)
+		return nil, connectordomain.AfterPublication(err)
 	}
 	if origin != nil {
 		if err = s.checkRecovery(ctx, origin); err != nil {
 			guard.Close()
-			return nil, connectorsvc.AfterPublication(err)
+			return nil, connectordomain.AfterPublication(err)
 		}
 	}
 	scope.MarkStarted()
