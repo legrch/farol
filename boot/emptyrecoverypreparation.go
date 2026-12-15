@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
@@ -16,14 +15,6 @@ import (
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
 )
-
-const emptyRecoveryPending = ".empty-recovery.pending"
-
-// Sibling intent leaves the original Go parent/Chat snapshots untouched while
-// their strict inspection claims are held. It is bound to this exact root name.
-func emptyRecoveryPendingPath(root string) string {
-	return filepath.Join(filepath.Dir(root), filepath.Base(root)+emptyRecoveryPending)
-}
 
 // This is trusted closed maintenance, never a runtime method. The initiating
 // host must hold the profile's existing promotion lease and independently prove
@@ -103,18 +94,4 @@ func prepareEmptyRecovery(ctx context.Context, in emptyRecoveryInspectionInput, 
 		return wire.CoreRetirementAcknowledged{}, errors.Join(err, preparationErr)
 	}
 	return ack, nil
-}
-
-type emptyRecoveryPreservation struct {
-	Archive         NativeRoot
-	NewChat         NativeRoot
-	Files           map[string]emptyRecoveryFile
-	PendingDigest   [32]byte
-	PendingIdentity emptyRecoveryFile
-}
-
-type emptyRecoveryFile struct {
-	Device, Inode  uint64
-	Mode, OwnerUID uint32
-	SHA256         [32]byte
 }

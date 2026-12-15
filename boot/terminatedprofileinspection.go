@@ -6,6 +6,7 @@ import (
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
@@ -105,7 +106,7 @@ func inspectTerminatedProfile(ctx context.Context, in terminatedProfileInspectio
 	}
 	scope := chatport.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	computers := chatComputerInspection()
-	return withEmptyRecoveryTask(ctx, task, func() error {
+	return recoverynative.WithTask(ctx, task, func() error {
 		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access chatport.ComputerAccessInspection) (resultErr error) {
 			h, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(NativeLaunch{Profile: in.Profile}, chat), scope)
 			if err != nil {
@@ -142,7 +143,7 @@ func inspectTerminatedProfile(ctx context.Context, in terminatedProfileInspectio
 				if err := errors.Join(h.Verify(), l.Verify(), r.Verify()); err != nil {
 					return err
 				}
-				return inspectEmptyRecoveryNamespaces(ctx, computer, chat, task, len(hv.Stages))
+				return recoverynative.Namespaces(ctx, computer, chat, task, len(hv.Stages))
 			}
 			return computers.InspectSettled(ctx, chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, chatport.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained chatport.ComputerSettledInspection) error {
 				if err := verify(); err != nil {

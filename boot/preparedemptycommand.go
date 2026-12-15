@@ -11,19 +11,21 @@ import (
 	"reflect"
 	"time"
 
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // Private read-only diagnostic. Original publication identity is selected;
 // --expected-build pins this observer, never replaces the original BuildID.
 func runPreparedEmptyInspection(args []string, in io.Reader, out, diagnostics io.Writer) int {
-	binding, ok := nativeInspectionBinding(args)
-	if !ok || !emptyRecoveryDevRoot(binding.Root) {
+	binding, ok := cli.Binding(args, BuildID)
+	if !ok || !(validProfilePath(binding.Root) && recoverydomain.DevRoot(binding.Root)) {
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	if err != nil || ipc.ValidateJSON(raw) != nil || !emptyRecoveryCanonicalFields(raw, reflect.TypeFor[preparedEmptyInspectionInput]()) {
+	if err != nil || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[preparedEmptyInspectionInput]()) {
 		return 2
 	}
 	var selected preparedEmptyInspectionInput
