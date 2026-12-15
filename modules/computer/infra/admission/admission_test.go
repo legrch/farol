@@ -85,10 +85,13 @@ type lateEndedContext struct {
 	context.Context
 	cancel context.CancelFunc
 	calls  atomic.Int32
+	slot   *Semaphore
+	held   atomic.Bool // the slot was occupied when cancellation fired
 }
 
 func (c *lateEndedContext) Err() error {
-	if c.calls.Add(1) >= 2 {
+	if c.calls.Add(1) == 2 {
+		c.held.Store(len(c.slot.slot) == 1)
 		c.cancel()
 	}
 	return c.Context.Err()
@@ -100,12 +103,12 @@ func TestEndedContextNeverAdmittedWhenSlotFree(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		s := New()
 		inner, cancelInner := context.WithCancel(context.Background())
-		ctx := &lateEndedContext{Context: inner, cancel: cancelInner}
+		ctx := &lateEndedContext{Context: inner, cancel: cancelInner, slot: s}
 		if err := s.Enter(ctx); !errors.Is(err, context.Canceled) {
 			cancelInner()
 			t.Fatalf("round %d: Enter with a context that ended after the slot was taken = %v, want context.Canceled", i, err)
 		}
-		if ctx.calls.Load() < 2 {
+		if ctx.calls.Load() < 2 || !ctx.held.Load() {
 			t.Fatalf("round %d: Enter did not recheck the context after taking the slot", i)
 		}
 		live, cancel := context.WithTimeout(context.Background(), wait)

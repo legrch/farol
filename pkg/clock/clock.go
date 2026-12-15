@@ -2,7 +2,10 @@
 // Clock port; tests use pkg/fake instead of this package.
 package clock
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 // System reads the operating system's wall clock.
 type System struct{}
@@ -15,7 +18,12 @@ func (System) Now() time.Time { return time.Now() }
 // withdraw an unread value on Stop, so nothing is received afterward.
 func (System) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	t := time.NewTimer(d)
-	return t.C, t.Stop
+	var once sync.Once
+	return t.C, func() bool {
+		stopped := false
+		once.Do(func() { stopped = t.Stop() })
+		return stopped
+	}
 }
 
 // Ticker starts a ticker that fires every d. The returned func stops it.
