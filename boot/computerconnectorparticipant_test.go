@@ -303,7 +303,8 @@ func TestComputerConnectorUnknownRetainedRevocationNeverRetries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil || j.withdrawals != 0 || s.sessionFixture().Retained() == nil {
+	// The next Open's revocation attempt shows the participant was retained.
+	if _, err = s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil || j.withdrawals != 0 {
 		t.Fatal("clean close did not retain", err)
 	}
 	r.withdrawErr = errors.New("lost revocation reply")
@@ -399,7 +400,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 	for _, mode := range []string{"renewed", "expired", "revoked"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newParticipantConnectorFixture(t)
-			s, _ := f.connector(t, "backend")
+			s, endpoint := f.connector(t, "backend")
 			in := f.open("4")
 			first := participantCycle(t, s, f.clock, in, "first")
 			original := f.approval.ExpiresAt
@@ -440,10 +441,10 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 				}
 			}
 			e := out.Execution
-			catalogue := computerInvoke(t, s.slotNow().Attachment().route.Methods(s.root.peer)["computer.workspace.catalogue"],
+			catalogue := computerInvoke(t, endpoint.methods["computer.workspace.catalogue"],
 				wire.ComputerCatalogueRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "catalogue"})
 			// Process observation reads the same lease snapshot (observe.go).
-			lease, leaseErr := s.slotNow().Attachment().route.admit(context.Background(), authority.List)
+			lease, leaseErr := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.List)
 			var leased time.Time
 			if leaseErr == nil {
 				leaseErr = lease.WithSnapshot(context.Background(), e.ParticipantId, func(v port.AccessSnapshot) error {
@@ -532,11 +533,11 @@ func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, insp
 	return j.resumableJournalFixture.WithSnapshot(ctx, id, inspect)
 }
 func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
-	j.log = append(j.log, connectorPublicationStep(j.s, "resume"))
+	j.log = append(j.log, "resume")
 	return j.resumableJournalFixture.ResumeConnector(ctx, in)
 }
 func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
-	j.log = append(j.log, connectorPublicationStep(j.s, "publish"))
+	j.log = append(j.log, "publish")
 	return j.resumableJournalFixture.PublishConnector(ctx, in)
 }
 func (j *retainedJournalProbe) WithdrawConnector(ctx context.Context, id string) error {
@@ -574,8 +575,12 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 			if _, err = s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: first.Endpoint.Binding}); err != nil {
 				t.Fatal(err)
 			}
+			// The journal calls show the retained participant and its end:
+			// a resume or a revocation, and the one withdrawal at Shutdown.
+			// The session test TestOpenRetainedParticipantDecision pins the
+			// retained participant and the attempt window of each Open.
 			retained := first.Execution.ParticipantId
-			if log := probe.take(); !slices.Equal(log, []string{"publish"}) || s.sessionFixture().Retained() == nil || s.sessionFixture().RecentOpens() != 1 {
+			if log := probe.take(); !slices.Equal(log, []string{"publish"}) {
 				t.Fatal("clean close did not retain the first participant", log)
 			}
 			next := in
@@ -594,7 +599,7 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 			log := probe.take()
 			switch mode {
 			case "same generation":
-				if err != nil || out.Execution.ParticipantId != retained || !slices.Equal(log, []string{"snapshot", "resume"}) || s.sessionFixture().Retained() != nil {
+				if err != nil || out.Execution.ParticipantId != retained || !slices.Equal(log, []string{"snapshot", "resume"}) {
 					t.Fatal("same generation did not resume the retained participant", out, err, log)
 				}
 			case "other generation", "not live":
@@ -602,7 +607,7 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 				if mode == "not live" {
 					want = []string{"snapshot", "publish"}
 				}
-				if err != nil || out.Execution.ParticipantId == retained || !slices.Equal(log, want) || s.sessionFixture().Retained() != nil {
+				if err != nil || out.Execution.ParticipantId == retained || !slices.Equal(log, want) {
 					t.Fatal("retained participant was not replaced exactly", out, err, log)
 				}
 			case "revocation unknown", "snapshot failure":
@@ -611,7 +616,7 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 					want = []string{"snapshot"}
 				}
 				if out != nil || !errors.Is(err, sentinel) || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !slices.Equal(log, want) ||
-					s.slotNow() != nil || s.root.claims().State("next") == fence.Absent || s.sessionFixture().RecentOpens() != 2 || s.sessionFixture().Retained() == nil {
+					s.root.claims().State("next") == fence.Absent {
 					t.Fatal("retained journal failure was not a plain refusal that consumed its attempt", out, err, log)
 				}
 				probe.snapshotErr = nil
@@ -619,7 +624,7 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 				log = probe.take()
 				if mode == "revocation unknown" {
 					// Refused before the claim, whatever the generation; never retried.
-					if later != nil || err == nil || len(log) != 0 || s.root.claims().State("later") != fence.Absent || s.sessionFixture().RecentOpens() != 2 {
+					if later != nil || err == nil || len(log) != 0 || s.root.claims().State("later") != fence.Absent {
 						t.Fatal("an unacknowledged revocation admitted, retried or claimed a later Open", later, err, log)
 					}
 					if err := s.Shutdown(); !errors.Is(err, sentinel) || len(probe.take()) != 0 || !slices.Equal(probe.withdrawn, []string{retained}) {

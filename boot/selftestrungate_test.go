@@ -68,7 +68,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := connector.mutate(context.Background(), connector.slotNow(), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
+	if out, err := connector.mutate(context.Background(), connectorSlotHandle(t, connector), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("ordinary mutation crossed run fence", out, err)
 	}
 	if err := run.abandonUnstarted(); err != nil {
@@ -81,7 +81,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := process.startProcess(context.Background(), process.slotNow(), "process", "call", processNative.selectLaunch); err == nil || out != nil || processJournal.reserves != 0 || processNative.selects != 0 {
+	if out, err := process.startProcess(context.Background(), connectorSlotHandle(t, process), "process", "call", processNative.selectLaunch); err == nil || out != nil || processJournal.reserves != 0 || processNative.selects != 0 {
 		t.Fatal("ordinary shell crossed run fence", out, err)
 	}
 	if err := run.abandonUnstarted(); err != nil {

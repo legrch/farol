@@ -5,21 +5,18 @@ import (
 	"encoding/json"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // Actual boot mapping/owner with injected journal/endpoint; no socket or provider.
 func TestPollingIsHostOnlyCurrentBoundReadWithoutPublication(t *testing.T) {
 	s, j, _, endpoint, input := newConnectorFixture(t)
-	opened, err := s.Open(context.Background(), "open", input)
-	if err != nil {
-		t.Fatal(err)
-	}
+	opened := connectorOpen(t, s, "open", input)
 	if _, ok := endpoint.methods["computer.connector.polling"]; ok {
 		t.Fatal("external endpoint gained host metric input")
 	}
@@ -89,10 +86,7 @@ func pollingText(value uint64) *string { return pollingDecimal(&value) }
 // future one is unknown without an age, and absent counters stay absent.
 func TestPollingMapsSamplesToTheWireState(t *testing.T) {
 	s, _, _, _, input := newConnectorFixture(t)
-	opened, err := s.Open(context.Background(), "open", input)
-	if err != nil {
-		t.Fatal(err)
-	}
+	opened := connectorOpen(t, s, "open", input)
 	now := uint64(s.clock.Now().UnixMilli())
 	for _, test := range []struct {
 		name                string
@@ -143,9 +137,7 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 		{"foreign backend", observeUnavailable, foreign(func(b *wire.ComputerConnectorBinding) { b.BackendGeneration = "foreign" })},
 		{"foreign runtime", observeUnavailable, foreign(func(b *wire.ComputerConnectorBinding) { b.RuntimeId = "foreign" })},
 		{"foreign connector generation", observeUnavailable, foreign(func(b *wire.ComputerConnectorBinding) { b.ConnectorGeneration = "1" })},
-		{"no slot", observeUnavailable, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			s.sessionFixture().ReplaceCurrent(nil)
-		}},
+		{"no slot", observeUnavailable, func(*testing.T, *computerConnector, *wire.ComputerConnectorPollingRequest, *context.Context) {}},
 		{"ordinary close", observeUnavailable, func(t *testing.T, s *computerConnector, q *wire.ComputerConnectorPollingRequest, ctx *context.Context) {
 			if _, err := s.Close(*ctx, "close", wire.ComputerConnectorClose{Binding: q.Binding}); err != nil {
 				t.Fatal(err)
@@ -157,11 +149,11 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"closing slot with its own binding", observeUnavailable, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			s.sessionFixture().MarkClosing(true)
+		{"closing slot with its own binding", observeUnavailable, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
+			connectorEndpointOf(t, s).closeFails(t, s)
 		}},
-		{"uncertain slot with its own binding", observeUnavailable, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			s.sessionFixture().MarkStartupUncertain()
+		{"uncertain slot with its own binding", observeUnavailable, func(t *testing.T, s *computerConnector, q *wire.ComputerConnectorPollingRequest, _ *context.Context) {
+			q.Binding = connectorUncertain(t, s).Endpoint.Binding
 		}},
 		{"nil context", observeUnavailable, func(_ *testing.T, _ *computerConnector, _ *wire.ComputerConnectorPollingRequest, ctx *context.Context) {
 			*ctx = nil
@@ -171,8 +163,8 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			cancel()
 			*ctx = ended
 		}},
-		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, ctx *context.Context) {
-			if err := s.slotNow().Attachment().owner.Withdraw(*ctx); err != nil {
+		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
+			if err := connectorSlotHandle(t, s).Attachment().owner.Withdraw(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -188,16 +180,18 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			s.cancel()
 		}},
 		{"sample past the safe integer", observeOwnerRefused, oversize},
-		{"sample past the safe integer without a slot", observeUnavailable, func(t *testing.T, s *computerConnector, q *wire.ComputerConnectorPollingRequest, ctx *context.Context) {
-			oversize(t, s, q, ctx)
-			s.sessionFixture().ReplaceCurrent(nil)
-		}},
+		{"sample past the safe integer without a slot", observeUnavailable, oversize},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, j, _, endpoint, input := newConnectorFixture(t)
-			opened, err := s.Open(context.Background(), "open", input)
-			if err != nil {
-				t.Fatal(err)
+			var opened *wire.ComputerConnectorOpened
+			if strings.HasSuffix(test.name, "no slot") || strings.HasSuffix(test.name, "without a slot") {
+				// The connector never opened; the binding is another
+				// connector's.
+				other, _, _, _, otherInput := newConnectorFixture(t)
+				opened = connectorOpen(t, other, "open", otherInput)
+			} else {
+				opened = connectorOpen(t, s, "open", input)
 			}
 			request := wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(1), nil, nil)}
 			ctx := context.Background()
@@ -216,14 +210,8 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 // closed origin, retained participant, attempt window or journal.
 func TestPollingReadChangesNoConnectorState(t *testing.T) {
 	s, j, _, endpoint, input := newConnectorFixture(t)
-	opened, err := s.Open(context.Background(), "open", input)
-	if err != nil {
-		t.Fatal(err)
-	}
+	opened := connectorOpen(t, s, "open", input)
 	before := observeStateOf(s, j, endpoint)
-	if before.slot == nil || before.closing || before.uncertain || before.hasClosed || before.hasRetained || before.opens != 1 || before.expected != "" || before.acknowledged != "" || before.parent != "" || before.sendRecorded {
-		t.Fatalf("fixture state %+v", before)
-	}
 	for i := 0; i < 2; i++ {
 		pollingRead(t, s, wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(3), pollingText(1), pollingText(uint64(s.clock.Now().UnixMilli())-5000))})
 		if after := observeStateOf(s, j, endpoint); !observeStateEqual(before, after) {
@@ -238,10 +226,7 @@ func TestPollingReadChangesNoConnectorState(t *testing.T) {
 // valid one is refused for the admission.
 func TestPollingValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	s, _, _, _, input := newConnectorFixture(t)
-	opened, err := s.Open(context.Background(), "open", input)
-	if err != nil {
-		t.Fatal(err)
-	}
+	opened := connectorOpen(t, s, "open", input)
 	good := wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(1), pollingText(2), pollingText(3))}
 	raw := mustHealthJSON(t, good)
 	binding := string(mustHealthJSON(t, opened.Endpoint.Binding))
@@ -295,10 +280,7 @@ func TestPollingRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 	for _, mode := range []string{"ordinary close", "owner stop close"} {
 		t.Run(mode, func(t *testing.T) {
 			s, j, _, endpoint, input := newConnectorFixture(t)
-			first, err := s.Open(context.Background(), "open", input)
-			if err != nil {
-				t.Fatal(err)
-			}
+			first := connectorOpen(t, s, "open", input)
 			samples := pollingSamples(pollingText(4), pollingText(1), pollingText(uint64(s.clock.Now().UnixMilli())-2000))
 			old := wire.ComputerConnectorPollingRequest{Binding: first.Endpoint.Binding, Samples: samples}
 			pollingRead(t, s, old)
@@ -311,10 +293,7 @@ func TestPollingRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 				t.Fatal(err)
 			}
 			input.RuntimeId, input.ConnectorGeneration = "next-runtime", "9007199254740994"
-			second, err := s.Open(context.Background(), "reopen", input)
-			if err != nil {
-				t.Fatal(err)
-			}
+			second := connectorOpen(t, s, "reopen", input)
 			before := observeStateOf(s, j, endpoint)
 			out, err := pollingCall(t, s, context.Background(), old, "")
 			requireObserveShape(t, out, err, observeUnavailable)
@@ -332,7 +311,7 @@ func TestPollingRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 // under it; free again when the handler returns.
 func TestPollingEffectsRunUnderTheAdmissionAndItIsReleasedOnReturn(t *testing.T) {
 	s, _, probe, _ := observeMutationFixture(t)
-	binding := connectordesktop.BindingToWire(s.slotNow().Opened().Endpoint.Binding)
+	binding := connectorEndpointOf(t, s).current(t).Endpoint.Binding
 	probe.armed = true
 	pollingRead(t, s, wire.ComputerConnectorPollingRequest{Binding: binding, Samples: pollingSamples(nil, nil, nil)})
 	probe.armed = false

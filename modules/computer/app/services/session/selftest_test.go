@@ -16,12 +16,12 @@ func TestSelfTestSlotHandsOutOnlyTheUsableCurrentSlot(t *testing.T) {
 	if err != nil || out == nil || out.Slot != SlotHandle(slot) {
 		t.Fatal("current slot not handed out", out, err)
 	}
-	FixtureOf(h.service).MarkClosing(true)
+	h.service.current.closing = true
 	if _, err := h.service.SelfTestSlot(context.Background(), SelfTestSlotQuery{}); !errors.Is(err, errUnavailable) {
 		t.Fatal("closing slot handed out", err)
 	}
-	FixtureOf(h.service).MarkClosing(false)
-	FixtureOf(h.service).MarkStartupUncertain()
+	h.service.current.closing = false
+	h.service.current.startupUncertain = true
 	if _, err := h.service.SelfTestSlot(context.Background(), SelfTestSlotQuery{}); !errors.Is(err, errUnavailable) {
 		t.Fatal("startup-uncertain slot handed out", err)
 	}

@@ -110,7 +110,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 	if recovery != "pending_operation" {
 		t.Fatal("recovery ignored active staging", recovery)
 	}
-	if started, err := connector.startProcess(context.Background(), connector.slotNow(), "racing-operation", "racing-call", native.selectLaunch); err == nil || started != nil || journal.selections != 0 || journal.reserves != 0 || native.selects != 0 || native.spawns != 0 {
+	if started, err := connector.startProcess(context.Background(), connectorSlotHandle(t, connector), "racing-operation", "racing-call", native.selectLaunch); err == nil || started != nil || journal.selections != 0 || journal.reserves != 0 || native.selects != 0 || native.spawns != 0 {
 		t.Fatal("process raced past staging gate", err)
 	}
 	calledConcurrent := false

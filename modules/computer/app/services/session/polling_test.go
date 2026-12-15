@@ -65,9 +65,9 @@ func TestPollingRefusesEverySlotThatIsNotCurrentStartedAndNamed(t *testing.T) {
 		return func(_ *harness, q *PollingQuery) { change(&q.Binding) }
 	}
 	for name, arrange := range map[string]func(*harness, *PollingQuery){
-		"no slot":            func(h *harness, _ *PollingQuery) { FixtureOf(h.service).ReplaceCurrent(nil) },
-		"closing":            func(h *harness, _ *PollingQuery) { FixtureOf(h.service).MarkClosing(true) },
-		"startup uncertain":  func(h *harness, _ *PollingQuery) { FixtureOf(h.service).MarkStartupUncertain() },
+		"no slot":            func(h *harness, _ *PollingQuery) { h.service.current = nil },
+		"closing":            func(h *harness, _ *PollingQuery) { h.service.current.closing = true },
+		"startup uncertain":  func(h *harness, _ *PollingQuery) { h.service.current.startupUncertain = true },
 		"foreign build":      foreign(func(b *connector.Binding) { b.BuildID = "foreign" }),
 		"foreign profile":    foreign(func(b *connector.Binding) { b.ProfileID = "foreign" }),
 		"foreign backend":    foreign(func(b *connector.Binding) { b.BackendGeneration = "foreign" }),

@@ -365,7 +365,10 @@ func TestArmCheckReadsTheStoreFirstAndReplacesTheSlotCheck(t *testing.T) {
 		{"same parent", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.slot().checkParentID = testParent }, errUnavailable, storeOnly},
 		{"other check ID", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.CheckID = testOther }, errUnavailable, storeOnly},
 		{"other challenge", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.ChallengeDigest = digestOf("other") }, errUnavailable, storeOnly},
-		{"other endpoint", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.RuntimeID = "other" }, errUnavailable, storeOnly},
+		{"other build", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.BuildID = digestOf("other") }, errUnavailable, storeOnly},
+		{"other backend generation", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.BackendGeneration = "other" }, errUnavailable, storeOnly},
+		{"other runtime", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.RuntimeID = "other" }, errUnavailable, storeOnly},
+		{"other connector generation", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.ConnectorGeneration = "8" }, errUnavailable, storeOnly},
 		{"owner failure is unmapped", true, connector.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.owner.err = owner }, owner, both},
 		{"status without proof", false, connector.Status, func(*checkHarness, *ArmCheckCommand) {}, errUnavailable, both},
 		{"other attachment", true, connector.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.AttachmentDigest = digestOf("other") }, errUnavailable, both},
@@ -505,7 +508,10 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 		{"startup uncertain", func(c *checkHarness, _ *ConfirmCheckQuery) { c.slot().startupUncertain = true }, storeOnly},
 		{"other parent", func(_ *checkHarness, q *ConfirmCheckQuery) { q.ParentID = "other" }, storeOnly},
 		{"other challenge", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.ChallengeDigest = digestOf("other") }, storeOnly},
-		{"other endpoint", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.BackendGeneration = "other" }, storeOnly},
+		{"other build", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.BuildID = digestOf("other") }, storeOnly},
+		{"other backend generation", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.BackendGeneration = "other" }, storeOnly},
+		{"other runtime", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.RuntimeID = "other" }, storeOnly},
+		{"other connector generation", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.ConnectorGeneration = "8" }, storeOnly},
 		{"no owner", func(c *checkHarness, _ *ConfirmCheckQuery) { c.verifier.owner = nil }, storeOnly},
 		{"owner failure is mapped", func(c *checkHarness, _ *ConfirmCheckQuery) { c.owner.err = errors.New("pending") }, both},
 		{"no proof", func(c *checkHarness, _ *ConfirmCheckQuery) { c.owner.proof = nil }, both},
@@ -519,8 +525,9 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 			confirmed(c)
 			q := ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}
 			row.prepare(c, &q)
-			if out, err := c.service.ConfirmCheck(context.Background(), q); !errors.Is(err, errUnavailable) || out != nil {
-				t.Fatal(out, err)
+			before := c.state()
+			if out, err := c.service.ConfirmCheck(context.Background(), q); !errors.Is(err, errUnavailable) || out != nil || c.state() != before {
+				t.Fatal(out, err, c.state())
 			}
 			requireCalls(t, c.calls.take(), row.calls...)
 		})

@@ -173,6 +173,22 @@ func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFu
 		Settings: h.ports, Gate: h.ports, Recovery: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
 }
 
+// copyCurrent returns a distinct slot with the current slot's state, which no
+// real sequence reaches.
+func (h *harness) copyCurrent() *Slot[parts] {
+	copy := *h.service.current
+	return &copy
+}
+
+// renewal is the current slot's renewal cancel and join, nil before it
+// started.
+func (h *harness) renewal() (context.CancelFunc, <-chan struct{}) {
+	if h.service.current == nil || h.service.current.renewalDone == nil {
+		return nil, nil
+	}
+	return h.service.current.renewalCancel, h.service.current.renewalDone
+}
+
 // open installs and starts one slot named name in the state a completed Open
 // leaves, with a renewal that records its join.
 func (h *harness) open(name string) *Slot[parts] {
@@ -374,7 +390,7 @@ func TestShutdownRevokesARetainedParticipantOnceAndNeverRetries(t *testing.T) {
 	if _, err := h.close("close", nil); err != nil {
 		t.Fatal(err)
 	}
-	if FixtureOf(h.service).Retained() == nil {
+	if h.service.retained == nil {
 		t.Fatal("clean ordinary close did not retain")
 	}
 	h.calls.take()
@@ -388,7 +404,7 @@ func TestShutdownRevokesARetainedParticipantOnceAndNeverRetries(t *testing.T) {
 		t.Fatal("a later shutdown forgot the unknown revocation")
 	}
 	requireCalls(t, h.calls.take())
-	if FixtureOf(h.service).Retained() == nil {
+	if h.service.retained == nil {
 		t.Fatal("unknown revocation dropped the participant")
 	}
 }
@@ -404,7 +420,7 @@ func TestShutdownRevokesAndForgetsAnAcknowledgedRetainedParticipant(t *testing.T
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "withdraw retained participant-first")
-	if FixtureOf(h.service).Retained() != nil {
+	if h.service.retained != nil {
 		t.Fatal("acknowledged revocation kept the participant")
 	}
 }
@@ -433,7 +449,7 @@ func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
 	if err != nil || out.Binding != h.binding {
 		t.Fatal("current binding", out, err)
 	}
-	FixtureOf(h.service).MarkClosing(true)
+	h.service.current.closing = true
 	if err := query(); !errors.Is(err, errUnavailable) {
 		t.Fatal("closing", err)
 	}

@@ -57,7 +57,7 @@ func TestLedgerOperationsWaitForTheScope(t *testing.T) {
 		"enter":       func() { h.ledger.Enter().Leave() },
 	} {
 		scope := h.ledger.Enter()
-		t.Run(name, func(t *testing.T) { blocked(t, op, scope.Leave) })
+		t.Run(name, func(t *testing.T) { blocked(t, h.gate, op, scope.Leave) })
 	}
 }
 

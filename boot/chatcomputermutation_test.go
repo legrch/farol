@@ -417,8 +417,9 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 		}
 		return sharedMutationResult{joined.response.Phase, err}
 	}
+	slot := connectorSlotHandle(t, s)
 	connector := func() sharedMutationResult {
-		out, err := s.mutate(ctx, s.slotNow(), "shared", "connector-call", connectorWriteFixture())
+		out, err := s.mutate(ctx, slot, "shared", "connector-call", connectorWriteFixture())
 		if out == nil {
 			return sharedMutationResult{err: err}
 		}
