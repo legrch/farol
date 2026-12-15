@@ -8,7 +8,7 @@ launch Farol, or establish the exact historical cause.
 
 ## Resolution and launch
 
-`boot/connectorshell.go` selects the attested `/bin/bash` pin, binds the selected
+`modules/computer/infra/shell` selects the attested `/bin/bash` pin, binds the selected
 workspace/root identity and cwd, and supplies `--noprofile --norc -c` with the
 requested command. A tool request cannot select an executable, environment or
 root. `DiscoverInstalledHostRuntime` runs read-only discovery, without version

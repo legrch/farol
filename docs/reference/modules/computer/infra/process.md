@@ -3,7 +3,7 @@
 ## Current product composition
 
 The packaged desktop host conditionally registers the root-scoped Shell producer
-through `boot/connectorshell.go` and `boot/nativeruntime.go`. It requires compiled
+through `modules/computer/infra/shell` and `boot/nativeruntime.go`. It requires compiled
 support, resource/runtime qualification and mutation-capable profile storage.
 Version-1 profiles retain their readable Go route without Shell or migration;
 source Dev also retains the File route because it has no protected app bundle.
@@ -242,7 +242,7 @@ At the historical GS1 base, `boot/nativeruntime.go` left `connector.processes`
 unset. The current normal producer above fills that seam for `RootScopedGit`,
 but does not select the closed GS1 views. `boot/computerconnector.go` still
 requires both process and mutation producers before admitting Shell;
-`boot/connectorprocesswire.go` owns retained Start/Read/Cancel. Catalogue refresh
+`modules/computer/app/services/process` owns retained Start/Read/Cancel. Catalogue refresh
 cannot select the separate GS1 producer.
 
 Lead can map only the three closed input views to `GitReadArguments`, build the

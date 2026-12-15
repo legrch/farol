@@ -551,10 +551,10 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
   // Ensure the inventory reaches each required owner, rather than testing the
   // mapping against a duplicate hand-maintained list of its own keys.
   expect(declared.get("PROCESS_PREPARATION_DEADLINE")).toContain(
-    "boot/connectorprocess.go",
+    "modules/computer/app/services/process/launch.go",
   );
   expect(declared.get("PROCESS_CONTROL_LIFETIME_MISMATCH")).toContain(
-    "boot/connectorprocesswire.go",
+    "modules/computer/app/services/process/control.go",
   );
   expect(declared.get("computer_connection_check_unknown")).toContain(
     "modules/computer/desktop/check/outcome.go",
