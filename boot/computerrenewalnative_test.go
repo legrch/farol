@@ -141,7 +141,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	s, err := newComputerConnector(ctx, root, j, clock, func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
 		listener, err := desktop.StartConnector(ctx, b, m)
 		return connectordesktop.NewListener(listener), err
-	})
+	}, store, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,15 +199,16 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	})
 	// Stop only the original slot's proactive poll. Its bounded done observation
 	// precedes every modeled advance; connector and host-guard lifetime stay live.
-	slot := s.current
-	if slot == nil || slot.renewalCancel == nil || slot.renewalDone == nil {
+	slot := s.slotNow()
+	renewalCancel, renewalDone := s.sessionFixture().Renewal()
+	if slot == nil || renewalCancel == nil || renewalDone == nil {
 		t.Fatal("original renewal poll unavailable")
 	}
-	slot.renewalCancel()
+	renewalCancel()
 	pollStop := time.NewTimer(time.Second)
 	defer pollStop.Stop()
 	select {
-	case <-slot.renewalDone:
+	case <-renewalDone:
 	case <-pollStop.C:
 		t.Fatal("original renewal poll stop unconfirmed")
 	}
@@ -298,8 +299,8 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		if !reflect.DeepEqual(retained.Origin, first.Origin) || !reflect.DeepEqual(retained.Receipt, first.Receipt) || retained.Publication != first.Publication {
 			t.Fatal("original result changed")
 		}
-		if s.current != slot || !reflect.DeepEqual(root.publication.approval, originalApproval) || root.publication.receipt != *publication ||
-			connectordesktop.BindingToWire(slot.opened.Endpoint.Binding) != opened.Endpoint.Binding || connectordesktop.ExecutionToWire(slot.opened.Execution) != e {
+		if s.slotNow() != slot || !reflect.DeepEqual(root.publication.approval, originalApproval) || root.publication.receipt != *publication ||
+			connectordesktop.BindingToWire(slot.Opened().Endpoint.Binding) != opened.Endpoint.Binding || connectordesktop.ExecutionToWire(slot.Opened().Execution) != e {
 			t.Fatal("renewal replaced original identities")
 		}
 		read := wire.ComputerReadRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: id(fmt.Sprintf("read-%d", hours)), WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}
@@ -310,7 +311,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			t.Fatal("current Settings", hours, err)
 		}
 		if root.publication.refreshCount != refreshes+1 || !reflect.DeepEqual(root.publication.approval, originalApproval) ||
-			root.publication.receipt != *publication || connectordesktop.BindingToWire(slot.opened.Endpoint.Binding) != opened.Endpoint.Binding {
+			root.publication.receipt != *publication || connectordesktop.BindingToWire(slot.Opened().Endpoint.Binding) != opened.Endpoint.Binding {
 			t.Fatal("subsequent reads renewed again or replaced original identities")
 		}
 		if hours == 12 {

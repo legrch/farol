@@ -31,18 +31,19 @@ func (s *computerConnector) healthMethod() desktop.Method {
 		if err != nil {
 			return desktop.InvalidRequest()
 		}
-		if err := s.enter(ctx); err != nil {
+		scope, err := s.enter(ctx)
+		if err != nil {
 			return desktop.Result(nil, err)
 		}
-		defer func() { <-s.effects }()
-		slot := s.current
+		defer scope.Leave()
+		slot := scope.Current()
 		if slot == nil {
-			return s.ownerStoppedHealth(ctx, input)
+			return s.ownerStoppedHealth(ctx, scope, input)
 		}
-		if slot.closing || slot.startupUncertain || connectordesktop.BindingFromWire(input.Binding) != slot.opened.Endpoint.Binding {
+		if slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(input.Binding) != slot.Binding() {
 			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
-		observed, err := slot.owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{
+		observed, err := slot.Attachment().owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{
 			ExpectedInstanceID: input.ExpectedInstanceId, Snapshot: snapshot,
 		})
 		if err != nil {
@@ -183,16 +184,16 @@ func healthHTTPStatus(value *uint32) *uint64 {
 // Caller holds the existing connector effect gate. Only the original successful
 // owner-stop Close in this live backend can supply this negative observation.
 // No detached snapshot, persisted status or public binding can create it.
-func (s *computerConnector) ownerStoppedHealth(ctx context.Context, input wire.ComputerConnectorHealthRequest) (*desktop.Outcome, error) {
-	origin := s.closed
-	if s.current != nil || origin == nil || origin.consumed || !origin.ownerStopped || origin.retiredOwner == nil || input.Snapshot != nil || connectordesktop.BindingFromWire(input.Binding) != origin.binding || input.ExpectedInstanceId != origin.binding.RuntimeID || s.recoveryDisposition(ctx, origin, false) != "settled" {
+func (s *computerConnector) ownerStoppedHealth(ctx context.Context, scope *connectorScope, input wire.ComputerConnectorHealthRequest) (*desktop.Outcome, error) {
+	origin, kept := scope.Closed()
+	if scope.Current() != nil || !kept || origin.Consumed || !origin.OwnerStopped || !origin.Retired || origin.Attachment == nil || origin.Attachment.owner == nil || input.Snapshot != nil || connectordesktop.BindingFromWire(input.Binding) != origin.Binding || input.ExpectedInstanceId != origin.Binding.RuntimeID || s.recoveryDisposition(ctx, &origin, false) != "settled" {
 		return desktop.Result(nil, workspacect.StoreUnavailable())
 	}
-	observed, err := origin.retiredOwner.ObserveOwnerStoppedHealth(ctx, input.ExpectedInstanceId)
+	observed, err := origin.Attachment.owner.ObserveOwnerStoppedHealth(ctx, input.ExpectedInstanceId)
 	if err != nil {
 		return desktop.Result(nil, err)
 	}
-	if ctx.Err() != nil || s.closed != origin || s.current != nil || s.recoveryDisposition(ctx, origin, false) != "settled" {
+	if ctx.Err() != nil || !scope.SameClosed(origin) || scope.Current() != nil || s.recoveryDisposition(ctx, &origin, false) != "settled" {
 		return desktop.Result(nil, workspacect.StoreUnavailable())
 	}
 	return desktop.Result(&wire.ComputerConnectorHealthState{

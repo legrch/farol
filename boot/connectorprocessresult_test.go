@@ -30,10 +30,10 @@ func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.I
 		return nil, errors.New("load under ledger gate")
 	}
 	r.s.mutations.mu.Unlock()
-	if !r.s.current.guard.mu.TryLock() {
+	if !r.s.slotNow().Attachment().guard.mu.TryLock() {
 		return nil, errors.New("load under current owner gate")
 	}
-	r.s.current.guard.mu.Unlock()
+	r.s.slotNow().Attachment().guard.mu.Unlock()
 	r.loads++
 	if id != (domain.Identity{Scope: domain.ScopeConnector, OperationID: "process-operation", OwnerID: r.s.root.ownerID,
 		ProfileID: r.s.root.peer.ProfileId, ComputerID: r.s.root.computerID}) {
@@ -54,7 +54,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	original, _, _, child, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, original, child)
 	child.terminal = true
-	current, err := original.processObservation(context.Background(), original.current)
+	current, err := original.processObservation(context.Background(), original.slotNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	selectConnectorProcessSlot(t, s, access, input, "successor")
 	reader := &storedProcessDouble{connectorProcessJournalDouble: journal, s: s, value: value}
 	s.mutations.dependencies.repository = reader
-	selected, err := s.processObservation(context.Background(), s.current)
+	selected, err := s.processObservation(context.Background(), s.slotNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,9 +115,9 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			case "unknown-before":
 				s.root.unknown = true
 			case "withdraw-before":
-				s.current.guard.close()
+				s.slotNow().Attachment().guard.Close()
 			case "withdraw-load":
-				store.after = func() { s.current.guard.close() }
+				store.after = func() { s.slotNow().Attachment().guard.Close() }
 			case "unknown-load":
 				store.after = func() { s.root.unknown = true }
 			case "original-before":
@@ -159,11 +159,11 @@ func TestConnectorStoredProcessLostPublicationCannotFallBackToChild(t *testing.T
 	s.mutations.dependencies.repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
-	if _, err := s.retainProcess(context.Background(), s.current, start.OperationID); err == nil {
+	if _, err := s.retainProcess(context.Background(), s.slotNow(), start.OperationID); err == nil {
 		t.Fatal("lost publication accepted")
 	}
 	reads := child.reads
-	if out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil || child.reads != reads || publisher.publishes != 1 {
+	if out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil || child.reads != reads || publisher.publishes != 1 {
 		t.Fatal("live child cleared publication uncertainty")
 	}
 }
@@ -182,7 +182,7 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 			child.terminal = true
 			publish := func() {
 				child.afterRead, child.afterProbe = nil, nil
-				_, err := s.retainProcess(context.Background(), s.current, start.OperationID)
+				_, err := s.retainProcess(context.Background(), s.slotNow(), start.OperationID)
 				if (when == "known-during-child") != (err == nil) {
 					t.Fatal("publication fixture did not reach intended outcome", err)
 				}
@@ -196,7 +196,7 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 			} else {
 				child.afterRead = publish
 			}
-			out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle})
+			out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle})
 			if when == "known-during-child" {
 				if err != nil || out == nil || out.State != processct.Terminal {
 					t.Fatal("known publication prevented current read", err)
@@ -239,7 +239,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			waiting := &processDrainContext{Context: ctx, entered: make(chan struct{})}
 			// Admit once, then approach that exact lease's expiry. The publisher
 			// is blocked above and does not use this controlled fixture clock.
-			selected, err := s.processObservation(waiting, s.current)
+			selected, err := s.processObservation(waiting, s.slotNow())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -273,12 +273,12 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				t.Fatal("wait holds ledger gate")
 			}
 			s.mutations.mu.Unlock()
-			if !s.current.guard.mu.TryLock() {
+			if !s.slotNow().Attachment().guard.mu.TryLock() {
 				t.Fatal("wait holds connector gate")
 			}
-			s.current.guard.mu.Unlock()
+			s.slotNow().Attachment().guard.mu.Unlock()
 			if fault == "withdrawn" {
-				s.current.guard.close()
+				s.slotNow().Attachment().guard.Close()
 			}
 			if fault == "cancelled-read" {
 				cancel()

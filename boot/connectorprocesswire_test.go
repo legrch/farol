@@ -81,7 +81,7 @@ func processWireFixtureWithPolicy(t *testing.T, policy authority.FilePolicy) (*c
 	return s, journal, n, launch
 }
 func processWireStart(s *computerConnector) wire.ComputerConnectorProcessStart {
-	return wire.ComputerConnectorProcessStart{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "start-call", WorkspaceId: "work", RelativeCwd: ".", Command: "synthetic command", Write: false}
+	return wire.ComputerConnectorProcessStart{Execution: connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution), CallId: "start-call", WorkspaceId: "work", RelativeCwd: ".", Command: "synthetic command", Write: false}
 }
 func processWireStarted(t *testing.T, s *computerConnector) *wire.ComputerConnectorProcessStarted {
 	t.Helper()
@@ -93,10 +93,10 @@ func processWireStarted(t *testing.T, s *computerConnector) *wire.ComputerConnec
 	return &value
 }
 func processWireRead(s *computerConnector) wire.ComputerConnectorProcessRead {
-	return wire.ComputerConnectorProcessRead{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "read-call", OperationId: "wire-process", Handle: "retained-child", StdoutOffset: "0", StderrOffset: "0"}
+	return wire.ComputerConnectorProcessRead{Execution: connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution), CallId: "read-call", OperationId: "wire-process", Handle: "retained-child", StdoutOffset: "0", StderrOffset: "0"}
 }
 func processWireCancel(s *computerConnector) wire.ComputerConnectorProcessCancel {
-	return wire.ComputerConnectorProcessCancel{Execution: connectordesktop.ExecutionToWire(s.current.opened.Execution), CallId: "cancel-call", OperationId: "wire-process", Handle: "retained-child"}
+	return wire.ComputerConnectorProcessCancel{Execution: connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution), CallId: "cancel-call", OperationId: "wire-process", Handle: "retained-child"}
 }
 
 func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *testing.T) {
@@ -108,11 +108,11 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 		t.Fatal(err)
 	}
 	for _, name := range []string{"computer.process.start", "computer.process.read", "computer.process.cancel"} {
-		if s.current.endpoint.(*connectorEndpointFixture).methods[name].Handle != nil {
+		if s.slotNow().Transport().(*connectorEndpointFixture).methods[name].Handle != nil {
 			t.Fatal("unqualified method exposed", name)
 		}
 	}
-	if _, err := s.current.route.issuer.Admit(context.Background(), "shell"); err == nil {
+	if _, err := s.slotNow().Attachment().route.issuer.Admit(context.Background(), "shell"); err == nil {
 		t.Fatal("normal startup admitted Shell")
 	}
 }
@@ -286,7 +286,7 @@ func TestConnectorProcessWireCancellationFailurePermanentlyFencesOwner(t *testin
 	if out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(s)); out.Status != "unknown" || n.reads != 0 {
 		t.Fatal("live bytes cleared control uncertainty")
 	}
-	if _, err := s.retainProcess(context.Background(), s.current, "wire-process"); err == nil {
+	if _, err := s.retainProcess(context.Background(), s.slotNow(), "wire-process"); err == nil {
 		t.Fatal("terminal retention cleared control uncertainty")
 	}
 }
@@ -307,7 +307,7 @@ func TestConnectorProcessWireWrongCancelHandleDoesNotPoisonOriginal(t *testing.T
 func TestConnectorProcessWireLateCancelWithdrawalCannotDiscloseAck(t *testing.T) {
 	s, _, n, _ := processWireFixture(t)
 	processWireStarted(t, s)
-	n.cancelIO = func() { s.current.guard.close() }
+	n.cancelIO = func() { s.slotNow().Attachment().guard.Close() }
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-late", processWireCancel(s)); out.Status != "unknown" || n.cancels != 1 {
 		t.Fatal("late stale cancellation ACK disclosed", out.Status, out.Code)
 	}
@@ -320,14 +320,14 @@ func TestConnectorProcessWireLateCancelWithdrawalCannotDiscloseAck(t *testing.T)
 func TestConnectorProcessWireRepeatedHostMetadataCannotRestoreControl(t *testing.T) {
 	s, _, n, launch := processWireFixture(t)
 	processWireStarted(t, s)
-	original := s.current
+	original := s.slotNow()
 	if err := s.closeSlot(context.Background(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Open(context.Background(), "same-metadata-reopen", launch); err != nil {
 		t.Fatal(err)
 	}
-	if s.current == original || s.current.guard.host != original.guard.host || s.current.opened.Execution == original.opened.Execution {
+	if s.slotNow() == original || s.slotNow().Host() != original.Host() || s.slotNow().Opened().Execution == original.Opened().Execution {
 		t.Fatal("fixture did not replace the connector with identical host metadata")
 	}
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-new-owner", processWireCancel(s)); out.Status != "refused" || n.cancels != 0 {
@@ -345,12 +345,12 @@ func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
 		s, _, n, _ := processWireFixture(t)
 		processWireStarted(t, s)
 		in := processWireRead(s)
-		out, err := s.observeProcess(context.Background(), s.current, in.OperationId, processct.ReadRequest{Handle: n.Handle()})
+		out, err := s.observeProcess(context.Background(), s.slotNow(), in.OperationId, processct.ReadRequest{Handle: n.Handle()})
 		if err != nil {
 			t.Fatal(err)
 		}
 		change(out)
-		if result, err := processReadWire(s.current, in, out); err == nil || result != nil {
+		if result, err := processReadWire(s.slotNow(), in, out); err == nil || result != nil {
 			t.Fatal("crossed result serialized")
 		}
 	}
@@ -414,7 +414,7 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 			s.mutations.dependencies.repository = publisher
 			started := processWireStarted(t, s)
 			n.terminal = true
-			if _, err := s.retainProcess(context.Background(), s.current, started.OperationId); err != nil {
+			if _, err := s.retainProcess(context.Background(), s.slotNow(), started.OperationId); err != nil {
 				t.Fatal(err)
 			}
 			p := s.mutations.operations[started.OperationId].process

@@ -31,7 +31,7 @@ func TestSelfTestMarkerHistoryChecksCurrentAuthorityAndNeverDispatches(t *testin
 			s, access, journal, native, in := connectorMutationFixture(t)
 			store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
 			s.mutations.dependencies.repository = store
-			execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", "00000000-0000-4000-8000-000000000001", connectordesktop.PublicationFromWire(in.Publication))
+			execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", "00000000-0000-4000-8000-000000000001", connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,7 +54,7 @@ func TestSelfTestMarkerHistoryChecksCurrentAuthorityAndNeverDispatches(t *testin
 				workspace = "other"
 				store.markers = nil
 			}
-			out, err := s.listConnectorSelfTestMarkers(context.Background(), s.current, workspace)
+			out, err := s.listConnectorSelfTestMarkers(context.Background(), s.slotNow(), workspace)
 			switch mode {
 			case "current":
 				if err != nil || len(out) != 1 || out[0].Binding != binding {
@@ -90,7 +90,7 @@ func TestSelfTestHistoryDisclosesOnlyCurrentWorkspaceUnderReadAuthority(t *testi
 			store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
 			s.mutations.dependencies.repository = store
 			const id = "00000000-0000-4000-8000-000000000001"
-			execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, connectordesktop.PublicationFromWire(in.Publication))
+			execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -113,7 +113,7 @@ func TestSelfTestHistoryDisclosesOnlyCurrentWorkspaceUnderReadAuthority(t *testi
 			if mode == "unavailable" {
 				store.err = errors.New("unavailable")
 			}
-			out, err := s.listConnectorSelfTests(context.Background(), s.current, workspace)
+			out, err := s.listConnectorSelfTests(context.Background(), s.slotNow(), workspace)
 			switch mode {
 			case "current":
 				if err != nil || len(out) != 1 || out[0].Binding != binding || out[0].Phase != state.OutcomeUnknown {
@@ -140,7 +140,7 @@ func TestSelfTestObservationReadsOnlyOriginalUnderCurrentAuthority(t *testing.T)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), s.current, "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), s.slotNow(), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestSelfTestObservationReadsOnlyOriginalUnderCurrentAuthority(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.observeConnectorSelfTest(context.Background(), s.current, execution.binding)
+	out, err := s.observeConnectorSelfTest(context.Background(), s.slotNow(), execution.binding)
 	if err != nil || out.Status != "unknown" || store.durablePlanStore.loads != 1 || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("observation changed attempt", out, err)
 	}
@@ -156,12 +156,12 @@ func TestSelfTestObservationReadsOnlyOriginalUnderCurrentAuthority(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err = s.observeConnectorSelfTest(context.Background(), s.current, execution.binding)
+	out, err = s.observeConnectorSelfTest(context.Background(), s.slotNow(), execution.binding)
 	if err != nil || out.Status != "fail" || len(out.Steps) != 1 || out.Steps[0].Code != "WORKSPACE_MUTATION_CONFLICT" {
 		t.Fatal("stored result changed", out, err)
 	}
 	store.durablePlanStore.afterLoad = func() { access.approval.Generation++; access.PutApproval(access.approval) }
-	out, err = s.observeConnectorSelfTest(context.Background(), s.current, execution.binding)
+	out, err = s.observeConnectorSelfTest(context.Background(), s.slotNow(), execution.binding)
 	if err == nil || out.Status != "unknown" || len(out.Steps) != 0 {
 		t.Fatal("withdrawn authority disclosed result", out, err)
 	}

@@ -36,7 +36,7 @@ func newSelfTestShell(owner *computerConnector, slot *connectorSlot, workspace, 
 	if owner == nil || slot == nil || owner.processes == nil || !desktop.ValidID(workspace) || !desktop.ValidID(operation) || !desktop.ValidID(call) || !desktop.ValidID(cancelOperation) || operation == cancelOperation || (kind != selfTestShellQuick && kind != selfTestShellCancel && kind != selfTestShellGitVersion) {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
-	return &selfTestShell{owner: owner, slot: slot, execution: slot.opened.Execution, selectLaunch: owner.processes, workspace: workspace, operation: operation, call: call, cancelOperation: cancelOperation, kind: kind}, nil
+	return &selfTestShell{owner: owner, slot: slot, execution: slot.Execution(), selectLaunch: owner.processes, workspace: workspace, operation: operation, call: call, cancelOperation: cancelOperation, kind: kind}, nil
 }
 
 func (s *selfTestShell) start(ctx context.Context) (*processct.StartResponse, error) {

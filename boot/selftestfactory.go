@@ -16,10 +16,11 @@ import (
 // The caller must retain the returned execution for its entire lifetime.
 func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*durableSelfTestExecution, error) {
 	ids, valid := selfTestIDsV4(operation)
-	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.guard == nil || !valid || !state.Identifier(workspace, 120) || slot.guard.publication != publication {
+	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.Attachment().guard == nil || !valid || !state.Identifier(workspace, 120) || slot.Publication() != publication {
 		return nil, workspacect.StoreUnavailable()
 	}
-	if err := s.checkMutationSlot(ctx, slot, slot.opened.Execution); err != nil {
+	execution := slot.Execution()
+	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
 	generation, err := strconv.ParseUint(publication.Generation, 10, 64)
@@ -40,7 +41,8 @@ func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *conn
 	}
 	plan := &connectorSelfTestPlan{connector: s, slot: slot, workspace: workspace, publication: publication, ids: ids}
 	preflight := func(ctx context.Context) error {
-		if err := s.checkMutationSlot(ctx, slot, slot.opened.Execution); err != nil {
+		execution := slot.Execution()
+		if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 			return err
 		}
 		_, err := s.root.settingsAuthority(ctx, requested)

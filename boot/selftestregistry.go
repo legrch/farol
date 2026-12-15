@@ -44,7 +44,7 @@ func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorS
 // Only the owner created by this process's original reservation can consume
 // the in-memory permit. A new factory selection never reconstructs it.
 func (s *computerConnector) reservedSelfTest(slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*durableSelfTestExecution, error) {
-	if s == nil || slot == nil || slot.guard == nil || slot.guard.publication != publication {
+	if s == nil || slot == nil || slot.Attachment().guard == nil || slot.Publication() != publication {
 		return nil, mutationInvalid()
 	}
 	s.selfTests.mu.Lock()

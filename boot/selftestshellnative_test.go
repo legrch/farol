@@ -18,7 +18,7 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 	ctx := context.Background()
 	for _, kind := range []selfTestShellKind{selfTestShellQuick, selfTestShellCancel} {
 		op := fmt.Sprintf("self-%d-%d", generation, kind)
-		check, err := newSelfTestShell(r.connector, r.connector.current, workspace, op, op+"-call", op+"-cancel", kind)
+		check, err := newSelfTestShell(r.connector, r.connector.slotNow(), workspace, op, op+"-call", op+"-cancel", kind)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,7 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 	}
 	for _, kind := range []selfTestShellKind{selfTestShellQuick, selfTestShellCancel} {
 		op := fmt.Sprintf("self-check-%d-%d", generation, kind)
-		check, err := newSelfTestShell(r.connector, r.connector.current, workspace, op, op+"-call", op+"-cancel", kind)
+		check, err := newSelfTestShell(r.connector, r.connector.slotNow(), workspace, op, op+"-call", op+"-cancel", kind)
 		if err != nil {
 			t.Fatal(err)
 		}

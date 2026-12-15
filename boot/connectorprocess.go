@@ -120,8 +120,8 @@ func connectorPreparationFailure(err error) error {
 
 func (s *computerConnector) processSlot(slot *connectorSlot) bool {
 	return s != nil && s.root != nil && s.clock != nil && s.mutations != nil && s.mutations.computer == s.root &&
-		slot != nil && slot.guard != nil && slot.guard.root == s.root && slot.route != nil && slot.route.issuer != nil &&
-		slot.guard.host.ProfileID == s.root.peer.ProfileId
+		slot != nil && slot.Attachment().guard != nil && slot.Attachment().guard.root == s.root && slot.Attachment().route != nil && slot.Attachment().route.issuer != nil &&
+		slot.Host().ProfileID == s.root.peer.ProfileId
 }
 
 // startProcess joins the existing current connector, execution issuer, shared
@@ -147,11 +147,11 @@ func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slo
 	if !ok {
 		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
-	generation, err := strconv.ParseUint(slot.guard.publication.Generation, 10, 64)
+	generation, err := strconv.ParseUint(slot.Publication().Generation, 10, 64)
 	if err != nil || generation > 9007199254740991 {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
-	callGeneration, err := strconv.ParseUint(slot.opened.Execution.Generation, 10, 64)
+	callGeneration, err := strconv.ParseUint(slot.Execution().Generation, 10, 64)
 	if err != nil || callGeneration > 9007199254740991 {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
@@ -190,13 +190,13 @@ func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slo
 		finish(err, true)
 		return nil, err
 	}
-	lease, err := slot.route.admit(ctx, authority.Shell)
+	lease, err := slot.Attachment().route.admit(ctx, authority.Shell)
 	if err != nil {
 		finish(err, true)
 		return nil, err
 	}
 	// Copy original provenance once and pass the identical value to both owners.
-	selected := processsvc.ConnectorReservationScope{Host: slot.guard.host, OwnerID: s.root.ownerID, ComputerID: s.root.computerID,
+	selected := processsvc.ConnectorReservationScope{Host: slot.Host(), OwnerID: s.root.ownerID, ComputerID: s.root.computerID,
 		CallID: call, ComputerGeneration: generation, Generation: callGeneration}
 	ledger.mu.Lock()
 	record.process.origin = selected
@@ -261,18 +261,18 @@ func (s *computerConnector) processObservation(ctx context.Context, slot *connec
 	if !s.processSlot(slot) || ctx == nil || ctx.Err() != nil {
 		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
-	generation, err := strconv.ParseUint(slot.guard.publication.Generation, 10, 64)
+	generation, err := strconv.ParseUint(slot.Publication().Generation, 10, 64)
 	if err != nil || generation > 9007199254740991 {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
-	lease, err := slot.route.admit(ctx, authority.Read)
+	lease, err := slot.Attachment().route.admit(ctx, authority.Read)
 	if err != nil {
 		return nil, err
 	}
 	// Lease.WithSnapshot already enters the current connector's host/settings
 	// guard via its existing owner. A second nested host guard would deadlock.
 	return &connectorProcessObservation{Lease: lease, clock: s.clock, scope: processsvc.ConnectorReadScope{
-		Host: slot.guard.host, OwnerID: s.root.ownerID, ComputerID: s.root.computerID, ComputerGeneration: generation}}, nil
+		Host: slot.Host(), OwnerID: s.root.ownerID, ComputerID: s.root.computerID, ComputerGeneration: generation}}, nil
 }
 
 func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {

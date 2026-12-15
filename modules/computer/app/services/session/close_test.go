@@ -1,0 +1,234 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+func sealOf(id string) authority.Participant { return authority.Participant{ParticipantID: id} }
+
+// The exact Close order: stop admission check, operation claim, negative
+// authority before any shutdown IO, renewal detach and join, endpoint close,
+// participant release, then disposition and the acknowledgement.
+func TestCloseRunsItsStepsInOrder(t *testing.T) {
+	h := newHarness(t)
+	h.open("first")
+	h.calls.take()
+	out, err := h.close("close", nil)
+	if err != nil || out.Recovery != "settled" {
+		t.Fatal(out, err)
+	}
+	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach first", "renewal joined",
+		"transport close", "owner release", "disposition first", "acknowledge settled")
+	if FixtureOf(h.service).Current() != nil || FixtureOf(h.service).ClosedDigest() != "digest-close" {
+		t.Fatal("closed slot stayed current or lost its digest")
+	}
+	if r := FixtureOf(h.service).Retained(); r == nil || r.Seal.ParticipantID != "participant-first" {
+		t.Fatal("clean ordinary close did not retain its participant")
+	}
+}
+
+func TestOriginalStopCloseValidatesItsParentAndConsumesTheParticipant(t *testing.T) {
+	h := newHarness(t)
+	h.open("first")
+	h.calls.take()
+	if _, err := h.close("close", func(c *CloseCommand) { c.OriginalStopParent = "parent" }); err != nil {
+		t.Fatal(err)
+	}
+	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
+		"renewal joined", "transport close", "owner withdraw stop parent", "disposition first", "acknowledge settled")
+	if FixtureOf(h.service).Retained() != nil || FixtureOf(h.service).ClosedParent() != "parent" {
+		t.Fatal("original stop retained its participant or lost its parent")
+	}
+}
+
+// Missing stop capabilities refuse exactly as the failed store assertion did:
+// before the claim and before any close step.
+func TestCloseRefusesBeforeAnyEffect(t *testing.T) {
+	for name, setup := range map[string]func(*harness, *CloseCommand){
+		"no original stop validator": func(h *harness, c *CloseCommand) {
+			h.service.originalStop = nil
+			c.OriginalStopParent = "parent"
+		},
+		"original stop mismatch": func(h *harness, c *CloseCommand) {
+			h.stop.validateErr = errors.New("other connector")
+			c.OriginalStopParent = "parent"
+		},
+		"no stop restriction":  func(h *harness, _ *CloseCommand) { h.service.restriction = nil },
+		"stop pending":         func(h *harness, _ *CloseCommand) { h.stop.restricted = true },
+		"stop status unknown":  func(h *harness, _ *CloseCommand) { h.stop.statusErr = errors.New("unreadable") },
+		"crossed binding":      func(_ *harness, c *CloseCommand) { c.Binding.RuntimeID = "other" },
+		"no acknowledgement":   func(_ *harness, c *CloseCommand) { c.Acknowledge = nil },
+		"claimed operation ID": func(h *harness, _ *CloseCommand) { h.root.claimErr = errors.New("claimed") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			slot := h.open("first")
+			var cmd *CloseCommand
+			_, err := h.close("close", func(c *CloseCommand) { setup(h, c); cmd = c })
+			if err == nil {
+				t.Fatal("close admitted")
+			}
+			if name == "claimed operation ID" {
+				if !errors.Is(err, h.root.claimErr) {
+					t.Fatal("claim refusal changed", err)
+				}
+			} else if !errors.Is(err, errUnavailable) {
+				t.Fatal("refusal changed", err)
+			}
+			for _, call := range h.calls.take() {
+				if call == "guard close" || call == "transport close" || call == "owner withdraw" || call == "owner release" || (call == "claim close" && name != "claimed operation ID") {
+					t.Fatal("refused close had an effect", call, cmd.OperationID)
+				}
+			}
+			if FixtureOf(h.service).Current() != slot || slot.Closing() {
+				t.Fatal("refused close changed the slot")
+			}
+		})
+	}
+}
+
+func TestCloseWithoutASlotRefuses(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.close("close", nil); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
+	}
+	if got := h.calls.take(); len(got) != 0 {
+		t.Fatal(got)
+	}
+}
+
+// A failed close keeps the slot and its error; every later Close returns that
+// memoized error after its own claim, with no second close IO.
+func TestFailedCloseIsMemoizedWithoutSecondIO(t *testing.T) {
+	h := newHarness(t)
+	slot := h.open("first")
+	h.transport.closeErr = errors.New("unsettled endpoint")
+	h.calls.take()
+	if _, err := h.close("close", nil); !errors.Is(err, h.transport.closeErr) {
+		t.Fatal(err)
+	}
+	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach first", "renewal joined",
+		"transport close", "owner withdraw")
+	if FixtureOf(h.service).Current() != slot || !slot.Closing() || FixtureOf(h.service).Retained() != nil {
+		t.Fatal("failed close dropped the slot or retained its participant")
+	}
+	h.transport.closeErr = nil
+	if _, err := h.close("again", nil); err == nil || err.Error() != "unsettled endpoint" {
+		t.Fatal("memoized error lost", err)
+	}
+	requireCalls(t, h.calls.take(), "stop restricted", "claim again")
+	if _, err := h.service.Shutdown(context.Background(), ShutdownCommand{}); err == nil {
+		t.Fatal("shutdown settled a failed slot")
+	}
+	requireCalls(t, h.calls.take())
+}
+
+// A participant is retained only by a clean ordinary Close of a slot that knew
+// it, on a journal that can resume it.
+func TestOnlyACleanOrdinaryCloseRetainsTheParticipant(t *testing.T) {
+	for name, test := range map[string]struct {
+		setup  func(*harness, *CloseCommand)
+		want   string
+		retain bool
+	}{
+		"ordinary":           {func(*harness, *CloseCommand) {}, "owner release", true},
+		"with a reason":      {func(_ *harness, c *CloseCommand) { c.Ordinary = false }, "owner withdraw", false},
+		"not resumable":      {func(h *harness, _ *CloseCommand) { h.root.resumable = false }, "owner withdraw", false},
+		"release refused":    {func(h *harness, _ *CloseCommand) { h.owner.releaseErr = errors.New("unconfirmed") }, "owner withdraw", false},
+		"no participant":     {func(h *harness, _ *CloseCommand) { h.service.current.participant = nil }, "owner withdraw", false},
+		"uncertain start":    {func(h *harness, _ *CloseCommand) { FixtureOf(h.service).MarkStartupUncertain() }, "owner withdraw", false},
+		"original stop":      {func(_ *harness, c *CloseCommand) { c.OriginalStopParent = "parent" }, "owner withdraw stop parent", false},
+		"endpoint unsettled": {func(h *harness, _ *CloseCommand) { h.transport.closeErr = errors.New("unsettled") }, "owner withdraw", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.open("first")
+			h.calls.take()
+			_, _ = h.close("close", func(c *CloseCommand) { test.setup(h, c) })
+			calls := h.calls.take()
+			found := false
+			for _, call := range calls {
+				found = found || call == test.want
+				if (call == "owner withdraw" || call == "owner withdraw stop parent") && call != test.want {
+					t.Fatal("unexpected participant step", call)
+				}
+			}
+			if !found {
+				t.Fatal("missing", test.want, calls)
+			}
+			if (FixtureOf(h.service).Retained() != nil) != test.retain {
+				t.Fatal("retained", FixtureOf(h.service).Retained())
+			}
+		})
+	}
+}
+
+func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
+	for _, confirmed := range []bool{true, false} {
+		h := newHarness(t)
+		h.open("first")
+		if !confirmed {
+			h.owner.confirmErr = errors.New("presentation refused")
+		}
+		if _, err := h.close("close", func(c *CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
+			t.Fatal(err)
+		}
+		closed := FixtureOf(h.service).Closed()
+		if closed == nil || closed.OwnerStopped != confirmed || closed.Retired != confirmed || closed.Attachment.name != "first" ||
+			closed.OwnerID != "owner" || closed.ComputerID != "computer" || closed.Binding != h.binding {
+			t.Fatal("closed origin", confirmed, closed)
+		}
+	}
+}
+
+// An acknowledgement that cannot be encoded refuses the reply; the closed
+// slot stays closed and its origin is kept, but no digest can verify it.
+func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing.T) {
+	h := newHarness(t)
+	h.open("first")
+	_, err := h.close("close", func(c *CloseCommand) {
+		c.OriginalStopParent = "parent"
+		c.Acknowledge = func(string) (string, error) { return "", errors.New("encode") }
+	})
+	if !errors.Is(err, errUnavailable) || FixtureOf(h.service).Current() != nil || FixtureOf(h.service).Closed() == nil || FixtureOf(h.service).ClosedDigest() != "" {
+		t.Fatal("failed acknowledgement", err)
+	}
+	q := VerifyOriginalCloseQuery{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
+	if _, err := h.service.VerifyOriginalClose(context.Background(), q); !errors.Is(err, errUnavailable) {
+		t.Fatal("verified an unacknowledged Close", err)
+	}
+}
+
+// A Close whose context ends while it waits for the renewal join reports
+// that context error, still closes the endpoint and withdraws, and keeps the
+// slot with its memoized error.
+func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
+	h := newHarness(t)
+	scope := h.enter()
+	slot := scope.InstallSlot(SlotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"stuck"}})
+	scope.AttachTransport(h.transport)
+	scope.RecordOpened(connector.Opened{Endpoint: h.transport.endpoint})
+	scope.MarkStarted()
+	release := make(chan struct{})
+	scope.StartRenewal(func(context.Context) { <-release })
+	scope.Leave()
+	t.Cleanup(func() { close(release) })
+	h.calls.take()
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, err := h.service.Close(ctx, CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
+		Acknowledge: func(string) (string, error) { return "", nil }})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("unjoined renewal not reported", err)
+	}
+	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach stuck", "transport close", "owner withdraw")
+	if FixtureOf(h.service).Current() != slot || !slot.Closing() {
+		t.Fatal("unsettled close dropped the slot")
+	}
+}

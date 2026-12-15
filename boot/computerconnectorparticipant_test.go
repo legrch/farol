@@ -86,7 +86,7 @@ func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*
 		endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		endpoint.methods = methods
 		return endpoint, nil
-	})
+	}, f.store, f.store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestComputerConnectorUnknownRetainedRevocationNeverRetries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil || j.withdrawals != 0 || s.retained == nil {
+	if _, err = s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil || j.withdrawals != 0 || s.sessionFixture().Retained() == nil {
 		t.Fatal("clean close did not retain", err)
 	}
 	r.withdrawErr = errors.New("lost revocation reply")
@@ -439,10 +439,10 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 				}
 			}
 			e := out.Execution
-			catalogue := computerInvoke(t, s.current.route.Methods(s.root.peer)["computer.workspace.catalogue"],
+			catalogue := computerInvoke(t, s.slotNow().Attachment().route.Methods(s.root.peer)["computer.workspace.catalogue"],
 				wire.ComputerCatalogueRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "catalogue"})
 			// Process observation reads the same lease snapshot (observe.go).
-			lease, leaseErr := s.current.route.admit(context.Background(), authority.List)
+			lease, leaseErr := s.slotNow().Attachment().route.admit(context.Background(), authority.List)
 			var leased time.Time
 			if leaseErr == nil {
 				leaseErr = lease.WithSnapshot(context.Background(), e.ParticipantId, func(v port.AccessSnapshot) error {

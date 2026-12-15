@@ -35,17 +35,17 @@ func connectorVerificationOutcome(value any, err error) (*desktop.Outcome, error
 }
 
 func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease *execution.Lease) (*wire.ComputerConnectorVerificationState, error) {
-	proof, err := slot.owner.CurrentVerification(ctx)
+	proof, err := slot.Attachment().owner.CurrentVerification(ctx)
 	if err != nil {
 		return nil, err
 	}
-	state := &wire.ComputerConnectorVerificationState{Binding: connectordesktop.BindingToWire(slot.opened.Endpoint.Binding)}
+	state := &wire.ComputerConnectorVerificationState{Binding: connectordesktop.BindingToWire(slot.Binding())}
 	// Historical host/socket status IDs are not exposed by default. Only an
 	// exact matching query for an ARMED current attempt may carry an ACK.
 	if proof != nil {
 		call := sha256.Sum256([]byte(proof.CallID))
 		var receiptValue any
-		receipt := &wire.ComputerConnectorVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.opened.Execution),
+		receipt := &wire.ComputerConnectorVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.Execution()),
 			ChallengeSha256: hex.EncodeToString(proof.ChallengeDigest[:]), WorkspaceId: proof.WorkspaceID,
 			CallIdSha256: hex.EncodeToString(call[:]), EntryCount: proof.EntryCount, Truncated: proof.Truncated}
 		state.Receipt, receiptValue = receipt, receipt
@@ -55,7 +55,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 				return nil, workspacect.StoreUnavailable()
 			}
 			state.Receipt = nil
-			state.CatalogueReceipt = &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.opened.Execution),
+			state.CatalogueReceipt = &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.Execution()),
 				ChallengeSha256: hex.EncodeToString(proof.ChallengeDigest[:]), CallIdSha256: hex.EncodeToString(call[:]), WorkspaceCount: 0}
 			receiptValue, receiptType = state.CatalogueReceipt, "ComputerConnectorCatalogueVerificationReceipt"
 		}
@@ -69,7 +69,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 	}
 	// One operation lease encloses final disclosure after the owner observation.
 	// Do not reenter the connector owner from this snapshot callback.
-	if err = lease.WithSnapshot(ctx, slot.opened.Execution.ParticipantID, func(port.AccessSnapshot) error {
+	if err = lease.WithSnapshot(ctx, slot.Execution().ParticipantID, func(port.AccessSnapshot) error {
 		data, e := json.Marshal(state)
 		if e != nil || wire.Validate("ComputerConnectorVerificationState", data) != nil {
 			return workspacect.StoreUnavailable()
@@ -102,30 +102,33 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 		if json.Unmarshal(request.Body, &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		if err := s.enter(ctx); err != nil {
+		scope, err := s.enter(ctx)
+		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		defer func() { <-s.effects }()
-		if s.current != slot || slot.closing || slot.startupUncertain {
+		defer scope.Leave()
+		if scope.Current() != slot || slot.Closing() || slot.StartupUncertain() {
 			return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 		}
 		digest := sha256.Sum256([]byte(in.Challenge))
-		if err := s.root.refreshApproval(ctx, slot.renewalScope); err != nil {
+		renewal := slot.Attachment().renewal
+		if err := s.root.refreshApproval(ctx, renewal); err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		if err := slot.owner.CheckVerificationChallenge(ctx, digest); err != nil {
+		owner := slot.Attachment().owner
+		if err := owner.CheckVerificationChallenge(ctx, digest); err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		previous, err := slot.owner.CurrentVerification(ctx)
+		previous, err := owner.CurrentVerification(ctx)
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
 		if previous == nil {
 			var err error
 			if catalogue {
-				err = slot.owner.BeginCatalogueVerification(ctx, digest, in.CallId)
+				err = owner.BeginCatalogueVerification(ctx, digest, in.CallId)
 			} else {
-				err = slot.owner.BeginVerification(ctx, digest, in.WorkspaceId, in.CallId)
+				err = owner.BeginVerification(ctx, digest, in.WorkspaceId, in.CallId)
 			}
 			if err != nil {
 				return connectorVerificationOutcome(nil, err)
@@ -133,9 +136,9 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 		}
 		var lease *execution.Lease
 		if catalogue {
-			lease, err = slot.route.admitCatalogue(ctx)
+			lease, err = slot.Attachment().route.admitCatalogue(ctx)
 		} else {
-			lease, err = slot.route.admit(ctx, authority.List)
+			lease, err = slot.Attachment().route.admit(ctx, authority.List)
 		}
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
@@ -147,11 +150,11 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 			state, err := connectorVerificationState(ctx, slot, lease)
 			return connectorVerificationOutcome(state, err)
 		}
-		service, err := workspacesvc.NewForExecution(lease, slot.route.workspace, slot.route.clock)
+		service, err := workspacesvc.NewForExecution(lease, slot.Attachment().route.workspace, slot.Attachment().route.clock)
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		e := slot.opened.Execution
+		e := slot.Execution()
 		epoch, _ := strconv.ParseUint(e.TaskEpoch, 10, 64)
 		generation, _ := strconv.ParseUint(e.Generation, 10, 64)
 		if catalogue {
@@ -165,8 +168,8 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 				out.ParticipantID != input.ParticipantID || out.TurnID != input.TurnID || out.Generation != input.Generation || out.CallID != input.CallID || out.Workspaces == nil || len(out.Workspaces) != 0 {
 				return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 			}
-			observed := port.ConnectorVerification{Host: slot.guard.host, Binding: lease.Binding(), ChallengeDigest: digest, CallID: out.CallID, Catalogue: true}
-			if err := slot.owner.RecordVerification(ctx, digest, observed); err != nil {
+			observed := port.ConnectorVerification{Host: slot.Host(), Binding: lease.Binding(), ChallengeDigest: digest, CallID: out.CallID, Catalogue: true}
+			if err := owner.RecordVerification(ctx, digest, observed); err != nil {
 				return connectorVerificationOutcome(nil, err)
 			}
 			state, err := connectorVerificationState(ctx, slot, lease)
@@ -183,9 +186,9 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 			out.WorkspaceID != input.WorkspaceID || out.RelativePath != "." || out.Scope != "subtree" {
 			return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 		}
-		observed := port.ConnectorVerification{Host: slot.guard.host, Binding: lease.Binding(), ChallengeDigest: digest,
+		observed := port.ConnectorVerification{Host: slot.Host(), Binding: lease.Binding(), ChallengeDigest: digest,
 			WorkspaceID: out.WorkspaceID, CallID: out.CallID, EntryCount: 0, Truncated: false}
-		if err = slot.owner.RecordVerification(ctx, digest, observed); err != nil {
+		if err = owner.RecordVerification(ctx, digest, observed); err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
 		state, err := connectorVerificationState(ctx, slot, lease)
@@ -210,15 +213,16 @@ func (s *computerConnector) verificationObservationMethodFor(expected *connector
 		}
 		// A public MCP tool may supply the original bounded checkId. The
 		// socket can observe but never choose/replace the Go-owned expectation.
-		if err := s.enter(ctx); err != nil {
+		scope, err := s.enter(ctx)
+		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		defer func() { <-s.effects }()
-		slot := s.current
-		if slot == nil || expected != nil && slot != expected || slot.closing || slot.startupUncertain || connectordesktop.BindingFromWire(in.Binding) != slot.opened.Endpoint.Binding {
+		defer scope.Leave()
+		slot := scope.Current()
+		if slot == nil || expected != nil && slot != expected || slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(in.Binding) != slot.Binding() {
 			return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 		}
-		lease, err := slot.route.admitCatalogue(ctx)
+		lease, err := slot.Attachment().route.admitCatalogue(ctx)
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
@@ -233,16 +237,16 @@ func (s *computerConnector) verificationObservationMethodFor(expected *connector
 			// superseded attempt) cannot be this check's prompt. An exact ID
 			// still acknowledges; a wrong/old ID never does, and the trusted
 			// host observation (expected == nil) can never arm or acknowledge.
-			if expected != nil && slot.expectedStatusCheckID != "" &&
-				(in.CheckId == nil && slot.statusSendRecorded && slot.statusCheckID == "" ||
-					in.CheckId != nil && *in.CheckId == slot.expectedStatusCheckID) {
-				slot.statusCheckID = slot.expectedStatusCheckID
-				value := slot.statusCheckID
+			if expected != nil && slot.ExpectedStatusCheckID() != "" &&
+				(in.CheckId == nil && slot.StatusSendRecorded() && slot.StatusCheckID() == "" ||
+					in.CheckId != nil && *in.CheckId == slot.ExpectedStatusCheckID()) {
+				scope.AcknowledgeStatusCheck()
+				value := slot.StatusCheckID()
 				state.CheckId = &value
 			} else if expected == nil && in.CheckId != nil &&
-				slot.statusCheckID == *in.CheckId &&
-				*in.CheckId == slot.expectedStatusCheckID {
-				value := slot.statusCheckID
+				slot.StatusCheckID() == *in.CheckId &&
+				*in.CheckId == slot.ExpectedStatusCheckID() {
+				value := slot.StatusCheckID()
 				state.CheckId = &value
 			}
 		}

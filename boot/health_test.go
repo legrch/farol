@@ -102,7 +102,7 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 	if _, ok := endpoint.methods["computer.connector.health"]; ok {
 		t.Fatal("external endpoint exposes health input")
 	}
-	slot, attempts, revision, expiry := s.current, len(s.recentOpens), j.revision, j.approval.ExpiresAt
+	slot, attempts, revision, expiry := s.slotNow(), s.sessionFixture().RecentOpens(), j.revision, j.approval.ExpiresAt
 	now := uint64(s.clock.Now().UnixMilli())
 	query := healthWireQuery(now, opened.Endpoint.Binding)
 	got := healthRead(t, s, query)
@@ -120,10 +120,10 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 	if got.State != "unobserved" || got.Reason != "missing_snapshot" || got.LocalReady || got.ObservedAtMillis != nil || got.ValidUntilMillis != nil || got.LastPollSuccessMillis != nil || got.LastResponseAcceptedMillis != nil || got.NextRetryMillis != nil {
 		t.Fatalf("missing sample retained positive facts: %+v", got)
 	}
-	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || !j.approval.ExpiresAt.Equal(expiry) || native.calls != 0 || endpoint.closes != 0 || len(endpoint.published) != 0 || len(s.effects) != 0 || s.current != slot || len(s.recentOpens) != attempts || s.closed != nil || s.root.unknown {
+	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || !j.approval.ExpiresAt.Equal(expiry) || native.calls != 0 || endpoint.closes != 0 || len(endpoint.published) != 0 || connectorAdmissionHeld(s) != 0 || s.slotNow() != slot || s.sessionFixture().RecentOpens() != attempts || s.sessionFixture().Closed() != nil || s.root.unknown {
 		t.Fatal("health query changed journal, proof, native effects or lifetime")
 	}
-	if _, err := slot.owner.Reconnect(context.Background()); err != nil {
+	if _, err := slot.Attachment().owner.Reconnect(context.Background()); err != nil {
 		t.Fatal("health query changed original owner", err)
 	}
 }
@@ -158,7 +158,7 @@ func TestHealthRejectsForeignBindingsAndOperationIDs(t *testing.T) {
 		})
 	}
 	got := healthRead(t, s, healthWireQuery(uint64(s.clock.Now().UnixMilli()), opened.Endpoint.Binding))
-	if got.State != "recent_transport" || j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.calls != 0 || endpoint.closes != 0 || len(s.effects) != 0 {
+	if got.State != "recent_transport" || j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.calls != 0 || endpoint.closes != 0 || connectorAdmissionHeld(s) != 0 {
 		t.Fatal("invalid read changed original owner or caused effects")
 	}
 }
@@ -175,17 +175,17 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			callCtx := context.Background()
 			switch mode {
 			case "absent":
-				s.current = nil
+				s.sessionFixture().ReplaceCurrent(nil)
 			case "closed":
 				if _, err := s.Close(callCtx, "close", wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil {
 					t.Fatal(err)
 				}
 			case "closing":
-				s.current.closing = true
+				s.sessionFixture().MarkClosing(true)
 			case "uncertain":
-				s.current.startupUncertain = true
+				s.sessionFixture().MarkStartupUncertain()
 			case "withdrawn":
-				if err := s.current.owner.Withdraw(callCtx); err != nil {
+				if err := s.slotNow().Attachment().owner.Withdraw(callCtx); err != nil {
 					t.Fatal(err)
 				}
 			case "authority fence":
@@ -203,8 +203,11 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 				cancel()
 				callCtx = cancelled
 			case "busy gate":
-				s.effects <- struct{}{}
-				t.Cleanup(func() { <-s.effects })
+				held, err := s.enter(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(held.Leave)
 				bounded, cancel := context.WithTimeout(callCtx, 10*time.Millisecond)
 				defer cancel()
 				callCtx = bounded
@@ -216,7 +219,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			if mode == "busy gate" {
 				wantGate = 1
 			}
-			if j.publications != publications || j.withdrawals != withdrawals || j.revision != revision || endpoint.closes != closes || native.calls != 0 || len(s.effects) != wantGate {
+			if j.publications != publications || j.withdrawals != withdrawals || j.revision != revision || endpoint.closes != closes || native.calls != 0 || connectorAdmissionHeld(s) != wantGate {
 				t.Fatal("refused health read caused effects")
 			}
 			if mode == "unknown effect" && !s.root.unknown {
@@ -430,7 +433,7 @@ func TestHealthRejectsMalformedBoundaryAndOptionalConversions(t *testing.T) {
 			healthRefused(t, out, err)
 		})
 	}
-	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.calls != 0 || len(s.effects) != 0 {
+	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.calls != 0 || connectorAdmissionHeld(s) != 0 {
 		t.Fatal("malformed health input caused effects")
 	}
 }

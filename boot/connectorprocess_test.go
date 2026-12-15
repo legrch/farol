@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/services/session"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
@@ -114,11 +116,11 @@ func (n *connectorProcessNativeDouble) unlocked() bool {
 		return false
 	}
 	n.s.mutations.mu.Unlock()
-	if n.s.current != nil {
-		if !n.s.current.guard.mu.TryLock() {
+	if n.s.slotNow() != nil {
+		if !n.s.slotNow().Attachment().guard.mu.TryLock() {
 			return false
 		}
-		n.s.current.guard.mu.Unlock()
+		n.s.slotNow().Attachment().guard.mu.Unlock()
 	}
 	return true
 }
@@ -220,7 +222,7 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 // Real connector publication and current host gates still run.
 func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *connectorJournalFixture, input wire.ComputerConnectorOpen, suffix string) {
 	t.Helper()
-	if s.current != nil {
+	if s.slotNow() != nil {
 		if err := s.closeSlot(context.Background(), ""); err != nil {
 			t.Fatal(err)
 		}
@@ -249,12 +251,19 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.current = &connectorSlot{guard: guard, owner: owner, route: route, opened: connectordomain.Opened{Execution: connectordomain.Execution{Generation: "1"}}}
+	held, err := s.enter(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.InstallSlot(session.SlotSpec[*connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Owner: owner, Attachment: &connectorParts{guard: guard, owner: owner, route: route}})
+	held.RecordOpened(connectordomain.Opened{Execution: connectordomain.Execution{Generation: "1"}})
+	held.MarkStarted()
+	held.Leave()
 }
 
 func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connectorProcessNativeDouble) *processct.StartResponse {
 	t.Helper()
-	out, err := s.startProcess(context.Background(), s.current, "process-operation", "process-call", n.selectLaunch)
+	out, err := s.startProcess(context.Background(), s.slotNow(), "process-operation", "process-call", n.selectLaunch)
 	if err != nil || out == nil || out.Handle != n.Handle() {
 		t.Fatal(out, err)
 	}
@@ -263,20 +272,20 @@ func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connect
 
 func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 	s, access, journal, native, input := connectorProcessFixture(t)
-	firstSlot := s.current
+	firstSlot := s.slotNow()
 	start := startConnectorProcessFixture(t, s, native)
 	original, scope := journal.intent, journal.scope
-	if original.Binding.SessionID != "session-original" || scope.Host != firstSlot.guard.host || scope.CallID != "process-call" || scope.Generation != 1 || scope.ComputerGeneration != 3 || journal.reserves != 1 || native.spawns != 1 {
+	if original.Binding.SessionID != "session-original" || scope.Host != firstSlot.Host() || scope.CallID != "process-call" || scope.Generation != 1 || scope.ComputerGeneration != 3 || journal.reserves != 1 || native.spawns != 1 {
 		t.Fatal("wrong original selection", original, scope)
 	}
-	if out, err := s.startProcess(context.Background(), s.current, "process-operation", "another-call", native.selectLaunch); out != nil || err == nil || native.selects != 1 {
+	if out, err := s.startProcess(context.Background(), s.slotNow(), "process-operation", "another-call", native.selectLaunch); out != nil || err == nil || native.selects != 1 {
 		t.Fatal("duplicate selected a replacement")
 	}
 	access.clock.now = access.clock.now.Add(16 * time.Second)
 	input.RuntimeId, input.ConnectorGeneration = "new-runtime", "9007199254740994"
 	selectConnectorProcessSlot(t, s, access, input, "reconnected")
 	native.terminal = true
-	out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle})
+	out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle})
 	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" || out.StderrBase64 != "ZXJy" || out.ExitCode == nil || *out.ExitCode != 7 {
 		t.Fatal("retained observation refused", out, err)
 	}
@@ -299,7 +308,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, access, journal, native, _ := connectorProcessFixture(t)
 			start := startConnectorProcessFixture(t, s, native)
-			withdraw := func() { s.current.guard.close() }
+			withdraw := func() { s.slotNow().Attachment().guard.Close() }
 			switch fault {
 			case "withdraw-before":
 				withdraw()
@@ -328,7 +337,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 				s.mutations.operations["file"] = &settingsMutationOperation{connectorScope: true, settled: true}
 				start.OperationID = "file"
 			}
-			out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle})
+			out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle})
 			if out != nil || err == nil || native.spawns != 1 || journal.reserves != 1 || journal.loads != 0 {
 				t.Fatal("current boundary disclosed or re-executed", out, err)
 			}
@@ -343,11 +352,11 @@ func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) 
 	s, _, journal, native, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, s, native)
 	native.readErr = &processsvc.NativeFailure{Unknown: true}
-	if out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+	if out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("unknown child became success")
 	}
 	native.readErr, native.terminal = nil, true
-	out, err := s.observeProcess(context.Background(), s.current, start.OperationID, processct.ReadRequest{Handle: start.Handle})
+	out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle})
 	if err != nil {
 		var failure *processct.Failure
 		if out != nil || !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || failure.Outcome != "outcome_unknown" || failure.Retry != "never" {
@@ -356,7 +365,7 @@ func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) 
 	} else if out == nil || out.State != processct.Unknown {
 		t.Fatal("unknown was cleared", out, err)
 	}
-	if out, err := s.observeMutation(context.Background(), s.current, start.OperationID, mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
+	if out, err := s.observeMutation(context.Background(), s.slotNow(), start.OperationID, mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
 		t.Fatal("file observer adopted process reservation")
 	}
 	if s.mutations.freezeForRetirement() == nil || native.spawns != 1 {
@@ -373,7 +382,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			case "lost-reservation":
 				journal.reserveFail = true
 			case "withdraw-before-spawn":
-				native.beforeSpawn = func() { s.current.guard.close() }
+				native.beforeSpawn = func() { s.slotNow().Attachment().guard.Close() }
 			case "freeze-during-selection":
 				selectLaunch = func(ctx context.Context, lease *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 					if s.mutations.freezeForRetirement() == nil {
@@ -382,11 +391,11 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 					return native.selectLaunch(ctx, lease)
 				}
 			}
-			out, err := s.startProcess(context.Background(), s.current, "process-operation", "call", selectLaunch)
+			out, err := s.startProcess(context.Background(), s.slotNow(), "process-operation", "call", selectLaunch)
 			if out != nil || err == nil || native.spawns != 0 || s.mutations.freezeForRetirement() == nil {
 				t.Fatal("lost/refused boundary executed or retired", out, err)
 			}
-			if _, err := s.startProcess(context.Background(), s.current, "process-operation", "another-call", selectLaunch); err == nil || native.selects != 1 {
+			if _, err := s.startProcess(context.Background(), s.slotNow(), "process-operation", "another-call", selectLaunch); err == nil || native.selects != 1 {
 				t.Fatal("original selection repeated")
 			}
 		})
@@ -401,7 +410,7 @@ func TestConnectorProcessRootNormalOpenStillRefusesShell(t *testing.T) {
 	if _, err := s.Open(context.Background(), "normal-open", input); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := s.startProcess(context.Background(), s.current, "normal-process", "call", native.selectLaunch); out != nil || err == nil || native.selects != 0 || journal.reserves != 0 {
+	if out, err := s.startProcess(context.Background(), s.slotNow(), "normal-process", "call", native.selectLaunch); out != nil || err == nil || native.selects != 0 || journal.reserves != 0 {
 		t.Fatal("source composition enabled unqualified Shell", out, err)
 	}
 	if s.mutations.freezeForRetirement() != nil {
@@ -448,12 +457,12 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 			selection := func(context.Context, *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 				return nil, nil, tc.err
 			}
-			out, err := s.startProcess(context.Background(), s.current, "preparation-operation", "preparation-call", selection)
+			out, err := s.startProcess(context.Background(), s.slotNow(), "preparation-operation", "preparation-call", selection)
 			var failure *processct.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Outcome != tc.outcome || failure.Retry != "never" || err.Error() != tc.code || journal.reserves != 0 || native.spawns != 0 {
 				t.Fatal("preparation classification was lost or leaked")
 			}
-			if out, err := s.startProcess(context.Background(), s.current, "preparation-operation", "another-call", selection); out != nil || err == nil {
+			if out, err := s.startProcess(context.Background(), s.slotNow(), "preparation-operation", "another-call", selection); out != nil || err == nil {
 				t.Fatal("preparation failure permitted replay")
 			}
 			if tc.name == "native-filesystem" {
