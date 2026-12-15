@@ -1,6 +1,4 @@
-//go:build darwin
-
-package boot
+package install
 
 import (
 	"bytes"
@@ -9,14 +7,15 @@ import (
 	"runtime"
 	"unsafe"
 
+	installdomain "github.com/legrch/farol/modules/release/domain/install"
 	"golang.org/x/sys/unix"
 )
 
 // proc_info(PIDINFO, pid, PIDPATHINFO) is the kernel operation behind
 // libproc's proc_pidpath. The Go backend is built without cgo.
-func resolveInstallExecutable(ctx context.Context, pid int) (string, error) {
+func resolveExecutable(ctx context.Context, pid int) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return "", errors.New("INSTALL_PROCESS_OBSERVATION_UNKNOWN")
+		return "", installdomain.New(installdomain.ProcessObservationUnknown)
 	}
 	var path [4096]byte
 	const procInfoCallPIDInfo = 2
@@ -24,7 +23,7 @@ func resolveInstallExecutable(ctx context.Context, pid int) (string, error) {
 	_, _, errno := unix.Syscall6(unix.SYS_PROC_INFO, procInfoCallPIDInfo, uintptr(pid), procPIDPathInfo, 0, uintptr(unsafe.Pointer(&path[0])), uintptr(len(path)))
 	runtime.KeepAlive(&path)
 	if ctx.Err() != nil {
-		return "", errors.New("INSTALL_PROCESS_OBSERVATION_UNKNOWN")
+		return "", installdomain.New(installdomain.ProcessObservationUnknown)
 	}
 	if errno == 0 {
 		end := bytes.IndexByte(path[:], 0)
@@ -37,5 +36,5 @@ func resolveInstallExecutable(ctx context.Context, pid int) (string, error) {
 	if err := unix.Kill(pid, 0); errors.Is(err, unix.ESRCH) {
 		return "", nil
 	}
-	return "", errors.New("INSTALL_PROCESS_OBSERVATION_UNKNOWN")
+	return "", installdomain.New(installdomain.ProcessObservationUnknown)
 }
