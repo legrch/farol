@@ -2,8 +2,10 @@ package command_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -22,7 +24,8 @@ import (
 // argument adopt inherited descriptors 3 to 6 (in a test process that closes
 // the runtime's own poller descriptor); publish-installed-slot-binding with
 // valid arguments reads descriptor 3; inspect-native-state with a valid binding
-// opens the profile; run-install-release-swap with valid flags starts a swap;
+// opens the profile; run-install-release-swap with valid flags is pinned only
+// up to its refusal of the staged directory, before it opens /Applications;
 // serve with a valid profile starts the server.
 
 const (
@@ -367,5 +370,105 @@ func TestApplicationRunTellsTheRecoveryPreparationsApartByNamespace(t *testing.T
 		if code != 2 || in.deadlines != c.deadlines {
 			t.Errorf("%s %s = %d, read deadlines %d; want 2, %d", c.command, c.root, code, in.deadlines, c.deadlines)
 		}
+	}
+}
+
+// installManifest is a complete stable release manifest.
+func installManifest(t *testing.T) []byte {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{
+		"schema": "farol.github-release/1", "repository": "legrch/farol",
+		"channel": "stable", "product": "Farol", "bundleId": "io.github.legrch.farol",
+		"version": "0.5.20", "buildVersion": "76", "sourceCommit": strings.Repeat("a", 40),
+		"sourceTreeDigest": strings.Repeat("b", 64), "buildId": strings.Repeat("c", 64),
+		"artifactSha256": strings.Repeat("d", 64), "archiveSha256": strings.Repeat("e", 64),
+		"archiveName": "Farol-0.5.20-darwin-arm64.zip", "archiveSize": 1024,
+		"platform": "darwin", "arch": "arm64", "signing": "unsigned",
+		"notarized": false, "sourceDirty": false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestApplicationRunInstallSwapRefusesInOrderBeforeApplications(t *testing.T) {
+	// With valid flags the swap refuses in this order before it opens
+	// /Applications: the extracted target backend, the private evidence, the
+	// manifest, then the staged bundle directory. Each refusal exits 1 with its
+	// code on diagnostics and nothing on stdout. The test executable is linked
+	// into the evidence only to reach the later refusals; no row reaches the
+	// custody, profile, slot, process or namespace steps.
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := installManifest(t)
+	for _, c := range []struct {
+		name, backend string
+		mode          os.FileMode
+		manifest      []byte
+		linkedStage   bool
+		want          string
+	}{
+		{"no extracted backend", "", 0700, valid, false, "INSTALL_TARGET_BACKEND_REQUIRED"},
+		{"copied backend", "copy", 0700, valid, false, "INSTALL_TARGET_BACKEND_REQUIRED"},
+		{"linked backend path", "symlink", 0700, valid, false, "INSTALL_TARGET_BACKEND_REQUIRED"},
+		{"shared evidence", "link", 0750, valid, false, "INSTALL_PRIVATE_DIRECTORY_INVALID"},
+		{"shared evidence before invalid manifest", "link", 0750, nil, false, "INSTALL_PRIVATE_DIRECTORY_INVALID"},
+		{"missing manifest", "link", 0700, nil, false, "INSTALL_MANIFEST_INVALID"},
+		{"invalid manifest before missing stage", "link", 0700, []byte("{}"), false, "INSTALL_MANIFEST_INVALID"},
+		{"missing stage", "link", 0700, valid, false, "INSTALL_DIRECTORY_UNAVAILABLE"},
+		{"linked stage", "link", 0700, valid, true, "INSTALL_DIRECTORY_UNAVAILABLE"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			evidence := t.TempDir()
+			if c.backend != "" {
+				dir := filepath.Join(evidence, "extracted", "Farol.app", "Contents", "Resources", "app")
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				backend := filepath.Join(dir, "farol-backend")
+				var err error
+				switch c.backend {
+				case "copy":
+					err = os.WriteFile(backend, []byte("not the running executable"), 0700)
+				case "symlink":
+					err = os.Symlink(self, backend)
+				case "link":
+					if err = os.Link(self, backend); err != nil {
+						t.Skipf("the running executable cannot be linked into the evidence: %v", err)
+					}
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.manifest != nil {
+				if err := os.WriteFile(filepath.Join(evidence, "farol-release.json"), c.manifest, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.linkedStage {
+				if err := os.Symlink(t.TempDir(), filepath.Join(evidence, "staged.app")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Chmod(evidence, c.mode); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(evidence, 0700) })
+			want := c.want + "\n"
+			if runtime.GOOS != "darwin" {
+				want = "INSTALL_PLATFORM_UNSUPPORTED\n"
+			}
+			args := []string{"run-install-release-swap", "--staged-app", filepath.Join(evidence, "staged.app"), "--manifest", filepath.Join(evidence, "farol-release.json"), "--installed", "/Applications/Farol.app", "--evidence", evidence}
+			out := &applicationOutput{}
+			var diagnostics bytes.Buffer
+			code := boot.Run(args, applicationUntouched{}, out, &diagnostics)
+			if code != 1 || out.Len() != 0 || out.closes != 0 || diagnostics.String() != want {
+				t.Fatalf("code=%d stdout=%q diagnostics=%q, want 1, nothing and %q", code, out.String(), diagnostics.String(), want)
+			}
+		})
 	}
 }
