@@ -34,9 +34,33 @@ func (c *checkStoreDouble) ApprovalGeneration(context.Context) (uint64, bool, er
 }
 
 // verifierDouble serves one verification owner for every attachment, none
-// when owner is nil.
+// when owner is nil, and records each lease admission and disclosure.
 type verifierDouble struct {
-	owner *proofOwner
+	owner       *proofOwner
+	calls       *calls
+	admission   *fake.Admission
+	admitErr    error
+	discloseErr error
+}
+
+type leaseDouble struct{ binding port.TaskBinding }
+
+func (l leaseDouble) Binding() port.TaskBinding { return l.binding }
+
+func (v *verifierDouble) AdmitVerification(_ context.Context, a parts, catalogue bool) (port.VerificationLease, error) {
+	v.calls.add("admit %s catalogue=%v held=%v", a.name, catalogue, held(v.admission))
+	if v.admitErr != nil {
+		return nil, v.admitErr
+	}
+	return leaseDouble{binding: port.TaskBinding{ParticipantID: "participant", TurnID: "turn"}}, nil
+}
+
+func (v *verifierDouble) Disclose(_ context.Context, a parts, lease port.VerificationLease, binding connector.Binding, e connector.Execution) (port.VerificationDisclosure, error) {
+	v.calls.add("disclose %s %s %s held=%v", a.name, lease.Binding().TurnID, binding.RuntimeID, held(v.admission))
+	if v.discloseErr != nil {
+		return nil, v.discloseErr
+	}
+	return "state of " + binding.RuntimeID + " " + e.TurnID, nil
 }
 
 func (v *verifierDouble) VerificationOwner(parts) port.VerificationOwner {
@@ -102,7 +126,7 @@ func newCheckHarness(t *testing.T, proven bool) *checkHarness {
 	h.transport.endpoint.Binding = h.binding
 	c := &checkHarness{harness: h, store: &checkStoreDouble{calls: h.calls, admission: h.admission, generation: 3}}
 	c.owner = &proofOwner{calls: h.calls, admission: h.admission}
-	c.verifier = &verifierDouble{owner: c.owner}
+	c.verifier = &verifierDouble{owner: c.owner, calls: h.calls, admission: h.admission}
 	h.service.checks, h.service.verifier = c.store, c.verifier
 	c.slot().challengeDigest = digestOf("challenge")
 	if proven {

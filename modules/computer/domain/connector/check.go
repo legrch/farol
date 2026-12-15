@@ -166,6 +166,27 @@ func CheckCorrelation(parentID, scopeDigest, checkID, proofDigest, runtimeID str
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// ObserveStatus decides what one successful verification observation does
+// to a slot's armed status check. Only the slot's own socket acknowledges,
+// and only an armed check: with its exact ID, or argument-free once its own
+// Send was recorded and while nothing is acknowledged yet, because a call
+// before that Send cannot be this check's prompt. A wrong or old ID never
+// acknowledges. The trusted host observation never acknowledges; it echoes
+// only the acknowledged armed ID it asks for. echo is nil when the
+// observation carries no check ID.
+func ObserveStatus(expected, acknowledged string, sendRecorded, socket bool, query *string) (acknowledge bool, echo *string) {
+	if socket && expected != "" &&
+		(query == nil && sendRecorded && acknowledged == "" || query != nil && *query == expected) {
+		value := expected
+		return true, &value
+	}
+	if !socket && query != nil && acknowledged == *query && *query == expected {
+		value := acknowledged
+		return false, &value
+	}
+	return false, nil
+}
+
 // Prompt is a closed, Go-produced document bound to the ORIGINAL operation.
 // It selects exactly one app/tool. A status prompt carries no argument: a
 // cached ChatGPT tool schema may lack checkId, so the Go-minted status nonce

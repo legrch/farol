@@ -1,6 +1,10 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/domain/connector"
+)
 
 // CheckStore reads the access Store's current approval for a connection
 // check: its computer generation and whether an approval is present.
@@ -19,9 +23,27 @@ type VerificationOwner interface {
 	RecordVerification(context.Context, [32]byte, ConnectorVerification) error
 }
 
+// VerificationLease is the one execution lease that encloses a
+// verification's inspection and final disclosure. Binding is the task
+// binding the lease admitted.
+type VerificationLease interface {
+	Binding() TaskBinding
+}
+
+// VerificationDisclosure is the verification state a slot's edge built and
+// checked inside the lease; the service hands it back unopened.
+type VerificationDisclosure any
+
 // ConnectorVerifier reaches the parts of a slot's attachment A that its
 // verification and connection check need. VerificationOwner returns nil,
-// never a typed nil, when the attachment has no owner.
+// never a typed nil, when the attachment has no owner. AdmitVerification
+// admits the lease of one verification or observation, a catalogue lease
+// when catalogue is set, after renewing the approval as every new admission
+// does; it never returns a typed nil lease. Disclose builds the slot's
+// verification state for binding and execution from the owner's current
+// proof and passes it through the lease's final disclosure.
 type ConnectorVerifier[A any] interface {
 	VerificationOwner(A) VerificationOwner
+	AdmitVerification(ctx context.Context, attachment A, catalogue bool) (VerificationLease, error)
+	Disclose(ctx context.Context, attachment A, lease VerificationLease, binding connector.Binding, execution connector.Execution) (VerificationDisclosure, error)
 }
