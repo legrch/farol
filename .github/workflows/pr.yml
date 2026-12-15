@@ -65,11 +65,11 @@ jobs:
           test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
-  # The heavy work runs as four parallel jobs so a pull request waits for the
-  # slowest one, not their sum. Together they run every command that the
-  # single portable and native jobs ran: `task ci:cloud:portable` plus
-  # `task test:core` is `task ci:cloud`, and the Darwin core gate is split off
-  # the native selection onto its own runner.
+  # The heavy work runs as three parallel jobs so a pull request waits for the
+  # slowest one, not their sum. `task ci:cloud:portable` plus `task test:core`
+  # is `task ci:cloud`; the Darwin core gate stays in `native` because it reuses
+  # the Go build cache that the native selection warms, and one macOS runner
+  # per pull request is all the account's capacity allows.
   portable:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
@@ -132,9 +132,11 @@ jobs:
           native: "true"
       - name: Require the checked-out candidate
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Run deferred Darwin cases
+      - name: Run deferred Darwin cases and Go platform checks
         run: |
           /usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs
+          task test:core
+          task test:witness-inputs
       # Hidden disposable Electron lanes that the unstable build (or nobody)
       # ran before. Each creates only show:false windows, uses loopback or
       # data: pages and fixture state, and needs no build output, account or
@@ -153,35 +155,9 @@ jobs:
           test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
-  native_core:
-    needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
-    runs-on: macos-26
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/setup-ci
-        with:
-          native: "true"
-      - name: Require the checked-out candidate
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Run the Darwin core gate and witness inputs
-        run: |
-          task test:core
-          task test:witness-inputs
-      - name: Require unchanged source
-        run: |
-          git diff --check
-          status=$(git status --porcelain=v1)
-          test -z "$status"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-
   required:
     if: always()
-    needs: [changes, checks, portable, portable_core, native, native_core]
+    needs: [changes, checks, portable, portable_core, native]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -193,7 +169,6 @@ jobs:
           PORTABLE: ${{ needs.portable.result }}
           PORTABLE_CORE: ${{ needs.portable_core.result }}
           NATIVE: ${{ needs.native.result }}
-          NATIVE_CORE: ${{ needs.native_core.result }}
         run: |
           test "$CHANGES" = success
           test "$CHECKS" = success
@@ -205,4 +180,3 @@ jobs:
           test "$PORTABLE" = "$heavy"
           test "$PORTABLE_CORE" = "$heavy"
           test "$NATIVE" = "$heavy"
-          test "$NATIVE_CORE" = "$heavy"

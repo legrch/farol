@@ -33,7 +33,7 @@ const IDENTITY_STEP = {
 };
 const FAILED_SCOPE_PRINT =
   "node tooling/print-failed-scope.mjs _output/evidence/test-scopes";
-const HEAVY_JOBS = ["portable", "portable_core", "native", "native_core"];
+const HEAVY_JOBS = ["portable", "portable_core", "native"];
 const TASK_KEYS = ["desc", "cmds", "platforms"];
 const CHECKOUT_USES =
   "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683";
@@ -137,7 +137,6 @@ export function assertDeliveryPolicy(
       "portable",
       "portable_core",
       "native",
-      "native_core",
       "required",
     ],
     releaseJobs: ["build", "publish"],
@@ -296,7 +295,7 @@ export function assertDeliveryPolicy(
   assert.deepEqual(publish.steps[2].env, { GH_TOKEN: "${{ github.token }}" });
 }
 
-// The pull request graph: four heavy jobs run in parallel and `required`
+// The pull request graph: three heavy jobs run in parallel and `required`
 // gates them. Together they must run exactly what the single portable and
 // native jobs ran; tests/tooling/delivery-policy.test.mjs compares the
 // expanded command lists with the reviewed pre-split fixture.
@@ -443,7 +442,6 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     portable: "ubuntu-24.04",
     portable_core: "ubuntu-24.04",
     native: "macos-26",
-    native_core: "macos-26",
     required: "ubuntu-24.04",
   };
   for (const [id, runner] of Object.entries(runners))
@@ -481,8 +479,10 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     assert.equal(print.length, 1, `${name} failed-scope print`);
     assert.equal(print[0].run, FAILED_SCOPE_PRINT);
   }
-  for (const name of ["portable_core", "native_core"])
-    assert.ok(!commands(pr.jobs[name]).includes("failed-scope"), name);
+  assert.ok(
+    !commands(pr.jobs.portable_core).includes("failed-scope"),
+    "portable_core",
+  );
   const work = (name) => jobCommands(pr.jobs[name], taskfile);
   assert.deepEqual(
     pr.jobs.portable.steps
@@ -503,6 +503,8 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     [
       IDENTITY_STEP.run,
       `${OWNER_GUARD} node tooling/ci-native.mjs`,
+      "task test:core",
+      "task test:witness-inputs",
       "task test:e2e:chatgpt-startup-readiness",
       `${OWNER_GUARD} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
       "git diff --check",
@@ -511,16 +513,8 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
     ],
   );
-  assert.deepEqual(
-    pr.jobs.native_core.steps.filter((step) => step.run).map((s) => s.run),
-    [
-      IDENTITY_STEP.run,
-      "task test:core\ntask test:witness-inputs\n",
-      CLEAN_TREE_GUARD,
-    ],
-  );
   assert.ok(
-    work("native_core").some((line) => line.includes("--check-witness-inputs")),
+    work("native").some((line) => line.includes("--check-witness-inputs")),
     "witness inputs expand on Darwin",
   );
   // Task names the split: ci:cloud is its portable part plus the core gate.
@@ -555,7 +549,6 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     PORTABLE: "${{ needs.portable.result }}",
     PORTABLE_CORE: "${{ needs.portable_core.result }}",
     NATIVE: "${{ needs.native.result }}",
-    NATIVE_CORE: "${{ needs.native_core.result }}",
   });
 }
 

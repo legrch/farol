@@ -113,8 +113,8 @@ export const REVIEWED_JOBS = {
         run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
       },
       {
-        name: "Run deferred Darwin cases",
-        run: "/usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs\n",
+        name: "Run deferred Darwin cases and Go platform checks",
+        run: "/usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs\ntask test:core\ntask test:witness-inputs\n",
       },
       {
         name: "Run the hermetic hidden Electron e2e lanes",
@@ -131,41 +131,9 @@ export const REVIEWED_JOBS = {
       },
     ],
   },
-  native_core: {
-    needs: "changes",
-    if: "needs.changes.outputs.docs_only != 'true'",
-    "runs-on": "macos-26",
-    "timeout-minutes": 25,
-    steps: [
-      {
-        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-        with: { "fetch-depth": 0, "persist-credentials": false },
-      },
-      { uses: "./.github/actions/setup-ci", with: { native: "true" } },
-      {
-        name: "Require the checked-out candidate",
-        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
-      },
-      {
-        name: "Run the Darwin core gate and witness inputs",
-        run: "task test:core\ntask test:witness-inputs\n",
-      },
-      {
-        name: "Require unchanged source",
-        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
-      },
-    ],
-  },
   required: {
     if: "always()",
-    needs: [
-      "changes",
-      "checks",
-      "portable",
-      "portable_core",
-      "native",
-      "native_core",
-    ],
+    needs: ["changes", "checks", "portable", "portable_core", "native"],
     "runs-on": "ubuntu-24.04",
     "timeout-minutes": 2,
     steps: [
@@ -178,9 +146,8 @@ export const REVIEWED_JOBS = {
           PORTABLE: "${{ needs.portable.result }}",
           PORTABLE_CORE: "${{ needs.portable_core.result }}",
           NATIVE: "${{ needs.native.result }}",
-          NATIVE_CORE: "${{ needs.native_core.result }}",
         },
-        run: 'test "$CHANGES" = success\ntest "$CHECKS" = success\ncase "$DOCS_ONLY" in\n  true) heavy=skipped ;;\n  false) heavy=success ;;\n  *) exit 1 ;;\nesac\ntest "$PORTABLE" = "$heavy"\ntest "$PORTABLE_CORE" = "$heavy"\ntest "$NATIVE" = "$heavy"\ntest "$NATIVE_CORE" = "$heavy"\n',
+        run: 'test "$CHANGES" = success\ntest "$CHECKS" = success\ncase "$DOCS_ONLY" in\n  true) heavy=skipped ;;\n  false) heavy=success ;;\n  *) exit 1 ;;\nesac\ntest "$PORTABLE" = "$heavy"\ntest "$PORTABLE_CORE" = "$heavy"\ntest "$NATIVE" = "$heavy"\n',
       },
     ],
   },

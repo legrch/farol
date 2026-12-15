@@ -12,7 +12,6 @@
     "portable",
     "portable_core",
     "native",
-    "native_core",
     "required"
   ],
   "releaseJobs": ["build", "publish"],

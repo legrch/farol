@@ -312,13 +312,7 @@ const reviewedBeforeSplit = [
     `${workflowGuard} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
   ].map((command) => `darwin\t${command}`),
 ].sort();
-const allJobs = [
-  "checks",
-  "portable",
-  "portable_core",
-  "native",
-  "native_core",
-];
+const allJobs = ["checks", "portable", "portable_core", "native"];
 const checkGraph = (p, tf, su = setup) => {
   assertDeliveryPolicy(policy, p, release, su, tf);
   expect(graphCommands(p, tf, allJobs)).toEqual(reviewedBeforeSplit);
@@ -348,12 +342,12 @@ describe("parallel pull request graph", () => {
 
   it("fits the observed split: core jobs bounded, no cache of results", () => {
     expect(pr.jobs.portable_core["timeout-minutes"]).toBe(20);
-    expect(pr.jobs.native_core["timeout-minutes"]).toBe(25);
+    expect(pr.jobs.native["timeout-minutes"]).toBe(25);
     expect(JSON.stringify(pr)).not.toMatch(/actions\/cache|upload-artifact/u);
   });
 
   it.each([
-    ["drop a needs dependency", (p) => delete p.jobs.native_core.needs],
+    ["drop a needs dependency", (p) => delete p.jobs.native.needs],
     [
       "drop a needs dependency (portable_core)",
       (p) => delete p.jobs.portable_core.needs,
@@ -363,14 +357,12 @@ describe("parallel pull request graph", () => {
       (p) => (p.jobs.native["runs-on"] = "ubuntu-24.04"),
     ],
     [
-      "swap macos-26 for ubuntu on native_core",
-      (p) => (p.jobs.native_core["runs-on"] = "ubuntu-24.04"),
-    ],
-    [
       "delete task test:witness-inputs",
       (p) => {
-        p.jobs.native_core.steps.find((s) => s.run?.includes("witness")).run =
-          "task test:core\n";
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("witness"),
+        );
+        step.run = step.run.replace("task test:witness-inputs\n", "");
       },
     ],
     [
@@ -394,15 +386,11 @@ describe("parallel pull request graph", () => {
       (p) => p.jobs.portable_core.steps.pop(),
     ],
     ["delete the native clean-tree guard", (p) => p.jobs.native.steps.pop()],
-    [
-      "delete the native_core clean-tree guard",
-      (p) => p.jobs.native_core.steps.pop(),
-    ],
     ["delete the checks clean-tree guard", (p) => p.jobs.checks.steps.pop()],
     [
       "weaken a clean-tree guard",
       (p) => {
-        p.jobs.native_core.steps.at(-1).run = "git diff --check\n";
+        p.jobs.native.steps.at(-1).run = "git diff --check\n";
       },
     ],
     [
@@ -471,7 +459,7 @@ describe("parallel pull request graph", () => {
     [
       "native setup without Darwin tools",
       (p) => {
-        delete p.jobs.native_core.steps.find(
+        delete p.jobs.native.steps.find(
           (s) => s.uses === "./.github/actions/setup-ci",
         ).with;
       },
@@ -498,7 +486,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "A1 continue-on-error on a heavy job",
-      (p) => (p.jobs.native_core["continue-on-error"] = true),
+      (p) => (p.jobs.native["continue-on-error"] = true),
     ],
     [
       "A1 workflow defaults.run.shell override",
@@ -528,8 +516,8 @@ describe("parallel pull request graph", () => {
       (p) => (p.jobs.portable_core.steps[0].with.ref = "main"),
     ],
     [
-      "A2 ref main on native_core",
-      (p) => (p.jobs.native_core.steps[0].with.ref = "main"),
+      "A2 ref main on native",
+      (p) => (p.jobs.native.steps[0].with.ref = "main"),
     ],
     [
       "A2 repository on a checkout",
@@ -554,10 +542,10 @@ describe("parallel pull request graph", () => {
     [
       "A2 second checkout",
       (p) =>
-        p.jobs.native_core.steps.splice(
+        p.jobs.native.steps.splice(
           1,
           0,
-          structuredClone(p.jobs.native_core.steps[0]),
+          structuredClone(p.jobs.native.steps[0]),
         ),
     ],
     [
@@ -575,7 +563,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "A2 continue-on-error on the checkout",
-      (p) => (p.jobs.native_core.steps[0]["continue-on-error"] = true),
+      (p) => (p.jobs.native.steps[0]["continue-on-error"] = true),
     ],
     [
       "A2 shallow checkout",
@@ -634,7 +622,7 @@ describe("parallel pull request graph", () => {
     [
       "required ignores a heavy result",
       (p) => {
-        delete p.jobs.required.steps[0].env.NATIVE_CORE;
+        delete p.jobs.required.steps[0].env.PORTABLE_CORE;
       },
     ],
     ["required not always", (p) => (p.jobs.required.if = "success()")],
@@ -717,11 +705,11 @@ describe("parallel pull request graph", () => {
     ],
     // R2-2: the aggregate script is pinned to its reviewed text.
     [
-      "R2-2 native_core equality weakened to non-empty",
+      "R2-2 portable_core equality weakened to non-empty",
       (p) =>
         (p.jobs.required.steps[0].run = p.jobs.required.steps[0].run.replace(
-          'test "$NATIVE_CORE" = "$heavy"',
-          'test -n "$NATIVE_CORE"',
+          'test "$PORTABLE_CORE" = "$heavy"',
+          'test -n "$PORTABLE_CORE"',
         )),
     ],
     [
@@ -776,7 +764,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "R2-3 third-party action at the end of a heavy job",
-      (p) => p.jobs.native_core.steps.push({ uses: "evil/action@v1" }),
+      (p) => p.jobs.native.steps.push({ uses: "evil/action@v1" }),
     ],
     [
       "R2-3 setup-ci input added to a portable job",
@@ -813,8 +801,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "R3-1 identity step weakened to non-empty",
-      (p) =>
-        (p.jobs.native_core.steps[2].run = 'test -n "$(git rev-parse HEAD)"'),
+      (p) => (p.jobs.native.steps[2].run = 'test -n "$(git rev-parse HEAD)"'),
     ],
     [
       "R3-1 identity step compares against another variable",
@@ -833,9 +820,9 @@ describe("parallel pull request graph", () => {
           'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\n'),
     ],
     [
-      "R3-1 guard comparison removed from native_core",
+      "R3-1 guard comparison removed from native",
       (p) =>
-        (p.jobs.native_core.steps.at(-1).run =
+        (p.jobs.native.steps.at(-1).run =
           'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\n'),
     ],
     // R3-2 and R3-3: every job equals its reviewed definition.
@@ -892,7 +879,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "R3-2 step name changed",
-      (p) => (p.jobs.native_core.steps[3].name = "Run something else"),
+      (p) => (p.jobs.native.steps[3].name = "Run something else"),
     ],
     [
       "R3-3 timeout changed",
@@ -921,7 +908,6 @@ describe("required gate script", () => {
     PORTABLE: "success",
     PORTABLE_CORE: "success",
     NATIVE: "success",
-    NATIVE_CORE: "success",
   };
   const docs = {
     ...code,
@@ -929,7 +915,6 @@ describe("required gate script", () => {
     PORTABLE: "skipped",
     PORTABLE_CORE: "skipped",
     NATIVE: "skipped",
-    NATIVE_CORE: "skipped",
   };
   // The same shell and options as a GitHub Actions `run` step on Linux.
   const run = (env) =>
@@ -944,15 +929,15 @@ describe("required gate script", () => {
   });
 
   it.each([
-    ["empty heavy result", { ...code, NATIVE_CORE: "" }],
+    ["empty heavy result", { ...code, PORTABLE_CORE: "" }],
     ["cancelled", { ...code, PORTABLE: "cancelled" }],
     ["failure", { ...code, PORTABLE_CORE: "failure" }],
     ["skipped code change", { ...code, NATIVE: "skipped" }],
     [
       "only two heavy skipped",
-      { ...docs, NATIVE: "success", NATIVE_CORE: "success" },
+      { ...docs, NATIVE: "success", PORTABLE_CORE: "success" },
     ],
-    ["one heavy missing", (({ NATIVE_CORE: _x, ...rest }) => rest)(code)],
+    ["one heavy missing", (({ PORTABLE_CORE: _x, ...rest }) => rest)(code)],
     ["docs-only with a heavy success", { ...docs, PORTABLE_CORE: "success" }],
     ["docs-only with a heavy failure", { ...docs, NATIVE: "failure" }],
     ["unexpected value", { ...code, NATIVE: "succeeded" }],
@@ -968,21 +953,13 @@ describe("required gate script", () => {
 });
 
 describe("required gate script matrix", () => {
-  const keys = [
-    "CHANGES",
-    "CHECKS",
-    "PORTABLE",
-    "PORTABLE_CORE",
-    "NATIVE",
-    "NATIVE_CORE",
-  ];
+  const keys = ["CHANGES", "CHECKS", "PORTABLE", "PORTABLE_CORE", "NATIVE"];
   const expected = (docsOnly) => ({
     CHANGES: "success",
     CHECKS: "success",
     PORTABLE: docsOnly ? "skipped" : "success",
     PORTABLE_CORE: docsOnly ? "skipped" : "success",
     NATIVE: docsOnly ? "skipped" : "success",
-    NATIVE_CORE: docsOnly ? "skipped" : "success",
   });
   const values = ["success", "failure", "cancelled", "skipped", "", undefined];
   const exit = (script, env) =>
@@ -1008,9 +985,9 @@ describe("required gate script matrix", () => {
       ),
     );
 
-  it("exits zero only for the expected value of each of the six dependencies", () => {
+  it("exits zero only for the expected value of each of the five dependencies", () => {
     const results = cases(pr.jobs.required.steps[0].run);
-    expect(results).toHaveLength(2 * 6 * 6);
+    expect(results).toHaveLength(2 * 5 * 6);
     for (const { label, wanted, status } of results) {
       expect(Number.isInteger(status), label).toBe(true);
       expect(status === 0, label).toBe(wanted);
@@ -1019,8 +996,8 @@ describe("required gate script matrix", () => {
 
   it("detects a weakened script: a non-empty check lets a failure through", () => {
     const weakened = pr.jobs.required.steps[0].run.replace(
-      'test "$NATIVE_CORE" = "$heavy"',
-      'test -n "$NATIVE_CORE"',
+      'test "$PORTABLE_CORE" = "$heavy"',
+      'test -n "$PORTABLE_CORE"',
     );
     const leaks = cases(weakened).filter(
       ({ wanted, status }) => status === 0 && !wanted,
