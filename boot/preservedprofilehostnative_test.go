@@ -19,7 +19,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"golang.org/x/sys/unix"
 )
 
@@ -172,7 +171,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				refusedMarker = snapshotPreservedObservationTree(t, activeMarker)
 			}
 			if in.Mutations == nil {
-				in.Mutations = []mutationrepo.ExpectedOwnerRecord{}
+				in.Mutations = []chatport.ComputerOwnerRecord{}
 			}
 			profile := in.Profile
 			in.Profile = ProfileBinding{}

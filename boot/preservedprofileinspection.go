@@ -10,8 +10,6 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -24,18 +22,18 @@ type preservedProfileInspectionInput struct {
 	Selection           chatport.PreservedRecoverySelection
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
-	Mutations           []mutationrepo.ExpectedOwnerRecord
+	Mutations           []chatport.ComputerOwnerRecord
 }
 
 type preservedProfileInspection struct {
 	Plan                 chatport.PreservedRecoveryPlan
 	Computer, Chat, Task NativeRoot
-	Access               accessrepo.ClosedInspection
+	Access               chatport.ComputerAccessInspection
 	Handoff              handoffrepo.PreservationInspection
 	Lifecycle            lifecyclerepo.Inspection
 	Results              results.PreservationInspection
-	Mutations            *mutationrepo.OwnerInspection
-	EmptyMutations       *mutationrepo.EmptyInspection
+	Mutations            *chatport.ComputerOwnerInspection
+	EmptyMutations       *chatport.ComputerEmptyInspection
 }
 
 // The handles never leave trusted boot composition. Pure diagnostic visitors see
@@ -132,7 +130,7 @@ func retainPreservedProfileObservation(ctx context.Context, in preservedProfileI
 	if err != nil {
 		return err
 	}
-	in.Mutations = append([]mutationrepo.ExpectedOwnerRecord(nil), in.Mutations...)
+	in.Mutations = append([]chatport.ComputerOwnerRecord(nil), in.Mutations...)
 	if ctx.Err() != nil || !validProfileBinding(in.Profile) || !desktop.ValidID(in.OwnerID) || !desktop.ValidID(in.ComputerID) || in.Selection.BuildID != BuildID || in.Selection.Current.Scope.ProfileID != in.Profile.ProfileID || !desktop.ValidID(in.Selection.Current.Scope.BackendGeneration) || len(in.Mutations) > 128 {
 		return archivepolicy.Refused
 	}
@@ -160,8 +158,9 @@ func retainPreservedProfileObservation(ctx context.Context, in preservedProfileI
 		return archivepolicy.Refused
 	}
 	scope := in.Selection.Current.Scope
+	computers := chatComputerInspection()
 	return withEmptyRecoveryTask(ctx, task, func() error {
-		return accessrepo.WithClosedInspection(ctx, computer.Path, accessrepo.Binding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access accessrepo.ClosedInspection) (resultErr error) {
+		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access chatport.ComputerAccessInspection) (resultErr error) {
 			h, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(NativeLaunch{Profile: in.Profile}, chat), scope)
 			if err != nil {
 				return err
@@ -253,18 +252,17 @@ func retainPreservedProfileObservation(ctx context.Context, in preservedProfileI
 				}
 				return callbackErr
 			}
-			root := mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}
+			root := chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}
 			if len(in.Mutations) == 0 {
-				return mutationrepo.WithClosedEmptyInspection(ctx, root, func(empty mutationrepo.EmptyInspection) error {
+				return computers.InspectClosedEmpty(ctx, root, func(empty chatport.ComputerEmptyInspection) error {
 					value.EmptyMutations = &empty
 					return invoke()
 				})
 			}
-			_, err = mutationrepo.InspectOwnerCompleted(ctx, root, mutationrepo.OwnerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained mutationrepo.OwnerInspection) error {
+			return computers.InspectOwner(ctx, root, chatport.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained chatport.ComputerOwnerInspection) error {
 				value.Mutations = &retained
 				return invoke()
 			})
-			return err
 		})
 	})
 }

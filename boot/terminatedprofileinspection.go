@@ -9,8 +9,6 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -23,7 +21,7 @@ type terminatedProfileInspectionInput struct {
 	KnownACKDigest      [32]byte
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
-	Mutations           []mutationrepo.ExpectedSettledRecord
+	Mutations           []chatport.ComputerSettledRecord
 }
 
 // Metadata only. In particular, neither a retirement receipt, an origin proof,
@@ -31,8 +29,8 @@ type terminatedProfileInspectionInput struct {
 type terminatedProfileInspection struct {
 	Scope                chatport.JournalScope
 	Computer, Chat, Task NativeRoot
-	Access               accessrepo.ClosedInspection
-	Retained             mutationrepo.SettledInspection
+	Access               chatport.ComputerAccessInspection
+	Retained             chatport.ComputerSettledInspection
 	HandoffDigest        [32]byte
 	HandoffSteps         int
 	LifecycleDigest      [32]byte
@@ -87,7 +85,7 @@ func inspectTerminatedProfile(ctx context.Context, in terminatedProfileInspectio
 	if ctx == nil || ctx.Err() != nil || visit == nil || !terminatedProfileInputValid(in) {
 		return handoff.Refused
 	}
-	in.Mutations = append([]mutationrepo.ExpectedSettledRecord(nil), in.Mutations...)
+	in.Mutations = append([]chatport.ComputerSettledRecord(nil), in.Mutations...)
 	qualified, err := QualifyProfile(in.Profile)
 	if err != nil {
 		return err
@@ -106,8 +104,9 @@ func inspectTerminatedProfile(ctx context.Context, in terminatedProfileInspectio
 		return handoff.Refused
 	}
 	scope := chatport.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+	computers := chatComputerInspection()
 	return withEmptyRecoveryTask(ctx, task, func() error {
-		return accessrepo.WithClosedInspection(ctx, computer.Path, accessrepo.Binding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access accessrepo.ClosedInspection) (resultErr error) {
+		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access chatport.ComputerAccessInspection) (resultErr error) {
 			h, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(NativeLaunch{Profile: in.Profile}, chat), scope)
 			if err != nil {
 				return err
@@ -145,7 +144,7 @@ func inspectTerminatedProfile(ctx context.Context, in terminatedProfileInspectio
 				}
 				return inspectEmptyRecoveryNamespaces(ctx, computer, chat, task, len(hv.Stages))
 			}
-			_, err = mutationrepo.InspectSettled(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained mutationrepo.SettledInspection) error {
+			return computers.InspectSettled(ctx, chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, chatport.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained chatport.ComputerSettledInspection) error {
 				if err := verify(); err != nil {
 					return err
 				}
@@ -153,7 +152,6 @@ func inspectTerminatedProfile(ctx context.Context, in terminatedProfileInspectio
 					HandoffDigest: hv.HeadDigest, HandoffSteps: len(hv.Stages), LifecycleDigest: lv.SnapshotDigest, ResultClaimDigest: rv.ClaimDigest})
 				return errors.Join(callbackErr, verify())
 			})
-			return err
 		})
 	})
 }

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -28,9 +29,9 @@ func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInpu
 	in := emptyRecoveryFixtureNamed(t, true, false, "io.github.legrch.farol")
 	in.InstalledPreserved = true
 	for _, selected := range in.Mutations {
-		in.Preserved = append(in.Preserved, mutationrepo.ExpectedPreservedRecord{Key: selected.Key, SHA256: selected.SHA256, Identity: selected.Binding.Identity})
+		in.Preserved = append(in.Preserved, chatport.ComputerPreservedRecord{Key: selected.Key, SHA256: selected.SHA256, Identity: selected.Binding.Identity})
 	}
-	in.Mutations = []mutationrepo.ExpectedSettledRecord{}
+	in.Mutations = []chatport.ComputerSettledRecord{}
 	profile, err := QualifyProfile(in.Profile)
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +70,7 @@ func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInpu
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(raw)
-	in.Preserved = append(in.Preserved, mutationrepo.ExpectedPreservedRecord{Key: key, SHA256: hex.EncodeToString(sum[:]), Identity: identity})
+	in.Preserved = append(in.Preserved, chatport.ComputerPreservedRecord{Key: key, SHA256: hex.EncodeToString(sum[:]), Identity: seamConvert[chatport.ComputerMutationIdentity](t, identity)})
 	return in
 }
 
@@ -81,7 +82,7 @@ func TestNativeInstalledPreservedRecoveryKeepsUnknownReservationsAndWriterClaim(
 		if v.PreservedRetained == nil || len(v.PreservedRetained.Retained) != 3 || v.PreservedRetained.ReservedProcesses != 1 {
 			t.Fatal("wrong retained selection")
 		}
-		if repo, err := mutationrepo.New(context.Background(), v.PreservedRetained.Root); err == nil {
+		if repo, err := mutationrepo.New(context.Background(), mutationrepo.Root(v.PreservedRetained.Root)); err == nil {
 			repo.Close()
 			t.Fatal("lost writer exclusion")
 		}
@@ -145,7 +146,7 @@ func TestNativeInstalledPreservedRecoveryAcceptsCompletedRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(raw)
-	in.Preserved = append(in.Preserved, mutationrepo.ExpectedPreservedRecord{Key: key, SHA256: hex.EncodeToString(sum[:]), Identity: identity})
+	in.Preserved = append(in.Preserved, chatport.ComputerPreservedRecord{Key: key, SHA256: hex.EncodeToString(sum[:]), Identity: seamConvert[chatport.ComputerMutationIdentity](t, identity)})
 	visits := 0
 	err = inspectEmptyRecovery(context.Background(), in, func(v emptyRecoveryInspection) error {
 		visits++
