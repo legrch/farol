@@ -8,7 +8,7 @@ import (
 
 func TestSelfTestScratchReservationBlocksConcurrentShellBeforeNativeAdmission(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	s.mutations.operations["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
+	s.mutations.fixture().Records()["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
 	out, err := s.startProcess(context.Background(), s.slotNow(), "concurrent-process", "concurrent-call", native.selectLaunch)
 	if err == nil || out != nil || native.selects != 0 || journal.reserves != 0 {
 		t.Fatal("shell entered while scratch admission was pending", out, err)

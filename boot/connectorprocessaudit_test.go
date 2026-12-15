@@ -150,9 +150,9 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 	}
 	close(gate)
 	closed = true
-	s.mutations.mu.Lock()
-	auditDone := s.mutations.operations[start.OperationID].process.auditDone
-	s.mutations.mu.Unlock()
+	s.mutations.fixture().Gate().Lock()
+	auditDone := s.mutations.fixture().Records()[start.OperationID].process.auditDone
+	s.mutations.fixture().Gate().Unlock()
 	select {
 	case <-auditDone:
 	case <-time.After(time.Second):

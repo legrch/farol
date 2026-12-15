@@ -27,26 +27,26 @@ func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a wire.C
 func TestReadIntentAccountExplicitApprovalIsRequiredAndRetained(t *testing.T) {
 	f, computer, a := readIntentUnapprovedFixture(t)
 	ctx := context.Background()
-	before, claims := len(f.journal.entries), computer.used.Len()
-	if h, err := computer.promoteRead(ctx, "without-confirmation", readIntentPromotion(a)); err == nil || h != nil || len(f.journal.entries) != before || computer.used.Len() != claims {
+	before, claims := len(f.journal.entries), computer.claims().Len()
+	if h, err := computer.promoteRead(ctx, "without-confirmation", readIntentPromotion(a)); err == nil || h != nil || len(f.journal.entries) != before || computer.claims().Len() != claims {
 		t.Fatal("observation-free intent promoted without approval", h, err)
 	}
 	r := approveReadAccountFixture(t, computer, a)
 	if r.Admission != a || r.ApprovalId == "" || r.PrincipalKey != readAccountInput(a).ConfirmedPrincipalKey || len(f.journal.entries) != before || f.physical.sends != 0 {
 		t.Fatal("approval changed owner, journal or browser", r)
 	}
-	claims = computer.used.Len()
+	claims = computer.claims().Len()
 	want := *r
 	r.ApprovalId = "caller-mutated"
 	for _, operation := range []string{"explicit-account", "duplicate-confirmation"} {
 		got, err := computer.approveReadAccount(ctx, operation, readAccountInput(a))
-		if err != nil || got == nil || *got != want || computer.used.Len() != claims {
+		if err != nil || got == nil || *got != want || computer.claims().Len() != claims {
 			t.Fatal("exact replay did not retain original private grant", got, err)
 		}
 	}
 	changed := readAccountInput(a)
 	changed.Observation.ObservedAtMillis = "2"
-	if _, err := computer.approveReadAccount(ctx, "refresh-by-replay", changed); err == nil || computer.used.Len() != claims {
+	if _, err := computer.approveReadAccount(ctx, "refresh-by-replay", changed); err == nil || computer.claims().Len() != claims {
 		t.Fatal("approval silently refreshed", err)
 	}
 	resolveReadSelectionFixture(t, computer, a)
@@ -136,9 +136,9 @@ func TestReadIntentAccountRevokeBlocksQueuedSendAndCannotBeReapproved(t *testing
 	if err != nil || result == nil || result.Admission != a || len(f.journal.entries) != before {
 		t.Fatal("revoke", result, err)
 	}
-	claims := computer.used.Len()
+	claims := computer.claims().Len()
 	again, err := computer.revokeReadAccount(ctx, "duplicate-revoke", request)
-	if err != nil || !reflect.DeepEqual(result, again) || computer.used.Len() != claims {
+	if err != nil || !reflect.DeepEqual(result, again) || computer.claims().Len() != claims {
 		t.Fatal("revoke replay", again, err)
 	}
 	if _, err = computer.approveReadAccount(ctx, "replace-revoked", readAccountInput(a)); err == nil {
@@ -218,7 +218,7 @@ func TestReadIntentAccountWireClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 			if err != nil || (variant != "revoke-id" && c.account != nil) || (variant == "revoke-id" && c.accountRevoked) || len(f.journal.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal changed grant/journal or sent", err)
 			}
-			if (variant == "stale" || variant == "expired") && computer.used.State("known-refusal") == fence.Absent {
+			if (variant == "stale" || variant == "expired") && computer.claims().State("known-refusal") == fence.Absent {
 				t.Fatal("refused policy call must retain consumed operation claim")
 			}
 		})

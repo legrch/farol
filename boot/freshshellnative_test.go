@@ -269,9 +269,9 @@ func TestNativeFreshShellChild(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("original terminal publication missing")
 	}
-	r.mutations.mu.Lock()
-	receipt := r.mutations.operations[op].process.publication
-	r.mutations.mu.Unlock()
+	held := r.mutations.lockLedger()
+	receipt := held.Record(op).process.publication
+	held.Leave()
 	data, err := os.ReadFile(filepath.Join(f.Workspace, fmt.Sprintf("shell-%d.txt", f.Generation)))
 	if err != nil || string(data) != "native" {
 		t.Fatal("actual Shell write absent", err)

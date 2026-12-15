@@ -112,10 +112,10 @@ func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request proces
 }
 
 func (n *connectorProcessNativeDouble) unlocked() bool {
-	if !n.s.mutations.mu.TryLock() {
+	if !n.s.mutations.fixture().TryLock() {
 		return false
 	}
-	n.s.mutations.mu.Unlock()
+	n.s.mutations.fixture().Gate().Unlock()
 	if n.s.slotNow() != nil {
 		if !n.s.slotNow().Attachment().guard.mu.TryLock() {
 			return false
@@ -198,14 +198,14 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
 		s.cancel()
-		s.mutations.mu.Lock()
+		s.mutations.fixture().Gate().Lock()
 		var waits []<-chan struct{}
-		for _, operation := range s.mutations.operations {
+		for _, operation := range s.mutations.fixture().Records() {
 			if operation.process != nil && operation.process.collectionDone != nil {
 				waits = append(waits, operation.process.collectionDone)
 			}
 		}
-		s.mutations.mu.Unlock()
+		s.mutations.fixture().Gate().Unlock()
 		for _, done := range waits {
 			select {
 			case <-done:
@@ -297,7 +297,7 @@ func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 	if s.mutations.freezeForRetirement() == nil {
 		t.Fatal("memory terminal became durable retirement proof")
 	}
-	if len(s.mutations.operations) != 1 || journal.loads != 0 || journal.saves != 0 {
+	if len(s.mutations.fixture().Records()) != 1 || journal.loads != 0 || journal.saves != 0 {
 		t.Fatal("second registry or cold result lookup")
 	}
 }
@@ -333,7 +333,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "no-record":
 				start.OperationID = "absent"
 			case "file-record":
-				s.mutations.operations["file"] = &settingsMutationOperation{connectorScope: true, settled: true}
+				s.mutations.fixture().Records()["file"] = &settingsMutationOperation{connectorScope: true, settled: true}
 				start.OperationID = "file"
 			}
 			out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle})
@@ -471,5 +471,27 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The process ceiling result is its own: a full ledger refuses a fresh process
+// start as a process outcome-unknown, before the operation ID is claimed and
+// before reservation, selection or spawn.
+func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
+	s, _, journal, native, _ := connectorProcessFixture(t)
+	fillSettledLedger(t, s.mutations, 4095)
+	startConnectorProcessFixture(t, s, native)
+	claims, reserves, selects, spawns := operationClaims(s.root), journal.reserves, native.selects, native.spawns
+	out, err := s.startProcess(context.Background(), s.slotNow(), "over-ceiling", "over-call", native.selectLaunch)
+	var failure *processct.Failure
+	if out != nil || !errors.As(err, &failure) || *failure != (processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}) {
+		t.Fatal("full ledger did not return the process ceiling result", out, err)
+	}
+	if ledgerSize(s.mutations) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims ||
+		journal.reserves != reserves || native.selects != selects || native.spawns != spawns {
+		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
+	}
+	if err := s.root.claim("over-ceiling"); err != nil {
+		t.Fatal("claim set refused a fresh ID beside a full ledger", err)
 	}
 }

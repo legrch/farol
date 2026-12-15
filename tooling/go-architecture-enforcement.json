@@ -969,7 +969,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 48
+      "amount": 47
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1209,13 +1209,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorrecovery.go",
       "detail": "conditions other than err != nil",
-      "amount": 17
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorrecovery.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 11
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1815,13 +1809,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selfteststagegate.go",
       "detail": "conditions other than err != nil",
-      "amount": 32
+      "amount": 30
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selfteststagegate.go",
       "detail": "for statements",
-      "amount": 4
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1905,7 +1899,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsmutation.go",
       "detail": "conditions other than err != nil",
-      "amount": 23
+      "amount": 22
     },
     {
       "code": "GO_BOOT_LOGIC",

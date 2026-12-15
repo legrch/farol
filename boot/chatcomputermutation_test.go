@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -334,11 +335,31 @@ func (n lostMutationReceipt) Mutate(ctx context.Context, in computerport.Mutatio
 	return nil, errors.New("controlled loss of workspace receipt")
 }
 
+// One operation ID through two Computer entry points, in both orders: with
+// the first held between its claim and its effect ("claimed"), held inside
+// its effect ("pending"), or finished with an unknown outcome
+// ("after-unknown"). Exactly one effect starts, the other entry is refused by
+// the one claim set, and a repeated replay stays refused without consuming a
+// claim. Two claim sets would admit the second entry.
 func TestChatComputerMutationSharesOperationClaimWithConnector(t *testing.T) {
 	for _, first := range []string{"chat", "connector"} {
-		for _, when := range []string{"pending", "after-unknown"} {
+		second := map[string]string{"chat": "connector", "connector": "chat"}[first]
+		for _, when := range []string{"claimed", "pending", "after-unknown"} {
 			t.Run(first+"/"+when, func(t *testing.T) {
-				checkSharedMutationClaim(t, first, when)
+				checkSharedMutationClaim(t, first, second, when)
+			})
+		}
+	}
+}
+
+// The Settings edit records its attempt in the ledger before it claims; Chat
+// records none. Either way the shared claim set admits one of them.
+func TestChatComputerMutationSharesOperationClaimWithSettings(t *testing.T) {
+	for _, first := range []string{"chat", "settings"} {
+		second := map[string]string{"chat": "settings", "settings": "chat"}[first]
+		for _, when := range []string{"claimed", "pending", "after-unknown"} {
+			t.Run(first+"/"+when, func(t *testing.T) {
+				checkSharedMutationClaim(t, first, second, when)
 			})
 		}
 	}
@@ -349,7 +370,7 @@ type sharedMutationResult struct {
 	err   error
 }
 
-func checkSharedMutationClaim(t *testing.T, first, when string) {
+func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -403,27 +424,104 @@ func checkSharedMutationClaim(t *testing.T, first, when string) {
 		}
 		return sharedMutationResult{out.Phase, err}
 	}
-	start, replay := chat, connector
-	if first == "connector" {
-		start, replay = connector, chat
+	settings := func() sharedMutationResult {
+		edit := wire.ComputerSettingsEditRequest{Publication: in.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
+		// The owner execution takes its deadline from the context; the
+		// fixture clock is far past the bounded test context's wall deadline.
+		out, err := s.mutations.edit(context.WithoutCancel(ctx), "shared", edit)
+		if out == nil {
+			return sharedMutationResult{err: err}
+		}
+		return sharedMutationResult{out.Phase, err}
 	}
+	entries := map[string]func() sharedMutationResult{"chat": chat, "connector": connector, "settings": settings}
+	start, replay := entries[first], entries[second]
 	var original, duplicate sharedMutationResult
-	if when == "pending" {
+	switch when {
+	case "claimed":
+		original, duplicate = replayAfterClaim(t, ctx, s.root, journal, native, start, replay)
+	case "pending":
 		original, duplicate = replayDuringMutation(t, ctx, native, start, replay)
-	} else {
+	default:
 		original = start()
 		duplicate = replay()
 	}
 	if original.err != nil || original.phase != "outcome_unknown" {
 		t.Fatal("missing uncertainty after lost receipt", original.phase, original.err)
 	}
-	var failure *workspacect.Failure
-	if duplicate.phase != "" || !errors.As(duplicate.err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
+	refused := func(result sharedMutationResult) bool {
+		var failure *workspacect.Failure
+		return result.phase == "" && errors.As(result.err, &failure) && failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && failure.Source == "authority-store" && failure.Retry == "never"
+	}
+	if !refused(duplicate) {
 		t.Fatal("other entry did not refuse the shared claim", duplicate.phase, duplicate.err)
 	}
 	if journal.admits != 1 || native.calls != 1 || journal.saves != 1 {
 		t.Fatal("cross-entry replay reached mutation storage or execution", journal.admits, native.calls, journal.saves)
 	}
+	// The unknown outcome stays refused through the other entry: no claim is
+	// consumed and nothing reaches storage or execution.
+	// A ledger entry now refuses at its own record, before the claim set;
+	// Chat refuses the begun call before the Computer join.
+	claims := operationClaims(s.root)
+	again := replay()
+	var failure *mutationct.Failure
+	switch {
+	case again.phase != "" || again.err == nil:
+		t.Fatal("repeated replay was not refused", again.phase, again.err)
+	case second == "settings" && again.err.Error() != "settings_mutation_attempt_consumed",
+		second == "connector" && (!errors.As(again.err, &failure) || *failure != (mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"})):
+		t.Fatal("repeated replay was not refused by its ledger record", again.err)
+	}
+	if operationClaims(s.root) != claims || journal.admits != 1 || native.calls != 1 || journal.saves != 1 {
+		t.Fatal("repeated replay consumed a claim or reached an effect", operationClaims(s.root)-claims, journal.admits, native.calls, journal.saves)
+	}
+	// A refused ledger entry inserted its record before its claim and keeps it
+	// settled with the claim's refusal and no owner.
+	if second != "chat" {
+		record, ok := ledgerRecord(s.mutations, "shared")
+		if !ok || record.pending || !record.settled || record.contract != nil || record.connector != nil || record.failure != duplicate.err || record.connectorScope != (second == "connector") {
+			t.Fatalf("refused ledger entry left the wrong record %#v", record)
+		}
+	}
+}
+
+// replayAfterClaim holds the first entry after its claim and before its
+// effect, at the mutation journal's admission, and runs the replay there.
+func replayAfterClaim(t *testing.T, ctx context.Context, root *ComputerIngress, journal *chatMutationJournal, native *chatMutationNative, start, replay func() sharedMutationResult) (sharedMutationResult, sharedMutationResult) {
+	t.Helper()
+	entered, release := make(chan struct{}), make(chan struct{})
+	journal.beforeAdmit = func() {
+		journal.beforeAdmit = nil
+		close(entered)
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}
+	done := make(chan sharedMutationResult, 1)
+	go func() { done <- start() }()
+	select {
+	case <-entered:
+		if !operationClaimed(root, "shared") || native.calls != 0 {
+			close(release)
+			<-done
+			t.Fatal("first entry was not held between its claim and its effect")
+		}
+		duplicate := replay()
+		calls := native.calls
+		close(release)
+		original := <-done
+		if ctx.Err() != nil || calls != 0 {
+			t.Fatal("duplicate waited for the original or started an effect", ctx.Err(), calls)
+		}
+		return original, duplicate
+	case early := <-done:
+		t.Fatal("first entry never reached its effect", early.phase, early.err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	return sharedMutationResult{}, sharedMutationResult{}
 }
 
 func replayDuringMutation(t *testing.T, ctx context.Context, native *chatMutationNative, start, replay func() sharedMutationResult) (sharedMutationResult, sharedMutationResult) {

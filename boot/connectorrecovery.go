@@ -4,10 +4,12 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -34,46 +36,27 @@ func (s *computerConnector) recoveryAuthority(ctx context.Context, origin port.C
 	}) == nil
 }
 
-// Caller holds ledger.mu. Settlement is qualified retained state, never a lack
-// of telemetry. Inspect every original record, including Settings operations.
-func (s *SettingsMutationIngress) recoveryDispositionLocked(reserved bool) string {
-	if s.operations == nil || s.dependencies.repository == nil || s.dependencies.native == nil || s.dependencies.digester == nil ||
-		s.frozen || s.processDraining || s.retirementErr != nil || s.recoveryReserved != reserved {
-		return "unavailable"
+// Entry reads one record for the ledger's rules, which run with the ledger
+// lock held. Settlement is qualified retained state, never a lack of telemetry.
+func (record *settingsMutationOperation) Entry() ledgerdomain.Entry {
+	if record == nil {
+		return ledgerdomain.Entry{Missing: true}
 	}
-	if parent := s.selfTestParent.disposition(); parent != "settled" {
-		return parent
-	}
-	pending := s.stagePending || s.selfTestRun != nil || s.scratchPreflight != nil
-	for _, record := range s.operations {
-		if record == nil {
-			return "operation_unknown"
+	entry := ledgerdomain.Entry{Phase: ledgerdomain.PhaseOf(record.pending, record.settled), Scratch: record.stageScratch}
+	if p := record.process; p != nil {
+		entry.Process = &ledgerdomain.Process{Unknown: p.cancelUnknown || p.collectionErr != nil || p.publishAttempted && p.publication == "" || p.collectionDone == nil}
+		if entry.Process.Unknown {
+			return entry
 		}
-		if p := record.process; p != nil {
-			if p.cancelUnknown || p.collectionErr != nil || p.publishAttempted && p.publication == "" || p.collectionDone == nil {
-				return "operation_unknown"
-			}
-			collecting := false
-			select {
-			case <-p.collectionDone:
-			default:
-				collecting = true
-			}
-			if p.cancelling || p.capturing || collecting || record.pending {
-				pending = true
-				continue
-			}
+		collecting := false
+		select {
+		case <-p.collectionDone:
+		default:
+			collecting = true
 		}
-		if record.pending {
-			pending = true
-		} else if !record.settled {
-			return "operation_unknown"
-		}
+		entry.Process.Busy = p.cancelling || p.capturing || collecting
 	}
-	if pending {
-		return "pending_operation"
-	}
-	return "settled"
+	return entry
 }
 
 func (s *computerConnector) recoveryDisposition(ctx context.Context, origin port.ConnectorRecoveryOrigin, reserved bool) string {
@@ -84,9 +67,11 @@ func (s *computerConnector) recoveryDisposition(ctx context.Context, origin port
 	if ledger == nil || origin.Ledger != ledger || ledger.computer != s.root {
 		return "unavailable"
 	}
-	ledger.mu.Lock()
-	defer ledger.mu.Unlock()
-	return ledger.recoveryDispositionLocked(reserved)
+	out, err := ledger.ledger.RecoveryDisposition(ctx, operationsvc.RecoveryDispositionQuery{Reserved: reserved})
+	if err != nil {
+		return string(ledgerdomain.Unavailable)
+	}
+	return string(out.Disposition)
 }
 
 // ReserveRecovery reserves the closed slot's ledger for one recovery Open
@@ -99,12 +84,10 @@ func (s *computerConnector) ReserveRecovery(ctx context.Context, origin port.Con
 	if ledger == nil || origin.Ledger != ledger || ledger.computer != s.root {
 		return workspacect.StoreUnavailable()
 	}
-	ledger.mu.Lock()
-	defer ledger.mu.Unlock()
-	if ledger.recoveryDispositionLocked(false) != "settled" {
+	out, err := ledger.ledger.ReserveRecovery(ctx, operationsvc.ReserveRecoveryCommand{})
+	if err != nil || !out.Reserved {
 		return workspacect.StoreUnavailable()
 	}
-	ledger.recoveryReserved = true
 	return nil
 }
 
@@ -118,7 +101,5 @@ func (s *computerConnector) CheckRecovery(ctx context.Context, origin port.Conne
 
 // ReleaseRecovery ends the recovery reservation an Open took on this ledger.
 func (s *SettingsMutationIngress) ReleaseRecovery() {
-	s.mu.Lock()
-	s.recoveryReserved = false
-	s.mu.Unlock()
+	_, _ = s.ledger.ReleaseRecovery(context.Background(), operationsvc.ReleaseRecoveryCommand{})
 }

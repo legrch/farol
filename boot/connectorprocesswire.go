@@ -153,25 +153,25 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	ledger := s.mutations
-	ledger.mu.Lock()
-	record := ledger.operations[operation]
-	if ledger.frozen || ledger.recoveryReserved || record == nil || record.pending || record.process == nil || record.process.contract == nil {
-		ledger.mu.Unlock()
+	held := ledger.lockLedger()
+	record := held.Record(operation)
+	if held.State().Frozen || held.State().Reserved || record == nil || record.pending || record.process == nil || record.process.contract == nil {
+		held.Leave()
 		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
 	p := record.process
 	// Host metadata is correlation, not the original connector instance. Even
 	// an identical Open cannot adopt a previous slot's retained control handle.
 	if p.owner != slot || p.origin.Host != slot.Host() {
-		ledger.mu.Unlock()
+		held.Leave()
 		return nil, connectorProcessRefusal("PROCESS_CONTROL_LIFETIME_MISMATCH")
 	}
 	if p.cancelling || p.capturing {
-		ledger.mu.Unlock()
+		held.Leave()
 		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
 	if p.cancelUnknown || p.publishAttempted && p.publication == "" {
-		ledger.mu.Unlock()
+		held.Leave()
 		return nil, connectorProcessUnknown()
 	}
 	// Acknowledged publication retains the original supervisor/root exit. A
@@ -179,14 +179,14 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 	// claim or signal; do not promote its unverified descendant cleanup.
 	if p.result != nil && p.publication != "" {
 		if !processsvc.ValidTerminalResult(*p.result) || p.result.Scope != p.origin || p.result.Intent.OperationID != operation {
-			ledger.mu.Unlock()
+			held.Leave()
 			return nil, connectorProcessUnknown()
 		}
 		if p.result.Observation.Handle != handle {
-			ledger.mu.Unlock()
+			held.Leave()
 			return nil, connectorProcessRefusal("PROCESS_HANDLE_MISMATCH")
 		}
-		ledger.mu.Unlock()
+		held.Leave()
 		if err := slot.Attachment().guard.WithConnectorCurrent(ctx, slot.Host(), func(current bool) error {
 			if !current {
 				return connectorProcessRefusal("PROCESS_UNAVAILABLE")
@@ -202,14 +202,14 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 	settled := record.settled
 	record.settled = false // Retirement cannot pass while control is in flight.
 	contract := p.contract
-	ledger.mu.Unlock()
+	held.Leave()
 	finish := func(unknown bool) {
-		ledger.mu.Lock()
+		held := ledger.lockLedger()
 		p.cancelling = false
 		close(p.cancelDone)
 		p.cancelUnknown = p.cancelUnknown || unknown
 		record.settled = settled && !p.cancelUnknown
-		ledger.mu.Unlock()
+		held.Leave()
 	}
 	if err := slot.Attachment().guard.WithConnectorCurrent(ctx, slot.Host(), func(current bool) error {
 		if !current {

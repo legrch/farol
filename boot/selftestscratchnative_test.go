@@ -15,6 +15,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -132,7 +133,7 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 	publication := nativeSettingsPublication(t, runtime, workspace, 1)
 	const id = "00000000-0000-4000-8000-000000000005"
 	const ws = "00000000-0000-4000-8000-000000000004"
-	runtime.mutations.recoveryReserved = true
+	runtime.mutations.fixture().State().Reserved = true
 	runtime.mutations.computer.effects.Lock()
 	refused := make(chan bool, 1)
 	go func() {
@@ -142,7 +143,7 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 	select {
 	case ok := <-refused:
 		runtime.mutations.computer.effects.Unlock()
-		if !ok || runtime.mutations.operations[id] != nil {
+		if !ok || runtime.mutations.fixture().Records()[id] != nil {
 			t.Fatal("recovery reservation admitted scratch")
 		}
 	case <-time.After(time.Second):
@@ -150,16 +151,16 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 		<-refused
 		t.Fatal("scratch waited on recovery effects")
 	}
-	runtime.mutations.recoveryReserved = false
+	runtime.mutations.fixture().State().Reserved = false
 	// A prior unconfirmed attempt must not admit another filesystem effect.
-	runtime.mutations.operations["earlier"] = &settingsMutationOperation{stageScratch: true, pending: true}
-	if result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || result != nil || runtime.mutations.operations[id] != nil {
+	runtime.mutations.fixture().Records()["earlier"] = &settingsMutationOperation{stageScratch: true, pending: true}
+	if result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || result != nil || runtime.mutations.fixture().Records()[id] != nil {
 		t.Fatal("unconfirmed previous operation admitted a scratch attempt")
 	}
-	delete(runtime.mutations.operations, "earlier") // Only the test's synthetic ledger entry.
+	delete(runtime.mutations.fixture().Records(), "earlier") // Only the test's synthetic ledger entry.
 	result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
 	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" || result.Receipt == nil || !result.Receipt.Directory.Valid() {
-		t.Fatalf("scratch: %#v %v ledger-entries=%d scratch-admitted=%v", result, err, len(runtime.mutations.operations), runtime.mutations.operations[id] != nil)
+		t.Fatalf("scratch: %#v %v ledger-entries=%d scratch-admitted=%v", result, err, len(runtime.mutations.fixture().Records()), runtime.mutations.fixture().Records()[id] != nil)
 	}
 	if _, err := os.Stat(filepath.Join(workspace, result.Scratch.Leaf)); err != nil {
 		t.Fatal(err)
@@ -459,10 +460,10 @@ func TestNativeScratchRunRetainsFileWithoutCustodyProof(t *testing.T) {
 	if err := unix.Lstat(file, &stat); err != nil {
 		t.Fatal(err)
 	}
-	runtime.mutations.mu.Lock()
+	runtime.mutations.fixture().Gate().Lock()
 	run.fixtureFileIdentity = state.DirectoryIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}
 	run.fixtureFileHash = selfTestFileHash(selfTestFileAfter)
-	runtime.mutations.mu.Unlock()
+	runtime.mutations.fixture().Gate().Unlock()
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err == nil || cleaned != nil {
 		t.Fatalf("cleanup %#v %v", cleaned, err)
@@ -509,9 +510,9 @@ func TestNativeScratchRunRetainsFixtureForUnverifiedTestDescendants(t *testing.T
 	if err != nil || created == nil || created.Phase != "completed" {
 		t.Fatalf("create %#v %v", created, err)
 	}
-	runtime.mutations.mu.Lock()
-	runtime.mutations.operations["synthetic-test-process"] = &settingsMutationOperation{settled: true, selfTestRun: run, process: &connectorProcessOperation{publication: "durable", result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}}
-	runtime.mutations.mu.Unlock()
+	runtime.mutations.fixture().Gate().Lock()
+	runtime.mutations.fixture().Records()["synthetic-test-process"] = &settingsMutationOperation{settled: true, selfTestRun: run, process: &connectorProcessOperation{publication: "durable", result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}}
+	runtime.mutations.fixture().Gate().Unlock()
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err == nil || cleaned != nil {
 		t.Fatal("cleanup accepted unverified test descendant", cleaned, err)
@@ -549,9 +550,9 @@ func TestNativeScratchRunCloseJoinsCleanupPreflight(t *testing.T) {
 	}()
 	deadline := time.After(time.Second)
 	for {
-		runtime.mutations.mu.Lock()
+		runtime.mutations.fixture().Gate().Lock()
 		active := run.active
-		runtime.mutations.mu.Unlock()
+		runtime.mutations.fixture().Gate().Unlock()
 		if active {
 			break
 		}
@@ -614,9 +615,9 @@ func TestNativeRunCloseJoinsApprovalBeforeScratchAdmission(t *testing.T) {
 	}()
 	deadline := time.After(time.Second)
 	for {
-		runtime.mutations.mu.Lock()
+		runtime.mutations.fixture().Gate().Lock()
 		active := run.active
-		runtime.mutations.mu.Unlock()
+		runtime.mutations.fixture().Gate().Unlock()
 		if active {
 			break
 		}
@@ -647,9 +648,9 @@ func TestNativeRunCloseJoinsApprovalBeforeScratchAdmission(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("close did not observe the original call's return")
 	}
-	runtime.mutations.mu.Lock()
-	record, activeRun := runtime.mutations.operations[id], runtime.mutations.selfTestRun
-	runtime.mutations.mu.Unlock()
+	runtime.mutations.fixture().Gate().Lock()
+	record, activeRun := runtime.mutations.fixture().Records()[id], runtime.mutations.selfTestRun
+	runtime.mutations.fixture().Gate().Unlock()
 	if record != nil || activeRun != nil {
 		t.Fatal("cancelled pre-admission run did not release cleanly")
 	}
@@ -674,9 +675,9 @@ func TestNativeStandaloneScratchJoinsApprovalBeforeAdmission(t *testing.T) {
 	}()
 	deadline := time.After(time.Second)
 	for {
-		runtime.mutations.mu.Lock()
+		runtime.mutations.fixture().Gate().Lock()
 		active := runtime.mutations.scratchPreflight != nil
-		runtime.mutations.mu.Unlock()
+		runtime.mutations.fixture().Gate().Unlock()
 		if active {
 			break
 		}
@@ -713,10 +714,43 @@ func TestNativeStandaloneScratchJoinsApprovalBeforeAdmission(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("close did not join standalone return")
 	}
-	runtime.mutations.mu.Lock()
-	record, pending := runtime.mutations.operations[id], runtime.mutations.scratchPreflight
-	runtime.mutations.mu.Unlock()
+	runtime.mutations.fixture().Gate().Lock()
+	record, pending := runtime.mutations.fixture().Records()[id], runtime.mutations.scratchPreflight
+	runtime.mutations.fixture().Gate().Unlock()
 	if record != nil || pending != nil {
 		t.Fatal("cancelled standalone preflight left an operation")
+	}
+}
+
+// The scratch ceiling result is its own: a full ledger refuses a fresh scratch
+// creation as authority store unavailable, before the operation ID is claimed
+// and before any filesystem effect. One slot freed admits the same creation,
+// so the refusal is the ceiling, not the settled records' eligibility.
+func TestNativeScratchLedgerCeilingRefusesBeforeClaim(t *testing.T) {
+	launch, runtime := retirementStorageFixture(t, true)
+	workspace := filepath.Join(launch.Profile.Root, "workspace")
+	if err := os.Mkdir(workspace, 0700); err != nil {
+		t.Fatal(err)
+	}
+	publication := nativeSettingsPublication(t, runtime, workspace, 1)
+	const id = "00000000-0000-4000-8000-000000000005"
+	const ws = "00000000-0000-4000-8000-000000000004"
+	fillSettledLedger(t, runtime.mutations, 4096)
+	claims := operationClaims(runtime.ingress)
+	result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
+	var failure *workspacect.Failure
+	if result != nil || !errors.As(err, &failure) || *failure != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+		t.Fatal("full ledger did not return the scratch ceiling result", result, err)
+	}
+	if ledgerSize(runtime.mutations) != 4096 || operationClaimed(runtime.ingress, id) || operationClaims(runtime.ingress) != claims {
+		t.Fatal("ceiling refusal recorded or claimed")
+	}
+	if _, err := os.Lstat(filepath.Join(workspace, state.ScratchPath(id))); !os.IsNotExist(err) {
+		t.Fatal("ceiling refusal reached the filesystem", err)
+	}
+	dropLedgerRecord(runtime.mutations, "settled-filler-0")
+	result, err = runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
+	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" || !operationClaimed(runtime.ingress, id) {
+		t.Fatal("creation within the ceiling refused", result, err)
 	}
 }

@@ -52,7 +52,7 @@ func TestNativeStagedWorkspaceRetainsGateUntilRelease(t *testing.T) {
 	root := port.Root{Path: workspace, Device: strconv.FormatUint(uint64(wsStat.Dev), 10), Inode: strconv.FormatUint(wsStat.Ino, 10)}
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: workspace, Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: root.Device, Inode: root.Inode}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := &SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background(), operations: map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stageScratch: true}}}
+	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stageScratch: true}})
 	w := &stagedScratchWorkspace{ledger: ledger, operation: id, native: filesystem.NewMutable(base)}
 	request := port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Operation: mutation.Scratch{Binding: binding}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 	selected, err := w.BeginStage(context.Background(), request)
@@ -67,9 +67,9 @@ func TestNativeStagedWorkspaceRetainsGateUntilRelease(t *testing.T) {
 	if err != nil || result == nil || !result.Directory.Valid() {
 		t.Fatalf("publication: %#v %v", result, err)
 	}
-	ledger.mu.Lock()
+	ledger.fixture().Gate().Lock()
 	pending := ledger.stagePending
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Unlock()
 	if !pending {
 		t.Fatal("gate released before terminal publication")
 	}
@@ -77,9 +77,9 @@ func TestNativeStagedWorkspaceRetainsGateUntilRelease(t *testing.T) {
 		t.Fatal("native operation repeated")
 	}
 	attempt.Release()
-	ledger.mu.Lock()
+	ledger.fixture().Gate().Lock()
 	pending = ledger.stagePending
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Unlock()
 	if pending {
 		t.Fatal("gate not released")
 	}

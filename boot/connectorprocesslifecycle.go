@@ -15,13 +15,13 @@ func (s *computerConnector) collectProcess(record *settingsMutationOperation, op
 	p := record.process
 	var err error
 	defer func() {
-		ledger.mu.Lock()
+		held := ledger.lockLedger()
 		if err != nil && !record.settled {
 			p.collectionErr = connectorProcessUnknown()
 			record.failure = p.collectionErr
 		}
 		close(p.collectionDone)
-		ledger.mu.Unlock()
+		held.Leave()
 	}()
 	if err = p.service.WaitForCompletion(s.lifetime); err != nil {
 		return
@@ -46,33 +46,33 @@ func (s *computerConnector) drainProcessesForRetirement(ctx context.Context) err
 	}
 	ledger := s.mutations
 	fence := func() error {
-		ledger.mu.Lock()
-		defer ledger.mu.Unlock()
-		ledger.frozen = true
-		if ledger.retirementErr == nil {
-			ledger.retirementErr = unknown()
+		held := ledger.lockLedger()
+		defer held.Leave()
+		held.State().Frozen = true
+		if held.State().Retired == nil {
+			held.State().Retired = unknown()
 		}
-		return ledger.retirementErr
+		return held.State().Retired
 	}
-	ledger.mu.Lock()
-	if ledger.retirementErr != nil {
-		err := ledger.retirementErr
-		ledger.mu.Unlock()
+	held := ledger.lockLedger()
+	if held.State().Retired != nil {
+		err := held.State().Retired
+		held.Leave()
 		return err
 	}
-	ledger.processDraining = true
+	held.State().Draining = true
 	var pending []<-chan struct{}
-	for _, record := range ledger.operations {
+	for _, record := range held.Records() {
 		if record.process == nil {
 			continue
 		}
 		if record.process.collectionDone == nil {
-			ledger.mu.Unlock()
+			held.Leave()
 			return fence()
 		}
 		pending = append(pending, record.process.collectionDone)
 	}
-	ledger.mu.Unlock()
+	held.Leave()
 	if ctx == nil || ctx.Err() != nil {
 		return fence()
 	}
@@ -83,13 +83,13 @@ func (s *computerConnector) drainProcessesForRetirement(ctx context.Context) err
 			return fence()
 		}
 	}
-	ledger.mu.Lock()
-	for _, record := range ledger.operations {
+	held = ledger.lockLedger()
+	for _, record := range held.Records() {
 		if record.process != nil && (record.pending || !record.settled || record.process.collectionErr != nil || record.process.cancelling || record.process.cancelUnknown) {
-			ledger.mu.Unlock()
+			held.Leave()
 			return fence()
 		}
 	}
-	ledger.mu.Unlock()
+	held.Leave()
 	return nil
 }

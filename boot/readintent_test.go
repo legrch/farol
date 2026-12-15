@@ -74,13 +74,13 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 		t.Fatal("promotion replaced owner or sent", h)
 	}
 	entries := len(f.journal.entries)
-	claims := computer.used.Len()
+	claims := computer.claims().Len()
 	exactAgain, err := computer.promoteRead(ctx, "explicit-send", in)
-	if err != nil || !reflect.DeepEqual(h, exactAgain) || len(f.journal.entries) != entries || computer.used.Len() != claims {
+	if err != nil || !reflect.DeepEqual(h, exactAgain) || len(f.journal.entries) != entries || computer.claims().Len() != claims {
 		t.Fatal("same-command known replay changed ownership", exactAgain, err)
 	}
 	again, err := computer.promoteRead(ctx, "duplicate-ui-command", in)
-	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || computer.used.Len() != claims {
+	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || computer.claims().Len() != claims {
 		t.Fatal("known replay created another owner or write", again, err)
 	}
 	p, err := f.ingress.facade.PrepareNext(ctx, 10000)
@@ -177,10 +177,10 @@ func TestReadIntentExplicitWithdrawalClosesCapturedAdmission(t *testing.T) {
 	if err != nil || r == nil || r.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 		t.Fatal("withdraw", r, err)
 	}
-	claims, entries := computer.used.Len(), len(f.journal.entries)
+	claims, entries := computer.claims().Len(), len(f.journal.entries)
 	for _, command := range []string{"explicit-discard", "duplicate-discard"} {
 		v, err := computer.withdrawRead(ctx, command, wire.ChatReadIntentWithdraw{Admission: a})
-		if err != nil || v == nil || *v != *r || computer.used.Len() != claims || len(f.journal.entries) != entries {
+		if err != nil || v == nil || *v != *r || computer.claims().Len() != claims || len(f.journal.entries) != entries {
 			t.Fatal("known withdrawal replay mutated claims or owner", v, err)
 		}
 	}

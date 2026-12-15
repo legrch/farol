@@ -132,7 +132,7 @@ func TestConnectorMutationWireRejectsEveryCrossedExecution(t *testing.T) {
 		s, _, journal, native, _ := connectorMutationFixture(t)
 		in := connectorWireWrite(s)
 		change(&in.Execution)
-		if out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in); out.Status == "ok" || native.calls != 0 || journal.admits != 0 || len(s.mutations.operations) != 0 {
+		if out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in); out.Status == "ok" || native.calls != 0 || journal.admits != 0 || len(s.mutations.fixture().Records()) != 0 {
 			t.Fatal("request selected different execution")
 		}
 		read := wire.ComputerConnectorMutationRead{Execution: in.Execution, CallId: "observe", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
@@ -181,7 +181,7 @@ func TestConnectorMutationWireRejectsMalformedBeforeOwner(t *testing.T) {
 				raw = []byte(strings.Replace(string(raw), `"new"`, `"\ud800"`, 1))
 			}
 			out, err := s.slotNow().Transport().(*connectorEndpointFixture).methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
-			if err != nil || out == nil || out.Status == "ok" || journal.admits != 0 || journal.loads != 0 || native.calls != 0 || len(s.mutations.operations) != 0 {
+			if err != nil || out == nil || out.Status == "ok" || journal.admits != 0 || journal.loads != 0 || native.calls != 0 || len(s.mutations.fixture().Records()) != 0 {
 				t.Fatal("invalid request reached owner", out, err)
 			}
 		})
@@ -261,7 +261,7 @@ func TestConnectorMutationWireLateDisclosureIsUnknown(t *testing.T) {
 	native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
 	in := connectorWireWrite(s)
 	out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in)
-	if out.Status != "unknown" || journal.saves != 1 || native.calls != 1 || s.mutations.operations["operation"].settled {
+	if out.Status != "unknown" || journal.saves != 1 || native.calls != 1 || s.mutations.fixture().Records()["operation"].settled {
 		t.Fatalf("possible effect misclassified: status=%s code=%s saves=%d native=%d", out.Status, out.Code, journal.saves, native.calls)
 	}
 	reconnectMutationFixture(t, s, launch)
@@ -482,7 +482,7 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 				if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 					t.Fatal("unusable slot not refused as store unavailable", out, err)
 				}
-				if native.calls != 0 || journal.admits != 0 || journal.saves != 0 || journal.loads != 0 || len(mutations.operations) != 0 {
+				if native.calls != 0 || journal.admits != 0 || journal.saves != 0 || journal.loads != 0 || len(mutations.fixture().Records()) != 0 {
 					t.Fatal("refused request reached the mutation owner")
 				}
 				if request.operation != "" && s.root.claim(request.operation) != nil {
@@ -576,7 +576,7 @@ func TestConnectorMutationWireWaitsForAdmission(t *testing.T) {
 		t.Fatal("original write failed", out, err)
 	}
 	state := func() string {
-		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, len(s.mutations.operations), s.slotNow().Closing())
+		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, len(s.mutations.fixture().Records()), s.slotNow().Closing())
 	}
 	read := connectorMutationWireRequests(execution, "gate")[3]
 	read.body = wire.ComputerConnectorMutationRead{Execution: execution, CallId: "gate-read", OperationId: original.operation, WorkspaceId: "work", RelativePath: "note.md"}

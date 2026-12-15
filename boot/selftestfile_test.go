@@ -125,7 +125,7 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 		t.Fatal(err)
 	}
 	journal.records[identity] = created.Clone()
-	s.mutations.operations[id] = &settingsMutationOperation{workspace: "work", path: leaf, generation: 3, stageScratch: true, scratchCreated: true, settled: true, scratch: &mutationsvc.OwnerService{}, selfTestRun: run}
+	s.mutations.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: leaf, generation: 3, stageScratch: true, scratchCreated: true, settled: true, scratch: &mutationsvc.OwnerService{}, selfTestRun: run}
 	return s, run, journal, native
 }
 
@@ -137,7 +137,7 @@ func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 			t.Fatal("unqualified file mutation had effects", out, err)
 		}
 	}
-	if !s.mutations.scratchAdmissionPendingLocked() || run.cleanupStarted {
+	if !s.mutations.fixture().ScratchPending() || run.cleanupStarted {
 		t.Fatal("refusal released or consumed the original run")
 	}
 }

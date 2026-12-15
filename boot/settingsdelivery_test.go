@@ -81,7 +81,7 @@ func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 	}
 	out, err := s.apply(context.Background(), deliveryOperation, in)
 	if err != nil || out == nil || out.State != "offered" || out.ReceiptId == nil || out.Result.Phase != "completed" || *out.Retention != "durable" {
-		t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Result, err, n.calls, s.mutations.operations[deliveryOperation])
+		t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Result, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
 	}
 	if store.saves != 1 || store.value.Pending == nil || n.calls != 1 || j.admits != 1 || j.saves != 1 {
 		t.Fatal("wrong effect/publication count")
@@ -182,7 +182,7 @@ func TestSettingsDeliveryRootPublicationAndEffectUnknownStayFenced(t *testing.T)
 				}
 			} else {
 				if err != nil || out == nil {
-					t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Result, err, n.calls, s.mutations.operations[deliveryOperation])
+					t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Result, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
 				}
 				if stage == "result" && (!store.value.VerificationInvalidated || *out.Retention != "memory_only") {
 					t.Fatal("unknown offered without invalidation")
