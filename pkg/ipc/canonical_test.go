@@ -118,3 +118,34 @@ func TestExactByteArrays(t *testing.T) {
 		}
 	}
 }
+
+func TestExactByteArraysChecksMapValues(t *testing.T) {
+	type mapped struct {
+		Digests  map[string][2]byte
+		Pointers map[string]*struct{ Digest [2]byte }
+	}
+	target := reflect.TypeFor[mapped]()
+	for _, c := range []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"valid value", `{"Digests":{"a":[1,2],"b":[0,255]}}`, true},
+		{"empty map", `{"Digests":{}}`, true},
+		{"null map", `{"Digests":null}`, true},
+		{"null pointer value", `{"Pointers":{"a":null}}`, true},
+		{"valid nested value", `{"Pointers":{"a":{"Digest":[3,4]}}}`, true},
+		{"oversized value", `{"Digests":{"a":[1,2],"b":[1,2,3]}}`, false},
+		{"truncated value", `{"Digests":{"a":[1]}}`, false},
+		{"null value", `{"Digests":{"a":null}}`, false},
+		{"null element", `{"Digests":{"a":[1,null]}}`, false},
+		{"out of range element", `{"Digests":{"a":[1,256]}}`, false},
+		{"oversized nested value", `{"Pointers":{"a":{"Digest":[3,4,5]}}}`, false},
+		{"array map", `{"Digests":[[1,2]]}`, false},
+		{"string map", `{"Digests":"a"}`, false},
+	} {
+		if got := ExactByteArrays([]byte(c.raw), target); got != c.want {
+			t.Errorf("%s: ExactByteArrays(%s) = %v, want %v", c.name, c.raw, got, c.want)
+		}
+	}
+}
