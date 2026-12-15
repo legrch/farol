@@ -1,6 +1,6 @@
 //go:build darwin
 
-package boot
+package updater
 
 import (
 	"encoding/json"

@@ -289,8 +289,8 @@ func TestLiveHelperFrameIsWaitingForExitForThisRequest(t *testing.T) {
 
 // Offline recover, a closed predecessor and a legacy-optional location are all
 // refused before ANY routes, lock, frame or effect. Relaunch apply and rollback
-// are accepted (releasehelperliverelaunch_test.go), as is recover WITH relaunch
-// (releasehelperliverecover_test.go).
+// are accepted (the relaunch tests in this file), as is recover WITH relaunch
+// (the recover tests in this file).
 func TestLiveHelperRefusalsBeforeAnyEffect(t *testing.T) {
 	for name, m := range map[string]func(map[string]any){
 		"recover": func(r map[string]any) { r["action"] = "recover" },
@@ -319,7 +319,7 @@ func TestLiveHelperRefusalsBeforeAnyEffect(t *testing.T) {
 }
 
 // Every pre-frame failure that is not a provably clean refusal exposes nothing:
-// no ACK, no wait, no Execute. Clean refusals are in releasehelperrefusal_test.go.
+// no ACK, no wait, no Execute. Clean refusals are in refusal_test.go.
 func TestLiveHelperPreACKFailuresExposeNothing(t *testing.T) {
 	boom := errors.New("boom")
 	for name, set := range map[string]func(*liveHelperFixture){

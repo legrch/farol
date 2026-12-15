@@ -1,6 +1,6 @@
 //go:build darwin
 
-package boot
+package updater
 
 import (
 	"bytes"
@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 
 	releaseport "github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
@@ -259,7 +261,7 @@ func (f *liveNativeFixture) run(t *testing.T, request map[string]any, quit bool,
 	if executable == "" {
 		executable = execNativeCompiled(t)
 	}
-	c.cmd = exec.Command(executable, append([]string{liveReleaseHelperCommand}, args...)...)
+	c.cmd = exec.Command(executable, append([]string{updatercommand.LiveName}, args...)...)
 	c.cmd.ExtraFiles = []*os.File{requestRead, ackWrite}
 	c.cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
 	if f.traceStall {
@@ -443,7 +445,7 @@ func TestLiveHelperNativeApplyThenRollback(t *testing.T) {
 func TestLiveHelperNativeMeasuresThisProcess(t *testing.T) {
 	liveNativeRequire(t)
 	until := time.Now().Add(5 * time.Second)
-	self, err := liveHelperMeasureSelf(context.Background(), until)
+	self, err := measureSelf(context.Background(), until)
 	if err != nil || self.PID != int64(os.Getpid()) || self.ProcessStart == "" {
 		t.Fatal("measurement", self, err)
 	}
@@ -457,7 +459,7 @@ func TestLiveHelperNativeMeasuresThisProcess(t *testing.T) {
 	}
 	expired, cancel := context.WithCancel(context.Background())
 	cancel()
-	if again, err := liveHelperMeasureSelf(expired, until); err == nil || again != (releaseport.HelperSelfIdentity{}) {
+	if again, err := measureSelf(expired, until); err == nil || again != (releaseport.HelperSelfIdentity{}) {
 		t.Fatal("a canceled measurement produced an identity", again, err)
 	}
 }
@@ -658,7 +660,7 @@ func TestLiveHelperNativeRefusesExtraArgv(t *testing.T) {
 	f := newLiveNativeFixture(t, true)
 	f.arm(t, "")
 	o := f.run(t, f.request("apply", false), true, "--extra")
-	if o.waitingFrame || o.exit != 2 || len(o.stdout) != 0 || !strings.Contains(string(o.stderr), liveReleaseHelperCommand) {
+	if o.waitingFrame || o.exit != 2 || len(o.stdout) != 0 || !strings.Contains(string(o.stderr), updatercommand.LiveName) {
 		t.Fatalf("extra argv: ack %q exit %d stdout %q stderr %q", o.ack, o.exit, o.stdout, o.stderr)
 	}
 	f.noEffect(t)
@@ -671,7 +673,7 @@ func TestLiveHelperNativeSuccessorMarkerRefusesBeforeMutation(t *testing.T) {
 	f := newLiveNativeFixture(t, true)
 	f.arm(t, "")
 	apply := f.request("apply", false)
-	self, err := liveHelperMeasureSelf(context.Background(), time.Now().Add(5*time.Second))
+	self, err := measureSelf(context.Background(), time.Now().Add(5*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}

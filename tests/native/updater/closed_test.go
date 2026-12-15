@@ -1,6 +1,6 @@
 //go:build darwin
 
-package boot
+package updater
 
 import (
 	"bytes"
@@ -19,6 +19,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 
 	releaseport "github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
@@ -60,7 +62,7 @@ func execNativeCompiled(t *testing.T) string {
 		}
 		execNativeBinary = filepath.Join(dir, "farol")
 		build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", execNativeBinary, "github.com/legrch/farol/cmd/farol")
-		build.Dir = ".."
+		build.Dir = repositoryRoot
 		if out, e := build.CombinedOutput(); e != nil {
 			execNativeBuildErr = errors.Join(e, errors.New(string(out)))
 		}
@@ -76,7 +78,7 @@ func execNativeTree(t *testing.T, root, plist string) {
 	if err := os.MkdirAll(filepath.Join(root, "Contents", "Resources", "app"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	testdata := filepath.Join("..", "modules", "release", "infra", "native", "appidentity", "testdata")
+	testdata := filepath.Join(repositoryRoot, "modules", "release", "infra", "native", "appidentity", "testdata")
 	for _, document := range []struct{ from, to string }{{plist, "Contents/Info.plist"}, {"oracle.json", "Contents/Resources/app/build-identity.json"}} {
 		data, err := os.ReadFile(filepath.Join(testdata, document.from))
 		if err != nil {
@@ -131,7 +133,7 @@ func execNativeRequireLog(t *testing.T, operation string, want ...[]string) {
 
 func execNativeTestdata(t *testing.T, name string) string {
 	t.Helper()
-	return execNativeRead(t, filepath.Join("..", "modules", "release", "infra", "native", "appidentity", "testdata", name))
+	return execNativeRead(t, filepath.Join(repositoryRoot, "modules", "release", "infra", "native", "appidentity", "testdata", name))
 }
 
 type execNativeFixture struct {
@@ -296,7 +298,7 @@ func (f *execNativeFixture) run(t *testing.T, name string, request map[string]an
 		t.Fatal(err)
 	}
 	c := &closedHelperNativeCommand{name: name, dir: f.dir}
-	c.cmd = exec.Command(execNativeCompiled(t), append([]string{closedReleaseHelperCommand}, args...)...)
+	c.cmd = exec.Command(execNativeCompiled(t), append([]string{updatercommand.ClosedName}, args...)...)
 	c.cmd.ExtraFiles = []*os.File{requestRead, ackWrite, f.lease, contRead}
 	c.cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
 	c.cmd.Dir = "/"
@@ -492,7 +494,7 @@ func TestClosedHelperNativeExecRefusesExtraArgv(t *testing.T) {
 	execNativeRequire(t)
 	f := newExecNativeFixture(t, true)
 	o := f.run(t, "argv", f.request("apply", false), "--extra")
-	if len(o.ack) != 0 || o.exit != 2 || len(o.stdout) != 0 || !strings.Contains(string(o.stderr), closedReleaseHelperCommand) {
+	if len(o.ack) != 0 || o.exit != 2 || len(o.stdout) != 0 || !strings.Contains(string(o.stderr), updatercommand.ClosedName) {
 		t.Fatalf("extra argv: ack %q exit %d stdout %q stderr %q", o.ack, o.exit, o.stdout, o.stderr)
 	}
 	if f.exists(filepath.Join(f.operation, "journal.json")) {

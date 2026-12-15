@@ -23,7 +23,7 @@ import (
 	"github.com/legrch/farol/modules/release/infra/native/slotbinding"
 )
 
-// The pre-ACK refusal contract (see releasehelperrefusal.go) is asserted for the
+// The pre-ACK refusal contract (see refusal.go) is asserted for the
 // closed and the live compositions through one table. Both use the private
 // symbolic seams of their unit fixtures; the native lanes prove the real
 // descriptors and owners.

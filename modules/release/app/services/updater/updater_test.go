@@ -1,6 +1,6 @@
 //go:build darwin
 
-package boot
+package updater
 
 import (
 	"bytes"
@@ -20,14 +20,14 @@ import (
 	"testing"
 	"time"
 
-	releaseport "github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
 	"github.com/legrch/farol/modules/release/infra/native/processprobe"
+	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 	"golang.org/x/sys/unix"
 )
 
@@ -109,40 +109,45 @@ func TestClosedHelperNativeChild(t *testing.T) {
 	if mode == "" {
 		t.Skip("declared inherited fixture child only")
 	}
-	input, ack, lease, continuation := os.NewFile(3, "fixture-request"), os.NewFile(4, "fixture-ACK"), os.NewFile(5, "fixture-BORROWED-lease"), os.NewFile(6, "fixture-continuation")
+	// The production take wraps fd3..fd6 itself; this wrapper only observes fd5.
+	lease := os.NewFile(5, "fixture-BORROWED-lease")
 	until := time.Now().Add(3 * time.Second)
 	before, snapshotErr := closedHelperNativeSnapshot(lease)
 	if snapshotErr != nil {
 		t.Fatal(snapshotErr)
 	}
 	receipt := closedHelperNativeTerminal{Mode: mode, Before: before}
-	deps := closedHelperProductionDependencies()
+	deps := productionService().closed()
 	// The witness runs immediately after the production take, before the request
 	// is read and closed: all four inherited roles are still their original
 	// descriptors, so no reused number can stand in for a closed role.
 	take := deps.take
-	deps.take = func(f closedHelperFiles) (closedHelperInput, closedHelperChannels, error) {
-		input, channels, err := take(f)
+	deps.take = func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) {
+		input, channels, lease, err := take()
 		if err == nil {
 			_ = closedHelperNativeWitness(&receipt)
 		}
-		return input, channels, err
+		return input, channels, lease, err
 	}
 	if mode != "readiness-refused" {
 		// Custody-only lane: the disposable fixture has no app/staged trees, so
 		// readiness is a SYMBOLIC pass here. Only "readiness-refused" exercises the
 		// production readiness composition over the real borrowed routes.
-		deps.ready = func(context.Context, *executionapp.Milestone, closedReleaseHelper) (*executionapp.Readiness, error) {
+		deps.ready = func(context.Context, port.UpdaterMilestone, helper) (port.UpdaterReadiness, error) {
 			return &executionapp.Readiness{}, nil
 		}
 	}
-	err := withClosedReleaseHelperDependencies(context.Background(), closedHelperFiles{input, ack, lease, continuation}, until, func(scope closedReleaseHelper) error {
+	err := withClosed(context.Background(), until, func(scope helper) error {
 		receipt.Callback = true
-		return scope.withFiles(context.Background(), func(ctx context.Context, files helperroutes.Files, request releaseport.HelperRequest, bound time.Time) error {
+		return scope.withFiles(context.Background(), func(ctx context.Context, files port.UpdaterFiles, request port.HelperRequest, bound time.Time) error {
 			if !bound.Equal(until) {
 				return errors.New("fixture bound changed")
 			}
-			if err := files.Reverify(ctx); err != nil {
+			routes, ok := files.(updaternative.Files)
+			if !ok {
+				return errors.New("fixture routes are not the native route set")
+			}
+			if err := routes.Routes.Reverify(ctx); err != nil {
 				return err
 			}
 			if err := scope.reverify(ctx, request); err != nil {
@@ -378,11 +383,11 @@ func TestClosedHelperNativeInheritedCustody(t *testing.T) {
 			}
 			// Only the existing bound native observer reads this disposable PID. No scan.
 			probe, err := processprobe.New(predecessor.cmd.Process.Pid)
-			var observed releaseport.ProcessObservation
+			var observed port.ProcessObservation
 			if err == nil {
 				observed, err = probe.Observe(context.Background(), time.Now().Add(2*time.Second))
 			}
-			if err != nil || observed.Presence != releaseport.ProcessPresent || observed.Start == "" {
+			if err != nil || observed.Presence != port.ProcessPresent || observed.Start == "" {
 				_ = stop.Close()
 				waitErr := predecessor.wait(t)
 				_ = closeLease()

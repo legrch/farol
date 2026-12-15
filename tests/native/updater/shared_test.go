@@ -1,11 +1,12 @@
 //go:build darwin
 
-package boot
+package updater
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,15 +17,16 @@ import (
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
+	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
+	"github.com/legrch/farol/modules/release/app/services/processwait"
+	updaterapp "github.com/legrch/farol/modules/release/app/services/updater"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/modules/release/infra/native/appidentity"
 	"github.com/legrch/farol/modules/release/infra/native/apptree"
-	executionnative "github.com/legrch/farol/modules/release/infra/native/execution"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
-	releasestate "github.com/legrch/farol/modules/release/infra/native/state"
-	"github.com/legrch/farol/modules/release/infra/repos/journal"
-	"github.com/legrch/farol/modules/release/infra/repos/rejection"
+	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 )
 
 var errSharedProbeWriteBarrier = errors.New("shared-read-only-probe-write-barrier")
@@ -32,7 +34,7 @@ var errSharedProbeWriteBarrier = errors.New("shared-read-only-probe-write-barrie
 // Reads are genuine. The first case rejects every CAS. The second forwards
 // only the first prepared CAS into the disposable operation's real repository.
 type sharedProbeJournal struct {
-	releaseport.HelperJournalRepository
+	releaseport.UpdaterJournal
 	calls         int
 	value         release.Journal
 	allowPrepared bool
@@ -42,14 +44,14 @@ func (j *sharedProbeJournal) CompareAndSwap(ctx context.Context, revision string
 	j.calls++
 	j.value = value
 	if j.allowPrepared && j.calls == 1 && value.Phase == "prepared" {
-		return j.HelperJournalRepository.CompareAndSwap(ctx, revision, value)
+		return j.UpdaterJournal.CompareAndSwap(ctx, revision, value)
 	}
 	return nil, errSharedProbeWriteBarrier
 }
 
 // Even an unexpected application branch cannot acquire a shared namespace
 // effect through this wrapper. Journal writes stay in the disposable home;
-// no relaunch port is supplied to Milestone.Execute.
+// its launch port refuses as a barrier effect.
 type sharedProbeRuntime struct {
 	releaseport.HelperInstallationObservation
 	native                  releaseport.HelperInstallationRuntime
@@ -75,6 +77,16 @@ func (r *sharedProbeRuntime) RejectTarget(context.Context, releaseport.HelperIde
 	return errSharedProbeWriteBarrier
 }
 
+// The probe supplies no launch: any measurement or launch is a barrier effect.
+func (r *sharedProbeRuntime) SelfIdentity(context.Context) (releaseport.HelperSelfIdentity, error) {
+	r.otherEffects++
+	return releaseport.HelperSelfIdentity{}, errSharedProbeWriteBarrier
+}
+func (r *sharedProbeRuntime) LaunchTarget(context.Context, releaseport.HelperSelfIdentity) error {
+	r.otherEffects++
+	return errSharedProbeWriteBarrier
+}
+
 type sharedProbeChannels struct {
 	t       *testing.T
 	fixture *liveNativeFixture
@@ -93,6 +105,58 @@ func (c *sharedProbeChannels) Emit(_ context.Context, _ time.Time, frame []byte)
 	return nil
 }
 func (*sharedProbeChannels) Close() error { return nil }
+
+// sharedProbeInput is the test-owned request.
+type sharedProbeInput []byte
+
+func (i sharedProbeInput) Read(context.Context, time.Time) ([]byte, error) {
+	return append([]byte(nil), i...), nil
+}
+func (sharedProbeInput) Close() error { return nil }
+
+// sharedProbeCustody is the production custody with the request and ACK
+// descriptors replaced by test-owned values.
+type sharedProbeCustody struct {
+	updaternative.Custody
+	input releaseport.UpdaterInput
+	ack   releaseport.UpdaterAck
+}
+
+func (c sharedProbeCustody) TakeLive() (releaseport.UpdaterInput, releaseport.UpdaterAck, error) {
+	return c.input, c.ack, nil
+}
+
+// sharedProbeInstallation is the production installation owner with the
+// journal and runtime behind the barriers. It refuses every action but a
+// non-relaunch apply before any effect.
+type sharedProbeInstallation struct {
+	updaternative.Installation
+	allowPrepared bool
+	barrier       *sharedProbeJournal
+	runtime       *sharedProbeRuntime
+	cause         bool
+}
+
+func (i *sharedProbeInstallation) OpenJournal(ctx context.Context, directory string, operation release.Operation, admission releaseport.JournalAdmission) (releaseport.UpdaterJournal, error) {
+	repo, err := i.Installation.OpenJournal(ctx, directory, operation, admission)
+	if err != nil {
+		return nil, err
+	}
+	i.barrier = &sharedProbeJournal{UpdaterJournal: repo, allowPrepared: i.allowPrepared}
+	return i.barrier, nil
+}
+
+func (i *sharedProbeInstallation) Install(ctx context.Context, c releaseport.UpdaterConfig, fn func(releaseport.UpdaterRuntime) error) error {
+	if c.Request.Action != "apply" || c.Request.Relaunch {
+		return errors.New("shared read-only probe action refused")
+	}
+	result := i.Installation.Install(ctx, c, func(native releaseport.UpdaterRuntime) error {
+		i.runtime = &sharedProbeRuntime{HelperInstallationObservation: native, native: native}
+		return fn(i.runtime)
+	})
+	i.cause = errors.Is(result, errSharedProbeWriteBarrier)
+	return result
+}
 
 // Explicit read-only shared-slot diagnosis. Only /Applications/Farol.app is
 // read from the real installation; every state, lock, marker and repository is
@@ -151,9 +215,8 @@ func sharedReadOnlyProbe(t *testing.T, allowPrepared bool) {
 	request["source"] = map[string]any{"digest": expectedDigest, "version": identity.Version, "buildId": identity.BuildID}
 	request["target"] = map[string]any{"digest": artifact.Digest, "version": artifact.Version, "buildId": artifact.BuildID}
 	request["drain"] = map[string]any{"status": "reconciled", "acceptedSource": identity.BuildID, "acceptedTarget": artifact.BuildID}
-	input := newLiveHelperFixture(t)
-	input.input = closedHelperJSON(t, request)
-	protocol, err := protocolapp.Bind(context.Background(), input.input, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	input := closedHelperJSON(t, request)
+	protocol, err := protocolapp.Bind(context.Background(), input, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,43 +228,25 @@ func sharedReadOnlyProbe(t *testing.T, allowPrepared bool) {
 		t.Fatal(err)
 	}
 	channel := &sharedProbeChannels{t: t, fixture: f}
-	deps := liveHelperProductionDependencies()
-	deps.take = func(liveHelperFiles) (closedHelperInput, liveHelperChannels, error) {
-		return liveHelperFixtureInput{input}, channel, nil
-	}
-	deps.now = time.Now
-	var barrier *sharedProbeJournal
-	var runtimeBarrier *sharedProbeRuntime
-	var barrierCause bool
-	deps.execute = func(ctx context.Context, in closedHelperExecution) (_ *executionapp.Result, result error) {
-		if in.request.Action != "apply" || in.request.Relaunch {
-			return nil, errors.New("shared read-only probe action refused")
-		}
-		operation, binding, directory := closedHelperOperationBinding(in.request, in.files)
-		admission := &closedHelperJournalAdmission{helper: in.helper, gate: releasestate.New(), operation: operation, binding: binding}
-		repo, err := journal.New(ctx, directory, operation, admission)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { result = errors.Join(result, repo.Close()) }()
-		rejected, err := rejection.New(ctx, in.files.Operation, binding, operation, admission, in.until)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { result = errors.Join(result, rejected.Close()) }()
-		barrier = &sharedProbeJournal{HelperJournalRepository: repo, allowPrepared: allowPrepared}
-		config := closedHelperNativeConfig(in, barrier, rejected)
-		result = executionnative.WithAdmittedInstallation(ctx, config, func(native executionnative.AdmittedInstallation) error {
-			runtimeBarrier = &sharedProbeRuntime{HelperInstallationObservation: native, native: native}
-			_, err := in.milestone.Execute(ctx, runtimeBarrier, in.readiness, nil)
-			return err
-		})
-		barrierCause = errors.Is(result, errSharedProbeWriteBarrier)
-		return nil, result
-	}
+	installation := &sharedProbeInstallation{allowPrepared: allowPrepared}
+	// The production updater, with only the descriptors and the execution
+	// owners wrapped: the request and ACK are test-owned, and the journal and
+	// runtime pass through the barriers above.
+	service := updaterapp.New(updaterapp.Dependencies{
+		Custody:      sharedProbeCustody{Custody: updaternative.Custody{Waits: processwait.Waits{}}, input: sharedProbeInput(input), ack: channel},
+		Installation: installation, Clock: updaternative.Clock{}, Gates: updaternative.Gates{},
+		Protocols:  protocolapp.Binder{Parser: inputapp.New(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
+		Milestones: executionapp.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{},
+	})
 	// Emit ends only the test-owned cat after real pre-ACK readiness. Neither
 	// the installed Farol nor its marker is the predecessor or a cleanup target.
-	line, exit := liveHelperEntry(context.Background(), liveHelperFiles{}, time.Now().Add(30*time.Second), deps)
+	result, err := service.Live(context.Background(), updaterapp.LiveCommand{Until: time.Now().Add(30 * time.Second)})
+	if err != nil || result == nil {
+		t.Fatal("no outcome", result, err)
+	}
+	line := fmt.Sprintf("%+v", result.Outcome)
+	exit := map[updaterdomain.Kind]int{updaterdomain.Succeeded: 0, updaterdomain.Refused: 70, updaterdomain.Unknown: 79}[result.Outcome.Kind]
+	barrier, runtimeBarrier, barrierCause := installation.barrier, installation.runtime, installation.cause
 	f.wantWaitingFrame(t, request, channel.ack)
 	if barrier == nil || barrier.calls != 1 || barrier.value.Phase != "prepared" || exit != 79 || !barrierCause {
 		t.Fatalf("read-only barrier not reached: barrier=%+v exit=%d line=%s", barrier, exit, line)

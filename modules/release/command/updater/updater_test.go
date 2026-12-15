@@ -14,8 +14,7 @@ import (
 )
 
 // These tests pin the behavior carried over from the former boot entries
-// runClosedReleaseHelper and runLiveReleaseHelper (boot/releasehelperclosedentry.go
-// and boot/releasehelperliveentry.go), which this adapter replaced.
+// runClosedReleaseHelper and runLiveReleaseHelper, which this adapter replaced.
 
 const testID = "11111111111111111111111111111111"
 

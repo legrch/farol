@@ -254,7 +254,7 @@ func TestClosedHelperEntryOuterErrorGovernsSuccess(t *testing.T) {
 }
 
 // A clean pre-ACK refusal sends the one refused frame (as Python does) and never
-// executes or takes the update lock; the full matrix is releasehelperrefusal_test.go.
+// executes or takes the update lock; the full matrix is refusal_test.go.
 func TestClosedHelperEntryPreACKRefusal(t *testing.T) {
 	f := newClosedHelperFixture(t)
 	f.readyErr = &executionapp.Failure{Phase: "prepared", Code: "staged_changed"}
