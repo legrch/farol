@@ -25,19 +25,11 @@ type ObservationAuthority interface {
 	Deadline() time.Time
 }
 
-type ObservedWorkspace struct {
-	WorkspaceID, Root string
-	RootIdentity      authority.RootIdentity
-}
-
-// ObservationWorkspace is a trusted, fixed workspace selection, never a body
-// path or mutable callback. Its producer re-observes the physical root using
-// qualified no-follow semantics on EVERY call; saved approval metadata is not
-// fresh physical proof. Calls run before owner gates and must not mutate,
-// execute, renew admission, select another root or automatically retry failure.
-type ObservationWorkspace interface {
-	ObserveWorkspace(context.Context) (*ObservedWorkspace, error)
-}
+// ObservedWorkspace and ObservationWorkspace live in the process launch port.
+type (
+	ObservedWorkspace    = port.ObservedWorkspace
+	ObservationWorkspace = port.ObservationWorkspace
+)
 
 // Observer retains one admitted service and its owning child. It exposes only
 // Read, shares irreversible unknown/cancel/cleanup fences, and cannot select a

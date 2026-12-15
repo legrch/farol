@@ -234,7 +234,7 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context) (*TerminalResult, er
 		if observed.StdoutNext == w.StdoutOffset && observed.StderrNext == w.StderrOffset {
 			return nil, s.terminalCaptureUnknown()
 		}
-		w = Window{observed.StdoutNext, observed.StderrNext}
+		w = Window{StdoutOffset: observed.StdoutNext, StderrOffset: observed.StderrNext}
 	}
 	return nil, fail("PROCESS_RESULT_WINDOW_LIMIT", false)
 }

@@ -5999,11 +5999,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/process/port.go",
-      "detail": "Behavior without port_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/computer/app/services/process/read.go",
       "detail": "Behavior without read_test.go"
     },

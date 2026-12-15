@@ -65,7 +65,7 @@ func (s *Service) read(ctx context.Context, request ReadRequest, current func(co
 	if err := current(ctx, nil); err != nil {
 		return nil, err
 	}
-	window := Window{request.StdoutOffset, request.StderrOffset}
+	window := Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}
 	observed, err := child.Read(ctx, window)
 	if err != nil {
 		classified := boundary(err)
