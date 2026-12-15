@@ -11,8 +11,10 @@ import (
 	installapp "github.com/legrch/farol/modules/release/app/services/install"
 )
 
-// These tests pin boot/installrelease.go runInstallReleaseSwap (lines 47-64)
-// and the success line of installReleaseSwap (line 245) on main 1dd56e3c.
+// These tests pin the behavior carried over from the former boot
+// implementation: runInstallReleaseSwap (lines 47-64) and the success line of
+// installReleaseSwap (line 245) in boot/installrelease.go, which this adapter
+// replaced; read it with `git show 1dd56e3c:boot/installrelease.go`.
 
 type swapSpy struct {
 	calls    int

@@ -15,10 +15,12 @@ import (
 	installdomain "github.com/legrch/farol/modules/release/domain/install"
 )
 
-// These tests pin the sequence of boot/installrelease.go installReleaseSwap
-// (main 1dd56e3c) that could not be driven there without a real
-// /Applications, custody, profile, ps and codesign: every port call is
-// logged in order, and each fake can fail one step.
+// These tests pin the sequence carried over from the former boot
+// implementation, installReleaseSwap in boot/installrelease.go, which this
+// module replaced; read it with `git show 1dd56e3c:boot/installrelease.go`.
+// Line references below are into that file. The sequence could not be driven
+// there without a real /Applications, custody, profile, ps and codesign:
+// every port call is logged in order, and each fake can fail one step.
 
 var errMove = errors.New("move error")
 
