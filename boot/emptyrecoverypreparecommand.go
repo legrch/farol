@@ -49,7 +49,7 @@ func runSelectedEmptyRecoveryPreparationDeadline(args []string, in io.Reader, ou
 	if !ok || !allowedRoot {
 		return 2
 	}
-	input, output, closeStreams, err := emptyRecoveryDeadlineStreams(in, out)
+	input, output, closeStreams, err := cli.DeadlineStreams(in, out)
 	if err != nil {
 		return 2
 	}

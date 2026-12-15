@@ -43,7 +43,7 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 	if err != nil {
 		return 1
 	}
-	input, output, closeStreams, err := emptyRecoveryDeadlineStreams(in, out)
+	input, output, closeStreams, err := cli.DeadlineStreams(in, out)
 	if err != nil {
 		return 2
 	}
