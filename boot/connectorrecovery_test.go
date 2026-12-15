@@ -132,17 +132,23 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 		<-release
 		return start(ctx, binding, methods)
 	}
-	done := make(chan error, 1)
-	go func() { _, err := s.Open(context.Background(), "automatic", in); done <- err }()
+	type openResult struct {
+		out *wire.ComputerConnectorOpened
+		err error
+	}
+	done := make(chan openResult, 1)
+	go func() { out, err := s.Open(context.Background(), "automatic", in); done <- openResult{out, err} }()
 	<-entered
 	if out, err := s.cancelProcess(context.Background(), originalSlot, "reserved-cancel", started.OperationId, started.Handle); out != nil || err == nil ||
 		original.cancelDone != nil || original.cancelling || s.root.claims().State("reserved-cancel") != fence.Absent {
 		t.Error("control entered during recovery reservation", out, err)
 	}
 	close(release)
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	opened := <-done
+	if opened.err != nil {
+		t.Fatal(opened.err)
 	}
+	connectorEndpointOf(t, s).keep(t, s, in, opened.out)
 	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
 	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" ||
 		s.mutations.fixture().Records()[started.OperationId] != record || record.process != original || publisher.publishes != 1 || journal.reserves != 1 || child.spawns != 1 || child.cancels != 0 {
@@ -218,7 +224,11 @@ func TestConnectorRecoveryExactOriginAndCurrentConsent(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			s, access, _, _, in := connectorMutationFixture(t)
 			in, _ = closeRecoveryFixture(t, s, in)
+			// The exact request keeps its own origin binding: the modes write
+			// through in.RecoveryFrom.
 			exact := in
+			from := *in.RecoveryFrom
+			exact.RecoveryFrom = &from
 			switch mode {
 			case "profile":
 				in.RecoveryFrom.ProfileId = "foreign"
@@ -418,9 +428,7 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 				t.Fatal("blocked recovery changed original child/control")
 			}
 			in.RecoveryFrom = nil
-			if _, err := s.Open(context.Background(), "manual", in); err != nil {
-				t.Fatal("manual retained observation blocked", err)
-			}
+			connectorOpen(t, s, "manual", in)
 			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
 			if unknownCancel && (out != nil || err == nil) || !unknownCancel && (err != nil || out == nil || out.State != processct.Running) {
 				t.Fatal("manual rejoin lost original observation classification", out, err)

@@ -403,8 +403,9 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 }
 
 // A durably recorded Send whose acknowledgement window cannot be opened in
-// the connector slot (here: the slot is closing) ends the check unknown at
-// once, with a classified reason, instead of silently timing out later.
+// the connector slot (here: a newer check has armed the slot for another
+// parent) ends the check unknown at once, with a classified reason, instead
+// of silently timing out later.
 func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	f := newCheckNativeFixture(t, true) // sets and restores the build digest
 	s, journal, opened := f.s, f.journal, f.opened

@@ -133,19 +133,42 @@ type connectorEndpointFixture struct {
 	live bool
 	// request is the Open request of the kept result.
 	request wire.ComputerConnectorOpen
+	// starts counts the endpoint's starts; keptStart is the start the kept
+	// result came from. A start no fixture kept makes the kept result and
+	// guard stale, and reading them fails the test.
+	starts    atomic.Int64
+	keptStart int64
 	// guard is the host guard of the slot the fixtures' last successful Open
-	// started; the lock witnesses of the doubles read it from their own
-	// goroutines, where the admission may be held.
-	guard atomic.Pointer[connectorHostGuard]
+	// started, with that start; the lock witnesses of the doubles read it
+	// from their own goroutines, where the admission may be held.
+	guard atomic.Pointer[connectorKeptGuardOf]
+	// t reports a stale kept guard from those goroutines.
+	t *testing.T
+}
+
+type connectorKeptGuardOf struct {
+	guard *connectorHostGuard
+	start int64
 }
 
 // connectorKeptGuard is the host guard of s's last slot opened through the
-// fixtures, or nil.
+// fixtures, or nil when there is none. A guard kept from an earlier start
+// than the endpoint's latest fails the test and reads nil.
 func connectorKeptGuard(s *computerConnector) *connectorHostGuard {
-	if e, ok := connectorEndpoints.Load(s); ok {
-		return e.(*connectorEndpointFixture).guard.Load()
+	v, ok := connectorEndpoints.Load(s)
+	if !ok {
+		return nil
 	}
-	return nil
+	e := v.(*connectorEndpointFixture)
+	kept := e.guard.Load()
+	if kept == nil {
+		return nil
+	}
+	if kept.start != e.starts.Load() {
+		e.t.Error("the kept host guard is from an earlier start than the endpoint's latest")
+		return nil
+	}
+	return kept.guard
 }
 
 // connectorGuardFree reports whether s's kept host guard, if any, is not held.
@@ -183,8 +206,18 @@ func (e *connectorEndpointFixture) open(t *testing.T, s *computerConnector, oper
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.kept, e.live, e.request = out, true, in
-	e.guard.Store(connectorSlotHandle(t, s).Attachment().guard)
+	return e.keep(t, s, in, out)
+}
+
+// keep records the result of a successful Open of in through s, which a test
+// ran itself (from another goroutine, say), as open records its own.
+func (e *connectorEndpointFixture) keep(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen, out *wire.ComputerConnectorOpened) *wire.ComputerConnectorOpened {
+	t.Helper()
+	if out == nil {
+		t.Fatal("no Open result to keep")
+	}
+	e.kept, e.live, e.request, e.keptStart = out, true, in, e.starts.Load()
+	e.guard.Store(&connectorKeptGuardOf{guard: connectorSlotHandle(t, s).Attachment().guard, start: e.keptStart})
 	return out
 }
 
@@ -210,7 +243,7 @@ func (e *connectorEndpointFixture) openUncertain(t *testing.T, s *computerConnec
 	if err := json.Unmarshal(e.published, &launch); err != nil || launch.Opened.Endpoint.Binding != e.value.Binding {
 		t.Fatal("no published launch for the uncertain slot", err)
 	}
-	e.kept, e.live = &launch.Opened, true
+	e.kept, e.live, e.request, e.keptStart = &launch.Opened, true, in, e.starts.Load()
 	e.guard.Store(nil) // the uncertain slot is not handed out
 	return e.kept
 }
@@ -252,7 +285,7 @@ func connectorClose(t *testing.T, s *computerConnector) *wire.ComputerConnectorC
 	return out
 }
 
-// connectorOpen opens through s and keeps// connectorOpen opens through s and keeps the wire result on its endpoint
+// connectorOpen opens through s and keeps the wire result on its endpoint
 // double.
 func connectorOpen(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
 	t.Helper()
@@ -263,7 +296,7 @@ func connectorOpen(t *testing.T, s *computerConnector, operation string, in wire
 // start no fixture kept fails the test instead of returning a stale result.
 func (e *connectorEndpointFixture) current(t *testing.T) *wire.ComputerConnectorOpened {
 	t.Helper()
-	if e.kept == nil || e.kept.Endpoint.Binding != e.value.Binding {
+	if e.kept == nil || e.keptStart != e.starts.Load() || e.kept.Endpoint.Binding != e.value.Binding {
 		t.Fatal("no kept wire Open result for the endpoint's latest start")
 	}
 	return e.kept
@@ -427,10 +460,11 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	root, store, native, request := settingsFixture(t)
 	store.PutApproval(store.approval)
 	j := &connectorJournalFixture{settingsStoreFixture: store}
-	e := &connectorEndpointFixture{}
+	e := &connectorEndpointFixture{t: t}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	s, err := newComputerConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+		e.starts.Add(1)
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods
 		return e, nil
