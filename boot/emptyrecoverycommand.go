@@ -12,12 +12,13 @@ import (
 
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // This separate diagnostic mode has no NativeRuntime/serve/provider/admission
 // path. Its terminal zero qualifies this observation only, never recovery.
 func runEmptyRecoveryInspection(args []string, in io.Reader, out io.Writer, diagnostics io.Writer) int {
-	binding, ok := nativeInspectionBinding(args)
+	binding, ok := cli.Binding(args, BuildID)
 	if !ok {
 		fmt.Fprintln(diagnostics, "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID")
 		return 2

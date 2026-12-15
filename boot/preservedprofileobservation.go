@@ -12,6 +12,7 @@ import (
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/cli"
 )
 
 type preservedProfileObservationReply struct {
@@ -47,7 +48,7 @@ func runPreservedProfileInspectionDeadline(args []string, in io.Reader, out, dia
 			fmt.Fprintln(diagnostics, "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED")
 		}
 	}()
-	binding, ok := nativeInspectionBinding(args)
+	binding, ok := cli.Binding(args, BuildID)
 	if !ok || !emptyRecoveryDevRoot(binding.Root) {
 		return 2
 	}

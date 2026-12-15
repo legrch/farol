@@ -14,6 +14,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // Trusted Dev-only maintenance, with no runtime, provider or terminal recorder.
@@ -31,7 +32,7 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 			fmt.Fprintln(diagnostics, "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN")
 		}
 	}()
-	binding, ok := nativeInspectionBinding(args)
+	binding, ok := cli.Binding(args, BuildID)
 	if !ok || !emptyRecoveryDevRoot(binding.Root) {
 		return 2
 	}

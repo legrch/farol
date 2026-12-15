@@ -13,12 +13,13 @@ import (
 
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // Private read-only diagnostic. Original publication identity is selected;
 // --expected-build pins this observer, never replaces the original BuildID.
 func runPreparedEmptyInspection(args []string, in io.Reader, out, diagnostics io.Writer) int {
-	binding, ok := nativeInspectionBinding(args)
+	binding, ok := cli.Binding(args, BuildID)
 	if !ok || !emptyRecoveryDevRoot(binding.Root) {
 		return 2
 	}

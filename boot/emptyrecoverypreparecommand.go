@@ -14,6 +14,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // No public runtime method exposes this mode. The Go entry also confines its
@@ -40,7 +41,7 @@ func runInstalledEmptyRecoveryPreparation(args []string, in io.Reader, out, diag
 }
 
 func runSelectedEmptyRecoveryPreparationDeadline(args []string, in io.Reader, out, diagnostics io.Writer, deadline time.Time, installed bool) (code int) {
-	binding, ok := nativeInspectionBinding(args)
+	binding, ok := cli.Binding(args, BuildID)
 	allowedRoot := emptyRecoveryDevRoot(binding.Root)
 	if installed {
 		allowedRoot = emptyRecoveryInstalledRoot(binding.Root)

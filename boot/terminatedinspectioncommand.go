@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/transport/cli"
 )
 
 type terminatedInspectionRetained struct {
@@ -42,7 +43,7 @@ type terminatedInspectionOutput struct {
 // identities. No serve, executor, Consume, profile/configuration write or helper
 // runs here. Even terminal zero grants no host closure or restore authority.
 func runTerminatedProfileInspection(args []string, in io.Reader, out io.Writer, diagnostics io.Writer, inspect func(context.Context, terminatedProfileInspectionInput, func(terminatedProfileInspection) error) error) int {
-	binding, ok := nativeInspectionBinding(args)
+	binding, ok := cli.Binding(args, BuildID)
 	if !ok || in == nil || out == nil || inspect == nil {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")
 		return 2
