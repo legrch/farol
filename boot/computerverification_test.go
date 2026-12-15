@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,4 +190,61 @@ func TestComputerConnectorVerificationDoesNotEnumerateChangingChildren(t *testin
 	if state.Receipt == nil || state.Receipt.EntryCount != 0 || state.Receipt.Truncated || native.calls != 1 {
 		t.Fatalf("directory-only verification lost exact proof: %+v", state)
 	}
+}
+
+// The verification receipt digest crosses the wire as ReceiptSha256. The
+// receipt carries per-run identifiers (binding, execution), so they are replaced
+// by fixed values and everything the verification code itself derives is kept:
+// the challenge, the hashed call ID, the workspace, the counts and the JSON
+// encoding. The expected values are golden values taken from main 17c02f23; a
+// move of the connector must not change them.
+func TestComputerConnectorVerificationReceiptDigestIsGolden(t *testing.T) {
+	fixedBinding := wire.ComputerConnectorBinding{BuildId: "golden-build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
+	fixedExecution := wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: strings.Repeat("1", 32), TaskId: strings.Repeat("2", 32), TaskEpoch: "1", ParticipantId: strings.Repeat("3", 32), TurnId: strings.Repeat("4", 32), Generation: "1"}
+	digest := func(value any) (string, string) {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		return string(raw), hex.EncodeToString(sum[:])
+	}
+	t.Run("workspace", func(t *testing.T) {
+		s, _, _, opened := verificationOpen(t)
+		out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-call"})
+		state := verificationState(t, out, err)
+		if state.Receipt == nil || state.ReceiptSha256 == nil || state.Receipt.Binding != opened.Endpoint.Binding || state.Receipt.Execution != opened.Execution {
+			t.Fatalf("missing proof: %+v", state)
+		}
+		if _, produced := digest(state.Receipt); produced != *state.ReceiptSha256 {
+			t.Fatal("production digest does not cover the production receipt")
+		}
+		receipt := *state.Receipt
+		receipt.Binding, receipt.Execution = fixedBinding, fixedExecution
+		body, got := digest(receipt)
+		const wantBody = `{"binding":{"buildId":"golden-build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"execution":{"ownerId":"owner","sessionId":"11111111111111111111111111111111","taskId":"22222222222222222222222222222222","taskEpoch":"1","participantId":"33333333333333333333333333333333","turnId":"44444444444444444444444444444444","generation":"1"},"challengeSha256":"64a9515c2cd6701e3e5892586145d620b55a26bd64fff123502a8b2852354e2b","workspaceId":"work","callIdSha256":"5eafd32367f43b77aeb260a39d9380f5a34eb93d669ee5491d54d6644c13d7b2","entryCount":0,"truncated":false}`
+		const wantDigest = "340725531ab1e5b0433ab51b7a99d09bfcaf3c168675bc45ed3410979e85e293"
+		if body != wantBody || got != wantDigest {
+			t.Fatalf("workspace receipt changed: %s %s", body, got)
+		}
+	})
+	t.Run("catalogue", func(t *testing.T) {
+		_, _, _, endpoint, opened := emptyVerificationOpen(t)
+		out, err := verificationInvoke(t, endpoint.methods["computer.connector.catalogueverify"], wire.ComputerConnectorCatalogueVerify{Challenge: "visible-challenge", CallId: "original-catalogue"})
+		state := verificationState(t, out, err)
+		if state.CatalogueReceipt == nil || state.ReceiptSha256 == nil || state.CatalogueReceipt.Binding != opened.Endpoint.Binding || state.CatalogueReceipt.Execution != opened.Execution {
+			t.Fatalf("missing proof: %+v", state)
+		}
+		if _, produced := digest(state.CatalogueReceipt); produced != *state.ReceiptSha256 {
+			t.Fatal("production digest does not cover the production receipt")
+		}
+		receipt := *state.CatalogueReceipt
+		receipt.Binding, receipt.Execution = fixedBinding, fixedExecution
+		body, got := digest(receipt)
+		const wantBody = `{"binding":{"buildId":"golden-build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"execution":{"ownerId":"owner","sessionId":"11111111111111111111111111111111","taskId":"22222222222222222222222222222222","taskEpoch":"1","participantId":"33333333333333333333333333333333","turnId":"44444444444444444444444444444444","generation":"1"},"challengeSha256":"64a9515c2cd6701e3e5892586145d620b55a26bd64fff123502a8b2852354e2b","callIdSha256":"e5282f9bec9e4dd187a609180d30c3574bfa4c2818f4bccecac733d574cede61","workspaceCount":0}`
+		const wantDigest = "907ed06f77939066a48732197dbb840d5bc29bbc1fadcea585f8c0a86a6123d2"
+		if body != wantBody || got != wantDigest {
+			t.Fatalf("catalogue receipt changed: %s %s", body, got)
+		}
+	})
 }
