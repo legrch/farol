@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/services/session"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -17,19 +17,17 @@ import (
 )
 
 // A current request selects neither an owner nor a write lease. The socket's
-// previously selected slot must still be the exact live connector incarnation.
-// Release this short admission gate before repository or native IO; the original
-// execution/read lease rechecks authority at the existing effect/disclosure gates.
+// previously selected slot must still be the exact live connector incarnation;
+// the session service compares it under its admission and releases it before
+// repository or native IO. The original execution/read lease rechecks authority
+// at the existing effect/disclosure gates.
 func (s *computerConnector) checkMutationSlot(ctx context.Context, slot *connectorSlot, current connectordomain.Execution) error {
-	scope, err := s.enter(ctx)
-	if err != nil {
-		return err
+	var named session.SlotHandle // stays nil for a nil slot; a typed nil is not nil
+	if slot != nil {
+		named = slot
 	}
-	defer scope.Leave()
-	if slot == nil || scope.Current() != slot || slot.Closing() || slot.StartupUncertain() || slot.Execution() != current || s.mutations == nil || s.mutations.computer != s.root {
-		return workspacect.StoreUnavailable()
-	}
-	return nil
+	_, err := s.session.ConfirmMutationSlot(ctx, session.ConfirmMutationSlotQuery{Slot: named, Execution: current})
+	return err
 }
 
 // Original correlation remains separate from the current request. In particular,
