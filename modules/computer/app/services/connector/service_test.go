@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // Offline policy fixtures only. No native filesystem, host, process, transport,
@@ -309,6 +310,110 @@ func TestErrorLostReplyAndInvalidReadbackNeverActivateOrReplay(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Once the journal call was dispatched the publication may have taken effect, so
+// a failure after it is never a clean refusal (ADR-0002 section 9). Only an
+// error the journal itself classifies as a clean refusal or as unknown keeps its
+// own class; an unclassified error (a lost reply) and a readback that does not
+// match are unknown with the publication code, and the cause stays reachable.
+func TestPublicationFailureAfterDispatchIsUnknownUnlessCleanlyClassified(t *testing.T) {
+	const code = "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN"
+	lost := errors.New("lost ACK")
+	ownUnknown := kernel.New(kernel.Unknown, "FIXTURE_OWN_UNKNOWN")
+	refusal := authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "fixture")
+	for _, test := range []struct {
+		name   string
+		change func(*journal)
+		kind   kernel.Kind
+		code   string
+		cause  error
+	}{
+		{"lost reply", func(j *journal) { j.publishErr = lost }, kernel.Unknown, code, lost},
+		{"journal's own unknown", func(j *journal) { j.publishErr = ownUnknown }, kernel.Unknown, "", ownUnknown},
+		{"journal's clean refusal", func(j *journal) { j.publishErr = refusal }, kernel.Refused, "COMPUTER_APPROVAL_NOT_FOUND", refusal},
+		{"not original", func(j *journal) { j.changeResult = func(v *port.ConnectorPublication) { v.OriginalPublished = false } }, kernel.Unknown, code, nil},
+		{"unknown revision", func(j *journal) { j.changeResult = func(v *port.ConnectorPublication) { v.Revision = 0 } }, kernel.Unknown, code, nil},
+		{"conflicting identity", func(j *journal) {
+			j.changeResult = func(v *port.ConnectorPublication) { v.Participant.Grant.TaskEpoch++ }
+		}, kernel.Unknown, code, nil},
+		{"conflicting policy", func(j *journal) { j.changeResult = func(v *port.ConnectorPublication) { v.Approval.Generation++ } }, kernel.Unknown, code, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t)
+			test.change(f.journal)
+			err := f.owner.Publish(ctx)
+			var failure *authority.Failure
+			if test.code != "" && (!errors.As(err, &failure) || failure.Retry != "never" || failure.Code != test.code) {
+				t.Fatalf("want first failure %s, got %v", test.code, err)
+			}
+			if got := kernel.Of(err); got != test.kind {
+				t.Fatalf("classified %v, want %v: %v", got, test.kind, err)
+			}
+			if test.cause != nil && !errors.Is(err, test.cause) {
+				t.Fatal("cause is no longer reachable", err)
+			}
+			if f.journal.publishes.Load() != 1 {
+				t.Fatal("publication replayed")
+			}
+		})
+	}
+}
+
+// A guard that fails after the original publication was acknowledged cannot
+// undo the participant, so it is unknown too. Resume writes nothing: its
+// unclassified journal error is unknown by the same rule, but a readback that
+// does not match stays a refusal.
+func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testing.T) {
+	f := newFixture(t)
+	var calls int
+	f.guard.check = func() {
+		calls++
+		if calls == 2 {
+			f.guard.current = false
+		}
+	}
+	err := f.owner.Publish(ctx)
+	var failure *authority.Failure
+	if !errors.As(err, &failure) || failure.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || kernel.Of(err) != kernel.Unknown {
+		t.Fatal("late guard loss after an acknowledged publication was not unknown", err)
+	}
+
+	lost := errors.New("lost resume reply")
+	g := newFixture(t)
+	r := &lostResumeJournal{resumingJournal: &resumingJournal{journal: g.journal}, err: lost}
+	owner, err := connector.New(&sync.Mutex{}, r, g.guard, g.clock, g.launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = owner.Resume(ctx)
+	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, lost) {
+		t.Fatal("lost resume reply was not unknown", err)
+	}
+
+	h := newFixture(t)
+	publish(t, h)
+	r = &lostResumeJournal{resumingJournal: &resumingJournal{journal: h.journal}}
+	h.journal.changeResult = func(v *port.ConnectorPublication) { v.OriginalPublished = true }
+	owner, err = connector.New(&sync.Mutex{}, r, h.guard, h.clock, h.launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = owner.Resume(ctx); kernel.Of(err) != kernel.Refused {
+		t.Fatal("resume readback mismatch stopped being a refusal", err)
+	}
+}
+
+type lostResumeJournal struct {
+	*resumingJournal
+	err error
+}
+
+func (j *lostResumeJournal) ResumeConnector(c context.Context, v port.ConnectorLaunch) (port.ConnectorPublication, error) {
+	if j.err != nil {
+		return port.ConnectorPublication{}, j.err
+	}
+	return j.resumingJournal.ResumeConnector(c, v)
 }
 
 func TestReconstructedOwnerDoesNotRestorePersistedLiveness(t *testing.T) {

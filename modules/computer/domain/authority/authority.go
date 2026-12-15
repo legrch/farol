@@ -204,7 +204,9 @@ func (f *Failure) Kind() kernel.Kind {
 // could not be confirmed, so it is never a refusal (AGENTS.md, ADR-0002 section 9).
 func unknownEffectCode(code string) bool {
 	switch code {
-	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED":
+	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED",
+		// A connector publication may have taken effect but could not be confirmed.
+		"COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN":
 		return true
 	}
 	return false

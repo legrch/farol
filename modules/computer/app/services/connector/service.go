@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 type phase uint8
@@ -76,6 +77,31 @@ func classify(err error) error {
 		return err
 	}
 	return failure()
+}
+
+// publicationUnknown classifies a failure after the journal call was
+// dispatched. A clean refusal the journal itself reports keeps its class, and an
+// error that already says the effect is unknown passes through untouched.
+// Anything else (a lost reply, an unclassified error, a readback that does not
+// match) may follow a committed publication, so it is unknown with the
+// publication code and the cause stays reachable. cause may be nil.
+func publicationUnknown(cause error) error {
+	if cause != nil {
+		switch kernel.Of(cause) {
+		case kernel.Refused, kernel.Unavailable:
+			return classify(cause)
+		}
+		if kernel.Marked(cause) {
+			return cause
+		}
+	}
+	return unconfirmed(cause)
+}
+
+// unconfirmed marks a failure that follows an acknowledged or possibly
+// committed publication as unknown, whatever class its cause has.
+func unconfirmed(cause error) error {
+	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "connector-owner"), cause)
 }
 
 // guarded runs under the owner gate. Host loss/settings fences are terminal for
@@ -156,7 +182,11 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if s.phase != publishing {
-		return failure()
+		// A concurrent withdrawal fenced this owner while the journal call ran.
+		if resume {
+			return failure()
+		}
+		return publicationUnknown(err)
 	}
 	// A resumed participant keeps its original admission expiry; time is not
 	// part of the seal and execution reissues it from current approval.
@@ -164,12 +194,20 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	if err != nil || ctx.Err() != nil || !known || result.Revision == 0 || !authority.SameParticipantCeiling(result.Participant, s.ceiling.Participant) || !authority.SameApprovalPolicy(result.Approval, s.ceiling.Approval) {
 		s.phase = unavailable
 		if err != nil {
-			return classify(err)
+			return publicationUnknown(err)
 		}
-		return failure()
+		if resume {
+			// Resume wrote nothing: a readback that does not match is a refusal.
+			return failure()
+		}
+		return publicationUnknown(nil)
 	}
 	if err = s.guarded(ctx, func() error { s.phase = active; return nil }); err != nil {
-		return err
+		if resume {
+			return err
+		}
+		// The original publication was acknowledged; a later fence cannot undo it.
+		return unconfirmed(err)
 	}
 	// Retain only the known original publication (or resume readback)
 	// acknowledgement. A later negative currentness check cannot erase it or

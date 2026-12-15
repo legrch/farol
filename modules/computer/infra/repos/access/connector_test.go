@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
 )
 
@@ -74,11 +75,95 @@ func TestNativeConnectorJournalUnknownCommitNeverReturnsOriginal(t *testing.T) {
 	calls := 0
 	f.store.disk.syncDirectory = func(int) error { calls++; return unix.EIO }
 	out, err := r.PublishConnector(context.Background(), connectorInput(f))
-	if !OutcomeUnknown(err) || out.OriginalPublished || calls != 1 {
+	if !OutcomeUnknown(err) || out.OriginalPublished || calls != 1 || kernel.Of(err) != kernel.Unknown {
 		t.Fatal("unknown publication accepted", out, err, calls)
 	}
 	if out, err = r.PublishConnector(context.Background(), connectorInput(f)); err == nil || out.OriginalPublished || calls != 1 {
 		t.Fatal("poisoned store replayed", out, err, calls)
+	}
+}
+
+// Admit committed the participant; a failed readback cannot undo it, so the
+// publication is unknown, not a refusal, and the readback cause stays reachable.
+func TestNativeConnectorJournalReadbackFailureAfterAdmitIsUnknown(t *testing.T) {
+	f := fixtureState(t)
+	approve(t, f)
+	r, err := NewConnectorJournal(f.store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The Store gate never reads ctx again once it holds the committed bytes, so
+	// the cancel lands exactly between Admit's success and the readback.
+	f.store.disk.syncDirectory = func(fd int) error { cancel(); return unix.Fsync(fd) }
+	before := status(t, f.store).Revision
+	out, err := r.PublishConnector(ctx, connectorInput(f))
+	if err == nil || out.OriginalPublished {
+		t.Fatal("failed readback reported an original publication", out, err)
+	}
+	if kernel.Of(err) != kernel.Unknown {
+		t.Fatal("failed readback after a committed Admit is not unknown", err)
+	}
+	var first *authority.Failure
+	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || first.Retry != "never" {
+		t.Fatal("missing publication code", err)
+	}
+	reached := hasFailureCode(err, "WORKSPACE_REQUEST_CANCELLED")
+	if !reached {
+		t.Fatal("readback cause is no longer reachable", err)
+	}
+	if status(t, f.store).Revision != before+1 || snapshot(t, f.store, f.participant.ParticipantID).Participant == nil {
+		t.Fatal("participant was not committed")
+	}
+}
+
+// hasFailureCode walks every branch of err for an authority failure with code.
+func hasFailureCode(err error, code string) bool {
+	if f, ok := err.(*authority.Failure); ok && f.Code == code {
+		return true
+	}
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, cause := range wrapped.Unwrap() {
+			if hasFailureCode(cause, code) {
+				return true
+			}
+		}
+	case interface{ Unwrap() error }:
+		return hasFailureCode(wrapped.Unwrap(), code)
+	}
+	return false
+}
+
+// A clean Admit refusal proves nothing was committed: it stays a refusal.
+func TestNativeConnectorJournalCleanAdmitRefusalStaysRefused(t *testing.T) {
+	f := fixtureState(t)
+	approve(t, f)
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	laterReleaseSnapshot(t, f, maxParticipants)
+	store, err := Open(f.root, testBinding, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	if err = store.RevokeParticipant(context.Background(), status(t, store).Revision, "participant-1"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewConnectorJournal(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := status(t, store).Revision
+	out, err := r.PublishConnector(context.Background(), connectorInput(f))
+	if err == nil || out.OriginalPublished || status(t, store).Revision != before {
+		t.Fatal("full store published", out, err)
+	}
+	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+	if kernel.Of(err) != kernel.Refused || OutcomeUnknown(err) {
+		t.Fatal("clean Admit refusal became unknown", err)
 	}
 }
 
@@ -97,6 +182,10 @@ func TestNativeConnectorJournalChangedApprovalRefusesBeforePublication(t *testin
 	if err == nil || out.OriginalPublished || status(t, f.store).Revision != before {
 		t.Fatal("changed seal published", out, err)
 	}
+	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+	if kernel.Of(err) != kernel.Refused {
+		t.Fatal("pre-publication refusal stopped being a clean refusal", err)
+	}
 }
 
 func TestNativeConnectorJournalWrongProfileRefusesBeforePublication(t *testing.T) {
@@ -112,6 +201,10 @@ func TestNativeConnectorJournalWrongProfileRefusesBeforePublication(t *testing.T
 	out, err := r.PublishConnector(context.Background(), input)
 	if err == nil || out.OriginalPublished || status(t, f.store).Revision != before {
 		t.Fatal("wrong profile published", out, err)
+	}
+	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+	if kernel.Of(err) != kernel.Refused {
+		t.Fatal("pre-publication refusal stopped being a clean refusal", err)
 	}
 }
 
