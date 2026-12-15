@@ -11,8 +11,11 @@ import (
 	"os"
 	"strconv"
 
+	installapp "github.com/legrch/farol/modules/release/app/services/install"
+	installcommand "github.com/legrch/farol/modules/release/command/install"
 	"github.com/legrch/farol/modules/release/command/launcher"
 	desktoplauncher "github.com/legrch/farol/modules/release/infra/native/desktop"
+	installnative "github.com/legrch/farol/modules/release/infra/native/install"
 	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -105,9 +108,7 @@ func oneShotCommands() (cli.Table, error) {
 			return runTerminatedProfileInspection(args, in, out, diagnostics, inspectTerminatedProfile)
 		}},
 		cli.Command{Name: "record-native-terminal", Run: runNativeTerminal},
-		cli.Command{Name: "run-install-release-swap", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runInstallReleaseSwap(args, out, diagnostics)
-		}},
+		installcommand.New(installcommand.Dependencies{Swap: installapp.New(installapp.Dependencies{Host: installnative.Host{}, Files: installnative.Files{}, Profile: installnative.Profile{}, Processes: installnative.Processes{}}).Swap}),
 	)
 }
 

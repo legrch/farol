@@ -290,32 +290,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/installcontract.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/installedslotbinding.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/installprocessdarwin.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/installprocessother.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/installprofile.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/installrelease.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -1445,18 +1420,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/installcontract.go",
-      "detail": "conditions other than err != nil",
-      "amount": 39
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installcontract.go",
-      "detail": "for statements",
-      "amount": 9
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/installedslotbinding.go",
       "detail": "conditions other than err != nil",
       "amount": 11
@@ -1466,60 +1429,6 @@
       "file": "boot/installedslotbinding.go",
       "detail": "for statements",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installprocessdarwin.go",
-      "detail": "conditions other than err != nil",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installprofile.go",
-      "detail": "conditions other than err != nil",
-      "amount": 40
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installprofile.go",
-      "detail": "for statements",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installprofile.go",
-      "detail": "lines beyond the 400-line budget",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installprofile.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installrelease.go",
-      "detail": "conditions other than err != nil",
-      "amount": 68
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installrelease.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installrelease.go",
-      "detail": "lines beyond the 400-line budget",
-      "amount": 125
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installrelease.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2936,16 +2845,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/installprofile_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/installrelease_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/interruptedretirementnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -3806,33 +3705,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/installcontract.go",
-      "detail": "File name outside the admitted vocabulary: installcontract"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/installedslotbinding.go",
       "detail": "File name outside the admitted vocabulary: installedslotbinding"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/installprocessdarwin.go",
-      "detail": "File name outside the admitted vocabulary: installprocessdarwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/installprocessother.go",
-      "detail": "File name outside the admitted vocabulary: installprocessother"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/installprofile.go",
-      "detail": "File name outside the admitted vocabulary: installprofile"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/installrelease.go",
-      "detail": "File name outside the admitted vocabulary: installrelease"
     },
     {
       "code": "GO_FILE_WORD",
