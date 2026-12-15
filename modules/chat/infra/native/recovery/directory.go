@@ -1,9 +1,5 @@
 //go:build darwin || linux
 
-// Package recovery holds the native effects of Chat's closed-profile recovery
-// maintenance: the exact namespace inventories, the Task directory claim, and
-// the preserved archive and pending intent. It decides nothing; callers own
-// selection, admission and the order of effects.
 package recovery
 
 import (

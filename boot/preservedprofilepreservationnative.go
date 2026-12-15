@@ -13,6 +13,7 @@ import (
 	"reflect"
 
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"golang.org/x/sys/unix"
 )
 
@@ -20,11 +21,11 @@ import (
 // claims. Reuse the original bounded physical archive inventory and permanent
 // intent name; both maintenance paths exclude each other and any unknown attempt.
 // This function runs only under trusted closed-host maintenance, never as an RPC.
-func preserveNonemptyRecoveryChat(ctx context.Context, in preservedProfileInspectionInput, v preservedProfileInspection, claims *preservedProfileChatClaims) (_ *emptyRecoveryPreservation, resultErr error) {
+func preserveNonemptyRecoveryChat(ctx context.Context, in preservedProfileInspectionInput, v preservedProfileInspection, claims *preservedProfileChatClaims) (_ *recoverynative.Preservation, resultErr error) {
 	if ctx == nil || ctx.Err() != nil || claims == nil || claims.preserved != nil || v.Plan.Selection != in.Selection || claims.h.Verify() != nil || claims.l.Verify() != nil || claims.r.Verify() != nil {
 		return nil, handoff.Refused
 	}
-	fd, err := emptyRecoveryParent(in.Profile)
+	fd, err := recoverynative.Parent(in.Profile)
 	if err != nil {
 		return nil, err
 	}
@@ -42,12 +43,12 @@ func preserveNonemptyRecoveryChat(ctx context.Context, in preservedProfileInspec
 			resultErr = handoff.Unknown
 		}
 	}()
-	intentName := filepath.Base(in.Profile.Root) + emptyRecoveryPending
+	intentName := filepath.Base(in.Profile.Root) + recoverynative.Pending
 	var absent unix.Stat_t
 	if !errors.Is(unix.Fstatat(fd, v.Plan.ArchiveName, &absent, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT) || !errors.Is(unix.Fstatat(intentParent, intentName, &absent, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT) {
 		return nil, handoff.Refused
 	}
-	files, err := emptyRecoveryArchiveFiles(ctx, v.Chat)
+	files, err := recoverynative.ArchiveFiles(ctx, v.Chat)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +67,7 @@ func preserveNonemptyRecoveryChat(ctx context.Context, in preservedProfileInspec
 	if err != nil {
 		return nil, handoff.Unknown
 	}
-	file := os.NewFile(uintptr(f), emptyRecoveryPending)
+	file := os.NewFile(uintptr(f), recoverynative.Pending)
 	if ctx.Err() != nil {
 		return nil, errors.Join(handoff.Unknown, file.Close())
 	}
@@ -87,7 +88,7 @@ func preserveNonemptyRecoveryChat(ctx context.Context, in preservedProfileInspec
 	if err := claims.r.Verify(); err != nil {
 		return nil, fmt.Errorf("old results recheck: %w", errors.Join(handoff.Unknown, err))
 	}
-	current, err := emptyRecoveryArchiveFiles(ctx, v.Chat)
+	current, err := recoverynative.ArchiveFiles(ctx, v.Chat)
 	if err != nil || ctx.Err() != nil || claims.verifyOriginal() != nil || !reflect.DeepEqual(files, current) {
 		return nil, fmt.Errorf("old inventory recheck: %w", errors.Join(handoff.Unknown, err))
 	}
@@ -106,8 +107,8 @@ func preserveNonemptyRecoveryChat(ctx context.Context, in preservedProfileInspec
 	if unix.Fstatat(fd, "chat", &fresh, unix.AT_SYMLINK_NOFOLLOW) != nil || uint32(fresh.Mode)&unix.S_IFMT != unix.S_IFDIR || uint32(fresh.Mode)&07777 != 0700 || fresh.Uid != v.Chat.OwnerUID || uint64(fresh.Dev) != v.Chat.Device || fresh.Ino == v.Chat.Inode {
 		return nil, handoff.Unknown
 	}
-	p := &emptyRecoveryPreservation{Archive: archive, NewChat: NativeRoot{Path: v.Chat.Path, ProfileID: v.Chat.ProfileID, Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid, Mode: 0700}, Files: files, PendingDigest: sha256.Sum256(raw), PendingIdentity: emptyRecoveryFile{Device: uint64(intent.Dev), Inode: intent.Ino, Mode: uint32(intent.Mode), OwnerUID: intent.Uid, SHA256: sha256.Sum256(raw)}}
-	if verifyEmptyRecoveryPreservation(ctx, in.Profile, v.Computer, v.Task, p) != nil {
+	p := &recoverynative.Preservation{Archive: archive, NewChat: NativeRoot{Path: v.Chat.Path, ProfileID: v.Chat.ProfileID, Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid, Mode: 0700}, Files: files, PendingDigest: sha256.Sum256(raw), PendingIdentity: recoverynative.File{Device: uint64(intent.Dev), Inode: intent.Ino, Mode: uint32(intent.Mode), OwnerUID: intent.Uid, SHA256: sha256.Sum256(raw)}}
+	if recoverynative.Verify(ctx, in.Profile, v.Computer, v.Task, p) != nil {
 		return nil, handoff.Unknown
 	}
 	return p, nil

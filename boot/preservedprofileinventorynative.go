@@ -36,7 +36,7 @@ type preservedProfileMetadata struct {
 type preservedChatInventory struct {
 	root     NativeRoot
 	version  unix.Stat_t
-	files    map[string]emptyRecoveryFile
+	files    map[string]recoverynative.File
 	versions map[string]unix.Stat_t
 }
 
@@ -79,7 +79,7 @@ func preservedProfileMetadataAt(ctx context.Context, path string) (value preserv
 		return value, handoff.Refused
 	}
 	raw, err := limit.Read(f, 65536)
-	if err != nil || len(raw) != int(before.Size) || unix.Fstat(fd, &after) != nil || unix.Lstat(path, &named) != nil || !sameEmptyRecoveryStat(before, after) || !sameEmptyRecoveryStat(after, named) || ctx.Err() != nil {
+	if err != nil || len(raw) != int(before.Size) || unix.Fstat(fd, &after) != nil || unix.Lstat(path, &named) != nil || !recoverynative.SameStat(before, after) || !recoverynative.SameStat(after, named) || ctx.Err() != nil {
 		return value, handoff.Refused
 	}
 	return preservedProfileMetadata{version: before, digest: sha256.Sum256(raw)}, nil
@@ -94,7 +94,7 @@ func capturePreservedChatInventory(ctx context.Context, root NativeRoot) (*prese
 		return nil, handoff.Refused
 	}
 	var err error
-	value.files, err = emptyRecoveryArchiveFiles(ctx, root)
+	value.files, err = recoverynative.ArchiveFiles(ctx, root)
 	if err != nil {
 		return nil, err
 	}
@@ -129,21 +129,21 @@ func verifyPreservedChatInventory(ctx context.Context, original *preservedChatIn
 		if before.Dev != version.Dev || before.Ino != version.Ino || before.Mode != version.Mode || before.Uid != version.Uid || before.Gid != version.Gid || before.Nlink != version.Nlink || before.Size != version.Size {
 			return handoff.Refused
 		}
-	} else if !sameEmptyRecoveryStat(before, version) {
+	} else if !recoverynative.SameStat(before, version) {
 		return handoff.Refused
 	}
-	current, err := emptyRecoveryArchiveFiles(ctx, root)
+	current, err := recoverynative.ArchiveFiles(ctx, root)
 	if err != nil || !reflect.DeepEqual(original.files, current) {
 		return handoff.Refused
 	}
 	for name, before := range original.versions {
 		var current unix.Stat_t
-		if ctx.Err() != nil || unix.Lstat(filepath.Join(root.Path, name), &current) != nil || !sameEmptyRecoveryStat(before, current) {
+		if ctx.Err() != nil || unix.Lstat(filepath.Join(root.Path, name), &current) != nil || !recoverynative.SameStat(before, current) {
 			return handoff.Refused
 		}
 	}
 	var after unix.Stat_t
-	if unix.Lstat(root.Path, &after) != nil || !sameEmptyRecoveryStat(version, after) || ctx.Err() != nil {
+	if unix.Lstat(root.Path, &after) != nil || !recoverynative.SameStat(version, after) || ctx.Err() != nil {
 		return handoff.Refused
 	}
 	return nil
@@ -206,7 +206,7 @@ func capturePreservedProfileInventory(ctx context.Context, in preservedProfileIn
 	return value, nil
 }
 
-func verifyPreservedProfileInventory(ctx context.Context, original *preservedProfileInventory, preserved *emptyRecoveryPreservation) error {
+func verifyPreservedProfileInventory(ctx context.Context, original *preservedProfileInventory, preserved *recoverynative.Preservation) error {
 	if ctx == nil || ctx.Err() != nil || original == nil {
 		return handoff.Refused
 	}
@@ -229,7 +229,7 @@ func verifyPreservedProfileInventory(ctx context.Context, original *preservedPro
 	}
 	before := original.version
 	if preserved == nil {
-		if !sameEmptyRecoveryStat(before, version) {
+		if !recoverynative.SameStat(before, version) {
 			return handoff.Refused
 		}
 	} else if before.Dev != version.Dev || before.Ino != version.Ino || before.Mode != version.Mode || before.Uid != version.Uid || before.Gid != version.Gid || version.Nlink != before.Nlink+1 {
@@ -237,7 +237,7 @@ func verifyPreservedProfileInventory(ctx context.Context, original *preservedPro
 	}
 	if original.metadata != nil {
 		current, err := preservedProfileMetadataAt(ctx, filepath.Join(original.root.Path, "profile.json"))
-		if err != nil || current.digest != original.metadata.digest || !sameEmptyRecoveryStat(original.metadata.version, current.version) {
+		if err != nil || current.digest != original.metadata.digest || !recoverynative.SameStat(original.metadata.version, current.version) {
 			return handoff.Refused
 		}
 	}
@@ -254,7 +254,7 @@ func verifyPreservedProfileInventory(ctx context.Context, original *preservedPro
 		return err
 	}
 	var after unix.Stat_t
-	if unix.Lstat(original.root.Path, &after) != nil || !sameEmptyRecoveryStat(version, after) || ctx.Err() != nil {
+	if unix.Lstat(original.root.Path, &after) != nil || !recoverynative.SameStat(version, after) || ctx.Err() != nil {
 		return handoff.Refused
 	}
 	return nil

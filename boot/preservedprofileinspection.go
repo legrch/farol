@@ -45,7 +45,7 @@ type preservedProfileChatClaims struct {
 	h              *handoffrepo.PreservationLease
 	l              *lifecyclerepo.PreservationLease
 	r              *results.PreservationLease
-	preserved      *emptyRecoveryPreservation
+	preserved      *recoverynative.Preservation
 	effectsStarted bool
 	ctx            context.Context
 	inventory      *preservedProfileInventory
@@ -217,7 +217,7 @@ func retainPreservedProfileObservation(ctx context.Context, in preservedProfileI
 					return archivepolicy.Refused
 				}
 				if claims.preserved != nil {
-					err := errors.Join(verifyEmptyRecoveryPreservation(ctx, in.Profile, computer, task, claims.preserved), verifyPreservedProfileInventory(ctx, claims.inventory, claims.preserved))
+					err := errors.Join(recoverynative.Verify(ctx, in.Profile, computer, task, claims.preserved), verifyPreservedProfileInventory(ctx, claims.inventory, claims.preserved))
 					if err != nil || ctx.Err() != nil {
 						return errors.Join(err, archivepolicy.Refused)
 					}

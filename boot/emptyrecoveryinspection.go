@@ -64,7 +64,7 @@ type emptyRecoveryChatClaims struct {
 	h         *handoffrepo.ClosedLease
 	l         *lifecyclerepo.ClosedLease
 	r         *results.ClosedLease
-	preserved *emptyRecoveryPreservation
+	preserved *recoverynative.Preservation
 }
 
 func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInput, visit func(emptyRecoveryInspection, *emptyRecoveryChatClaims) error) (resultErr error) {
@@ -159,7 +159,7 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 					return emptyrecovery.Refused
 				}
 				if claims.preserved != nil {
-					return verifyEmptyRecoveryPreservation(ctx, in.Profile, computer, task, claims.preserved)
+					return recoverynative.Verify(ctx, in.Profile, computer, task, claims.preserved)
 				}
 				c, ch, e := qualified.Roots()
 				if e != nil || c != computer || ch != chat {
