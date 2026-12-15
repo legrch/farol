@@ -1,0 +1,101 @@
+package session
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/domain/authority"
+)
+
+// The retained participant decision: a participant that is no longer live is
+// forgotten; a failed liveness read refuses and keeps it; a live one of
+// another generation is revoked once, and an unacknowledged revocation
+// refuses this and every later Open without another revocation; an exact
+// live match is resumed under its identity.
+func TestOpenRetainedParticipantDecision(t *testing.T) {
+	retain := func(t *testing.T) (*harness, authority.Participant) {
+		h := newHarness(t)
+		if _, err := h.openWith(h.openCommand("first")); err != nil {
+			t.Fatal(err)
+		}
+		launch := h.ports.launch
+		grant, err := authority.Derive(launch.Approval, launch.Admission, h.clock.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seal, err := authority.Create(*grant, launch.Participant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.service.current.participant.Seal = seal.Clone()
+		if _, err = h.close("close", nil); err != nil || FixtureOf(h.service).Retained() == nil {
+			t.Fatal("not retained", err)
+		}
+		h.calls.take()
+		h.ports.ids = 10
+		return h, *seal
+	}
+	t.Run("not live", func(t *testing.T) {
+		h, _ := retain(t)
+		if _, err := h.openWith(h.openCommand("next")); err != nil || FixtureOf(h.service).Retained() != nil {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); !slices.Contains(log, "snapshot id-4*") || !slices.Contains(log, "publish*") || slices.Contains(log, "withdraw retained id-4") {
+			t.Fatal(log)
+		}
+	})
+	t.Run("snapshot failure", func(t *testing.T) {
+		h, _ := retain(t)
+		h.ports.snapshotErr = errors.New("store")
+		if _, err := h.openWith(h.openCommand("next")); !errors.Is(err, h.ports.snapshotErr) || unknownPublication(err) || FixtureOf(h.service).Retained() == nil {
+			t.Fatal(err)
+		}
+		log := h.calls.take()
+		if !slices.Equal(log[len(log)-3:], []string{"snapshot id-4*", "guard close", "gate free"}) {
+			t.Fatal(log)
+		}
+	})
+	t.Run("other generation", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		cmd := h.openCommand("next")
+		cmd.ConnectorGeneration = "8"
+		out, err := h.openWith(cmd)
+		if err != nil || out.Opened.Execution.ParticipantID != "id-14" || FixtureOf(h.service).Retained() != nil {
+			t.Fatal(out, err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || slices.Index(log, "withdraw retained id-4") > slices.Index(log, "owner id-14*") {
+			t.Fatal(log)
+		}
+	})
+	t.Run("unknown revocation", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		h.root.withdrawErr = errors.New("lost reply")
+		cmd := h.openCommand("next")
+		cmd.ConnectorGeneration = "8"
+		if _, err := h.openWith(cmd); !errors.Is(err, h.root.withdrawErr) {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || countOf(log, "guard close") != 1 || slices.Contains(log, "publish*") {
+			t.Fatal(log)
+		}
+		h.root.withdrawErr = nil
+		if _, err := h.openWith(h.openCommand("later")); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 {
+			t.Fatal("an unknown revocation was retried", err)
+		}
+	})
+	t.Run("resume", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		out, err := h.openWith(h.openCommand("next"))
+		if err != nil || out.Opened.Execution.ParticipantID != "id-4" || out.Opened.Execution.SessionID != "id-1" || out.Opened.Execution.TurnID != "id-15" ||
+			FixtureOf(h.service).Retained() != nil {
+			t.Fatal(out, err)
+		}
+		if log := h.calls.take(); !slices.Contains(log, "resume*") || slices.Contains(log, "publish*") || slices.Contains(log, "withdraw retained id-4") {
+			t.Fatal(log)
+		}
+	})
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -509,5 +510,139 @@ func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T)
 	s.root.guard.mu.Unlock()
 	if got, err := s.root.Deactivate(context.Background(), "deactivate-active"); err != nil || got == nil {
 		t.Fatal("withdrawal of an active guard refused", got, err)
+	}
+}
+
+// retainedJournalProbe logs, in order, the journal calls that decide a
+// retained participant: the liveness snapshot, the resume readback, the
+// revocation and a new publication. snapshotErr fails the snapshot.
+type retainedJournalProbe struct {
+	*resumableJournalFixture
+	s           *computerConnector
+	log         []string
+	withdrawn   []string
+	snapshotErr error
+}
+
+func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+	j.log = append(j.log, "snapshot")
+	if j.snapshotErr != nil {
+		return j.snapshotErr
+	}
+	return j.resumableJournalFixture.WithSnapshot(ctx, id, inspect)
+}
+func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
+	j.log = append(j.log, connectorPublicationStep(j.s, "resume"))
+	return j.resumableJournalFixture.ResumeConnector(ctx, in)
+}
+func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
+	j.log = append(j.log, connectorPublicationStep(j.s, "publish"))
+	return j.resumableJournalFixture.PublishConnector(ctx, in)
+}
+func (j *retainedJournalProbe) WithdrawConnector(ctx context.Context, id string) error {
+	j.log = append(j.log, "withdraw")
+	j.withdrawn = append(j.withdrawn, id)
+	return j.resumableJournalFixture.WithdrawConnector(ctx, id)
+}
+
+// take returns the calls logged so far and starts a new log.
+func (j *retainedJournalProbe) take() []string {
+	log := j.log
+	j.log = nil
+	return log
+}
+
+// The retained-participant decision of the next Open, with its exact journal
+// calls: the same generation resumes it; a live participant of another
+// generation is revoked exactly once before a new publication; an
+// unacknowledged revocation refuses that Open and every later one before any
+// claim, and is never retried; a participant no longer live is forgotten
+// without a revocation; a failed snapshot refuses the Open and keeps the
+// retained participant for the next one.
+func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *testing.T) {
+	sentinel := errors.New("retained journal sentinel")
+	const other = "9007199254740994"
+	for _, mode := range []string{"same generation", "other generation", "revocation unknown", "not live", "snapshot failure"} {
+		t.Run(mode, func(t *testing.T) {
+			s, j, _, _, in := newConnectorFixture(t)
+			probe := &retainedJournalProbe{resumableJournalFixture: &resumableJournalFixture{connectorJournalFixture: j}, s: s}
+			s.journal = probe
+			first, err := s.Open(context.Background(), "first", in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: first.Endpoint.Binding}); err != nil {
+				t.Fatal(err)
+			}
+			retained := first.Execution.ParticipantId
+			if log := probe.take(); !slices.Equal(log, []string{"publish"}) || s.sessionFixture().Retained() == nil || s.sessionFixture().RecentOpens() != 1 {
+				t.Fatal("clean close did not retain the first participant", log)
+			}
+			next := in
+			switch mode {
+			case "other generation":
+				next.ConnectorGeneration = other
+			case "revocation unknown":
+				next.ConnectorGeneration = other
+				probe.withdrawErr = sentinel
+			case "not live":
+				j.RevokeParticipant(retained)
+			case "snapshot failure":
+				probe.snapshotErr = sentinel
+			}
+			out, err := s.Open(context.Background(), "next", next)
+			log := probe.take()
+			switch mode {
+			case "same generation":
+				if err != nil || out.Execution.ParticipantId != retained || !slices.Equal(log, []string{"snapshot", "resume"}) || s.sessionFixture().Retained() != nil {
+					t.Fatal("same generation did not resume the retained participant", out, err, log)
+				}
+			case "other generation", "not live":
+				want := []string{"snapshot", "withdraw", "publish"}
+				if mode == "not live" {
+					want = []string{"snapshot", "publish"}
+				}
+				if err != nil || out.Execution.ParticipantId == retained || !slices.Equal(log, want) || s.sessionFixture().Retained() != nil {
+					t.Fatal("retained participant was not replaced exactly", out, err, log)
+				}
+			case "revocation unknown", "snapshot failure":
+				want := []string{"snapshot", "withdraw"}
+				if mode == "snapshot failure" {
+					want = []string{"snapshot"}
+				}
+				if out != nil || !errors.Is(err, sentinel) || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !slices.Equal(log, want) ||
+					s.slotNow() != nil || s.root.used.State("next") == fence.Absent || s.sessionFixture().RecentOpens() != 2 || s.sessionFixture().Retained() == nil {
+					t.Fatal("retained journal failure was not a plain refusal that consumed its attempt", out, err, log)
+				}
+				probe.snapshotErr = nil
+				later, err := s.Open(context.Background(), "later", in)
+				log = probe.take()
+				if mode == "revocation unknown" {
+					// Refused before the claim, whatever the generation; never retried.
+					if later != nil || err == nil || len(log) != 0 || s.root.used.State("later") != fence.Absent || s.sessionFixture().RecentOpens() != 2 {
+						t.Fatal("an unacknowledged revocation admitted, retried or claimed a later Open", later, err, log)
+					}
+					if err := s.Shutdown(); !errors.Is(err, sentinel) || len(probe.take()) != 0 || !slices.Equal(probe.withdrawn, []string{retained}) {
+						t.Fatal("shutdown retried an unacknowledged revocation", err)
+					}
+					return
+				}
+				if err != nil || later.Execution.ParticipantId != retained || !slices.Equal(log, []string{"snapshot", "resume"}) {
+					t.Fatal("a failed snapshot lost the retained participant", later, err, log)
+				}
+			}
+			if err := s.Shutdown(); err != nil || !slices.Equal(probe.take(), []string{"withdraw"}) {
+				t.Fatal("shutdown did not revoke the current participant once", err)
+			}
+			want := []string{retained}
+			if mode == "other generation" {
+				want = []string{retained, out.Execution.ParticipantId}
+			} else if mode == "not live" {
+				want = []string{out.Execution.ParticipantId}
+			}
+			if !slices.Equal(probe.withdrawn, want) || j.publications != map[bool]int{false: 1, true: 2}[mode == "other generation" || mode == "not live"] {
+				t.Fatal("participants revoked or published the wrong number of times", probe.withdrawn, j.publications)
+			}
+		})
 	}
 }

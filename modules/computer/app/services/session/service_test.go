@@ -132,6 +132,7 @@ type harness struct {
 	stop      *stopDouble
 	owner     *ownerDouble
 	transport *transportDouble
+	ports     *openPorts
 	lifetime  context.Context
 	service   *Service[parts]
 	binding   connector.Binding
@@ -145,16 +146,24 @@ func newHarness(t *testing.T) *harness {
 		owner:   &ownerDouble{calls: c},
 		binding: connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
 	h.transport = &transportDouble{calls: c, endpoint: connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}}
+	h.ports = newOpenPorts(c, h.clock.now)
 	lifetime, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	h.lifetime = lifetime
 	var err error
-	h.service, err = New(Dependencies[parts]{Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Root: h.root,
-		OriginalStop: h.stop, Restriction: h.stop, Unavailable: func() error { return errUnavailable }})
+	h.service, err = New(h.dependencies(lifetime, cancel))
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.ports.service = h.service
 	return h
+}
+
+// dependencies are the harness's complete ports.
+func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Dependencies[parts] {
+	return Dependencies[parts]{Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
+		OriginalStop: h.stop, Restriction: h.stop, Unavailable: func() error { return errUnavailable },
+		Settings: h.ports, Gate: h.ports, Recovery: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports}
 }
 
 func (h *harness) enter() *Scope[parts] {
@@ -166,22 +175,29 @@ func (h *harness) enter() *Scope[parts] {
 	return scope
 }
 
-// open installs and starts one slot named name the way Open does, with a
-// renewal that records its join.
+// open installs and starts one slot named name in the state a completed Open
+// leaves, with a renewal that records its join.
 func (h *harness) open(name string) *Slot[parts] {
 	h.t.Helper()
-	scope := h.enter()
-	defer scope.Leave()
-	slot := scope.InstallSlot(SlotSpec[parts]{Guard: guardDouble{h.calls}, Host: port.ConnectorHost{RuntimeID: h.binding.RuntimeID},
-		Publication: connector.Publication{Fence: "1"}, Owner: h.owner, ChallengeDigest: "challenge", Attachment: parts{name}})
-	scope.AttachTransport(h.transport)
-	scope.RecordOpened(connector.Opened{Endpoint: h.transport.endpoint})
-	scope.MarkStarted()
-	scope.RecordParticipant(Participant{Generation: h.binding.ConnectorGeneration, Seal: sealOf("participant-" + name)})
-	scope.StartRenewal(func(ctx context.Context) {
+	return h.started(name, func(ctx context.Context) {
 		<-ctx.Done()
 		h.calls.add("renewal joined")
 	})
+}
+
+// started installs a started slot under the admission, as Open leaves it,
+// with the given renewal.
+func (h *harness) started(name string, renewal func(context.Context)) *Slot[parts] {
+	h.t.Helper()
+	scope := h.enter()
+	defer scope.Leave()
+	slot := h.service.install(SlotSpec[parts]{Guard: guardDouble{h.calls}, Host: port.ConnectorHost{RuntimeID: h.binding.RuntimeID},
+		Publication: connector.Publication{Fence: "1"}, Owner: h.owner, ChallengeDigest: "challenge", Attachment: parts{name}})
+	slot.transport = h.transport
+	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
+	slot.startupUncertain = false
+	slot.participant = &Participant{Generation: h.binding.ConnectorGeneration, Seal: sealOf("participant-" + name)}
+	h.service.runRenewal(slot, renewal)
 	return slot
 }
 
@@ -206,8 +222,8 @@ func requireCalls(t *testing.T, got []string, want ...string) {
 
 func TestNewRefusesMissingDependencies(t *testing.T) {
 	h := newHarness(t)
-	complete := Dependencies[parts]{Lifetime: h.lifetime, Cancel: func() {}, Admission: h.admission, Clock: h.clock, Root: h.root,
-		Unavailable: func() error { return errUnavailable }}
+	complete := h.dependencies(h.lifetime, func() {})
+	complete.OriginalStop, complete.Restriction = nil, nil
 	if _, err := New(complete); err != nil {
 		t.Fatal("optional stop ports are not required", err)
 	}
@@ -218,6 +234,15 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 		"clock":       func(d *Dependencies[parts]) { d.Clock = nil },
 		"root":        func(d *Dependencies[parts]) { d.Root = nil },
 		"unavailable": func(d *Dependencies[parts]) { d.Unavailable = nil },
+		"timers":      func(d *Dependencies[parts]) { d.Timers = nil },
+		"settings":    func(d *Dependencies[parts]) { d.Settings = nil },
+		"gate":        func(d *Dependencies[parts]) { d.Gate = nil },
+		"recovery":    func(d *Dependencies[parts]) { d.Recovery = nil },
+		"home":        func(d *Dependencies[parts]) { d.Home = nil },
+		"ids":         func(d *Dependencies[parts]) { d.IDs = nil },
+		"codec":       func(d *Dependencies[parts]) { d.Codec = nil },
+		"parts":       func(d *Dependencies[parts]) { d.Parts = nil },
+		"journal":     func(d *Dependencies[parts]) { d.Journal = nil },
 	} {
 		d := complete
 		clear(&d)
@@ -398,23 +423,17 @@ func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
 	if err := query(); !errors.Is(err, errUnavailable) {
 		t.Fatal("no slot", err)
 	}
-	scope := h.enter()
-	scope.InstallSlot(SlotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner})
-	scope.RecordOpened(connector.Opened{Endpoint: h.transport.endpoint})
-	scope.Leave()
+	slot := h.service.install(SlotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner})
+	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
 	if err := query(); !errors.Is(err, errUnavailable) {
 		t.Fatal("uncertain startup", err)
 	}
-	scope = h.enter()
-	scope.MarkStarted()
-	scope.RecordOpened(connector.Opened{})
-	scope.Leave()
+	slot.startupUncertain = false
+	slot.opened = connector.Opened{}
 	if err := query(); !errors.Is(err, errUnavailable) {
 		t.Fatal("no runtime", err)
 	}
-	scope = h.enter()
-	scope.RecordOpened(connector.Opened{Endpoint: h.transport.endpoint})
-	scope.Leave()
+	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
 	out, err := h.service.CurrentStopBinding(context.Background(), CurrentStopBindingQuery{})
 	if err != nil || out.Binding != h.binding {
 		t.Fatal("current binding", out, err)

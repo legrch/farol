@@ -42,7 +42,7 @@ type Slot[A any] struct {
 }
 
 // SlotSpec is what an Open knows when it installs its slot, before the first
-// possible publication.
+// possible publication. Only Open and the test Fixture install a slot.
 type SlotSpec[A any] struct {
 	Guard           port.ConnectorRevocation
 	Host            port.ConnectorHost
@@ -88,6 +88,20 @@ type Closed[A any] struct {
 	OwnerStopped bool
 	Retired      bool
 	sequence     uint64
+}
+
+// Recovery is what a recovery Open of this closed slot checks.
+func (c Closed[A]) Recovery() port.ConnectorRecoveryOrigin {
+	return port.ConnectorRecoveryOrigin{Binding: c.Binding, Publication: c.Publication, OwnerID: c.OwnerID, ComputerID: c.ComputerID, Ledger: c.Ledger}
+}
+
+// install makes a new slot current before its first possible publication.
+// Its startup stays uncertain until its Open completes.
+func (s *Service[A]) install(spec SlotSpec[A]) *Slot[A] {
+	slot := &Slot[A]{guard: spec.Guard, host: spec.Host, publication: spec.Publication, owner: spec.Owner,
+		challengeDigest: spec.ChallengeDigest, attachment: spec.Attachment, startupUncertain: true}
+	s.current = slot
+	return slot
 }
 
 // Host is the exact host lifetime of the slot's guard.

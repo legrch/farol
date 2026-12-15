@@ -255,9 +255,8 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if err != nil {
 		t.Fatal(err)
 	}
-	held.InstallSlot(session.SlotSpec[*connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Owner: owner, Attachment: &connectorParts{guard: guard, owner: owner, route: route}})
-	held.RecordOpened(connectordomain.Opened{Execution: connectordomain.Execution{Generation: "1"}})
-	held.MarkStarted()
+	s.sessionFixture().Install(session.SlotSpec[*connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Owner: owner, Attachment: &connectorParts{guard: guard, owner: owner, route: route}},
+		connectordomain.Opened{Execution: connectordomain.Execution{Generation: "1"}})
 	held.Leave()
 }
 
