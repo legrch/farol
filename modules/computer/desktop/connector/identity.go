@@ -99,7 +99,13 @@ type Listener struct{ listener *desktop.ConnectorListener }
 // NewListener wraps the result of desktop.StartConnector, failed or not.
 func NewListener(listener *desktop.ConnectorListener) Listener { return Listener{listener: listener} }
 
-func (l Listener) Endpoint() domain.Endpoint { return EndpointFromWire(l.listener.Endpoint()) }
+// Endpoint of a failed start is the zero endpoint, which no Open accepts.
+func (l Listener) Endpoint() domain.Endpoint {
+	if l.listener == nil {
+		return domain.Endpoint{}
+	}
+	return EndpointFromWire(l.listener.Endpoint())
+}
 
 func (l Listener) Close(ctx context.Context) error { return l.listener.Close(ctx) }
 

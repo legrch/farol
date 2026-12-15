@@ -352,8 +352,26 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 		t.Skip("Requires reserved native lane and -authority-renewal-native")
 	}
 	s, _, _, _, in := newConnectorFixture(t)
+	// Cleanup is registered as soon as the real listener exists, so a failed
+	// Open still settles it and removes the owned root.
 	s.start = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
 		listener, err := desktop.StartConnector(ctx, b, m)
+		if err == nil && listener != nil {
+			socket := listener.Endpoint().SocketPath
+			root := filepath.Dir(socket)
+			t.Cleanup(func() {
+				if err := s.Shutdown(); err != nil {
+					t.Errorf("connector settlement unknown; preserve the connector root: %v", err)
+					return
+				}
+				for _, path := range []string{filepath.Join(root, "computer-go-launch.json"), socket, root} {
+					if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+						t.Error("cannot remove an owned path; preserve the connector root")
+						return
+					}
+				}
+			})
+		}
 		return connectordesktop.NewListener(listener), err
 	}
 	challenge, lifecycle := string(bytes.Repeat([]byte("c"), 64)), "/private/tmp/lifecycle"
@@ -361,21 +379,6 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	opened, err := s.Open(ctx, "wrapped-listener-open", in)
-	if opened != nil {
-		root := filepath.Dir(opened.Endpoint.SocketPath)
-		t.Cleanup(func() {
-			if err := s.Shutdown(); err != nil {
-				t.Errorf("connector settlement unknown; preserve the connector root: %v", err)
-				return
-			}
-			for _, path := range []string{filepath.Join(root, "computer-go-launch.json"), opened.Endpoint.SocketPath, root} {
-				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-					t.Error("cannot remove an owned path; preserve the connector root")
-					return
-				}
-			}
-		})
-	}
 	if err != nil || opened == nil || opened.LaunchFile == nil || opened.LaunchSha256 == nil {
 		t.Fatal("Open with a lifecycle root did not publish its launch through the wrapped listener", err)
 	}
