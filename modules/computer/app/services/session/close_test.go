@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 func sealOf(id string) authority.Participant { return authority.Participant{ParticipantID: id} }
@@ -210,14 +209,9 @@ func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing
 // slot with its memoized error.
 func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 	h := newHarness(t)
-	scope := h.enter()
-	slot := scope.InstallSlot(SlotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"stuck"}})
-	scope.AttachTransport(h.transport)
-	scope.RecordOpened(connector.Opened{Endpoint: h.transport.endpoint})
-	scope.MarkStarted()
 	release := make(chan struct{})
-	scope.StartRenewal(func(context.Context) { <-release })
-	scope.Leave()
+	slot := h.started("stuck", func(context.Context) { <-release })
+	slot.participant = nil
 	t.Cleanup(func() { close(release) })
 	h.calls.take()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)

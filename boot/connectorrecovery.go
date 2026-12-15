@@ -3,7 +3,7 @@ package boot
 import (
 	"context"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -12,32 +12,13 @@ import (
 )
 
 // The closed origin is correlation for one successful Close in the existing
-// backend owner; the session service keeps it.
+// backend owner; the session service keeps and consumes it.
 type connectorRecoveryOrigin = session.Closed[*connectorParts]
-
-func (s *computerConnector) consumeRecovery(scope *connectorScope, in wire.ComputerConnectorOpen) (*connectorRecoveryOrigin, error) {
-	if in.RecoveryFrom == nil {
-		return nil, nil
-	}
-	origin, kept := scope.ConsumeRecovery() // A mismatch or policy refusal also consumes this origin.
-	if !kept {
-		return nil, workspacect.StoreUnavailable()
-	}
-	// ConnectorGeneration is the Settings configuration generation. Recovery
-	// preserves that consent; RuntimeId distinguishes the replacement transport.
-	if connectordesktop.BindingFromWire(*in.RecoveryFrom) != origin.Binding || connectordesktop.PublicationFromWire(in.Publication) != origin.Publication ||
-		origin.Binding.ProfileID != s.root.peer.ProfileId || origin.Binding.BackendGeneration != s.root.peer.BackendGeneration ||
-		origin.Binding.BuildID != BuildID || origin.OwnerID != s.root.ownerID || origin.ComputerID != s.root.computerID ||
-		in.ConnectorGeneration != origin.Binding.ConnectorGeneration || in.RuntimeId == origin.Binding.RuntimeID {
-		return nil, workspacect.StoreUnavailable()
-	}
-	return &origin, nil
-}
 
 // Inspect current consent, never refresh it or freeze retirement. Normal Open's
 // existing renewal/authority guards still own Settings revocation and publication.
-func (s *computerConnector) recoveryAuthority(ctx context.Context, origin *connectorRecoveryOrigin) bool {
-	if origin == nil || s.lifetime.Err() != nil || origin.OwnerID != s.root.ownerID || origin.ComputerID != s.root.computerID ||
+func (s *computerConnector) recoveryAuthority(ctx context.Context, origin port.ConnectorRecoveryOrigin) bool {
+	if s.lifetime.Err() != nil || origin.OwnerID != s.root.ownerID || origin.ComputerID != s.root.computerID ||
 		origin.Binding.ProfileID != s.root.peer.ProfileId || origin.Binding.BackendGeneration != s.root.peer.BackendGeneration || origin.Binding.BuildID != BuildID {
 		return false
 	}
@@ -95,7 +76,7 @@ func (s *SettingsMutationIngress) recoveryDispositionLocked(reserved bool) strin
 	return "settled"
 }
 
-func (s *computerConnector) recoveryDisposition(ctx context.Context, origin *connectorRecoveryOrigin, reserved bool) string {
+func (s *computerConnector) recoveryDisposition(ctx context.Context, origin port.ConnectorRecoveryOrigin, reserved bool) string {
 	if !s.recoveryAuthority(ctx, origin) {
 		return "authority_unknown"
 	}
@@ -108,7 +89,9 @@ func (s *computerConnector) recoveryDisposition(ctx context.Context, origin *con
 	return ledger.recoveryDispositionLocked(reserved)
 }
 
-func (s *computerConnector) reserveRecovery(ctx context.Context, origin *connectorRecoveryOrigin) error {
+// ReserveRecovery reserves the closed slot's ledger for one recovery Open
+// while consent is current and the ledger is settled.
+func (s *computerConnector) ReserveRecovery(ctx context.Context, origin port.ConnectorRecoveryOrigin) error {
 	if !s.recoveryAuthority(ctx, origin) {
 		return workspacect.StoreUnavailable()
 	}
@@ -125,16 +108,12 @@ func (s *computerConnector) reserveRecovery(ctx context.Context, origin *connect
 	return nil
 }
 
-func (s *computerConnector) checkRecovery(ctx context.Context, origin *connectorRecoveryOrigin) error {
+// CheckRecovery rechecks that the reserved ledger is still settled.
+func (s *computerConnector) CheckRecovery(ctx context.Context, origin port.ConnectorRecoveryOrigin) error {
 	if s.recoveryDisposition(ctx, origin, true) != "settled" {
 		return workspacect.StoreUnavailable()
 	}
 	return nil
-}
-
-func (s *computerConnector) releaseRecovery(origin *connectorRecoveryOrigin) {
-	// The exact existing ledger remains the owner even if composition changes.
-	origin.Ledger.ReleaseRecovery()
 }
 
 // ReleaseRecovery ends the recovery reservation an Open took on this ledger.

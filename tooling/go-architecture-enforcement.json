@@ -984,25 +984,25 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "conditions other than err != nil",
-      "amount": 55
+      "amount": 19
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "for statements",
-      "amount": 6
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "lines beyond the 400-line budget",
-      "amount": 144
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 7
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1050,19 +1050,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerrenewal.go",
       "detail": "conditions other than err != nil",
-      "amount": 24
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerrenewal.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerrenewal.go",
-      "detail": "select statements",
-      "amount": 1
+      "amount": 23
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1272,7 +1260,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorrecovery.go",
       "detail": "conditions other than err != nil",
-      "amount": 20
+      "amount": 17
     },
     {
       "code": "GO_BOOT_LOGIC",
