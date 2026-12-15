@@ -33,3 +33,17 @@ func TestSlotAccessorsReturnCopies(t *testing.T) {
 		t.Fatal("opened endpoint")
 	}
 }
+
+// Binding and Execution read exactly the fields RecordLaunch never writes.
+func TestSlotNarrowReadsKeepTheirValueAcrossTheLaunchRecord(t *testing.T) {
+	h := newHarness(t)
+	scope := h.enter()
+	defer scope.Leave()
+	slot := scope.InstallSlot(SlotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"first"}})
+	execution := connector.Execution{OwnerID: "owner", TurnID: "turn", Generation: "1"}
+	scope.RecordOpened(connector.Opened{Endpoint: h.transport.endpoint, Execution: execution})
+	scope.RecordLaunch("launch.json", "digest")
+	if slot.Binding() != h.binding || slot.Execution() != execution || *slot.Opened().LaunchFile != "launch.json" {
+		t.Fatal("narrow reads", slot.Binding(), slot.Execution())
+	}
+}

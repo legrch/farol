@@ -60,7 +60,7 @@ func (s *computerConnector) pollingMethod() desktop.Method {
 		}
 		defer scope.Leave()
 		slot := scope.Current()
-		if slot == nil || slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(input.Binding) != slot.Opened().Endpoint.Binding {
+		if slot == nil || slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(input.Binding) != slot.Binding() {
 			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
 		observed, err := slot.Attachment().owner.ObservePolling(ctx, connectorsvc.ObservePollingQuery{Cycles: cycles, Errors: errors, LastSuccessMillis: last})

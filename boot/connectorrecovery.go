@@ -13,7 +13,7 @@ import (
 
 // The closed origin is correlation for one successful Close in the existing
 // backend owner; the session service keeps it.
-type connectorRecoveryOrigin = session.Closed[connectorParts]
+type connectorRecoveryOrigin = session.Closed[*connectorParts]
 
 func (s *computerConnector) consumeRecovery(scope *connectorScope, in wire.ComputerConnectorOpen) (*connectorRecoveryOrigin, error) {
 	if in.RecoveryFrom == nil {

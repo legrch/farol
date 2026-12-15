@@ -151,7 +151,7 @@ func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slo
 	if err != nil || generation > 9007199254740991 {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
-	callGeneration, err := strconv.ParseUint(slot.Opened().Execution.Generation, 10, 64)
+	callGeneration, err := strconv.ParseUint(slot.Execution().Generation, 10, 64)
 	if err != nil || callGeneration > 9007199254740991 {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}

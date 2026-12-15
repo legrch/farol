@@ -39,13 +39,13 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 	if err != nil {
 		return nil, err
 	}
-	state := &wire.ComputerConnectorVerificationState{Binding: connectordesktop.BindingToWire(slot.Opened().Endpoint.Binding)}
+	state := &wire.ComputerConnectorVerificationState{Binding: connectordesktop.BindingToWire(slot.Binding())}
 	// Historical host/socket status IDs are not exposed by default. Only an
 	// exact matching query for an ARMED current attempt may carry an ACK.
 	if proof != nil {
 		call := sha256.Sum256([]byte(proof.CallID))
 		var receiptValue any
-		receipt := &wire.ComputerConnectorVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.Opened().Execution),
+		receipt := &wire.ComputerConnectorVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.Execution()),
 			ChallengeSha256: hex.EncodeToString(proof.ChallengeDigest[:]), WorkspaceId: proof.WorkspaceID,
 			CallIdSha256: hex.EncodeToString(call[:]), EntryCount: proof.EntryCount, Truncated: proof.Truncated}
 		state.Receipt, receiptValue = receipt, receipt
@@ -55,7 +55,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 				return nil, workspacect.StoreUnavailable()
 			}
 			state.Receipt = nil
-			state.CatalogueReceipt = &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.Opened().Execution),
+			state.CatalogueReceipt = &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: state.Binding, Execution: connectordesktop.ExecutionToWire(slot.Execution()),
 				ChallengeSha256: hex.EncodeToString(proof.ChallengeDigest[:]), CallIdSha256: hex.EncodeToString(call[:]), WorkspaceCount: 0}
 			receiptValue, receiptType = state.CatalogueReceipt, "ComputerConnectorCatalogueVerificationReceipt"
 		}
@@ -69,7 +69,7 @@ func connectorVerificationState(ctx context.Context, slot *connectorSlot, lease 
 	}
 	// One operation lease encloses final disclosure after the owner observation.
 	// Do not reenter the connector owner from this snapshot callback.
-	if err = lease.WithSnapshot(ctx, slot.Opened().Execution.ParticipantID, func(port.AccessSnapshot) error {
+	if err = lease.WithSnapshot(ctx, slot.Execution().ParticipantID, func(port.AccessSnapshot) error {
 		data, e := json.Marshal(state)
 		if e != nil || wire.Validate("ComputerConnectorVerificationState", data) != nil {
 			return workspacect.StoreUnavailable()
@@ -154,7 +154,7 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		e := slot.Opened().Execution
+		e := slot.Execution()
 		epoch, _ := strconv.ParseUint(e.TaskEpoch, 10, 64)
 		generation, _ := strconv.ParseUint(e.Generation, 10, 64)
 		if catalogue {
@@ -219,7 +219,7 @@ func (s *computerConnector) verificationObservationMethodFor(expected *connector
 		}
 		defer scope.Leave()
 		slot := scope.Current()
-		if slot == nil || expected != nil && slot != expected || slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(in.Binding) != slot.Opened().Endpoint.Binding {
+		if slot == nil || expected != nil && slot != expected || slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(in.Binding) != slot.Binding() {
 			return connectorVerificationOutcome(nil, workspacect.StoreUnavailable())
 		}
 		lease, err := slot.Attachment().route.admitCatalogue(ctx)

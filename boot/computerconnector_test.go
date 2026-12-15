@@ -79,12 +79,97 @@ type connectorEndpointFixture struct {
 	release    chan struct{}
 	published  []byte
 	publishErr error
+	// afterPublish runs once the launch is published, as a client could then
+	// reach the endpoint.
+	afterPublish func(published []byte)
 }
 
 func (e *connectorEndpointFixture) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
 	e.published = append([]byte(nil), data...)
 	digest := sha256.Sum256(data)
+	if e.afterPublish != nil && e.publishErr == nil {
+		e.afterPublish(e.published)
+	}
 	return filepath.Join(filepath.Dir(e.value.SocketPath), "computer-go-launch.json"), hex.EncodeToString(digest[:]), e.publishErr
+}
+
+// connectorUnadmittedReaders calls handler from its own goroutine, at least
+// once and until stop, starting when the launch is published: the reads a
+// connected client makes while Open finishes, without the admission.
+type connectorUnadmittedReaders struct {
+	stop  chan struct{}
+	done  chan struct{}
+	calls atomic.Int32
+}
+
+func startConnectorUnadmittedReaders(published []byte, handler func(published []byte)) *connectorUnadmittedReaders {
+	r := &connectorUnadmittedReaders{stop: make(chan struct{}), done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		for {
+			handler(published)
+			r.calls.Add(1)
+			select {
+			case <-r.stop:
+				return
+			default:
+			}
+		}
+	}()
+	return r
+}
+
+// join stops the readers and reports how many calls ran.
+func (r *connectorUnadmittedReaders) join(t *testing.T) int32 {
+	t.Helper()
+	if r == nil {
+		t.Fatal("the launch was never published")
+	}
+	close(r.stop)
+	select {
+	case <-r.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("unadmitted readers did not stop")
+	}
+	return r.calls.Load()
+}
+
+// Open's tail after the launch publication must not write slot state that
+// handlers read without the admission. Run under -race: the mutation read
+// handler copies the opened execution, and the original Go launch file makes
+// the endpoint reachable before Open returns.
+func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.T) {
+	s, access, _, endpoint, in := newConnectorFixture(t)
+	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+	access.approval.Workspaces[0].Access = authority.WriteAccess
+	access.PutApproval(access.approval)
+	s.root.publication.approval = access.approval.Clone()
+	deps, _, _ := chatMutationDependencies()
+	var err error
+	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+		t.Fatal(err)
+	}
+	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
+	in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
+	var readers *connectorUnadmittedReaders
+	endpoint.afterPublish = func(published []byte) {
+		readers = startConnectorUnadmittedReaders(published, func(published []byte) {
+			var contract struct {
+				Opened wire.ComputerConnectorOpened `json:"opened"`
+			}
+			if json.Unmarshal(published, &contract) != nil {
+				return
+			}
+			read := wire.ComputerConnectorMutationRead{Execution: contract.Opened.Execution, CallId: "read-call", OperationId: "missing-operation", WorkspaceId: "work", RelativePath: "note.md"}
+			body, _ := json.Marshal(read)
+			_, _ = endpoint.methods["computer.workspace.mutation.read"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
+		})
+	}
+	out, err := s.Open(context.Background(), "open", in)
+	calls := readers.join(t)
+	if err != nil || out == nil || out.LaunchFile == nil || calls == 0 {
+		t.Fatal("open with a reachable endpoint", out, err, calls)
+	}
 }
 
 func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
@@ -164,7 +249,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 // the connector's own field before the session move.
 func (s *computerConnector) slotNow() *connectorSlot { return s.sessionFixture().Current() }
 
-func (s *computerConnector) sessionFixture() session.Fixture[connectorParts] {
+func (s *computerConnector) sessionFixture() session.Fixture[*connectorParts] {
 	return session.FixtureOf(s.session)
 }
 

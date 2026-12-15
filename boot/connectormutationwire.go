@@ -26,7 +26,7 @@ func (s *computerConnector) checkMutationSlot(ctx context.Context, slot *connect
 		return err
 	}
 	defer scope.Leave()
-	if slot == nil || scope.Current() != slot || slot.Closing() || slot.StartupUncertain() || slot.Opened().Execution != current || s.mutations == nil || s.mutations.computer != s.root {
+	if slot == nil || scope.Current() != slot || slot.Closing() || slot.StartupUncertain() || slot.Execution() != current || s.mutations == nil || s.mutations.computer != s.root {
 		return workspacect.StoreUnavailable()
 	}
 	return nil
@@ -45,16 +45,16 @@ func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace
 	if o.ConnectorGeneration == 0 || o.TaskEpoch == 0 || o.TaskEpoch > state.MaxSafeInteger || o.Generation == 0 || o.Generation > state.MaxSafeInteger {
 		return invalid()
 	}
-	current := slot.Opened().Execution
+	current := slot.Execution()
 	origin := wire.ComputerConnectorMutationOrigin{
-		Binding:   wire.ComputerConnectorBinding{BuildId: o.BuildID, ProfileId: slot.Opened().Endpoint.Binding.ProfileID, BackendGeneration: o.BackendGeneration, RuntimeId: o.RuntimeID, ConnectorGeneration: desktop.Decimal(o.ConnectorGeneration)},
+		Binding:   wire.ComputerConnectorBinding{BuildId: o.BuildID, ProfileId: slot.Binding().ProfileID, BackendGeneration: o.BackendGeneration, RuntimeId: o.RuntimeID, ConnectorGeneration: desktop.Decimal(o.ConnectorGeneration)},
 		Execution: wire.ComputerConnectorExecution{OwnerId: current.OwnerID, SessionId: o.SessionID, TaskId: o.TaskID, TaskEpoch: desktop.Decimal(o.TaskEpoch), ParticipantId: o.ParticipantID, TurnId: o.TurnID, Generation: desktop.Decimal(o.Generation)},
 		CallId:    o.CallID, Operation: o.Operation,
 	}
 	var before *string
 	if input != nil {
 		_, kind := connectorMutationTarget(input)
-		if connectordesktop.BindingFromWire(origin.Binding) != slot.Opened().Endpoint.Binding || connectordesktop.ExecutionFromWire(origin.Execution) != current || origin.CallId != call || origin.Operation != string(kind) || desktop.Decimal(out.ComputerGeneration) != slot.Publication().Generation {
+		if connectordesktop.BindingFromWire(origin.Binding) != slot.Binding() || connectordesktop.ExecutionFromWire(origin.Execution) != current || origin.CallId != call || origin.Operation != string(kind) || desktop.Decimal(out.ComputerGeneration) != slot.Publication().Generation {
 			return invalid()
 		}
 		switch v := input.(type) {

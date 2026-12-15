@@ -24,14 +24,14 @@ func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (connect
 	defer scope.Leave()
 	slot := scope.Current()
 	if slot == nil || slot.Closing() || slot.StartupUncertain() || slot.Attachment().owner == nil ||
-		slot.ChallengeDigest() == "" || slot.Opened().Endpoint.Binding.RuntimeID == "" {
+		slot.ChallengeDigest() == "" || slot.Binding().RuntimeID == "" {
 		return out, workspacect.StoreUnavailable()
 	}
 	status, err := s.root.store.Status(ctx)
 	if err != nil || !status.ApprovalPresent {
 		return out, workspacect.StoreUnavailable()
 	}
-	b := slot.Opened().Endpoint.Binding
+	b := slot.Binding()
 	out = connectorsvc.ConnectionCheckBinding{
 		BuildID: b.BuildID, BackendGeneration: b.BackendGeneration,
 		RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration,
@@ -84,7 +84,7 @@ func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID
 		scope.ChallengeDigest != slot.ChallengeDigest() {
 		return workspacect.StoreUnavailable()
 	}
-	b := slot.Opened().Endpoint.Binding
+	b := slot.Binding()
 	if b.BuildID != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
 		b.RuntimeID != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
 		return workspacect.StoreUnavailable()
@@ -173,7 +173,7 @@ func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, 
 		slot.CheckParentID() != parentID || scope.ChallengeDigest != slot.ChallengeDigest() {
 		return "", workspacect.StoreUnavailable()
 	}
-	b := slot.Opened().Endpoint.Binding
+	b := slot.Binding()
 	if b.BuildID != scope.BuildID || b.BackendGeneration != scope.BackendGeneration ||
 		b.RuntimeID != scope.RuntimeID || b.ConnectorGeneration != scope.ConnectorGeneration {
 		return "", workspacect.StoreUnavailable()
@@ -232,8 +232,8 @@ func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, p
 	}
 	defer admitted.Leave()
 	slot := admitted.Current()
-	if slot == nil || slot.CheckParentID() != parentID || slot.Opened().Endpoint.Binding.RuntimeID != scope.RuntimeID ||
-		slot.Opened().Endpoint.Binding.BackendGeneration != scope.BackendGeneration || slot.ExpectedStatusCheckID() != scope.CheckID {
+	if slot == nil || slot.CheckParentID() != parentID || slot.Binding().RuntimeID != scope.RuntimeID ||
+		slot.Binding().BackendGeneration != scope.BackendGeneration || slot.ExpectedStatusCheckID() != scope.CheckID {
 		return workspacect.StoreUnavailable()
 	}
 	admitted.RetireCheck()

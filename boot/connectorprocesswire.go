@@ -88,7 +88,7 @@ func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, 
 	if !page(out.StdoutBase64, out.StdoutOffset, out.StdoutNext, out.StdoutBytes) || !page(out.StderrBase64, out.StderrOffset, out.StderrNext, out.StderrBytes) {
 		return invalid()
 	}
-	result := &wire.ComputerConnectorProcessResult{Execution: connectordesktop.ExecutionToWire(slot.Opened().Execution), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle,
+	result := &wire.ComputerConnectorProcessResult{Execution: connectordesktop.ExecutionToWire(slot.Execution()), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle,
 		State: string(out.State), RootState: string(out.RootState), RootWaited: out.RootWaited, ExitSignal: uint32(out.ExitSignal),
 		GroupCleanup: string(out.GroupCleanup), DescendantCleanup: string(out.DescendantCleanup),
 		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: desktop.Decimal(out.StdoutOffset), StderrOffset: desktop.Decimal(out.StderrOffset),
@@ -319,7 +319,7 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 			if out == nil || out.OperationID != r.OperationID || !desktop.ValidID(out.Handle) {
 				return connectorProcessOutcome(nil, connectorProcessUnknown())
 			}
-			return connectorProcessOutcome(&wire.ComputerConnectorProcessStarted{Execution: connectordesktop.ExecutionToWire(slot.Opened().Execution), CallId: in.CallId, OperationId: r.OperationID, Handle: out.Handle}, nil)
+			return connectorProcessOutcome(&wire.ComputerConnectorProcessStarted{Execution: connectordesktop.ExecutionToWire(slot.Execution()), CallId: in.CallId, OperationId: r.OperationID, Handle: out.Handle}, nil)
 		}},
 		"computer.process.read": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ComputerConnectorProcessRead
@@ -355,7 +355,7 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 			if err != nil {
 				return connectorProcessOutcome(nil, err)
 			}
-			return connectorProcessOutcome(&wire.ComputerConnectorProcessCancelled{Execution: connectordesktop.ExecutionToWire(slot.Opened().Execution), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle, CancelOperationId: r.OperationID, Status: string(out.Status)}, nil)
+			return connectorProcessOutcome(&wire.ComputerConnectorProcessCancelled{Execution: connectordesktop.ExecutionToWire(slot.Execution()), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle, CancelOperationId: r.OperationID, Status: string(out.Status)}, nil)
 		}},
 	}
 }

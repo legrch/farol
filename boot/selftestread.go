@@ -61,11 +61,11 @@ func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerC
 		close(done)
 		s.mu.Unlock()
 	}()
-	execution := slot.Opened().Execution
+	execution := slot.Execution()
 	if err := connector.checkMutationSlot(bounded, slot, execution); err != nil {
 		return nil, err
 	}
-	e := slot.Opened().Execution
+	e := slot.Execution()
 	epoch, err := strconv.ParseUint(e.TaskEpoch, 10, 64)
 	if err != nil || strconv.FormatUint(epoch, 10) != e.TaskEpoch {
 		return nil, workspacect.StoreUnavailable()

@@ -126,7 +126,7 @@ func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
 	if p.connector == nil || p.connector.mutations == nil || p.slot == nil || p.slot.Attachment().guard == nil || p.slot.Publication() != p.publication || !validIDs || p.ids != expectedIDs || !state.Identifier(p.workspace, 120) {
 		return step
 	}
-	execution := p.slot.Opened().Execution
+	execution := p.slot.Execution()
 	if err := p.connector.checkMutationSlot(ctx, p.slot, execution); err != nil {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}

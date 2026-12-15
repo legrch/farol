@@ -96,11 +96,11 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 		ledger.mu.Unlock()
 	}()
 	ctx = bounded
-	execution := p.slot.Opened().Execution
+	execution := p.slot.Execution()
 	if err := p.connector.checkMutationSlot(ctx, p.slot, execution); err != nil {
 		return selfTestReadFailure(name, call, err)
 	}
-	e := p.slot.Opened().Execution
+	e := p.slot.Execution()
 	epoch, err := strconv.ParseUint(e.TaskEpoch, 10, 64)
 	if err != nil || strconv.FormatUint(epoch, 10) != e.TaskEpoch {
 		return step

@@ -35,7 +35,6 @@ func TestScopeSlotMethodsNeedACurrentSlot(t *testing.T) {
 	scope := h.enter()
 	defer scope.Leave()
 	for name, f := range map[string]func(){
-		"attach":    func() { scope.Attach(parts{}) },
 		"transport": func() { scope.AttachTransport(nil) },
 		"opened":    func() { scope.RecordOpened(connector.Opened{}) },
 		"launch":    func() { scope.RecordLaunch("f", "d") },
@@ -61,13 +60,12 @@ func TestScopeBuildsTheSlotAnOpenReports(t *testing.T) {
 		slot.Host() != hostOf("runtime") || slot.Publication().Fence != "9" || slot.Attachment().name != "first" {
 		t.Fatal("installed slot", slot)
 	}
-	scope.Attach(parts{"routed"})
 	scope.AttachTransport(h.transport)
 	scope.RecordOpened(connector.Opened{Endpoint: h.transport.endpoint, AdmissionOperationID: "open"})
 	scope.RecordLaunch("launch.json", "digest")
 	scope.MarkStarted()
 	opened := slot.Opened()
-	if slot.Attachment().name != "routed" || slot.Transport() != h.transport || slot.StartupUncertain() ||
+	if slot.Attachment().name != "first" || slot.Transport() != h.transport || slot.StartupUncertain() ||
 		opened.AdmissionOperationID != "open" || *opened.LaunchFile != "launch.json" || *opened.LaunchSHA256 != "digest" {
 		t.Fatal("built slot", opened)
 	}

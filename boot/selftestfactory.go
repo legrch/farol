@@ -19,7 +19,7 @@ func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *conn
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.Attachment().guard == nil || !valid || !state.Identifier(workspace, 120) || slot.Publication() != publication {
 		return nil, workspacect.StoreUnavailable()
 	}
-	execution := slot.Opened().Execution
+	execution := slot.Execution()
 	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *conn
 	}
 	plan := &connectorSelfTestPlan{connector: s, slot: slot, workspace: workspace, publication: publication, ids: ids}
 	preflight := func(ctx context.Context) error {
-		execution := slot.Opened().Execution
+		execution := slot.Execution()
 		if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 			return err
 		}

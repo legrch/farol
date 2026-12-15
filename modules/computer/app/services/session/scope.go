@@ -172,9 +172,6 @@ func (c *Scope[A]) InstallSlot(spec SlotSpec[A]) *Slot[A] {
 	return slot
 }
 
-// Attach replaces the current slot's attachment.
-func (c *Scope[A]) Attach(attachment A) { c.slot().attachment = attachment }
-
 // AttachTransport records the current slot's started endpoint, including the
 // endpoint of a failed start, which its Close still settles.
 func (c *Scope[A]) AttachTransport(transport port.ConnectorTransport) {
@@ -185,6 +182,8 @@ func (c *Scope[A]) AttachTransport(transport port.ConnectorTransport) {
 func (c *Scope[A]) RecordOpened(opened connector.Opened) { c.slot().opened = opened }
 
 // RecordLaunch records the current slot's published launch file and digest.
+// It writes only those two fields: the endpoint is reachable by then, and
+// handlers read Binding and Execution without the admission.
 func (c *Scope[A]) RecordLaunch(file, digest string) {
 	slot := c.slot()
 	slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &file, &digest

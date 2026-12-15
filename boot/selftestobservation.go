@@ -14,7 +14,7 @@ func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, sl
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || !state.Identifier(workspace, 120) {
 		return nil, mutationInvalid()
 	}
-	execution := slot.Opened().Execution
+	execution := slot.Execution()
 	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, sl
 	if err := check(probe); err != nil {
 		return nil, err
 	}
-	execution = slot.Opened().Execution
+	execution = slot.Execution()
 	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *co
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || !state.Identifier(workspace, 120) {
 		return nil, mutationInvalid()
 	}
-	execution := slot.Opened().Execution
+	execution := slot.Execution()
 	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
@@ -138,7 +138,7 @@ func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *co
 	if err := checkWorkspace(); err != nil {
 		return nil, err
 	}
-	execution = slot.Opened().Execution
+	execution = slot.Execution()
 	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return nil, err
 	}
@@ -153,7 +153,7 @@ func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || !binding.Valid() || binding.Identity.OwnerID != s.root.ownerID || binding.Identity.ProfileID != s.root.peer.ProfileId || binding.Identity.ComputerID != s.root.computerID {
 		return unknown, mutationInvalid()
 	}
-	execution := slot.Opened().Execution
+	execution := slot.Execution()
 	if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
 		return unknown, err
 	}

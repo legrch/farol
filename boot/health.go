@@ -40,7 +40,7 @@ func (s *computerConnector) healthMethod() desktop.Method {
 		if slot == nil {
 			return s.ownerStoppedHealth(ctx, scope, input)
 		}
-		if slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(input.Binding) != slot.Opened().Endpoint.Binding {
+		if slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(input.Binding) != slot.Binding() {
 			return desktop.Result(nil, workspacect.StoreUnavailable())
 		}
 		observed, err := slot.Attachment().owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{
@@ -186,7 +186,7 @@ func healthHTTPStatus(value *uint32) *uint64 {
 // No detached snapshot, persisted status or public binding can create it.
 func (s *computerConnector) ownerStoppedHealth(ctx context.Context, scope *connectorScope, input wire.ComputerConnectorHealthRequest) (*desktop.Outcome, error) {
 	origin, kept := scope.Closed()
-	if scope.Current() != nil || !kept || origin.Consumed || !origin.OwnerStopped || !origin.Retired || origin.Attachment.owner == nil || input.Snapshot != nil || connectordesktop.BindingFromWire(input.Binding) != origin.Binding || input.ExpectedInstanceId != origin.Binding.RuntimeID || s.recoveryDisposition(ctx, &origin, false) != "settled" {
+	if scope.Current() != nil || !kept || origin.Consumed || !origin.OwnerStopped || !origin.Retired || origin.Attachment == nil || origin.Attachment.owner == nil || input.Snapshot != nil || connectordesktop.BindingFromWire(input.Binding) != origin.Binding || input.ExpectedInstanceId != origin.Binding.RuntimeID || s.recoveryDisposition(ctx, &origin, false) != "settled" {
 		return desktop.Result(nil, workspacect.StoreUnavailable())
 	}
 	observed, err := origin.Attachment.owner.ObserveOwnerStoppedHealth(ctx, input.ExpectedInstanceId)

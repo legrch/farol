@@ -45,7 +45,7 @@ const (
 // One slot belongs to this backend lifetime; the session service is the only
 // writer of its state. Boot keeps the parts the service never inspects.
 type computerConnector struct {
-	session   *session.Service[connectorParts]
+	session   *session.Service[*connectorParts]
 	root      *ComputerIngress
 	journal   port.ConnectorJournal
 	lifetime  context.Context
@@ -70,8 +70,8 @@ type connectorParts struct {
 	route   *ComputerRoute
 	renewal *connectorRenewalScope
 }
-type connectorSlot = session.Slot[connectorParts]
-type connectorScope = session.Scope[connectorParts]
+type connectorSlot = session.Slot[*connectorParts]
+type connectorScope = session.Scope[*connectorParts]
 type connectorHostGuard struct {
 	mu          sync.Mutex
 	root        *ComputerIngress
@@ -108,7 +108,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 	lifetime, cancel := context.WithCancel(ctx)
 	s := &computerConnector{root: root, journal: journal, lifetime: lifetime, cancel: cancel, clock: clock, start: start, auditSlots: make(chan struct{}, 2), auditFilter: processinfra.NewScalarFilter()}
 	var err error
-	s.session, err = session.New(session.Dependencies[connectorParts]{Lifetime: lifetime, Cancel: cancel, Admission: admission.New(), Clock: clock, Root: s,
+	s.session, err = session.New(session.Dependencies[*connectorParts]{Lifetime: lifetime, Cancel: cancel, Admission: admission.New(), Clock: clock, Root: s,
 		OriginalStop: originalStop, Restriction: restriction, Unavailable: computerUnavailable})
 	if err != nil {
 		cancel()
@@ -125,9 +125,9 @@ func (s *computerConnector) enter(ctx context.Context) (*connectorScope, error) 
 
 // Root ports the session service calls; their state moves in P5 and P10.
 func (s *computerConnector) Claim(operation string) error { return s.root.claim(operation) }
-func (s *computerConnector) DetachRenewal(parts connectorParts) {
+func (s *computerConnector) DetachRenewal(parts *connectorParts) {
 	s.root.mu.Lock()
-	if s.root.renewal == parts.renewal {
+	if parts != nil && s.root.renewal == parts.renewal {
 		s.root.renewal = nil
 	}
 	s.root.mu.Unlock()
@@ -213,7 +213,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	fence, _ := strconv.ParseUint(in.Publication.Fence, 10, 64)
 	host := port.ConnectorHost{ProfileID: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration, BuildID: BuildID, RuntimeID: in.RuntimeId, ConnectorGeneration: generation, LaunchDigest: in.LaunchDigest}
 	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: connectordesktop.PublicationFromWire(in.Publication), fence: fence}
-	spec := session.SlotSpec[connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Attachment: connectorParts{guard: guard}}
+	spec := session.SlotSpec[*connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Attachment: &connectorParts{guard: guard}}
 	if in.ChallengeSha256 != nil {
 		spec.ChallengeDigest = *in.ChallengeSha256
 	}
@@ -299,7 +299,6 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		return nil, connectorsvc.AfterPublication(err)
 	}
 	parts.route, err = computerRoute(s.journal, parts.owner, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, s.root.native, s.clock)
-	scope.Attach(parts)
 	if err != nil {
 		guard.Close()
 		return nil, connectorsvc.AfterPublication(err)
@@ -394,7 +393,6 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	s.root.mu.Lock()
 	s.root.renewal = renewal
 	parts.renewal = renewal
-	scope.Attach(parts)
 	s.root.mu.Unlock()
 	s.startRenewal(scope, renewal)
 	result := connectordesktop.OpenedToWire(slot.Opened())

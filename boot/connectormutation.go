@@ -68,7 +68,7 @@ func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connect
 	if err != nil || generation > state.MaxSafeInteger {
 		return nil, mutationInvalid()
 	}
-	callGeneration, err := strconv.ParseUint(slot.Opened().Execution.Generation, 10, 64)
+	callGeneration, err := strconv.ParseUint(slot.Execution().Generation, 10, 64)
 	if err != nil || callGeneration > state.MaxSafeInteger {
 		return nil, mutationInvalid()
 	}
