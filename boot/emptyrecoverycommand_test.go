@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -417,4 +419,42 @@ func TestSeamRecoveryOptionalJSONGolden(t *testing.T) {
 	if raw, err := json.Marshal(files); err != nil || string(raw) != want {
 		t.Fatalf("inventory bytes changed: %v\n got %s\nwant %s", err, raw, want)
 	}
+}
+
+// malformedDigestVariants name the JSON arrays for a [32]byte that are not
+// exactly 32 integers from 0 to 255. encoding/json alone decodes the excess
+// variants as the digest itself, and the truncated and null ones too whenever
+// the digest's last byte is zero.
+var malformedDigestVariants = []string{"excess-0", "excess-255", "truncated", "null-element", "256", "negative"}
+
+// withMalformedDigest rewrites the one JSON array of d after "key": in raw as
+// the named malformed variant.
+func withMalformedDigest(t *testing.T, raw, key string, d [32]byte, variant string) string {
+	t.Helper()
+	elements := make([]string, len(d))
+	for i, b := range d {
+		elements[i] = strconv.Itoa(int(b))
+	}
+	changed := append([]string(nil), elements...)
+	switch variant {
+	case "excess-0":
+		changed = append(changed, "0")
+	case "excess-255":
+		changed = append(changed, "255")
+	case "truncated":
+		changed = changed[:len(changed)-1]
+	case "null-element":
+		changed[len(changed)-1] = "null"
+	case "256":
+		changed[len(changed)-1] = "256"
+	case "negative":
+		changed[len(changed)-1] = "-1"
+	default:
+		t.Fatal("unknown digest variant", variant)
+	}
+	exact := `"` + key + `":[` + strings.Join(elements, ",") + "]"
+	if strings.Count(raw, exact) != 1 {
+		t.Fatalf("%s is not one exact digest in %s", key, raw)
+	}
+	return strings.Replace(raw, exact, `"`+key+`":[`+strings.Join(changed, ",")+"]", 1)
 }

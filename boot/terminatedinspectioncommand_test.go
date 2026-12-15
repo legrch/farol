@@ -69,6 +69,27 @@ func TestTerminatedInspectionCommandInvalidBeforeNativeIO(t *testing.T) {
 			}
 		})
 	}
+	// Each digest is exactly 32 bytes. The fixture's digests are nonzero and end
+	// in zero, so before the length check every malformed variant but 256 and
+	// -1 decoded as the valid selection and reached native.
+	_, _, selected := terminatedCommandSelection(t)
+	for key, d := range map[string][32]byte{"ReceiptDigest": selected.Publication.ReceiptDigest, "KnownACKDigest": selected.KnownACKDigest, "AccessDigest": selected.AccessDigest} {
+		if d == ([32]byte{}) || d[31] != 0 {
+			t.Fatal("fixture digest must be nonzero and end in zero", key)
+		}
+		for _, variant := range malformedDigestVariants {
+			raw := withMalformedDigest(t, string(valid), key, d, variant)
+			var out, diagnostic bytes.Buffer
+			reached := false
+			code := runTerminatedProfileInspection(args, strings.NewReader(raw), &out, &diagnostic, func(context.Context, terminatedProfileInspectionInput, func(terminatedProfileInspection) error) error {
+				reached = true
+				return nil
+			})
+			if code != 2 || out.Len() != 0 || diagnostic.String() != "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID\n" || reached {
+				t.Errorf("%s %s: exit %d, %q, %q, reached native %v", key, variant, code, out.String(), diagnostic.String(), reached)
+			}
+		}
+	}
 	var out, diagnostic bytes.Buffer
 	if code := Run([]string{"inspect-terminated-profile"}, io.NopCloser(bytes.NewReader(nil)), inspectionCommandCloser{&out}, &diagnostic); code != 2 || out.Len() != 0 {
 		t.Fatal("Run diagnostic dispatch failed", code)

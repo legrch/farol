@@ -36,6 +36,20 @@ func TestPreservedProfileObservationCommandFramesAndOriginalBudget(t *testing.T)
 			t.Fatal("invalid observation frame/budget admitted", code)
 		}
 	}
+	// Each selected digest is exactly 32 bytes, for observation and discovery.
+	for _, discover := range []bool{false, true} {
+		for _, frame := range preservedSelectionDigests {
+			for _, variant := range malformedDigestVariants {
+				until := time.Now().Add(time.Second)
+				r := &preservedCommandInput{Reader: strings.NewReader(withMalformedDigest(t, frame.raw, frame.key, preservedSelectionDigest, variant) + "\n")}
+				var w preservedCommandOutput
+				var diagnostic bytes.Buffer
+				if code := runPreservedProfileInspectionDeadline(preservedCommandArgs(), r, &w, &diagnostic, until, discover); code != 2 || w.Len() != 0 || diagnostic.Len() != 0 || r.deadline != until || w.deadline != until {
+					t.Errorf("discover %v %s %s: exit %d, %q, %q", discover, frame.key, variant, code, w.String(), diagnostic.String())
+				}
+			}
+		}
+	}
 	for _, stream := range []string{"reader", "writer", "failed-read", "failed-write", "expired", "late"} {
 		var in io.Reader = &preservedCommandInput{Reader: preservedCommandUntouched{}, failure: stream == "failed-read"}
 		var out io.Writer = &preservedCommandOutput{failure: stream == "failed-write"}

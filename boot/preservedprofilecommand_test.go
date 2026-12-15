@@ -130,6 +130,33 @@ func TestPreservedProfileCommandRejectsMalformedFramesBeforeEffects(t *testing.T
 			t.Fatal("original stream deadline changed", n)
 		}
 	}
+	// Each selected digest is exactly 32 bytes. Before the length check, every
+	// malformed variant but 256 and -1 decoded and went on to be refused later,
+	// with exit 1 and the preparation diagnostic.
+	for _, frame := range preservedSelectionDigests {
+		for _, variant := range malformedDigestVariants {
+			raw := withMalformedDigest(t, frame.raw, frame.key, preservedSelectionDigest, variant) + "\n"
+			r := &preservedCommandInput{Reader: strings.NewReader(raw)}
+			var w preservedCommandOutput
+			var diagnostics bytes.Buffer
+			deadline := time.Now().Add(time.Second)
+			if code := runPreservedProfilePreparationDeadline(preservedCommandArgs(), r, &w, &diagnostics, deadline); code != 2 || w.Len() != 0 || diagnostics.Len() != 0 || r.deadline != deadline || w.deadline != deadline {
+				t.Errorf("%s %s: exit %d, %q, %q", frame.key, variant, code, w.String(), diagnostics.String())
+			}
+		}
+	}
+}
+
+// preservedSelectionDigest is nonzero and ends in zero, so its truncated and
+// null-element variants decoded as itself before the length check.
+var preservedSelectionDigest = [32]byte{7}
+
+// preservedSelectionDigests place it in each digest of a preserved selection.
+var preservedSelectionDigests = []struct{ key, raw string }{
+	{"AccessDigest", `{"AccessDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}`},
+	{"HandoffDigest", `{"Selection":{"HandoffDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}`},
+	{"LifecycleDigest", `{"Selection":{"LifecycleDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}`},
+	{"ResultsDigest", `{"Selection":{"ResultsDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}`},
 }
 
 type preservedCommandLateInput struct{ until time.Time }
