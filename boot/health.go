@@ -10,7 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/app/services/session"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain"
 	"github.com/legrch/farol/pkg/ipc"
@@ -32,20 +32,8 @@ func (s *computerConnector) healthMethod() desktop.Method {
 		if err != nil {
 			return desktop.InvalidRequest()
 		}
-		scope, err := s.enter(ctx)
-		if err != nil {
-			return desktop.Result(nil, err)
-		}
-		defer scope.Leave()
-		slot := scope.Current()
-		if slot == nil {
-			return s.ownerStoppedHealth(ctx, scope, input)
-		}
-		if slot.Closing() || slot.StartupUncertain() || connectordesktop.BindingFromWire(input.Binding) != slot.Binding() {
-			return desktop.Result(nil, workspacect.StoreUnavailable())
-		}
-		observed, err := slot.Attachment().owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{
-			ExpectedInstanceID: input.ExpectedInstanceId, Snapshot: snapshot,
+		observed, err := s.session.Health(ctx, session.HealthQuery{
+			Binding: connectordesktop.BindingFromWire(input.Binding), ExpectedInstanceID: input.ExpectedInstanceId, Snapshot: snapshot,
 		})
 		if err != nil {
 			return desktop.Result(nil, err)
@@ -180,29 +168,6 @@ func healthHTTPStatus(value *uint32) *uint64 {
 	}
 	result := uint64(*value)
 	return &result
-}
-
-// Caller holds the existing connector effect gate. Only the original successful
-// owner-stop Close in this live backend can supply this negative observation.
-// No detached snapshot, persisted status or public binding can create it.
-func (s *computerConnector) ownerStoppedHealth(ctx context.Context, scope *connectorScope, input wire.ComputerConnectorHealthRequest) (*desktop.Outcome, error) {
-	origin, kept := scope.Closed()
-	if scope.Current() != nil || !kept || origin.Consumed || !origin.OwnerStopped || !origin.Retired || origin.Attachment == nil || origin.Attachment.owner == nil || input.Snapshot != nil || connectordesktop.BindingFromWire(input.Binding) != origin.Binding || input.ExpectedInstanceId != origin.Binding.RuntimeID || s.recoveryDisposition(ctx, origin.Recovery(), false) != "settled" {
-		return desktop.Result(nil, workspacect.StoreUnavailable())
-	}
-	observed, err := origin.Attachment.owner.ObserveOwnerStoppedHealth(ctx, input.ExpectedInstanceId)
-	if err != nil {
-		return desktop.Result(nil, err)
-	}
-	if ctx.Err() != nil || !scope.SameClosed(origin) || scope.Current() != nil || s.recoveryDisposition(ctx, origin.Recovery(), false) != "settled" {
-		return desktop.Result(nil, workspacect.StoreUnavailable())
-	}
-	return desktop.Result(&wire.ComputerConnectorHealthState{
-		Binding: input.Binding, ExpectedInstanceId: input.ExpectedInstanceId,
-		State: observed.State, Reason: observed.Reason, LocalReady: false,
-		ObservedAtMillis: pollingDecimal(observed.ObservedAtMillis),
-		ValidUntilMillis: pollingDecimal(observed.ValidUntilMillis),
-	}, nil)
 }
 
 // ObserveHealth is the owner's health observation of one slot.
