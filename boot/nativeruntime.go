@@ -3,7 +3,6 @@ package boot
 import (
 	"context"
 	"errors"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"sync"
 	"sync/atomic"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"

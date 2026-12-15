@@ -2,11 +2,11 @@ package boot
 
 import (
 	"context"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"

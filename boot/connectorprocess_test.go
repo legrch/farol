@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +17,7 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 )

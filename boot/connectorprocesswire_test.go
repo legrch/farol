@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strings"
 	"testing"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 )

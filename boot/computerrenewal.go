@@ -3,13 +3,13 @@ package boot
 import (
 	"context"
 	"errors"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strconv"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"

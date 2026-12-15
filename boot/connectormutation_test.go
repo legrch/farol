@@ -3,7 +3,6 @@ package boot
 import (
 	"context"
 	"errors"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )

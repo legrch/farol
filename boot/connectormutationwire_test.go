@@ -3,13 +3,13 @@ package boot
 import (
 	"context"
 	"encoding/json"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 )

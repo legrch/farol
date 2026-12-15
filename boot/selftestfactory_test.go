@@ -2,8 +2,9 @@ package boot
 
 import (
 	"context"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"testing"
+
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 )
 
 type factoryJournal struct {

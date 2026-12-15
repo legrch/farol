@@ -3,12 +3,12 @@ package boot
 import (
 	"context"
 	"errors"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"reflect"
 	"strings"
 	"testing"
 
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 

@@ -2,9 +2,10 @@ package boot
 
 import (
 	"context"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"sync"
 	"testing"
+
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 )
 
 func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {

@@ -2,11 +2,11 @@ package boot
 
 import (
 	"context"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )

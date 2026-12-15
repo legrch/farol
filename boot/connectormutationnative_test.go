@@ -5,7 +5,6 @@ package boot
 import (
 	"context"
 	"encoding/json"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"net"
 	"os"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/pkg/ipc"
 )
 

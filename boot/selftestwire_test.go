@@ -3,11 +3,11 @@ package boot
 import (
 	"context"
 	"encoding/json"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
