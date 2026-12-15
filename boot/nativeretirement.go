@@ -149,7 +149,7 @@ func (r *NativeRuntime) retirementMethods() map[string]desktop.Method {
 			}
 			// Close the reader before any retirement IO. This releases its gate
 			// before Capture takes the handoff gate; no reverse lock ordering.
-			r.historyAuthority.close()
+			r.historyAuthority.Close()
 			if err := r.settingsDelivery.freezeForRetirement(ctx); err != nil {
 				return retirementOutcome("", nil, err)
 			}

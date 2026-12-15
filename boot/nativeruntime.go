@@ -14,6 +14,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
@@ -67,7 +68,7 @@ type NativeRuntime struct {
 	freshCloseMu             sync.Mutex
 	freshCloseAttempted      bool
 	historicalProcessUnknown bool
-	historyAuthority         *historyReadAuthority
+	historyAuthority         *chathistory.Authority
 	history                  *chathandoff.HistoryReader
 	retiredArchive           *chatarchive.Service
 	codexRead                *nativeCodexRead
@@ -288,7 +289,7 @@ func (r *NativeRuntime) Close() error {
 }
 
 func (r *NativeRuntime) closeResources() error {
-	r.historyAuthority.close()
+	r.historyAuthority.Close()
 	if r.cancel != nil {
 		r.cancel()
 	}
