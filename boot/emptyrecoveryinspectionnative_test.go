@@ -166,7 +166,7 @@ func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted 
 	} else {
 		binding = head.Record.Consumption.NextBinding
 	}
-	in := emptyRecoveryInspectionInput{Profile: launch.Profile, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]chatport.ComputerSettledRecord](t, expected), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: binding, HeadDigest: head.Digest, LifecycleDigest: l.SnapshotDigest, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
+	in := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]chatport.ComputerSettledRecord](t, expected), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: binding, HeadDigest: head.Digest, LifecycleDigest: l.SnapshotDigest, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 	if interrupted {
 		in.Interrupted = &interruptedRetirementInput{OriginalHandoffID: head.Record.Publication.HandoffID, ExpectedACKDigest: head.Digest}
 	}
@@ -249,7 +249,7 @@ func TestNativeEmptyRecoveryInspectionRefusesWholeNamespaceAndLateTaskChange(t *
 func TestNativeEmptyRecoveryInspectionCommandUsesBoundedReadonlyProjection(t *testing.T) {
 	in := emptyRecoveryFixture(t)
 	binding := in.Profile
-	in.Profile = ProfileBinding{}
+	in.Profile = emptyRecoveryProfile{}
 	raw, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
@@ -429,7 +429,7 @@ func TestNativeSeamEmptyRecoveryObservationAndOutputBytes(t *testing.T) {
 				return
 			}
 			binding := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = emptyRecoveryProfile{}
 			raw, err := json.Marshal(in)
 			if err != nil {
 				t.Fatal(err)
@@ -543,7 +543,7 @@ func TestNativeEmptyRecoveryInspectionCommandDeliveryFailures(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			in := emptyRecoveryFixture(t)
 			binding := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = emptyRecoveryProfile{}
 			raw, err := json.Marshal(in)
 			if err != nil {
 				t.Fatal(err)
@@ -585,7 +585,7 @@ func TestNativeEmptyRecoveryInspectionCommandDeliveryFailures(t *testing.T) {
 	t.Run("full-observer", func(t *testing.T) {
 		in := emptyRecoveryFixture(t)
 		binding := in.Profile
-		in.Profile = ProfileBinding{}
+		in.Profile = emptyRecoveryProfile{}
 		raw, err := json.Marshal(in)
 		if err != nil {
 			t.Fatal(err)

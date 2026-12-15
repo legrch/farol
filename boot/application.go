@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	"github.com/legrch/farol/modules/release/app/services/execution"
 	"github.com/legrch/farol/modules/release/app/services/helperinput"
 	"github.com/legrch/farol/modules/release/app/services/helperprotocol"
@@ -96,18 +97,10 @@ func oneShotCommands() (cli.Table, error) {
 		cli.Command{Name: "publish-installed-slot-binding", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 			return runInstalledSlotBinding(args, out, diagnostics)
 		}},
-		cli.Command{Name: "prepare-empty-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runEmptyRecoveryPreparation(args, in, out, diagnostics)
-		}},
-		cli.Command{Name: "inspect-empty-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runEmptyRecoveryInspection(args, in, out, diagnostics)
-		}},
-		cli.Command{Name: "inspect-prepared-empty-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runPreparedEmptyInspection(args, in, out, diagnostics)
-		}},
-		cli.Command{Name: "prepare-installed-empty-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runInstalledEmptyRecoveryPreparation(args, in, out, diagnostics)
-		}},
+		recoverycommand.NewPrepare(chatRecovery()),
+		recoverycommand.NewInspect(chatRecovery()),
+		recoverycommand.NewInspectPrepared(chatRecovery()),
+		recoverycommand.NewPrepareInstalled(chatRecovery()),
 		cli.Command{Name: "inspect-native-state", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 			return runNativeStateInspection(args, out, diagnostics, inspectNativeState)
 		}},

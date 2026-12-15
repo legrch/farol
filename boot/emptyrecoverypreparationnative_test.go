@@ -17,13 +17,18 @@ import (
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 )
 
+// refusePendingEmptyRecovery takes a profile binding in either spelling: the
+// selection's port value or the native binding.
+func refusePendingEmptyRecovery[P ProfileBinding | emptyRecoveryProfile](p P) error {
+	return recoverynative.RefusePending(ProfileBinding(p))
+}
+
 // Test-only renames of the native recovery helpers that moved to Chat infra,
 // so the existing native tests read unchanged.
 var (
-	emptyRecoveryArchiveFiles  = recoverynative.ArchiveFiles
-	emptyRecoveryPendingPath   = recoverynative.PendingPath
-	refusePendingEmptyRecovery = recoverynative.RefusePending
-	sameEmptyRecoveryStat      = recoverynative.SameStat
+	emptyRecoveryArchiveFiles = recoverynative.ArchiveFiles
+	emptyRecoveryPendingPath  = recoverynative.PendingPath
+	sameEmptyRecoveryStat     = recoverynative.SameStat
 )
 
 // Real disposable native preservation/owners/retirement. Initiating host ACK
@@ -54,13 +59,13 @@ func TestNativeEmptyRecoveryPreparationPreservesAndRetiresNewOwner(t *testing.T)
 	if _, err := prepareEmptyRecovery(context.Background(), in, func(chatport.HandoffPublication) error { t.Fatal("replayed ACK"); return nil }); err == nil {
 		t.Fatal("recovery replay")
 	}
-	launch := NativeLaunch{Profile: in.Profile, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: in.Profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "normal-next-host", ChildLaunchID: "normal-next-child", PreviousHostDrainConfirmed: true}
+	launch := NativeLaunch{Profile: ProfileBinding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: in.Profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "normal-next-host", ChildLaunchID: "normal-next-child", PreviousHostDrainConfirmed: true}
 	if runtime, err := NewNativeRuntime(context.Background(), launch, "normal-next"); err == nil {
 		runtime.Close()
 		t.Fatal("pending maintenance permitted runtime")
 	}
 	terminal := wire.CoreTerminalObservation{HandoffId: ack.HandoffId, ReceiptDigest: ack.ReceiptDigest, AckDigest: ack.AckDigest, BackendGeneration: in.Selection.Next.BackendGeneration, HostLifetimeId: in.Selection.HostLifetimeID, ChildLaunchId: in.Selection.ChildLaunchID, ExitCode: "0", Signal: "", Forced: false}
-	if err := recordNativeTerminal(context.Background(), in.Profile, terminal, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
+	if err := recordNativeTerminal(context.Background(), ProfileBinding(in.Profile), terminal, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	// Explicit qualified-host completion fixture. No fake Quit and no deletion

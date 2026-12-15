@@ -114,7 +114,7 @@ func TestNativeInstalledEmptyPreparationRequiresItsOwnModeAndOriginalACK(t *test
 		t.Run(strconv.FormatBool(wrong), func(t *testing.T) {
 			in := installedEmptyRecoveryFixture(t)
 			profile := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = emptyRecoveryProfile{}
 			raw, err := json.Marshal(in)
 			if err != nil {
 				t.Fatal(err)
