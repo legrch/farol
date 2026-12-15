@@ -495,3 +495,99 @@ func (r *retainSendRecorder) RetainSend(ctx context.Context, id string, knownSen
 	r.err = err
 	return e, err
 }
+
+// NF-1512-STATE: after Close and a new Open, the closed slot's socket method
+// stays bound to that closed slot. A late callback from the old endpoint can
+// neither observe the new slot nor acknowledge or confirm its armed status
+// check, with or without the exact check ID; the new socket still can.
+func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
+	previousBuildID := BuildID
+	BuildID = strings.Repeat("b", 64)
+	defer func() { BuildID = previousBuildID }()
+	s, journal, _, endpoint, input := newConnectorFixture(t)
+	hash := sha256.Sum256([]byte("visible-challenge"))
+	value := hex.EncodeToString(hash[:])
+	input.ChallengeSha256 = &value
+	first, err := s.Open(context.Background(), "open", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSocket := endpoint.methods["computer.connector.verification"]
+	if _, err = s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: first.Endpoint.Binding}); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := s.Open(context.Background(), "reopen", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Shutdown(); err != nil {
+			t.Error(err)
+		}
+	})
+	newSocket := endpoint.methods["computer.connector.verification"]
+	ctx := context.Background()
+	out, err := verificationInvoke(t, s.verificationMethod(s.current), wire.ComputerConnectorVerify{
+		Challenge: "visible-challenge", WorkspaceId: "work", CallId: "reopened-attachment",
+	})
+	_ = verificationState(t, out, err)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(base, "farol-state", "go-core", "computer")
+	if err = os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := accessrepo.Create(root, accessrepo.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, journal.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	current, err := s.CurrentConnectionCheck(ctx)
+	if err != nil || !current.ProofCurrent {
+		t.Fatal("reopened proof", err)
+	}
+	id := "0311add3-b03c-4f89-b916-aea6a0a39244"
+	if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
+		t.Fatal("claim", first, err)
+	}
+	prepared, _, err := owner.Prepare(ctx, id, connectorsvc.ConnectionCheckSelection{
+		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
+		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
+		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
+	})
+	if err != nil || prepared.Scope == nil || prepared.Scope.CheckID == "" {
+		t.Fatal("prepare", err)
+	}
+	if _, err = owner.Arm(ctx, id); err != nil {
+		t.Fatal("arm", err)
+	}
+	if _, err = owner.RetainSend(ctx, id, true); err != nil {
+		t.Fatal("send", err)
+	}
+	argumentFree := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding}
+	exact := argumentFree
+	exact.CheckId = &prepared.Scope.CheckID
+	for _, q := range []wire.ComputerConnectorVerificationQuery{argumentFree, exact} {
+		out, err = verificationInvoke(t, oldSocket, q)
+		if err == nil && out != nil && out.Status == "ok" || owner.ReceiptAvailable(ctx, id) {
+			t.Fatal("the closed slot's socket observed or acknowledged the new slot", out, err)
+		}
+	}
+	if _, err = owner.Confirm(ctx, id); err == nil {
+		t.Fatal("an old socket callback confirmed the new slot's check")
+	}
+	out, err = verificationInvoke(t, newSocket, argumentFree)
+	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !owner.ReceiptAvailable(ctx, id) {
+		t.Fatal("the new slot's own socket was not observed")
+	}
+	if confirmed, err := owner.Confirm(ctx, id); err != nil || confirmed.Phase != check.Verified {
+		t.Fatal("new slot's check was not confirmed", err)
+	}
+}

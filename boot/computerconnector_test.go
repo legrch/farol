@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1065,5 +1066,72 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 				t.Fatal("altered digest accepted")
 			}
 		})
+	}
+}
+
+// connectorRegistry lists each method name with its Concurrent flag, sorted.
+func connectorRegistry(methods map[string]desktop.Method) []string {
+	var out []string
+	for name, method := range methods {
+		out = append(out, fmt.Sprintf("%s concurrent=%t", name, method.Concurrent))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Registry parity: the host-pipe connector methods and the socket methods one
+// Open registers (with the mutation ledger and a shell producer selected) keep
+// their exact names and Concurrent flags across the connector moves.
+func TestComputerConnectorRegistryParity(t *testing.T) {
+	s, _, _, endpoint, in := newConnectorFixture(t)
+	deps, _, _ := chatMutationDependencies()
+	var err error
+	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+		t.Fatal(err)
+	}
+	s.processes = func(context.Context, *execution.Lease, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+		return nil, nil, errors.New("fixture has no shell producer")
+	}
+	host := []string{
+		"computer.connector.close concurrent=false",
+		"computer.connector.health concurrent=false",
+		"computer.connector.open concurrent=false",
+		"computer.connector.polling concurrent=false",
+		"computer.connector.verification concurrent=false",
+		"computer.process.audit concurrent=true",
+		"computer.selftest.history concurrent=true",
+		"computer.selftest.marker.begin concurrent=true",
+		"computer.selftest.marker.history concurrent=true",
+		"computer.selftest.observe concurrent=true",
+		"computer.selftest.reserve concurrent=true",
+		"computer.selftest.start concurrent=true",
+	}
+	if got := connectorRegistry(s.Methods()); !slices.Equal(got, host) {
+		t.Fatalf("host registry changed:\n%s", strings.Join(got, "\n"))
+	}
+	if _, err := s.Open(context.Background(), "open", in); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Shutdown() })
+	socket := []string{
+		"computer.connector.catalogueverify concurrent=false",
+		"computer.connector.verification concurrent=false",
+		"computer.connector.verify concurrent=false",
+		"computer.process.cancel concurrent=true",
+		"computer.process.read concurrent=true",
+		"computer.process.start concurrent=true",
+		"computer.workspace.bootstrap concurrent=false",
+		"computer.workspace.catalogue concurrent=false",
+		"computer.workspace.edit concurrent=true",
+		"computer.workspace.list concurrent=false",
+		"computer.workspace.mutation.read concurrent=true",
+		"computer.workspace.read concurrent=false",
+		"computer.workspace.readdiagnosticauthorize concurrent=false",
+		"computer.workspace.remove concurrent=true",
+		"computer.workspace.search concurrent=false",
+		"computer.workspace.write concurrent=true",
+	}
+	if got := connectorRegistry(endpoint.methods); !slices.Equal(got, socket) {
+		t.Fatalf("socket registry changed:\n%s", strings.Join(got, "\n"))
 	}
 }
