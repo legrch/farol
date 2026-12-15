@@ -16,3 +16,6 @@ func (*ConnectorListener) Endpoint() wire.ComputerConnectorEndpoint {
 	return wire.ComputerConnectorEndpoint{}
 }
 func (*ConnectorListener) Close(context.Context) error { return ErrConnectorUnavailable }
+func (*ConnectorListener) PublishLaunch(context.Context, []byte) (string, string, error) {
+	return "", "", ErrConnectorUnavailable
+}

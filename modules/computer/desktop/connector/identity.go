@@ -102,3 +102,12 @@ func NewListener(listener *desktop.ConnectorListener) Listener { return Listener
 func (l Listener) Endpoint() domain.Endpoint { return EndpointFromWire(l.listener.Endpoint()) }
 
 func (l Listener) Close(ctx context.Context) error { return l.listener.Close(ctx) }
+
+// PublishLaunch hands the one original launch publication to the wrapped
+// listener. A failed start has no listener and refuses it.
+func (l Listener) PublishLaunch(ctx context.Context, data []byte) (string, string, error) {
+	if l.listener == nil {
+		return "", "", desktop.ErrConnectorUnavailable
+	}
+	return l.listener.PublishLaunch(ctx, data)
+}
