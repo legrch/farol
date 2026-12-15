@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"time"
 
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/transport/cli"
@@ -20,7 +21,7 @@ import (
 // --expected-build pins this observer, never replaces the original BuildID.
 func runPreparedEmptyInspection(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	binding, ok := cli.Binding(args, BuildID)
-	if !ok || !emptyRecoveryDevRoot(binding.Root) {
+	if !ok || !(validProfilePath(binding.Root) && recoverydomain.DevRoot(binding.Root)) {
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)

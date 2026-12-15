@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"path/filepath"
 	"reflect"
 	"time"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/cli"
 )
@@ -42,9 +42,9 @@ func runInstalledEmptyRecoveryPreparation(args []string, in io.Reader, out, diag
 
 func runSelectedEmptyRecoveryPreparationDeadline(args []string, in io.Reader, out, diagnostics io.Writer, deadline time.Time, installed bool) (code int) {
 	binding, ok := cli.Binding(args, BuildID)
-	allowedRoot := emptyRecoveryDevRoot(binding.Root)
+	allowedRoot := validProfilePath(binding.Root) && recoverydomain.DevRoot(binding.Root)
 	if installed {
-		allowedRoot = emptyRecoveryInstalledRoot(binding.Root)
+		allowedRoot = validProfilePath(binding.Root) && recoverydomain.InstalledRoot(binding.Root)
 	}
 	if !ok || !allowedRoot {
 		return 2
@@ -123,29 +123,4 @@ func runSelectedEmptyRecoveryPreparationDeadline(args []string, in io.Reader, ou
 		return 1
 	}
 	return 0
-}
-
-// Trusted launch identity and held native claims are still required separately.
-// Scope is deliberately narrower than the general inspection/serve modes.
-// Disposable qualification uses the same Dev namespace under a private parent.
-func emptyRecoveryDevRoot(root string) bool {
-	if !validProfilePath(root) || filepath.Base(root) != "go-core" {
-		return false
-	}
-	state := filepath.Dir(root)
-	if filepath.Base(state) != "farol-state" {
-		return false
-	}
-	name := filepath.Base(filepath.Dir(state))
-	return name == "Farol Dev" || name == "Farol DEV"
-}
-
-// Same physical layout as production startup; the trusted host still pins the
-// owner HOME, executable, original records, leases and process absence.
-func emptyRecoveryInstalledRoot(root string) bool {
-	if !validProfilePath(root) || filepath.Base(root) != "go-core" {
-		return false
-	}
-	state := filepath.Dir(root)
-	return filepath.Base(state) == "farol-state" && filepath.Base(filepath.Dir(state)) == "io.github.legrch.farol"
 }

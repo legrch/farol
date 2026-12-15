@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 type emptyRecoveryTestInput struct{ *bytes.Buffer }
@@ -28,7 +31,8 @@ func TestEmptyRecoveryPreparationCommandRejectsInvalidInputBeforeEffects(t *test
 
 func TestEmptyRecoveryPreparationDevScopeBeforeIO(t *testing.T) {
 	for _, name := range []string{"Farol Dev", "Farol DEV"} {
-		if !emptyRecoveryDevRoot("/private/tmp/" + name + "/farol-state/go-core") {
+		root := "/private/tmp/" + name + "/farol-state/go-core"
+		if !(validProfilePath(root) && recoverydomain.DevRoot(root)) {
 			t.Fatal("qualified Dev namespace refused", name)
 		}
 	}
@@ -41,7 +45,7 @@ func TestEmptyRecoveryPreparationDevScopeBeforeIO(t *testing.T) {
 	} {
 		args := []string{"--profile", "synthetic", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
 		var diagnostics bytes.Buffer
-		if emptyRecoveryDevRoot(root) || runEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
+		if (validProfilePath(root) && recoverydomain.DevRoot(root)) || runEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
 			t.Fatal("non-Dev root passed effectful CLI admission", root)
 		}
 	}
@@ -71,11 +75,11 @@ func TestInstalledEmptyRecoveryPreparationScopeBeforeIO(t *testing.T) {
 	} {
 		args := []string{"--profile", "synthetic", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
 		var diagnostics bytes.Buffer
-		if emptyRecoveryInstalledRoot(root) || runInstalledEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
+		if (validProfilePath(root) && recoverydomain.InstalledRoot(root)) || runInstalledEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
 			t.Fatal("non-installed namespace reached IO", root)
 		}
 	}
-	if !emptyRecoveryInstalledRoot("/private/tmp/io.github.legrch.farol/farol-state/go-core") {
+	if root := "/private/tmp/io.github.legrch.farol/farol-state/go-core"; !(validProfilePath(root) && recoverydomain.InstalledRoot(root)) {
 		t.Fatal("fixed installed namespace refused")
 	}
 }
@@ -207,6 +211,49 @@ func TestEmptyRecoveryPreparationRefusalBytesBeforeEffects(t *testing.T) {
 		}
 		if len(in.read) != 1 || len(out.write) != 1 || !in.read[0].Equal(out.write[0]) || in.read[0].Before(before.Add(5*time.Second)) || in.read[0].After(after.Add(5*time.Second)) {
 			t.Fatalf("%s deadlines = %v / %v", root, in.read, out.write)
+		}
+	}
+}
+
+// The root namespaces moved to the Chat domain, which may not use
+// path/filepath. Behind the profile-path validation every caller applies
+// first, they answer exactly as the original filepath-based predicates did.
+func TestEmptyRecoveryRootNamespacesMatchTheirFilepathOriginal(t *testing.T) {
+	originalDev := func(root string) bool {
+		if !validProfilePath(root) || filepath.Base(root) != "go-core" {
+			return false
+		}
+		state := filepath.Dir(root)
+		if filepath.Base(state) != "farol-state" {
+			return false
+		}
+		name := filepath.Base(filepath.Dir(state))
+		return name == "Farol Dev" || name == "Farol DEV"
+	}
+	originalInstalled := func(root string) bool {
+		if !validProfilePath(root) || filepath.Base(root) != "go-core" {
+			return false
+		}
+		state := filepath.Dir(root)
+		return filepath.Base(state) == "farol-state" && filepath.Base(filepath.Dir(state)) == "io.github.legrch.farol"
+	}
+	var roots []string
+	for _, parent := range []string{"", "/private/tmp", "/Users/owner/Library/Application Support", "/a/../b", "/x//y", "relative", "/tmp/\x01"} {
+		for _, namespace := range []string{"Farol Dev", "Farol DEV", "Farol dev", "Farol", "io.github.legrch.farol", "io.github.legrch.farol.dev", "Farol Dev copy", ".", ".."} {
+			for _, state := range []string{"farol-state", "farol-state/", "state", "farol-state/../farol-state"} {
+				for _, leaf := range []string{"go-core", "go-core/", "go-core/.", "other", ""} {
+					roots = append(roots, parent+"/"+namespace+"/"+state+"/"+leaf, namespace+"/"+state+"/"+leaf)
+				}
+			}
+		}
+	}
+	roots = append(roots, "", "/", "/go-core", "/farol-state/go-core", "//farol-state/go-core", "/Farol Dev/farol-state/go-core\x00")
+	for _, root := range roots {
+		if got, want := validProfilePath(root) && recoverydomain.DevRoot(root), originalDev(root); got != want {
+			t.Errorf("Dev %q = %v, original %v", root, got, want)
+		}
+		if got, want := validProfilePath(root) && recoverydomain.InstalledRoot(root), originalInstalled(root); got != want {
+			t.Errorf("installed %q = %v, original %v", root, got, want)
 		}
 	}
 }

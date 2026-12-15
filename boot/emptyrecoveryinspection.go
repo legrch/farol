@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
@@ -66,7 +67,7 @@ type emptyRecoveryChatClaims struct {
 }
 
 func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInput, visit func(emptyRecoveryInspection, *emptyRecoveryChatClaims) error) (resultErr error) {
-	if in.InstalledPreserved && (in.InstalledEmpty || in.UnacknowledgedDev || in.Interrupted != nil || !emptyRecoveryInstalledRoot(in.Profile.Root) || len(in.Mutations) != 0 || len(in.Preserved) == 0) {
+	if in.InstalledPreserved && (in.InstalledEmpty || in.UnacknowledgedDev || in.Interrupted != nil || !(validProfilePath(in.Profile.Root) && recoverydomain.InstalledRoot(in.Profile.Root)) || len(in.Mutations) != 0 || len(in.Preserved) == 0) {
 		return emptyrecovery.Refused
 	}
 	if in.ColdRestartBeforeBootSession != "" && !in.InstalledPreserved {
@@ -75,10 +76,10 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 	if !in.InstalledPreserved && len(in.Preserved) != 0 {
 		return emptyrecovery.Refused
 	}
-	if in.InstalledEmpty && (in.UnacknowledgedDev || in.Interrupted != nil || !emptyRecoveryInstalledRoot(in.Profile.Root) || len(in.Mutations) != 0) {
+	if in.InstalledEmpty && (in.UnacknowledgedDev || in.Interrupted != nil || !(validProfilePath(in.Profile.Root) && recoverydomain.InstalledRoot(in.Profile.Root)) || len(in.Mutations) != 0) {
 		return emptyrecovery.Refused
 	}
-	if in.UnacknowledgedDev && (in.Interrupted != nil || !emptyRecoveryDevRoot(in.Profile.Root)) {
+	if in.UnacknowledgedDev && (in.Interrupted != nil || !(validProfilePath(in.Profile.Root) && recoverydomain.DevRoot(in.Profile.Root))) {
 		return emptyrecovery.Refused
 	}
 	if ctx == nil || ctx.Err() != nil || visit == nil || !validProfileBinding(in.Profile) || !desktop.ValidID(in.OwnerID) || !desktop.ValidID(in.ComputerID) || in.Selection.BuildID != BuildID || in.Selection.Current.ProfileID != in.Profile.ProfileID || in.Selection.Current.ParentRoot.Device != in.Profile.Device || in.Selection.Current.ParentRoot.Inode != in.Profile.Inode {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/cli"
 )
@@ -49,7 +50,7 @@ func runPreservedProfileInspectionDeadline(args []string, in io.Reader, out, dia
 		}
 	}()
 	binding, ok := cli.Binding(args, BuildID)
-	if !ok || !emptyRecoveryDevRoot(binding.Root) {
+	if !ok || !(validProfilePath(binding.Root) && recoverydomain.DevRoot(binding.Root)) {
 		return 2
 	}
 	original, cancel := context.WithDeadline(context.Background(), until)

@@ -13,6 +13,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/cli"
 )
@@ -33,7 +34,7 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 		}
 	}()
 	binding, ok := cli.Binding(args, BuildID)
-	if !ok || !emptyRecoveryDevRoot(binding.Root) {
+	if !ok || !(validProfilePath(binding.Root) && recoverydomain.DevRoot(binding.Root)) {
 		return 2
 	}
 	original, cancel := context.WithDeadline(context.Background(), deadline)
