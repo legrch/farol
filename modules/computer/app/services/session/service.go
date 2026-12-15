@@ -60,6 +60,7 @@ type Dependencies[A any] struct {
 	Codec    port.ConnectorCodec
 	Parts    port.ConnectorParts[A, *Slot[A]]
 	Journal  port.AccessRepository
+	Observer port.ConnectorObserver[A]
 
 	// Checks and Verifier serve the connection check and the verification;
 	// a nil port refuses the operation that needs it.
@@ -86,6 +87,7 @@ type Service[A any] struct {
 	codec        port.ConnectorCodec
 	parts        port.ConnectorParts[A, *Slot[A]]
 	journal      port.AccessRepository
+	observer     port.ConnectorObserver[A]
 	checks       port.CheckStore
 	verifier     port.ConnectorVerifier[A]
 
@@ -107,12 +109,12 @@ var ErrDependencies = errors.New("session: missing dependency")
 // New returns the Service over its ports.
 func New[A any](d Dependencies[A]) (*Service[A], error) {
 	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil || d.Unavailable == nil ||
-		d.Settings == nil || d.Gate == nil || d.Recovery == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil {
+		d.Settings == nil || d.Gate == nil || d.Recovery == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
 		return nil, ErrDependencies
 	}
 	return &Service[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
 		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
-		recovery: d.Recovery, home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal,
+		recovery: d.Recovery, home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,
 		checks: d.Checks, verifier: d.Verifier}, nil
 }
 

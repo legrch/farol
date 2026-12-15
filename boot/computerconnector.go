@@ -107,7 +107,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 	var err error
 	s.session, err = session.New(session.Dependencies[*connectorParts]{Lifetime: lifetime, Cancel: cancel, Admission: admission.New(), Clock: clock,
 		Timers: systemclock.System{}, Root: s, OriginalStop: originalStop, Restriction: restriction, Unavailable: computerUnavailable,
-		Settings: s, Gate: s, Recovery: s, Home: s, IDs: s, Codec: s, Parts: s, Journal: s, Checks: s, Verifier: s})
+		Settings: s, Gate: s, Recovery: s, Home: s, IDs: s, Codec: s, Parts: s, Journal: s, Observer: s, Checks: s, Verifier: s})
 	if err != nil {
 		cancel()
 		return nil, computerUnavailable()
