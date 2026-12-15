@@ -7,14 +7,13 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	modelct "github.com/legrch/farol/modules/task/contracts/modelpolicy"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // composeResolve is the resolve action alone, so its method set stays closed.
+// composeResolve is the resolve action alone, taken from the production registry.
 func composeResolve() map[string]desktop.Method {
-	service, _ := composeService()
-	return map[string]desktop.Method{"task.model.resolve": resolve(modelct.New(service))}
+	return map[string]desktop.Method{"task.model.resolve": registry()["task.model.resolve"]}
 }
 
 const modelPolicyFixture = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`

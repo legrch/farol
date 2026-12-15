@@ -21,10 +21,16 @@ func composeService() (*modelapp.Service, modelnative.JSONDecoder) {
 	return modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"}), decoder
 }
 
-// compose is the describe action alone, so its method set stays closed.
-func compose() map[string]desktop.Method {
+// registry is the production method set, built exactly as boot builds it, so
+// every outcome test reaches its handler through the real registration.
+func registry() map[string]desktop.Method {
 	service, decoder := composeService()
-	return map[string]desktop.Method{"task.models.describe": describe(modelct.NewCatalogue(service, decoder))}
+	return Methods(modelct.New(service), modelct.NewCatalogue(service, decoder))
+}
+
+// compose is the describe action alone, taken from the production registry.
+func compose() map[string]desktop.Method {
+	return map[string]desktop.Method{"task.models.describe": registry()["task.models.describe"]}
 }
 
 // catalogueConfigFixture is this test's own policy config, independent of the
