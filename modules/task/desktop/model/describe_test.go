@@ -15,11 +15,16 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// compose builds the real decoder, digester and service exactly as boot does.
-func compose() map[string]desktop.Method {
+// composeService builds the real decoder, digester and service exactly as boot does.
+func composeService() (*modelapp.Service, modelnative.JSONDecoder) {
 	decoder := modelnative.JSONDecoder{}
-	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	return Methods(modelct.NewCatalogue(service, decoder))
+	return modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"}), decoder
+}
+
+// compose is the describe action alone, so its method set stays closed.
+func compose() map[string]desktop.Method {
+	service, decoder := composeService()
+	return map[string]desktop.Method{"task.models.describe": describe(modelct.NewCatalogue(service, decoder))}
 }
 
 // catalogueConfigFixture is this test's own policy config, independent of the
