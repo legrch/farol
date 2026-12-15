@@ -7,7 +7,6 @@ import (
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -23,7 +22,7 @@ func discoverPreservedProfile(ctx context.Context, in preservedProfileInspection
 		return err
 	}
 	// Capture the complete caller selection before any native observation.
-	in.Mutations = append([]mutationrepo.ExpectedOwnerRecord(nil), in.Mutations...)
+	in.Mutations = append([]chatport.ComputerOwnerRecord(nil), in.Mutations...)
 	scope, err := discoverPreservedProfileScope(ctx, in)
 	if err != nil || ctx.Err() != nil {
 		return errors.Join(err, ctx.Err())

@@ -8,11 +8,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -162,7 +165,7 @@ func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted 
 	} else {
 		binding = head.Record.Consumption.NextBinding
 	}
-	in := emptyRecoveryInspectionInput{Profile: launch.Profile, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: expected, Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: binding, HeadDigest: head.Digest, LifecycleDigest: l.SnapshotDigest, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
+	in := emptyRecoveryInspectionInput{Profile: launch.Profile, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]chatport.ComputerSettledRecord](t, expected), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: binding, HeadDigest: head.Digest, LifecycleDigest: l.SnapshotDigest, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 	if interrupted {
 		in.Interrupted = &interruptedRetirementInput{OriginalHandoffID: head.Record.Publication.HandoffID, ExpectedACKDigest: head.Digest}
 	}
@@ -310,6 +313,237 @@ func TestNativeEmptyRecoveryTaskBaselineSpansBothScanBoundaries(t *testing.T) {
 			})
 			if err == nil || calls != 2 {
 				t.Fatal("scan gap hid transient task membership", calls, err)
+			}
+		})
+	}
+}
+
+// Seam characterization (ADR-0003 C0). These pins are written against the
+// direct Computer stores first and must hold unchanged after the Chat peer
+// replaces them: the Computer observations a visitor receives are compared
+// byte for byte with the store's own value read directly afterwards, errors
+// keep their exact type and text, and the access claim precedes the mutation
+// claim. Fixture limits are those of the original fixtures they reuse.
+func seamConvert[T any](t *testing.T, value any) T {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out T
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func seamJSON(t *testing.T, value any) string {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// seamError renders the whole wrapped error tree: every node's type and text.
+func seamError(err error) string {
+	if err == nil {
+		return "<nil>"
+	}
+	var children []string
+	switch e := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, child := range e.Unwrap() {
+			children = append(children, seamError(child))
+		}
+	case interface{ Unwrap() error }:
+		if child := e.Unwrap(); child != nil {
+			children = append(children, seamError(child))
+		}
+	}
+	node := fmt.Sprintf("%T(%v)", err, err)
+	if len(children) == 0 {
+		return node
+	}
+	return node + "[" + strings.Join(children, "; ") + "]"
+}
+
+// The store's own closed access observation, read after the composite released it.
+func seamDirectAccess(t *testing.T, computer string, profileID, ownerID, computerID string, digest [32]byte) string {
+	t.Helper()
+	var direct string
+	if err := accessrepo.WithClosedInspection(context.Background(), computer, accessrepo.Binding{ProfileID: profileID, OwnerID: ownerID, ComputerID: computerID}, digest, func(v accessrepo.ClosedInspection) error {
+		direct = seamJSON(t, v)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return direct
+}
+
+func seamMutationRoot(t *testing.T, computer string) mutationrepo.Root {
+	t.Helper()
+	q, err := os.Lstat(computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := q.Sys().(*syscall.Stat_t)
+	return mutationrepo.Root{Path: computer, Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}
+}
+
+func seamDirectSettled(t *testing.T, computer string, in emptyRecoveryInspectionInput) string {
+	t.Helper()
+	var direct string
+	if _, err := mutationrepo.InspectSettled(context.Background(), seamMutationRoot(t, computer), mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, seamConvert[[]mutationrepo.ExpectedSettledRecord](t, in.Mutations), func(v mutationrepo.SettledInspection) error {
+		direct = seamJSON(t, v)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return direct
+}
+
+func seamDirectInterrupted(t *testing.T, computer string, in emptyRecoveryInspectionInput) string {
+	t.Helper()
+	var direct string
+	if _, err := mutationrepo.InspectInterruptedChatSettled(context.Background(), seamMutationRoot(t, computer), mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, seamConvert[[]mutationrepo.ExpectedSettledRecord](t, in.Mutations), func(v mutationrepo.InterruptedChatSettledInspection) error {
+		direct = seamJSON(t, v)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return direct
+}
+
+type seamRetained struct{ Key, SHA256 string }
+
+func seamSortedRetained(t *testing.T, records any) []seamRetained {
+	t.Helper()
+	raw, err := json.Marshal(records)
+	var values []seamRetained
+	if err != nil || json.Unmarshal(raw, &values) != nil {
+		t.Fatal("retained records", err)
+	}
+	sort.Slice(values, func(i, j int) bool { return values[i].Key < values[j].Key })
+	return values
+}
+
+func TestNativeSeamEmptyRecoveryObservationAndOutputBytes(t *testing.T) {
+	for _, mode := range []string{"settled", "interrupted"} {
+		t.Run(mode, func(t *testing.T) {
+			in := emptyRecoveryFixtureStateAt(t, true, mode == "interrupted")
+			computer := filepath.Join(in.Profile.Root, "computer")
+			var access, retained string
+			visits := 0
+			err := inspectEmptyRecovery(context.Background(), in, func(v emptyRecoveryInspection) error {
+				visits++
+				access = seamJSON(t, v.Access)
+				if mode == "interrupted" {
+					if v.InterruptedRetained == nil || v.EmptyRetained != nil || v.PreservedRetained != nil {
+						t.Fatal("wrong mutation branch")
+					}
+					retained = seamJSON(t, *v.InterruptedRetained)
+				} else {
+					if v.InterruptedRetained != nil || v.EmptyRetained != nil || v.PreservedRetained != nil {
+						t.Fatal("wrong mutation branch")
+					}
+					retained = seamJSON(t, v.Retained)
+				}
+				return nil
+			})
+			if err != nil || visits != 1 {
+				t.Fatal(seamError(err), visits)
+			}
+			if want := seamDirectAccess(t, computer, in.Profile.ProfileID, in.OwnerID, in.ComputerID, in.AccessDigest); access != want {
+				t.Fatalf("access observation bytes changed:\n got %s\nwant %s", access, want)
+			}
+			want := seamDirectSettled
+			if mode == "interrupted" {
+				want = seamDirectInterrupted
+			}
+			if direct := want(t, computer, in); retained != direct {
+				t.Fatalf("mutation observation bytes changed:\n got %s\nwant %s", retained, direct)
+			}
+			if mode == "interrupted" {
+				return
+			}
+			binding := in.Profile
+			in.Profile = ProfileBinding{}
+			raw, err := json.Marshal(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+			var out, diagnostics bytes.Buffer
+			if code := Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionCommandCloser{&out}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
+				t.Fatal(code, diagnostics.String())
+			}
+			var rows []string
+			for _, r := range seamSortedRetained(t, in.Mutations) {
+				rows = append(rows, fmt.Sprintf(`{"key":%q,"sha256":%q}`, r.Key, r.SHA256))
+			}
+			expected := fmt.Sprintf(`{"schema":"farol-empty-recovery-inspection/1","inspectionBuildId":%q,"profileId":%q,"observedChatGeneration":%q,"chatHandoffSha256":%q,"chatLifecycleSha256":%q,"computerAccessSha256":%q,"emptyHandoffSteps":4,"retainedMutationResults":[%s],"recoveryAuthorized":false}`+"\n",
+				BuildID, binding.ProfileID, in.Selection.Current.BackendGeneration, hex.EncodeToString(in.Selection.HeadDigest[:]), hex.EncodeToString(in.Selection.LifecycleDigest[:]), hex.EncodeToString(in.AccessDigest[:]), strings.Join(rows, ","))
+			if out.String() != expected {
+				t.Fatalf("command bytes changed:\n got %q\nwant %q", out.String(), expected)
+			}
+		})
+		if t.Failed() {
+			return
+		}
+	}
+}
+
+// Exact refusal classification per store, plus the lock-order witness: when
+// both the access digest and an expected mutation record are wrong, the access
+// refusal wins, so the mutation inspection cannot run outside the access claim.
+// The late-chat case is caught only by the composite's own final recheck.
+func TestNativeSeamEmptyRecoveryRefusalsAndLockOrder(t *testing.T) {
+	cases := map[string]string{
+		"access-digest":      "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
+		"access-binding":     "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]",
+		"missing-root":       "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nPROFILE_ROOT_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(PROFILE_ROOT_REFUSED)[*errors.joinError(PROFILE_ROOT_REFUSED)[*errors.joinError(PROFILE_ROOT_REFUSED)[*profile.Failure(PROFILE_ROOT_REFUSED)[profile.Code(PROFILE_ROOT_REFUSED)]]]]]]]]",
+		"expected-record":    "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_STORE_NOT_SETTLED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_STORE_NOT_SETTLED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_SETTLED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_SETTLED)[*mutation.Failure(COMPUTER_MUTATION_STORE_NOT_SETTLED)]]]]]]]",
+		"access-and-records": "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
+		"late-chat":          "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*mutation.Failure(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)]]]]]]]",
+	}
+	for _, kind := range []string{"access-digest", "access-binding", "missing-root", "expected-record", "access-and-records", "late-chat"} {
+		t.Run(kind, func(t *testing.T) {
+			in := emptyRecoveryFixture(t)
+			switch kind {
+			case "access-digest":
+				in.AccessDigest[0]++
+			case "access-binding":
+				in.ComputerID = "other-computer"
+			case "missing-root":
+				if err := os.RemoveAll(filepath.Join(in.Profile.Root, "computer", "mutations")); err != nil {
+					t.Fatal(err)
+				}
+			case "expected-record":
+				in.Mutations[0].SHA256 = strings.Repeat("f", 64)
+			case "access-and-records":
+				in.AccessDigest[0]++
+				in.Mutations[0].SHA256 = strings.Repeat("f", 64)
+			}
+			visits := 0
+			err := inspectEmptyRecovery(context.Background(), in, func(v emptyRecoveryInspection) error {
+				visits++
+				if kind == "late-chat" {
+					if err := os.WriteFile(filepath.Join(v.Chat.Path, "late-unknown"), []byte("retained"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return nil
+			})
+			wantVisits := 0
+			if kind == "late-chat" {
+				wantVisits = 1
+			}
+			if got := seamError(err); got != cases[kind] || visits != wantVisits {
+				t.Fatalf("refusal changed: %q visits=%d", got, visits)
 			}
 		})
 	}
