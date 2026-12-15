@@ -2,7 +2,8 @@
 // lifetime: the claim set of every consumed operation ID, and the bounded
 // operation ledger of original mutation, process and scratch attempts with
 // its admission state. It is their only owner; boot reaches them only through
-// these operations and, until P8 and P9, through a ledger Scope.
+// these operations, through a per-kind View and, until P9, through a ledger
+// Scope.
 //
 // Two owners with different lifetimes live here. A Service is the claim set
 // of one root: every Computer entry point, Chat included, claims through the

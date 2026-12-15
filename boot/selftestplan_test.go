@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 )
 
@@ -168,7 +169,7 @@ func TestSelfTestV3DirectoryCheckPrecedesCleanupAndRetainsUnknown(t *testing.T) 
 }
 
 func TestSelfTestUnsettledErrorNeverBecomesRefusal(t *testing.T) {
-	err := &connectorMutationUnsettled{cause: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}
+	err := &mutationsvc.Unsettled{Cause: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}
 	if out := selfTestFailure("write", "op", err); out.Status != "unknown" || out.Operation != "op" {
 		t.Fatal("unsettled classified as refusal", out)
 	}

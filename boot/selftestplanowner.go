@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -92,7 +93,7 @@ func (p *connectorSelfTestPlan) workspaceIDs() selfTestIDs { return p.ids }
 
 func selfTestFailure(name, operation string, err error) selfTestStep {
 	step := selfTestStep{Name: name, Status: "unknown", Operation: operation}
-	var unsettled *connectorMutationUnsettled
+	var unsettled *mutationsvc.Unsettled
 	if errors.As(err, &unsettled) {
 		return step
 	}

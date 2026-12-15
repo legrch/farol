@@ -86,6 +86,9 @@ type slotStub struct{}
 func (slotStub) Host() port.ConnectorHost                        { return port.ConnectorHost{} }
 func (slotStub) Publication() domain.Publication                 { return domain.Publication{} }
 func (slotStub) Execution() domain.Execution                     { return domain.Execution{} }
+func (slotStub) Binding() domain.Binding                         { return domain.Binding{} }
+func (slotStub) Sealed() authority.Approval                      { return authority.Approval{} }
+func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
 func (slotStub) Current(context.Context, func(bool) error) error { return nil }
 func (slotStub) Admit(context.Context, authority.Capability) (port.Execution, error) {

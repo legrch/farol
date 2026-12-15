@@ -51,8 +51,9 @@ type settingsMutationOperation struct {
 	settled         bool
 	contract        *mutationct.OwnerContract
 	scratch         *mutationsvc.OwnerService
-	scratchDone     chan struct{} // Original attempt, including terminal publication.
-	connector       *mutationsvc.ConnectorService
+	scratchDone     chan struct{}                 // Original attempt, including terminal publication.
+	connector       *mutationsvc.ConnectorService // the mutation attempt's engine once it finished
+	mutation        *mutationsvc.Attempt
 	process         *processsvc.Attempt
 	connectorScope  bool
 	stageScratch    bool // Set only by the trusted self-test admission owner.
@@ -105,6 +106,7 @@ func (s *SettingsMutationIngress) stagingHeld() bool {
 func (r *settingsMutationOperation) Finish(o ledgerdomain.Outcome) {
 	phase := o.Phase()
 	r.failure, r.pending, r.settled = o.Failure, phase == ledgerdomain.Pending, phase == ledgerdomain.Settled
+	r.connector = r.mutation.Service()
 }
 func (s *SettingsMutationIngress) selection(operation string, generation uint64) mutationsvc.OwnerSelection {
 	return mutationsvc.OwnerSelection{OperationID: operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID, ComputerGeneration: generation}

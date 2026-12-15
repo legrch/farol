@@ -2,204 +2,83 @@ package boot
 
 import (
 	"context"
-	"encoding/json"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
-	"strconv"
 	"sync"
 
-	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	"github.com/legrch/farol/modules/computer/app/services/session"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// The engine may have admitted or completed an effect before an error reaches
-// composition (for example, final disclosure after authority expires). Only its
-// retained result can settle that attempt; a typed policy error alone cannot.
-type connectorMutationUnsettled struct{ cause error }
-
-func (e *connectorMutationUnsettled) Error() string { return "connector_mutation_unsettled" }
-func (e *connectorMutationUnsettled) Unwrap() error { return e.cause }
-
-func connectorMutationTarget(op mutationct.Operation) (string, state.Kind) {
-	switch v := op.(type) {
-	case mutationct.Write:
-		return v.RelativePath, state.WriteKind
-	case mutationct.Edit:
-		return v.RelativePath, state.EditKind
-	case mutationct.Remove:
-		return v.RelativePath, state.RemoveKind
-	default:
-		return "", ""
-	}
+// mutationConnector is the connector mutation operations over the root's
+// current state.
+func (s *computerConnector) mutationConnector() *mutationsvc.Connector {
+	return mutationsvc.NewConnector(s.mutationDependencies())
 }
 
-// Trusted composition selects slot and the existing shared mutation owner.
-// External routing is a separate gate; this join opens no storage or endpoint.
-func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
-	return s.mutateForSelfTest(ctx, slot, operation, call, request, nil, nil)
-}
-
-func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest, run *selfTestRunLease, bounded *selfTestBoundWorkspace) (*mutationct.ConnectorResponse, error) {
-	if s == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.Attachment().route == nil || slot.Attachment().route.issuer == nil || slot.Attachment().guard == nil || slot.Attachment().guard.root != s.root ||
-		ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(call) {
-		return nil, mutationInvalid()
+// mutationDependencies reads the root's current state. Without this root's
+// ledger the operations refuse.
+func (s *computerConnector) mutationDependencies() mutationsvc.ConnectorDependencies {
+	d := mutationsvc.ConnectorDependencies{Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable}
+	if s == nil || s.root == nil {
+		return d
 	}
-	request.Operation = mutationInputCopy(request.Operation)
-	if err := mutationct.ValidateConnectorRequest(request); err != nil {
-		return nil, err
+	d.OwnerID, d.ComputerID, d.ProfileID, d.Clock = s.root.ownerID, s.root.computerID, s.root.peer.ProfileId, s.clock
+	if s.mutations == nil || s.mutations.computer != s.root {
+		return d
 	}
-	raw, err := json.Marshal(request)
-	if err != nil || len(raw) > 512*1024 {
-		return nil, mutationInvalid()
-	}
-	path, kind := connectorMutationTarget(request.Operation)
-	var native port.MutableWorkspace = s.mutations.dependencies.native
-	if run != nil {
-		if bounded == nil || bounded.native == nil || !bounded.binding.Valid() || bounded.binding.Creation.Identity.OperationID != run.operation || bounded.binding.Creation.WorkspaceID != run.workspace || request.WorkspaceID != run.workspace || path != state.ScratchPath(run.operation)+"/check.txt" || !validSelfTestFileOperation(request.Operation) {
-			return nil, mutationInvalid()
-		}
-		native = bounded
-	} else if bounded != nil {
-		return nil, mutationInvalid()
-	}
-	generation, err := strconv.ParseUint(slot.Publication().Generation, 10, 64)
-	if err != nil || generation > state.MaxSafeInteger {
-		return nil, mutationInvalid()
-	}
-	callGeneration, err := strconv.ParseUint(slot.Execution().Generation, 10, 64)
-	if err != nil || callGeneration > state.MaxSafeInteger {
-		return nil, mutationInvalid()
-	}
-	ledger := s.mutations
-	held := ledger.lockLedger()
-	runOwnsAdmission := run != nil && ledger.selfTestRun == run && run.ledger == ledger && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !ledger.stagePending && !ledger.stageClosed && ledger.scratchPreflight == nil && bounded.binding.Creation.ComputerGeneration == generation
-	if (run != nil && !runOwnsAdmission) || (held.ScratchPending() && !runOwnsAdmission) {
-		held.Leave()
-		return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
-	}
-	// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
-	if held.State().Frozen || held.State().Reserved || held.Record(operation) != nil || ledgerdomain.Full(held.Len()) {
-		held.Leave()
-		return nil, &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
-	}
-	record := &settingsMutationOperation{workspace: request.WorkspaceID, path: path, generation: generation, pending: true, connectorScope: true, selfTestRun: run}
-	held.Insert(operation, record)
-	held.Leave()
-	finish := func(service *mutationsvc.ConnectorService, err error, settled bool) {
-		held := ledger.lockLedger()
-		record.connector, record.failure, record.settled, record.pending = service, err, settled, false
-		held.Leave()
-	}
-	if err := s.root.claim(operation); err != nil {
-		finish(nil, err, true)
-		return nil, err
-	}
-	lease, err := slot.Attachment().route.admit(ctx, authority.Write)
+	view, err := operationsvc.NewView(s.mutations.ledger, operationsvc.Access[*settingsMutationOperation, *mutationsvc.Attempt]{
+		Attempt: func(r *settingsMutationOperation) *mutationsvc.Attempt { return r.mutation },
+		New: func(a *mutationsvc.Attempt, owner any) *settingsMutationOperation {
+			run, _ := owner.(*selfTestRunLease)
+			return &settingsMutationOperation{workspace: a.Workspace(), path: a.Path(), generation: a.Generation(), pending: true, connectorScope: true, selfTestRun: run, mutation: a}
+		},
+		Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
 	if err != nil {
-		finish(nil, err, true)
-		return nil, err
+		return d
 	}
-	b, h := lease.Binding(), slot.Host()
-	selected := mutationsvc.ConnectorSelection{ConnectorOwner: mutationsvc.ConnectorOwner{OperationID: operation, OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID},
-		ComputerGeneration: generation, Origin: state.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
-			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: call, Generation: callGeneration, Operation: kind}}
-	service, err := mutationsvc.NewForConnectorExecution(selected, lease, ledger.dependencies.repository, native, ledger.dependencies.digester, &sync.Mutex{}, s.clock)
-	if err != nil {
-		finish(nil, err, true)
-		return nil, err
-	}
-	contract := mutationct.NewConnectorExecution(service)
-	if err := contract.Check(ctx, request); err != nil {
-		// No mutation intent, journal write or native execution has been entered.
-		// Keep the one-shot refusal without blocking ordinary clean retirement.
-		finish(nil, err, true)
-		return nil, err
-	}
-	result, err := contract.Execute(ctx, request)
-	finish(service, err, settledConnectorMutation(result, err))
-	if err != nil {
-		return nil, &connectorMutationUnsettled{cause: err}
-	}
-	return result, err
+	d.Ledger, d.Gate = view, func() mutationsvc.Gate { return &sync.Mutex{} }
+	d.Repository, d.Native, d.Digester = s.mutations.dependencies.repository, s.mutations.dependencies.native, s.mutations.dependencies.digester
+	return d
 }
 
-func settledConnectorMutation(result *mutationct.ConnectorResponse, err error) bool {
-	return err == nil && result != nil && result.Publication == "durable" && (result.Phase == "completed" || result.Phase == "failed")
+// mutationRun is the self-test run of one scratch check; temporary until
+// P9. A bound workspace without a run is never the run's own check.
+func (s *computerConnector) mutationRun(run *selfTestRunLease, bounded *selfTestBoundWorkspace, op mutationct.Operation) *mutationsvc.Run {
+	if run == nil && bounded == nil {
+		return nil
+	}
+	if run == nil || bounded == nil {
+		return &mutationsvc.Run{}
+	}
+	return &mutationsvc.Run{Workspace: run.workspace, OperationID: run.operation, Owner: run, Native: bounded, Generation: bounded.binding.Creation.ComputerGeneration,
+		Bound: bounded.native != nil && bounded.binding.Valid() && bounded.binding.Creation.Identity.OperationID == run.operation && bounded.binding.Creation.WorkspaceID == run.workspace && validSelfTestFileOperation(op),
+		Owns:  func() bool { return s.runOwnsAdmission(run) }}
 }
 
-func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
-	if s == nil || s.mutations == nil || s.mutations.computer != s.root || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(request.WorkspaceID) || !state.RelativePath(request.RelativePath) {
-		return nil, mutationInvalid()
-	}
-	guard, err := s.mutationObservation(ctx, slot)
+// mutationObservation admits one READ lease on the live slot for the
+// self-test paths; temporary until P9.
+func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (*mutationsvc.Observation, error) {
+	out, err := s.mutationConnector().Observation(ctx, mutationsvc.ObservationQuery{Slot: s.processSlot(slot)})
 	if err != nil {
 		return nil, err
 	}
-	owner := mutationsvc.ConnectorOwner{OperationID: operation, OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID}
-	identity := state.Identity{Scope: state.ScopeConnector, OperationID: operation, OwnerID: owner.OwnerID, ProfileID: owner.ProfileID, ComputerID: owner.ComputerID}
-	// Even an in-memory refusal is observed only under current read authority.
-	if err := guard.WithMutationObservation(ctx, identity, request.WorkspaceID, request.RelativePath, func() error { return nil }); err != nil {
-		return nil, err
+	return out.Observation, nil
+}
+
+// A current request selects neither an owner nor a write lease. The socket's
+// previously selected slot must still be the exact live connector incarnation;
+// the session service compares it under its admission and releases it before
+// repository or native IO. The original execution/read lease rechecks authority
+// at the existing effect/disclosure gates.
+func (s *computerConnector) checkMutationSlot(ctx context.Context, slot *connectorSlot, current connectordomain.Execution) error {
+	var named session.SlotHandle // stays nil for a nil slot; a typed nil is not nil
+	if slot != nil {
+		named = slot
 	}
-	ledger := s.mutations
-	// The append-only ledger can gain an attempt while a cold Load is outside
-	// all gates. Reconcile under current read authority before disclosure. At
-	// most one cold read and one retained observation occur; no lease is renewed.
-	for observation := 0; observation < 2; observation++ {
-		held := ledger.lockLedger()
-		record := held.Record(operation)
-		var service *mutationsvc.ConnectorService
-		if record != nil {
-			if !record.connectorScope || record.process != nil || record.workspace != request.WorkspaceID || record.path != request.RelativePath {
-				held.Leave()
-				return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_OPERATION_CONFLICT", Source: "operation-store", Retry: "never"}
-			}
-			if record.pending {
-				held.Leave()
-				return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
-			}
-			service, err = record.connector, record.failure
-		}
-		held.Leave()
-		var observer *mutationsvc.ConnectorObserver
-		if record != nil {
-			if service == nil {
-				if err == nil {
-					return nil, mutationInvalid()
-				}
-				return nil, err
-			}
-			observer, err = service.Observer(guard)
-		} else {
-			observer, err = mutationsvc.NewConnectorObserver(owner, ledger.dependencies.repository, guard)
-		}
-		if err != nil {
-			return nil, err
-		}
-		result, err := mutationct.NewConnectorObservation(observer).Observe(ctx, request)
-		if record == nil {
-			appeared := false
-			checkErr := guard.WithMutationObservation(ctx, identity, request.WorkspaceID, request.RelativePath, func() error {
-				held := ledger.lockLedger()
-				appeared = held.Record(operation) != nil
-				held.Leave()
-				return nil
-			})
-			if checkErr != nil {
-				return nil, checkErr
-			}
-			if appeared {
-				continue // Inspect the original retained owner outside both gates.
-			}
-		} else if settledConnectorMutation(result, err) {
-			held = ledger.lockLedger()
-			record.settled = true
-			held.Leave()
-		}
-		return result, err
-	}
-	return nil, &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
+	_, err := s.session.ConfirmMutationSlot(ctx, session.ConfirmMutationSlotQuery{Slot: named, Execution: current})
+	return err
 }

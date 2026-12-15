@@ -8,6 +8,7 @@ import (
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -227,4 +228,27 @@ func processRetirement() error {
 func (s *computerConnector) runOwnsAdmission(run *selfTestRunLease) bool {
 	ledger := s.mutations
 	return ledger.selfTestRun == run && run.ledger == ledger && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !ledger.stagePending && !ledger.stageClosed && ledger.scratchPreflight == nil
+}
+
+// The connector mutation family's boot names stay for the self-test and chat
+// paths; each is temporary until P9.
+
+func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
+	return s.mutateForSelfTest(ctx, slot, operation, call, request, nil, nil)
+}
+
+func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest, run *selfTestRunLease, bounded *selfTestBoundWorkspace) (*mutationct.ConnectorResponse, error) {
+	return mutationct.ConnectorMutate(s.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call,
+		Request: mutationct.AppConnectorRequest(request), Run: s.mutationRun(run, bounded, request.Operation)}))
+}
+
+func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
+	return mutationct.ConnectorObserve(s.mutationConnector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.processSlot(slot), OperationID: operation, Request: mutationct.AppConnectorObservation(request)}))
+}
+
+func (s *computerConnector) mutationMethods(slot *connectorSlot) map[string]desktop.Method {
+	return connectordesktop.Mutation{Connector: s.mutationConnector, Slot: s.processSlot(slot),
+		Check: func(ctx context.Context, current connectordomain.Execution) error {
+			return s.checkMutationSlot(ctx, slot, current)
+		}}.Methods()
 }

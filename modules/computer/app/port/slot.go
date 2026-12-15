@@ -16,6 +16,13 @@ type Slot interface {
 	Host() ConnectorHost
 	Publication() connector.Publication
 	Execution() connector.Execution
+	Binding() connector.Binding
+	// Sealed is the slot's own approval ceiling, kept only to explain a
+	// refusal its route already made; it never admits or widens anything.
+	Sealed() authority.Approval
+	// Routed reports that the slot has an execution route of its root's
+	// issuer, enough to admit a read.
+	Routed() bool
 	// Ready reports that the slot's host guard and execution route belong to
 	// the root that serves it.
 	Ready() bool

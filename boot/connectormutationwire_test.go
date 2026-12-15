@@ -9,6 +9,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -734,12 +735,12 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.write", "unsettled", connectorWireWrite(t, s)
 		}, want: unknown, claimed: true},
 		{name: "read-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "pending", &settingsMutationOperation{connectorScope: true, pending: true, workspace: "work", path: "note.md"})
+			insert(s, "pending", &settingsMutationOperation{connectorScope: true, pending: true, workspace: "work", path: "note.md", mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "pending", "note.md")
 		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
 		{name: "read-other-path", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "other-path", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "other.md"})
+			insert(s, "other-path", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "other.md", mutation: mutationsvc.Fixture{Workspace: "work", Path: "other.md"}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
@@ -754,12 +755,12 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.mutation.read", "", read(s, "settings", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-refused-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "refused", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", failure: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}})
+			insert(s, "refused", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt(), failure: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "refused", "note.md")
 		}, want: refused("AUTHORITY_PATH_DENIED")},
 		{name: "read-ownerless-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "ownerless", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md"})
+			insert(s, "ownerless", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "ownerless", "note.md")
 		}, want: refused("COMPUTER_INVALID_REQUEST")},

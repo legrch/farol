@@ -120,6 +120,9 @@ func (s slotDouble) Publication() connector.Publication {
 	return connector.Publication{Generation: "4"}
 }
 func (s slotDouble) Execution() connector.Execution { return connector.Execution{Generation: "7"} }
+func (s slotDouble) Binding() connector.Binding     { return connector.Binding{} }
+func (s slotDouble) Sealed() authority.Approval     { return authority.Approval{} }
+func (s slotDouble) Routed() bool                   { return s.ready }
 func (s slotDouble) Ready() bool                    { return s.ready }
 func (s slotDouble) Admit(context.Context, authority.Capability) (Execution, error) {
 	if s.admitFn != nil {
