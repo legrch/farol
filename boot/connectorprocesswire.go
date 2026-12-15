@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/services/execution"
+	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -19,34 +19,9 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// The request selects input inside an existing workspace, never an executable,
-// environment, root, deadline, authority or native qualification. Trusted root
-// must provide the actual qualified producer. Normal startup leaves it absent.
-type connectorShellRequest struct {
-	WorkspaceID, RelativeCwd, Command, Stdin string
-	Write                                    bool
-}
-type connectorShellSelection func(context.Context, *execution.Lease, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error)
-
-func shellRelativeCwd(value string) bool {
-	if value == "." {
-		return true
-	}
-	if value == "" || strings.ContainsAny(value, "\\\x00\r\n\t") {
-		return false
-	}
-	for _, part := range strings.Split(value, "/") {
-		if part == "" || part == "." || part == ".." {
-			return false
-		}
-	}
-	for _, r := range value {
-		if r < 32 || r == 127 {
-			return false
-		}
-	}
-	return true
-}
+// The shell request and selection names stay for the self-test paths.
+type connectorShellRequest = port.ShellInput       // temporary until P9
+type connectorShellSelection = port.ShellSelection // temporary until P9
 
 func connectorProcessOutcome(value any, err error) (*desktop.Outcome, error) {
 	if err == nil {
@@ -260,7 +235,7 @@ func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *conne
 }
 
 func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
-	if ctx == nil || selectLaunch == nil || !shellRelativeCwd(request.RelativeCwd) || strings.ContainsRune(request.Command, 0) {
+	if ctx == nil || selectLaunch == nil || !authority.RelativeCwd(request.RelativeCwd) || strings.ContainsRune(request.Command, 0) {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	if run != nil && (request.WorkspaceID != run.workspace || request.RelativeCwd != "." || request.Write) {
@@ -271,7 +246,7 @@ func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot 
 	}
 	// Only the filtered command enters the ledger.
 	command := s.auditCommandProjection(ctx, request.Command)
-	out, err := s.startProcessWithAuditForRun(ctx, slot, operation, call, func(ctx context.Context, lease *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+	out, err := s.startProcessWithAuditForRun(ctx, slot, operation, call, func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 		prepared, workspace, err := selectLaunch(ctx, lease, request)
 		if err != nil || prepared == nil || workspace == nil {
 			return nil, nil, connectorPreparationFailure(err)
@@ -305,7 +280,7 @@ func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch con
 	return map[string]desktop.Method{
 		"computer.process.start": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ComputerConnectorProcessStart
-			if !valid(r, "ComputerConnectorProcessStart", true) || json.Unmarshal(r.Body, &in) != nil || !shellRelativeCwd(in.RelativeCwd) || strings.ContainsRune(in.Command, 0) {
+			if !valid(r, "ComputerConnectorProcessStart", true) || json.Unmarshal(r.Body, &in) != nil || !authority.RelativeCwd(in.RelativeCwd) || strings.ContainsRune(in.Command, 0) {
 				return desktop.InvalidRequest()
 			}
 			request := connectorShellRequest{WorkspaceID: in.WorkspaceId, RelativeCwd: in.RelativeCwd, Command: in.Command, Write: in.Write}

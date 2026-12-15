@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -30,7 +30,7 @@ type processWireNative struct {
 	selection    connectorShellSelection
 }
 
-func (n *processWireNative) selectShell(ctx context.Context, lease *execution.Lease, request connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Execution, request connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 	n.requests = append(n.requests, request)
 	if n.selection != nil {
 		return n.selection(ctx, lease, request)
@@ -372,16 +372,16 @@ func TestConnectorProcessWirePreservesPreparationAcrossAllWrappers(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			s, journal, native, _ := processWireFixtureWithPolicy(t, authority.RootScopedFiles)
 			f := newShellFactoryFixture(t)
-			f.factory.clock, f.factory.lifetime = s.clock, s.lifetime
-			f.factory.scratch = func(context.Context) (connectorShellScratch, error) {
-				return connectorShellScratch{path: "/private/tmp/farol-shell-cpu", identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
+			f.factory.seam.Clock, f.factory.seam.Lifetime = s.clock, s.lifetime
+			f.factory.seam.Scratch = func(context.Context) (shellinfra.Scratch, error) {
+				return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 			}
 			preparations := 0
-			f.factory.prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, processsvc.Invocation) (processsvc.Selected, error) {
+			f.factory.seam.Prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, processsvc.Invocation) (processsvc.Selected, error) {
 				preparations++
 				return nil, tc.err
 			}
-			native.selection = f.factory.selectShell
+			native.selection = f.factory.seam.Factory().Select
 			out := connectorMutationInvoke(t, s, "computer.process.start", "preparation-operation", processWireStart(t, s))
 			status := "refused"
 			if tc.outcome == "outcome_unknown" {

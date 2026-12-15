@@ -29,7 +29,7 @@ var _ connectorProcessRepository = (*mutationrepo.Repository)(nil)
 // It returns a fixed physical workspace observer, never a body-selected lookup.
 // Only independently selected native support supplies this caller. This join
 // alone grants no workspace access or native/release acceptance.
-type connectorProcessSelection func(context.Context, *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error)
+type connectorProcessSelection func(context.Context, processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error)
 
 type connectorProcessOperation struct {
 	owner            *connectorSlot

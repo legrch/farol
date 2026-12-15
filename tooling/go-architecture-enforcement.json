@@ -215,16 +215,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/connectorshell.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/connectorshellscratch.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/emptyrecoverycommand.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1191,13 +1181,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorprocesswire.go",
       "detail": "conditions other than err != nil",
-      "amount": 54
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocesswire.go",
-      "detail": "for statements",
-      "amount": 2
+      "amount": 50
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1216,30 +1200,6 @@
       "file": "boot/connectorrecovery.go",
       "detail": "select statements",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorshell.go",
-      "detail": "conditions other than err != nil",
-      "amount": 23
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorshell.go",
-      "detail": "for statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorshell.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorshellscratch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2554,11 +2514,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorshellscratchnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/emptyrecoverycommand_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -3351,16 +3306,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/connectorrecovery.go",
       "detail": "File name outside the admitted vocabulary: connectorrecovery"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectorshell.go",
-      "detail": "File name outside the admitted vocabulary: connectorshell"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectorshellscratch.go",
-      "detail": "File name outside the admitted vocabulary: connectorshellscratch"
     },
     {
       "code": "GO_FILE_WORD",
@@ -6061,11 +6006,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/computer/domain/authority/derive.go",
       "detail": "Behavior without derive_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/domain/authority/path.go",
-      "detail": "Behavior without path_test.go"
     },
     {
       "code": "GO_TEST_MISSING",

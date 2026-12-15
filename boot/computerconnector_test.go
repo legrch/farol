@@ -19,7 +19,6 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
-	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -1142,7 +1141,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
-	s.processes = func(context.Context, *execution.Lease, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+	s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
@@ -1454,7 +1453,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.processes = func(context.Context, *execution.Lease, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+	s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	host := []string{

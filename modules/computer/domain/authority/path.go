@@ -193,3 +193,26 @@ func DenialSource(source Source) string {
 		return "unverified-provenance"
 	}
 }
+
+// RelativeCwd reports a shell working directory relative to its workspace
+// root: "." or slash-separated names, none empty, "." or "..", with no
+// backslash, NUL, tab, line break or other control character.
+func RelativeCwd(value string) bool {
+	if value == "." {
+		return true
+	}
+	if value == "" || strings.ContainsAny(value, "\\\x00\r\n\t") {
+		return false
+	}
+	for _, part := range strings.Split(value, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	for _, r := range value {
+		if r < 32 || r == 127 {
+			return false
+		}
+	}
+	return true
+}

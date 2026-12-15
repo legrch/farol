@@ -11,7 +11,6 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/services/execution"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -81,7 +80,7 @@ func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) er
 	}
 }
 
-func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 	n.selects++
 	if lease == nil {
 		return nil, nil, errors.New("missing original lease")
@@ -221,7 +220,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if s.processes == nil {
 		// The family tests select their launch themselves; Open needs only a
 		// process composition to bind the process routes.
-		s.processes = func(context.Context, *execution.Lease, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+		s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 			return nil, nil, errors.New("the process fixture selects through the family function")
 		}
 	}
@@ -352,7 +351,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			case "withdraw-before-spawn":
 				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().guard.Close
 			case "freeze-during-selection":
-				selectLaunch = func(ctx context.Context, lease *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 					if s.mutations.freezeForRetirement() == nil {
 						t.Fatal("pending selection retired")
 					}
@@ -421,7 +420,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 	for _, tc := range connectorPreparationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t)
-			selection := func(context.Context, *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+			selection := func(context.Context, processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 				return nil, nil, tc.err
 			}
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "preparation-operation", "preparation-call", selection)
