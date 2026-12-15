@@ -705,11 +705,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/taskmodelcatalogue.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskmodelpolicy.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -2475,12 +2470,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskmodelcatalogue.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/taskmodelpolicy.go",
       "detail": "conditions other than err != nil",
       "amount": 3
@@ -3521,11 +3510,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/taskmodelcatalogue_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/taskmodelpolicy_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -4388,11 +4372,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/taskmapping.go",
       "detail": "File name outside the admitted vocabulary: taskmapping"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskmodelcatalogue.go",
-      "detail": "File name outside the admitted vocabulary: taskmodelcatalogue"
     },
     {
       "code": "GO_FILE_WORD",
