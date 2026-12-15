@@ -9,3 +9,16 @@ type System struct{}
 
 // Now returns the current local time.
 func (System) Now() time.Time { return time.Now() }
+
+// Timer starts a timer that fires once after d. The returned func stops it and
+// reports whether it stopped before firing.
+func (System) Timer(d time.Duration) (<-chan time.Time, func() bool) {
+	t := time.NewTimer(d)
+	return t.C, t.Stop
+}
+
+// Ticker starts a ticker that fires every d. The returned func stops it.
+func (System) Ticker(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(d)
+	return t.C, t.Stop
+}
