@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"testing"
 
+	chatport "github.com/legrch/farol/modules/chat/app/port"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 )
 
@@ -25,7 +26,7 @@ func installedEmptyRecoveryFixture(t *testing.T) emptyRecoveryInspectionInput {
 			t.Fatal(err)
 		}
 	}
-	in.Mutations = []mutationrepo.ExpectedSettledRecord{}
+	in.Mutations = []chatport.ComputerSettledRecord{}
 	in.InstalledEmpty = true
 	return in
 }
@@ -41,7 +42,7 @@ func TestNativeInstalledEmptyRecoveryRetainsAllClaimsAndOriginalBytes(t *testing
 	visits := 0
 	err = inspectEmptyRecovery(context.Background(), in, func(v emptyRecoveryInspection) error {
 		visits++
-		if v.EmptyRetained == nil || v.InterruptedRetained != nil || v.Retained != (mutationrepo.SettledInspection{}) || v.HandoffSteps != 4 {
+		if v.EmptyRetained == nil || v.InterruptedRetained != nil || v.Retained != (chatport.ComputerSettledInspection{}) || v.HandoffSteps != 4 {
 			t.Fatal("wrong inspection scope", v.EmptyRetained != nil, v.InterruptedRetained != nil, len(v.Retained.Retained), v.HandoffSteps)
 		}
 		if writer, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: v.Computer.Path, Device: v.Computer.Device, Inode: v.Computer.Inode, OwnerUID: v.Computer.OwnerUID}); err == nil {
@@ -71,7 +72,7 @@ func TestNativeInstalledEmptyRecoveryRefusesScopeStateAndLateChanges(t *testing.
 			case "interrupted":
 				in.Interrupted = &interruptedRetirementInput{}
 			case "mutation-selection":
-				in.Mutations = []mutationrepo.ExpectedSettledRecord{{Key: "unqualified"}}
+				in.Mutations = []chatport.ComputerSettledRecord{{Key: "unqualified"}}
 			case "mutation-entry":
 				if err := os.WriteFile(filepath.Join(in.Profile.Root, "computer", "mutations", "unexpected"), []byte("retained"), 0600); err != nil {
 					t.Fatal(err)

@@ -11,8 +11,6 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -21,12 +19,12 @@ type emptyRecoveryInspectionInput struct {
 	Selection           chatport.EmptyRecoverySelection
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
-	Mutations           []mutationrepo.ExpectedSettledRecord
-	Interrupted         *interruptedRetirementInput            `json:",omitempty"`
-	UnacknowledgedDev   bool                                   `json:",omitempty"`
-	InstalledEmpty      bool                                   `json:",omitempty"`
-	InstalledPreserved  bool                                   `json:",omitempty"`
-	Preserved           []mutationrepo.ExpectedPreservedRecord `json:",omitempty"`
+	Mutations           []chatport.ComputerSettledRecord
+	Interrupted         *interruptedRetirementInput        `json:",omitempty"`
+	UnacknowledgedDev   bool                               `json:",omitempty"`
+	InstalledEmpty      bool                               `json:",omitempty"`
+	InstalledPreserved  bool                               `json:",omitempty"`
+	Preserved           []chatport.ComputerPreservedRecord `json:",omitempty"`
 	// Trusted owner maintenance only; the host verifies its pinned before-boot plan.
 	ColdRestartBeforeBootSession string `json:",omitempty"`
 }
@@ -39,11 +37,11 @@ type interruptedRetirementInput struct {
 type emptyRecoveryInspection struct {
 	Plan                 chatport.EmptyRecoveryPlan
 	Computer, Chat, Task NativeRoot
-	Access               accessrepo.ClosedInspection
-	Retained             mutationrepo.SettledInspection
-	InterruptedRetained  *mutationrepo.InterruptedChatSettledInspection
-	EmptyRetained        *mutationrepo.EmptyInspection
-	PreservedRetained    *mutationrepo.PreservedInspection
+	Access               chatport.ComputerAccessInspection
+	Retained             chatport.ComputerSettledInspection
+	InterruptedRetained  *chatport.ComputerInterruptedInspection
+	EmptyRetained        *chatport.ComputerEmptyInspection
+	PreservedRetained    *chatport.ComputerPreservedInspection
 	HandoffSteps         int
 }
 
@@ -110,8 +108,9 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 		return emptyrecovery.Refused
 	}
 	scope := chatport.JournalScope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration}
+	computers := chatComputerInspection()
 	return withEmptyRecoveryTask(ctx, task, func() error {
-		return accessrepo.WithClosedInspection(ctx, computer.Path, accessrepo.Binding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access accessrepo.ClosedInspection) (resultErr error) {
+		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access chatport.ComputerAccessInspection) (resultErr error) {
 			acquireHandoff := handoffrepo.AcquireClosedInspection
 			acquireLifecycle := lifecyclerepo.AcquireClosedInspection
 			if in.Interrupted != nil {
@@ -183,23 +182,17 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 				return err
 			}
 			if in.InstalledPreserved {
-				inspect := mutationrepo.InspectPreserved
-				if in.ColdRestartBeforeBootSession != "" {
-					inspect = func(ctx context.Context, root mutationrepo.Root, selection mutationrepo.SettledSelection, expected []mutationrepo.ExpectedPreservedRecord, visitor func(mutationrepo.PreservedInspection) error) (*mutationrepo.PreservedInspection, error) {
-						return mutationrepo.InspectPreservedAfterMachineRestart(ctx, root, selection, expected, in.ColdRestartBeforeBootSession, visitor)
-					}
-				}
-				_, err = inspect(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Preserved, func(retained mutationrepo.PreservedInspection) error {
+				// A pinned before-boot session selects the machine-restart variant.
+				return computers.InspectPreserved(ctx, chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, chatport.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Preserved, in.ColdRestartBeforeBootSession, func(retained chatport.ComputerPreservedInspection) error {
 					if err := verify(); err != nil {
 						return err
 					}
 					callbackErr := visit(emptyRecoveryInspection{Plan: *plan, Computer: computer, Chat: chat, Task: task, Access: access, PreservedRetained: &retained, HandoffSteps: len(hv.Stages)}, claims)
 					return errors.Join(callbackErr, verify())
 				})
-				return err
 			}
 			if in.InstalledEmpty {
-				return mutationrepo.WithClosedEmptyInspection(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, func(retained mutationrepo.EmptyInspection) error {
+				return computers.InspectClosedEmpty(ctx, chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, func(retained chatport.ComputerEmptyInspection) error {
 					if err := verify(); err != nil {
 						return err
 					}
@@ -210,23 +203,21 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 			// Explicit Dev recovery reuses the same exact known five-result guard.
 			// Ordinary exact-two Completed qualification is unchanged.
 			if in.Interrupted != nil || in.UnacknowledgedDev {
-				_, err = mutationrepo.InspectInterruptedChatSettled(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained mutationrepo.InterruptedChatSettledInspection) error {
+				return computers.InspectInterrupted(ctx, chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, chatport.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained chatport.ComputerInterruptedInspection) error {
 					if err := verify(); err != nil {
 						return err
 					}
 					callbackErr := visit(emptyRecoveryInspection{Plan: *plan, Computer: computer, Chat: chat, Task: task, Access: access, InterruptedRetained: &retained, HandoffSteps: len(hv.Stages)}, claims)
 					return errors.Join(callbackErr, verify())
 				})
-				return err
 			}
-			_, err = mutationrepo.InspectSettled(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained mutationrepo.SettledInspection) error {
+			return computers.InspectSettled(ctx, chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, chatport.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained chatport.ComputerSettledInspection) error {
 				if err := verify(); err != nil {
 					return err
 				}
 				callbackErr := visit(emptyRecoveryInspection{Plan: *plan, Computer: computer, Chat: chat, Task: task, Access: access, Retained: retained, HandoffSteps: len(hv.Stages)}, claims)
 				return errors.Join(callbackErr, verify())
 			})
-			return err
 		})
 	})
 }
