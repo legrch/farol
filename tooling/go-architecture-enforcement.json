@@ -1392,7 +1392,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/health.go",
       "detail": "conditions other than err != nil",
-      "amount": 15
+      "amount": 12
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1500,7 +1500,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/polling.go",
       "detail": "conditions other than err != nil",
-      "amount": 5
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2034,7 +2034,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestwire.go",
       "detail": "conditions other than err != nil",
-      "amount": 24
+      "amount": 23
     },
     {
       "code": "GO_BOOT_LOGIC",

@@ -47,6 +47,8 @@ type rootDouble struct {
 	resumable   bool
 	withdrawErr error
 	disposition string
+	// onDisposition runs inside each RecoveryDisposition, before it answers.
+	onDisposition func()
 }
 
 func (r *rootDouble) Claim(operation string) error {
@@ -61,6 +63,9 @@ func (r *rootDouble) WithdrawConnector(_ context.Context, id string) error {
 }
 func (r *rootDouble) RecoveryDisposition(_ context.Context, closed Closed[parts]) string {
 	r.calls.add("disposition %s", closed.Attachment.name)
+	if r.onDisposition != nil {
+		r.onDisposition()
+	}
 	return r.disposition
 }
 
@@ -133,6 +138,7 @@ type harness struct {
 	owner     *ownerDouble
 	transport *transportDouble
 	ports     *openPorts
+	observer  *observerDouble
 	lifetime  context.Context
 	service   *Service[parts]
 	binding   connector.Binding
@@ -147,6 +153,7 @@ func newHarness(t *testing.T) *harness {
 		binding: connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
 	h.transport = &transportDouble{calls: c, endpoint: connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}}
 	h.ports = newOpenPorts(c, h.clock.now)
+	h.observer = &observerDouble{calls: c, admission: h.admission}
 	lifetime, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	h.lifetime = lifetime
@@ -163,7 +170,7 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Dependencies[parts] {
 	return Dependencies[parts]{Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
 		OriginalStop: h.stop, Restriction: h.stop, Unavailable: func() error { return errUnavailable },
-		Settings: h.ports, Gate: h.ports, Recovery: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports}
+		Settings: h.ports, Gate: h.ports, Recovery: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
 }
 
 func (h *harness) enter() *Scope[parts] {
@@ -243,6 +250,7 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 		"codec":       func(d *Dependencies[parts]) { d.Codec = nil },
 		"parts":       func(d *Dependencies[parts]) { d.Parts = nil },
 		"journal":     func(d *Dependencies[parts]) { d.Journal = nil },
+		"observer":    func(d *Dependencies[parts]) { d.Observer = nil },
 	} {
 		d := complete
 		clear(&d)

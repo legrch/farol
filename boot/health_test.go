@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strconv"
 	"strings"
@@ -10,7 +11,11 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -435,5 +440,428 @@ func TestHealthRejectsMalformedBoundaryAndOptionalConversions(t *testing.T) {
 	}
 	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.calls != 0 || connectorAdmissionHeld(s) != 0 {
 		t.Fatal("malformed health input caused effects")
+	}
+}
+
+// The three layers a host-pipe observation can refuse at, each with its own
+// exact shape: the wire validation answers an invalid-request outcome before
+// the admission; the adapter's own refusals (admission, slot, binding, closed
+// origin) are the store-unavailable failure with no outcome; the owner's
+// refusals reach the wire as a refused outcome carrying the same code.
+type observeShape string
+
+const (
+	observeInvalid      observeShape = "invalid request outcome"
+	observeUnavailable  observeShape = "store unavailable failure"
+	observeOwnerRefused observeShape = "owner refused outcome"
+)
+
+func requireObserveShape(t *testing.T, out *desktop.Outcome, err error, want observeShape) {
+	t.Helper()
+	var failure *workspacect.Failure
+	switch want {
+	case observeInvalid:
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+			t.Fatalf("got %+v, %v; want %s", out, err, want)
+		}
+	case observeUnavailable:
+		if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
+			t.Fatalf("got %+v, %v; want %s", out, err, want)
+		}
+	case observeOwnerRefused:
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+			t.Fatalf("got %+v, %v; want %s", out, err, want)
+		}
+	default:
+		t.Fatal("unknown shape", want)
+	}
+}
+
+// observeClock stands for the clock the owner and the recovery check read.
+// Each read reports whether the connector admission was held at that moment.
+type observeClock struct {
+	port.Clock
+	s     *computerConnector
+	armed bool
+	held  []int
+	hook  func(read int)
+}
+
+func (c *observeClock) Now() time.Time {
+	if c.armed {
+		c.held = append(c.held, connectorAdmissionHeld(c.s))
+		if c.hook != nil {
+			c.hook(len(c.held))
+		}
+	}
+	return c.Clock.Now()
+}
+
+// observeState is every piece of connector state the observations could touch:
+// the slot and its flags, the check state, the closed origin, the retained
+// participant and the Open attempt window.
+type observeState struct {
+	slot                                     *connectorSlot
+	closing, uncertain, sendRecorded         bool
+	expected, acknowledged, parent           string
+	closed                                   connectorRecoveryOrigin
+	hasClosed                                bool
+	retainedGeneration, retainedID           string
+	hasRetained                              bool
+	opens                                    int
+	digest, closedParent                     string
+	revision                                 uint64
+	publications, withdrawals, endpointClose int
+}
+
+func observeStateOf(s *computerConnector, j *connectorJournalFixture, endpoint *connectorEndpointFixture) observeState {
+	fixture := s.sessionFixture()
+	state := observeState{slot: fixture.Current(), opens: fixture.RecentOpens(), digest: fixture.ClosedDigest(), closedParent: fixture.ClosedParent(),
+		revision: j.revision, publications: j.publications, withdrawals: j.withdrawals}
+	if endpoint != nil {
+		state.endpointClose = endpoint.closes
+	}
+	if slot := state.slot; slot != nil {
+		state.closing, state.uncertain, state.sendRecorded = slot.Closing(), slot.StartupUncertain(), slot.StatusSendRecorded()
+		state.expected, state.acknowledged, state.parent = slot.ExpectedStatusCheckID(), slot.StatusCheckID(), slot.CheckParentID()
+	}
+	if closed := fixture.Closed(); closed != nil {
+		state.closed, state.hasClosed = *closed, true
+	}
+	if retained := fixture.Retained(); retained != nil {
+		state.retainedGeneration, state.retainedID, state.hasRetained = retained.Generation, retained.Seal.ParticipantID, true
+	}
+	return state
+}
+
+func observeStateEqual(a, b observeState) bool { return a == b }
+
+// A fixture with the shared mutation owner, as stopOwnerFixture opens it,
+// whose owner and recovery check read an observeClock.
+func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *observeClock, wire.ComputerConnectorOpen) {
+	t.Helper()
+	s, access, _, _, in := newConnectorFixture(t)
+	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+	access.approval.Workspaces[0].Access = authority.WriteAccess
+	access.PutApproval(access.approval)
+	s.root.publication.approval = access.approval.Clone()
+	deps, _, _ := chatMutationDependencies()
+	var err error
+	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+		t.Fatal(err)
+	}
+	probe := &observeClock{Clock: s.clock, s: s}
+	s.clock = probe
+	if _, err := s.Open(context.Background(), "open", in); err != nil {
+		t.Fatal(err)
+	}
+	return s, access, probe, in
+}
+
+// Each refusal of a well-formed request answers at its own layer with its own
+// shape and code, and none of them changes the connector or keeps the
+// admission.
+func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
+	type arrange func(t *testing.T, s *computerConnector, q *wire.ComputerConnectorHealthRequest, ctx *context.Context)
+	foreign := func(change func(*wire.ComputerConnectorBinding)) arrange {
+		return func(_ *testing.T, _ *computerConnector, q *wire.ComputerConnectorHealthRequest, _ *context.Context) {
+			change(&q.Binding)
+		}
+	}
+	for _, test := range []struct {
+		name    string
+		want    observeShape
+		arrange arrange
+	}{
+		{"foreign build", observeUnavailable, foreign(func(b *wire.ComputerConnectorBinding) { b.BuildId = "foreign" })},
+		{"foreign profile", observeUnavailable, foreign(func(b *wire.ComputerConnectorBinding) { b.ProfileId = "foreign" })},
+		{"foreign backend", observeUnavailable, foreign(func(b *wire.ComputerConnectorBinding) { b.BackendGeneration = "foreign" })},
+		{"foreign runtime", observeUnavailable, foreign(func(b *wire.ComputerConnectorBinding) { b.RuntimeId = "foreign" })},
+		{"foreign connector generation", observeUnavailable, foreign(func(b *wire.ComputerConnectorBinding) { b.ConnectorGeneration = "1" })},
+		{"no slot and no closed origin", observeUnavailable, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
+			s.sessionFixture().ReplaceCurrent(nil)
+		}},
+		{"ordinary close", observeUnavailable, func(t *testing.T, s *computerConnector, q *wire.ComputerConnectorHealthRequest, ctx *context.Context) {
+			if _, err := s.Close(*ctx, "close", wire.ComputerConnectorClose{Binding: q.Binding}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"closing slot with its own binding", observeUnavailable, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
+			s.sessionFixture().MarkClosing(true)
+		}},
+		{"uncertain slot with its own binding", observeUnavailable, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
+			s.sessionFixture().MarkStartupUncertain()
+		}},
+		{"nil context", observeUnavailable, func(_ *testing.T, _ *computerConnector, _ *wire.ComputerConnectorHealthRequest, ctx *context.Context) {
+			*ctx = nil
+		}},
+		{"ended context", observeUnavailable, func(_ *testing.T, _ *computerConnector, _ *wire.ComputerConnectorHealthRequest, ctx *context.Context) {
+			ended, cancel := context.WithCancel(*ctx)
+			cancel()
+			*ctx = ended
+		}},
+		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, ctx *context.Context) {
+			if err := s.slotNow().Attachment().owner.Withdraw(*ctx); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"authority fence", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
+			s.root.guard.deactivate()
+		}},
+		{"unknown effect", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
+			s.root.mu.Lock()
+			s.root.unknown = true
+			s.root.mu.Unlock()
+		}},
+		{"ended backend lifetime", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
+			s.cancel()
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, j, _, endpoint, input := newConnectorFixture(t)
+			opened, err := s.Open(context.Background(), "open", input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			query := healthWireQuery(uint64(s.clock.Now().UnixMilli()), opened.Endpoint.Binding)
+			ctx := context.Background()
+			test.arrange(t, s, &query, &ctx)
+			before := observeStateOf(s, j, endpoint)
+			out, err := healthCall(t, s, ctx, query, "")
+			requireObserveShape(t, out, err, test.want)
+			if after := observeStateOf(s, j, endpoint); !observeStateEqual(before, after) || connectorAdmissionHeld(s) != 0 {
+				t.Fatal("a refused health read changed state or kept the admission")
+			}
+		})
+	}
+}
+
+// A health read is not a transition: neither a read with a snapshot nor one
+// without changes the slot, its flags, the check state, the closed origin,
+// the retained participant, the Open attempt window or the journal.
+func TestHealthReadChangesNoConnectorState(t *testing.T) {
+	s, j, _, endpoint, input := newConnectorFixture(t)
+	opened, err := s.Open(context.Background(), "open", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := uint64(s.clock.Now().UnixMilli())
+	before := observeStateOf(s, j, endpoint)
+	if before.slot == nil || before.closing || before.uncertain || before.hasClosed || before.hasRetained || before.opens != 1 || before.expected != "" || before.acknowledged != "" || before.parent != "" || before.sendRecorded {
+		t.Fatalf("fixture state %+v", before)
+	}
+	for _, snapshot := range []bool{true, false} {
+		query := healthWireQuery(now, opened.Endpoint.Binding)
+		if !snapshot {
+			query.Snapshot = nil
+		}
+		healthRead(t, s, query)
+		if after := observeStateOf(s, j, endpoint); !observeStateEqual(before, after) {
+			t.Fatalf("health read changed state: before %+v after %+v", before, after)
+		}
+	}
+	// The reads are repeatable: the same request reads the same facts.
+	first := healthRead(t, s, healthWireQuery(now, opened.Endpoint.Binding))
+	second := healthRead(t, s, healthWireQuery(now, opened.Endpoint.Binding))
+	if !reflect.DeepEqual(first, second) {
+		t.Fatal("repeated health read differs", first, second)
+	}
+}
+
+// The wire is validated and the snapshot converted before the admission is
+// taken: with the admission held by another caller and a context that ends
+// shortly after, an invalid request still answers its own refusal at once,
+// while a valid one is refused for the admission.
+func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
+	s, _, _, _, input := newConnectorFixture(t)
+	opened, err := s.Open(context.Background(), "open", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := uint64(s.clock.Now().UnixMilli())
+	good := healthWireQuery(now, opened.Endpoint.Binding)
+	raw := mustHealthJSON(t, good)
+	overflow := healthWireQuery(now, opened.Endpoint.Binding)
+	overflow.Snapshot.ResponseDelivery.Details.LastFailureMillis = healthString("18446744073709551616")
+	held, err := s.enter(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if connectorAdmissionHeld(s) == 1 {
+			held.Leave()
+		}
+	})
+	bounded := func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.Background(), 30*time.Millisecond)
+	}
+	for _, test := range []struct {
+		name, operation string
+		body            []byte
+	}{
+		{"operation id", "invented", raw},
+		{"malformed JSON", "", []byte("{")},
+		{"trailing JSON", "", append(append([]byte{}, raw...), []byte(" {}")...)},
+		{"duplicate key", "", append([]byte(`{"expectedInstanceId":"other",`), raw[1:]...)},
+		{"unknown field", "", append([]byte(`{"ownerStopped":true,`), raw[1:]...)},
+		{"empty body", "", nil},
+		{"uint64 overflow after schema", "", mustHealthJSON(t, overflow)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := bounded()
+			defer cancel()
+			out, err := s.Methods()["computer.connector.health"].Handle(ctx, desktop.Request{Body: test.body, OperationID: test.operation})
+			requireObserveShape(t, out, err, observeInvalid)
+		})
+	}
+	ctx, cancel := bounded()
+	defer cancel()
+	out, err := s.Methods()["computer.connector.health"].Handle(ctx, desktop.Request{Body: raw})
+	requireObserveShape(t, out, err, observeUnavailable)
+	held.Leave()
+	healthRead(t, s, good)
+}
+
+// NF-1512-SCOPE: after Close and Open the new slot is current; a request that
+// names the old slot is refused although the instance and the snapshot are
+// exactly those a current read would carry. The owner-stopped origin of the
+// old slot does not answer for it either.
+func TestHealthRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
+	for _, mode := range []string{"ordinary close", "owner stop close"} {
+		t.Run(mode, func(t *testing.T) {
+			s, j, _, endpoint, input := newConnectorFixture(t)
+			first, err := s.Open(context.Background(), "open", input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := uint64(s.clock.Now().UnixMilli())
+			old := healthWireQuery(now, first.Endpoint.Binding)
+			healthRead(t, s, old)
+			closeRequest := wire.ComputerConnectorClose{Binding: first.Endpoint.Binding}
+			if mode == "owner stop close" {
+				reason := "owner_stop"
+				closeRequest.Reason = &reason
+			}
+			if _, err := s.Close(context.Background(), "close", closeRequest); err != nil {
+				t.Fatal(err)
+			}
+			input.RuntimeId, input.ConnectorGeneration = "next-runtime", "9007199254740994"
+			second, err := s.Open(context.Background(), "reopen", input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if second.Endpoint.Binding == first.Endpoint.Binding {
+				t.Fatal("the second slot kept the first binding")
+			}
+			before := observeStateOf(s, j, endpoint)
+			out, err := healthCall(t, s, context.Background(), old, "")
+			requireObserveShape(t, out, err, observeUnavailable)
+			if after := observeStateOf(s, j, endpoint); !observeStateEqual(before, after) {
+				t.Fatal("the stale read changed state")
+			}
+			current := healthWireQuery(now, second.Endpoint.Binding)
+			if got := healthRead(t, s, current); got.State != "recent_transport" {
+				t.Fatalf("the current slot does not read: %+v", got)
+			}
+		})
+	}
+}
+
+// The admission span: wire validation before it; the owner's observation, and
+// for the stopped answer both recovery checks and the owner's stopped
+// observation, under it; it is free again when the handler returns. Every
+// clock read below is made by one of those effects.
+func TestHealthEffectsRunUnderTheAdmissionAndItIsReleasedOnReturn(t *testing.T) {
+	t.Run("current slot", func(t *testing.T) {
+		s, _, probe, _ := observeMutationFixture(t)
+		binding := s.slotNow().Opened().Endpoint.Binding
+		query := healthWireQuery(uint64(probe.Clock.Now().UnixMilli()), connectordesktop.BindingToWire(binding))
+		probe.armed = true
+		healthRead(t, s, query)
+		probe.armed = false
+		if !reflect.DeepEqual(probe.held, []int{1}) {
+			t.Fatalf("clock reads of the owner's observation held the admission as %v; want [1]", probe.held)
+		}
+		if connectorAdmissionHeld(s) != 0 {
+			t.Fatal("the admission outlived the handler")
+		}
+	})
+	t.Run("owner stopped", func(t *testing.T) {
+		s, _, probe, _ := observeMutationFixture(t)
+		binding := s.slotNow().Opened().Endpoint.Binding
+		reason := "owner_stop"
+		if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason}); err != nil {
+			t.Fatal(err)
+		}
+		query := wire.ComputerConnectorHealthRequest{Binding: connectordesktop.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
+		probe.armed = true
+		got := healthRead(t, s, query)
+		probe.armed = false
+		if got.State != "stopped" || got.Reason != "owner_stopped" {
+			t.Fatal(got)
+		}
+		// recovery check, the owner's stopped observation, recovery recheck
+		if !reflect.DeepEqual(probe.held, []int{1, 1, 1}) {
+			t.Fatalf("clock reads of the stopped answer held the admission as %v; want [1 1 1]", probe.held)
+		}
+		if connectorAdmissionHeld(s) != 0 {
+			t.Fatal("the admission outlived the handler")
+		}
+	})
+}
+
+// The stopped answer is only the original retired owner's, and it is rechecked
+// after the owner's observation: a recovery state that stops being settled in
+// between, or an origin that was never retired or has no owner, is refused.
+func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
+	for _, mode := range []string{"settled throughout", "operation pending after the observation", "operation unknown after the observation", "not retired", "no owner", "expected instance of another runtime"} {
+		t.Run(mode, func(t *testing.T) {
+			s, j, probe, _ := observeMutationFixture(t)
+			binding := s.slotNow().Opened().Endpoint.Binding
+			reason := "owner_stop"
+			if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason}); err != nil {
+				t.Fatal(err)
+			}
+			query := wire.ComputerConnectorHealthRequest{Binding: connectordesktop.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
+			want := observeUnavailable
+			switch mode {
+			case "settled throughout":
+				want = ""
+			case "operation pending after the observation", "operation unknown after the observation":
+				probe.hook = func(read int) {
+					if read != 2 { // the owner's own clock read, between the two recovery checks
+						return
+					}
+					s.mutations.mu.Lock()
+					defer s.mutations.mu.Unlock()
+					s.mutations.operations["late"] = &settingsMutationOperation{pending: mode == "operation pending after the observation"}
+				}
+			case "not retired":
+				s.sessionFixture().Closed().Retired = false
+			case "no owner":
+				s.sessionFixture().Closed().Attachment.owner = nil
+			case "expected instance of another runtime":
+				query.ExpectedInstanceId = "another-runtime"
+			}
+			probe.armed = true
+			before := observeStateOf(s, j, nil)
+			out, err := healthCall(t, s, context.Background(), query, "")
+			probe.armed = false
+			if want == "" {
+				if err != nil || out == nil || out.Status != "ok" {
+					t.Fatalf("settled stopped answer refused: %+v %v", out, err)
+				}
+			} else {
+				requireObserveShape(t, out, err, want)
+			}
+			if after := observeStateOf(s, j, nil); !observeStateEqual(before, after) || connectorAdmissionHeld(s) != 0 {
+				t.Fatal("the stopped answer changed state or kept the admission")
+			}
+			if mode == "operation pending after the observation" || mode == "operation unknown after the observation" {
+				if len(probe.held) != 3 {
+					t.Fatalf("the owner was not observed between two recovery checks: %v", probe.held)
+				}
+			}
+		})
 	}
 }

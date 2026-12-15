@@ -86,6 +86,33 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 			t.Fatal("an unknown revocation was retried", err)
 		}
 	})
+	// The identity is forgotten before Resume runs and the slot is installed,
+	// so a failed Resume leaves the startup uncertain slot for its own Close
+	// and never falls back to Publish or retains the participant again.
+	t.Run("resume failure", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		h.ports.participant.resumeErr = errors.New("resume lost")
+		if _, err := h.openWith(h.openCommand("next")); !errors.Is(err, h.ports.participant.resumeErr) {
+			t.Fatal(err)
+		}
+		log := h.calls.take()
+		if countOf(log, "resume*") != 1 || countOf(log, "publish*") != 0 || countOf(log, "guard close") != 1 || countOf(log, "withdraw retained id-4") != 0 {
+			t.Fatal(log)
+		}
+		if FixtureOf(h.service).Retained() != nil {
+			t.Fatal("a failed resume kept the retained participant")
+		}
+		if slot := FixtureOf(h.service).Current(); slot == nil || !slot.StartupUncertain() {
+			t.Fatal("the failed resume did not leave its startup uncertain slot", slot)
+		}
+		if _, err := h.openWith(h.openCommand("again")); !errors.Is(err, errUnavailable) {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "resume*") != 0 || countOf(log, "publish*") != 0 {
+			t.Fatal("a second Open reached the owner", log)
+		}
+	})
 	t.Run("resume", func(t *testing.T) {
 		h, seal := retain(t)
 		h.ports.live = &seal
