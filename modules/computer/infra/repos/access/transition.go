@@ -13,15 +13,6 @@ import (
 	transition "github.com/legrch/farol/modules/computer/domain/journal"
 )
 
-// TransitionState is read-only custody, not a current grant or a caller ACK.
-// A qualified logical certificate never claims delivery to the original UI.
-type TransitionState struct {
-	Journal    transition.Journal
-	Present    bool
-	Restricted bool
-	Delivery   string
-}
-
 func (s *Store) transitionRestricted() bool {
 	// The separately owned ORIGINAL Stop must fence current authority even
 	// before the first C4 transition WAL has ever been published.
@@ -102,13 +93,14 @@ func (s *Store) checkStorage(ctx context.Context) error {
 	return nil
 }
 
-func (s *Store) TransitionStatus(ctx context.Context) (TransitionState, error) {
+// TransitionStatus is read-only custody, not a current grant or a caller ACK.
+func (s *Store) TransitionStatus(ctx context.Context) (transition.Custody, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
-		return TransitionState{}, err
+		return transition.Custody{}, err
 	}
-	return TransitionState{Journal: s.journal.Clone(), Present: s.journalPresent, Restricted: s.transitionRestricted(), Delivery: "not_recorded"}, nil
+	return transition.Custody{Journal: s.journal.Clone(), Present: s.journalPresent, Restricted: s.transitionRestricted(), Delivery: "not_recorded"}, nil
 }
 
 // BeginTransition is a sole-owner native WAL intent, not a workspace action.
