@@ -270,6 +270,9 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			} else if fault != "final-short" && fault != "final-late" && len(remaining) != 0 {
 				t.Fatal("unconfirmed ACK emitted success")
 			}
+			if strings.HasPrefix(fault, "receipt-") {
+				requireOnlyCapturedAndFenced(t, profile)
+			}
 			oldChat.Path = filepath.Join(profile.Root, "chat-retired-"+in.Selection.OperationID)
 			archiveAfter, err := emptyRecoveryArchiveFiles(ctx, oldChat)
 			if err != nil || !reflect.DeepEqual(archiveBefore, archiveAfter) {
