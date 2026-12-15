@@ -19,6 +19,8 @@ import (
 // Test-only renames of the helpers that moved to their owners (ADR-0003 A7).
 var emptyRecoveryCanonicalFields = ipc.CanonicalFields
 
+type emptyRecoveryRecordValidator = handoff.RecordValidator
+
 func TestEmptyRecoveryCommandInvalidSelectionRefusesBeforeNativeIO(t *testing.T) {
 	args := []string{"--profile", "synthetic", "--profile-root", "/private/tmp/never-created-by-this-command", "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
 	for _, raw := range []string{"", `{`, `{"unknown":true}`, `{"Profile":{"ProfileID":"other"}}`, `{"OwnerID":"one","OwnerID":"two"}`, `{} {}`, string(bytes.Repeat([]byte(" "), 65537))} {

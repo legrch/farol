@@ -45,12 +45,6 @@ type emptyRecoveryInspection struct {
 	HandoffSteps         int
 }
 
-type emptyRecoveryRecordValidator struct{}
-
-func (emptyRecoveryRecordValidator) Validate(r chatport.HandoffRecord) error {
-	return handoff.ValidateRecord(r)
-}
-
 // One composite READ-ONLY observation, not process-closure or maintenance
 // authorization. Exact locks stay held in access -> handoff -> lifecycle ->
 // results -> mutation order through the visitor and every final recheck. A full
@@ -151,9 +145,9 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 			observation := chatport.EmptyRecoveryObservation{Head: *hv.Head, Scope: lv.Scope, Root: lv.Root, LifecycleDigest: lv.SnapshotDigest, Incarnations: lv.Incarnations, ResultsRoot: rv.Root, ResultsStorageRoot: rv.StorageRoot, ResultCount: rv.ResultCount, RetirementPresent: lv.Retirement != nil}
 			var plan *chatport.EmptyRecoveryPlan
 			if in.Interrupted == nil {
-				plan, err = emptyrecovery.Select(in.Selection, observation, emptyRecoveryRecordValidator{})
+				plan, err = emptyrecovery.Select(in.Selection, observation, handoff.RecordValidator{})
 			} else {
-				plan, err = interruptedretirement.Select(chatport.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, chatport.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, emptyRecoveryRecordValidator{})
+				plan, err = interruptedretirement.Select(chatport.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, chatport.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, handoff.RecordValidator{})
 			}
 			if err != nil {
 				return err
