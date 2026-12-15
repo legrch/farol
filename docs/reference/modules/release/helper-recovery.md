@@ -201,7 +201,7 @@ failed fence is unknown, never success. The desktop launcher
 below when it transfers the promotion lease and the live `farol run-live-release-helper`
 entry otherwise; both call it through this scope, and Python is no longer an
 alternative. Both entries share one absolute process budget
-(`closedHelperEntryBudget`, 600 seconds): the desktop's 300 second readiness ceiling,
+(`EntryBudget` (`modules/release/domain/updater/budget.go`), 600 seconds): the desktop's 300 second readiness ceiling,
 the request's 120 second maximum wait, and 180 seconds for the staged copy, promotion
 and relaunch. A 120 second budget from process start let a maximal wait spend the whole
 bound before execution began (the earlier bound, now replaced). It is captured before any request IO and never extended. The pure
