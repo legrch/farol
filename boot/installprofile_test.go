@@ -379,3 +379,56 @@ func TestInstallReleaseManifestRequiresStableBuildVersion(t *testing.T) {
 	valid["channel"] = "owner-beta"
 	check(false)
 }
+
+func TestInstallReleaseProfileRefusalsAreExact(t *testing.T) {
+	const want = "INSTALL_FRESH_STATE_UNCONFIRMED"
+	absent := filepath.Join(t.TempDir(), "profile")
+	if lease, err := acquireInstallProfileLease(absent); lease != nil || err != nil {
+		t.Fatalf("absent profile lease = %v, %v", lease, err)
+	}
+	var none *installProfileLease
+	if err := none.recheck(); err != nil {
+		t.Fatalf("absent lease recheck: %v", err)
+	}
+	bare := filepath.Join(t.TempDir(), "profile")
+	if err := os.Mkdir(bare, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if lease, err := acquireInstallProfileLease(bare); lease != nil || err == nil || err.Error() != want {
+		t.Fatalf("profile without lease = %v, %v", lease, err)
+	}
+	profile, app, candidate, _ := installProfileFixture(t)
+	lease, err := acquireInstallProfileLease(profile)
+	if err != nil || lease == nil {
+		t.Fatalf("lease: %v", err)
+	}
+	defer lease.file.Close()
+	if err := lease.recheck(); err != nil {
+		t.Fatalf("held lease recheck: %v", err)
+	}
+	if second, err := acquireInstallProfileLease(profile); second != nil || err == nil || err.Error() != want {
+		t.Fatalf("second lease = %v, %v", second, err)
+	}
+	state, err := inspectInstallProfileWithHelper(context.Background(), profile, app, candidate, exitedInstallHelper)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(lease.path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lease.path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.recheck(); err == nil || err.Error() != want {
+		t.Fatalf("replaced lease recheck: %v", err)
+	}
+	if err := os.WriteFile(app+".repair.json", []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inspectInstallProfileWithHelper(context.Background(), profile, app, candidate, exitedInstallHelper); err == nil || err.Error() != want {
+		t.Fatalf("repair sidecar: %v", err)
+	}
+	if err := recheckInstallProfileWithHelper(context.Background(), profile, app, candidate, state, exitedInstallHelper); err == nil || err.Error() != want {
+		t.Fatalf("repair sidecar at the fence: %v", err)
+	}
+}
