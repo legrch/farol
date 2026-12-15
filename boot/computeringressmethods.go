@@ -11,12 +11,6 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// ingressOutcome forwards to the shared mapper for the Task files that another
-// change is migrating; it goes with them.
-func ingressOutcome(value any, err error) (*desktop.Outcome, error) {
-	return desktop.Result(value, err)
-}
-
 // ownerMethods is the closed owner-publication and Settings-read surface.
 // It creates no Chat, mutation, process, connector or Task capability.
 func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
