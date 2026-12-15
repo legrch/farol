@@ -567,3 +567,20 @@ func TestDurableBytesWithoutKnownTerminalJournalNeverBecomeRetirement(t *testing
 		t.Fatal("orphan result supplied retirement", err)
 	}
 }
+
+func TestRetirerBuildsAndRetiresOneFreshOwner(t *testing.T) {
+	scope := port.JournalScope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}
+	if origin, err := (Retirer{}).Retire(context.Background(), scope, nil, &retirementJournal{}); err != Invalid || origin != nil {
+		t.Fatalf("missing gate = %v, %v", origin, err)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if origin, err := (Retirer{}).Retire(cancelled, scope, gate.New(), &retirementJournal{}); err != Cancelled || origin != nil {
+		t.Fatalf("cancelled = %v, %v", origin, err)
+	}
+	j := &retirementJournal{}
+	origin, err := (Retirer{}).Retire(context.Background(), scope, gate.New(), j)
+	if err != nil || origin == nil || j.retireCalls != 1 {
+		t.Fatalf("Retire = %v, %v after %d journal retirements", origin, err, j.retireCalls)
+	}
+}

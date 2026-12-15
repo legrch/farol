@@ -215,3 +215,18 @@ func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*port
 	}
 	return nil
 }
+
+// Retirer retires one fresh lifecycle owner for a closed-profile recovery: it
+// builds the owner over the gate and journal and retires it at once.
+type Retirer struct{}
+
+// Retire returns New's error or the owner's retirement.
+func (Retirer) Retire(ctx context.Context, scope port.JournalScope, gate port.Gate, journal port.Journal) (port.CleanRetirement, error) {
+	owner, err := New(ctx, scope, Dependencies{Gate: gate, Journal: journal})
+	if err != nil {
+		return nil, err
+	}
+	return owner.Retire(ctx)
+}
+
+var _ port.RecoveryRetirement = Retirer{}

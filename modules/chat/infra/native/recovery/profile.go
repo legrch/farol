@@ -1,0 +1,41 @@
+package recovery
+
+import (
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/pkg/profile"
+)
+
+// Profiles qualifies recovery profiles through pkg/profile, returning its
+// errors unchanged.
+type Profiles struct{}
+
+var _ port.RecoveryProfiles = Profiles{}
+
+// Valid applies profile.ValidBinding.
+func (Profiles) Valid(p port.RecoveryProfile) bool { return profile.ValidBinding(profile.Binding(p)) }
+
+// ValidPath applies profile.ValidPath.
+func (Profiles) ValidPath(root string) bool { return profile.ValidPath(root) }
+
+// Qualify applies profile.Qualify.
+func (Profiles) Qualify(p port.RecoveryProfile) (port.QualifiedRecoveryProfile, error) {
+	q, err := profile.Qualify(profile.Binding(p))
+	if err != nil {
+		return nil, err
+	}
+	return qualified{q}, nil
+}
+
+type qualified struct{ q *profile.Qualified }
+
+func (q qualified) Roots() (port.RecoveryRoot, port.RecoveryRoot, error) {
+	computer, chat, err := q.q.Roots()
+	return port.RecoveryRoot(computer), port.RecoveryRoot(chat), err
+}
+
+func (q qualified) TaskRoot() (port.RecoveryRoot, error) {
+	task, err := q.q.TaskRoot()
+	return port.RecoveryRoot(task), err
+}
+
+func (q qualified) Close() error { return q.q.Close() }

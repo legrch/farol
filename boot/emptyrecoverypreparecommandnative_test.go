@@ -50,7 +50,7 @@ func TestNativeEmptyRecoveryPreparationDeadlineUnwindsOwnedPipes(t *testing.T) {
 		t.Run(blocked, func(t *testing.T) {
 			in := emptyRecoveryFixture(t)
 			profile := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = emptyRecoveryProfile{}
 			raw, err := json.Marshal(in)
 			if err != nil {
 				t.Fatal(err)
@@ -193,7 +193,7 @@ func TestNativeEmptyRecoveryPreparationCommandRequiresSeparateExactACK(t *testin
 		t.Run(name, func(t *testing.T) {
 			in := emptyRecoveryFixture(t)
 			profile := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = emptyRecoveryProfile{}
 			raw, err := json.Marshal(in)
 			if err != nil {
 				t.Fatal(err)
@@ -239,7 +239,7 @@ func TestNativeEmptyRecoveryPreparationRejectsShortOutput(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			in := emptyRecoveryFixture(t)
 			profile := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = emptyRecoveryProfile{}
 			raw, err := json.Marshal(in)
 			if err != nil {
 				t.Fatal(err)
@@ -319,12 +319,12 @@ func emptyRecoveryPreparationArgs(profile ProfileBinding) []string {
 func emptyRecoveryFrame(t *testing.T, in emptyRecoveryInspectionInput) (ProfileBinding, []byte) {
 	t.Helper()
 	profile := in.Profile
-	in.Profile = ProfileBinding{}
+	in.Profile = emptyRecoveryProfile{}
 	raw, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return profile, append(raw, '\n')
+	return ProfileBinding(profile), append(raw, '\n')
 }
 
 func exactEmptyRecoveryACK(p chatport.HandoffPublication) []byte {

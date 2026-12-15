@@ -32,7 +32,7 @@ func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInpu
 		in.Preserved = append(in.Preserved, chatport.ComputerPreservedRecord{Key: selected.Key, SHA256: selected.SHA256, Identity: selected.Binding.Identity})
 	}
 	in.Mutations = []chatport.ComputerSettledRecord{}
-	profile, err := QualifyProfile(in.Profile)
+	profile, err := QualifyProfile(ProfileBinding(in.Profile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestNativeInstalledPreservedRecoveryKeepsUnknownReservationsAndWriterClaim(
 
 func TestNativeInstalledPreservedRecoveryAcceptsCompletedRemoval(t *testing.T) {
 	in := installedPreservedRecoveryFixture(t)
-	profile, err := QualifyProfile(in.Profile)
+	profile, err := QualifyProfile(ProfileBinding(in.Profile))
 	if err != nil {
 		t.Fatal(err)
 	}

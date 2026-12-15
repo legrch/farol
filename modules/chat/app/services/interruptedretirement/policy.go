@@ -104,3 +104,13 @@ func copyRecord(r port.HandoffRecord) port.HandoffRecord {
 	}
 	return r
 }
+
+// Planner lends Select to the empty recovery service as its port.
+type Planner struct{}
+
+// Select applies the package's Select unchanged.
+func (Planner) Select(s port.InterruptedRetirementSelection, o port.InterruptedRetirementObservation, validator port.EmptyRecoveryRecordValidator) (*port.EmptyRecoveryPlan, error) {
+	return Select(s, o, validator)
+}
+
+var _ port.InterruptedRecoveryPlanner = Planner{}

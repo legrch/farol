@@ -495,3 +495,17 @@ func (s *Service) markUnknown(ctx context.Context) {
 		_ = s.store.Fence(context.WithoutCancel(ctx))
 	}
 }
+
+// Opener opens the handoff owner over a recovery's fresh store.
+type Opener struct{}
+
+// Open returns New's owner or its error, never a nil owner with nil error.
+func (Opener) Open(store port.HandoffStore) (port.RecoveryHandoff, error) {
+	service, err := New(store)
+	if err != nil {
+		return nil, err
+	}
+	return service, nil
+}
+
+var _ port.RecoveryHandoffs = Opener{}

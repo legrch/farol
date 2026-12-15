@@ -131,7 +131,7 @@ func testEmptyRecoveryHostWithBuiltCore(t *testing.T, interrupted, unacknowledge
 		}
 	}
 	profile := in.Profile
-	in.Profile = ProfileBinding{}
+	in.Profile = emptyRecoveryProfile{}
 	fixture := struct {
 		Input                                   emptyRecoveryInspectionInput
 		Profile                                 ProfileBinding
@@ -139,7 +139,7 @@ func testEmptyRecoveryHostWithBuiltCore(t *testing.T, interrupted, unacknowledge
 		ExpectedQuitSha256                      string `json:",omitempty"`
 		UnacknowledgedDev                       bool   `json:",omitempty"`
 		PreviousConfirmedQuit                   bool   `json:",omitempty"`
-	}{Input: in, Profile: profile, ExpectedRunSha256: hex.EncodeToString(sumFixture(run)), ExpectedConfigSha256: hex.EncodeToString(sumFixture(config))}
+	}{Input: in, Profile: ProfileBinding(profile), ExpectedRunSha256: hex.EncodeToString(sumFixture(run)), ExpectedConfigSha256: hex.EncodeToString(sumFixture(config))}
 	fixture.UnacknowledgedDev = unacknowledged
 	fixture.PreviousConfirmedQuit = previousConfirmed
 	if interrupted || unacknowledged || installed {
@@ -257,7 +257,7 @@ func testEmptyRecoveryHostWithBuiltCore(t *testing.T, interrupted, unacknowledge
 	if err := refusePendingEmptyRecovery(profile); err != nil {
 		t.Fatal(err)
 	}
-	launch := NativeLaunch{Profile: profile, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-cold-start-host", ChildLaunchID: "qualified-cold-start-child", PreviousHostDrainConfirmed: true}
+	launch := NativeLaunch{Profile: ProfileBinding(profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-cold-start-host", ChildLaunchID: "qualified-cold-start-child", PreviousHostDrainConfirmed: true}
 	next, err := NewNativeRuntime(context.Background(), launch, "qualified-cold-start")
 	if err != nil {
 		t.Fatal("cold start did not consume real terminal handoff", err)
