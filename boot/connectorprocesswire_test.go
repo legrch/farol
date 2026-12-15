@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -705,6 +706,115 @@ func TestConnectorProcessWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			}
 			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations.freezeForRetirement() == nil {
 				t.Fatal("unknown outcome retired")
+			}
+		})
+	}
+}
+
+// processWireBytes encodes an outcome as the desktop server does
+// (transport/desktop server.go) for this fixture's peer context.
+func processWireBytes(t *testing.T, operation string, out *desktop.Outcome) string {
+	t.Helper()
+	optional := func(v string) *string {
+		if v == "" {
+			return nil
+		}
+		return &v
+	}
+	encoded, err := json.Marshal(wire.Outcome{Status: out.Status, RequestId: "request", Context: wire.Context{ProfileId: "profile", BackendGeneration: "generation"},
+		OperationId: optional(operation), Data: out.Data, Code: optional(out.Code), NativeRefusalReason: optional(out.NativeRefusalReason), RefusalReason: optional(out.RefusalReason)})
+	if err != nil || wire.Validate("Outcome", encoded) != nil {
+		t.Fatalf("invalid wire outcome %s: %v", encoded, err)
+	}
+	return string(encoded)
+}
+
+// processWireLease is an admitted READ lease with one fault the live access
+// owner never shows: a snapshot that never inspects, or a malformed binding.
+type processWireLease struct {
+	processsvc.Execution
+	skip    bool
+	session string
+}
+
+func (l processWireLease) Binding() port.TaskBinding {
+	b := l.Execution.Binding()
+	if l.session != "" {
+		b.SessionID = l.session
+	}
+	return b
+}
+
+func (l processWireLease) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+	if l.skip {
+		return nil
+	}
+	return l.Execution.WithSnapshot(ctx, participant, inspect)
+}
+
+// A process Failure from a process constructor or the read guard keeps the
+// exact wire bytes the boot path wrote before the move (e41787a4). There the
+// constructors' Failures and the guard's fence reached connectorProcessOutcome
+// raw, and the guard's PROCESS_UNAVAILABLE as a contract refusal; either way a
+// refused Failure was reported refused and an Unknown one unknown, with its
+// code and no native reason. NewRetainedObserver's PROCESS_INPUT_INVALID and
+// the guard's PROCESS_UNAVAILABLE need a lease fault the live access owner
+// never shows, so those two go through the cold read and the socket's own
+// outcome mapper.
+func TestConnectorProcessWireConstructorFailureBytes(t *testing.T) {
+	peer := `"context":{"profileId":"profile","backendGeneration":"generation"}`
+	t.Run("new-for-connector", func(t *testing.T) {
+		s, journal, n, _ := processWireFixture(t)
+		// The seal passes the shell's scope check but not the engine's.
+		n.seal.RootIdentity.Device = ""
+		out := connectorMutationInvoke(t, s, "computer.process.start", "start-op", processWireStart(t, s))
+		want := `{"status":"refused","requestId":"request",` + peer + `,"operationId":"start-op","code":"PROCESS_INPUT_INVALID"}`
+		if got := processWireBytes(t, "start-op", out); got != want {
+			t.Fatalf("wire bytes\n got %s\nwant %s", got, want)
+		}
+		if !operationClaimed(s.root, "start-op") || journal.reserves != 0 || n.spawns != 0 {
+			t.Fatal("constructor refusal reached an effect", journal.reserves, n.spawns)
+		}
+	})
+	t.Run("guard-check-fence", func(t *testing.T) {
+		s, store, _, _, request := storedProcessFixture(t)
+		// An original owner that appears during the cold load fences the
+		// guard's second check.
+		store.after = func() {
+			s.mutations.fixture().Gate().Lock()
+			s.mutations.fixture().Records()["process-operation"] = &settingsMutationOperation{connectorScope: true, process: processsvc.Fixture{PublishAttempted: true}.Attempt()}
+			s.mutations.fixture().Gate().Unlock()
+		}
+		in := wire.ComputerConnectorProcessRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read-call", OperationId: "process-operation", Handle: request.Handle, StdoutOffset: "0", StderrOffset: "0"}
+		out := connectorMutationInvoke(t, s, "computer.process.read", "", in)
+		want := `{"status":"unknown","requestId":"request",` + peer + `,"code":"PROCESS_OUTCOME_UNKNOWN"}`
+		if got := processWireBytes(t, "", out); got != want || store.loads != 1 {
+			t.Fatalf("wire bytes\n got %s\nwant %s (loads %d)", got, want, store.loads)
+		}
+	})
+	for _, tc := range []struct {
+		name  string
+		lease processWireLease
+		want  string
+		loads int
+	}{
+		{name: "guard-check-uninspected", lease: processWireLease{skip: true},
+			want: `{"status":"refused","requestId":"request",` + peer + `,"code":"PROCESS_UNAVAILABLE"}`},
+		{name: "new-retained-observer", lease: processWireLease{session: "bad session"},
+			want: `{"status":"refused","requestId":"request",` + peer + `,"code":"PROCESS_INPUT_INVALID"}`, loads: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, store, physical, current, request := storedProcessFixture(t)
+			lease := *current
+			tc.lease.Execution = current.Execution
+			lease.Execution = tc.lease
+			_, err := readStoredFixture(s, &lease, physical, request)
+			out, outErr := connectorProcessOutcome(nil, err)
+			if outErr != nil {
+				t.Fatal(outErr)
+			}
+			if got := processWireBytes(t, "", out); got != tc.want || store.loads != tc.loads || physical.reads != 0 {
+				t.Fatalf("wire bytes\n got %s\nwant %s (loads %d, reads %d)", got, tc.want, store.loads, physical.reads)
 			}
 		})
 	}
