@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -29,18 +30,18 @@ var _ port.StagedMutableWorkspace = (*stagedScratchWorkspace)(nil)
 
 func (w *stagedScratchWorkspace) Mutate(ctx context.Context, request port.MutationRequest) (*port.MutationReceipt, error) {
 	if w == nil || w.native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return w.native.Mutate(ctx, request)
 }
 
 func (w *stagedScratchWorkspace) BeginStage(ctx context.Context, request port.MutationRequest) (port.StagedMutation, error) {
 	if w == nil || w.ledger == nil || w.native == nil || ctx == nil || ctx.Err() != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	scratch, ok := request.Operation.(mutation.Scratch)
 	if !ok || !scratch.Binding.Valid() || scratch.Binding.RunID != w.operation {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	lease, err := w.ledger.beginSelfTestStageForWorkspace(ctx, w.operation, request.Workspace.WorkspaceID)
 	if err != nil {
@@ -59,7 +60,7 @@ type stagedScratchAttempt struct {
 
 func (a *stagedScratchAttempt) Execute(ctx context.Context) (*port.MutationReceipt, error) {
 	if a == nil || a.lease == nil || a.native == nil || ctx == nil || ctx.Err() != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	stop := context.AfterFunc(ctx, a.lease.cancel)
 	defer stop()

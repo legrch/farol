@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -25,17 +26,17 @@ type selfTestBoundWorkspace struct {
 
 func (w *selfTestBoundWorkspace) Mutate(ctx context.Context, request port.MutationRequest) (*port.MutationReceipt, error) {
 	if w == nil || w.native == nil || w.directory == nil || request.ScratchParent != nil || request.ScratchDirectoryHold != nil || request.ScratchExpectedFile != nil || request.ScratchPreviousFile != nil || request.HoldScratchFile || w.attempted {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if w.directory.Check(w.binding.Directory) != nil || (w.expected == nil) != (w.previous == nil) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	request.ScratchDirectoryHold = w.directory
 	request.HoldScratchFile = true
 	if w.expected != nil {
 		copy := *w.expected
 		if !copy.Valid() || w.previous.Check(copy) != nil {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		request.ScratchExpectedFile = &copy
 		request.ScratchPreviousFile = w.previous

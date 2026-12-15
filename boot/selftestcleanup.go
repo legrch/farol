@@ -9,6 +9,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -99,7 +100,7 @@ func onlyCleanupErrorLeaf(err error) (error, bool) {
 // original fixture and run fence; neither action may be replayed here.
 func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*mutationsvc.ScratchCleanupResponse, error) {
 	if s == nil || s.computer == nil || run == nil || ctx == nil || ctx.Err() != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	generation, err := strconv.ParseUint(publication.Generation, 10, 64)
 	if err != nil || generation > state.MaxSafeInteger || strconv.FormatUint(generation, 10) != publication.Generation {
@@ -107,24 +108,24 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	}
 	native, ok := s.dependencies.native.(port.ScratchCleanupWorkspace)
 	if !ok || native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
 	record := s.operations[run.operation]
 	if s.selfTestRun != run || run.ledger != s || run.active || run.cleanupStarted || run.ctx.Err() != nil || s.stageClosed || s.frozen || s.stagePending || s.processDraining || s.recoveryReserved || s.retirementErr != nil || s.stageOwner == nil || run.scratchCustody == nil || !run.scratchIdentity.Valid() || record == nil || !record.stageScratch || !record.scratchCreated || record.selfTestRun != run || record.pending || !record.settled || record.scratch == nil || record.workspace != run.workspace || record.generation != generation {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	for id, previous := range s.operations {
 		if id != run.operation && !cleanupPriorEligible(previous, run) {
 			s.mu.Unlock()
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 	}
 	hasFile := run.fixtureFileIdentity.Valid() && run.fixtureFileHash != "" && run.fixtureOperation != "" && run.fixtureCustody != nil
 	if (run.fixtureWriteStarted || run.fixtureFileIdentity.Valid() || run.fixtureFileHash != "") && !hasFile {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	run.cleanupStarted, run.active = true, true
 	run.callDone = make(chan struct{})
@@ -171,18 +172,18 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	if hasFile {
 		fileNative, ok := s.dependencies.native.(port.ScratchFileCleanupWorkspace)
 		if !ok || fileNative == nil {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		creationID := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: run.operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
 		fileID := state.Identity{Scope: state.ScopeConnector, OperationID: fileOperation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
 		creation, e1 := s.dependencies.repository.Load(bounded, creationID)
 		file, e2 := s.dependencies.repository.Load(bounded, fileID)
 		if e1 != nil || e2 != nil {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		inventory, e := state.NewScratchFileInventory(creation, file, fileIdentity)
 		if e != nil || inventory == nil || inventory.Creation.Directory != identity || inventory.SHA256 != fileHash {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		worker := &runScratchFileCleanup{owner: owner, native: fileNative, directory: custody, file: fileCustody}
 		out, err = service.CleanupScratchFile(bounded, run.workspace, *inventory, custody, fileCustody, worker)
@@ -193,7 +194,7 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 		}
 		if err == nil && out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" && !worker.closed {
 			out = nil
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 		return out, err
 	}
@@ -209,7 +210,7 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	if err == nil && out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" {
 		if !worker.closed {
 			out = nil
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 	}
 	return out, err

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -93,7 +94,7 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 func (n *selfTestReadNative) ReadScratch(_ context.Context, request port.ReadRequest, binding port.ScratchReadBinding) (*port.ReadResponse, error) {
 	n.calls++
 	if request.RelativePath != state.ScratchPath(binding.RunID)+"/check.txt" || binding.DirectoryHold.Check(binding.Directory) != nil || binding.FileHold.Check(binding.File) != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if n.after != nil {
 		n.after()

@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -39,18 +40,18 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	s := r.ledger
 	native, ok := s.dependencies.native.(port.ScratchBoundMutableWorkspace)
 	if !ok || native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
 	original := s.operations[r.operation]
 	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || r.scratchCustody == nil || !r.scratchIdentity.Valid() || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.scratch == nil || original.workspace != r.workspace || (edit && (r.fixtureEditStarted || r.fixtureWriteHash != selfTestFileHash(selfTestFileBefore) || !r.fixtureFileIdentity.Valid() || r.fixtureCustody == nil)) || (!edit && r.fixtureWriteStarted) {
 		s.mu.Unlock()
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	for id, previous := range s.operations {
 		if id != r.operation && !stagingPriorEligible(previous) {
 			s.mu.Unlock()
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 	}
 	if edit {
@@ -74,15 +75,15 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	identity := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: r.operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
 	creation, err := s.dependencies.repository.Load(boundedCtx, identity)
 	if err != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	prepared, err := state.NewScratchCleanup(creation)
 	if err != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	binding := prepared.Binding()
 	if binding.Creation.Identity != identity || binding.Creation.ComputerGeneration != generation || binding.Creation.WorkspaceID != r.workspace || binding.Creation.RelativePath != state.ScratchPath(r.operation) || binding.Directory != r.scratchIdentity {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	path := binding.Creation.RelativePath + "/check.txt"
 	var op mutationct.Operation = mutationct.Write{RelativePath: path, Content: selfTestFileBefore}
@@ -113,11 +114,11 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	}
 	if adapter.custody != nil {
 		if err := adapter.custody.Close(); err != nil {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 	}
 	if !confirmed && callErr == nil && out != nil && out.Phase == "completed" {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	return out, callErr
 }

@@ -8,13 +8,14 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 func (s *ComputerIngress) settingsSearch(ctx context.Context, in wire.ComputerSettingsSearchRequest) (*wire.ComputerSettingsSearchResponse, error) {
 	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerSettingsSearchRequest", in) != nil || s.native == nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	if err := s.refreshCurrentApproval(ctx); err != nil {
 		return nil, err
@@ -28,7 +29,7 @@ func (s *ComputerIngress) settingsSearch(ctx context.Context, in wire.ComputerSe
 		return nil, err
 	}
 	if out == nil || len(out.Matches) > 100 {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	matches := make([]wire.ComputerSearchMatch, len(out.Matches))
 	for i, match := range out.Matches {

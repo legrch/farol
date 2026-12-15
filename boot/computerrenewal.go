@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
@@ -44,18 +45,18 @@ func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
 // proactive poll. It never touches an issued lease, old intent or mutation.
 func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorRenewalScope) error {
 	if ctx == nil || ctx.Err() != nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	s.effects.Lock()
 	defer s.effects.Unlock()
 	if s.retiring || ctx.Err() != nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	s.approvalProjection.Lock()
 	defer s.approvalProjection.Unlock()
 	store, ok := s.store.(ownerApprovalStore)
 	if !ok {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	clock := s.clock
 	if clock == nil {
@@ -79,7 +80,7 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 			}
 			if status.Generation != p.approval.Generation ||
 				!authority.SameApprovalPolicy(*stored, p.approval) || !stored.ExpiresAt.Equal(p.current().ExpiresAt) {
-				return computerUnavailable()
+				return workspacect.StoreUnavailable()
 			}
 			if !p.renewable {
 				return nil
@@ -88,7 +89,7 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 			observedAt = now
 			fence, err := strconv.ParseUint(p.receipt.Fence, 10, 64)
 			if err != nil {
-				return computerUnavailable()
+				return workspacect.StoreUnavailable()
 			}
 			b := authority.ApprovalRefreshBinding{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration,
 				PublicationOperationID: p.receipt.PublishOperationId, Fence: fence, StoreRevision: status.Revision,
@@ -111,7 +112,7 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 	}
 	publicationStore, ok := s.store.(renewalApprovalStore)
 	if !ok {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	// Qualify the original live participant independently. Store CAS protects
 	// policy revocation; the final publication gate below also protects live
@@ -121,7 +122,7 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 			if snapshot.Participant == nil || snapshot.Approval == nil ||
 				!authority.SameParticipantCeiling(*snapshot.Participant, scope.seal.Participant) ||
 				!authority.SameApprovalPolicy(*snapshot.Approval, scope.seal.Approval) {
-				return computerUnavailable()
+				return workspacect.StoreUnavailable()
 			}
 			return s.withRenewalCurrent(ctx, scope, func() error { return nil })
 		})
@@ -130,7 +131,7 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 		}
 	}
 	if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	operation, err := desktop.NewID()
 	if err != nil {
@@ -142,10 +143,10 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 	if err = publicationStore.UpdateApprovalWithPublication(ctx, revision, plan.Approval, func(publish func() error) error {
 		return s.withRenewalCurrent(ctx, scope, func() error {
 			if s.publication != publication || !publication.renewable {
-				return computerUnavailable()
+				return workspacect.StoreUnavailable()
 			}
 			if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
-				return computerUnavailable()
+				return workspacect.StoreUnavailable()
 			}
 			return publish()
 		})
@@ -170,7 +171,7 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 		if readback.Err() != nil || s.publication != publication || current == nil || !status.ApprovalPresent || status.Revision != revision+1 ||
 			status.Generation != publication.approval.Generation || publication.refreshCount == ^uint64(0) ||
 			!authority.SameApprovalPolicy(*current, plan.Approval) || !current.ExpiresAt.Equal(plan.Approval.ExpiresAt) {
-			return computerUnavailable()
+			return workspacect.StoreUnavailable()
 		}
 		copy := current.Clone()
 		publication.currentApproval = &copy
@@ -195,7 +196,7 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connect
 			if binding == nil || s.unknown || s.renewal != scope || s.publication == nil ||
 				s.publication.receipt != scope.guard.publication || scope.guard.host.ProfileID != s.peer.ProfileId ||
 				scope.guard.host.BackendGeneration != s.peer.BackendGeneration {
-				return computerUnavailable()
+				return workspacect.StoreUnavailable()
 			}
 			return inspect()
 		})
@@ -208,7 +209,7 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connect
 	if ctx.Err() != nil || s.unknown || s.guard.exhausted || p == nil ||
 		strconv.FormatUint(s.guard.revision, 10) != p.receipt.Fence ||
 		p.approval.OwnerID != s.ownerID || p.approval.ComputerID != s.computerID {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	return inspect()
 }

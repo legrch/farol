@@ -7,6 +7,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -51,7 +52,7 @@ func TestComputerEmptyCatalogueRetainsAdmissionGates(t *testing.T) {
 			case "wrong turn":
 				request.TurnId = "other"
 			case "refresh refused":
-				route.beforeAdmission = func(context.Context) error { return computerUnavailable() }
+				route.beforeAdmission = func(context.Context) error { return workspacect.StoreUnavailable() }
 			}
 			out := computerInvoke(t, route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"})["computer.workspace.catalogue"], request)
 			if out.Status != "refused" || native.calls != 0 {

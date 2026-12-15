@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -34,16 +35,16 @@ type selfTestRunLease struct {
 
 func (s *SettingsMutationIngress) beginSelfTestRun(ctx context.Context, operation, workspace string) (*selfTestRunLease, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil || !mutation.ScratchLeaf(mutation.ScratchPath(operation)) || !mutation.Identifier(workspace, 120) {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.operations == nil || s.operations[operation] != nil || s.selfTestRun != nil || s.scratchPreflight != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || ctx.Err() != nil {
-		return nil, computerUnavailable()
+		return nil, workspacect.StoreUnavailable()
 	}
 	for _, previous := range s.operations {
 		if !stagingPriorEligible(previous) {
-			return nil, computerUnavailable()
+			return nil, workspacect.StoreUnavailable()
 		}
 	}
 	bounded, cancel := context.WithCancel(ctx)
@@ -58,13 +59,13 @@ func (s *SettingsMutationIngress) beginSelfTestRun(ctx context.Context, operatio
 // that reached admission retains its fence until an actual cleanup owner exists.
 func (r *selfTestRunLease) abandonUnstarted() error {
 	if r == nil || r.ledger == nil {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	s := r.ledger
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !r.abandonUnstartedLocked() {
-		return computerUnavailable()
+		return workspacect.StoreUnavailable()
 	}
 	return nil
 }
