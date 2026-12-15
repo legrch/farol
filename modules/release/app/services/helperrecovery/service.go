@@ -28,6 +28,22 @@ func (f *Failure) Unwrap() error {
 	return f.Cause
 }
 
+// UpdaterUnknown classifies the failure for the release updater: nil,
+// internal and uncertain failures are unknown (port.UpdaterClassified).
+func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain || f.Internal }
+
+// UpdaterRefusal is a direct clean refusal of the original recovery owner:
+// neither internal nor uncertain (port.UpdaterRefusal). It never unwraps.
+func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
+	if f == nil || f.Internal || f.Uncertain {
+		return "", "", false
+	}
+	return f.Phase, f.Code, true
+}
+
+// UpdaterOutcome is the recovery owner's own refusal (port.UpdaterOutcome).
+func (f *Failure) UpdaterOutcome() (phase, code string, ok bool) { return f.UpdaterRefusal() }
+
 func refuse(code, phase string) error { return &Failure{Code: code, Phase: phase} }
 func internal(cause error, uncertain bool) error {
 	return &Failure{Code: "internal", Phase: "refused", Internal: true, Uncertain: uncertain, Cause: cause}
@@ -601,4 +617,31 @@ func (op *operation) reconcile() (string, error) {
 		return op.write("verified")
 	}
 	return phase, nil
+}
+
+// Policies is the release updater's port.HelperRecoveryPolicies over this
+// original recovery owner, so the pure execution package never imports a
+// sibling service. It holds no state and supplies no native admission: Observe
+// binds only read-only observation ports and Bind binds the admitted runtime
+// the caller already holds under custody. A typed-nil service is never
+// returned as a non-nil interface; a nil owner result is the absent policy the
+// Milestone refuses with recovery_policy_required.
+type Policies struct{}
+
+var _ port.HelperRecoveryPolicies = Policies{}
+
+func (Policies) Observe(ctx context.Context, request port.HelperRequest, observation port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
+	service, err := ObserveCaptured(ctx, request, observation)
+	if err != nil || service == nil {
+		return nil, err
+	}
+	return service, nil
+}
+
+func (Policies) Bind(ctx context.Context, request port.HelperRequest, runtime port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
+	service, err := NewCaptured(ctx, request, runtime)
+	if err != nil || service == nil {
+		return nil, err
+	}
+	return service, nil
 }

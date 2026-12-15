@@ -420,51 +420,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperclosed.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperclosedentry.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperclosedexec.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperclosedready.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperlive.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperliveentry.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperlog.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperrecovery.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/releasehelperrefusal.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/retirementpublication.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1630,138 +1585,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosed.go",
-      "detail": "conditions other than err != nil",
-      "amount": 87
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosed.go",
-      "detail": "for statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosed.go",
-      "detail": "lines beyond the 400-line budget",
-      "amount": 470
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosed.go",
-      "detail": "switch statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosed.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 13
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosedentry.go",
-      "detail": "conditions other than err != nil",
-      "amount": 9
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosedexec.go",
-      "detail": "conditions other than err != nil",
-      "amount": 29
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosedexec.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosedexec.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperclosedready.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperlive.go",
-      "detail": "conditions other than err != nil",
-      "amount": 57
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperlive.go",
-      "detail": "for statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperlive.go",
-      "detail": "lines beyond the 400-line budget",
-      "amount": 215
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperlive.go",
-      "detail": "select statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperlive.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperlive.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperliveentry.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperlog.go",
-      "detail": "conditions other than err != nil",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperrecovery.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperrefusal.go",
-      "detail": "conditions other than err != nil",
-      "amount": 20
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperrefusal.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/releasehelperrefusal.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/retirementpublication.go",
       "detail": "conditions other than err != nil",
       "amount": 2
@@ -2736,11 +2559,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/desktoplaunchernative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/emptyrecoverycommand_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2942,81 +2760,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/recoverynative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperclosed_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperclosedentry_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperclosedexec_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperclosedexecnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperclosednative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperclosedready_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperexternalnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperlive_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperlivenative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperliverecover_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperliverelaunch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperlog_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperpackagednative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelperrefusal_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/releasehelpersharedreadonlynative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -3798,51 +3541,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/readintentselection.go",
       "detail": "File name outside the admitted vocabulary: readintentselection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperclosed.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperclosed"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperclosedentry.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperclosedentry"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperclosedexec.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperclosedexec"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperclosedready.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperclosedready"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperlive.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperlive"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperliveentry.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperliveentry"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperlog.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperlog"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperrecovery.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperrecovery"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/releasehelperrefusal.go",
-      "detail": "File name outside the admitted vocabulary: releasehelperrefusal"
     },
     {
       "code": "GO_FILE_WORD",

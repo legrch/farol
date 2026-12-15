@@ -24,6 +24,31 @@ func (f *Failure) Unwrap() error {
 	return f.Cause
 }
 
+// UpdaterUnknown classifies the failure for the release updater: nil,
+// internal and uncertain failures are unknown (port.UpdaterClassified).
+func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain || f.Internal }
+
+// UpdaterRefusal is a direct clean refusal: neither internal nor uncertain
+// (port.UpdaterRefusal). It never unwraps; the flags are authoritative.
+func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
+	if f == nil || f.Internal || f.Uncertain {
+		return "", "", false
+	}
+	return f.Phase, f.Code, true
+}
+
+// UpdaterOutcome is the execution's own refusal (port.UpdaterOutcome).
+func (f *Failure) UpdaterOutcome() (phase, code string, ok bool) { return f.UpdaterRefusal() }
+
+// UpdaterLogCode is the code a helper log record carries for any non-nil
+// execution failure.
+func (f *Failure) UpdaterLogCode() (string, bool) {
+	if f == nil {
+		return "", false
+	}
+	return f.Code, true
+}
+
 // Result is an observed terminal policy value, not helper exit or startup proof.
 // A completed automatic rollback returns Code=target_verification with
 // no error: the failed update is settled, unlike an incomplete effect scope.

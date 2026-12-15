@@ -244,6 +244,34 @@ function validateSelection(selection) {
   );
 }
 
+// The live helper's protocol capability, per source layout. The tokens are
+// the live request subset and the waiting_for_exit frame.
+const LIVE_HELPER_TOKENS = [
+  "r.Predecessor == nil",
+  "r.InstallLocation != nil",
+  'r.Action == "rollback"',
+];
+const LIVE_HELPER_LAYOUTS = [
+  {
+    file: "boot/releasehelperlive.go",
+    tokens: [...LIVE_HELPER_TOKENS, "protocolapp.WaitingForExit"],
+  },
+  {
+    file: "modules/release/app/services/updater/live.go",
+    tokens: [...LIVE_HELPER_TOKENS, "updaterdomain.WaitingForExit"],
+  },
+];
+// present reports whether a source path exists without following it; any
+// failure other than absence propagates.
+async function present(file) {
+  try {
+    await fs.lstat(file);
+    return true;
+  } catch (error) {
+    if (error?.code === "ENOENT") return false;
+    throw error;
+  }
+}
 export async function checkCandidate(expected, provenance = sourceIdentity) {
   await physicalDirectory(expected.root);
   const { appPath, artifactFile } = candidatePaths(expected.root);
@@ -361,18 +389,18 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
       desktop.includes(E2E_WINDOW_LIFETIME_SCHEMA),
     "EARLY_WINDOW_OBSERVER_UNSUPPORTED",
   );
+  // Each generation carries exactly one live helper layout: the boot entry of
+  // older candidates or the Release updater service. Both or neither refuses.
+  const layouts = [];
+  for (const layout of LIVE_HELPER_LAYOUTS)
+    if (await present(path.join(expected.root, layout.file)))
+      layouts.push(layout);
+  check(layouts.length === 1, "HELPER_PROTOCOL_UNSUPPORTED");
+  const [layout] = layouts;
   const helper = (
-    await readBounded(
-      path.join(expected.root, "boot/releasehelperlive.go"),
-      128 * 1024,
-    )
+    await readBounded(path.join(expected.root, layout.file), 128 * 1024)
   ).toString("utf8");
-  for (const token of [
-    "r.Predecessor == nil",
-    "r.InstallLocation != nil",
-    'r.Action == "rollback"',
-    "protocolapp.WaitingForExit",
-  ])
+  for (const token of layout.tokens)
     check(helper.includes(token), "HELPER_PROTOCOL_UNSUPPORTED");
   check(
     (await treeDigest(appPath)) === expected.artifactSha256,

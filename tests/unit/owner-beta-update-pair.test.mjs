@@ -101,7 +101,34 @@ afterEach(async () => {
   for (const root of roots.splice(0))
     await fs.rm(root, { recursive: true, force: true });
 });
-async function fixture(ordinal, channel = "github-owner-beta") {
+// The live helper source of each layout: the boot entry of older candidates
+// and the Release updater service of newer ones.
+const LIVE_HELPER = {
+  boot: {
+    file: "boot/releasehelperlive.go",
+    source:
+      'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; protocolapp.WaitingForExit',
+  },
+  updater: {
+    file: "modules/release/app/services/updater/live.go",
+    source:
+      'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; updaterdomain.WaitingForExit',
+  },
+};
+async function writeLiveHelper(
+  root,
+  layout,
+  source = LIVE_HELPER[layout].source,
+) {
+  const file = path.join(root, LIVE_HELPER[layout].file);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, source);
+}
+async function fixture(
+  ordinal,
+  channel = "github-owner-beta",
+  layout = "boot",
+) {
   const root = await temporary();
   const appPath = path.join(root, "_output/package/Farol.app");
   const resources = path.join(appPath, "Contents/Resources/app");
@@ -169,10 +196,7 @@ async function fixture(ordinal, channel = "github-owner-beta") {
     path.join(root, "src/apps/desktop/desktop-environment.ts"),
     "function assertNativeE2EAppData() {} // inert source capability fixture\n",
   );
-  await fs.writeFile(
-    path.join(root, "boot/releasehelperlive.go"),
-    'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; protocolapp.WaitingForExit',
-  );
+  await writeLiveHelper(root, layout);
   await fs.writeFile(
     path.join(root, "boot/application.go"),
     'args[0] == "publish-installed-slot-binding" // inert source capability fixture',
@@ -238,9 +262,10 @@ async function fixture(ordinal, channel = "github-owner-beta") {
 async function pairFixture(
   sourceChannel = "github-owner-beta",
   targetChannel = sourceChannel,
+  layouts = ["boot", "updater"],
 ) {
-  const source = await fixture(1, sourceChannel),
-    target = await fixture(2, targetChannel);
+  const source = await fixture(1, sourceChannel, layouts[0]),
+    target = await fixture(2, targetChannel, layouts[1]);
   const selection = {
     mode: "--check",
     source: source.expected,
@@ -395,8 +420,9 @@ describe("preflight has no native/allocation capability", () => {
         "old unsupported seam",
       );
     if (kind === "protocol")
-      await fs.writeFile(
-        path.join(f.target.root, "boot/releasehelperlive.go"),
+      await writeLiveHelper(
+        f.target.root,
+        "updater",
         "old unsupported protocol",
       );
     await fs.writeFile(
@@ -407,6 +433,61 @@ describe("preflight has no native/allocation capability", () => {
       kind === "early-observer"
         ? "EARLY_WINDOW_OBSERVER_UNSUPPORTED"
         : undefined,
+    );
+    expect(f.counts.allocation).toBe(0);
+    expect(f.counts.helper).toBe(0);
+    expect(f.counts.electron).toBe(0);
+  });
+  it.each([
+    ["boot", "boot"],
+    ["boot", "updater"],
+    ["updater", "updater"],
+  ])(
+    "checks a %s-layout source with a %s-layout target",
+    async (sourceLayout, targetLayout) => {
+      const f = await pairFixture(undefined, undefined, [
+        sourceLayout,
+        targetLayout,
+      ]);
+      const result = await preflightWithoutEffects(f.selection, f);
+      expect(result.status).toBe("checked");
+    },
+  );
+  it.each([
+    [
+      "a corrupt boot-layout source",
+      (f) => writeLiveHelper(f.source.root, "boot", "corrupt helper"),
+    ],
+    [
+      "a corrupt updater-layout target",
+      (f) => writeLiveHelper(f.target.root, "updater", "corrupt helper"),
+    ],
+    [
+      "a boot-layout target that also carries the updater path",
+      async (f) => {
+        await fs.rm(path.join(f.target.root, LIVE_HELPER.updater.file));
+        await writeLiveHelper(f.target.root, "boot");
+        await writeLiveHelper(f.target.root, "updater");
+      },
+    ],
+    [
+      "an updater-layout source that still carries the boot file",
+      async (f) => {
+        await fs.rm(path.join(f.source.root, LIVE_HELPER.boot.file));
+        await writeLiveHelper(f.source.root, "updater");
+        await writeLiveHelper(f.source.root, "boot");
+      },
+    ],
+    [
+      "a target with neither layout",
+      (f) => fs.rm(path.join(f.target.root, LIVE_HELPER.updater.file)),
+    ],
+  ])("refuses %s before all effects", async (_name, corrupt) => {
+    const f = await pairFixture();
+    f.selection.mode = "--run-native";
+    await corrupt(f);
+    await expect(preflightWithoutEffects(f.selection, f)).rejects.toThrow(
+      "OWNER_BETA_HELPER_PROTOCOL_UNSUPPORTED",
     );
     expect(f.counts.allocation).toBe(0);
     expect(f.counts.helper).toBe(0);

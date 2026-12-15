@@ -22,6 +22,18 @@ type Failure struct {
 
 func (f *Failure) Error() string { return f.Code }
 
+// UpdaterUnknown classifies the failure for the release updater: nil and
+// uncertain observations are unknown (port.UpdaterClassified).
+func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain }
+
+// UpdaterRefusal is a certain observation refusal (port.UpdaterRefusal).
+func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
+	if f == nil || f.Uncertain {
+		return "", "", false
+	}
+	return "refused", f.Code, true
+}
+
 // Service retains a private confirmation witness for its immutable probe/token.
 // Copies share consumption state and cannot mint another confirmation or wait.
 type Service struct{ session *session }
@@ -279,4 +291,35 @@ func token(value string) bool {
 
 func failure(code string, uncertain bool) error {
 	return &Failure{Code: code, Uncertain: uncertain}
+}
+
+// Waits is the live release updater's process-wait owner (port.UpdaterWaits).
+type Waits struct{}
+
+var _ port.UpdaterWaits = Waits{}
+
+// New binds a waiter; a typed-nil service is never returned as a waiter.
+func (Waits) New(expected string, probe port.ProcessProbe, clock port.ProcessWaitClock) (port.ProcessWaiter, error) {
+	s, err := New(expected, probe, clock)
+	if s == nil {
+		return nil, err
+	}
+	return s, err
+}
+
+// Measure is the updater's observation of this very process (the relaunch
+// hint's pid and process start). It captures the start once and joins the
+// probe before returning, on every path. A clean, certain capture refusal is a
+// launch_helper_identity refusal; a join failure or anything else stays an
+// opaque failure the runtime classifies as uncertain.
+func (Waits) Measure(ctx context.Context, until time.Time, pid int, probe port.UpdaterProbe, clock port.ProcessWaitClock) (port.HelperSelfIdentity, error) {
+	start, captureErr := Capture(ctx, until, probe, clock)
+	joinErr := probe.Join()
+	if joinErr != nil || captureErr != nil {
+		if f, ok := captureErr.(*Failure); ok && f != nil && !f.Uncertain && joinErr == nil {
+			return port.HelperSelfIdentity{}, &port.HelperRecoveryFailure{Code: "launch_helper_identity", Phase: "refused", Cause: captureErr}
+		}
+		return port.HelperSelfIdentity{}, port.UpdaterJoin(true, captureErr, joinErr)
+	}
+	return port.HelperSelfIdentity{PID: int64(pid), ProcessStart: start}, nil
 }

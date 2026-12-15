@@ -924,3 +924,65 @@ func TestMalformedDependenciesAndBoundaryErrorsStayClosed(t *testing.T) {
 		}
 	}
 }
+
+// The release updater's classification of a recovery failure, row for row
+// the former boot cases.
+func TestFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *Failure
+	for _, c := range []struct {
+		name        string
+		f           *Failure
+		unknown     bool
+		phase, code string
+		ok          bool
+	}{
+		{"clean", &Failure{Phase: "prepared", Code: "recovery_pair"}, false, "prepared", "recovery_pair", true},
+		{"internal", &Failure{Phase: "prepared", Code: "recovery_pair", Internal: true}, true, "", "", false},
+		{"uncertain", &Failure{Phase: "prepared", Code: "recovery_pair", Uncertain: true}, true, "", "", false},
+		{"typed-nil", none, true, "", "", false},
+	} {
+		phase, code, ok := c.f.UpdaterRefusal()
+		outcomePhase, outcomeCode, outcome := c.f.UpdaterOutcome()
+		if c.f.UpdaterUnknown() != c.unknown || phase != c.phase || code != c.code || ok != c.ok || outcomePhase != phase || outcomeCode != code || outcome != ok {
+			t.Fatalf("%s: unknown %v refusal %q %q %v outcome %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok, outcomePhase, outcomeCode, outcome)
+		}
+	}
+	// A recovery failure is never an execution log code.
+	if _, logs := any(&Failure{Code: "x"}).(interface{ UpdaterLogCode() (string, bool) }); logs {
+		t.Fatal("recovery failure carries an execution log code")
+	}
+}
+
+// Policies adapts this owner without returning a typed-nil service: a refused
+// construction is the owner's own error with a nil interface.
+func TestPoliciesAdaptTheOriginalOwner(t *testing.T) {
+	ctx := context.Background()
+	r := requestFixture()
+	runtime := newRuntime(t, r, "prepared", "s----")
+	inspection, err := Policies{}.Observe(ctx, r, runtime)
+	if err != nil || inspection == nil {
+		t.Fatal(inspection, err)
+	}
+	if _, ok := inspection.(*Service); !ok {
+		t.Fatalf("inspection %T", inspection)
+	}
+	reconciliation, err := Policies{}.Bind(ctx, r, runtime)
+	if err != nil || reconciliation == nil {
+		t.Fatal(reconciliation, err)
+	}
+	if inspection, err = (Policies{}).Observe(ctx, r, nil); inspection != nil || err == nil {
+		t.Fatalf("nil observation: %v %v", inspection, err)
+	} else if f, ok := err.(*Failure); !ok || !f.Internal {
+		t.Fatalf("error %#v", err)
+	}
+	if reconciliation, err = (Policies{}).Bind(ctx, r, nil); reconciliation != nil || err == nil {
+		t.Fatalf("nil runtime: %v %v", reconciliation, err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if inspection, err = (Policies{}).Observe(canceled, r, runtime); inspection != nil || err == nil {
+		t.Fatalf("canceled: %v %v", inspection, err)
+	} else if f, ok := err.(*Failure); !ok || f.Code != "canceled" {
+		t.Fatalf("canceled error %#v", err)
+	}
+}

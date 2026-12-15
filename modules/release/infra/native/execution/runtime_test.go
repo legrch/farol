@@ -1643,8 +1643,8 @@ func TestMilestoneCompositionChangedStagedContentIsACleanRefusal(t *testing.T) {
 // Only a recovery that settled verified launches: cancelled and rolled_back
 // never measure, build or open (Python update_helper.py:1388).
 
-// recoverPolicies is the boot adapter of the original recovery owner, as
-// boot/releasehelperrecovery.go composes it.
+// recoverPolicies is the adapter of the original recovery owner, as
+// helperrecovery.Policies composes it for the updater.
 type recoverPolicies struct{}
 
 func (recoverPolicies) Observe(ctx context.Context, r port.HelperRequest, o port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {

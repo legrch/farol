@@ -189,3 +189,26 @@ func TestNativeFailuresKeepKnownCodes(t *testing.T) {
 	}
 	f.assertCustody()
 }
+
+// The release updater's classification of a handoff failure, row for row the
+// former boot cases.
+func TestFailureClassifiesForTheUpdater(t *testing.T) {
+	var none *Failure
+	for _, c := range []struct {
+		name    string
+		f       *Failure
+		unknown bool
+		code    string
+		ok      bool
+	}{
+		{"refusal", &Failure{Code: ErrProcessRunning}, false, "closed_process_running", true},
+		{"internal", &Failure{Code: ErrProcessRunning, Internal: true}, true, "", false},
+		{"uncertain", &Failure{Code: ErrProcessRunning, Uncertain: true}, true, "", false},
+		{"typed-nil", none, true, "", false},
+	} {
+		phase, code, ok := c.f.UpdaterRefusal()
+		if c.f.UpdaterUnknown() != c.unknown || code != c.code || ok != c.ok || (ok && phase != "refused") || (!ok && phase != "") {
+			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+}
