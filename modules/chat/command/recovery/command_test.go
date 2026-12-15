@@ -2,8 +2,12 @@ package recovery
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
@@ -47,4 +51,61 @@ func TestLineWritesOneJSONLineOrFails(t *testing.T) {
 	if err := line(&out, func() {}); err == nil {
 		t.Fatal("unencodable value written")
 	}
+}
+
+// digest is the JSON array encoding/json writes for a [32]byte.
+func digest(d [32]byte) string {
+	elements := make([]string, len(d))
+	for i, b := range d {
+		elements[i] = strconv.Itoa(int(b))
+	}
+	return "[" + strings.Join(elements, ",") + "]"
+}
+
+// malformedDigests are JSON arrays that are not exactly 32 bytes. Before the
+// length check, encoding/json decoded the first four as d itself whenever its
+// last byte is zero: excess elements are dropped, a missing one is zero and a
+// null one is skipped.
+func malformedDigests(d [32]byte) map[string]string {
+	valid := strings.TrimSuffix(digest(d), "]")
+	last := strings.LastIndex(valid, ",")
+	return map[string]string{
+		"excess 0":     valid + ",0]",
+		"excess 255":   valid + ",255]",
+		"truncated":    valid[:last] + "]",
+		"null element": valid[:last] + ",null]",
+		"256":          valid[:last] + ",256]",
+		"negative":     valid[:last] + ",-1]",
+	}
+}
+
+func TestMalformedDigestsAreNot32Bytes(t *testing.T) {
+	for name, raw := range malformedDigests([32]byte{7}) {
+		var elements []any
+		if err := json.Unmarshal([]byte(raw), &elements); err != nil {
+			t.Fatal(name, err)
+		}
+		if n := len(elements); name == "excess 0" || name == "excess 255" {
+			if n != 33 {
+				t.Fatal(name, n)
+			}
+		} else if name == "truncated" && n != 31 || name != "truncated" && n != 32 {
+			t.Fatal(name, n)
+		}
+	}
+}
+
+// selectionDigests are the digest fields of an empty recovery selection.
+var selectionDigests = []string{`{"AccessDigest":%s}`, `{"Selection":{"HeadDigest":%s}}`, `{"Selection":{"LifecycleDigest":%s}}`, `{"Interrupted":{"OriginalHandoffID":"h","ExpectedACKDigest":%s}}`}
+
+// malformedSelections puts each malformed zero digest in each field template.
+func malformedSelections(fields []string) map[string]string {
+	selections := map[string]string{}
+	for _, field := range fields {
+		for name, malformed := range malformedDigests([32]byte{}) {
+			raw := fmt.Sprintf(field, malformed)
+			selections[name+" in "+raw] = raw
+		}
+	}
+	return selections
 }

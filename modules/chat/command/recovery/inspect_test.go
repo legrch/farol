@@ -40,7 +40,11 @@ func TestInspectRefusesInvalidFlagsAndSelectionsBeforeTheDeadline(t *testing.T) 
 	if code := RunInspect(d, flags(devRoot)[:8], bytes.NewBufferString(`{}`), &out, &diagnostics); code != 2 || diagnostics.String() != "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID\n" || out.Len() != 0 {
 		t.Fatalf("invalid flags = %d, %q", code, diagnostics.String())
 	}
-	for _, raw := range []string{``, `{"ownerID":"x"}`, `{"Profile":{"ProfileID":"p1"}}`, `{} {}`} {
+	selections := []string{``, `{"ownerID":"x"}`, `{"Profile":{"ProfileID":"p1"}}`, `{} {}`}
+	for _, raw := range malformedSelections(selectionDigests) {
+		selections = append(selections, raw)
+	}
+	for _, raw := range selections {
 		diagnostics.Reset()
 		if code := RunInspect(d, flags(devRoot), bytes.NewBufferString(raw), &out, &diagnostics); code != 2 || diagnostics.Len() != 0 || out.Len() != 0 {
 			t.Fatalf("selection %s = %d, %q", raw, code, diagnostics.String())

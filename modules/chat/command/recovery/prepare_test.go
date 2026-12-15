@@ -102,7 +102,7 @@ func TestPrepareRefusesASelectionOfTheOtherCommand(t *testing.T) {
 		return nil, nil
 	}}
 	var read, write time.Time
-	for name, c := range map[string]struct {
+	cases := map[string]struct {
 		stdin     string
 		installed bool
 	}{
@@ -113,7 +113,14 @@ func TestPrepareRefusesASelectionOfTheOtherCommand(t *testing.T) {
 		"alias":                         {`{"ownerID":"x"}` + "\n", false},
 		"profile in the selection":      {`{"Profile":{"Root":"/p"}}` + "\n", false},
 		"installed with an interrupted": {`{"InstalledEmpty":true,"Interrupted":{"OriginalHandoffID":"h","ExpectedACKDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}` + "\n", true},
-	} {
+	}
+	for name, raw := range malformedSelections(selectionDigests) {
+		cases[name] = struct {
+			stdin     string
+			installed bool
+		}{raw + "\n", false}
+	}
+	for name, c := range cases {
 		root := devRoot
 		if c.installed {
 			root = installedRoot
@@ -144,7 +151,7 @@ func TestPreparePublishesReadsTheExactAcknowledgementAndAcknowledges(t *testing.
 func TestPrepareReturnsTheHostsPublicationOrUnknown(t *testing.T) {
 	crossed := prepared
 	crossed.HandoffID = "other"
-	for name, c := range map[string]struct {
+	cases := map[string]struct {
 		stdin string
 		host  port.HandoffPublication
 		err   error
@@ -156,7 +163,21 @@ func TestPrepareReturnsTheHostsPublicationOrUnknown(t *testing.T) {
 		"unknown field": {"{}\n" + strings.Replace(ackLine(t, prepared), `{"Publication"`, `{"Other":1,"Publication"`, 1), port.HandoffPublication{}, handoff.Unknown},
 		"not json":      {"{}\nnot json\n", port.HandoffPublication{}, handoff.Unknown},
 		"oversize":      {"{}\n" + `{"Publication":{"HandoffID":"` + strings.Repeat("x", 4096) + `"}}` + "\n", port.HandoffPublication{}, handoff.Unknown},
-	} {
+	}
+	// A receipt digest that is not exactly 32 bytes is never the publication's.
+	exact := `"ReceiptDigest":` + digest(prepared.ReceiptDigest)
+	for name, malformed := range malformedDigests(prepared.ReceiptDigest) {
+		line := ackLine(t, prepared)
+		if !strings.Contains(line, exact) {
+			t.Fatal("receipt digest encoding changed")
+		}
+		cases["receipt "+name] = struct {
+			stdin string
+			host  port.HandoffPublication
+			err   error
+		}{"{}\n" + strings.Replace(line, exact, `"ReceiptDigest":`+malformed, 1), port.HandoffPublication{}, handoff.Unknown}
+	}
+	for name, c := range cases {
 		out := &stream{Buffer: &bytes.Buffer{}}
 		code, diagnostics, host, err := run(t, c.stdin, out, time.Now())
 		if code != 1 || diagnostics != "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n" || host != c.host || err != c.err || strings.Count(out.String(), "\n") != 1 {

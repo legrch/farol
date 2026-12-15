@@ -332,6 +332,45 @@ func exactEmptyRecoveryACK(p chatport.HandoffPublication) []byte {
 	return append(raw, '\n')
 }
 
+// malformedReceipts name host ACKs whose receipt digest is not exactly 32
+// integers from 0 to 255. encoding/json alone decodes the excess variants,
+// and the truncated and null ones whenever the dropped byte is zero, as the
+// publication's own digest.
+var malformedReceipts = []string{"receipt-excess-0", "receipt-excess-255", "receipt-truncated", "receipt-null-element", "receipt-256", "receipt-negative"}
+
+// malformedReceiptACK is the exact ACK line for p with its receipt digest
+// rewritten as the named malformed variant.
+func malformedReceiptACK(t *testing.T, p chatport.HandoffPublication, variant string) []byte {
+	t.Helper()
+	elements := make([]string, len(p.ReceiptDigest))
+	for i, b := range p.ReceiptDigest {
+		elements[i] = strconv.Itoa(int(b))
+	}
+	exact := `"ReceiptDigest":[` + strings.Join(elements, ",") + "]"
+	changed := append([]string(nil), elements...)
+	switch variant {
+	case "receipt-excess-0":
+		changed = append(changed, "0")
+	case "receipt-excess-255":
+		changed = append(changed, "255")
+	case "receipt-truncated":
+		changed = changed[:len(changed)-1]
+	case "receipt-null-element":
+		changed[len(changed)-1] = "null"
+	case "receipt-256":
+		changed[len(changed)-1] = "256"
+	case "receipt-negative":
+		changed[len(changed)-1] = "-1"
+	default:
+		t.Fatal("unknown receipt variant", variant)
+	}
+	raw := string(exactEmptyRecoveryACK(p))
+	if !strings.Contains(raw, exact) {
+		t.Fatal("receipt digest encoding changed")
+	}
+	return []byte(strings.Replace(raw, exact, `"ReceiptDigest":[`+strings.Join(changed, ",")+"]", 1))
+}
+
 // The durable head of the new Chat after the command released every claim. A
 // host ACK that was not delivered leaves the new handoff store fenced: it
 // cannot be reopened as delivered (or at all), only preserved for the host.
@@ -433,7 +472,7 @@ func TestNativeEmptyRecoveryPreparationOutputBytesAndOrder(t *testing.T) {
 // the new head stays captured (never acknowledged) and the pending fence stays.
 func TestNativeEmptyRecoveryPreparationNeverDeliversMissingOrCrossedACK(t *testing.T) {
 	marshal := func(v any) []byte { raw, _ := json.Marshal(v); return append(raw, '\n') }
-	for name, answer := range map[string]func(chatport.HandoffPublication) []byte{
+	answers := map[string]func(chatport.HandoffPublication) []byte{
 		"eof": nil,
 		"no-newline": func(p chatport.HandoffPublication) []byte {
 			return bytes.TrimSuffix(exactEmptyRecoveryACK(p), []byte{'\n'})
@@ -468,7 +507,11 @@ func TestNativeEmptyRecoveryPreparationNeverDeliversMissingOrCrossedACK(t *testi
 			p.Binding.ChatRoot.Inode++
 			return exactEmptyRecoveryACK(p)
 		},
-	} {
+	}
+	for _, variant := range malformedReceipts {
+		answers[variant] = func(p chatport.HandoffPublication) []byte { return malformedReceiptACK(t, p, variant) }
+	}
+	for name, answer := range answers {
 		t.Run(name, func(t *testing.T) {
 			in := emptyRecoveryFixture(t)
 			profile, frame := emptyRecoveryFrame(t, in)

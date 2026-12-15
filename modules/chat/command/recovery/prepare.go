@@ -105,7 +105,7 @@ func RunPrepare(d Dependencies, args []string, in io.Reader, out, diagnostics io
 			return port.HandoffPublication{}, handoff.Unknown
 		}
 		var response struct{ Publication port.HandoffPublication }
-		if !ipc.CanonicalFields(raw, reflect.TypeOf(response)) || json.Unmarshal(raw, &response) != nil || ctx.Err() != nil {
+		if !ipc.CanonicalFields(raw, reflect.TypeOf(response)) || !ipc.ExactByteArrays(raw, reflect.TypeOf(response)) || json.Unmarshal(raw, &response) != nil || ctx.Err() != nil {
 			return port.HandoffPublication{}, handoff.Unknown
 		}
 		return response.Publication, nil

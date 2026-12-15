@@ -134,7 +134,7 @@ func (p *preservedCommandPipe) finish(t *testing.T, code int) preservedCommandTe
 }
 
 func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t *testing.T) {
-	for _, fault := range []string{"exact", "omitted-profile-limit", "ack-limit", "lost", "changed-digest", "changed-binding", "case", "nested-case", "duplicate", "unknown", "extra-value", "oversize", "late", "final-short", "final-late"} {
+	for _, fault := range append([]string{"exact", "omitted-profile-limit", "ack-limit", "lost", "changed-digest", "changed-binding", "case", "nested-case", "duplicate", "unknown", "extra-value", "oversize", "late", "final-short", "final-late"}, malformedReceipts...) {
 		t.Run(fault, func(t *testing.T) {
 			in, workspace := preservedProfileFixture(t, true)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -230,6 +230,9 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 				ackRaw = append(ackRaw, []byte(" {}")...)
 			case "oversize":
 				ackRaw = append(ackRaw, bytes.Repeat([]byte(" "), 4096-len(ackRaw))...)
+			}
+			if strings.HasPrefix(fault, "receipt-") {
+				ackRaw = bytes.TrimSuffix(malformedReceiptACK(t, publication, fault), []byte("\n"))
 			}
 			if fault == "lost" {
 				if err := p.hostInput.Close(); err != nil {
