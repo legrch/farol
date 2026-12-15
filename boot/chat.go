@@ -14,8 +14,20 @@ import (
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
+	inspectionpeer "github.com/legrch/farol/modules/chat/infra/peer/inspection"
 	"github.com/legrch/farol/modules/chat/infra/results"
+	computerinspection "github.com/legrch/farol/modules/computer/app/services/inspection"
+	inspectionct "github.com/legrch/farol/modules/computer/contracts/inspection"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 )
+
+// chatComputerInspection gives Chat's recovery and inspection commands their
+// peer over Computer's published closed inspections, backed by the existing
+// access and mutation stores. Every part is stateless, so each use builds one.
+func chatComputerInspection() chatport.ComputerInspection {
+	return inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
+}
 
 // composeChat builds the browser exchange, result store, lifecycle service and
 // conversation ingress, in the order NewNativeRuntime always built them. The

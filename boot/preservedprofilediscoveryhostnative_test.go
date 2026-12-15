@@ -13,7 +13,6 @@ import (
 	"time"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 )
 
 // Actual built CLI children through the TypeScript adapter, private filesystem
@@ -92,7 +91,7 @@ func TestNativePreservedProfileDiscoveryWithBuiltCore(t *testing.T) {
 			// The existing host wire accepts an array, including the empty set.
 			// A nil Go slice would encode null before any native child starts.
 			if selected.Mutations == nil {
-				selected.Mutations = []mutationrepo.ExpectedOwnerRecord{}
+				selected.Mutations = []chatport.ComputerOwnerRecord{}
 			}
 			fixture := struct {
 				Schema   string                              `json:"schema"`

@@ -7,14 +7,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"golang.org/x/sys/unix"
 )
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,
@@ -24,7 +27,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, Nativ
 	parent := chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}
 	old := chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}
 	current := chatport.HandoffBinding{ProfileID: "profile", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: parent, ChatRoot: old}
-	original := emptyRecoveryInspectionInput{Profile: ProfileBinding{ProfileID: "profile", Root: "/private/tmp/synthetic/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Mutations: make([]mutationrepo.ExpectedSettledRecord, 2), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: chatport.JournalScope{ProfileID: "profile", BackendGeneration: "original-maintenance"}, BuildID: "original-preparation-build", HostLifetimeID: "original-maintenance-host", ChildLaunchID: "original-maintenance-child"}}
+	original := emptyRecoveryInspectionInput{Profile: ProfileBinding{ProfileID: "profile", Root: "/private/tmp/synthetic/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Mutations: make([]chatport.ComputerSettledRecord, 2), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: chatport.JournalScope{ProfileID: "profile", BackendGeneration: "original-maintenance"}, BuildID: "original-preparation-build", HostLifetimeID: "original-maintenance-host", ChildLaunchID: "original-maintenance-child"}}
 	pending, err := json.Marshal(original)
 	if err != nil {
 		t.Fatal(err)
@@ -237,5 +240,116 @@ func TestPreparedEmptyInspectionPureInputRefusesBeforeIO(t *testing.T) {
 		if !preparedEmptyInputValid(in) || len(preparedEmptyChatNames(steps)) != 2*steps+4 {
 			t.Fatal("original namespace budget differs")
 		}
+	}
+}
+
+// Native prepared fixture: the original empty fixture plus its real preparation
+// with an explicit host ACK double. Its limits are emptyRecoveryFixture's.
+func seamPreparedFixture(t *testing.T) (preparedEmptyInspectionInput, chatport.HandoffPublication, wire.CoreRetirementAcknowledged) {
+	t.Helper()
+	in := emptyRecoveryFixture(t)
+	var publication chatport.HandoffPublication
+	ack, err := prepareEmptyRecovery(context.Background(), in, func(p chatport.HandoffPublication) error { publication = p; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(emptyRecoveryPendingPath(in.Profile.Root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return preparedEmptyInspectionInput{Original: in, PendingSHA: sha256.Sum256(raw), OriginalSteps: 4}, publication, ack
+}
+
+func seamTamperRecord(t *testing.T, in preparedEmptyInspectionInput) {
+	t.Helper()
+	path := filepath.Join(in.Original.Profile.Root, "computer", "mutations", in.Original.Mutations[0].Key)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(raw, ' '), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeSeamPreparedEmptyObservationBytes(t *testing.T) {
+	in, publication, ack := seamPreparedFixture(t)
+	visits := 0
+	var observed string
+	err := inspectPreparedEmptyRecovery(context.Background(), in, func(v preparedEmptyInspection) error {
+		visits++
+		observed = seamJSON(t, v)
+		return nil
+	})
+	if err != nil || visits != 1 {
+		t.Fatal(seamError(err), visits)
+	}
+	root := in.Original.Profile.Root
+	var chat unix.Stat_t
+	if err := unix.Lstat(filepath.Join(root, "chat"), &chat); err != nil {
+		t.Fatal(err)
+	}
+	life, err := lifecyclerepo.Inspect(context.Background(), lifecyclerepo.Root{Path: filepath.Join(root, "chat"), ProfileID: in.Original.Profile.ProfileID, Device: uint64(chat.Dev), Inode: chat.Ino, OwnerUID: chat.Uid}, lifecyclerepo.Limits{Bytes: 1048576, Records: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := in.Original.Selection.Current.ChatRoot
+	files, err := emptyRecoveryArchiveFiles(context.Background(), NativeRoot{Path: filepath.Join(root, "chat-retired-"+in.Original.Selection.OperationID), ProfileID: in.Original.Profile.ProfileID, Device: old.Device, Inode: old.Inode, OwnerUID: old.OwnerUID, Mode: 0700})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventory := sha256.Sum256([]byte(seamJSON(t, files)))
+	expected := seamJSON(t, preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: BuildID, ProfileID: in.Original.Profile.ProfileID, Publication: publication, Acknowledgement: ack,
+		LifecycleSHA: hex.EncodeToString(life.SnapshotDigest[:]), ArchiveDigest: hex.EncodeToString(inventory[:]), NewChatRoot: chatport.JournalRoot{Device: uint64(chat.Dev), Inode: chat.Ino, OwnerUID: chat.Uid}})
+	if observed != expected {
+		t.Fatalf("prepared observation bytes changed:\n got %s\nwant %s", observed, expected)
+	}
+}
+
+func TestNativeSeamPreparedEmptyRefusalsAndLockOrder(t *testing.T) {
+	cases := map[string]string{
+		"access-digest":      "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
+		"access-binding":     "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]",
+		"missing-root":       "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_STORE_UNAVAILABLE)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_STORE_UNAVAILABLE)[*errors.joinError(COMPUTER_MUTATION_STORE_UNAVAILABLE)[*mutation.Failure(COMPUTER_MUTATION_STORE_UNAVAILABLE)]]]]]]",
+		"expected-record":    "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_STORE_NOT_SETTLED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_STORE_NOT_SETTLED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_SETTLED)[*mutation.Failure(COMPUTER_MUTATION_STORE_NOT_SETTLED)]]]]]]",
+		"access-and-records": "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
+		"late-chat":          "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*mutation.Failure(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)]]]]]]",
+	}
+	for _, kind := range []string{"access-digest", "access-binding", "missing-root", "expected-record", "access-and-records", "late-chat"} {
+		t.Run(kind, func(t *testing.T) {
+			in, _, _ := seamPreparedFixture(t)
+			switch kind {
+			case "access-digest":
+				in.Original.AccessDigest[0]++
+			case "access-binding":
+				in.Original.ComputerID = "other-computer"
+			case "missing-root":
+				if err := os.RemoveAll(filepath.Join(in.Original.Profile.Root, "computer", "mutations")); err != nil {
+					t.Fatal(err)
+				}
+			case "expected-record":
+				seamTamperRecord(t, in)
+			case "access-and-records":
+				in.Original.AccessDigest[0]++
+				seamTamperRecord(t, in)
+			}
+			visits := 0
+			err := inspectPreparedEmptyRecovery(context.Background(), in, func(preparedEmptyInspection) error {
+				visits++
+				if kind == "late-chat" {
+					if err := os.WriteFile(filepath.Join(in.Original.Profile.Root, "chat", "late-unknown"), []byte("retained"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return nil
+			})
+			wantVisits := 0
+			if kind == "late-chat" {
+				wantVisits = 1
+			}
+			if got := seamError(err); got != cases[kind] || visits != wantVisits {
+				t.Fatalf("refusal changed: %q visits=%d", got, visits)
+			}
+		})
 	}
 }

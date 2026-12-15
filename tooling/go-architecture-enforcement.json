@@ -1345,7 +1345,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/emptyrecoveryinspection.go",
       "detail": "conditions other than err != nil",
-      "amount": 20
+      "amount": 19
     },
     {
       "code": "GO_BOOT_LOGIC",

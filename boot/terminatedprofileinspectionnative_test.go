@@ -3,6 +3,7 @@
 package boot
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -168,7 +170,7 @@ func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfi
 			t.Fatal(err)
 		}
 		digest := sha256.Sum256(raw)
-		in.Mutations = append(in.Mutations, mutationrepo.ExpectedSettledRecord{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: b})
+		in.Mutations = append(in.Mutations, chatport.ComputerSettledRecord{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: seamConvert[chatport.ComputerMutationBinding](t, b)})
 	}
 	if err := m.Close(); err != nil {
 		t.Fatal(err)
@@ -241,14 +243,14 @@ func TestNativeTerminatedProfileInspectionOriginalOwnersAndExactClaims(t *testin
 				if v.Scope != (chatport.JournalScope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Publication.Binding.BackendGeneration}) || v.HandoffSteps != steps || v.LifecycleDigest != in.Publication.ReceiptDigest || v.Access.Digest != in.AccessDigest || v.HandoffDigest == ([32]byte{}) || len(v.Retained.Retained) != 2 {
 					t.Fatal("joined metadata differs")
 				}
-				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, v.Access.Binding, in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
+				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, accessrepo.Binding(v.Access.Binding), in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
 					t.Fatal("visitor lost access lock")
 				}
 				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: in.Profile}, v.Chat), v.Scope); err == nil {
 					lease.Close()
 					t.Fatal("visitor lost handoff claim")
 				}
-				if _, err := mutationrepo.InspectSettled(context.Background(), v.Retained.Root, mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(mutationrepo.SettledInspection) error { t.Fatal("visitor lost mutation writer lock"); return nil }); err == nil {
+				if _, err := mutationrepo.InspectSettled(context.Background(), mutationrepo.Root(v.Retained.Root), mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, seamConvert[[]mutationrepo.ExpectedSettledRecord](t, in.Mutations), func(mutationrepo.SettledInspection) error { t.Fatal("visitor lost mutation writer lock"); return nil }); err == nil {
 					t.Fatal("overlapping mutation inspection accepted")
 				}
 				return nil
@@ -326,5 +328,108 @@ func TestNativeTerminatedProfileInspectionRefusesAndPreserves(t *testing.T) {
 		if t.Failed() {
 			return
 		}
+	}
+}
+
+func seamTerminatedSettled(t *testing.T, in terminatedProfileInspectionInput) string {
+	t.Helper()
+	return seamDirectSettled(t, filepath.Join(in.Profile.Root, "computer"), emptyRecoveryInspectionInput{Profile: in.Profile, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Mutations: in.Mutations})
+}
+
+func TestNativeSeamTerminatedProfileObservationAndOutputBytes(t *testing.T) {
+	in := terminatedProfileNativeFixture(t, false)
+	computer := filepath.Join(in.Profile.Root, "computer")
+	var access, retained string
+	var handoffDigest, resultDigest [32]byte
+	visits := 0
+	err := inspectTerminatedProfile(context.Background(), in, func(v terminatedProfileInspection) error {
+		visits++
+		access, retained = seamJSON(t, v.Access), seamJSON(t, v.Retained)
+		handoffDigest, resultDigest = v.HandoffDigest, v.ResultClaimDigest
+		return nil
+	})
+	if err != nil || visits != 1 {
+		t.Fatal(seamError(err), visits)
+	}
+	if want := seamDirectAccess(t, computer, in.Profile.ProfileID, in.OwnerID, in.ComputerID, in.AccessDigest); access != want {
+		t.Fatalf("access observation bytes changed:\n got %s\nwant %s", access, want)
+	}
+	if want := seamTerminatedSettled(t, in); retained != want {
+		t.Fatalf("mutation observation bytes changed:\n got %s\nwant %s", retained, want)
+	}
+	profile := in.Profile
+	in.Profile = ProfileBinding{}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+	var out, diagnostics bytes.Buffer
+	if code := runTerminatedProfileInspection(args, bytes.NewReader(raw), &out, &diagnostics, inspectTerminatedProfile); code != 0 || diagnostics.Len() != 0 {
+		t.Fatal(code, diagnostics.String())
+	}
+	root := func(name string) string {
+		var s unix.Stat_t
+		if err := unix.Lstat(filepath.Join(profile.Root, name), &s); err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf(`{"device":"%d","inode":"%d"}`, s.Dev, s.Ino)
+	}
+	var rows []string
+	for _, r := range seamSortedRetained(t, in.Mutations) {
+		rows = append(rows, fmt.Sprintf(`{"key":%q,"sha256":%q}`, r.Key, r.SHA256))
+	}
+	expected := fmt.Sprintf(`{"schema":"farol-terminated-profile-inspection/1","inspectionBuildId":%q,"profileId":%q,"profileRoot":{"device":"%d","inode":"%d"},"computerRoot":%s,"chatRoot":%s,"taskRoot":%s,"observedChatGeneration":%q,"chatHandoffSha256":%q,"chatLifecycleSha256":%q,"computerAccessSha256":%q,"emptyResultClaimSha256":%q,"emptyHandoffSteps":3,"retainedMutationResults":[%s],"recoveryAuthorized":false}`+"\n",
+		BuildID, profile.ProfileID, profile.Device, profile.Inode, root("computer"), root("chat"), root("task"), in.Publication.Binding.BackendGeneration, hex.EncodeToString(handoffDigest[:]), hex.EncodeToString(in.Publication.ReceiptDigest[:]), hex.EncodeToString(in.AccessDigest[:]), hex.EncodeToString(resultDigest[:]), strings.Join(rows, ","))
+	if out.String() != expected {
+		t.Fatalf("command bytes changed:\n got %q\nwant %q", out.String(), expected)
+	}
+}
+
+func TestNativeSeamTerminatedProfileRefusalsAndLockOrder(t *testing.T) {
+	cases := map[string]string{
+		"access-digest":      "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
+		"access-binding":     "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]",
+		"missing-root":       "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_STORE_UNAVAILABLE)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_STORE_UNAVAILABLE)[*errors.joinError(COMPUTER_MUTATION_STORE_UNAVAILABLE)[*errors.joinError(COMPUTER_MUTATION_STORE_UNAVAILABLE)[*mutation.Failure(COMPUTER_MUTATION_STORE_UNAVAILABLE)]]]]]]]",
+		"expected-record":    "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_STORE_NOT_SETTLED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_STORE_NOT_SETTLED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_SETTLED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_SETTLED)[*mutation.Failure(COMPUTER_MUTATION_STORE_NOT_SETTLED)]]]]]]]",
+		"access-and-records": "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
+		"late-chat":          "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)[*mutation.Failure(COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED)]]]]]]]",
+	}
+	for _, kind := range []string{"access-digest", "access-binding", "missing-root", "expected-record", "access-and-records", "late-chat"} {
+		t.Run(kind, func(t *testing.T) {
+			in := terminatedProfileNativeFixture(t, false)
+			switch kind {
+			case "access-digest":
+				in.AccessDigest[0]++
+			case "access-binding":
+				in.ComputerID = "other-computer"
+			case "missing-root":
+				if err := os.RemoveAll(filepath.Join(in.Profile.Root, "computer", "mutations")); err != nil {
+					t.Fatal(err)
+				}
+			case "expected-record":
+				in.Mutations[0].SHA256 = strings.Repeat("f", 64)
+			case "access-and-records":
+				in.AccessDigest[0]++
+				in.Mutations[0].SHA256 = strings.Repeat("f", 64)
+			}
+			visits := 0
+			err := inspectTerminatedProfile(context.Background(), in, func(v terminatedProfileInspection) error {
+				visits++
+				if kind == "late-chat" {
+					if err := os.WriteFile(filepath.Join(v.Chat.Path, "late-unknown"), []byte("retained"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return nil
+			})
+			wantVisits := 0
+			if kind == "late-chat" {
+				wantVisits = 1
+			}
+			if got := seamError(err); got != cases[kind] || visits != wantVisits {
+				t.Fatalf("refusal changed: %q visits=%d", got, visits)
+			}
+		})
 	}
 }

@@ -22,8 +22,6 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/transport/desktop"
@@ -215,7 +213,7 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 	if ctx == nil || ctx.Err() != nil || visit == nil || !preparedEmptyInputValid(in) {
 		return handoff.Refused
 	}
-	in.Original.Mutations = append([]mutationrepo.ExpectedSettledRecord(nil), in.Original.Mutations...)
+	in.Original.Mutations = append([]chatport.ComputerSettledRecord(nil), in.Original.Mutations...)
 	o := in.Original
 	q, err := QualifyProfile(o.Profile)
 	if err != nil {
@@ -233,8 +231,9 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 	}
 	old := o.Selection.Current.ChatRoot
 	archive := NativeRoot{Path: filepath.Join(o.Profile.Root, "chat-retired-"+o.Selection.OperationID), ProfileID: o.Profile.ProfileID, Device: old.Device, Inode: old.Inode, OwnerUID: old.OwnerUID, Mode: 0700}
+	computers := chatComputerInspection()
 	return withEmptyRecoveryTask(ctx, task, func() error {
-		return accessrepo.WithClosedInspection(ctx, computer.Path, accessrepo.Binding{ProfileID: o.Profile.ProfileID, OwnerID: o.OwnerID, ComputerID: o.ComputerID}, o.AccessDigest, func(accessrepo.ClosedInspection) (resultErr error) {
+		return computers.InspectAccess(ctx, computer.Path, chatport.ComputerAccessBinding{ProfileID: o.Profile.ProfileID, OwnerID: o.OwnerID, ComputerID: o.ComputerID}, o.AccessDigest, func(chatport.ComputerAccessInspection) (resultErr error) {
 			expected := chatport.HandoffBinding{ProfileID: o.Profile.ProfileID, BackendGeneration: o.Selection.Next.BackendGeneration, BuildID: o.Selection.BuildID, HostLifetimeID: o.Selection.HostLifetimeID, ChildLaunchID: o.Selection.ChildLaunchID, ParentRoot: o.Selection.Current.ParentRoot, ChatRoot: newRoot}
 			h, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(NativeLaunch{Profile: o.Profile}, chat), expected, o.Selection.OperationID)
 			if err != nil {
@@ -296,14 +295,13 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 				}
 				return nil
 			}
-			_, err = mutationrepo.InspectSettled(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, mutationrepo.SettledSelection{OwnerID: o.OwnerID, ProfileID: o.Profile.ProfileID, ComputerID: o.ComputerID}, o.Mutations, func(mutationrepo.SettledInspection) error {
+			return computers.InspectSettled(ctx, chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, chatport.ComputerSelection{OwnerID: o.OwnerID, ProfileID: o.Profile.ProfileID, ComputerID: o.ComputerID}, o.Mutations, func(chatport.ComputerSettledInspection) error {
 				if err := verify(); err != nil {
 					return err
 				}
 				callbackErr := visit(observed)
 				return errors.Join(callbackErr, verify())
 			})
-			return err
 		})
 	})
 }
