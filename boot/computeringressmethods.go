@@ -7,6 +7,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/desktop/check"
+	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -56,10 +58,10 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 // body IDs and the presence of a registered read capability create no authority.
 func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
-	for name, method := range s.stopMethods() {
+	for name, method := range stop.ForOwner(s.stopOwner).Methods() {
 		methods[name] = method
 	}
-	for name, method := range s.connectionCheckMethods() {
+	for name, method := range check.ForOwner(s.checkOwner).Methods() {
 		methods[name] = method
 	}
 

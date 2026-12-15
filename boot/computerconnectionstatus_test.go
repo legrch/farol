@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -454,14 +453,17 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 		t.Fatal("arm", err)
 	}
 	s.current.closing = true
-	_, err = owner.RetainSend(ctx, id, true)
+	// The explicit host-pipe advance carries the recorded Send to the owner and
+	// maps its classified failure to the outcome the caller sees.
+	ingress := &ComputerIngress{checkOwner: owner}
+	outcome, err := ingress.Methods()["computer.check.advance"].Handle(ctx, desktop.Request{
+		OperationID: "0311add3-b03c-4f89-b916-aea6a0a39243",
+		Body:        []byte(`{"operationId":"` + id + `","stage":"sent"}`),
+	})
 	s.current.closing = false
-	if !errors.Is(err, check.ErrUnknown) || !errors.Is(err, check.ErrSendUnrecorded) {
-		t.Fatal("an unrecorded Send was swallowed or not classified", err)
-	}
-	if outcome, _ := connectionCheckOutcome(nil, err); outcome == nil || outcome.Status != "unknown" ||
+	if err != nil || outcome == nil || outcome.Status != "unknown" ||
 		outcome.Code != "computer_connection_check_send_unrecorded" {
-		t.Fatal("the reason is not visible in the check outcome", outcome)
+		t.Fatal("an unrecorded Send was swallowed or its reason is not visible in the check outcome", outcome, err)
 	}
 	if e, ok, err := store.CheckStatus(ctx, id); err != nil || !ok || e.Phase != check.OutcomeUnknown {
 		t.Fatal("the journal does not show the check ended unknown", e.Phase, err)

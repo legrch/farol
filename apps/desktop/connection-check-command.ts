@@ -87,7 +87,7 @@ const realTiming: ConnectionCheckTiming = {
   delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 // Go settled the check as unknown because the connector slot could not record
-// the Send (boot/computercheck.go): a known terminal answer, not a lost reply.
+// the Send (modules/computer/desktop/check/outcome.go): a known terminal answer, not a lost reply.
 const sendUnrecorded = (error: unknown) =>
   error instanceof BridgeError &&
   error.code === "computer_connection_check_send_unrecorded";
