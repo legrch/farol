@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -90,6 +91,25 @@ type unclassifiedTest struct{ Code string }
 
 func (u *unclassifiedTest) Error() string { return u.Code }
 
+// storeWrapperTest has the shape of the access-store failure wrappers: it joins
+// a coded refusal with its cause on Unwrap and classifies itself, Unknown when
+// the outcome may have happened and Refused otherwise.
+type storeWrapperTest struct {
+	unknown bool
+	cause   error
+}
+
+func (e *storeWrapperTest) Error() string { return "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" }
+func (e *storeWrapperTest) Unwrap() error {
+	return errors.Join(refusal("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), e.cause)
+}
+func (e *storeWrapperTest) Kind() failure.Kind {
+	if e == nil || e.unknown {
+		return failure.Unknown
+	}
+	return failure.Refused
+}
+
 // replacedIngressOutcome is the algorithm that Result replaces, with
 // authority.Failure swapped for the test-local type of the same shape.
 func replacedIngressOutcome(value any, err error) (*Outcome, error) {
@@ -169,6 +189,29 @@ func TestResultMatchesTheReplacedAuthorityMapping(t *testing.T) {
 			name: "graph over 128 nodes", err: deep,
 			intended: "a graph past the walk budget cannot be shown free of an unknown effect", want: "unknown",
 		},
+		{name: "classified store wrapper over an unclassified cause", err: fmt.Errorf("x: %w", &storeWrapperTest{cause: errors.New("native cause")})},
+		{name: "classified store wrapper without a cause", err: &storeWrapperTest{}},
+		{name: "classified store wrapper over a joined cause", err: &storeWrapperTest{cause: errors.Join(errors.New("a"), errors.New("b"))}},
+		{
+			name: "outcome-unknown store wrapper over an unclassified cause", err: &storeWrapperTest{unknown: true, cause: errors.New("native cause")},
+			intended: "an outcome-unknown commit was reported as refused; AGENTS.md forbids reinterpreting an unknown outcome", want: "unknown",
+		},
+		{
+			name: "outcome-unknown store wrapper without a cause", err: &storeWrapperTest{unknown: true},
+			intended: "an outcome-unknown commit was reported as refused; AGENTS.md forbids reinterpreting an unknown outcome", want: "unknown",
+		},
+		{
+			name: "unknown-effect code classified Unknown, direct", err: &codedTest{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", kind: failure.Unknown},
+			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)", want: "unknown",
+		},
+		{
+			name: "unknown-effect code wrapped", err: fmt.Errorf("x: %w", &codedTest{Code: "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", kind: failure.Unknown}),
+			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)", want: "unknown",
+		},
+		{
+			name: "unknown-effect code joined with an ordinary refusal", err: errors.Join(codedA, &codedTest{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", kind: failure.Unknown}),
+			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)", want: "unknown",
+		},
 		{
 			name: "join of a coded refusal and a plain error", err: errors.Join(codedA, errors.New("plain")),
 			intended: "ADR-0002 section 9 never reports a graph with an unclassified branch as a clean refusal", want: "unknown",
@@ -243,4 +286,31 @@ func TestResult(t *testing.T) {
 			t.Fatal("ok outcome changed", out, err)
 		}
 	})
+}
+
+// An authority failure whose code says the effect is unknown or unconfirmed is
+// never reported as a refusal by the shared mapper, in any wrapping.
+func TestUnknownEffectAuthorityFailuresStayUnknown(t *testing.T) {
+	refused := authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
+	for _, unknown := range []*authority.Failure{
+		authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace"),
+		authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store"),
+		authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "connector-owner"),
+	} {
+		for name, err := range map[string]error{
+			"direct":        unknown,
+			"wrapped":       fmt.Errorf("x: %w", unknown),
+			"joined after":  errors.Join(refused, unknown),
+			"joined before": errors.Join(unknown, refused),
+		} {
+			out, got := Result(nil, err)
+			if out != nil || got != err {
+				t.Fatalf("%s from %s, %s: mapped to %+v, %v", unknown.Code, unknown.Source, name, out, got)
+			}
+		}
+	}
+	out, err := Result(nil, fmt.Errorf("x: %w", refused))
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "WORKSPACE_PATH_REFUSED" {
+		t.Fatalf("ordinary refusal mapped to %+v, %v", out, err)
+	}
 }

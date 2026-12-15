@@ -260,3 +260,31 @@ func TestNilFailureIsUnknownWithoutCode(t *testing.T) {
 		t.Fatalf("nil failure classified %v, want Unknown", got)
 	}
 }
+
+func TestUnknownEffectCodesNeverClassifyAsRefusals(t *testing.T) {
+	refused := Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
+	for _, code := range []string{"WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED"} {
+		for _, source := range []string{"native-workspace", "operation-store", "connector-owner"} {
+			unknown := Fail(code, source)
+			if unknown.Kind() != kernel.Unknown || unknown.FailureCode() != code {
+				t.Fatalf("%s from %s: kind %v code %q", code, source, unknown.Kind(), unknown.FailureCode())
+			}
+			for name, err := range map[string]error{
+				"direct":           unknown,
+				"wrapped":          fmt.Errorf("x: %w", unknown),
+				"joined after":     errors.Join(refused, unknown),
+				"joined before":    errors.Join(unknown, refused),
+				"wrapped in a set": fmt.Errorf("y: %w", errors.Join(refused, fmt.Errorf("x: %w", unknown))),
+			} {
+				if got := kernel.Of(err); got != kernel.Unknown {
+					t.Fatalf("%s from %s, %s: classified %v, want Unknown", code, source, name, got)
+				}
+			}
+		}
+	}
+	for _, code := range []string{"WORKSPACE_PATH_REFUSED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_MUTATION_CANCELLED", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"} {
+		if got := Fail(code, "native-workspace").Kind(); got != kernel.Refused {
+			t.Fatalf("%s classified %v, want Refused", code, got)
+		}
+	}
+}

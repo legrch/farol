@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 	transition "github.com/legrch/farol/modules/computer/domain/journal"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // Store is the profile's sole current Computer authority owner. The trusted
@@ -54,6 +55,17 @@ type CommitFailure struct {
 
 func (e *CommitFailure) Error() string { return unavailable().Error() }
 func (e *CommitFailure) Unwrap() error { return errors.Join(unavailable(), e.cause) }
+
+// Kind is Unknown for a possibly published update, so it is never reported as a
+// refusal, and Refused otherwise to keep the wire status refused with
+// COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing that to Unavailable is a
+// separate error-migration decision.
+func (e *CommitFailure) Kind() kernel.Kind {
+	if e == nil || e.Unknown {
+		return kernel.Unknown
+	}
+	return kernel.Refused
+}
 func OutcomeUnknown(err error) bool {
 	var failure *CommitFailure
 	return errors.As(err, &failure) && failure.Unknown

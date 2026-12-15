@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
 )
 
@@ -47,6 +48,14 @@ type constructorFailure struct {
 func (e *constructorFailure) Error() string { return unavailable().Error() }
 func (e *constructorFailure) Unwrap() error { return errors.Join(unavailable(), e.cause) }
 
+// Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
+func (e *constructorFailure) Kind() kernel.Kind {
+	if e == nil {
+		return kernel.Unknown
+	}
+	return kernel.Refused
+}
+
 func constructorError(cause error, cleanup ConstructorCleanupState) error {
 	return &constructorFailure{cleanup: cleanup, cause: cause}
 }
@@ -64,10 +73,26 @@ type cleanupFailure struct{ cause error }
 func (e *cleanupFailure) Error() string { return unavailable().Error() }
 func (e *cleanupFailure) Unwrap() error { return errors.Join(unavailable(), e.cause) }
 
+// Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
+func (e *cleanupFailure) Kind() kernel.Kind {
+	if e == nil {
+		return kernel.Unknown
+	}
+	return kernel.Refused
+}
+
 type storeFailure struct{ cause error }
 
 func (e *storeFailure) Error() string { return unavailable().Error() }
 func (e *storeFailure) Unwrap() error { return errors.Join(unavailable(), e.cause) }
+
+// Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
+func (e *storeFailure) Kind() kernel.Kind {
+	if e == nil {
+		return kernel.Unknown
+	}
+	return kernel.Refused
+}
 
 func refuse(causes ...error) error {
 	return &storeFailure{cause: errors.Join(causes...)}
