@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // The inherited Desktop pipe has one trusted selected profile owner. This
@@ -23,7 +24,7 @@ type historyReadAuthority struct {
 type historyReadLease struct{ owner *historyReadAuthority }
 
 func newHistoryReadAuthority(lifetime context.Context, scope port.HistoryReadScope, qualify func() error) (*historyReadAuthority, error) {
-	if lifetime == nil || lifetime.Err() != nil || !validIngressID(scope.ProfileID) || !validIngressID(scope.BackendGeneration) || !validIngressID(scope.OwnerID) || qualify == nil {
+	if lifetime == nil || lifetime.Err() != nil || !desktop.ValidID(scope.ProfileID) || !desktop.ValidID(scope.BackendGeneration) || !desktop.ValidID(scope.OwnerID) || qualify == nil {
 		return nil, errors.New("chat_history_authority_invalid")
 	}
 	if err := qualify(); err != nil {

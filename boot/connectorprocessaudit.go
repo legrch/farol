@@ -45,7 +45,7 @@ func (s *computerConnector) auditCommandProjection(ctx context.Context, value st
 // by this backend lifetime. It neither resumes work nor restores READ authority.
 // Foreign or incomplete references do not disclose a result.
 func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (processsvc.TerminalAudit, bool) {
-	if s == nil || s.mutations == nil || !validIngressID(operation) || !validIngressID(build) || !validIngressID(runtime) {
+	if s == nil || s.mutations == nil || !desktop.ValidID(operation) || !desktop.ValidID(build) || !desktop.ValidID(runtime) {
 		return processsvc.TerminalAudit{}, false
 	}
 	s.mutations.mu.Lock()
@@ -65,7 +65,7 @@ func (s *computerConnector) processTerminalAudit(operation, build, runtime strin
 // potentially expensive filter runs without an owner lock and is never an
 // execution or publication prerequisite.
 func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (processsvc.AuditDetails, bool) {
-	if s == nil || s.mutations == nil || ctx == nil || ctx.Err() != nil || !validIngressID(operation) || !validIngressID(build) || !validIngressID(runtime) {
+	if s == nil || s.mutations == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(build) || !desktop.ValidID(runtime) {
 		return processsvc.AuditDetails{}, false
 	}
 	s.mutations.mu.Lock()
@@ -149,11 +149,11 @@ func auditExcerptWire(value processsvc.AuditExcerpt) wire.ComputerProcessAuditEx
 func (s *computerConnector) processAuditMethod() desktop.Method {
 	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if ctx == nil || ctx.Err() != nil || s == nil || s.lifetime.Err() != nil || r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerProcessAuditRequest", r.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var request wire.ComputerProcessAuditRequest
 		if json.Unmarshal(r.Body, &request) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		result := wire.ComputerProcessAuditResult{State: "not_observed"}
 		if fact, ok := s.processTerminalAudit(request.OperationId, request.BuildId, request.RuntimeId); ok {

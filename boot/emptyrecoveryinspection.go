@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/results"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 type emptyRecoveryInspectionInput struct {
@@ -88,7 +89,7 @@ func withEmptyRecoveryClaims(ctx context.Context, in emptyRecoveryInspectionInpu
 	if in.UnacknowledgedDev && (in.Interrupted != nil || !emptyRecoveryDevRoot(in.Profile.Root)) {
 		return emptyrecovery.Refused
 	}
-	if ctx == nil || ctx.Err() != nil || visit == nil || !validProfileBinding(in.Profile) || !validIngressID(in.OwnerID) || !validIngressID(in.ComputerID) || in.Selection.BuildID != BuildID || in.Selection.Current.ProfileID != in.Profile.ProfileID || in.Selection.Current.ParentRoot.Device != in.Profile.Device || in.Selection.Current.ParentRoot.Inode != in.Profile.Inode {
+	if ctx == nil || ctx.Err() != nil || visit == nil || !validProfileBinding(in.Profile) || !desktop.ValidID(in.OwnerID) || !desktop.ValidID(in.ComputerID) || in.Selection.BuildID != BuildID || in.Selection.Current.ProfileID != in.Profile.ProfileID || in.Selection.Current.ParentRoot.Device != in.Profile.Device || in.Selection.Current.ParentRoot.Inode != in.Profile.Inode {
 		return emptyrecovery.Refused
 	}
 	qualified, err := QualifyProfile(in.Profile)

@@ -113,7 +113,7 @@ func (s *ComputerIngress) settingsContract(ctx context.Context, requested wire.C
 }
 
 func (s *ComputerIngress) settingsList(ctx context.Context, in wire.ComputerSettingsListRequest) (*wire.ComputerSettingsListResponse, error) {
-	if ctx == nil || ctx.Err() != nil || validateIngress("ComputerSettingsListRequest", in) != nil || s.native == nil {
+	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerSettingsListRequest", in) != nil || s.native == nil {
 		return nil, computerUnavailable()
 	}
 	if err := s.refreshCurrentApproval(ctx); err != nil {
@@ -148,11 +148,11 @@ func (s *ComputerIngress) settingsList(ctx context.Context, in wire.ComputerSett
 func (s *ComputerIngress) settingsListMethod() desktop.Method {
 	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSettingsListRequest", r.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var body wire.ComputerSettingsListRequest
 		if json.Unmarshal(r.Body, &body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := s.settingsList(ctx, body)
 		var failure *browsect.Failure
@@ -164,7 +164,7 @@ func (s *ComputerIngress) settingsListMethod() desktop.Method {
 }
 
 func (s *ComputerIngress) settingsInspect(ctx context.Context, in wire.ComputerSettingsInspectRequest) (*wire.ComputerSettingsInspectResponse, error) {
-	if ctx == nil || ctx.Err() != nil || validateIngress("ComputerSettingsInspectRequest", in) != nil || s.native == nil {
+	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerSettingsInspectRequest", in) != nil || s.native == nil {
 		return nil, computerUnavailable()
 	}
 	if err := s.refreshCurrentApproval(ctx); err != nil {
@@ -192,11 +192,11 @@ func (s *ComputerIngress) settingsInspect(ctx context.Context, in wire.ComputerS
 func (s *ComputerIngress) settingsInspectMethod() desktop.Method {
 	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSettingsInspectRequest", r.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var body wire.ComputerSettingsInspectRequest
 		if json.Unmarshal(r.Body, &body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := s.settingsInspect(ctx, body)
 		var failure *browsect.Failure
@@ -210,7 +210,7 @@ func (s *ComputerIngress) settingsInspectMethod() desktop.Method {
 // Snapshot reads full raw-byte identity under the same owner publication. It
 // creates no Chat/Task admission and returns no file body to the host or UI.
 func (s *ComputerIngress) settingsSnapshot(ctx context.Context, in wire.ComputerSettingsSnapshotRequest) (*wire.ComputerSettingsSnapshotResponse, error) {
-	if validateIngress("ComputerSettingsSnapshotRequest", in) != nil {
+	if desktop.ValidateValue("ComputerSettingsSnapshotRequest", in) != nil {
 		return nil, computerUnavailable()
 	}
 	if err := s.refreshCurrentApproval(ctx); err != nil {
@@ -234,11 +234,11 @@ func (s *ComputerIngress) settingsSnapshot(ctx context.Context, in wire.Computer
 func (s *ComputerIngress) settingsSnapshotMethod() desktop.Method {
 	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerSettingsSnapshotRequest", r.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var body wire.ComputerSettingsSnapshotRequest
 		if json.Unmarshal(r.Body, &body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := s.settingsSnapshot(ctx, body)
 		var failure *browsect.Failure

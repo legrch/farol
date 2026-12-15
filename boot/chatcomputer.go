@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // The private interface makes the Root admission join testable at the native
@@ -86,7 +87,7 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	if e != nil || !before.ApprovalPresent || before.Revision != revision || before.Generation != publication.approval.Generation {
 		return nil, computerUnavailable()
 	}
-	authorityID, e := randomIngressID()
+	authorityID, e := desktop.NewID()
 	if e != nil {
 		return nil, e
 	}
@@ -159,7 +160,7 @@ func (s *ComputerIngress) readConversation(ctx context.Context, h *conversation.
 // retained permission decision or execution lease. Root can select a fresh lease
 // for a distinct call in this SAME live turn; unknown calls cannot reach here.
 func (s *ComputerIngress) readConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string, route *ComputerRoute) (*workspacect.ReadResponse, *conversation.ComputerCall, *ComputerRoute, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || h == nil || !validIngressID(operation) || !validIngressID(callID) || !validIngressID(workspaceID) {
+	if s == nil || ctx == nil || ctx.Err() != nil || h == nil || !desktop.ValidID(operation) || !desktop.ValidID(callID) || !desktop.ValidID(workspaceID) {
 		return nil, nil, nil, computerUnavailable()
 	}
 	current, err := h.Admission()

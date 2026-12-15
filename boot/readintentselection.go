@@ -10,6 +10,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/modelselection"
 	"github.com/legrch/farol/modules/chat/infra/intent"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Trusted host composition supplies existing settings.tasks and compiled route
@@ -18,7 +19,7 @@ import (
 func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in wire.ChatReadIntentResolve) (*wire.ChatReadIntentResolved, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || !validIngressID(operation) || validateIngress("ChatReadIntentResolve", in) != nil {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatReadIntentResolve", in) != nil {
 		return nil, readAccountRefusal("read_intent_selection_invalid")
 	}
 	c, err := s.capturedRead(in.Admission)
@@ -68,7 +69,7 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 	resolved := wire.BrowserSelection{Provider: selection.Provider, Alias: selection.Alias, AccountId: selection.AccountID, ModelId: selection.ModelID, Effort: selection.Effort, Mode: selection.Mode, ToolsEnabled: selection.ToolsEnabled, ConnectorId: selection.ConnectorID, ConnectorGrantId: selection.ConnectorGrantID}
 	resolution := capture.Resolution
 	out := wire.ChatReadIntentResolved{Admission: in.Admission, Selection: resolved, Resolution: wire.BrowserResolution{RequestedAlias: resolution.RequestedAlias, RequestedExecutor: resolution.RequestedExecutor, RequestedEffort: resolution.RequestedEffort, RequestedMode: resolution.RequestedMode, Resolved: resolved, ConfigSHA256: resolution.ConfigSHA256, TranslationId: resolution.TranslationID}, Required: wire.BrowserRequiredControls{Model: capture.Required.Model, Effort: capture.Required.Effort, Mode: capture.Required.Mode, Connector: capture.Required.Connector}}
-	if validateIngress("ChatReadIntentResolved", out) != nil {
+	if desktop.ValidateValue("ChatReadIntentResolved", out) != nil {
 		return nil, readAccountRefusal("read_intent_selection_invalid")
 	}
 	// Retain the detached output and canonical request digest, not another full

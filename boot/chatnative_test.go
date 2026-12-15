@@ -15,6 +15,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -196,7 +197,7 @@ func nativeChatInput() wire.ChatCreate {
 }
 func (p *chatNativePeer) exchange(reply func(wire.BrowserCommand) any) {
 	p.t.Helper()
-	next := p.ok("chat.browser.next", wire.BrowserNext{DeadlineMillis: decimal(uint64(time.Now().Add(2 * time.Second).UnixMilli()))}, false)
+	next := p.ok("chat.browser.next", wire.BrowserNext{DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(2 * time.Second).UnixMilli()))}, false)
 	command := decodeChat[wire.BrowserNextResult](p.t, next.Data).Command
 	if command == nil {
 		p.t.Fatal("missing reciprocal browser command")
@@ -209,7 +210,7 @@ func (p *chatNativePeer) exchange(reply func(wire.BrowserCommand) any) {
 }
 func (p *chatNativePeer) prepare() wire.ChatPrepared {
 	p.t.Helper()
-	id := p.start("chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
+	id := p.start("chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
 	p.exchange(func(c wire.BrowserCommand) any {
 		if c.Kind != "prepare" {
 			p.t.Fatal(c.Kind)
@@ -234,7 +235,7 @@ func (p *chatNativePeer) prepare() wire.ChatPrepared {
 }
 func (p *chatNativePeer) send(handle string, lostACK bool, attempted, accepted *int) wire.Outcome {
 	p.t.Helper()
-	id := p.start("chat.conversation.send", wire.ChatAction{HandleId: handle, DeadlineMillis: decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
+	id := p.start("chat.conversation.send", wire.ChatAction{HandleId: handle, DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
 	p.exchange(func(c wire.BrowserCommand) any {
 		if c.Kind != "verify-send" {
 			p.t.Fatal(c.Kind)
@@ -259,10 +260,10 @@ func (p *chatNativePeer) send(handle string, lostACK bool, attempted, accepted *
 }
 func (p *chatNativePeer) observe(handle, kind string) {
 	p.t.Helper()
-	id := p.start("chat.conversation.observe", wire.ChatAction{HandleId: handle, DeadlineMillis: decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
+	id := p.start("chat.conversation.observe", wire.ChatAction{HandleId: handle, DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
 	p.exchange(func(c wire.BrowserCommand) any {
 		r := decodeChat[wire.BrowserObserve](p.t, c.Body)
-		e := wire.BrowserObservation{Binding: r.Binding, Sequence: decimal(wireUint(r.AfterSequence) + 1), ObservedAtMillis: decimal(uint64(time.Now().UnixMilli())), Kind: kind, UserTurnId: "user-" + r.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + r.Binding.Lease.Identity.TurnId}
+		e := wire.BrowserObservation{Binding: r.Binding, Sequence: desktop.Decimal(wireUint(r.AfterSequence) + 1), ObservedAtMillis: desktop.Decimal(uint64(time.Now().UnixMilli())), Kind: kind, UserTurnId: "user-" + r.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + r.Binding.Lease.Identity.TurnId}
 		if kind == "accepted" && r.Binding.ProviderState == "home" {
 			e.ProviderConversationId = "controlled-provider-conversation"
 		}
@@ -347,14 +348,14 @@ func TestNativeCLIChatUnknownAcceptanceCannotSendAgain(t *testing.T) {
 	p.prepare()
 	attempted, accepted := 0, 0
 	_ = p.send(h.HandleId, true, &attempted, &accepted)
-	out := p.await(p.start("chat.conversation.send", wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: decimal(uint64(time.Now().Add(time.Second).UnixMilli()))}, true))
+	out := p.await(p.start("chat.conversation.send", wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(time.Second).UnixMilli()))}, true))
 	if out.Status == "ok" {
 		t.Fatal("unknown Send accepted again")
 	}
 	if attempted != 1 || accepted != 1 {
 		t.Fatal("duplicate send")
 	}
-	next := p.ok("chat.browser.next", wire.BrowserNext{DeadlineMillis: decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))}, false)
+	next := p.ok("chat.browser.next", wire.BrowserNext{DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))}, false)
 	if decodeChat[wire.BrowserNextResult](t, next.Data).Command != nil {
 		t.Fatal("unknown Send queued physical retry")
 	}
@@ -369,5 +370,5 @@ func controlledWireFacts(s wire.BrowserSelection) wire.BrowserSelectionFacts {
 		}
 		return wire.BrowserControlFact{Source: "public-control", Value: v, Literal: v}
 	}
-	return wire.BrowserSelectionFacts{Model: fact(s.ModelId), Effort: fact(s.Effort), Mode: fact(s.Mode), Connector: fact(s.ConnectorId), ObservedAtMillis: decimal(uint64(time.Now().UnixMilli()))}
+	return wire.BrowserSelectionFacts{Model: fact(s.ModelId), Effort: fact(s.Effort), Mode: fact(s.Mode), Connector: fact(s.ConnectorId), ObservedAtMillis: desktop.Decimal(uint64(time.Now().UnixMilli()))}
 }

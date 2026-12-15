@@ -47,7 +47,7 @@ func chatStartInput() wire.ChatStart {
 	model := readSelectionInput(wire.ChatComputerAdmissionResponse{})
 	observed := accountSendSnapshot()
 	return wire.ChatStart{SessionId: "session", Prompt: "Controlled ordinary first turn", Policy: model.Policy, Profiles: model.Profiles, Requested: model.Requested, ConfirmedPrincipalKey: observed.PrincipalKey,
-		Observation: wire.BrowserAccountObservation{State: observed.State, Source: observed.Source, PrincipalKey: observed.PrincipalKey, ObservedAtMillis: decimal(observed.ObservedAtMillis), ExpiresAtMillis: decimal(observed.ExpiresAtMillis)}}
+		Observation: wire.BrowserAccountObservation{State: observed.State, Source: observed.Source, PrincipalKey: observed.PrincipalKey, ObservedAtMillis: desktop.Decimal(observed.ObservedAtMillis), ExpiresAtMillis: desktop.Decimal(observed.ExpiresAtMillis)}}
 }
 
 func (f *chatStartFixture) effects() [4]int {
@@ -57,7 +57,7 @@ func (f *chatStartFixture) effects() [4]int {
 func (f *chatStartFixture) startOrdinary(t *testing.T, operation string) wire.ChatStarted {
 	t.Helper()
 	out, err := f.ingress.start(context.Background(), operation, chatStartInput())
-	if err != nil || out == nil || validateIngress("ChatStarted", out) != nil {
+	if err != nil || out == nil || desktop.ValidateValue("ChatStarted", out) != nil {
 		t.Fatal("compound ordinary start", out, err)
 	}
 	return *out

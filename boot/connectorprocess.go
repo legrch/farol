@@ -12,6 +12,7 @@ import (
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // The SAME mutation repository supplies the existing process reservation. There
@@ -139,7 +140,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 // The run token is accepted only by the private foreground self-test owner.
 // It never weakens ordinary connector admission or grants process authority.
 func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand, run *selfTestRunLease) (*processct.StartResponse, error) {
-	if !s.processSlot(slot) || ctx == nil || ctx.Err() != nil || !validIngressID(operation) || !validIngressID(call) || selectLaunch == nil {
+	if !s.processSlot(slot) || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(call) || selectLaunch == nil {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	repository, ok := s.mutations.dependencies.repository.(connectorProcessRepository)
@@ -275,7 +276,7 @@ func (s *computerConnector) processObservation(ctx context.Context, slot *connec
 }
 
 func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	if !validIngressID(operation) {
+	if !desktop.ValidID(operation) {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	current, err := s.processObservation(ctx, slot)

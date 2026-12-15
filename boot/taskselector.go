@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // CodexTaskSource comes from trusted current host/settings composition. It has
@@ -71,7 +72,7 @@ func (s *TaskSelector) BeginCodex(ctx context.Context, source CodexTaskSource) (
 	}
 	var ids [4]string
 	for n := range ids {
-		id, err := randomIngressID()
+		id, err := desktop.NewID()
 		if err != nil {
 			return nil, taskRuntimeUnavailable("TASK_RUNTIME_UNAVAILABLE")
 		}
@@ -121,7 +122,7 @@ func (s *TaskSelector) ContinueCodex(ctx context.Context, prior wire.TaskHandle,
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
-	if !validIngressID(prior.HandleId) || !task.ID(dispatchID) || !validIngressID(chatHandle) {
+	if !desktop.ValidID(prior.HandleId) || !task.ID(dispatchID) || !desktop.ValidID(chatHandle) {
 		return nil, taskRuntimeError(task.ErrInvalid)
 	}
 	s.mu.Lock()
@@ -151,7 +152,7 @@ func (s *TaskSelector) ContinueCodex(ctx context.Context, prior wire.TaskHandle,
 	if err != nil {
 		return nil, taskRuntimeError(err)
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, taskRuntimeUnavailable("TASK_RUNTIME_UNAVAILABLE")
 	}

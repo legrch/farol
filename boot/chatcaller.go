@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
-	"sync"
 )
 
 type chatCallerRecord struct {
@@ -48,7 +49,7 @@ func (s *chatCallerIngress) begin(ctx context.Context, input wire.ChatCallerBegi
 	if err != nil {
 		return nil, err
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -139,13 +140,13 @@ func (s *chatCallerIngress) output(ctx context.Context, input wire.ChatCallerAcc
 	if out == nil {
 		return nil, errors.New("chat_caller_output_unknown")
 	}
-	receiptID, err := randomIngressID()
+	receiptID, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
-	receipt := wire.ChatCallerReceipt{ReceiptId: receiptID, Handle: record.token, OutputSHA256: out.SHA256, OutputBytes: decimal(out.Bytes)}
+	receipt := wire.ChatCallerReceipt{ReceiptId: receiptID, Handle: record.token, OutputSHA256: out.SHA256, OutputBytes: desktop.Decimal(out.Bytes)}
 	result := &wire.ChatCallerOutput{Receipt: receipt, Output: out.Output}
-	if validateIngress("ChatCallerOutput", result) != nil {
+	if desktop.ValidateValue("ChatCallerOutput", result) != nil {
 		return nil, errors.New("chat_caller_output_invalid")
 	}
 	s.mu.Lock()
@@ -173,36 +174,36 @@ func (s *chatCallerIngress) Methods() map[string]desktop.Method {
 		"chat.caller.issue": s.issueMethod(),
 		"chat.caller.check": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatCallerHandle
-			if r.OperationID != "" || chatDecode("ChatCallerHandle", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID != "" || desktop.DecodeBody(r, "ChatCallerHandle", &in) != nil {
+				return desktop.InvalidRequest()
 			}
-			return chatOutcome("Empty", wire.Empty{}, s.check(ctx, in))
+			return desktop.ShapedResult("Empty", wire.Empty{}, s.check(ctx, in))
 		}},
 		"chat.caller.begin": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatCallerBegin
-			if r.OperationID == "" || chatDecode("ChatCallerBegin", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerBegin", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, e := s.begin(ctx, in)
-			return chatOutcome("ChatCallerHandle", v, e)
+			return desktop.ShapedResult("ChatCallerHandle", v, e)
 		}},
 		"chat.caller.claim": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatCallerHandle
-			if r.OperationID == "" || chatDecode("ChatCallerHandle", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerHandle", &in) != nil {
+				return desktop.InvalidRequest()
 			}
-			return chatOutcome("Empty", wire.Empty{}, s.claim(ctx, in))
+			return desktop.ShapedResult("Empty", wire.Empty{}, s.claim(ctx, in))
 		}},
 		"chat.caller.output": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatCallerAccept
-			if r.OperationID == "" || chatDecode("ChatCallerAccept", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerAccept", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, e := s.output(ctx, in)
 			if e != nil {
 				return nil, e
 			}
-			out, e := chatOutcome("ChatCallerOutput", v, nil)
+			out, e := desktop.ShapedResult("ChatCallerOutput", v, nil)
 			if e != nil {
 				return nil, e
 			}
@@ -217,10 +218,10 @@ func (s *chatCallerIngress) Methods() map[string]desktop.Method {
 		}},
 		"chat.caller.return": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatCallerReceipt
-			if r.OperationID == "" || chatDecode("ChatCallerReceipt", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerReceipt", &in) != nil {
+				return desktop.InvalidRequest()
 			}
-			return chatOutcome("Empty", wire.Empty{}, s.returned(ctx, in))
+			return desktop.ShapedResult("Empty", wire.Empty{}, s.returned(ctx, in))
 		}},
 	}
 }

@@ -11,6 +11,7 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // The engine may have admitted or completed an effect before an error reaches
@@ -42,7 +43,7 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, ope
 
 func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest, run *selfTestRunLease, bounded *selfTestBoundWorkspace) (*mutationct.ConnectorResponse, error) {
 	if s == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.route == nil || slot.route.issuer == nil || slot.guard == nil || slot.guard.root != s.root ||
-		ctx == nil || ctx.Err() != nil || !validIngressID(operation) || !validIngressID(call) {
+		ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(call) {
 		return nil, mutationInvalid()
 	}
 	request.Operation = mutationInputCopy(request.Operation)
@@ -129,7 +130,7 @@ func settledConnectorMutation(result *mutationct.ConnectorResponse, err error) b
 }
 
 func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
-	if s == nil || s.mutations == nil || s.mutations.computer != s.root || ctx == nil || ctx.Err() != nil || !validIngressID(operation) || !validIngressID(request.WorkspaceID) || !state.RelativePath(request.RelativePath) {
+	if s == nil || s.mutations == nil || s.mutations.computer != s.root || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(request.WorkspaceID) || !state.RelativePath(request.RelativePath) {
 		return nil, mutationInvalid()
 	}
 	guard, err := s.mutationObservation(ctx, slot)

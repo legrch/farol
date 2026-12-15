@@ -44,7 +44,7 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 		"computer.stop.status": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil ||
 				wire.Validate("ComputerStopStatusRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s == nil || s.stopOwner == nil {
 				return nil, computerUnavailable()
@@ -78,14 +78,14 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 		"computer.stop.admit": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
 				wire.Validate("ComputerStopAdmitRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s == nil || s.stopOwner == nil {
 				return nil, computerUnavailable()
 			}
 			var req journal.StopRequest
 			if json.Unmarshal(r.Body, &req) != nil || req.OperationID != r.OperationID {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			entry, first, err := s.stopOwner.Begin(ctx, req)
 			if err != nil {
@@ -109,14 +109,14 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 		"computer.stop.advance": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
 				wire.Validate("ComputerStopAdvanceRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s == nil || s.stopOwner == nil {
 				return nil, computerUnavailable()
 			}
 			var req stopAdvanceBody
 			if json.Unmarshal(r.Body, &req) != nil || req.ParentOperationID == r.OperationID {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			entry, err := s.stopOwner.Advance(ctx, req.ParentOperationID, req.Phase,
 				req.Closure, req.SettingsIntent, req.SettingsAck, req.CleanupAck)
@@ -132,14 +132,14 @@ func (s *ComputerIngress) stopMethods() map[string]desktop.Method {
 		"computer.stop.refuse": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
 				wire.Validate("ComputerStopRefuseRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s == nil || s.stopOwner == nil {
 				return nil, computerUnavailable()
 			}
 			var req stopRefuseBody
 			if json.Unmarshal(r.Body, &req) != nil || req.ParentOperationID == r.OperationID {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if err := s.stopOwner.RefuseBeforeStop(ctx, req.ParentOperationID); err != nil {
 				return stopOutcome(nil, err)

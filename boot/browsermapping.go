@@ -3,10 +3,12 @@ package boot
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/pkg/ipc"
-	"strconv"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Explicit consumer-owned value mapping. Private Chat structs never become wire
@@ -270,7 +272,7 @@ func fromBrowserFact(v wire.BrowserControlFact) browser.ControlFact {
 	return browser.ControlFact{Source: v.Source, Value: v.Value, Literal: v.Literal}
 }
 func toBrowserFacts(v browser.SelectionFacts) wire.BrowserSelectionFacts {
-	return wire.BrowserSelectionFacts{Model: toBrowserFact(v.Model), Effort: toBrowserFact(v.Effort), Mode: toBrowserFact(v.Mode), Connector: toBrowserFact(v.Connector), ObservedAtMillis: decimal(v.ObservedAtMillis)}
+	return wire.BrowserSelectionFacts{Model: toBrowserFact(v.Model), Effort: toBrowserFact(v.Effort), Mode: toBrowserFact(v.Mode), Connector: toBrowserFact(v.Connector), ObservedAtMillis: desktop.Decimal(v.ObservedAtMillis)}
 }
 func fromBrowserFacts(v wire.BrowserSelectionFacts) browser.SelectionFacts {
 	return browser.SelectionFacts{Model: fromBrowserFact(v.Model), Effort: fromBrowserFact(v.Effort), Mode: fromBrowserFact(v.Mode), Connector: fromBrowserFact(v.Connector), ObservedAtMillis: wireUint(v.ObservedAtMillis)}
@@ -280,7 +282,7 @@ func toBrowserAccount(v browser.AccountObservation) *wire.BrowserAccountObservat
 	if v == (browser.AccountObservation{}) {
 		return nil
 	}
-	return &wire.BrowserAccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: decimal(v.ObservedAtMillis), ExpiresAtMillis: decimal(v.ExpiresAtMillis)}
+	return &wire.BrowserAccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: desktop.Decimal(v.ObservedAtMillis), ExpiresAtMillis: desktop.Decimal(v.ExpiresAtMillis)}
 }
 func fromBrowserAccount(v *wire.BrowserAccountObservation) browser.AccountObservation {
 	if v == nil {

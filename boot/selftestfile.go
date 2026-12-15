@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 const selfTestFileBefore = "Farol self-test\n"
@@ -32,7 +33,7 @@ func validSelfTestFileOperation(op mutationct.Operation) bool {
 // mutateFixture owns one fixed operation under the same run fence. Its new
 // descriptor remains private until the original terminal is durably saved.
 func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *computerConnector, slot *connectorSlot, operation, call string, edit bool) (*mutationct.ConnectorResponse, error) {
-	if r == nil || r.ledger == nil || r.ledger.computer == nil || ctx == nil || ctx.Err() != nil || connector == nil || connector.mutations != r.ledger || slot == nil || !validIngressID(operation) || !validIngressID(call) || operation == r.operation {
+	if r == nil || r.ledger == nil || r.ledger.computer == nil || ctx == nil || ctx.Err() != nil || connector == nil || connector.mutations != r.ledger || slot == nil || !desktop.ValidID(operation) || !desktop.ValidID(call) || operation == r.operation {
 		return nil, mutationInvalid()
 	}
 	s := r.ledger

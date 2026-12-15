@@ -14,6 +14,7 @@ import (
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // TaskProfile retains the one Task journal and one Owner per TaskID for a
@@ -76,7 +77,7 @@ func OpenTaskProfile(profile *QualifiedProfile, peer wire.Context, owner string,
 }
 
 func taskProfileIdentity(peer wire.Context, owner string, chat *ChatIngress) bool {
-	return validateIngress("Context", peer) == nil && validIngressID(owner) && chat != nil && chat.peer == peer && chat.owner == owner
+	return desktop.ValidateValue("Context", peer) == nil && desktop.ValidID(owner) && chat != nil && chat.peer == peer && chat.owner == owner
 }
 
 // Private seam only for labelled CPU journal boundaries. The public constructor

@@ -53,7 +53,7 @@ func (s *computerConnector) codexReadSeal(slot *connectorSlot) *connectorCodexRe
 		selected := taskReadSelection(a.Selection.Binding, taskReference(*p.taskCodexRead))
 		selected.Binding.HostID = s.codexRead.hostID
 		value := wire.TaskSelectedCodexReadSelection{Binding: taskWireBinding(selected.Binding), Reference: *p.taskCodexRead}
-		if validateIngress("TaskSelectedCodexReadSelection", value) != nil || value.Binding.Provider != "codex" {
+		if desktop.ValidateValue("TaskSelectedCodexReadSelection", value) != nil || value.Binding.Provider != "codex" {
 			return task.ErrUnavailable
 		}
 		seal = &connectorCodexReadSeal{source: *s.codexRead, authority: a, selection: value}
@@ -117,7 +117,7 @@ func (s *computerConnector) selectedCodexReadRoute(slot *connectorSlot, seal *co
 			return selectedCodexReadOutcome(task.ErrUnknown)
 		}
 		value := wire.TaskSelectedCodexReadResponse{Selection: selected, Lifecycle: string(out.Lifecycle), Text: out.Text, Source: out.Source, Snapshot: out.Snapshot, Retained: out.Retained, ResultEvidence: out.ResultEvidence}
-		if validateIngress("TaskSelectedCodexReadResponse", value) != nil {
+		if desktop.ValidateValue("TaskSelectedCodexReadResponse", value) != nil {
 			return selectedCodexReadOutcome(task.ErrUnknown)
 		}
 		return taskWireOutcome("TaskSelectedCodexReadResponse", value)

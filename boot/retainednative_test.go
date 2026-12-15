@@ -86,7 +86,7 @@ func (p *retainedNativePeer) run(action func(uint64) error, kinds ...string) {
 			reply = wire.BrowserSent{Binding: r.Binding, VerificationId: r.Verification.EvidenceId, Status: "submitted"}
 		case "observe":
 			r := decodeChat[wire.BrowserObserve](p.t, c.Body)
-			e := wire.BrowserObservation{Binding: r.Binding, Sequence: decimal(wireUint(r.AfterSequence) + 1), ObservedAtMillis: decimal(uint64(time.Now().UnixMilli())), Kind: kind, UserTurnId: "user-" + r.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + r.Binding.Lease.Identity.TurnId}
+			e := wire.BrowserObservation{Binding: r.Binding, Sequence: desktop.Decimal(wireUint(r.AfterSequence) + 1), ObservedAtMillis: desktop.Decimal(uint64(time.Now().UnixMilli())), Kind: kind, UserTurnId: "user-" + r.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + r.Binding.Lease.Identity.TurnId}
 			if kind == "accepted" && r.Binding.ProviderState == "home" {
 				e.ProviderConversationId = "controlled-provider-conversation"
 			}

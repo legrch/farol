@@ -13,6 +13,7 @@ import (
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // parsePublishedCodex joins the Task owner's derived source-witness projection.
@@ -24,7 +25,7 @@ func (s *ComputerIngress) parsePublishedCodex(in *wire.TaskCodexSource, approval
 		return nil, nil
 	}
 	invalid := func() (*codexclient.AuthoritySnapshot, error) { return nil, task.ErrUnavailable }
-	if validateIngress("TaskCodexSource", *in) != nil || !in.ProjectBoundCreateStatus || in.BaseSchemaSha256 == in.HandoffSchemaSha256 {
+	if desktop.ValidateValue("TaskCodexSource", *in) != nil || !in.ProjectBoundCreateStatus || in.BaseSchemaSha256 == in.HandoffSchemaSha256 {
 		return invalid()
 	}
 	var generations [5]uint64
@@ -117,7 +118,7 @@ func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scr
 // currentCodexPublication copies both projections under the same negative fence.
 // No caller retains the publication's selection pointer after the locks release.
 func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *wire.TaskCodexReadSelection, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || !validIngressID(hostID) || !task.Text(scratch, 4096) || strings.TrimSpace(scratch) != scratch || !filepath.IsAbs(scratch) || scratch == string(filepath.Separator) || filepath.Clean(scratch) != scratch {
+	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(hostID) || !task.Text(scratch, 4096) || strings.TrimSpace(scratch) != scratch || !filepath.IsAbs(scratch) || scratch == string(filepath.Separator) || filepath.Clean(scratch) != scratch {
 		return codexclient.AuthoritySnapshot{}, nil, task.ErrUnavailable
 	}
 	s.guard.mu.Lock()

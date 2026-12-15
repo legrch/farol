@@ -330,7 +330,7 @@ func TestSettingsMutationRetirementRequiresKnownDurableSettlement(t *testing.T) 
 func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 	s, _, j, n, in := settingsEditFixture(t)
 	in.Edits[0].NewText = in.Edits[0].OldText
-	if validateIngress("ComputerSettingsEditRequest", in) != nil {
+	if desktop.ValidateValue("ComputerSettingsEditRequest", in) != nil {
 		t.Fatal("fixture must cross closed wire validation")
 	}
 	var classified *mutationct.Failure

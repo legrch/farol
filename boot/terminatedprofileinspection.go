@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/results"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Trusted composition selects the original publication/ACK and the complete
@@ -41,7 +42,7 @@ type terminatedProfileInspection struct {
 func terminatedProfileInputValid(in terminatedProfileInspectionInput) bool {
 	b := in.Publication.Binding
 	for _, id := range []string{in.OwnerID, in.ComputerID, b.ProfileID, b.BackendGeneration, b.BuildID, b.HostLifetimeID, b.ChildLaunchID, in.Publication.HandoffID} {
-		if !validIngressID(id) {
+		if !desktop.ValidID(id) {
 			return false
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	processinfra "github.com/legrch/farol/modules/computer/infra/process"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 type connectorProcessResults interface {
@@ -123,7 +124,7 @@ func (a *processReadObservation) check(ctx context.Context) error {
 func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processct.ReadRequest,
 	selectWorkspace func(processsvc.Seal) (processsvc.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
 	if s == nil || s.root == nil || s.clock == nil || s.mutations == nil || selected == nil || ctx == nil || selectWorkspace == nil ||
-		!validIngressID(operation) || !validIngressID(request.Handle) || request.StdoutOffset > processsvc.MaximumOutput || request.StderrOffset > processsvc.MaximumOutput {
+		!desktop.ValidID(operation) || !desktop.ValidID(request.Handle) || request.StdoutOffset > processsvc.MaximumOutput || request.StderrOffset > processsvc.MaximumOutput {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	repository, ok := s.mutations.dependencies.repository.(connectorProcessResults)

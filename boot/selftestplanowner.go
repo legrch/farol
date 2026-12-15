@@ -8,6 +8,7 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // All IDs are allocated by the caller before the first effect; this owner has
@@ -46,7 +47,7 @@ func (ids selfTestIDs) valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, id := range []string{ids.run, ids.write, ids.writeCall, ids.edit, ids.editCall, ids.quick, ids.quickCall, ids.quickCancel, ids.cancel, ids.cancelCall, ids.cancelOperation} {
-		if !validIngressID(id) || seen[id] {
+		if !desktop.ValidID(id) || seen[id] {
 			return false
 		}
 		seen[id] = true
@@ -54,13 +55,13 @@ func (ids selfTestIDs) valid() bool {
 	reads := []string{ids.catalogue, ids.bootstrap, ids.list, ids.read, ids.search}
 	if reads[0] != "" || reads[1] != "" || reads[2] != "" || reads[3] != "" || reads[4] != "" {
 		for _, id := range reads {
-			if !validIngressID(id) || seen[id] {
+			if !desktop.ValidID(id) || seen[id] {
 				return false
 			}
 			seen[id] = true
 		}
 	}
-	if ids.directorySearch != "" && (!validIngressID(ids.directorySearch) || seen[ids.directorySearch]) {
+	if ids.directorySearch != "" && (!desktop.ValidID(ids.directorySearch) || seen[ids.directorySearch]) {
 		return false
 	}
 	if ids.directorySearch != "" {
@@ -68,7 +69,7 @@ func (ids selfTestIDs) valid() bool {
 	}
 	if ids.gitVersion != "" || ids.gitVersionCall != "" || ids.gitVersionCancel != "" {
 		for _, id := range []string{ids.gitVersion, ids.gitVersionCall, ids.gitVersionCancel} {
-			if !validIngressID(id) || seen[id] {
+			if !desktop.ValidID(id) || seen[id] {
 				return false
 			}
 			seen[id] = true

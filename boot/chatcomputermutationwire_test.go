@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 func chatMutationWireFixture(t *testing.T) (*chatComputerFixture, chatHandle, *chatComputerStore, *chatMutationJournal, *chatMutationNative, *taskWireTestPeer) {
@@ -34,7 +35,7 @@ func chatMutationWireOutput(t *testing.T, response wire.Response, operation, cal
 	t.Helper()
 	output := taskWireTestData[wire.ChatComputerOutput](t, response, "ChatComputerOutput")
 	digest := sha256.Sum256([]byte(output.Output))
-	if output.Receipt.OutputSHA256 != hex.EncodeToString(digest[:]) || output.Receipt.OutputBytes != decimal(uint64(len(output.Output))) || output.Receipt.CallId != call {
+	if output.Receipt.OutputSHA256 != hex.EncodeToString(digest[:]) || output.Receipt.OutputBytes != desktop.Decimal(uint64(len(output.Output))) || output.Receipt.CallId != call {
 		t.Fatal("crossed receipt", output)
 	}
 	var mutation wire.ComputerMutationResponse

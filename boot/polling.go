@@ -34,23 +34,23 @@ func pollingDecimal(value *uint64) *string {
 func (s *computerConnector) pollingMethod() desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorPollingRequest", request.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var input wire.ComputerConnectorPollingRequest
 		if json.Unmarshal(request.Body, &input) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		cycles, err := pollingValue(input.Samples.Cycles)
 		if err != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		errors, err := pollingValue(input.Samples.Errors)
 		if err != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		last, err := pollingValue(input.Samples.LastSuccessMillis)
 		if err != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		if err := s.enter(ctx); err != nil {
 			return ingressOutcome(nil, err)

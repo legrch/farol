@@ -95,11 +95,11 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 			inputType = "ComputerConnectorCatalogueVerify"
 		}
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate(inputType, request.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var in wire.ComputerConnectorVerify
 		if json.Unmarshal(request.Body, &in) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		if err := s.enter(ctx); err != nil {
 			return connectorVerificationOutcome(nil, err)
@@ -201,11 +201,11 @@ func (s *computerConnector) verificationObservationMethod() desktop.Method {
 func (s *computerConnector) verificationObservationMethodFor(expected *connectorSlot) desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorVerificationQuery", request.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var in wire.ComputerConnectorVerificationQuery
 		if json.Unmarshal(request.Body, &in) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		// A public MCP tool may supply the original bounded checkId. The
 		// socket can observe but never choose/replace the Go-owned expectation.

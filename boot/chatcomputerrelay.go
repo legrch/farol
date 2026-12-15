@@ -59,7 +59,7 @@ func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*Chat
 }
 
 func (s *ChatComputerIngress) read(ctx context.Context, operation string, input wire.ChatComputerRead) (*wire.ChatComputerOutput, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || !validIngressID(operation) || validateIngress("ChatComputerRead", input) != nil {
+	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatComputerRead", input) != nil {
 		return nil, computerUnavailable()
 	}
 	h, err := s.chat.get(input.HandleId)
@@ -70,7 +70,7 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 	if err != nil {
 		return nil, err
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -108,15 +108,15 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 	if output.OwnerID != b.OwnerID || output.SessionID != b.SessionID || output.TaskID != b.TaskID || output.TaskEpoch != b.TaskEpoch || output.ParticipantID != b.ParticipantID || output.TurnID != b.TurnID || output.Generation != b.TurnGeneration || output.CallID != input.CallId || output.WorkspaceID != input.WorkspaceId || output.RelativePath != input.RelativePath || output.Page != nil {
 		return nil, errors.New("chat_computer_result_crossed")
 	}
-	value := wire.ComputerReadResponse{OwnerId: output.OwnerID, SessionId: output.SessionID, TaskId: output.TaskID, TaskEpoch: decimal(output.TaskEpoch), ParticipantId: output.ParticipantID, TurnId: output.TurnID, Generation: decimal(output.Generation), CallId: output.CallID, WorkspaceId: output.WorkspaceID, RelativePath: output.RelativePath, Text: output.Text, Bytes: decimal(output.Bytes), Sha256: output.SHA256}
+	value := wire.ComputerReadResponse{OwnerId: output.OwnerID, SessionId: output.SessionID, TaskId: output.TaskID, TaskEpoch: desktop.Decimal(output.TaskEpoch), ParticipantId: output.ParticipantID, TurnId: output.TurnID, Generation: desktop.Decimal(output.Generation), CallId: output.CallID, WorkspaceId: output.WorkspaceID, RelativePath: output.RelativePath, Text: output.Text, Bytes: desktop.Decimal(output.Bytes), Sha256: output.SHA256}
 	raw, err := json.Marshal(value)
 	if err != nil || wire.Validate("ComputerReadResponse", raw) != nil || len(raw) > 512*1024 {
 		return nil, errors.New("chat_computer_output_invalid")
 	}
 	hash := sha256.Sum256(raw)
-	receipt := wire.ChatComputerReceipt{ReceiptId: id, HandleId: input.HandleId, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, OutputSHA256: hex.EncodeToString(hash[:]), OutputBytes: decimal(uint64(len(raw)))}
+	receipt := wire.ChatComputerReceipt{ReceiptId: id, HandleId: input.HandleId, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, OutputSHA256: hex.EncodeToString(hash[:]), OutputBytes: desktop.Decimal(uint64(len(raw)))}
 	result := &wire.ChatComputerOutput{Receipt: receipt, Output: string(raw)}
-	if validateIngress("ChatComputerOutput", result) != nil {
+	if desktop.ValidateValue("ChatComputerOutput", result) != nil {
 		return nil, errors.New("chat_computer_output_invalid")
 	}
 	s.mu.Lock()
@@ -130,7 +130,7 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 }
 
 func (s *ChatComputerIngress) returned(ctx context.Context, receipt wire.ChatComputerReceipt) error {
-	if s == nil || ctx == nil || ctx.Err() != nil || validateIngress("ChatComputerReceipt", receipt) != nil {
+	if s == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatComputerReceipt", receipt) != nil {
 		return computerUnavailable()
 	}
 	s.mu.Lock()
@@ -160,14 +160,14 @@ func (s *ChatComputerIngress) Methods() map[string]desktop.Method {
 	methods := map[string]desktop.Method{
 		"chat.computer.read": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatComputerRead
-			if r.OperationID == "" || chatDecode("ChatComputerRead", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatComputerRead", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			v, e := s.read(ctx, r.OperationID, in)
 			if e != nil {
 				return nil, e
 			}
-			result, e := chatOutcome("ChatComputerOutput", v, nil)
+			result, e := desktop.ShapedResult("ChatComputerOutput", v, nil)
 			if e != nil {
 				return nil, e
 			}
@@ -182,11 +182,11 @@ func (s *ChatComputerIngress) Methods() map[string]desktop.Method {
 		}},
 		"chat.computer.return": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.ChatComputerReceipt
-			if r.OperationID == "" || chatDecode("ChatComputerReceipt", r, &in) != nil {
-				return invalidIngress()
+			if r.OperationID == "" || desktop.DecodeBody(r, "ChatComputerReceipt", &in) != nil {
+				return desktop.InvalidRequest()
 			}
 			e := s.returned(ctx, in)
-			return chatOutcome("Empty", wire.Empty{}, e)
+			return desktop.ShapedResult("Empty", wire.Empty{}, e)
 		}},
 	}
 	for name, method := range s.mutationMethods() {

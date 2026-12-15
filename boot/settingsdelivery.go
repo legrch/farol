@@ -160,7 +160,7 @@ func (s *SettingsDeliveryIngress) offer(ctx context.Context, pending delivery.Pe
 		if len(s.receipts) >= delivery.MaxAttempts {
 			return nil, delivery.ErrCapacity
 		}
-		id, err = randomIngressID()
+		id, err = desktop.NewID()
 		if err != nil || s.receipts[id] != nil {
 			return nil, delivery.ErrFenced
 		}
@@ -222,7 +222,7 @@ type settingsDeliveryOutcomes struct{ root *SettingsDeliveryIngress }
 
 func (o settingsDeliveryOutcomes) Execute(ctx context.Context, selected delivery.Selection, request delivery.EditRequest) (*delivery.Response, error) {
 	publication, ok := o.root.publications[selected.OperationID]
-	if !ok || publication.Generation != decimal(selected.ComputerGeneration) {
+	if !ok || publication.Generation != desktop.Decimal(selected.ComputerGeneration) {
 		return nil, delivery.ErrInvalid
 	}
 	computer := o.root.mutations.computer
@@ -241,7 +241,7 @@ func (o settingsDeliveryOutcomes) Observe(ctx context.Context, selected delivery
 	if selected.ProfileID != computer.peer.ProfileId || selected.OwnerID != computer.ownerID || selected.ComputerID != computer.computerID {
 		return nil, delivery.ErrInvalid
 	}
-	result, err := o.root.mutations.observe(ctx, wire.ComputerSettingsMutationRead{OperationId: selected.OperationID, WorkspaceId: request.WorkspaceID, RelativePath: request.RelativePath, ComputerGeneration: decimal(selected.ComputerGeneration)})
+	result, err := o.root.mutations.observe(ctx, wire.ComputerSettingsMutationRead{OperationId: selected.OperationID, WorkspaceId: request.WorkspaceID, RelativePath: request.RelativePath, ComputerGeneration: desktop.Decimal(selected.ComputerGeneration)})
 	return settingsDeliveryResponse(result, err)
 }
 func settingsDeliveryResponse(v *wire.ComputerSettingsMutationResponse, err error) (*delivery.Response, error) {
@@ -296,11 +296,11 @@ func (s *SettingsDeliveryIngress) Methods() map[string]desktop.Method {
 		"computer.settings.delivery.apply": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.SettingsDeliveryApply
 			if settingsDeliveryDecode("SettingsDeliveryApply", r, &in) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			call, cancel, err := settingsDeliveryContext(ctx, in.DeadlineMillis)
 			if err != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			defer cancel()
 			out, err := s.apply(call, r.OperationID, in)
@@ -309,11 +309,11 @@ func (s *SettingsDeliveryIngress) Methods() map[string]desktop.Method {
 		"computer.settings.delivery.observe": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.SettingsDeliveryObserve
 			if settingsDeliveryDecode("SettingsDeliveryObserve", r, &in) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			call, cancel, err := settingsDeliveryContext(ctx, in.DeadlineMillis)
 			if err != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			defer cancel()
 			out, err := s.observe(call, in)
@@ -322,11 +322,11 @@ func (s *SettingsDeliveryIngress) Methods() map[string]desktop.Method {
 		"computer.settings.delivery.ack": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.SettingsDeliveryACK
 			if settingsDeliveryDecode("SettingsDeliveryACK", r, &in) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			call, cancel, err := settingsDeliveryContext(ctx, in.DeadlineMillis)
 			if err != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			defer cancel()
 			out, err := s.acknowledge(call, in)
@@ -335,7 +335,7 @@ func (s *SettingsDeliveryIngress) Methods() map[string]desktop.Method {
 	}
 }
 func settingsDeliveryDecode(shape string, r desktop.Request, value any) error {
-	if !validIngressID(r.OperationID) || len(r.Body) > 512*1024 || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
+	if !desktop.ValidID(r.OperationID) || len(r.Body) > 512*1024 || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
 		return delivery.ErrInvalid
 	}
 	return json.Unmarshal(r.Body, value)

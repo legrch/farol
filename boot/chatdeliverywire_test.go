@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/infra/responses"
 	"strings"
 	"testing"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/infra/responses"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 func TestChatDeliveryWireIssuesExactOriginalGroupOnceWithoutReceipt(t *testing.T) {
@@ -44,7 +46,7 @@ func TestChatDeliveryWireIssuesExactOriginalGroupOnceWithoutReceipt(t *testing.T
 		expected.Write(encoded)
 	}
 	sum := sha256.Sum256([]byte(issued.Data))
-	if issued.IssuanceId == "" || issued.Handle != token || issued.FirstSequence != decimal(cursor+1) || issued.LastSequence != decimal(frames[len(frames)-1].Sequence) || issued.Data != expected.String() || issued.DataSHA256 != hex.EncodeToString(sum[:]) || issued.DataBytes != fmt.Sprint(len(issued.Data)) {
+	if issued.IssuanceId == "" || issued.Handle != token || issued.FirstSequence != desktop.Decimal(cursor+1) || issued.LastSequence != desktop.Decimal(frames[len(frames)-1].Sequence) || issued.Data != expected.String() || issued.DataSHA256 != hex.EncodeToString(sum[:]) || issued.DataBytes != fmt.Sprint(len(issued.Data)) {
 		t.Fatal("issuance differs from original owner frames", issued)
 	}
 	if !strings.Contains(issued.Data, "event: response.function_call_arguments.done") || !strings.Contains(issued.Data, "event: response.completed") || !strings.Contains(issued.Data, in.Call.CallId) {

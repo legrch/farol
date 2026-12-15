@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // selfTestRegistry retains the original in-memory owner across duplicate IPC
@@ -48,7 +49,7 @@ func (s *computerConnector) reservedSelfTest(slot *connectorSlot, workspace, ope
 	s.selfTests.mu.Lock()
 	defer s.selfTests.mu.Unlock()
 	execution := s.selfTests.entries[operation]
-	if execution == nil || execution.binding.Identity.OperationID != operation || execution.binding.WorkspaceID != workspace || decimal(execution.binding.ComputerGeneration) != publication.Generation || execution.execution == nil || execution.originSlot != slot || execution.originPublication != publication {
+	if execution == nil || execution.binding.Identity.OperationID != operation || execution.binding.WorkspaceID != workspace || desktop.Decimal(execution.binding.ComputerGeneration) != publication.Generation || execution.execution == nil || execution.originSlot != slot || execution.originPublication != publication {
 		return nil, computerUnavailable()
 	}
 	return execution, nil

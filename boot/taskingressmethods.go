@@ -21,7 +21,7 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 	add := func(name, shape string, handle func(context.Context, desktop.Request) (*desktop.Outcome, error)) {
 		methods[name] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if wire.RequiresOperationID(name) != (r.OperationID != "") || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			return handle(ctx, r)
 		}}
@@ -36,7 +36,7 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 	add("task.create", "TaskCreate", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskCreate
 		if json.Unmarshal(r.Body, &in) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := g.Create(ctx, r.OperationID, TaskIngressCreateRequest{Message: in.Message})
 		if err != nil {
@@ -47,7 +47,7 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 	add("task.continue", "TaskContinue", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskContinue
 		if json.Unmarshal(r.Body, &in) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := g.Continue(ctx, r.OperationID, TaskIngressContinueRequest{DispatchID: in.DispatchId, Message: in.Message})
 		if err != nil {
@@ -58,7 +58,7 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 	add("task.resume", "TaskResume", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskResume
 		if json.Unmarshal(r.Body, &in) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := g.Resume(ctx, r.OperationID, TaskIngressResumeRequest{DispatchID: in.DispatchId, Message: in.Message})
 		if err != nil {
@@ -69,7 +69,7 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 	add("task.message", "TaskMessage", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskMessage
 		if json.Unmarshal(r.Body, &in) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := g.Message(ctx, r.OperationID, TaskIngressMessageRequest{DispatchID: in.DispatchId, Message: in.Message})
 		if err != nil {
@@ -90,7 +90,7 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 		add(name, "TaskDispatchRequest", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			var in wire.TaskDispatchRequest
 			if json.Unmarshal(r.Body, &in) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var value *TaskIngressDispatchResponse
 			var err error
@@ -108,7 +108,7 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 	add("task.operation.status", "TaskOperationRequest", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskOperationRequest
 		if json.Unmarshal(r.Body, &in) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := g.Operation(ctx, TaskIngressOperationRequest{OperationID: in.OperationId})
 		if err != nil {
@@ -119,7 +119,7 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 	add("task.observation.read", "TaskObservationRequest", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskObservationRequest
 		if json.Unmarshal(r.Body, &in) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		req := TaskIngressObservationRequest{DispatchID: in.DispatchId}
 		if in.Cursor != nil {

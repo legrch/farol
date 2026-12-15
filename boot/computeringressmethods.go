@@ -27,9 +27,6 @@ func ingressOutcome(value any, err error) (*desktop.Outcome, error) {
 	}
 	return &desktop.Outcome{Status: "ok", Data: raw}, nil
 }
-func invalidIngress() (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "refused", Code: "invalid_ingress_request"}, nil
-}
 
 // ownerMethods is the closed owner-publication and Settings-read surface.
 // It creates no Chat, mutation, process, connector or Task capability.
@@ -41,29 +38,29 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 		"computer.settings.snapshot": s.settingsSnapshotMethod(),
 		"computer.continuity.status": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerContinuityStatusRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			value, err := s.continuityStatus(ctx)
 			return ingressOutcome(value, err)
 		}},
 		"computer.authority.deactivate": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityDeactivateRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			value, err := s.Deactivate(ctx, r.OperationID)
 			return ingressOutcome(value, err)
 		}},
 		"computer.authority.publish": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityPublishRequest", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var body wire.ComputerAuthorityPublishRequest
 			if json.Unmarshal(r.Body, &body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			// Reject the closed existing projection before either root claim or native IO.
 			if _, err := parseDesktopApproval(body.Approval, s.ownerID, s.computerID); err != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			value, err := s.Publish(ctx, r.OperationID, body)
 			return ingressOutcome(value, err)
@@ -85,11 +82,11 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 
 	methods["chat.turn"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ChatComputerAdmissionRequest", r.Body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		var body wire.ChatComputerAdmissionRequest
 		if json.Unmarshal(r.Body, &body) != nil {
-			return invalidIngress()
+			return desktop.InvalidRequest()
 		}
 		value, err := s.Admit(ctx, r.OperationID, body)
 		return ingressOutcome(value, err)

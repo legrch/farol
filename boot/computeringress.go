@@ -2,7 +2,6 @@ package boot
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,6 +23,7 @@ import (
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // ComputerIngress belongs to trusted root composition. It never restores live
@@ -91,25 +91,10 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 // Owner Settings queries use a real current publication, independently of Chat
 // membership. Only full composition attaches Chat and Task selection here.
 func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
-	if store == nil || native == nil || !validIngressID(ownerID) || !validIngressID(computerID) || validateIngress("Context", peer) != nil {
+	if store == nil || native == nil || !desktop.ValidID(ownerID) || !desktop.ValidID(computerID) || desktop.ValidateValue("Context", peer) != nil {
 		return nil, computerUnavailable()
 	}
 	return &ComputerIngress{store: store, native: native, peer: peer, ownerID: ownerID, computerID: computerID, used: fence.New(), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
-}
-func validIngressID(id string) bool { return len(id) <= 120 && validateIngress("id", id) == nil }
-func validateIngress(name string, v any) error {
-	b, e := json.Marshal(v)
-	if e != nil {
-		return e
-	}
-	return wire.Validate(name, b)
-}
-func randomIngressID() (string, error) {
-	var b [16]byte
-	if _, e := rand.Read(b[:]); e != nil {
-		return "", e
-	}
-	return hex.EncodeToString(b[:]), nil
 }
 
 // The claim set records every consumed operation ID for this backend lifetime.
@@ -122,7 +107,7 @@ func randomIngressID() (string, error) {
 func (s *ComputerIngress) claim(operation string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.unknown || !validIngressID(operation) || s.used.Claim(operation) != nil {
+	if s.unknown || !desktop.ValidID(operation) || s.used.Claim(operation) != nil {
 		return computerUnavailable()
 	}
 	return nil
@@ -155,7 +140,7 @@ func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wi
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if s.retiring || ctx == nil || ctx.Err() != nil || validateIngress("ComputerAuthorityPublishRequest", in) != nil {
+	if s.retiring || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerAuthorityPublishRequest", in) != nil {
 		return nil, computerUnavailable()
 	}
 	approval, e := parseDesktopApproval(in.Approval, s.ownerID, s.computerID)
@@ -228,7 +213,7 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire
 func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.ChatComputerAdmissionRequest) (*wire.ChatComputerAdmissionResponse, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if s.chat == nil || s.retiring || ctx == nil || ctx.Err() != nil || validateIngress("ChatComputerAdmissionRequest", in) != nil || !validIngressID(in.SessionId) || !validIngressID(in.TaskId) || !validIngressID(in.TurnId) {
+	if s.chat == nil || s.retiring || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatComputerAdmissionRequest", in) != nil || !desktop.ValidID(in.SessionId) || !desktop.ValidID(in.TaskId) || !desktop.ValidID(in.TurnId) {
 		return nil, computerUnavailable()
 	}
 	s.mu.Lock()
@@ -247,11 +232,11 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 	if e != nil {
 		return nil, e
 	}
-	participantID, e := randomIngressID()
+	participantID, e := desktop.NewID()
 	if e != nil {
 		return nil, e
 	}
-	authorityID, e := randomIngressID()
+	authorityID, e := desktop.NewID()
 	if e != nil {
 		return nil, e
 	}
@@ -355,7 +340,7 @@ func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, err
 	policy := authority.Policy{FilePolicy: a.FilePolicy, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: a.ExpiresAt}
 	selected := make(map[string]bool)
 	for _, id := range ids {
-		if !validIngressID(id) || selected[id] {
+		if !desktop.ValidID(id) || selected[id] {
 			return authority.Policy{}, computerUnavailable()
 		}
 		selected[id] = true

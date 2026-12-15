@@ -34,7 +34,7 @@ type BrowserExchange struct {
 }
 
 func NewBrowserExchange(ctx context.Context, peer wire.Context) (*BrowserExchange, error) {
-	if ctx == nil || ctx.Err() != nil || !validIngressID(peer.ProfileId) || !validIngressID(peer.BackendGeneration) {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(peer.ProfileId) || !desktop.ValidID(peer.BackendGeneration) {
 		return nil, errors.New("browser_exchange_invalid")
 	}
 	queue, err := exchange.New[browser.Reply](ctx, browserLiveCalls)
@@ -94,7 +94,7 @@ func (b *BrowserExchange) Exchange(ctx context.Context, command browser.Command)
 	if err != nil {
 		return nil, err
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -144,11 +144,11 @@ func (b *BrowserExchange) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.browser.next": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("BrowserNext", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var body wire.BrowserNext
 			if json.Unmarshal(r.Body, &body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			command, err := b.next(ctx, wireUint(body.DeadlineMillis))
 			if err != nil {
@@ -160,11 +160,11 @@ func (b *BrowserExchange) Methods() map[string]desktop.Method {
 		}},
 		"chat.browser.reply": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ctx.Err() != nil || ipc.ValidateJSON(r.Body) != nil || wire.Validate("BrowserReply", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var body wire.BrowserReply
 			if json.Unmarshal(r.Body, &body) != nil || r.OperationID != body.CommandId {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if err := b.complete(body); err != nil {
 				return &desktop.Outcome{Status: "refused", Code: "browser_reply_refused"}, nil

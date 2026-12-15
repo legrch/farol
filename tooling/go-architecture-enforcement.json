@@ -949,7 +949,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/chatingress.go",
       "detail": "conditions other than err != nil",
-      "amount": 44
+      "amount": 42
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1129,7 +1129,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 50
+      "amount": 48
     },
     {
       "code": "GO_BOOT_LOGIC",

@@ -30,7 +30,7 @@ func (e recoveryClosingEndpoint) Close(ctx context.Context) error {
 func closeRecoveryFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) (wire.ComputerConnectorOpen, string) {
 	t.Helper()
 	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: s.current.opened.Endpoint.Binding})
-	if err != nil || closed == nil || !closed.Closed || closed.Recovery == nil || validateIngress("ComputerConnectorClosed", closed) != nil {
+	if err != nil || closed == nil || !closed.Closed || closed.Recovery == nil || desktop.ValidateValue("ComputerConnectorClosed", closed) != nil {
 		t.Fatal("missing successful Close disposition", closed, err)
 	}
 	in.RecoveryFrom = &closed.Binding

@@ -31,7 +31,7 @@ type SettingsStoreExchange struct {
 var _ delivery.Store = (*SettingsStoreExchange)(nil)
 
 func NewSettingsStoreExchange(ctx context.Context, peer wire.Context) (*SettingsStoreExchange, error) {
-	if ctx == nil || ctx.Err() != nil || !validIngressID(peer.ProfileId) || !validIngressID(peer.BackendGeneration) {
+	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(peer.ProfileId) || !desktop.ValidID(peer.BackendGeneration) {
 		return nil, errSettingsStoreExchange
 	}
 	queue, err := exchange.New[json.RawMessage](ctx, 1)
@@ -106,7 +106,7 @@ func (s *SettingsStoreExchange) exchange(ctx context.Context, kind string, chang
 	if err != nil || wire.Validate(shape, raw) != nil {
 		return nil, errSettingsStoreExchange
 	}
-	id, err := randomIngressID()
+	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -175,11 +175,11 @@ func (s *SettingsStoreExchange) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"computer.settings.store.next": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("SettingsStoreNext", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var body wire.SettingsStoreNext
 			if json.Unmarshal(r.Body, &body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			command, err := s.next(ctx, wireUint(body.DeadlineMillis))
 			if err != nil {
@@ -190,11 +190,11 @@ func (s *SettingsStoreExchange) Methods() map[string]desktop.Method {
 		}},
 		"computer.settings.store.reply": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if ctx.Err() != nil || r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("SettingsStoreReply", r.Body) != nil {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			var body wire.SettingsStoreReply
 			if json.Unmarshal(r.Body, &body) != nil || r.OperationID != body.CommandId {
-				return invalidIngress()
+				return desktop.InvalidRequest()
 			}
 			if s.complete(body) != nil {
 				return &desktop.Outcome{Status: "refused", Code: "settings_store_reply_refused"}, nil
