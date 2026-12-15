@@ -506,36 +506,22 @@ func TestComputerRenewalDoesNotChangeTypedReadRefusal(t *testing.T) {
 	}
 }
 
+// One proactive attempt renews the approval to the current clock's horizon.
+// The session service paces the attempts and stops them (session renewal
+// tests); it hands the attempt no tick time, so tick time is never consent.
 func TestComputerRenewalProactiveHeartbeatAndStop(t *testing.T) {
 	s, store, _, _ := renewalFixture(t, true)
 	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
-	ticks := make(chan time.Time)
-	known := make(chan struct{})
-	store.after = func() {
-		if store.updates == 1 && s.root.publication.refreshCount == 1 {
-			close(known)
-		}
-	}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := make(chan struct{})
-	go func() { defer close(done); s.pollRenewal(ctx, s.slotNow().Attachment().renewal, ticks) }()
-	// Tick time is not consent and is intentionally old. Root samples the
-	// independently current clock inside its guarded owner read.
-	ticks <- time.UnixMilli(1)
-	select {
-	case <-known:
-	case <-time.After(time.Second):
-		t.Fatal("proactive renewal missing")
+	if err := s.Renew(ctx, s.slotNow().Attachment()); err != nil || store.updates != 1 || s.root.publication.refreshCount != 1 {
+		t.Fatal("proactive renewal missing", err, store.updates)
+	}
+	if !store.approval.ExpiresAt.Equal(store.clock.Now().Add(authority.TaskGrantLifetime)) {
+		t.Fatal("wrong proactive horizon")
 	}
 	cancel()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("renewal poll did not stop")
-	}
-	if store.updates != 1 || !store.approval.ExpiresAt.Equal(store.clock.Now().Add(authority.TaskGrantLifetime)) {
-		t.Fatal("wrong proactive horizon")
+	if err := s.Renew(ctx, s.slotNow().Attachment()); err == nil || store.updates != 1 {
+		t.Fatal("an ended renewal renewed", err, store.updates)
 	}
 }
 

@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -500,5 +501,47 @@ func TestConnectorRecoveryManualOpenForgetsTheOriginBeforePublication(t *testing
 	access.onPublish = func(port.ConnectorLaunch) { kept = s.sessionFixture().Closed() != nil }
 	if out, err := s.Open(context.Background(), "manual-lost", manual); out != nil || err == nil || kept || s.sessionFixture().Closed() != nil || access.publications != 2 {
 		t.Fatal("a manual Open did not forget the origin before its publication", err, kept)
+	}
+}
+
+// An Open request that fails the wire schema is refused before the
+// connector admission. Through the open handler, as before the session move,
+// it is an invalid request that leaves the closed origin, its owner stop
+// presentation, the operation claim and the attempt window unchanged. A
+// direct caller is now refused at the same point: it no longer consumes the
+// recovery origin or retires the presentation (the documented timing
+// difference of the move).
+func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
+	s, access, _, _, in := connectorMutationFixture(t)
+	in, _ = closeRecoveryFixture(t, s, in)
+	s.sessionFixture().Closed().OwnerStopped = true
+	invalid := in
+	invalid.LaunchDigest = "not a digest"
+	if desktop.ValidateValue("ComputerConnectorOpen", invalid) == nil {
+		t.Fatal("the fixture request is wire-valid")
+	}
+	body, err := json.Marshal(invalid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unchanged := func(operation string) {
+		t.Helper()
+		closed := s.sessionFixture().Closed()
+		if closed == nil || closed.Consumed || !closed.OwnerStopped || s.root.used.State(operation) != fence.Absent ||
+			s.sessionFixture().RecentOpens() != 1 || access.publications != 1 || s.slotNow() != nil || connectorRecoveryReserved(s) {
+			t.Fatal("an invalid Open changed connector state", operation, closed, s.sessionFixture().RecentOpens(), access.publications)
+		}
+	}
+	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "invalid-open", Body: body})
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+		t.Fatal("handler outcome", out, err)
+	}
+	unchanged("invalid-open")
+	if opened, err := s.Open(context.Background(), "invalid-direct", invalid); opened != nil || !connectorStoreUnavailable(err) {
+		t.Fatal("direct outcome", opened, err)
+	}
+	unchanged("invalid-direct")
+	if _, err = s.Open(context.Background(), "recovered", in); err != nil {
+		t.Fatal("the origin did not survive the invalid requests", err)
 	}
 }

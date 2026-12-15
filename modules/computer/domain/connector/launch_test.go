@@ -47,7 +47,7 @@ func TestLaunchPolicyFollowsTheComposedProducers(t *testing.T) {
 	expires := time.UnixMilli(1900000000000)
 	exclusion := []authority.Exclusion{{WorkspaceID: "work", Path: "secret"}}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: "files",
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}, {WorkspaceID: "docs", Root: "/d", Access: authority.ReadAccess}},
+		Workspaces:    []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}, {WorkspaceID: "docs", Root: "/d", Access: authority.ReadAccess}},
 		ExcludedPaths: exclusion,
 		Capabilities:  []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write, authority.Shell, authority.NetworkUse},
 		Network:       authority.ApprovedNetwork, Commands: authority.WorkspaceCommands, ExpiresAt: expires}
