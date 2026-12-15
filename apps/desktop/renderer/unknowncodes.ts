@@ -122,6 +122,8 @@ export const unknownCodes = [
   "CHAT_CONTEXT_INCOMPLETE",
   "CHAT_HANDOFF_STORE_UNKNOWN",
   "CHAT_HANDOFF_UNKNOWN",
+  // An empty recovery preparation may have published before it failed.
+  "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
   "CHAT_JOURNAL_UNKNOWN",
   "CHAT_LIFECYCLE_SOURCE_INCOMPLETE",
   "CHAT_LIFECYCLE_UNSETTLED",
