@@ -59,7 +59,7 @@ func TestComputerConnectorVerificationPreservesInspectionRefusalWithoutPoisoning
 			if err != nil || out == nil || out.Status != "refused" || out.Code != code {
 				t.Fatalf("lost classified refusal: %+v %v", out, err)
 			}
-			out, err = verificationInvoke(t, s.verificationObservationMethod(), wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding})
+			out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding})
 			if err != nil || out == nil || out.Status != "unknown" || out.Code != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
 				t.Fatalf("incomplete proof misclassified: %+v %v", out, err)
 			}
@@ -107,7 +107,7 @@ func verificationState(t *testing.T, out *desktop.Outcome, err error) wire.Compu
 func TestComputerConnectorVerificationUsesOneInspectionAndCurrentHostObservation(t *testing.T) {
 	s, _, native, opened := verificationOpen(t)
 	query := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding}
-	out, err := verificationInvoke(t, s.verificationObservationMethod(), query)
+	out, err := verificationInvoke(t, s.Methods()["computer.connector.verification"], query)
 	before := verificationState(t, out, err)
 	if before.Receipt != nil || native.calls != 0 {
 		t.Fatal("observation invented verification or called native List")
@@ -129,7 +129,7 @@ func TestComputerConnectorVerificationUsesOneInspectionAndCurrentHostObservation
 	if *second.Receipt != *first.Receipt || native.calls != 1 {
 		t.Fatal("repeated verification replayed List or changed original call")
 	}
-	out, err = verificationInvoke(t, s.verificationObservationMethod(), query)
+	out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], query)
 	third := verificationState(t, out, err)
 	if *third.Receipt != *first.Receipt || native.calls != 1 {
 		t.Fatal("host observation changed proof")
@@ -160,7 +160,7 @@ func TestComputerConnectorVerificationRejectsWrongOrLateState(t *testing.T) {
 			if mode == "query-binding" {
 				binding := opened.Endpoint.Binding
 				binding.BackendGeneration = "other"
-				method = s.verificationObservationMethod()
+				method = s.Methods()["computer.connector.verification"]
 				body = wire.ComputerConnectorVerificationQuery{Binding: binding}
 			}
 			if mode == "withdrawn" {
@@ -391,11 +391,11 @@ func (f *checkNativeFixture) state() string {
 // call must decide without waiting for it.
 func (f *checkNativeFixture) unadmitted(call func(context.Context) error) error {
 	f.t.Helper()
-	held, err := f.s.enter(context.Background())
+	release, err := f.s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	defer held.Leave()
+	defer release()
 	done := make(chan error, 1)
 	go func() { done <- call(context.Background()) }()
 	select {
@@ -411,7 +411,7 @@ func (f *checkNativeFixture) unadmitted(call func(context.Context) error) error 
 // result after release.
 func (f *checkNativeFixture) admitted(name string, call func(context.Context) error) error {
 	f.t.Helper()
-	held, err := f.s.enter(context.Background())
+	release, err := f.s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func (f *checkNativeFixture) admitted(name string, call func(context.Context) er
 		go func() { result <- connectorGateResult{err: call(context.Background())} }()
 		return result
 	})
-	held.Leave()
+	release()
 	return connectorGateResultOf(f.t, name, done).err
 }
 
@@ -502,7 +502,7 @@ func checkInvoke(ctx context.Context, method desktop.Method, operation string, b
 func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T) {
 	const refused = "refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 	methods := func(f *checkNativeFixture) map[string]desktop.Method {
-		return map[string]desktop.Method{"host": f.s.verificationObservationMethod(), "socket": f.endpoint.methods["computer.connector.verification"]}
+		return map[string]desktop.Method{"host": f.s.Methods()["computer.connector.verification"], "socket": f.endpoint.methods["computer.connector.verification"]}
 	}
 	t.Run("before the admission", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
@@ -617,7 +617,7 @@ func TestVerificationObservationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			method := f.s.verificationObservationMethod()
+			method := f.s.Methods()["computer.connector.verification"]
 			if row.socket {
 				method = f.endpoint.methods["computer.connector.verification"]
 			}

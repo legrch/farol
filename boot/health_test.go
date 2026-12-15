@@ -208,11 +208,11 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 				cancel()
 				callCtx = cancelled
 			case "busy gate":
-				held, err := s.enter(context.Background())
+				release, err := s.sessionFixture().Hold(context.Background())
 				if err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(held.Leave)
+				t.Cleanup(release)
 				bounded, cancel := context.WithTimeout(callCtx, 10*time.Millisecond)
 				defer cancel()
 				callCtx = bounded
@@ -683,13 +683,13 @@ func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	raw := mustHealthJSON(t, good)
 	overflow := healthWireQuery(now, opened.Endpoint.Binding)
 	overflow.Snapshot.ResponseDelivery.Details.LastFailureMillis = healthString("18446744073709551616")
-	held, err := s.enter(context.Background())
+	release, err := s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if connectorAdmissionHeld(s) == 1 {
-			held.Leave()
+			release()
 		}
 	})
 	bounded := func() (context.Context, context.CancelFunc) {
@@ -718,7 +718,7 @@ func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	defer cancel()
 	out, err := s.Methods()["computer.connector.health"].Handle(ctx, desktop.Request{Body: raw})
 	requireObserveShape(t, out, err, observeUnavailable)
-	held.Leave()
+	release()
 	healthRead(t, s, good)
 }
 

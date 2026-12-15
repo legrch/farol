@@ -610,11 +610,11 @@ func TestConnectorMutationWireValidatesBeforeTakingAdmission(t *testing.T) {
 		}
 		free[i] = out.Status + " " + out.Code
 	}
-	held, err := s.enter(context.Background())
+	release, err := s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer held.Leave()
+	defer release()
 	for i, request := range invalid {
 		done := make(chan connectorGateResult, 1)
 		go func() {

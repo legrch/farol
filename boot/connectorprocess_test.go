@@ -251,13 +251,13 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if err != nil {
 		t.Fatal(err)
 	}
-	held, err := s.enter(context.Background())
+	release, err := s.sessionFixture().Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.sessionFixture().Install(session.SlotSpec[*connectorParts]{Guard: guard, Host: host, Publication: guard.publication, Owner: owner, Attachment: &connectorParts{guard: guard, owner: owner, route: route}},
 		connectordomain.Opened{Execution: connectordomain.Execution{Generation: "1"}})
-	held.Leave()
+	release()
 }
 
 func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connectorProcessNativeDouble) *processct.StartResponse {

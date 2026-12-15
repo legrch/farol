@@ -7,15 +7,35 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
-// Fixture is a test seam over one Service for the boot connector tests that
-// predate this package and set or read slot state directly. It takes no
-// admission, exactly like the field accesses it replaces, and production code
-// never constructs it. It is removed with Scope (P6), when those tests move
-// next to the operations they exercise.
+// Fixture is a test seam over one Service; production code never constructs
+// it. Hold is its one admission-taking method, used by the boot admission
+// tests and by this package's harness. Every other method sets or reads slot
+// state directly for the boot connector tests that predate this package
+// (Install, ReplaceCurrent, MarkClosing, and the rest) and takes no admission,
+// exactly like the field accesses it replaces. Those methods are removed in
+// P6e, when those tests move next to the operations they exercise.
 type Fixture[A any] struct{ s *Service[A] }
 
 // FixtureOf returns the test seam of s.
 func FixtureOf[A any](s *Service[A]) Fixture[A] { return Fixture[A]{s: s} }
+
+// Hold takes the Service's one admission for a test that must prove an
+// effect waits for it, and returns its release. A nil or ended context, or
+// one that ends while waiting, is refused with the Service's refusal and
+// takes nothing. A second release panics.
+func (f Fixture[A]) Hold(ctx context.Context) (release func(), err error) {
+	if err := f.s.enter(ctx); err != nil {
+		return nil, err
+	}
+	released := false
+	return func() {
+		if released {
+			panic("session: hold released twice")
+		}
+		released = true
+		f.s.admission.Leave()
+	}, nil
+}
 
 // Install makes a started slot current, as a completed Open leaves it, with
 // what it reports. It starts no renewal.

@@ -68,7 +68,6 @@ type connectorParts struct {
 	renewal *connectorRenewalScope
 }
 type connectorSlot = session.Slot[*connectorParts]
-type connectorScope = session.Scope[*connectorParts]
 type connectorHostGuard struct {
 	mu          sync.Mutex
 	root        *ComputerIngress
@@ -113,12 +112,6 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 		return nil, computerUnavailable()
 	}
 	return s, nil
-}
-
-// enter takes the connector admission for code that has not moved into the
-// session service yet.
-func (s *computerConnector) enter(ctx context.Context) (*connectorScope, error) {
-	return session.Enter(ctx, s.session)
 }
 
 // Root ports the session service calls; their root state moves in P10.
