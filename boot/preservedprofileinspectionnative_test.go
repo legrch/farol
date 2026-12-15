@@ -223,7 +223,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		digest := sha256.Sum256(record)
 		expected = []mutationrepo.ExpectedOwnerRecord{{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: binding}}
 	}
-	in := preservedProfileInspectionInput{Profile: launch.Profile, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: expected, Selection: chatport.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: chatport.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
+	in := preservedProfileInspectionInput{Profile: launch.Profile, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]chatport.ComputerOwnerRecord](t, expected), Selection: chatport.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: chatport.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
 	return in, workspace
 }
 

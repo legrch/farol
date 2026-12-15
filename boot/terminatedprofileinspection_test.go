@@ -9,7 +9,6 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 )
 
 // These are validated-shape metadata values, not native storage or live origin
@@ -20,7 +19,7 @@ func terminatedProfilePureFixture(ancestor bool) (terminatedProfileInspectionInp
 	root := chatport.JournalRoot{Device: 11, Inode: 13, OwnerUID: 20}
 	b := chatport.HandoffBinding{ProfileID: profile.ProfileID, BackendGeneration: "current", BuildID: BuildID, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: parent, ChatRoot: root}
 	p := chatport.HandoffPublication{Binding: b, HandoffID: "original", ReceiptDigest: [32]byte{3}}
-	in := terminatedProfileInspectionInput{Profile: profile, Publication: p, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]mutationrepo.ExpectedSettledRecord, 2)}
+	in := terminatedProfileInspectionInput{Profile: profile, Publication: p, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]chatport.ComputerSettledRecord, 2)}
 	w := chatport.RetirementWrite{Scope: chatport.JournalScope{ProfileID: profile.ProfileID, BackendGeneration: b.BackendGeneration}, Root: root, Revision: 1, Turns: []chatport.RetirementTurn{}}
 	zero := 0
 	record := chatport.HandoffRecord{Version: 1, Stage: chatport.HandoffTerminated, Origin: chatport.HandoffLiveOwner, Publication: p,
@@ -88,7 +87,7 @@ func TestTerminatedProfileInspectionPureSelectionRefusesBeforeNativeIO(t *testin
 			case "one-mutation":
 				in.Mutations = in.Mutations[:1]
 			case "three-mutations":
-				in.Mutations = append(in.Mutations, mutationrepo.ExpectedSettledRecord{})
+				in.Mutations = append(in.Mutations, chatport.ComputerSettledRecord{})
 			}
 			calls := 0
 			if terminatedProfileInputValid(in) || inspectTerminatedProfile(context.Background(), in, func(terminatedProfileInspection) error { calls++; return nil }) != handoff.Refused || calls != 0 {

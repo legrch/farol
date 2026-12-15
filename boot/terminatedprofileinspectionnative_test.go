@@ -170,7 +170,7 @@ func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfi
 			t.Fatal(err)
 		}
 		digest := sha256.Sum256(raw)
-		in.Mutations = append(in.Mutations, mutationrepo.ExpectedSettledRecord{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: b})
+		in.Mutations = append(in.Mutations, chatport.ComputerSettledRecord{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: seamConvert[chatport.ComputerMutationBinding](t, b)})
 	}
 	if err := m.Close(); err != nil {
 		t.Fatal(err)
@@ -243,14 +243,14 @@ func TestNativeTerminatedProfileInspectionOriginalOwnersAndExactClaims(t *testin
 				if v.Scope != (chatport.JournalScope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Publication.Binding.BackendGeneration}) || v.HandoffSteps != steps || v.LifecycleDigest != in.Publication.ReceiptDigest || v.Access.Digest != in.AccessDigest || v.HandoffDigest == ([32]byte{}) || len(v.Retained.Retained) != 2 {
 					t.Fatal("joined metadata differs")
 				}
-				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, v.Access.Binding, in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
+				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, accessrepo.Binding(v.Access.Binding), in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
 					t.Fatal("visitor lost access lock")
 				}
 				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: in.Profile}, v.Chat), v.Scope); err == nil {
 					lease.Close()
 					t.Fatal("visitor lost handoff claim")
 				}
-				if _, err := mutationrepo.InspectSettled(context.Background(), v.Retained.Root, mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(mutationrepo.SettledInspection) error { t.Fatal("visitor lost mutation writer lock"); return nil }); err == nil {
+				if _, err := mutationrepo.InspectSettled(context.Background(), mutationrepo.Root(v.Retained.Root), mutationrepo.SettledSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, seamConvert[[]mutationrepo.ExpectedSettledRecord](t, in.Mutations), func(mutationrepo.SettledInspection) error { t.Fatal("visitor lost mutation writer lock"); return nil }); err == nil {
 					t.Fatal("overlapping mutation inspection accepted")
 				}
 				return nil

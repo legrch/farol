@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 )
 
 type inspectionRoot struct {
@@ -65,7 +65,7 @@ func inspectNativeState(ctx context.Context, binding ProfileBinding) (result *na
 	if err != nil {
 		return nil, err
 	}
-	m, err := mutationrepo.InspectEmpty(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
+	m, err := chatComputerInspection().InspectEmpty(ctx, chatport.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
 	if err != nil {
 		return nil, err
 	}
