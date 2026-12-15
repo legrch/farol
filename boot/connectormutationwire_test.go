@@ -9,6 +9,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
@@ -743,7 +744,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-process-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "process", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", process: &connectorProcessOperation{}})
+			insert(s, "process", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", process: processsvc.Fixture{}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "process", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},

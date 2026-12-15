@@ -11,6 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -27,7 +28,7 @@ func awaitProcessCollection(t *testing.T, s *computerConnector, operation string
 // the publisher's out-of-gate checks after completion or an original cancel ACK.
 func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
 	s.mutations.fixture().Gate().Lock()
-	done := s.mutations.fixture().Records()[operation].process.collectionDone
+	done := processsvc.Inspect(s.mutations.fixture().Records()[operation].process).CollectionDone
 	s.mutations.fixture().Gate().Unlock()
 	return done
 }
@@ -141,7 +142,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			collectionDone := processCollectionDone(s, start.OperationID)
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
-			if s.mutations.fixture().Records()[start.OperationID].settled || s.mutations.fixture().Records()[start.OperationID].process.collectionErr == nil {
+			if s.mutations.fixture().Records()[start.OperationID].settled || processsvc.Inspect(s.mutations.fixture().Records()[start.OperationID].process).CollectionErr == nil {
 				t.Fatal("unknown collection became settlement")
 			}
 			published := publisher.publishes
@@ -224,7 +225,7 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	originalDone := make(chan struct{})
 	s := &computerConnector{mutations: withLedger(&SettingsMutationIngress{},
 		map[string]*settingsMutationOperation{
-			"process-operation": {process: &connectorProcessOperation{collectionDone: originalDone}},
+			"process-operation": {process: processsvc.Fixture{CollectionDone: originalDone}.Attempt()},
 		},
 	)}
 	collectionDone := processCollectionDone(s, "process-operation")
@@ -315,7 +316,7 @@ func TestConnectorProcessWireReopenDeliversTerminalOnlyToCurrentSlot(t *testing.
 	done := processCollectionDone(s, "wire-process")
 	close(n.completed)
 	awaitProcessCollectionDone(t, done)
-	if record, _ := ledgerRecord(s.mutations, "wire-process"); publisher.publishes != 1 || !record.settled || record.process.publication == "" {
+	if record, _ := ledgerRecord(s.mutations, "wire-process"); publisher.publishes != 1 || !record.settled || processsvc.Inspect(record.process).Publication == "" {
 		t.Fatal("collector did not retain the original result after reopen")
 	}
 	current := connectorEndpointOf(t, s).current(t).Execution
@@ -365,7 +366,7 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
 			record, _ := ledgerRecord(s.mutations, "wire-process")
-			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.process.cancelling || record.process.cancelUnknown || !record.settled || publisher.publishes != 1 {
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || processsvc.Inspect(record.process).Cancelling || processsvc.Inspect(record.process).CancelUnknown || !record.settled || publisher.publishes != 1 {
 				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})

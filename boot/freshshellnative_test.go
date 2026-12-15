@@ -272,7 +272,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		t.Fatal("original terminal publication missing")
 	}
 	held := r.mutations.lockLedger()
-	receipt := held.Record(op).process.publication
+	receipt := held.Record(op).process.Publication()
 	held.Leave()
 	data, err := os.ReadFile(filepath.Join(f.Workspace, fmt.Sprintf("shell-%d.txt", f.Generation)))
 	if err != nil || string(data) != "native" {

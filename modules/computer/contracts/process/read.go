@@ -39,6 +39,14 @@ func readResponse(out *processsvc.ReadResponse, err error) (*ReadResponse, error
 	if out == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true})
 	}
+	return Observed(out), nil
+}
+
+// Observed maps one retained read result; nil stays nil.
+func Observed(out *processsvc.ReadResponse) *ReadResponse {
+	if out == nil {
+		return nil
+	}
 	o := out.Observation
 	var code *int
 	if o.ExitCode != nil {
@@ -49,5 +57,5 @@ func readResponse(out *processsvc.ReadResponse, err error) (*ReadResponse, error
 		ExitCode: code, ExitSignal: o.ExitSignal, GroupCleanup: Cleanup(o.GroupCleanup), DescendantCleanup: Cleanup(o.DescendantCleanup),
 		StdoutBase64: base64.StdEncoding.EncodeToString(o.Stdout), StderrBase64: base64.StdEncoding.EncodeToString(o.Stderr),
 		StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset, StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
-		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}, nil
+		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}
 }

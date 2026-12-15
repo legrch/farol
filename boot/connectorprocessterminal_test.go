@@ -31,11 +31,11 @@ func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorSl
 	s.mutations.fixture().Gate().Lock()
 	record := s.mutations.fixture().Records()[operation]
 	s.mutations.fixture().Gate().Unlock()
-	if record == nil || record.process == nil || record.process.service == nil {
+	if record == nil || record.process == nil || processsvc.Inspect(record.process).Service == nil {
 		return "", connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
 	return s.retainProcessResult(ctx, operation, record, func(ctx context.Context) (*processsvc.TerminalResult, error) {
-		return record.process.service.CaptureTerminal(ctx, current, record.process.workspace)
+		return processsvc.Inspect(record.process).Service.CaptureTerminal(ctx, current, processsvc.Inspect(record.process).Workspace)
 	})
 }
 
@@ -124,7 +124,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 				if publisher.publishes != 0 || native.reads != 0 {
 					t.Fatal("withdrawn capture performed IO")
 				}
-			} else if publisher.publishes != 1 || s.mutations.fixture().Records()[start.OperationID].process.result == nil {
+			} else if publisher.publishes != 1 || processsvc.Inspect(s.mutations.fixture().Records()[start.OperationID].process).Result == nil {
 				t.Fatal("original memory result lost")
 			}
 		})

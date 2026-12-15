@@ -16,9 +16,87 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// The process family's former boot methods, rebuilt over the app operations
+// so these tests keep driving them by their old names.
+type connectorProcessSelection = processsvc.Selection
+type connectorProcessObservation = processsvc.ReadLease
+
+func connectorProcessUnknown() error {
+	return &processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}
+}
+
+func connectorPreparationFailure(err error) error {
+	return processct.ConnectorFailure(processsvc.Preparation(processct.ServiceFailure(err)))
+}
+
+func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*processct.StartResponse, error) {
+	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, processsvc.AuditCommand{})
+}
+
+func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processct.StartResponse, error) {
+	var selected processsvc.Selection
+	if selectLaunch != nil {
+		selected = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+			prepared, workspace, err := selectLaunch(ctx, lease)
+			return prepared, workspace, processct.ServiceFailure(err)
+		}
+	}
+	return processct.ConnectorStart(s.processConnector().Start(ctx, processsvc.StartCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call, Select: selected, Audit: command}))
+}
+
+func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
+	out, _ := s.processConnector().Project(ctx, processsvc.ProjectQuery{Command: value})
+	return out.Command
+}
+
+func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (processsvc.TerminalAudit, bool) {
+	out, _ := s.processConnector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	return out.Audit, out.Observed
+}
+
+func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (processsvc.AuditDetails, bool) {
+	out, _ := s.processConnector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	return out.Details, out.Available
+}
+
+func (s *computerConnector) processObservation(ctx context.Context, slot *connectorSlot) (*connectorProcessObservation, error) {
+	out, err := s.processConnector().Lease(ctx, processsvc.LeaseQuery{Slot: s.processSlot(slot)})
+	if err != nil {
+		return nil, processct.ConnectorFailure(err)
+	}
+	return out.Lease, nil
+}
+
+func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processct.ReadRequest,
+	selectWorkspace func(processsvc.Seal) (processsvc.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
+	d := s.processDependencies()
+	d.Observe = selectWorkspace
+	return processct.ConnectorRead(processsvc.NewConnector(d).Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.ReadRequest(request)}))
+}
+
+func (s *computerConnector) retainProcessResult(ctx context.Context, operation string, original *settingsMutationOperation, capture func(context.Context) (*processsvc.TerminalResult, error)) (string, error) {
+	var attempt *processsvc.Attempt
+	if original != nil {
+		attempt = original.process
+	}
+	out, err := s.processConnector().Retain(ctx, processsvc.RetainCommand{OperationID: operation, Attempt: attempt, Capture: capture})
+	if err != nil {
+		return "", processct.ConnectorFailure(err)
+	}
+	return out.Digest, nil
+}
+
+func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *processct.ReadResponse) (*wire.ComputerConnectorProcessResult, error) {
+	if slot == nil {
+		return nil, connectorProcessUnknown()
+	}
+	return connectordesktop.ProcessResult(slot.Execution(), in, out)
+}
 
 // Real connector/host guard/execution issuer/process owners. Persistence,
 // physical workspace and child are explicit in-memory doubles. The positive
@@ -191,8 +269,8 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 		s.mutations.fixture().Gate().Lock()
 		var waits []<-chan struct{}
 		for _, operation := range s.mutations.fixture().Records() {
-			if operation.process != nil && operation.process.collectionDone != nil {
-				waits = append(waits, operation.process.collectionDone)
+			if operation.process != nil && processsvc.Inspect(operation.process).CollectionDone != nil {
+				waits = append(waits, processsvc.Inspect(operation.process).CollectionDone)
 			}
 		}
 		s.mutations.fixture().Gate().Unlock()

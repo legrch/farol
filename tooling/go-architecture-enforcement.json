@@ -185,31 +185,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/connectorprocessaudit.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/connectorprocesslifecycle.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/connectorprocessresult.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/connectorprocessterminal.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/connectorprocesswire.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/connectorrecovery.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1073,133 +1048,19 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorprocess.go",
       "detail": "conditions other than err != nil",
-      "amount": 23
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocess.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocess.go",
-      "detail": "go statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocess.go",
-      "detail": "switch statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocess.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessaudit.go",
-      "detail": "conditions other than err != nil",
-      "amount": 17
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessaudit.go",
-      "detail": "go statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessaudit.go",
-      "detail": "select statements",
       "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocesslifecycle.go",
-      "detail": "conditions other than err != nil",
-      "amount": 9
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocesslifecycle.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocesslifecycle.go",
-      "detail": "select statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessresult.go",
-      "detail": "conditions other than err != nil",
-      "amount": 15
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessresult.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessresult.go",
-      "detail": "select statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessresult.go",
+      "file": "boot/connectorprocess.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessterminal.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessterminal.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocessterminal.go",
-      "detail": "select statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocesswire.go",
-      "detail": "conditions other than err != nil",
-      "amount": 50
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocesswire.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorrecovery.go",
       "detail": "conditions other than err != nil",
-      "amount": 11
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorrecovery.go",
-      "detail": "select statements",
-      "amount": 1
+      "amount": 10
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -3276,31 +3137,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/connectorprocess.go",
       "detail": "File name outside the admitted vocabulary: connectorprocess"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectorprocessaudit.go",
-      "detail": "File name outside the admitted vocabulary: connectorprocessaudit"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectorprocesslifecycle.go",
-      "detail": "File name outside the admitted vocabulary: connectorprocesslifecycle"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectorprocessresult.go",
-      "detail": "File name outside the admitted vocabulary: connectorprocessresult"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectorprocessterminal.go",
-      "detail": "File name outside the admitted vocabulary: connectorprocessterminal"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectorprocesswire.go",
-      "detail": "File name outside the admitted vocabulary: connectorprocesswire"
     },
     {
       "code": "GO_FILE_WORD",

@@ -8,9 +8,14 @@ import (
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
+	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	filesystem "github.com/legrch/farol/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -171,4 +176,55 @@ func (r *ComputerRoute) Methods(peer wire.Context) map[string]desktop.Method {
 			return r.selectContract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
 		}, peer),
 	}
+}
+
+// The connector process family's boot names stay for the self-test paths and
+// the connector route; each is temporary until P9. They read boot state when
+// called and add no decision of their own.
+
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection) (*processct.StartResponse, error) {
+	return s.startQualifiedShellForRun(ctx, slot, current, operation, call, request, selectLaunch, nil)
+}
+
+func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
+	return processct.ConnectorShell(s.processConnector().Shell(ctx, processsvc.ShellCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call, Input: request,
+		Select: shellSelection(selectLaunch), Run: s.processRun(run),
+		Confirm: func(ctx context.Context) error { return s.checkMutationSlot(ctx, slot, current) }}))
+}
+
+func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
+	return processct.ConnectorRead(s.processConnector().Read(ctx, processsvc.ReadQuery{Slot: s.processSlot(slot), OperationID: operation, Request: processsvc.ReadRequest(request)}))
+}
+
+func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
+	return processct.ConnectorCancel(s.processConnector().Cancel(ctx, processsvc.CancelCommand{Slot: s.processSlot(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
+}
+
+func (s *computerConnector) drainProcessesForRetirement(ctx context.Context) error {
+	_, err := s.processConnector().Drain(ctx, processsvc.DrainCommand{})
+	return err
+}
+
+func (s *computerConnector) processAuditMethod() desktop.Method {
+	return connectordesktop.AuditMethod(s.lifetime, s.processConnector)
+}
+
+func connectorProcessOutcome(value any, err error) (*desktop.Outcome, error) {
+	return connectordesktop.ProcessOutcome(value, err)
+}
+
+func connectorProcessRefusal(code string) error {
+	return &processct.Failure{Code: code, Outcome: "refused", Retry: "never"}
+}
+
+// processRetirement is the refusal a failed process drain leaves on the ledger.
+func processRetirement() error {
+	return &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
+}
+
+// runOwnsAdmission reports, with the ledger lock held, whether the self-test
+// run owns connector admission now.
+func (s *computerConnector) runOwnsAdmission(run *selfTestRunLease) bool {
+	ledger := s.mutations
+	return ledger.selfTestRun == run && run.ledger == ledger && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !ledger.stagePending && !ledger.stageClosed && ledger.scratchPreflight == nil
 }

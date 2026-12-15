@@ -1,0 +1,64 @@
+package process
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func cancelFixture(t *testing.T) (*connectorHarness, *Attempt, CancelCommand) {
+	t.Helper()
+	h := newConnectorHarness(t)
+	f := newOwnedFixture(t, nil, nil, true)
+	done := make(chan struct{})
+	p := Fixture{Owner: h.slot, Origin: connectorScopeDouble(), Service: f.s, CollectionDone: done}.Attempt()
+	h.stage("operation", p, true)
+	return h, p, CancelCommand{Slot: h.slot, CancelOperationID: "cancel", OperationID: "operation", Handle: "owned-child"}
+}
+
+func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
+	h, p, cmd := cancelFixture(t)
+	other := *h.slot
+	other.id = 2
+	cmd.Slot = &other
+	if _, err := h.c.Cancel(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_CONTROL_LIFETIME_MISMATCH" || len(h.l.claims) != 0 {
+		t.Fatal("a replacement slot adopted the control handle")
+	}
+	cmd.Slot = h.slot
+	out, err := h.c.Cancel(context.Background(), cmd)
+	if err != nil || out.Response.Status != CancelRequested || len(h.l.claims) != 1 || p.cancelling || p.cancelUnknown || !h.l.records["operation"].settled {
+		t.Fatal("current cancel", out, err)
+	}
+}
+
+func TestCancelRefusalsConsumeNoControl(t *testing.T) {
+	h, p, cmd := cancelFixture(t)
+	h.l.claim = errors.New("claimed")
+	if _, err := h.c.Cancel(context.Background(), cmd); err == nil || p.cancelling || p.cancelUnknown || !h.l.records["operation"].settled {
+		t.Fatal("refused claim consumed control", err)
+	}
+	stale := true
+	h.slot.stale = &stale
+	cmd.Slot = h.slot
+	Edit(p, func(f *Fixture) { f.Owner = h.slot })
+	if _, err := h.c.Cancel(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.cancelling {
+		t.Fatal("withdrawn slot reached the child")
+	}
+	cmd.CancelOperationID = cmd.OperationID
+	if _, err := h.c.Cancel(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+		t.Fatal("cancel reused the original ID")
+	}
+}
+
+func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
+	h, p, cmd := cancelFixture(t)
+	result := TerminalResult{Scope: connectorScopeDouble(), Intent: Intent{OperationID: "operation"}}
+	Edit(p, func(f *Fixture) { f.Result, f.Publication = &result, "digest" })
+	if f := failureOf(t, func() error { _, err := h.c.Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.claims) != 0 {
+		t.Fatal("an invalid retained result was controlled", f)
+	}
+	Edit(p, func(f *Fixture) { f.Publication, f.PublishAttempted = "", true })
+	if f := failureOf(t, func() error { _, err := h.c.Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
+		t.Fatal("lost publication was controlled", f)
+	}
+}

@@ -57,7 +57,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, err := original.mutations.fixture().Records()[start.OperationID].process.service.CaptureTerminal(context.Background(), current, child)
+	value, err := processsvc.Inspect(original.mutations.fixture().Records()[start.OperationID].process).Service.CaptureTerminal(context.Background(), current, child)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			s, store, physical, current, request := storedProcessFixture(t)
 			retainUnknown := func() {
 				s.mutations.fixture().Gate().Lock()
-				s.mutations.fixture().Records()["process-operation"] = &settingsMutationOperation{connectorScope: true, process: &connectorProcessOperation{publishAttempted: true}, failure: connectorProcessUnknown()}
+				s.mutations.fixture().Records()["process-operation"] = &settingsMutationOperation{connectorScope: true, process: processsvc.Fixture{PublishAttempted: true}.Attempt(), failure: connectorProcessUnknown()}
 				s.mutations.fixture().Gate().Unlock()
 			}
 			switch fault {
@@ -247,9 +247,9 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				access.clock.now = selected.Deadline().Add(-20 * time.Millisecond)
 			}
 			record := s.mutations.fixture().Records()[start.OperationID]
-			guard := &processReadObservation{connectorProcessObservation: selected, ledger: s.mutations,
-				operation: start.OperationID, original: record, process: record.process}
-			observer, err := record.process.contract.ConnectorObserver(guard, child)
+			guard := processsvc.Guard(s.processConnector(), selected, start.OperationID, record.process)
+			contract, _ := processct.New(processsvc.Inspect(record.process).Service)
+			observer, err := contract.ConnectorObserver(guard, child)
 			if err != nil {
 				t.Fatal(err)
 			}

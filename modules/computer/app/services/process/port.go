@@ -1,4 +1,10 @@
 // Package process owns one selected process operation, not a task lifecycle.
+// It has two roots. Service is the engine of ONE selected process: it
+// prepares, starts, reads, cancels and captures that one child and nothing
+// else, so the engine owns the name Service and its Request and Response
+// types. Connector is the connector process operations of one root (Start,
+// Shell, Read, Cancel, Retain, Audit and Drain): it admits each attempt on
+// the root's shared operation ledger and gives it its own Service.
 package process
 
 import (

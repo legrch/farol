@@ -151,7 +151,7 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 	close(gate)
 	closed = true
 	s.mutations.fixture().Gate().Lock()
-	auditDone := s.mutations.fixture().Records()[start.OperationID].process.auditDone
+	auditDone := processsvc.Inspect(s.mutations.fixture().Records()[start.OperationID].process).AuditDone
 	s.mutations.fixture().Gate().Unlock()
 	select {
 	case <-auditDone:
@@ -286,16 +286,16 @@ func TestProcessAuditHostMethodExactBytesPerOperation(t *testing.T) {
 	// operation ID with its own output and command.
 	s.mutations.fixture().Gate().Lock()
 	first := s.mutations.fixture().Records()["audit-a"].process
-	result := first.result.Clone()
+	result := processsvc.Inspect(first).Result.Clone()
 	result.Intent.OperationID = "audit-b"
 	result.Observation.Stdout, result.Observation.Stderr = []byte("beta-out"), []byte("beta-err")
 	result.Observation.StdoutNext, result.Observation.StdoutBytes = 8, 8
 	result.Observation.StderrNext, result.Observation.StderrBytes = 8, 8
 	code := 3
 	result.Observation.ExitCode = &code
-	s.mutations.fixture().Records()["audit-b"] = &settingsMutationOperation{connectorScope: true, settled: true, process: &connectorProcessOperation{
-		origin: first.origin, result: &result, publication: strings.Repeat("b", 64), collectionDone: first.collectionDone,
-		auditCommand: processsvc.ProjectAuditCommand("ls -la", s.auditFilter)}}
+	s.mutations.fixture().Records()["audit-b"] = &settingsMutationOperation{connectorScope: true, settled: true, process: processsvc.Fixture{
+		Origin: processsvc.Inspect(first).Origin, Result: &result, Publication: strings.Repeat("b", 64), CollectionDone: processsvc.Inspect(first).CollectionDone,
+		AuditCommand: processsvc.ProjectAuditCommand("ls -la", s.auditFilter)}.Attempt()}
 	s.mutations.fixture().Gate().Unlock()
 	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
 	fact := func(id, exit, command, stdout, stderr string) string {

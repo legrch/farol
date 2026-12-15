@@ -3,8 +3,6 @@
 package process
 
 import (
-	"errors"
-
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -25,17 +23,15 @@ type Failure struct {
 
 func (e *Failure) Error() string { return e.Code }
 func failure(err error) error {
-	var local *processsvc.Failure
-	var native *authority.Failure
-	if errors.As(err, &local) {
+	switch v := processsvc.Boundary(err).(type) {
+	case *processsvc.Failure:
 		outcome := "refused"
-		if local.Unknown {
+		if v.Unknown {
 			outcome = "outcome_unknown"
 		}
-		return &Failure{Code: local.Code, Outcome: outcome, Retry: "never", NativeRefusalReason: NativeRefusalReason(local.Code, string(local.NativeRefusalReason))}
-	}
-	if errors.As(err, &native) && validCode(native.Code) {
-		return &Failure{Code: native.Code, Outcome: "refused", Retry: "never"}
+		return &Failure{Code: v.Code, Outcome: outcome, Retry: "never", NativeRefusalReason: NativeRefusalReason(v.Code, string(v.NativeRefusalReason))}
+	case *authority.Failure:
+		return &Failure{Code: v.Code, Outcome: "refused", Retry: "never"}
 	}
 	return &Failure{Code: "PROCESS_UNAVAILABLE", Outcome: "outcome_unknown", Retry: "never"}
 }
@@ -80,18 +76,6 @@ const (
 	AlreadyTerminal CancelStatus = "already_terminal"
 	CancelUnknown   CancelStatus = "unknown"
 )
-
-func validCode(value string) bool {
-	if len(value) < 1 || len(value) > 120 {
-		return false
-	}
-	for i, ch := range value {
-		if !(ch >= 'A' && ch <= 'Z' || i > 0 && (ch >= '0' && ch <= '9' || ch == '_')) {
-			return false
-		}
-	}
-	return true
-}
 
 // NativeRefusalReason maps only the native-refused public code. Unknown input
 // is diagnostic unclassified, never a retry or outcome assertion.

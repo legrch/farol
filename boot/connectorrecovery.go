@@ -37,24 +37,15 @@ func (s *computerConnector) recoveryAuthority(ctx context.Context, origin port.C
 }
 
 // Entry reads one record for the ledger's rules, which run with the ledger
-// lock held. Settlement is qualified retained state, never a lack of telemetry.
+// lock held.
 func (record *settingsMutationOperation) Entry() ledgerdomain.Entry {
 	if record == nil {
 		return ledgerdomain.Entry{Missing: true}
 	}
 	entry := ledgerdomain.Entry{Phase: ledgerdomain.PhaseOf(record.pending, record.settled), Scratch: record.stageScratch}
 	if p := record.process; p != nil {
-		entry.Process = &ledgerdomain.Process{Unknown: p.cancelUnknown || p.collectionErr != nil || p.publishAttempted && p.publication == "" || p.collectionDone == nil}
-		if entry.Process.Unknown {
-			return entry
-		}
-		collecting := false
-		select {
-		case <-p.collectionDone:
-		default:
-			collecting = true
-		}
-		entry.Process.Busy = p.cancelling || p.capturing || collecting
+		process := p.Process()
+		entry.Process = &process
 	}
 	return entry
 }

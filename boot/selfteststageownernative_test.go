@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"golang.org/x/sys/unix"
@@ -69,7 +70,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal("crossed scratch path admitted")
 	}
 	ledger.fixture().Records()[stageOperation].path = mutation.ScratchPath(stageOperation)
-	ledger.fixture().Records()["old-process"] = &settingsMutationOperation{pending: true, process: &connectorProcessOperation{}}
+	ledger.fixture().Records()["old-process"] = &settingsMutationOperation{pending: true, process: processsvc.Fixture{}.Attempt()}
 	if err := ledger.withSelfTestStage(context.Background(), stageOperation, func(context.Context, int, NativeRoot) error { calledBefore = true; return nil }, func(err error) error { return err }); err == nil || calledBefore {
 		t.Fatal("pending process admitted")
 	}

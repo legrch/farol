@@ -11,6 +11,7 @@ import (
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
@@ -52,7 +53,7 @@ type settingsMutationOperation struct {
 	scratch         *mutationsvc.OwnerService
 	scratchDone     chan struct{} // Original attempt, including terminal publication.
 	connector       *mutationsvc.ConnectorService
-	process         *connectorProcessOperation
+	process         *processsvc.Attempt
 	connectorScope  bool
 	stageScratch    bool // Set only by the trusted self-test admission owner.
 	scratchCreated  bool // The original creation was completed and durable.
