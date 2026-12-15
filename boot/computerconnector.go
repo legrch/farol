@@ -121,7 +121,7 @@ func (s *computerConnector) enter(ctx context.Context) (*connectorScope, error) 
 	return session.Enter(ctx, s.session)
 }
 
-// Root ports the session service calls; their state moves in P5 and P10.
+// Root ports the session service calls; their root state moves in P10.
 func (s *computerConnector) Claim(operation string) error { return s.root.claim(operation) }
 func (s *computerConnector) DetachRenewal(parts *connectorParts) {
 	s.root.mu.Lock()
