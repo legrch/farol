@@ -2,12 +2,16 @@ package boot
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/transport/cli"
 )
 
 // These tests pin the one-shot command dispatch of Run: which first tokens are
@@ -321,5 +325,54 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 		if code := Run([]string{desktopLauncherCommand}, pair.in, pair.out, &diagnostics); code != 78 || diagnostics.Len() != 0 {
 			t.Errorf("non-file %s = %d, %q; want 78 and no diagnostics", name, code, diagnostics.String())
 		}
+	}
+}
+
+func TestApplicationTableHoldsTheCommandsInTheirOrder(t *testing.T) {
+	table, err := oneShotCommands()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := table.Names(); !slices.Equal(names, applicationCommands) {
+		t.Fatalf("table names %q, want %q", names, applicationCommands)
+	}
+}
+
+func TestApplicationRunAnswersLikeAnUnknownCommandWhenTheTableCannotBeBuilt(t *testing.T) {
+	broken := func() (cli.Table, error) { return cli.Table{}, errors.New("broken table") }
+	for _, args := range [][]string{nil, {"serve"}, {"serve", "--profile", "p1"}, {desktopLauncherCommand}, {"unknown"}} {
+		var diagnostics bytes.Buffer
+		code := run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics, broken)
+		if code != 2 || diagnostics.String() != applicationUsage {
+			t.Errorf("run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), applicationUsage)
+		}
+	}
+}
+
+func TestApplicationRunHandsTheTableTheOriginalValuesAndFallsThroughToServe(t *testing.T) {
+	var gotArgs []string
+	var gotIn io.ReadCloser
+	var gotOut io.WriteCloser
+	var gotDiagnostics io.Writer
+	build := func() (cli.Table, error) {
+		return cli.NewTable(cli.Command{Name: "probe", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			gotArgs, gotIn, gotOut, gotDiagnostics = args, in, out, diagnostics
+			return 75
+		}})
+	}
+	in, out, diagnostics := &applicationInput{}, &applicationOutput{}, &bytes.Buffer{}
+	if code := run([]string{"probe", "--x", "y"}, in, out, diagnostics, build); code != 75 {
+		t.Fatalf("code = %d, want 75", code)
+	}
+	if !slices.Equal(gotArgs, []string{"--x", "y"}) || gotIn != io.ReadCloser(in) || gotOut != io.WriteCloser(out) || gotDiagnostics != io.Writer(diagnostics) {
+		t.Fatalf("the command saw %q %T %T %T", gotArgs, gotIn, gotOut, gotDiagnostics)
+	}
+	// A first token the table does not hold is serve's or the usage refusal.
+	diagnostics.Reset()
+	if code := run([]string{"serve", "unexpected"}, applicationUntouched{}, applicationUntouched{}, diagnostics, build); code != 2 || diagnostics.Len() != 0 {
+		t.Fatalf("serve = %d, %q", code, diagnostics.String())
+	}
+	if code := run([]string{"other"}, applicationUntouched{}, applicationUntouched{}, diagnostics, build); code != 2 || diagnostics.String() != applicationUsage {
+		t.Fatalf("other = %d, %q", code, diagnostics.String())
 	}
 }
