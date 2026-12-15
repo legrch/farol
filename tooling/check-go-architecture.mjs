@@ -425,8 +425,9 @@ function classify(directory) {
   if (parts[0] === "boot") return { kind: "boot" };
   if (parts[0] === "transport" && parts[1] === "desktop")
     return { kind: "transport" };
-  // ADR-0002 command-line adapter: boot imports it; it imports only kits, the
-  // standard library and the kernel domain; no module imports it.
+  // ADR-0002 command-line adapter: it imports only kits, the standard library
+  // and the kernel domain. boot and module command adapters (ADR-0003) import
+  // it; no other module layer, kit, kernel or generated code does.
   if (parts[0] === "transport" && parts[1] === "cli") return { kind: "cli" };
   if (parts[0] === "gen" && parts[1] === "desktop" && parts[2] === "v1")
     return { kind: "generated" };

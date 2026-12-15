@@ -213,8 +213,9 @@ describe("the executable root Go architecture boundary", () => {
     ["modules/chat/command/recovery", "transport/cli"],
     ["boot", "modules/chat/command/recovery"],
     ["boot", "pkg/kernel/infra/peer"],
-    // ADR-0002 command-line adapter: boot imports it; it imports kits and the
-    // kernel domain (and the standard library, checked separately below).
+    // ADR-0002 command-line adapter: boot and module command adapters
+    // (ADR-0003) import it; it imports kits and the kernel domain (and the
+    // standard library, checked separately below).
     ["boot", "transport/cli"],
     ["transport/cli", "pkg/limit"],
     ["transport/cli", "pkg/kernel/domain/digest"],
@@ -514,8 +515,9 @@ describe("the executable root Go architecture boundary", () => {
       "GO_TRANSPORT_DEPENDENCY",
     ],
     ["transport/cli", "modules/chat/infra/client", "GO_TRANSPORT_DEPENDENCY"],
-    // ADR-0002 command-line adapter: no module, kit, kernel or generated code
-    // imports it, and it reaches only kits and the kernel domain.
+    // ADR-0002 command-line adapter: no other module layer, kit, kernel or
+    // generated code imports it (boot and command adapters do, ADR-0003), and it
+    // reaches only kits and the kernel domain.
     ["modules/chat/domain/turn", "transport/cli", "GO_LAYER_DIRECTION"],
     ["modules/chat/app/services/turn", "transport/cli", "GO_LAYER_DIRECTION"],
     ["modules/chat/contracts/turn", "transport/cli", "GO_CONTRACT_LEAK"],
