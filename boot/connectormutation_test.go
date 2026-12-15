@@ -58,7 +58,7 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	if err != nil || first == nil || first.Phase != "completed" || first.Publication != "durable" || first.Origin.ConnectorGeneration != 9007199254740993 || first.Origin.CallID != "original-call" {
 		t.Fatal("original mutation failed", first, err)
 	}
-	if len(s.mutations.operations) != 1 || s.mutations.operations["original"].connector == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
+	if len(s.mutations.fixture().Records()) != 1 || s.mutations.fixture().Records()["original"].connector == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
 		t.Fatal("not one shared attempt")
 	}
 	for i := 0; i < 2; i++ {
@@ -106,7 +106,7 @@ func TestConnectorMutationRootPreservesUncertaintyAfterClose(t *testing.T) {
 			}
 			_, _ = s.mutate(context.Background(), s.slotNow(), "original", "call", connectorWriteFixture())
 			reconnectMutationFixture(t, s, in)
-			if len(s.mutations.operations) != 1 {
+			if len(s.mutations.fixture().Records()) != 1 {
 				t.Fatal("connector close discarded mutation owner")
 			}
 			out, err := s.observeMutation(context.Background(), s.slotNow(), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
@@ -131,7 +131,7 @@ func TestConnectorMutationRootLateDisclosureCanObserveWithoutRenewal(t *testing.
 	s, access, journal, native, in := connectorMutationFixture(t)
 	native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
 	out, err := s.mutate(context.Background(), s.slotNow(), "original", "call", connectorWriteFixture())
-	if err == nil || out != nil || journal.saves != 1 || native.calls != 1 || s.mutations.operations["original"].settled {
+	if err == nil || out != nil || journal.saves != 1 || native.calls != 1 || s.mutations.fixture().Records()["original"].settled {
 		t.Fatal("late disclosure treated as completed delivery", out, err)
 	}
 	reconnectMutationFixture(t, s, in)
@@ -165,7 +165,7 @@ func TestConnectorMutationRootSharesSettingsKeyAndRetirement(t *testing.T) {
 	if out, err := s.observeMutation(context.Background(), s.slotNow(), "settings", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); err == nil || out != nil || journal.loads != 0 {
 		t.Fatal("connector observed Settings as its own operation", out, err)
 	}
-	if len(s.mutations.operations) != 2 || len(journal.records) != 2 || s.mutations.freezeForRetirement() != nil {
+	if len(s.mutations.fixture().Records()) != 2 || len(journal.records) != 2 || s.mutations.freezeForRetirement() != nil {
 		t.Fatal("shared ledger did not retain both settled operations")
 	}
 }

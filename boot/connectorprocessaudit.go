@@ -48,9 +48,9 @@ func (s *computerConnector) processTerminalAudit(operation, build, runtime strin
 	if s == nil || s.mutations == nil || !desktop.ValidID(operation) || !desktop.ValidID(build) || !desktop.ValidID(runtime) {
 		return processsvc.TerminalAudit{}, false
 	}
-	s.mutations.mu.Lock()
-	defer s.mutations.mu.Unlock()
-	record := s.mutations.operations[operation]
+	held := s.mutations.lockLedger()
+	defer held.Leave()
+	record := held.Record(operation)
 	if record == nil || record.process == nil || record.process.publication == "" || record.process.result == nil {
 		return processsvc.TerminalAudit{}, false
 	}
@@ -68,19 +68,19 @@ func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, ope
 	if s == nil || s.mutations == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(build) || !desktop.ValidID(runtime) {
 		return processsvc.AuditDetails{}, false
 	}
-	s.mutations.mu.Lock()
-	record := s.mutations.operations[operation]
+	held := s.mutations.lockLedger()
+	record := held.Record(operation)
 	if record == nil || record.process == nil || record.process.publication == "" || record.process.result == nil {
-		s.mutations.mu.Unlock()
+		held.Leave()
 		return processsvc.AuditDetails{}, false
 	}
 	p := record.process
 	result := p.result
 	if result.Scope != p.origin || result.Intent.OperationID != operation || result.Scope.Host.BuildID != build || result.Scope.Host.RuntimeID != runtime {
-		s.mutations.mu.Unlock()
+		held.Leave()
 		return processsvc.AuditDetails{}, false
 	}
-	s.mutations.mu.Unlock()
+	held.Leave()
 	p.auditOnce.Do(func() {
 		p.auditDone = make(chan struct{})
 		select {

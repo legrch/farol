@@ -39,7 +39,7 @@ func TestOwnerStoppedHealthUsesOriginalRetiredOwnerWithoutEffects(t *testing.T) 
 	}
 	j.clock.now = j.clock.now.Add(time.Second)
 	next := healthRead(t, s, query)
-	if *next.ObservedAtMillis == *got.ObservedAtMillis || s.slotNow() != nil || s.sessionFixture().Closed() != origin || origin.Consumed || s.sessionFixture().RecentOpens() != attempts || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || s.mutations.recoveryReserved {
+	if *next.ObservedAtMillis == *got.ObservedAtMillis || s.slotNow() != nil || s.sessionFixture().Closed() != origin || origin.Consumed || s.sessionFixture().RecentOpens() != attempts || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || s.mutations.fixture().State().Reserved {
 		t.Fatal("negative read altered lifecycle or authority")
 	}
 	if _, err := origin.Attachment.owner.Reconnect(context.Background()); err == nil {
@@ -72,9 +72,9 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "backend-dead":
 				s.cancel()
 			case "pending-operation":
-				s.mutations.operations["pending"] = &settingsMutationOperation{pending: true}
+				s.mutations.fixture().Records()["pending"] = &settingsMutationOperation{pending: true}
 			case "unknown-operation":
-				s.mutations.operations["unknown"] = &settingsMutationOperation{}
+				s.mutations.fixture().Records()["unknown"] = &settingsMutationOperation{}
 			case "missing-ledger":
 				s.mutations = nil
 			case "cancelled":

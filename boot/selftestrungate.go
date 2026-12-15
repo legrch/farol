@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -37,12 +38,12 @@ func (s *SettingsMutationIngress) beginSelfTestRun(ctx context.Context, operatio
 	if s == nil || ctx == nil || ctx.Err() != nil || !mutation.ScratchLeaf(mutation.ScratchPath(operation)) || !mutation.Identifier(workspace, 120) {
 		return nil, workspacect.StoreUnavailable()
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.operations == nil || s.operations[operation] != nil || s.selfTestRun != nil || s.scratchPreflight != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || ctx.Err() != nil {
+	held := s.lockLedger()
+	defer held.Leave()
+	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || held.Record(operation) != nil || s.selfTestRun != nil || s.scratchPreflight != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || ctx.Err() != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	for _, previous := range s.operations {
+	for _, previous := range held.Records() {
 		if !stagingPriorEligible(previous) {
 			return nil, workspacect.StoreUnavailable()
 		}
@@ -62,17 +63,17 @@ func (r *selfTestRunLease) abandonUnstarted() error {
 		return workspacect.StoreUnavailable()
 	}
 	s := r.ledger
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !r.abandonUnstartedLocked() {
+	held := s.lockLedger()
+	defer held.Leave()
+	if !r.abandonUnstartedLocked(held) {
 		return workspacect.StoreUnavailable()
 	}
 	return nil
 }
 
-func (r *selfTestRunLease) abandonUnstartedLocked() bool {
+func (r *selfTestRunLease) abandonUnstartedLocked(held *operationsvc.Scope[*settingsMutationOperation]) bool {
 	s := r.ledger
-	if s.selfTestRun != r || r.active || s.stagePending || s.operations[r.operation] != nil {
+	if s.selfTestRun != r || r.active || s.stagePending || held.Record(r.operation) != nil {
 		return false
 	}
 	s.selfTestRun = nil

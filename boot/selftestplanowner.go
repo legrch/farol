@@ -230,13 +230,13 @@ func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKin
 		return step
 	}
 	ledger := p.connector.mutations
-	ledger.mu.Lock()
-	record := ledger.operations[operation]
+	held := ledger.lockLedger()
+	record := held.Record(operation)
 	var done <-chan struct{}
 	if record != nil && record.process != nil {
 		done = record.process.collectionDone
 	}
-	ledger.mu.Unlock()
+	held.Leave()
 	if done == nil {
 		step.Status = "unknown"
 		return step
@@ -247,9 +247,9 @@ func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKin
 		return step
 	case <-done:
 	}
-	ledger.mu.Lock()
+	held = ledger.lockLedger()
 	settled := record != nil && record.process != nil && !record.pending && record.settled && record.process.collectionErr == nil && !record.process.cancelUnknown && record.process.publication != ""
-	ledger.mu.Unlock()
+	held.Leave()
 	if !settled {
 		step.Status = "unknown"
 	}

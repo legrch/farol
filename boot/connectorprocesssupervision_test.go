@@ -82,7 +82,7 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 	if out, err := readStoredFixture(s, current, physical, request); out != nil || err == nil || store.loads != 1 {
 		t.Fatal("stored result restored withdrawn READ authority")
 	}
-	if physical.spawns != 0 || physical.reads != 0 || store.reserves != 0 || len(s.mutations.operations) != 0 {
+	if physical.spawns != 0 || physical.reads != 0 || store.reserves != 0 || len(s.mutations.fixture().Records()) != 0 {
 		t.Fatal("cold read recreated execution or settlement")
 	}
 }

@@ -22,9 +22,9 @@ func awaitProcessCollection(t *testing.T, s *computerConnector, operation string
 // Snapshot before releasing a controlled child so the wait cannot contend with
 // the publisher's out-of-gate checks after completion or an original cancel ACK.
 func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
-	s.mutations.mu.Lock()
-	done := s.mutations.operations[operation].process.collectionDone
-	s.mutations.mu.Unlock()
+	s.mutations.fixture().Gate().Lock()
+	done := s.mutations.fixture().Records()[operation].process.collectionDone
+	s.mutations.fixture().Gate().Unlock()
 	return done
 }
 
@@ -79,13 +79,13 @@ func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 	if out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle}); err != nil || out.State != processct.Terminal {
 		t.Fatal("controlled terminal read failed", err)
 	}
-	if publisher.publishes != 0 || s.mutations.operations[start.OperationID].settled {
+	if publisher.publishes != 0 || s.mutations.fixture().Records()[start.OperationID].settled {
 		t.Fatal("READ published or settled original process")
 	}
 	collectionDone := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
-	if publisher.publishes != 1 || !s.mutations.operations[start.OperationID].settled {
+	if publisher.publishes != 1 || !s.mutations.fixture().Records()[start.OperationID].settled {
 		t.Fatal("completion did not publish independently")
 	}
 }
@@ -111,7 +111,7 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	collectionDone := processCollectionDone(s, "process-operation")
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
-	if publisher.publishes != 1 || publisher.result == nil || !s.mutations.operations["process-operation"].settled || child.spawns != 1 || journal.reserves != 1 {
+	if publisher.publishes != 1 || publisher.result == nil || !s.mutations.fixture().Records()["process-operation"].settled || child.spawns != 1 || journal.reserves != 1 {
 		t.Fatal("lost disclosure forgot child or repeated execution")
 	}
 }
@@ -139,7 +139,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			collectionDone := processCollectionDone(s, start.OperationID)
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
-			if s.mutations.operations[start.OperationID].settled || s.mutations.operations[start.OperationID].process.collectionErr == nil {
+			if s.mutations.fixture().Records()[start.OperationID].settled || s.mutations.fixture().Records()[start.OperationID].process.collectionErr == nil {
 				t.Fatal("unknown collection became settlement")
 			}
 			published := publisher.publishes
@@ -220,11 +220,11 @@ func TestConnectorProcessLifecycleUncompletedQuitRemainsFenced(t *testing.T) {
 // completion channel is controlled here; no collector or native child runs.
 func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *testing.T) {
 	originalDone := make(chan struct{})
-	s := &computerConnector{mutations: &SettingsMutationIngress{
-		operations: map[string]*settingsMutationOperation{
+	s := &computerConnector{mutations: withLedger(&SettingsMutationIngress{},
+		map[string]*settingsMutationOperation{
 			"process-operation": {process: &connectorProcessOperation{collectionDone: originalDone}},
 		},
-	}}
+	)}
 	collectionDone := processCollectionDone(s, "process-operation")
 	if collectionDone != originalDone {
 		t.Fatal("waiter did not select the original collection notification")
@@ -236,8 +236,8 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	}
 	// Keep the ledger gate held through the entire wait and completion. A late
 	// ledger acquisition by the waiter would prevent it from returning.
-	s.mutations.mu.Lock()
-	defer s.mutations.mu.Unlock()
+	s.mutations.fixture().Gate().Lock()
+	defer s.mutations.fixture().Gate().Unlock()
 	waited := make(chan struct{})
 	go func() {
 		defer close(waited)
@@ -283,7 +283,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				t.Fatal("original control outcome changed or repeated", result.err)
 			}
 			if unknown {
-				if publisher.publishes != 0 || s.mutations.operations[start.OperationId].settled || s.drainProcessesForRetirement(context.Background()) == nil {
+				if publisher.publishes != 0 || s.mutations.fixture().Records()[start.OperationId].settled || s.drainProcessesForRetirement(context.Background()) == nil {
 					t.Fatal("unknown cancel was upgraded by terminal output")
 				}
 			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != processct.CancelRequested || s.drainProcessesForRetirement(context.Background()) != nil {

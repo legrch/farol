@@ -41,25 +41,25 @@ func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerC
 		return nil, workspacect.StoreUnavailable()
 	}
 	s := r.ledger
-	s.mu.Lock()
-	original := s.operations[r.operation]
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.workspace != r.workspace || r.scratchCustody == nil || !r.scratchIdentity.Valid() || r.fixtureCustody == nil || !r.fixtureFileIdentity.Valid() || r.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !r.fixtureEditStarted || !desktop.ValidID(r.fixtureOperation) {
-		s.mu.Unlock()
+	held := s.lockLedger()
+	original := held.Record(r.operation)
+	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.workspace != r.workspace || r.scratchCustody == nil || !r.scratchIdentity.Valid() || r.fixtureCustody == nil || !r.fixtureFileIdentity.Valid() || r.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !r.fixtureEditStarted || !desktop.ValidID(r.fixtureOperation) {
+		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
 	r.active, r.callDone = true, make(chan struct{})
 	done := r.callDone
 	binding := port.ScratchReadBinding{RunID: r.operation, Directory: r.scratchIdentity, File: r.fixtureFileIdentity, DirectoryHold: r.scratchCustody, FileHold: r.fixtureCustody}
-	s.mu.Unlock()
+	held.Leave()
 	bounded, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(r.ctx, cancel)
 	defer func() {
 		stop()
 		cancel()
-		s.mu.Lock()
+		held := s.lockLedger()
 		r.active = false
 		close(done)
-		s.mu.Unlock()
+		held.Leave()
 	}()
 	execution := slot.Execution()
 	if err := connector.checkMutationSlot(bounded, slot, execution); err != nil {

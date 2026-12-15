@@ -15,7 +15,7 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	lifetime, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ledger := &SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: lifetime, operations: map[string]*settingsMutationOperation{id: {stageScratch: true, pending: true, path: mutation.ScratchPath(id)}}}
+	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: lifetime}, map[string]*settingsMutationOperation{id: {stageScratch: true, pending: true, path: mutation.ScratchPath(id)}})
 	lease, err := ledger.beginSelfTestStage(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 
 func TestStageLeaseKeepsGateAfterRunUntilTerminalSaveFinishes(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
-	ledger := &SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background(), operations: map[string]*settingsMutationOperation{id: {stageScratch: true, pending: true, path: mutation.ScratchPath(id)}}}
+	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, map[string]*settingsMutationOperation{id: {stageScratch: true, pending: true, path: mutation.ScratchPath(id)}})
 	lease, err := ledger.beginSelfTestStage(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)

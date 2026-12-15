@@ -55,9 +55,9 @@ func (s *SettingsMutationIngress) beginSelfTestParent(operation string, cancel c
 	if s == nil {
 		return false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.frozen || s.stageClosed || s.processDraining || s.recoveryReserved || s.retirementErr != nil {
+	held := s.lockLedger()
+	defer held.Leave()
+	if held.State().Frozen || s.stageClosed || held.State().Draining || held.State().Reserved || held.State().Retired != nil {
 		return false
 	}
 	return s.selfTestParent.begin(operation, cancel)
@@ -145,14 +145,14 @@ func (s *SettingsMutationIngress) waitSelfTestCollectors() {
 	if !oldOK || !currentOK {
 		return
 	}
-	s.mu.Lock()
+	held := s.lockLedger()
 	var pending []<-chan struct{}
 	for _, operation := range []string{old.quick, old.cancel, current.quick, current.cancel} {
-		if record := s.operations[operation]; record != nil && record.process != nil && record.process.collectionDone != nil {
+		if record := held.Record(operation); record != nil && record.process != nil && record.process.collectionDone != nil {
 			pending = append(pending, record.process.collectionDone)
 		}
 	}
-	s.mu.Unlock()
+	held.Leave()
 	for _, done := range pending {
 		<-done
 	}

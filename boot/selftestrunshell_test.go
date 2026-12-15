@@ -39,7 +39,7 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledger.operations[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), stageScratch: true, scratchCreated: true, settled: true, scratch: &mutationsvc.OwnerService{}, selfTestRun: run}
+	ledger.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), stageScratch: true, scratchCreated: true, settled: true, scratch: &mutationsvc.OwnerService{}, selfTestRun: run}
 	check, err := newSelfTestShell(s, s.slotNow(), "work", "check-process", "check-call", "check-cancel", selfTestShellCancel)
 	if err != nil {
 		t.Fatal(err)
@@ -55,10 +55,10 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 	if out, err := s.startProcess(context.Background(), s.slotNow(), "other-process", "other-call", native.selectLaunch); err == nil || out != nil || native.spawns != 1 {
 		t.Fatal("ordinary shell crossed retained run fence")
 	}
-	ledger.mu.Lock()
-	process := ledger.operations["check-process"]
+	ledger.fixture().Gate().Lock()
+	process := ledger.fixture().Records()["check-process"]
 	eligible := process != nil && stagingPriorEligible(process)
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Unlock()
 	if process == nil || eligible {
 		t.Fatal("unknown process cannot settle cleanup")
 	}
@@ -95,9 +95,9 @@ func TestSelfTestRunCannotAuthorizeAnotherShellScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledger.mu.Lock()
+	ledger.fixture().Gate().Lock()
 	run.active = true
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Unlock()
 	for _, request := range []connectorShellRequest{
 		{WorkspaceID: "other", RelativeCwd: ".", Command: "pwd"},
 		{WorkspaceID: "work", RelativeCwd: "other", Command: "pwd"},
@@ -108,9 +108,9 @@ func TestSelfTestRunCannotAuthorizeAnotherShellScope(t *testing.T) {
 			t.Fatal("other scope admitted", request)
 		}
 	}
-	ledger.mu.Lock()
+	ledger.fixture().Gate().Lock()
 	run.active = false
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Unlock()
 	if err := run.abandonUnstarted(); err != nil {
 		t.Fatal(err)
 	}

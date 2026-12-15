@@ -56,7 +56,7 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 			publication := s.root.publication
 			approval := publication.approval.Clone()
 			receipt, current, refreshes, revision, unknown := publication.receipt, publication.currentApproval, publication.refreshCount, store.revision, s.root.unknown
-			used := s.root.used.Len()
+			used := s.root.claims().Len()
 			native := s.root.native.(*settingsNativeFixture)
 			calls := native.calls
 			out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-missing-approval-check"})
@@ -69,7 +69,7 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 			}
 			if store.updates != 0 || native.calls != calls || s.root.publication != publication || !reflect.DeepEqual(publication.approval, approval) ||
 				publication.receipt != receipt || publication.currentApproval != current || publication.refreshCount != refreshes || store.revision != revision ||
-				s.root.unknown != unknown || s.root.used.Len() != used {
+				s.root.unknown != unknown || s.root.claims().Len() != used {
 				t.Fatal("pre-write refusal changed authority, claimed an operation or dispatched native IO")
 			}
 		})

@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	"strconv"
 	"sync"
 
@@ -73,24 +74,24 @@ func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connect
 		return nil, mutationInvalid()
 	}
 	ledger := s.mutations
-	ledger.mu.Lock()
+	held := ledger.lockLedger()
 	runOwnsAdmission := run != nil && ledger.selfTestRun == run && run.ledger == ledger && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !ledger.stagePending && !ledger.stageClosed && ledger.scratchPreflight == nil && bounded.binding.Creation.ComputerGeneration == generation
-	if (run != nil && !runOwnsAdmission) || (ledger.scratchAdmissionPendingLocked() && !runOwnsAdmission) {
-		ledger.mu.Unlock()
+	if (run != nil && !runOwnsAdmission) || (held.ScratchPending() && !runOwnsAdmission) {
+		held.Leave()
 		return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
 	}
 	// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
-	if ledger.frozen || ledger.recoveryReserved || ledger.operations[operation] != nil || len(ledger.operations) >= 4096 {
-		ledger.mu.Unlock()
+	if held.State().Frozen || held.State().Reserved || held.Record(operation) != nil || ledgerdomain.Full(held.Len()) {
+		held.Leave()
 		return nil, &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
 	}
 	record := &settingsMutationOperation{workspace: request.WorkspaceID, path: path, generation: generation, pending: true, connectorScope: true, selfTestRun: run}
-	ledger.operations[operation] = record
-	ledger.mu.Unlock()
+	held.Insert(operation, record)
+	held.Leave()
 	finish := func(service *mutationsvc.ConnectorService, err error, settled bool) {
-		ledger.mu.Lock()
+		held := ledger.lockLedger()
 		record.connector, record.failure, record.settled, record.pending = service, err, settled, false
-		ledger.mu.Unlock()
+		held.Leave()
 	}
 	if err := s.root.claim(operation); err != nil {
 		finish(nil, err, true)
@@ -148,21 +149,21 @@ func (s *computerConnector) observeMutation(ctx context.Context, slot *connector
 	// all gates. Reconcile under current read authority before disclosure. At
 	// most one cold read and one retained observation occur; no lease is renewed.
 	for observation := 0; observation < 2; observation++ {
-		ledger.mu.Lock()
-		record := ledger.operations[operation]
+		held := ledger.lockLedger()
+		record := held.Record(operation)
 		var service *mutationsvc.ConnectorService
 		if record != nil {
 			if !record.connectorScope || record.process != nil || record.workspace != request.WorkspaceID || record.path != request.RelativePath {
-				ledger.mu.Unlock()
+				held.Leave()
 				return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_OPERATION_CONFLICT", Source: "operation-store", Retry: "never"}
 			}
 			if record.pending {
-				ledger.mu.Unlock()
+				held.Leave()
 				return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
 			}
 			service, err = record.connector, record.failure
 		}
-		ledger.mu.Unlock()
+		held.Leave()
 		var observer *mutationsvc.ConnectorObserver
 		if record != nil {
 			if service == nil {
@@ -182,9 +183,9 @@ func (s *computerConnector) observeMutation(ctx context.Context, slot *connector
 		if record == nil {
 			appeared := false
 			checkErr := guard.WithMutationObservation(ctx, identity, request.WorkspaceID, request.RelativePath, func() error {
-				ledger.mu.Lock()
-				appeared = ledger.operations[operation] != nil
-				ledger.mu.Unlock()
+				held := ledger.lockLedger()
+				appeared = held.Record(operation) != nil
+				held.Leave()
 				return nil
 			})
 			if checkErr != nil {
@@ -194,9 +195,9 @@ func (s *computerConnector) observeMutation(ctx context.Context, slot *connector
 				continue // Inspect the original retained owner outside both gates.
 			}
 		} else if settledConnectorMutation(result, err) {
-			ledger.mu.Lock()
+			held = ledger.lockLedger()
 			record.settled = true
-			ledger.mu.Unlock()
+			held.Leave()
 		}
 		return result, err
 	}

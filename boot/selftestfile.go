@@ -42,15 +42,15 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	if !ok || native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	s.mu.Lock()
-	original := s.operations[r.operation]
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || r.scratchCustody == nil || !r.scratchIdentity.Valid() || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.scratch == nil || original.workspace != r.workspace || (edit && (r.fixtureEditStarted || r.fixtureWriteHash != selfTestFileHash(selfTestFileBefore) || !r.fixtureFileIdentity.Valid() || r.fixtureCustody == nil)) || (!edit && r.fixtureWriteStarted) {
-		s.mu.Unlock()
+	held := s.lockLedger()
+	original := held.Record(r.operation)
+	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || r.scratchCustody == nil || !r.scratchIdentity.Valid() || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.scratch == nil || original.workspace != r.workspace || (edit && (r.fixtureEditStarted || r.fixtureWriteHash != selfTestFileHash(selfTestFileBefore) || !r.fixtureFileIdentity.Valid() || r.fixtureCustody == nil)) || (!edit && r.fixtureWriteStarted) {
+		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
-	for id, previous := range s.operations {
+	for id, previous := range held.Records() {
 		if id != r.operation && !stagingPriorEligible(previous) {
-			s.mu.Unlock()
+			held.Leave()
 			return nil, workspacect.StoreUnavailable()
 		}
 	}
@@ -61,16 +61,16 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	}
 	r.active, r.callDone = true, make(chan struct{})
 	done, generation, directory, previous, originalFile := r.callDone, original.generation, r.scratchCustody, r.fixtureCustody, r.fixtureFileIdentity
-	s.mu.Unlock()
+	held.Leave()
 	boundedCtx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(r.ctx, cancel)
 	defer func() {
 		stop()
 		cancel()
-		s.mu.Lock()
+		held := s.lockLedger()
 		r.active = false
 		close(done)
-		s.mu.Unlock()
+		held.Leave()
 	}()
 	identity := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: r.operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
 	creation, err := s.dependencies.repository.Load(boundedCtx, identity)
@@ -94,9 +94,9 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	}
 	out, callErr := connector.mutateForSelfTest(boundedCtx, slot, operation, call, mutationct.ConnectorRequest{WorkspaceID: r.workspace, Operation: op}, r, adapter)
 	if adapter.previousCloseAttempted {
-		s.mu.Lock()
+		held = s.lockLedger()
 		r.fixtureCustody = nil
-		s.mu.Unlock()
+		held.Leave()
 	}
 	expectedKind, expectedHash := "write", selfTestFileHash(selfTestFileBefore)
 	if edit {
@@ -104,12 +104,12 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	}
 	confirmed := callErr == nil && out != nil && out.Phase == "completed" && out.Publication == "durable" && out.OperationID == operation && out.RelativePath == path && out.Receipt != nil && out.Receipt.Operation == expectedKind && out.Receipt.AfterSHA256 == expectedHash && adapter.published.Valid() && adapter.custody != nil
 	if confirmed {
-		s.mu.Lock()
+		held = s.lockLedger()
 		r.fixtureCustody, r.fixtureFileIdentity, r.fixtureFileHash, r.fixtureOperation = adapter.custody, adapter.published, expectedHash, operation
 		if !edit {
 			r.fixtureWriteHash = expectedHash
 		}
-		s.mu.Unlock()
+		held.Leave()
 		adapter.custody = nil
 	}
 	if adapter.custody != nil {

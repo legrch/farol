@@ -44,20 +44,6 @@ func cleanupPriorEligible(record *settingsMutationOperation, run *selfTestRunLea
 	return record.process.result.Observation.DescendantCleanup == processsvc.CleanupConfirmed
 }
 
-// The same ledger lock makes the pre-admission scratch reservation visible to
-// normal file writers before any of them can claim another operation.
-func (s *SettingsMutationIngress) scratchAdmissionPendingLocked() bool {
-	if s.stagePending || s.selfTestRun != nil || s.scratchPreflight != nil {
-		return true
-	}
-	for _, record := range s.operations {
-		if record != nil && record.stageScratch && record.pending {
-			return true
-		}
-	}
-	return false
-}
-
 // selfTestStageLease retains a single attempt's admission gate until Release.
 // Native use is synchronous and one-shot; cancellation never releases the gate.
 type selfTestStageLease struct {
@@ -90,23 +76,23 @@ func (s *SettingsMutationIngress) beginSelfTestStageBound(ctx context.Context, o
 	if s == nil || ctx == nil || ctx.Err() != nil || !mutation.ScratchLeaf(mutation.ScratchPath(operation)) {
 		return nil, workspacect.StoreUnavailable()
 	}
-	s.mu.Lock()
-	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.operations == nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.retirementErr != nil || s.recoveryReserved || ctx.Err() != nil {
-		s.mu.Unlock()
+	held := s.lockLedger()
+	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Retired != nil || held.State().Reserved || ctx.Err() != nil {
+		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
-	own := s.operations[operation]
+	own := held.Record(operation)
 	if own == nil || (workspace != "" && own.workspace != workspace) || !own.stageScratch || own.stageAttempted || !own.pending || own.settled || own.process != nil || own.path != mutation.ScratchPath(operation) {
-		s.mu.Unlock()
+		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
 	if s.selfTestRun != own.selfTestRun || (own.selfTestRun != nil && (own.selfTestRun.operation != operation || own.selfTestRun.workspace != own.workspace || own.selfTestRun.ctx.Err() != nil)) {
-		s.mu.Unlock()
+		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
-	for key, record := range s.operations {
+	for key, record := range held.Records() {
 		if key != operation && !stagingPriorEligible(record) {
-			s.mu.Unlock()
+			held.Leave()
 			return nil, workspacect.StoreUnavailable()
 		}
 	}
@@ -117,7 +103,7 @@ func (s *SettingsMutationIngress) beginSelfTestStageBound(ctx context.Context, o
 	owner, lifetime := s.stageOwner, s.stageLifetime
 	bounded, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(lifetime, cancel)
-	s.mu.Unlock()
+	held.Leave()
 	return &selfTestStageLease{ledger: s, runNative: owner.run, ctx: bounded, cancel: cancel, stop: stop, gateDone: done}, nil
 }
 
@@ -161,11 +147,11 @@ func (l *selfTestStageLease) release() {
 	}
 	l.stop()
 	l.cancel()
-	l.ledger.mu.Lock()
+	held := l.ledger.lockLedger()
 	l.ledger.stagePending = false
 	l.ledger.stageDone = nil
 	close(l.gateDone)
-	l.ledger.mu.Unlock()
+	held.Leave()
 	close(done)
 }
 
@@ -188,7 +174,7 @@ func (s *SettingsMutationIngress) waitSelfTestStage() {
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
+	held := s.lockLedger()
 	done := s.stageDone
 	var attempts []<-chan struct{}
 	if s.scratchPreflight != nil {
@@ -197,12 +183,12 @@ func (s *SettingsMutationIngress) waitSelfTestStage() {
 	if s.selfTestRun != nil && s.selfTestRun.active && s.selfTestRun.callDone != nil {
 		attempts = append(attempts, s.selfTestRun.callDone)
 	}
-	for _, record := range s.operations {
+	for _, record := range held.Records() {
 		if record != nil && record.stageScratch && record.pending && record.scratchDone != nil {
 			attempts = append(attempts, record.scratchDone)
 		}
 	}
-	s.mu.Unlock()
+	held.Leave()
 	if done != nil {
 		<-done
 	}
@@ -217,7 +203,7 @@ func (s *SettingsMutationIngress) closeSelfTestCustody() error {
 	if s == nil {
 		return nil
 	}
-	s.mu.Lock()
+	held := s.lockLedger()
 	var custody, fileCustody interface{ Close() error }
 	if s.selfTestRun != nil {
 		custody = s.selfTestRun.scratchCustody
@@ -225,7 +211,7 @@ func (s *SettingsMutationIngress) closeSelfTestCustody() error {
 		fileCustody = s.selfTestRun.fixtureCustody
 		s.selfTestRun.fixtureCustody = nil
 	}
-	s.mu.Unlock()
+	held.Leave()
 	var fileErr, directoryErr error
 	if fileCustody != nil {
 		fileErr = fileCustody.Close()
@@ -242,10 +228,10 @@ func (s *SettingsMutationIngress) closeSelfTestStageAdmission() {
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
+	held := s.lockLedger()
 	s.stageClosed = true
 	if s.selfTestRun != nil {
 		s.selfTestRun.cancel()
 	}
-	s.mu.Unlock()
+	held.Leave()
 }

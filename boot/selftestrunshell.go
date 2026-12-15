@@ -29,16 +29,16 @@ func (r *selfTestRunLease) checkShellForRun(ctx context.Context, check *selfTest
 		return refused
 	}
 	s := r.ledger
-	s.mu.Lock()
-	record := s.operations[r.operation]
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || s.frozen || s.processDraining || s.recoveryReserved || s.retirementErr != nil || record == nil || !record.stageScratch || !record.scratchCreated || record.selfTestRun != r || record.pending || !record.settled || record.scratch == nil || record.path != mutation.ScratchPath(r.operation) {
-		s.mu.Unlock()
+	held := s.lockLedger()
+	record := held.Record(r.operation)
+	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || record == nil || !record.stageScratch || !record.scratchCreated || record.selfTestRun != r || record.pending || !record.settled || record.scratch == nil || record.path != mutation.ScratchPath(r.operation) {
+		held.Leave()
 		return refused
 	}
 	check.mu.Lock()
 	if check.attempted || check.run != nil {
 		check.mu.Unlock()
-		s.mu.Unlock()
+		held.Leave()
 		return refused
 	}
 	check.run = r
@@ -46,16 +46,16 @@ func (r *selfTestRunLease) checkShellForRun(ctx context.Context, check *selfTest
 	r.active = true
 	r.callDone = make(chan struct{})
 	done := r.callDone
-	s.mu.Unlock()
+	held.Leave()
 	bounded, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(r.ctx, cancel)
 	defer func() {
 		stop()
 		cancel()
-		s.mu.Lock()
+		held := s.lockLedger()
 		r.active = false
 		close(done)
-		s.mu.Unlock()
+		held.Leave()
 	}()
 	return check.check(bounded)
 }

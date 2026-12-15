@@ -112,10 +112,10 @@ func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request proces
 }
 
 func (n *connectorProcessNativeDouble) unlocked() bool {
-	if !n.s.mutations.mu.TryLock() {
+	if !n.s.mutations.fixture().TryLock() {
 		return false
 	}
-	n.s.mutations.mu.Unlock()
+	n.s.mutations.fixture().Gate().Unlock()
 	if n.s.slotNow() != nil {
 		if !n.s.slotNow().Attachment().guard.mu.TryLock() {
 			return false
@@ -198,14 +198,14 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
 		s.cancel()
-		s.mutations.mu.Lock()
+		s.mutations.fixture().Gate().Lock()
 		var waits []<-chan struct{}
-		for _, operation := range s.mutations.operations {
+		for _, operation := range s.mutations.fixture().Records() {
 			if operation.process != nil && operation.process.collectionDone != nil {
 				waits = append(waits, operation.process.collectionDone)
 			}
 		}
-		s.mutations.mu.Unlock()
+		s.mutations.fixture().Gate().Unlock()
 		for _, done := range waits {
 			select {
 			case <-done:
@@ -297,7 +297,7 @@ func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 	if s.mutations.freezeForRetirement() == nil {
 		t.Fatal("memory terminal became durable retirement proof")
 	}
-	if len(s.mutations.operations) != 1 || journal.loads != 0 || journal.saves != 0 {
+	if len(s.mutations.fixture().Records()) != 1 || journal.loads != 0 || journal.saves != 0 {
 		t.Fatal("second registry or cold result lookup")
 	}
 }
@@ -333,7 +333,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "no-record":
 				start.OperationID = "absent"
 			case "file-record":
-				s.mutations.operations["file"] = &settingsMutationOperation{connectorScope: true, settled: true}
+				s.mutations.fixture().Records()["file"] = &settingsMutationOperation{connectorScope: true, settled: true}
 				start.OperationID = "file"
 			}
 			out, err := s.observeProcess(context.Background(), s.slotNow(), start.OperationID, processct.ReadRequest{Handle: start.Handle})

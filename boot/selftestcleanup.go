@@ -110,34 +110,34 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	if !ok || native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	s.mu.Lock()
-	record := s.operations[run.operation]
-	if s.selfTestRun != run || run.ledger != s || run.active || run.cleanupStarted || run.ctx.Err() != nil || s.stageClosed || s.frozen || s.stagePending || s.processDraining || s.recoveryReserved || s.retirementErr != nil || s.stageOwner == nil || run.scratchCustody == nil || !run.scratchIdentity.Valid() || record == nil || !record.stageScratch || !record.scratchCreated || record.selfTestRun != run || record.pending || !record.settled || record.scratch == nil || record.workspace != run.workspace || record.generation != generation {
-		s.mu.Unlock()
+	held := s.lockLedger()
+	record := held.Record(run.operation)
+	if s.selfTestRun != run || run.ledger != s || run.active || run.cleanupStarted || run.ctx.Err() != nil || s.stageClosed || held.State().Frozen || s.stagePending || held.State().Draining || held.State().Reserved || held.State().Retired != nil || s.stageOwner == nil || run.scratchCustody == nil || !run.scratchIdentity.Valid() || record == nil || !record.stageScratch || !record.scratchCreated || record.selfTestRun != run || record.pending || !record.settled || record.scratch == nil || record.workspace != run.workspace || record.generation != generation {
+		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
-	for id, previous := range s.operations {
+	for id, previous := range held.Records() {
 		if id != run.operation && !cleanupPriorEligible(previous, run) {
-			s.mu.Unlock()
+			held.Leave()
 			return nil, workspacect.StoreUnavailable()
 		}
 	}
 	hasFile := run.fixtureFileIdentity.Valid() && run.fixtureFileHash != "" && run.fixtureOperation != "" && run.fixtureCustody != nil
 	if (run.fixtureWriteStarted || run.fixtureFileIdentity.Valid() || run.fixtureFileHash != "") && !hasFile {
-		s.mu.Unlock()
+		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
 	run.cleanupStarted, run.active = true, true
 	run.callDone = make(chan struct{})
 	done, owner, custody, identity := run.callDone, s.stageOwner, run.scratchCustody, run.scratchIdentity
 	fileCustody, fileIdentity, fileOperation, fileHash := run.fixtureCustody, run.fixtureFileIdentity, run.fixtureOperation, run.fixtureFileHash
-	s.mu.Unlock()
+	held.Leave()
 	bounded, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(run.ctx, cancel)
 	defer func() { stop(); cancel() }()
 	var out *mutationsvc.ScratchCleanupResponse
 	defer func() {
-		s.mu.Lock()
+		held := s.lockLedger()
 		run.active = false
 		close(done)
 		if out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" && s.selfTestRun == run && !s.stagePending {
@@ -149,7 +149,7 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 			}
 			run.cancel()
 		}
-		s.mu.Unlock()
+		held.Leave()
 	}()
 	if err := custody.Check(identity); err != nil {
 		return nil, err
@@ -188,9 +188,9 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 		worker := &runScratchFileCleanup{owner: owner, native: fileNative, directory: custody, file: fileCustody}
 		out, err = service.CleanupScratchFile(bounded, run.workspace, *inventory, custody, fileCustody, worker)
 		if worker.closeAttempted {
-			s.mu.Lock()
+			held = s.lockLedger()
 			run.scratchCustody, run.fixtureCustody = nil, nil
-			s.mu.Unlock()
+			held.Leave()
 		}
 		if err == nil && out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" && !worker.closed {
 			out = nil
@@ -203,9 +203,9 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	if worker.closeAttempted {
 		// Close belongs to the original attempt even when its result is
 		// unknown. Never close that same descriptor a second time at shutdown.
-		s.mu.Lock()
+		held = s.lockLedger()
 		run.scratchCustody = nil
-		s.mu.Unlock()
+		held.Leave()
 	}
 	if err == nil && out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" {
 		if !worker.closed {

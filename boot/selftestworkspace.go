@@ -75,25 +75,25 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 		return step
 	}
 	ledger := run.ledger
-	ledger.mu.Lock()
-	original := ledger.operations[run.operation]
-	if ledger.selfTestRun != run || run.active || run.cleanupStarted || run.ctx.Err() != nil || ledger.stagePending || ledger.stageClosed || ledger.frozen || ledger.processDraining || ledger.recoveryReserved || ledger.retirementErr != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != run || original.pending || !original.settled || original.workspace != run.workspace || run.scratchCustody == nil || !run.scratchIdentity.Valid() || run.fixtureCustody == nil || !run.fixtureFileIdentity.Valid() || run.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !run.fixtureEditStarted || !desktop.ValidID(run.fixtureOperation) {
-		ledger.mu.Unlock()
+	held := ledger.lockLedger()
+	original := held.Record(run.operation)
+	if ledger.selfTestRun != run || run.active || run.cleanupStarted || run.ctx.Err() != nil || ledger.stagePending || ledger.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != run || original.pending || !original.settled || original.workspace != run.workspace || run.scratchCustody == nil || !run.scratchIdentity.Valid() || run.fixtureCustody == nil || !run.fixtureFileIdentity.Valid() || run.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !run.fixtureEditStarted || !desktop.ValidID(run.fixtureOperation) {
+		held.Leave()
 		return step
 	}
 	run.active, run.callDone = true, make(chan struct{})
 	done := run.callDone
 	fixture := port.ScratchReadBinding{RunID: run.operation, Directory: run.scratchIdentity, File: run.fixtureFileIdentity, DirectoryHold: run.scratchCustody, FileHold: run.fixtureCustody}
-	ledger.mu.Unlock()
+	held.Leave()
 	bounded, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(run.ctx, cancel)
 	defer func() {
 		stop()
 		cancel()
-		ledger.mu.Lock()
+		held := ledger.lockLedger()
 		run.active = false
 		close(done)
-		ledger.mu.Unlock()
+		held.Leave()
 	}()
 	ctx = bounded
 	execution := p.slot.Execution()

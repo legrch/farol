@@ -832,9 +832,9 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 					if read != 2 { // the owner's own clock read, between the two recovery checks
 						return
 					}
-					s.mutations.mu.Lock()
-					defer s.mutations.mu.Unlock()
-					s.mutations.operations["late"] = &settingsMutationOperation{pending: mode == "operation pending after the observation"}
+					s.mutations.fixture().Gate().Lock()
+					defer s.mutations.fixture().Gate().Unlock()
+					s.mutations.fixture().Records()["late"] = &settingsMutationOperation{pending: mode == "operation pending after the observation"}
 				}
 			case "not retired":
 				s.sessionFixture().Closed().Retired = false

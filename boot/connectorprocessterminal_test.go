@@ -28,9 +28,9 @@ func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorSl
 	if err != nil {
 		return "", err
 	}
-	s.mutations.mu.Lock()
-	record := s.mutations.operations[operation]
-	s.mutations.mu.Unlock()
+	s.mutations.fixture().Gate().Lock()
+	record := s.mutations.fixture().Records()[operation]
+	s.mutations.fixture().Gate().Unlock()
 	if record == nil || record.process == nil || record.process.service == nil {
 		return "", connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
@@ -40,10 +40,10 @@ func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorSl
 }
 
 func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processsvc.TerminalResult) (string, error) {
-	if !p.s.mutations.mu.TryLock() {
+	if !p.s.mutations.fixture().TryLock() {
 		return "", errors.New("publication under ledger gate")
 	}
-	p.s.mutations.mu.Unlock()
+	p.s.mutations.fixture().Gate().Unlock()
 	if p.s.slotNow() != nil {
 		if !p.s.slotNow().Attachment().guard.mu.TryLock() {
 			return "", errors.New("publication under current host gate")
@@ -127,7 +127,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 				if publisher.publishes != 0 || native.reads != 0 {
 					t.Fatal("withdrawn capture performed IO")
 				}
-			} else if publisher.publishes != 1 || s.mutations.operations[start.OperationID].process.result == nil {
+			} else if publisher.publishes != 1 || s.mutations.fixture().Records()[start.OperationID].process.result == nil {
 				t.Fatal("original memory result lost")
 			}
 		})

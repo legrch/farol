@@ -117,10 +117,10 @@ func TestSelfTestParentGateBlocksCleanRetirementUntilSettled(t *testing.T) {
 func TestSelfTestCollectorJoinWaitsForOriginalOnly(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	known, unrelated := make(chan struct{}), make(chan struct{})
-	ledger := &SettingsMutationIngress{operations: map[string]*settingsMutationOperation{
+	ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
 		ids.quick:   {process: &connectorProcessOperation{collectionDone: known}},
 		"unrelated": {process: &connectorProcessOperation{collectionDone: unrelated}},
-	}}
+	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if !ledger.selfTestParent.begin(ids.run, cancel) {
@@ -146,9 +146,9 @@ func TestSelfTestCollectorJoinWaitsForOriginalOnly(t *testing.T) {
 func TestSelfTestCollectorJoinWaitsForVersionTwo(t *testing.T) {
 	ids, _ := selfTestIDsV2("00000000-0000-4000-8000-000000000001")
 	done := make(chan struct{})
-	ledger := &SettingsMutationIngress{operations: map[string]*settingsMutationOperation{
+	ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
 		ids.cancel: {process: &connectorProcessOperation{collectionDone: done}},
-	}}
+	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if !ledger.selfTestParent.begin(ids.run, cancel) {
@@ -175,28 +175,28 @@ func TestSelfTestParentAndRecoveryExcludeEachOther(t *testing.T) {
 	ledger := s.mutations
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ledger.mu.Lock()
-	ledger.recoveryReserved = true
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Lock()
+	ledger.fixture().State().Reserved = true
+	ledger.fixture().Gate().Unlock()
 	if ledger.beginSelfTestParent("original", cancel) {
 		t.Fatal("parent crossed recovery reservation")
 	}
-	ledger.mu.Lock()
-	ledger.recoveryReserved = false
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Lock()
+	ledger.fixture().State().Reserved = false
+	ledger.fixture().Gate().Unlock()
 	if !ledger.beginSelfTestParent("original", cancel) {
 		t.Fatal("parent refused")
 	}
-	ledger.mu.Lock()
-	disposition := ledger.recoveryDispositionLocked(false)
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Lock()
+	disposition := string(ledger.fixture().Disposition(false))
+	ledger.fixture().Gate().Unlock()
 	if disposition != "pending_operation" {
 		t.Fatal("recovery missed active parent", disposition)
 	}
 	ledger.selfTestParent.finish(true)
-	ledger.mu.Lock()
-	disposition = ledger.recoveryDispositionLocked(false)
-	ledger.mu.Unlock()
+	ledger.fixture().Gate().Lock()
+	disposition = string(ledger.fixture().Disposition(false))
+	ledger.fixture().Gate().Unlock()
 	if disposition != "operation_unknown" {
 		t.Fatal("recovery missed unknown parent", disposition)
 	}
