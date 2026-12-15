@@ -82,6 +82,61 @@ type connectorEndpointFixture struct {
 	// afterPublish runs once the launch is published, as a client could then
 	// reach the endpoint.
 	afterPublish func(published []byte)
+	// afterClose runs once, after the next Close of the transport returns
+	// its result.
+	afterClose func()
+	// kept is the wire Open result of the slot this endpoint started last,
+	// as the fixture that opened it received it.
+	kept *wire.ComputerConnectorOpened
+}
+
+// connectorEndpoints maps each fixture connector to its endpoint double, so
+// helpers given only the connector reach the socket methods its start
+// received and the kept wire Open result.
+var connectorEndpoints sync.Map
+
+func connectorEndpointOf(t *testing.T, s *computerConnector) *connectorEndpointFixture {
+	t.Helper()
+	e, ok := connectorEndpoints.Load(s)
+	if !ok {
+		t.Fatal("connector without a fixture endpoint")
+	}
+	return e.(*connectorEndpointFixture)
+}
+
+// open opens through s and keeps the wire result the caller received, the
+// independent record later wire requests and comparisons use.
+func (e *connectorEndpointFixture) open(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
+	t.Helper()
+	out, err := s.Open(context.Background(), operation, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.kept = out
+	return out
+}
+
+// connectorOpen opens through s and keeps the wire result on its endpoint
+// double.
+func connectorOpen(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
+	t.Helper()
+	return connectorEndpointOf(t, s).open(t, s, operation, in)
+}
+
+// current is the kept wire Open result of the endpoint's latest start. A
+// start no fixture kept fails the test instead of returning a stale result.
+func (e *connectorEndpointFixture) current(t *testing.T) *wire.ComputerConnectorOpened {
+	t.Helper()
+	if e.kept == nil || e.kept.Endpoint.Binding != e.value.Binding {
+		t.Fatal("no kept wire Open result for the endpoint's latest start")
+	}
+	return e.kept
+}
+
+// opened is the kept wire Open result in its domain form.
+func (e *connectorEndpointFixture) opened(t *testing.T) connectordomain.Opened {
+	t.Helper()
+	return connectordesktop.OpenedFromWire(*e.current(t))
 }
 
 func (e *connectorEndpointFixture) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
@@ -221,10 +276,15 @@ func (e *connectorEndpointFixture) Close(context.Context) error {
 		close(e.closing)
 		<-e.release
 	}
+	var err error
 	if e.fail {
-		return errors.New("unsettled endpoint")
+		err = errors.New("unsettled endpoint")
 	}
-	return nil
+	if after := e.afterClose; after != nil {
+		e.afterClose = nil
+		after()
+	}
+	return err
 }
 func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
@@ -242,12 +302,28 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	if err != nil {
 		t.Fatal(err)
 	}
+	connectorEndpoints.Store(s, e)
+	t.Cleanup(func() { connectorEndpoints.Delete(s) })
 	return s, j, native, e, wire.ComputerConnectorOpen{Publication: request.Publication, RuntimeId: "runtime", ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}
 }
 
 // slotNow reads the current slot without the admission, as these tests read
 // the connector's own field before the session move.
 func (s *computerConnector) slotNow() *connectorSlot { return s.sessionFixture().Current() }
+
+// connectorSlotHandle is the usable current slot, read through the admission
+// as a self-test request reads it. Temporary until P8/P9: the family
+// functions still take *connectorSlot; never read slot state through it.
+// Use it only to pass a slot into those functions or to reach the boot parts
+// they need (owner, guard, route).
+func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
+	t.Helper()
+	slot, err := s.currentSelfTestSlot(context.Background())
+	if err != nil {
+		t.Fatal("no usable current slot", err)
+	}
+	return slot
+}
 
 func (s *computerConnector) sessionFixture() session.Fixture[*connectorParts] {
 	return session.FixtureOf(s.session)
@@ -259,23 +335,22 @@ func (s *computerConnector) closeSlot(ctx context.Context, originalStopParent st
 	return s.sessionFixture().CloseSlot(ctx, originalStopParent)
 }
 
-func connectorListFixture(t *testing.T, s *computerConnector, out *wire.ComputerConnectorOpened) *desktop.Outcome {
+// connectorListFixture lists the approved workspace through the socket
+// methods the slot's start received.
+func connectorListFixture(t *testing.T, methods map[string]desktop.Method, out *wire.ComputerConnectorOpened) *desktop.Outcome {
 	t.Helper()
 	e := out.Execution
 	in := wire.ComputerListRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "list", WorkspaceId: "work", RelativePath: "."}
-	return computerInvoke(t, s.slotNow().Attachment().route.Methods(s.root.peer)["computer.workspace.list"], in)
+	return computerInvoke(t, methods["computer.workspace.list"], in)
 }
 func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 	s, j, native, endpoint, in := newConnectorFixture(t)
-	out, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := connectorOpen(t, s, "open", in)
 	if out.Endpoint.Binding.ConnectorGeneration != in.ConnectorGeneration || out.AdmissionOperationId != "open" || j.publications != 1 {
 		t.Fatal("crossed admission")
 	}
 	route := s.slotNow().Attachment().route
-	if value := connectorListFixture(t, s, out); value.Status != "ok" || native.calls != 1 {
+	if value := connectorListFixture(t, endpoint.methods, out); value.Status != "ok" || native.calls != 1 {
 		t.Fatal("list did not reach selected owner", value)
 	}
 	if _, err := s.slotNow().Attachment().owner.Reconnect(context.Background()); err != nil || s.slotNow().Attachment().route != route {
@@ -298,7 +373,7 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 func TestComputerConnectorRejectsLateAuthorityAndLostPublication(t *testing.T) {
 	for _, mode := range []string{"before", "during", "disclosure", "lost", "foreign"} {
 		t.Run(mode, func(t *testing.T) {
-			s, j, native, _, in := newConnectorFixture(t)
+			s, j, native, endpoint, in := newConnectorFixture(t)
 			switch mode {
 			case "before":
 				s.root.guard.deactivate()
@@ -316,7 +391,7 @@ func TestComputerConnectorRejectsLateAuthorityAndLostPublication(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if value := connectorListFixture(t, s, out); value.Status == "ok" {
+				if value := connectorListFixture(t, endpoint.methods, out); value.Status == "ok" {
 					t.Fatal("stale disclosure")
 				}
 				return
@@ -340,21 +415,18 @@ func TestComputerConnectorRejectsLateAuthorityAndLostPublication(t *testing.T) {
 }
 func TestComputerConnectorCloseFailureRetainsFenceAndNeverRetries(t *testing.T) {
 	s, j, _, endpoint, in := newConnectorFixture(t)
-	out, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := connectorOpen(t, s, "open", in)
 	endpoint.fail = true
-	if _, err = s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err == nil {
+	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err == nil {
 		t.Fatal("unknown close accepted")
 	}
-	if _, err = s.slotNow().Attachment().owner.Reconnect(context.Background()); err == nil {
+	if _, err := s.slotNow().Attachment().owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("close retained positive authority")
 	}
-	if err = s.Shutdown(); err == nil || endpoint.closes != 1 || j.withdrawals != 1 {
+	if err := s.Shutdown(); err == nil || endpoint.closes != 1 || j.withdrawals != 1 {
 		t.Fatal("shutdown replayed unknown close")
 	}
-	if _, err = s.Open(context.Background(), "new", in); err == nil {
+	if _, err := s.Open(context.Background(), "new", in); err == nil {
 		t.Fatal("unknown slot replaced")
 	}
 }
@@ -392,10 +464,7 @@ func TestComputerConnectorShutdownBoundsBusyStart(t *testing.T) {
 }
 func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
-	out, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := connectorOpen(t, s, "open", in)
 	s.root.guard.mu.Lock()
 	s.root.guard.active = true
 	previous := s.root.guard.revision
@@ -416,7 +485,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	}
 	e := out.Execution
 	body, _ := json.Marshal(wire.ComputerListRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "during-close", WorkspaceId: "work", RelativePath: "."})
-	value, requestErr := s.slotNow().Attachment().route.Methods(s.root.peer)["computer.workspace.list"].Handle(context.Background(), desktop.Request{RequestID: "during-close", Body: body})
+	value, requestErr := endpoint.methods["computer.workspace.list"].Handle(context.Background(), desktop.Request{RequestID: "during-close", Body: body})
 	if requestErr == nil && value != nil && value.Status == "ok" {
 		close(endpoint.release)
 		<-done
@@ -557,10 +626,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	challenge := sha256.Sum256([]byte("visible-challenge"))
 	in.ChallengeSha256 = new(string)
 	*in.ChallengeSha256 = hex.EncodeToString(challenge[:])
-	opened, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	opened := connectorOpen(t, s, "open", in)
 	methods := s.Methods()
 	binding := opened.Endpoint.Binding
 	type operation struct {
@@ -736,10 +802,7 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 	}
 	challenge := hash("visible-challenge")
 	in.ChallengeSha256 = &challenge
-	opened, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	opened := connectorOpen(t, s, "open", in)
 	out, err := verificationInvoke(t, endpoint.methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "check-call"})
 	verificationState(t, out, err)
 	proof, err := s.slotNow().Attachment().owner.CurrentVerification(context.Background())
@@ -814,10 +877,7 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 // free. A shutdown whose own context ends while waiting retires nothing.
 func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testing.T) {
 	s, j, _, endpoint, in := newConnectorFixture(t)
-	_, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	connectorOpen(t, s, "open", in)
 	current := func() bool {
 		var live bool
 		guard := s.slotNow().Attachment().guard
@@ -986,10 +1046,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		endpoint.methods = methods
 		return endpoint, nil
 	}
-	opened, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	opened := connectorOpen(t, s, "open", in)
 	if len(synchronous) != len(probes) || len(probes) == 0 {
 		t.Fatalf("probed %d of %d handlers", len(synchronous), len(probes))
 	}
@@ -1150,9 +1207,7 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 		{"no ledger", `{"recovery":"unavailable","binding":{"buildId":"golden-build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`,
 			"c3c10baf8cf853549fc54390c7d3b69da0dce61d1a8b11f2abfb9e6483cffe41", func(t *testing.T) *computerConnector {
 				s, _, _, _, in := newConnectorFixture(t)
-				if _, err := s.Open(context.Background(), "open", in); err != nil {
-					t.Fatal(err)
-				}
+				connectorOpen(t, s, "open", in)
 				return s
 			}},
 		{"settled ledger", `{"recovery":"settled","binding":{"buildId":"golden-build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`,
@@ -1163,7 +1218,7 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := test.open(t)
-			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(s.slotNow().Opened().Endpoint.Binding)})
+			closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, s).current(t).Endpoint.Binding})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1229,9 +1284,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	if got := connectorRegistry(s.Methods()); !slices.Equal(got, host) {
 		t.Fatalf("host registry changed:\n%s", strings.Join(got, "\n"))
 	}
-	if _, err := s.Open(context.Background(), "open", in); err != nil {
-		t.Fatal(err)
-	}
+	connectorOpen(t, s, "open", in)
 	t.Cleanup(func() { _ = s.Shutdown() })
 	socket := []string{
 		"computer.connector.catalogueverify concurrent=false",
@@ -1385,10 +1438,7 @@ func TestComputerConnectorProductionCloseJoinsRenewalWithoutRootPublicationLock(
 	for _, path := range []string{"close", "shutdown"} {
 		t.Run(path, func(t *testing.T) {
 			s, j, _, endpoint, in := newConnectorFixture(t)
-			out, err := s.Open(context.Background(), "open", in)
-			if err != nil {
-				t.Fatal(err)
-			}
+			out := connectorOpen(t, s, "open", in)
 			if cancel, done := s.sessionFixture().Renewal(); cancel == nil || done == nil {
 				t.Fatal("open started no renewal")
 			}

@@ -399,7 +399,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 	for _, mode := range []string{"renewed", "expired", "revoked"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newParticipantConnectorFixture(t)
-			s, _ := f.connector(t, "backend")
+			s, endpoint := f.connector(t, "backend")
 			in := f.open("4")
 			first := participantCycle(t, s, f.clock, in, "first")
 			original := f.approval.ExpiresAt
@@ -440,7 +440,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 				}
 			}
 			e := out.Execution
-			catalogue := computerInvoke(t, s.slotNow().Attachment().route.Methods(s.root.peer)["computer.workspace.catalogue"],
+			catalogue := computerInvoke(t, endpoint.methods["computer.workspace.catalogue"],
 				wire.ComputerCatalogueRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "catalogue"})
 			// Process observation reads the same lease snapshot (observe.go).
 			lease, leaseErr := s.slotNow().Attachment().route.admit(context.Background(), authority.List)

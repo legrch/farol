@@ -41,6 +41,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			s, journal, child, launch := processWireFixture(t)
 			start := processWireStarted(t, s)
 			originalSlot := s.slotNow()
+			original := *connectorEndpointOf(t, s).current(t)
 			revision := s.root.guard.revision
 			child.cancelIO = func() {
 				switch change {
@@ -56,9 +57,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 					if err := s.closeSlot(context.Background(), ""); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := s.Open(context.Background(), "cancel-successor", launch); err != nil {
-						t.Fatal(err)
-					}
+					connectorOpen(t, s, "cancel-successor", launch)
 				}
 			}
 			out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-original", start.OperationId, start.Handle)
@@ -82,11 +81,11 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 				if err := s.closeSlot(context.Background(), ""); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := s.Open(context.Background(), "cancel-successor", launch); err != nil {
-					t.Fatal(err)
-				}
+				connectorOpen(t, s, "cancel-successor", launch)
 			}
-			if s.slotNow() == originalSlot || s.slotNow().Host() != originalSlot.Host() {
+			// The wire results show a distinct connector (a new execution) with
+			// identical host metadata (the same binding and launch input).
+			if reopened := connectorEndpointOf(t, s).current(t); reopened.Execution == original.Execution || reopened.Endpoint.Binding != original.Endpoint.Binding {
 				t.Fatal("fixture did not create a distinct connector with identical host metadata")
 			}
 			if out, err := s.cancelProcess(context.Background(), s.slotNow(), "cancel-reconnected", start.OperationId, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" || child.cancels != 1 {

@@ -22,7 +22,7 @@ import (
 // Real root/connector policy with injected stores, endpoint and native ports.
 // These cases do not start an app, backend process, socket or provider.
 func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
-	s, access, reads, _, in := newConnectorFixture(t)
+	s, access, reads, endpoint, in := newConnectorFixture(t)
 	deps, records, writes := chatMutationDependencies()
 	var err error
 	s.mutations, err = settingsMutationIngress(s.root, deps)
@@ -37,7 +37,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 	if err != nil || ceiling.Participant.MutationOwnership != authority.NoOwnership {
 		t.Fatal("read-only participant gained mutation ownership", err)
 	}
-	if result := connectorListFixture(t, s, out); result.Status != "ok" || reads.calls != 1 || access.publications != 1 {
+	if result := connectorListFixture(t, endpoint.methods, out); result.Status != "ok" || reads.calls != 1 || access.publications != 1 {
 		t.Fatal("read-only connector did not list its approved workspace", result)
 	}
 	if result, err := s.mutate(context.Background(), s.slotNow(), "denied-write", "call", connectorWriteFixture()); err == nil || result != nil || records.admits != 0 || writes.calls != 0 {

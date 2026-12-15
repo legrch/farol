@@ -19,9 +19,7 @@ func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connecto
 	journal.approval.Capabilities = append(journal.approval.Capabilities, authority.Read)
 	s.root.publication.approval = journal.approval.Clone()
 	journal.PutApproval(journal.approval)
-	if _, err := s.Open(context.Background(), "open", in); err != nil {
-		t.Fatal(err)
-	}
+	connectorOpen(t, s, "open", in)
 	reader, err := s.mutationObservation(context.Background(), s.slotNow())
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +71,7 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 			case "withdrawn":
 				s.slotNow().Attachment().guard.Close()
 			case "revoked":
-				journal.RevokeParticipant(s.slotNow().Opened().Execution.ParticipantID)
+				journal.RevokeParticipant(connectorEndpointOf(t, s).opened(t).Execution.ParticipantID)
 			case "excluded":
 				journal.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/disposable/note.md"}}
 				journal.PutApproval(journal.approval)
@@ -88,9 +86,7 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 		})
 	}
 	s, _, _, _, in := newConnectorFixture(t) // list-only ceiling
-	if _, err := s.Open(context.Background(), "open", in); err != nil {
-		t.Fatal(err)
-	}
+	connectorOpen(t, s, "open", in)
 	if reader, err := s.mutationObservation(context.Background(), s.slotNow()); err == nil || reader != nil {
 		t.Fatal("list-only connector obtained metadata read", err)
 	}

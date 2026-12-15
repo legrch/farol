@@ -59,7 +59,7 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 			used := s.root.claims().Len()
 			native := s.root.native.(*settingsNativeFixture)
 			calls := native.calls
-			out, err := verificationInvoke(t, s.verificationMethod(s.slotNow()), wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-missing-approval-check"})
+			out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-missing-approval-check"})
 			if mode == "missing" || mode == "already-unknown" {
 				if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(out.Data) != 0 {
 					t.Fatalf("known missing approval became unknown or authorized: %+v %v", out, err)
@@ -114,10 +114,7 @@ func (s *renewalStoreFixture) updateApproval(ctx context.Context, revision uint6
 func renewalFixture(t *testing.T, renewable bool) (*computerConnector, *renewalStoreFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
 	t.Helper()
 	s, store, endpoint, in := unopenedRenewalFixture(t, renewable)
-	out, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := connectorOpen(t, s, "open", in)
 	return s, store, endpoint, out
 }
 
@@ -145,10 +142,7 @@ func TestComputerRenewalFreshOpenAfterIdleWithoutSettingsRead(t *testing.T) {
 					original := s.root.publication.receipt
 					journal := s.journal.(*connectorJournalFixture)
 					if closed {
-						opened, err := s.Open(context.Background(), "first-open", in)
-						if err != nil {
-							t.Fatal(err)
-						}
+						opened := connectorOpen(t, s, "first-open", in)
 						if _, err := s.Close(context.Background(), "first-close", wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil {
 							t.Fatal(err)
 						}
@@ -198,7 +192,9 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 		if got := renewalList(t, endpoint.methods, out.Execution); got.Status != "ok" {
 			t.Fatalf("%dh: %+v", hours, got)
 		}
-		if connectordesktop.BindingToWire(s.slotNow().Opened().Endpoint.Binding) != out.Endpoint.Binding || connectordesktop.ExecutionToWire(s.slotNow().Opened().Execution) != out.Execution ||
+		// The current slot still carries the binding and execution of the
+		// independently kept wire Open result.
+		if slot := connectorSlotHandle(t, s); connectordesktop.BindingToWire(slot.Binding()) != out.Endpoint.Binding || connectordesktop.ExecutionToWire(slot.Execution()) != out.Execution ||
 			s.root.publication.receipt != receipt || !reflect.DeepEqual(s.root.publication.approval, original) {
 			t.Fatal("renewal replaced host, participant or original publication")
 		}

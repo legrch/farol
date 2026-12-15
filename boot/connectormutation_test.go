@@ -10,7 +10,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -19,7 +18,7 @@ import (
 // native effects. It does not launch a backend or qualify a writable MCP route.
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
 	t.Helper()
-	s, access, _, _, in := newConnectorFixture(t)
+	s, access, _, endpoint, in := newConnectorFixture(t)
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
@@ -30,9 +29,7 @@ func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJourn
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Open(context.Background(), "open", in); err != nil {
-		t.Fatal(err)
-	}
+	endpoint.open(t, s, "open", in)
 	return s, access, journal, native, in
 }
 
@@ -40,16 +37,17 @@ func connectorWriteFixture() mutationct.ConnectorRequest {
 	return mutationct.ConnectorRequest{WorkspaceID: "work", Operation: mutationct.Write{RelativePath: "note.md", Content: "new"}}
 }
 
-func reconnectMutationFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) {
+// reconnectMutationFixture closes the endpoint's current slot and opens the
+// next one, returning the reopen's wire result.
+func reconnectMutationFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
 	t.Helper()
-	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(s.slotNow().Opened().Endpoint.Binding)}); err != nil {
+	endpoint := connectorEndpointOf(t, s)
+	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: endpoint.current(t).Endpoint.Binding}); err != nil {
 		t.Fatal(err)
 	}
 	in.RuntimeId = "next-runtime"
 	in.ConnectorGeneration = "9007199254740994"
-	if _, err := s.Open(context.Background(), "reopen", in); err != nil {
-		t.Fatal(err)
-	}
+	return endpoint.open(t, s, "reopen", in)
 }
 
 func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
@@ -68,12 +66,12 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 		}
 	}
 	access.clock.now = access.clock.now.Add(16 * time.Second)
-	reconnectMutationFixture(t, s, in)
+	reopened := reconnectMutationFixture(t, s, in)
 	out, err := s.observeMutation(context.Background(), s.slotNow(), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || out == nil || out.Origin != first.Origin || out.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 || journal.admits != 1 || journal.saves != 1 || journal.loads != 0 || native.calls != 1 {
 		t.Fatal("reconnect changed result, reloaded memory or executed", out, err)
 	}
-	if s.slotNow().Opened().Endpoint.Binding.RuntimeID == out.Origin.RuntimeID || s.slotNow().Opened().Execution.SessionID == out.Origin.SessionID {
+	if reopened.Endpoint.Binding.RuntimeId == out.Origin.RuntimeID || reopened.Execution.SessionId == out.Origin.SessionID {
 		t.Fatal("fixture did not change current correlation")
 	}
 	if err := s.mutations.freezeForRetirement(); err != nil {
@@ -178,9 +176,7 @@ func TestConnectorMutationRootRequiresQualifiedOwnerAndWriteScope(t *testing.T) 
 	}
 	readOnly, _, _, _, in := newConnectorFixture(t)
 	deps, records, effects := chatMutationDependencies()
-	if _, err := readOnly.Open(context.Background(), "read-only-open", in); err != nil {
-		t.Fatal(err)
-	}
+	connectorOpen(t, readOnly, "read-only-open", in)
 	// Attaching a backend after admission cannot widen the original ceiling.
 	readOnly.mutations, _ = settingsMutationIngress(readOnly.root, deps)
 	if out, err := readOnly.mutate(context.Background(), readOnly.slotNow(), "write", "call", connectorWriteFixture()); err == nil || out != nil || records.admits != 0 || effects.calls != 0 {

@@ -22,20 +22,9 @@ import (
 
 // Real existing root, connector and ledger owners; injected journals, endpoint,
 // workspace and process doubles only. No native/host/client closure qualification.
-type recoveryClosingEndpoint struct {
-	connectorEndpoint
-	after func()
-}
-
-func (e recoveryClosingEndpoint) Close(ctx context.Context) error {
-	err := e.connectorEndpoint.Close(ctx)
-	e.after()
-	return err
-}
-
 func closeRecoveryFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) (wire.ComputerConnectorOpen, string) {
 	t.Helper()
-	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(s.slotNow().Opened().Endpoint.Binding)})
+	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, s).current(t).Endpoint.Binding})
 	if err != nil || closed == nil || !closed.Closed || closed.Recovery == nil || desktop.ValidateValue("ComputerConnectorClosed", closed) != nil {
 		t.Fatal("missing successful Close disposition", closed, err)
 	}
@@ -90,9 +79,7 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 		t.Fatal("unknown mutation admitted automatic recovery")
 	}
 	in.RecoveryFrom = nil
-	if _, err := s.Open(context.Background(), "manual", in); err != nil {
-		t.Fatal(err)
-	}
+	connectorOpen(t, s, "manual", in)
 	out, err := s.observeMutation(context.Background(), s.slotNow(), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || out == nil || out.Publication != "memory_only" || s.mutations.fixture().Records()["original"] != record || record.settled || journal.admits != 1 || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("manual observation reset unknown mutation", out, err)
@@ -178,9 +165,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			case "unqualified":
 				s.mutations.dependencies.digester, want = nil, "unavailable"
 			case "shared-authority-unknown":
-				s.sessionFixture().WrapTransport(func(transport port.ConnectorTransport) port.ConnectorTransport {
-					return recoveryClosingEndpoint{connectorEndpoint: transport, after: func() { s.root.unknown = true }}
-				})
+				connectorEndpointOf(t, s).afterClose = func() { s.root.unknown = true }
 				want = "authority_unknown"
 			}
 			s.mutations.fixture().Records()["original"] = record
@@ -352,10 +337,8 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 }
 
 func TestConnectorRecoveryMissingLedgerKeepsManualReadRejoin(t *testing.T) {
-	s, access, _, _, in := newConnectorFixture(t)
-	if _, err := s.Open(context.Background(), "open", in); err != nil {
-		t.Fatal(err)
-	}
+	s, access, _, endpoint, in := newConnectorFixture(t)
+	connectorOpen(t, s, "open", in)
 	in, disposition := closeRecoveryFixture(t, s, in)
 	if disposition != "unavailable" {
 		t.Fatal("missing ledger treated as settled", disposition)
@@ -365,7 +348,7 @@ func TestConnectorRecoveryMissingLedgerKeepsManualReadRejoin(t *testing.T) {
 	}
 	in.RecoveryFrom = nil
 	out, err := s.Open(context.Background(), "manual", in)
-	if err != nil || out == nil || connectorListFixture(t, s, out).Status != "ok" || access.publications != 2 {
+	if err != nil || out == nil || connectorListFixture(t, endpoint.methods, out).Status != "ok" || access.publications != 2 {
 		t.Fatal("missing ledger blocked ordinary manual read rejoin", out, err)
 	}
 }

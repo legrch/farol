@@ -10,7 +10,7 @@ import (
 func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
 	request := connectorShellRequest{WorkspaceID: "work", RelativeCwd: ".", Command: "synthetic command"}
-	current := s.slotNow().Opened().Execution
+	current := connectorEndpointOf(t, s).opened(t).Execution
 	wrong := current
 	wrong.Generation = "999"
 	if _, err := s.startQualifiedShell(context.Background(), s.slotNow(), wrong, "foreground-wrong", "call-wrong", request, native.selectShell); err == nil {

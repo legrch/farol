@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -20,7 +18,7 @@ func stopOwnerFixture(t *testing.T) (*computerConnector, *connectorJournalFixtur
 	t.Helper()
 	s, j, _, _, in := connectorMutationFixture(t)
 	reason := "owner_stop"
-	binding := s.slotNow().Opened().Endpoint.Binding
+	binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 	closed, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason})
 	if err != nil || closed == nil || closed.Recovery == nil || *closed.Recovery != "settled" {
 		t.Fatal("fixture did not close original", closed, err)
@@ -104,14 +102,14 @@ func TestGenericOrFailedCloseCannotProduceOwnerStoppedHealth(t *testing.T) {
 	for _, mode := range []string{"generic", "endpoint-failure", "startup-unknown"} {
 		t.Run(mode, func(t *testing.T) {
 			s, _, _, _, _ := connectorMutationFixture(t)
-			binding := s.slotNow().Opened().Endpoint.Binding
+			binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 			reason := "owner_stop"
 			request := wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason}
 			switch mode {
 			case "generic":
 				request.Reason = nil
 			case "endpoint-failure":
-				s.slotNow().Transport().(*connectorEndpointFixture).fail = true
+				connectorEndpointOf(t, s).fail = true
 			case "startup-unknown":
 				s.sessionFixture().MarkStartupUncertain()
 			}
@@ -134,16 +132,14 @@ func TestOwnerStopRenewalReadAfterGuardClosureKeepsKnownAcknowledgement(t *testi
 		t.Fatal("fixture lacks original renewal scope")
 	}
 	checked := false
-	s.sessionFixture().WrapTransport(func(transport port.ConnectorTransport) port.ConnectorTransport {
-		return recoveryClosingEndpoint{connectorEndpoint: transport, after: func() {
-			called := false
-			err := s.root.withRenewalCurrent(context.Background(), slot.Attachment().renewal, func() error { called = true; return nil })
-			if err == nil || called {
-				t.Fatal("closed guard allowed renewal currentness")
-			}
-			checked = true
-		}}
-	})
+	connectorEndpointOf(t, s).afterClose = func() {
+		called := false
+		err := s.root.withRenewalCurrent(context.Background(), slot.Attachment().renewal, func() error { called = true; return nil })
+		if err == nil || called {
+			t.Fatal("closed guard allowed renewal currentness")
+		}
+		checked = true
+	}
 	reason := "owner_stop"
 	closed, err := s.Close(context.Background(), "owner-stop-after-renewal", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(slot.Opened().Endpoint.Binding), Reason: &reason})
 	if err != nil || closed == nil || !closed.Closed {
@@ -179,10 +175,7 @@ func TestOwnerStopPresentationRefusalCannotEraseAcknowledgedClose(t *testing.T) 
 	callCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s.journal = ownerStopCancelWithdrawJournal{connectorJournalFixture: j, cancel: cancel}
-	opened, err := s.Open(context.Background(), "open", in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	opened := connectorOpen(t, s, "open", in)
 	reason := "owner_stop"
 	closed, err := s.Close(callCtx, "close", wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding, Reason: &reason})
 	if err != nil || closed == nil || !closed.Closed {

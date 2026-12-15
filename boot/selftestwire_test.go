@@ -313,7 +313,7 @@ func TestSelfTestWireRefusesWithoutUsableCurrentSlot(t *testing.T) {
 			return context.Background()
 		}},
 		{"closed slot", func(t *testing.T, r *selfTestWireRig) context.Context {
-			if _, err := r.s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(r.s.slotNow().Opened().Endpoint.Binding)}); err != nil {
+			if _, err := r.s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, r.s).current(t).Endpoint.Binding}); err != nil {
 				t.Fatal(err)
 			}
 			return context.Background()
