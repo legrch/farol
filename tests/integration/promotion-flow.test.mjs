@@ -327,8 +327,12 @@ describe("promotion flow: lease held from the drain check through placement", ()
       admissionGo,
     );
     const admissionOutput = collectOutput(admission);
+    // Subscribe to close at spawn: a child that exits before a later
+    // subscription would otherwise leave the wait hanging until the timeout.
+    const admissionClosed = waitForClose(admission);
     let promotion = null;
     let promotionOutput = () => "";
+    let promotionClosed = null;
 
     try {
       // Admission has checked ("sees no lease") and is now paused, before it
@@ -360,6 +364,7 @@ describe("promotion flow: lease held from the drain check through placement", ()
         promotionRelease,
       );
       promotionOutput = collectOutput(promotion);
+      promotionClosed = waitForClose(promotion);
       await waitForLine(promotion, "ACQUIRED");
       await expect
         .poll(
@@ -384,7 +389,7 @@ describe("promotion flow: lease held from the drain check through placement", ()
       // Admission resumes and tries to start work: it must lose,
       // deterministically, with its own refusal.
       await fs.writeFile(admissionGo, "go");
-      const admissionCode = await waitForClose(admission);
+      const admissionCode = await admissionClosed;
       expect(admissionOutput()).toBe("HELD:false\nREFUSED\n");
       expect(admissionCode).toBe(1);
 
@@ -398,7 +403,7 @@ describe("promotion flow: lease held from the drain check through placement", ()
       );
       expect(stillPromotion).toEqual(heldByPromotion);
       await fs.writeFile(promotionRelease, "release");
-      const promotionCode = await waitForClose(promotion);
+      const promotionCode = await promotionClosed;
       // Promotion started after admission's check and before admission's
       // attempt, so it can only ever have seen a free lease.
       expect(promotionOutput()).toBe("HELD:false\nACQUIRED\nRELEASED\n");
