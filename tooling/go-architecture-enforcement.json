@@ -225,11 +225,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/desktoplauncher.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/emptyrecoverycommand.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1339,12 +1334,6 @@
       "file": "boot/connectorshellscratch.go",
       "detail": "conditions other than err != nil",
       "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/desktoplauncher.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -3754,11 +3743,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/connectorshellscratch.go",
       "detail": "File name outside the admitted vocabulary: connectorshellscratch"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/desktoplauncher.go",
-      "detail": "File name outside the admitted vocabulary: desktoplauncher"
     },
     {
       "code": "GO_FILE_WORD",
