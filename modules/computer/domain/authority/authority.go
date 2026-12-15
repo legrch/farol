@@ -2,7 +2,11 @@
 // current approval snapshots; this package performs no IO or ambient lookup.
 package authority
 
-import "time"
+import (
+	"time"
+
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
+)
 
 type Capability string
 
@@ -185,6 +189,35 @@ func SafeWorkspaceReadDiagnostic(stage, reason string) bool {
 func (f *Failure) Error() string               { return f.Code + " (" + f.Source + ")" }
 func Fail(code, source string) *Failure        { return &Failure{Code: code, Source: source, Retry: "never"} }
 func fail(code string, source Source) *Failure { return Fail(code, string(source)) }
+
+// Kind classifies the failure as a clean refusal, except for the closed set of
+// codes whose meaning is an unknown or unconfirmed effect; a nil receiver is
+// Unknown. It never authorizes retry: Retry stays "never".
+func (f *Failure) Kind() kernel.Kind {
+	if f == nil || unknownEffectCode(f.Code) {
+		return kernel.Unknown
+	}
+	return kernel.Refused
+}
+
+// unknownEffectCode is closed: each code says the effect may have happened or
+// could not be confirmed, so it is never a refusal (AGENTS.md, ADR-0002 section 9).
+func unknownEffectCode(code string) bool {
+	switch code {
+	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED":
+		return true
+	}
+	return false
+}
+
+// FailureCode is the stable machine code the desktop boundary reports; a nil
+// receiver has none.
+func (f *Failure) FailureCode() string {
+	if f == nil {
+		return ""
+	}
+	return f.Code
+}
 
 // Clone returns an independent snapshot suitable for retaining across a yield.
 func (g Grant) Clone() Grant { g.Policy = clonePolicy(g.Policy); return g }

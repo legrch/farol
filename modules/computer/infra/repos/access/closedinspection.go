@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/pkg/descriptor"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
 )
 
@@ -117,4 +118,12 @@ func (*inspectionCallbackFailure) Error() string {
 }
 func (e *inspectionCallbackFailure) Unwrap() error {
 	return errors.Join(unavailable(), e.cause)
+}
+
+// Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
+func (e *inspectionCallbackFailure) Kind() kernel.Kind {
+	if e == nil {
+		return kernel.Unknown
+	}
+	return kernel.Refused
 }

@@ -35,7 +35,7 @@ func connectionCheckOutcome(value any, err error) (*desktop.Outcome, error) {
 	default:
 		// An unexpected native, journal or publication error does not prove
 		// that a known effect was not dispatched.
-		return ingressOutcome(value, err)
+		return desktop.Result(value, err)
 	}
 }
 func checkPrepareResponse(e check.Entry, prompt string) any {

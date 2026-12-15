@@ -53,17 +53,17 @@ func (s *computerConnector) pollingMethod() desktop.Method {
 			return desktop.InvalidRequest()
 		}
 		if err := s.enter(ctx); err != nil {
-			return ingressOutcome(nil, err)
+			return desktop.Result(nil, err)
 		}
 		defer func() { <-s.effects }()
 		slot := s.current
 		if slot == nil || slot.closing || slot.startupUncertain || input.Binding != slot.opened.Endpoint.Binding {
-			return ingressOutcome(nil, computerUnavailable())
+			return desktop.Result(nil, computerUnavailable())
 		}
 		observed, err := slot.owner.ObservePolling(ctx, connectorsvc.ObservePollingQuery{Cycles: cycles, Errors: errors, LastSuccessMillis: last})
 		if err != nil {
-			return ingressOutcome(nil, err)
+			return desktop.Result(nil, err)
 		}
-		return ingressOutcome(&wire.ComputerConnectorPollingState{Binding: input.Binding, State: string(observed.State), ObservedAtMillis: strconv.FormatUint(observed.ObservedAtMillis, 10), Cycles: pollingDecimal(observed.Cycles), Errors: pollingDecimal(observed.Errors), AgeSeconds: pollingDecimal(observed.AgeSeconds)}, nil)
+		return desktop.Result(&wire.ComputerConnectorPollingState{Binding: input.Binding, State: string(observed.State), ObservedAtMillis: strconv.FormatUint(observed.ObservedAtMillis, 10), Cycles: pollingDecimal(observed.Cycles), Errors: pollingDecimal(observed.Errors), AgeSeconds: pollingDecimal(observed.AgeSeconds)}, nil)
 	}}
 }

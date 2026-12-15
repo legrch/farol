@@ -17,6 +17,7 @@ import (
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
 )
 
@@ -864,5 +865,31 @@ func TestRestoreMustSyncExactObservedFileAndDirectoryBeforeUse(t *testing.T) {
 	after, err := os.ReadFile(filepath.Join(f.root, stateName))
 	if err != nil || string(after) != string(raw) {
 		t.Fatal("restore did not observe the exact original publication")
+	}
+}
+
+func TestCommitFailureKindKeepsAnUnknownOutcomeUnknown(t *testing.T) {
+	cause := errors.New("unclassified native cause")
+	if got := kernel.Of(&CommitFailure{cause: cause}); got != kernel.Refused {
+		t.Fatalf("known commit failure classified %v, want Refused", got)
+	}
+	if got := kernel.Of(&CommitFailure{Unknown: true, cause: cause}); got != kernel.Unknown {
+		t.Fatalf("outcome-unknown commit failure classified %v, want Unknown", got)
+	}
+	if got := kernel.Of(&CommitFailure{}); got != kernel.Refused {
+		t.Fatalf("known commit failure without a cause classified %v, want Refused", got)
+	}
+	if got := (*CommitFailure)(nil).Kind(); got != kernel.Unknown {
+		t.Fatalf("nil commit failure classified %v, want Unknown", got)
+	}
+}
+
+func TestPublicationRefusalKindStaysARefusal(t *testing.T) {
+	err := &publicationRefusal{cause: errors.New("unclassified native cause")}
+	if got := kernel.Of(err); got != kernel.Refused {
+		t.Fatalf("publication refusal classified %v, want Refused", got)
+	}
+	if got := (*publicationRefusal)(nil).Kind(); got != kernel.Unknown {
+		t.Fatalf("nil publication refusal classified %v, want Unknown", got)
 	}
 }

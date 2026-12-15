@@ -48,7 +48,7 @@ func shellRelativeCwd(value string) bool {
 
 func connectorProcessOutcome(value any, err error) (*desktop.Outcome, error) {
 	if err == nil {
-		return ingressOutcome(value, nil)
+		return desktop.Result(value, nil)
 	}
 	var failure *processct.Failure
 	if errors.As(err, &failure) {
