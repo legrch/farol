@@ -1,4 +1,4 @@
-package catalogue
+package model
 
 import (
 	"context"
