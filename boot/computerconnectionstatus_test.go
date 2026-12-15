@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	checkadapter "github.com/legrch/farol/modules/computer/desktop/check"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
@@ -453,17 +455,22 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 		t.Fatal("arm", err)
 	}
 	s.current.closing = true
-	// The explicit host-pipe advance carries the recorded Send to the owner and
-	// maps its classified failure to the outcome the caller sees.
-	ingress := &ComputerIngress{checkOwner: owner}
-	outcome, err := ingress.Methods()["computer.check.advance"].Handle(ctx, desktop.Request{
+	// The explicit host-pipe advance carries the recorded Send to the real owner
+	// and maps its classified failure to the outcome the caller sees. The
+	// recorder keeps the owner's own error, so one Send proves both the
+	// classification and the outcome.
+	recorder := &retainSendRecorder{ConnectionCheckOwner: owner}
+	outcome, err := checkadapter.New(recorder).Methods()["computer.check.advance"].Handle(ctx, desktop.Request{
 		OperationID: "0311add3-b03c-4f89-b916-aea6a0a39243",
 		Body:        []byte(`{"operationId":"` + id + `","stage":"sent"}`),
 	})
 	s.current.closing = false
+	if !errors.Is(recorder.err, check.ErrUnknown) || !errors.Is(recorder.err, check.ErrSendUnrecorded) {
+		t.Fatal("an unrecorded Send was swallowed or not classified", recorder.err)
+	}
 	if err != nil || outcome == nil || outcome.Status != "unknown" ||
 		outcome.Code != "computer_connection_check_send_unrecorded" {
-		t.Fatal("an unrecorded Send was swallowed or its reason is not visible in the check outcome", outcome, err)
+		t.Fatal("the reason is not visible in the check outcome", outcome, err)
 	}
 	if e, ok, err := store.CheckStatus(ctx, id); err != nil || !ok || e.Phase != check.OutcomeUnknown {
 		t.Fatal("the journal does not show the check ended unknown", e.Phase, err)
@@ -475,4 +482,16 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	if _, err = owner.Confirm(ctx, id); err == nil {
 		t.Fatal("an unknown check was confirmed")
 	}
+}
+
+// retainSendRecorder keeps the real owner's RetainSend error for assertion.
+type retainSendRecorder struct {
+	*connectorsvc.ConnectionCheckOwner
+	err error
+}
+
+func (r *retainSendRecorder) RetainSend(ctx context.Context, id string, knownSend bool) (check.Entry, error) {
+	e, err := r.ConnectionCheckOwner.RetainSend(ctx, id, knownSend)
+	r.err = err
+	return e, err
 }
