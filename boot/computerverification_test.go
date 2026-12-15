@@ -13,6 +13,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
@@ -771,4 +772,24 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 			t.Fatal(got, f.state())
 		}
 	})
+}
+
+// verifiedProbeStore is the durable check Store with a probe that runs as
+// VERIFIED is published, and an optional failure of that publication.
+type verifiedProbeStore struct {
+	connectorsvc.ConnectionCheckStore
+	onVerified func()
+	err        error
+}
+
+func (s *verifiedProbeStore) AdvanceConnectionCheck(ctx context.Context, id string, phase check.Phase, receipt *check.Receipt) (check.Entry, bool, error) {
+	if phase == check.Verified {
+		if s.onVerified != nil {
+			s.onVerified()
+		}
+		if s.err != nil {
+			return check.Entry{}, false, s.err
+		}
+	}
+	return s.ConnectionCheckStore.AdvanceConnectionCheck(ctx, id, phase, receipt)
 }

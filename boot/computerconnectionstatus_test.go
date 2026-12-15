@@ -1098,3 +1098,65 @@ func TestConnectionCheckRequestsForAClosedSlotAreRefusedAfterReopen(t *testing.T
 		t.Fatal("a closed slot's request changed the new slot", f.state())
 	}
 }
+
+// P6a pin: only a durably published VERIFIED retires the slot's check. The
+// slot is still armed when VERIFIED is published, and a failed publication
+// leaves it armed.
+func TestConfirmRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		f := newCheckNativeFixture(t, true)
+		base, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(base, "farol-state", "go-core", "computer")
+		if err = os.MkdirAll(root, 0700); err != nil {
+			t.Fatal(err)
+		}
+		store, err := accessrepo.Create(root, accessrepo.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, f.journal.clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		probe := &verifiedProbeStore{ConnectionCheckStore: store}
+		owner := connectorsvc.NewConnectionCheckOwner(probe, f.s, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+		ctx := context.Background()
+		id := "0311add3-b03c-4f89-b916-aea6a0a39245"
+		if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
+			t.Fatal("claim", first, err)
+		}
+		current, err := f.s.CurrentConnectionCheck(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, _, err := owner.Prepare(ctx, id, connectorsvc.ConnectionCheckSelection{
+			Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
+			WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
+			ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
+		})
+		if err != nil || prepared.Scope == nil {
+			t.Fatal("prepare", err)
+		}
+		if _, err = owner.Arm(ctx, id); err != nil {
+			t.Fatal("arm", err)
+		}
+		checkID := prepared.Scope.CheckID
+		out, err := verificationInvoke(t, f.endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &checkID})
+		if state := verificationState(t, out, err); state.CheckId == nil {
+			t.Fatal("the socket did not acknowledge the check")
+		}
+		armed := f.state()
+		atPublication := ""
+		probe.onVerified = func() { atPublication = f.state() }
+		if fail {
+			probe.err = errors.New("verified publication failed")
+		}
+		_, err = owner.Confirm(ctx, id)
+		if atPublication != armed {
+			t.Fatal("the check was retired before VERIFIED was published", atPublication)
+		}
+		if fail && (err == nil || f.state() != armed) || !fail && (err != nil || f.state() != `parent="" expected="" ack="" send=false`) {
+			t.Fatal(fail, err, f.state())
+		}
+	}
+}
