@@ -170,6 +170,13 @@ func (s *Store) ActivateCurrentTransition(ctx context.Context, qualifier Current
 	}, nil
 }
 
+// CurrentContinuityQualified reports only whether CurrentContinuityStatus
+// observes a live qualified continuity; the receipt stays inside the Store.
+func (s *Store) CurrentContinuityQualified(ctx context.Context) error {
+	_, err := s.CurrentContinuityStatus(ctx)
+	return err
+}
+
 // This is an observation, never a credential or provider verification.
 func (s *Store) CurrentContinuityStatus(ctx context.Context) (CurrentTransitionReceipt, error) {
 	s.mutex.Lock()

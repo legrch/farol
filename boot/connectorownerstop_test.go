@@ -201,13 +201,14 @@ func TestComputerIngressRegistersTheStopAndCheckHostPipeMethods(t *testing.T) {
 	for _, name := range []string{
 		"computer.stop.status", "computer.stop.admit", "computer.stop.advance", "computer.stop.refuse",
 		"computer.check.claim", "computer.check.prepare", "computer.check.advance", "computer.check.observe",
+		"computer.continuity.status",
 	} {
 		method, ok := methods[name]
 		if !ok || method.Handle == nil || method.Concurrent {
 			t.Fatalf("%s is not registered as a serialized method: %+v", name, method)
 		}
 	}
-	for name, body := range map[string]string{"computer.stop.status": `{}`, "computer.check.observe": `{"operationId":"check-1"}`} {
+	for name, body := range map[string]string{"computer.stop.status": `{}`, "computer.continuity.status": `{}`, "computer.check.observe": `{"operationId":"check-1"}`} {
 		out, err := methods[name].Handle(context.Background(), desktop.Request{Body: []byte(body)})
 		var failure *workspacect.Failure
 		if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
