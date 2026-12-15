@@ -1417,3 +1417,93 @@ func TestComputerConnectorProductionCloseJoinsRenewalWithoutRootPublicationLock(
 		})
 	}
 }
+
+// connectorOpenWaitsInRefresh reports whether a goroutine is blocked on a
+// mutex inside the approval refresh an Open called.
+func connectorOpenWaitsInRefresh() bool {
+	buffer := make([]byte, 1<<20)
+	for {
+		n := runtime.Stack(buffer, true)
+		if n < len(buffer) {
+			buffer = buffer[:n]
+			break
+		}
+		buffer = make([]byte, 2*len(buffer))
+	}
+	for _, g := range strings.Split(string(buffer), "\n\n") {
+		header, _, _ := strings.Cut(g, "\n")
+		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
+			strings.Contains(g, "(*ComputerIngress).refreshApproval(") && strings.Contains(g, "(*computerConnector).Open(") {
+			return true
+		}
+	}
+	return false
+}
+
+// Lock witness: Open does not hold the root publication lock (effects) when
+// it refreshes approval, which takes and releases that lock itself; it takes
+// it right after and holds it to return. While another holder has the lock,
+// Open waits inside the refresh before any owner approval read or
+// publication. Every effect after the refresh sees the lock held, and the
+// lock is free once Open returns.
+func TestComputerConnectorOpenHoldsRootPublicationLockFromRefreshToReturn(t *testing.T) {
+	s, j, _, _, in := newConnectorFixture(t)
+	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
+	in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
+	p := probeConnectorOpen(s, j)
+	var approvals, publications atomic.Int32
+	var witnessed []string
+	witness := func(step string) {
+		if s.root.effects.TryLock() {
+			s.root.effects.Unlock()
+			witnessed = append(witnessed, step+" free")
+			return
+		}
+		witnessed = append(witnessed, step+" held")
+	}
+	p.onApproval = func() { approvals.Add(1); witness("approval") }
+	j.afterAdmit = func() { publications.Add(1); witness("publish") }
+	p.beforeStart = func() { witness("start") }
+	p.afterLaunch = func() { witness("launch") }
+	s.root.effects.Lock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Open(context.Background(), "open", in)
+		done <- err
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !connectorOpenWaitsInRefresh() {
+		select {
+		case err := <-done:
+			s.root.effects.Unlock()
+			t.Fatal("Open finished while another holder had the root publication lock", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			s.root.effects.Unlock()
+			t.Fatal("Open never waited for the root publication lock inside its approval refresh")
+		}
+		runtime.Gosched()
+	}
+	if approvals.Load() != 0 || publications.Load() != 0 {
+		s.root.effects.Unlock()
+		t.Fatal("Open read approval or published before its refresh took the lock")
+	}
+	s.root.effects.Unlock()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Open did not finish after the lock was released")
+	}
+	want := []string{"approval held", "approval held", "publish held", "start held", "launch held"}
+	if !slices.Equal(witnessed, want) {
+		t.Fatalf("lock witness %v, want %v", witnessed, want)
+	}
+	if !s.root.effects.TryLock() {
+		t.Fatal("Open kept the root publication lock after it returned")
+	}
+	s.root.effects.Unlock()
+}

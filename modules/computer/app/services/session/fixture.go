@@ -4,17 +4,27 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 // Fixture is a test seam over one Service for the boot connector tests that
 // predate this package and set or read slot state directly. It takes no
 // admission, exactly like the field accesses it replaces, and production code
-// never constructs it. It is removed with Scope (P5, P6), when those tests move
+// never constructs it. It is removed with Scope (P6), when those tests move
 // next to the operations they exercise.
 type Fixture[A any] struct{ s *Service[A] }
 
 // FixtureOf returns the test seam of s.
 func FixtureOf[A any](s *Service[A]) Fixture[A] { return Fixture[A]{s: s} }
+
+// Install makes a started slot current, as a completed Open leaves it, with
+// what it reports. It starts no renewal.
+func (f Fixture[A]) Install(spec SlotSpec[A], opened connector.Opened) *Slot[A] {
+	slot := f.s.install(spec)
+	slot.opened = opened
+	slot.startupUncertain = false
+	return slot
+}
 
 // Current reads the current slot without the admission.
 func (f Fixture[A]) Current() *Slot[A] { return f.s.current }

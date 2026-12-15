@@ -1,10 +1,12 @@
 // Package session owns the one connector slot of a backend lifetime: the
 // current slot, the Open attempt window, the closed origin, the original Close
-// acknowledgement and the retained participant. It is their only writer.
+// acknowledgement and the retained participant. It is their only writer, and
+// it owns the Open sequence and its renewal.
 //
 // One injected Admission serializes every operation that reads or changes
 // that state; the Service adds no lock of its own. The lock order is
-// admission -> root publication IO -> host guard -> root guard -> root state.
+// admission -> root publication IO (PublicationGate) -> host guard -> root
+// guard -> root state.
 // Close and Shutdown wait for the renewal join while holding only the
 // admission, never the root publication IO lock the renewal poll takes.
 package session
@@ -36,16 +38,28 @@ type Root[A any] interface {
 
 // Dependencies are the Service's ports. Lifetime is the backend lifetime and
 // Cancel ends it; Unavailable builds the refusal every operation returns.
-// A nil OriginalStop or Restriction refuses the Close that needs it.
+// A nil OriginalStop or Restriction refuses the Close that needs it. The
+// remaining ports serve Open; Timers paces the slot's renewal and Journal
+// reads the retained participant's liveness.
 type Dependencies[A any] struct {
 	Lifetime     context.Context
 	Cancel       context.CancelFunc
 	Admission    port.Admission
 	Clock        port.Clock
+	Timers       port.Timers
 	Root         Root[A]
 	OriginalStop port.OriginalStopValidator
 	Restriction  port.StopRestriction
 	Unavailable  func() error
+
+	Settings port.ConnectorSettings
+	Gate     port.PublicationGate
+	Recovery port.ConnectorRecovery
+	Home     port.ConnectorHome
+	IDs      port.IDs
+	Codec    port.ConnectorCodec
+	Parts    port.ConnectorParts[A, *Slot[A]]
+	Journal  port.AccessRepository
 }
 
 // Service is the only writer of the connector slot state.
@@ -54,10 +68,19 @@ type Service[A any] struct {
 	cancel       context.CancelFunc
 	admission    port.Admission
 	clock        port.Clock
+	timers       port.Timers
 	root         Root[A]
 	originalStop port.OriginalStopValidator
 	restriction  port.StopRestriction
 	unavailable  func() error
+	settings     port.ConnectorSettings
+	gate         port.PublicationGate
+	recovery     port.ConnectorRecovery
+	home         port.ConnectorHome
+	ids          port.IDs
+	codec        port.ConnectorCodec
+	parts        port.ConnectorParts[A, *Slot[A]]
+	journal      port.AccessRepository
 
 	current           *Slot[A]
 	recentOpens       []time.Time // claimed Open attempts inside OpenWindow
@@ -76,11 +99,13 @@ var ErrDependencies = errors.New("session: missing dependency")
 
 // New returns the Service over its ports.
 func New[A any](d Dependencies[A]) (*Service[A], error) {
-	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Root == nil || d.Unavailable == nil {
+	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil || d.Unavailable == nil ||
+		d.Settings == nil || d.Gate == nil || d.Recovery == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil {
 		return nil, ErrDependencies
 	}
-	return &Service[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, root: d.Root,
-		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable}, nil
+	return &Service[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
+		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
+		recovery: d.Recovery, home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal}, nil
 }
 
 // enter takes the one admission. A nil or ended context, or one that ends
