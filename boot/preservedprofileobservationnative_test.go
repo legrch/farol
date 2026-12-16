@@ -109,7 +109,7 @@ func TestPreservedProfileObservationNativeCommandPublishesOnlyCompletedMetadata(
 			in, _ := preservedProfileFixture(t, true)
 			before := snapshotPreservedObservationTree(t, in.Profile.Root)
 			selected := in
-			selected.Profile = ProfileBinding{}
+			selected.Profile = chatport.RecoveryProfile{}
 			selected.Selection.HandoffDigest, selected.Selection.LifecycleDigest, selected.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 			if discover {
 				selected.Selection.Current.Scope.BackendGeneration = ""
@@ -138,7 +138,7 @@ func TestPreservedProfileObservationNativeCommandPublishesOnlyCompletedMetadata(
 			if fault == "short-output" || fault == "late-output" {
 				out = &preservedObservationOutput{short: fault == "short-output", late: fault == "late-output"}
 			}
-			code := runPreservedProfileInspectionDeadline(preservedCommandNativeArgs(in.Profile), r, out, &diagnostic, until, discover)
+			code := runPreservedProfileInspectionDeadline(preservedCommandNativeArgs(ProfileBinding(in.Profile)), r, out, &diagnostic, until, discover)
 			if fault == "exact" {
 				var reply preservedProfileObservationReply
 				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {
@@ -201,7 +201,7 @@ func TestPreservedProfileObservationNativeOriginalPipeDeadlines(t *testing.T) {
 			in, _ := preservedProfileFixture(t, true)
 			before := snapshotPreservedObservationTree(t, in.Profile.Root)
 			request := in
-			request.Profile = ProfileBinding{}
+			request.Profile = chatport.RecoveryProfile{}
 			request.Selection.HandoffDigest, request.Selection.LifecycleDigest, request.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 			raw, err := json.Marshal(request)
 			if err != nil {
@@ -262,7 +262,7 @@ func TestPreservedProfileObservationNativeOriginalPipeDeadlines(t *testing.T) {
 			var diagnostic bytes.Buffer
 			fdsBefore := preservedOpenDescriptors()
 			started := time.Now()
-			code := runPreservedProfileObservationDeadline(preservedCommandNativeArgs(in.Profile), input, output, &diagnostic, started.Add(700*time.Millisecond))
+			code := runPreservedProfileObservationDeadline(preservedCommandNativeArgs(ProfileBinding(in.Profile)), input, output, &diagnostic, started.Add(700*time.Millisecond))
 			elapsed := time.Since(started)
 			// The command closed every descriptor it opened, its stream
 			// duplicates included, exactly once; the originals stay the test's.
@@ -309,7 +309,7 @@ func TestPreservedProfileCommandTableTellsDiscoveryAndObservationApart(t *testin
 	in, _ := preservedProfileFixture(t, true)
 	before := snapshotPreservedObservationTree(t, in.Profile.Root)
 	selected := in
-	selected.Profile = ProfileBinding{}
+	selected.Profile = chatport.RecoveryProfile{}
 	selected.Selection.HandoffDigest, selected.Selection.LifecycleDigest, selected.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 	original := selected
 	empty := selected
@@ -335,7 +335,7 @@ func TestPreservedProfileCommandTableTellsDiscoveryAndObservationApart(t *testin
 			r := &preservedTableInput{preservedCommandInput{Reader: bytes.NewReader(append(raw, '\n'))}}
 			var w preservedTableOutput
 			var diagnostic bytes.Buffer
-			code := Run(append([]string{c.command}, preservedCommandNativeArgs(in.Profile)...), r, &w, &diagnostic)
+			code := Run(append([]string{c.command}, preservedCommandNativeArgs(ProfileBinding(in.Profile))...), r, &w, &diagnostic)
 			if c.confirmed {
 				var reply preservedProfileObservationReply
 				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {

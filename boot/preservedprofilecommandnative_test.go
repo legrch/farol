@@ -168,9 +168,9 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			var oldChat NativeRoot
 			var archiveBefore map[string]emptyRecoveryFile
 			if err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
-				oldChat = v.Chat
+				oldChat = NativeRoot(v.Chat)
 				var err error
-				archiveBefore, err = emptyRecoveryArchiveFiles(ctx, v.Chat)
+				archiveBefore, err = emptyRecoveryArchiveFiles(ctx, NativeRoot(v.Chat))
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -182,7 +182,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			}
 			profile := in.Profile
 			request := in
-			request.Profile = ProfileBinding{}
+			request.Profile = chatport.RecoveryProfile{}
 			raw, err := json.Marshal(request)
 			if err != nil {
 				t.Fatal(err)
@@ -238,7 +238,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 					t.Fatal(err)
 				}
 			}
-			p.start(t, preservedCommandNativeArgs(profile), deadline, fault == "exact", output)
+			p.start(t, preservedCommandNativeArgs(ProfileBinding(profile)), deadline, fault == "exact", output)
 			p.send(t, append(raw, '\n'))
 			if strings.HasPrefix(fault, "publication-") {
 				// No publication reached the observer, so it sent no ACK: the
@@ -253,7 +253,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 						t.Fatal("a short publication delivered bytes", err, len(remaining))
 					}
 				}
-				requireOnlyCapturedAndFenced(t, profile)
+				requireOnlyCapturedAndFenced(t, ProfileBinding(profile))
 				requirePreservedArchiveAndPending(t, ctx, in, oldChat, archiveBefore)
 				return
 			}
@@ -380,12 +380,12 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			// the captured transition and the fence; the final failures failed
 			// after the ACK was durable.
 			if !success && !finalFailure {
-				requireOnlyCapturedAndFenced(t, profile)
+				requireOnlyCapturedAndFenced(t, ProfileBinding(profile))
 			}
 			requirePreservedArchiveAndPending(t, ctx, in, oldChat, archiveBefore)
 			// Command success still lacks the real host terminal/marker handoff.
 			beforeWriter := recoverySnapshot(t, profile.Root)
-			writer, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: profile, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
+			writer, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: ProfileBinding(profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
 			if writer != nil {
 				writer.Close()
 				t.Fatal("pending maintenance published a normal writer")
@@ -497,7 +497,7 @@ func TestPreservedProfileCommandNativeUnsupportedFileBeforeEffects(t *testing.T)
 	}
 	defer file.Close()
 	var diagnostics bytes.Buffer
-	if code := runPreservedProfilePreparation(preservedCommandNativeArgs(in.Profile), file, preservedCommandUntouched{}, &diagnostics); code != 2 || !reflect.DeepEqual(before, recoverySnapshot(t, in.Profile.Root)) {
+	if code := runPreservedProfilePreparation(preservedCommandNativeArgs(ProfileBinding(in.Profile)), file, preservedCommandUntouched{}, &diagnostics); code != 2 || !reflect.DeepEqual(before, recoverySnapshot(t, in.Profile.Root)) {
 		t.Fatal("regular file stream reached preparation", code)
 	}
 }
@@ -509,7 +509,7 @@ func TestPreservedProfileCommandNativeBlockedPublicationKeepsPendingAndArchive(t
 	var oldChat NativeRoot
 	var before map[string]emptyRecoveryFile
 	if err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
-		oldChat = v.Chat
+		oldChat = NativeRoot(v.Chat)
 		var err error
 		before, err = emptyRecoveryArchiveFiles(ctx, oldChat)
 		return err
@@ -519,12 +519,12 @@ func TestPreservedProfileCommandNativeBlockedPublicationKeepsPendingAndArchive(t
 	p := newPreservedCommandPipe(t)
 	fillPreservedCommandPipe(t, p.output)
 	request := in
-	request.Profile = ProfileBinding{}
+	request.Profile = chatport.RecoveryProfile{}
 	raw, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.start(t, preservedCommandNativeArgs(in.Profile), time.Now().Add(700*time.Millisecond), false, p.output)
+	p.start(t, preservedCommandNativeArgs(ProfileBinding(in.Profile)), time.Now().Add(700*time.Millisecond), false, p.output)
 	p.send(t, append(raw, '\n'))
 	terminal := p.finish(t, 1)
 	if terminal.elapsed < 650*time.Millisecond {
@@ -544,7 +544,7 @@ func TestPreservedProfileCommandNativeRejectsChangedIndependentSelectionsWithout
 			in, _ := preservedProfileFixture(t, true)
 			before := recoverySnapshot(t, in.Profile.Root)
 			profile := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = chatport.RecoveryProfile{}
 			switch changed {
 			case "access-digest":
 				in.AccessDigest[0]++
@@ -560,7 +560,7 @@ func TestPreservedProfileCommandNativeRejectsChangedIndependentSelectionsWithout
 				t.Fatal(err)
 			}
 			p := newPreservedCommandPipe(t)
-			p.start(t, preservedCommandNativeArgs(profile), time.Now().Add(3*time.Second), false, p.output)
+			p.start(t, preservedCommandNativeArgs(ProfileBinding(profile)), time.Now().Add(3*time.Second), false, p.output)
 			p.send(t, append(raw, '\n'))
 			p.finish(t, 1)
 			output, err := io.ReadAll(p.reader)
@@ -585,7 +585,7 @@ func TestPreservedProfileCommandNativeRejectsNoncanonicalOwnerBindingsBeforeEffe
 			}
 			profile := in.Profile
 			request := in
-			request.Profile = ProfileBinding{}
+			request.Profile = chatport.RecoveryProfile{}
 			raw, err := json.Marshal(request)
 			if err != nil {
 				t.Fatal(err)
@@ -648,7 +648,7 @@ func TestPreservedProfileCommandNativeRejectsNoncanonicalOwnerBindingsBeforeEffe
 			before := snapshotPreservedObservationTree(t, profile.Root)
 			workBefore := snapshotPreservedObservationTree(t, workspace)
 			p := newPreservedCommandPipe(t)
-			p.start(t, preservedCommandNativeArgs(profile), time.Now().Add(3*time.Second), true, p.output)
+			p.start(t, preservedCommandNativeArgs(ProfileBinding(profile)), time.Now().Add(3*time.Second), true, p.output)
 			p.send(t, append(raw, '\n'))
 			p.finish(t, 2)
 			output, err := io.ReadAll(p.reader)

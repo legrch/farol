@@ -174,7 +174,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				in.Mutations = []chatport.ComputerOwnerRecord{}
 			}
 			profile := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = chatport.RecoveryProfile{}
 			in.Selection.HandoffDigest, in.Selection.LifecycleDigest, in.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 			fixture := struct {
 				Input                                   preservedProfileInspectionInput
@@ -184,7 +184,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				PreservedProfile, PreviousConfirmedQuit bool
 				QuitAbsent                              bool `json:",omitempty"`
 			}{
-				Input: in, Profile: profile,
+				Input: in, Profile: ProfileBinding(profile),
 				ExpectedRunSha256: hex.EncodeToString(sumFixture(run)), ExpectedConfigSha256: hex.EncodeToString(sumFixture(config)),
 				ExpectedQuitSha256: expectedQuitSha256, PreservedProfile: true,
 				PreviousConfirmedQuit: scenario.previousConfirmedQuit, QuitAbsent: scenario.quitAbsent,
@@ -385,7 +385,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 			}
 			unchangedPreservedObservationTree(t, workspace, beforeWorkspace)
 			retainedArchive := snapshotPreservedObservationTree(t, archive)
-			launch := NativeLaunch{Profile: profile, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: base, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-preserved-cold-host", ChildLaunchID: "qualified-preserved-cold-child", PreviousHostDrainConfirmed: true}
+			launch := NativeLaunch{Profile: ProfileBinding(profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: base, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-preserved-cold-host", ChildLaunchID: "qualified-preserved-cold-child", PreviousHostDrainConfirmed: true}
 			next, err := NewNativeRuntime(ctx, launch, "qualified-preserved-cold")
 			if err != nil {
 				t.Fatal("new real terminal handoff did not admit cold Go", err)

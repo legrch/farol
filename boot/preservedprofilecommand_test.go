@@ -10,8 +10,119 @@ import (
 	"testing"
 	"time"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
+	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	"github.com/legrch/farol/modules/chat/app/services/preservation"
+	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 )
+
+// Test-only renames of the family's values that moved to Chat, so the
+// existing tests read unchanged.
+type (
+	preservedProfileInspectionInput = chatport.PreservedRecoveryInput
+	preservedProfileInspection      = chatport.PreservedRecoveryInspection
+)
+
+// preservedProfileObservationReply is the observation's output line, as the
+// adapter writes it.
+type preservedProfileObservationReply struct {
+	Schema             string                              `json:"schema"`
+	BuildID            string                              `json:"buildId"`
+	Selection          chatport.PreservedRecoverySelection `json:"selection"`
+	RecoveryAuthorized bool                                `json:"recoveryAuthorized"`
+}
+
+// The family's entry points now live in the Chat recovery adapter and the
+// preservation service, composed exactly as boot registers them. These
+// test-only shims keep the existing tests' calls; each adds nothing but the
+// composition.
+func runPreservedProfilePreparation(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	return recoverycommand.RunPreserve(chatRecovery(), args, in, out, diagnostics)
+}
+
+func runPreservedProfileObservation(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	return recoverycommand.RunObserve(chatRecovery(), args, in, out, diagnostics)
+}
+
+func runPreservedProfileDiscovery(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	return recoverycommand.RunDiscover(chatRecovery(), args, in, out, diagnostics)
+}
+
+// preservedDeadlineRecovery is the composition whose deadline starts at entry,
+// Timeout before deadline. The removed private deadline seam compared its
+// budget against the real clock, so every later read is the real clock.
+func preservedDeadlineRecovery(deadline time.Time) recoverycommand.Dependencies {
+	d := chatRecovery()
+	started := false
+	d.Now = func() time.Time {
+		if !started {
+			started = true
+			return deadline.Add(-recoverycommand.Timeout)
+		}
+		return time.Now()
+	}
+	return d
+}
+
+func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, diagnostics io.Writer, deadline time.Time) int {
+	return recoverycommand.RunPreserve(preservedDeadlineRecovery(deadline), args, in, out, diagnostics)
+}
+
+func runPreservedProfileObservationDeadline(args []string, in io.Reader, out, diagnostics io.Writer, until time.Time) int {
+	return recoverycommand.RunObserve(preservedDeadlineRecovery(until), args, in, out, diagnostics)
+}
+
+func runPreservedProfileDiscoveryDeadline(args []string, in io.Reader, out, diagnostics io.Writer, until time.Time) int {
+	return recoverycommand.RunDiscover(preservedDeadlineRecovery(until), args, in, out, diagnostics)
+}
+
+func runPreservedProfileInspectionDeadline(args []string, in io.Reader, out, diagnostics io.Writer, until time.Time, discover bool) int {
+	if discover {
+		return runPreservedProfileDiscoveryDeadline(args, in, out, diagnostics, until)
+	}
+	return runPreservedProfileObservationDeadline(args, in, out, diagnostics, until)
+}
+
+func bindPreservedProfileContext(ctx context.Context) (context.Context, error) {
+	return preservation.Bind(ctx, time.Now)
+}
+
+func inspectPreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {
+	_, err := chatPreservation().Inspect(ctx, preservation.InspectQuery{Input: in, Visit: visit})
+	return err
+}
+
+func observePreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {
+	_, err := chatPreservation().Observe(ctx, preservation.ObserveQuery{Input: in, Visit: visit})
+	return err
+}
+
+func discoverPreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {
+	_, err := chatPreservation().Discover(ctx, preservation.DiscoverQuery{Input: in, Visit: visit})
+	return err
+}
+
+// The host callback acknowledges the publication it was given; a nil callback
+// stays nil.
+func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileInspectionInput, hostACK func(chatport.HandoffPublication) error) (wire.CoreRetirementAcknowledged, error) {
+	cmd := preservation.PreserveCommand{Input: in}
+	if hostACK != nil {
+		cmd.Host = func(p chatport.HandoffPublication) (chatport.HandoffPublication, error) { return p, hostACK(p) }
+	}
+	result, err := chatPreservation().Preserve(ctx, cmd)
+	if err != nil {
+		return wire.CoreRetirementAcknowledged{}, err
+	}
+	a := result.Acknowledgement
+	return wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}, nil
+}
+
+func selectPreservedProfilePlan(s chatport.PreservedRecoverySelection, o chatport.PreservedRecoveryObservation, head *chatport.HandoffHead, retired *archive.RecordedEmptyRetirement) (*chatport.PreservedRecoveryPlan, error) {
+	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, emptyrecovery.Planner{})
+}
 
 type preservedCommandInput struct {
 	io.Reader
@@ -182,96 +293,6 @@ func TestPreservedProfileCommandExpiredDeadlineCannotBecomeInputOrSuccess(t *tes
 		if code != 1 || out.Len() != 0 || diagnostics.String() != "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n" {
 			t.Fatal("expired budget was not safely refused", code, diagnostics.String())
 		}
-	}
-}
-
-// Only wire correlation is exercised here. Complete zero structs do not grant
-// domain validity or native eligibility; the existing inspections still do.
-func preservedBindingWireFixture(t *testing.T) (preservedProfileInspectionInput, []byte) {
-	t.Helper()
-	var selected preservedProfileInspectionInput
-	if err := json.Unmarshal([]byte(`{"Mutations":[{"Binding":{"Identity":{"OperationID":"operation","OwnerID":"owner","Scope":"owner-settings","ProfileID":"profile","ComputerID":"computer"},"WorkspaceID":"workspace","RequestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ComputerGeneration":1,"RelativePath":"note.md"}}]}`), &selected); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := json.Marshal(selected)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return selected, raw
-}
-
-func TestPreservedProfileIntentBindingWireComparison(t *testing.T) {
-	selected, canonical := preservedBindingWireFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if !preservedProfileIntentBindingsMatch(ctx, canonical, selected) {
-		t.Fatal("complete native binding refused")
-	}
-	var frame map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(canonical))
-	decoder.UseNumber()
-	if err := decoder.Decode(&frame); err != nil {
-		t.Fatal(err)
-	}
-	binding := frame["Mutations"].([]any)[0].(map[string]any)["Binding"].(map[string]any)
-	identity := binding["Identity"].(map[string]any)
-	for _, key := range []string{"SessionID", "TaskID", "TaskEpoch", "ParticipantID"} {
-		delete(identity, key)
-	}
-	omitted, err := json.Marshal(frame)
-	if err != nil || !preservedProfileIntentBindingsMatch(ctx, omitted, selected) {
-		t.Fatal("existing four omitted Identity zeros refused", err)
-	}
-	for _, field := range []string{"Identity", "Connector", "ComputerGeneration", "WorkspaceID", "RequestDigest", "RelativePath"} {
-		t.Run("missing-"+field, func(t *testing.T) {
-			var value map[string]any
-			if json.Unmarshal(canonical, &value) != nil {
-				t.Fatal("fixture JSON")
-			}
-			binding := value["Mutations"].([]any)[0].(map[string]any)["Binding"].(map[string]any)
-			delete(binding, field)
-			raw, err := json.Marshal(value)
-			if err != nil || preservedProfileIntentBindingsMatch(ctx, raw, selected) {
-				t.Fatal("omitted native binding field admitted", err)
-			}
-		})
-	}
-	for _, value := range []any{nil, map[string]any{}, map[string]any{"SessionID": ""}} {
-		binding["Connector"] = value
-		raw, err := json.Marshal(frame)
-		if err != nil || preservedProfileIntentBindingsMatch(ctx, raw, selected) {
-			t.Fatal("noncanonical Connector admitted", err)
-		}
-	}
-	// An explicit null is not one of the four omitted defaults accepted by the
-	// host codec, even though Go's ordinary string decoder would leave zero.
-	identity["SessionID"] = nil
-	var original map[string]any
-	if json.Unmarshal(canonical, &original) != nil {
-		t.Fatal("fixture JSON")
-	}
-	binding["Connector"] = original["Mutations"].([]any)[0].(map[string]any)["Binding"].(map[string]any)["Connector"]
-	raw, err := json.Marshal(frame)
-	if err != nil || preservedProfileIntentBindingsMatch(ctx, raw, selected) {
-		t.Fatal("explicit noncanonical value admitted", err)
-	}
-}
-
-func TestPreservedProfileIntentBindingWireKeepsExactNumbersAndBudget(t *testing.T) {
-	selected, _ := preservedBindingWireFixture(t)
-	selected.Mutations[0].Binding.Connector.Generation = 9007199254740993
-	raw, err := json.Marshal(selected)
-	if err != nil || !preservedProfileIntentBindingsMatch(context.Background(), raw, selected) {
-		t.Fatal("exact wire integer lost", err)
-	}
-	changed := bytes.Replace(raw, []byte("9007199254740993"), []byte("9007199254740992"), 1)
-	if bytes.Equal(raw, changed) || preservedProfileIntentBindingsMatch(context.Background(), changed, selected) {
-		t.Fatal("adjacent integer collapsed through float precision")
-	}
-	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
-	defer cancel()
-	if preservedProfileIntentBindingsMatch(nil, raw, selected) || preservedProfileIntentBindingsMatch(expired, raw, selected) {
-		t.Fatal("missing or expired context admitted")
 	}
 }
 

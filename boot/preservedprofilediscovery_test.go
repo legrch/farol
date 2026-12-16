@@ -15,7 +15,7 @@ import (
 // before qualification without replacing any production implementation.
 func preservedProfileDiscoveryUnopenedInput() preservedProfileInspectionInput {
 	return preservedProfileInspectionInput{
-		Profile: ProfileBinding{ProfileID: "selected-profile", Root: "/farol-discovery-unopened-profile", Device: 7, Inode: 11},
+		Profile: chatport.RecoveryProfile{ProfileID: "selected-profile", Root: "/farol-discovery-unopened-profile", Device: 7, Inode: 11},
 		OwnerID: "selected-owner", ComputerID: "selected-computer", AccessDigest: [32]byte{1},
 		Selection: chatport.PreservedRecoverySelection{
 			OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c",
