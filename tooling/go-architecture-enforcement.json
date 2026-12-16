@@ -1192,19 +1192,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestobservation.go",
       "detail": "conditions other than err != nil",
-      "amount": 22
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestobservation.go",
-      "detail": "for statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestobservation.go",
-      "detail": "switch statements",
-      "amount": 2
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
