@@ -490,3 +490,33 @@ func TestReservedRunStopsTheBudget(t *testing.T) {
 		}
 	})
 }
+
+// A second reserved run while the original runs is unknown at once: it
+// neither reads nor writes the durable parent nor runs a step.
+func TestExecuteReservedRunsOnceWhileRunning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t, context.Background())
+		owner := &blockingOwner{plannedOwner: &plannedOwner{ids: v1IDs}, entered: make(chan struct{}), release: make(chan struct{})}
+		store := &durableStore{}
+		x := h.execution(t, store, passing, owner, 0)
+		if !x.ReserveForStart(context.Background()) {
+			t.Fatal("reservation refused")
+		}
+		done := make(chan Report, 1)
+		go func() { done <- x.ExecuteReserved(context.Background()) }()
+		<-owner.entered
+		if out := x.ExecuteReserved(context.Background()); out.Status != "unknown" || len(out.Steps) != 0 {
+			t.Fatal("second reserved run", out)
+		}
+		store.mu.Lock()
+		loads, saves := store.loads, store.saves
+		store.mu.Unlock()
+		if loads != 1 || saves != 0 {
+			t.Fatal("second reserved run touched the durable parent", loads, saves)
+		}
+		close(owner.release)
+		if out := <-done; out.Status != "partial" || store.saves != 1 || len(owner.calls) != 7 {
+			t.Fatal("original reserved run", out, store.saves)
+		}
+	})
+}
