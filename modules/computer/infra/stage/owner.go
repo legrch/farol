@@ -79,9 +79,12 @@ func (o *Owner) run(ctx context.Context, use func(context.Context, int, profile.
 }
 
 // Run lends the descriptor with its root as the Computer workspace ports
-// name it: the device and inode in decimal. Its one caller, the stage
-// lease, refuses a nil use before it.
+// name it: the device and inode in decimal. A nil use is unavailable before
+// anything is borrowed.
 func (o *Owner) Run(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+	if use == nil {
+		return profile.Fail(profile.Unavailable)
+	}
 	return o.run(ctx, func(ctx context.Context, fd int, root profile.Root) error {
 		return use(ctx, fd, port.Root{Path: root.Path, Device: strconv.FormatUint(root.Device, 10), Inode: strconv.FormatUint(root.Inode, 10)})
 	})

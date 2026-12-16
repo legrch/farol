@@ -99,6 +99,31 @@ func TestOwnerRefusesWhatItCannotLend(t *testing.T) {
 	}
 }
 
+// A qualified owner refuses a nil use before it borrows the descriptor,
+// and still lends it afterwards.
+func TestQualifiedOwnerRefusesANilUseBeforeBorrowing(t *testing.T) {
+	q, _ := qualifiedFixture(t)
+	o, err := New(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	borrowed := false
+	o.release = func(fd int) error {
+		borrowed = true
+		return closeDescriptor(fd)
+	}
+	if err := o.Run(context.Background(), nil); code(err) != profile.Unavailable || borrowed {
+		t.Fatal("nil callback lent", err, borrowed)
+	}
+	used := false
+	if err := o.Run(context.Background(), func(context.Context, int, port.Root) error { used = true; return nil }); err != nil || !used || !borrowed {
+		t.Fatal("the owner stopped lending after a nil callback", err, used, borrowed)
+	}
+	if err := o.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOwnerLendsTheOriginalDescriptorAndCloseJoinsIt(t *testing.T) {
 	q, _ := qualifiedFixture(t)
 	o, err := New(q)
