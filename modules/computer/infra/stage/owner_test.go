@@ -34,13 +34,12 @@ func qualifiedFixture(t *testing.T) (*profile.Qualified, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Cleanups run last first: the qualified profile registered below closes
+	// before the root goes. No test here leaves an unknown native effect
+	// to preserve, so the root goes on failure as well.
 	t.Cleanup(func() {
-		if !t.Failed() {
-			if err := os.RemoveAll(root); err != nil {
-				t.Error(err)
-			}
-		} else {
-			t.Log("retained fixture", root)
+		if err := os.RemoveAll(root); err != nil {
+			t.Error(err)
 		}
 	})
 	for _, name := range []string{"computer", "chat", "task"} {
