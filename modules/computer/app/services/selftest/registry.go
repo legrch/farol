@@ -33,11 +33,11 @@ type SelectExecutionResult struct{ Execution *Execution }
 // SelectExecution retains Execution as the original durable parent of its
 // operation, or returns the parent already retained when its binding is
 // identical. It refuses another binding with ErrConflict, and with
-// ErrUnavailable an execution without a parent or a new operation once 256
-// are retained.
+// ErrUnavailable an execution without a parent, one another service state
+// built, or a new operation once 256 are retained.
 func (v *Service) SelectExecution(_ context.Context, cmd SelectExecutionCommand) (*SelectExecutionResult, error) {
 	selected := cmd.Execution
-	if selected == nil || selected.e == nil {
+	if selected == nil || selected.e == nil || selected.e.v == nil || selected.e.v.s != v.s {
 		return nil, ErrUnavailable
 	}
 	r := v.s.registry

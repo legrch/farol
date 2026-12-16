@@ -129,3 +129,36 @@ func TestRegistryIsSharedByStateCopies(t *testing.T) {
 		t.Fatal("a copy of the State lost the registry")
 	}
 }
+
+// An execution another service state built is neither registered nor
+// recovered here, while services sharing one State select and recover the
+// same original.
+func TestSelectExecutionRefusesAForeignExecution(t *testing.T) {
+	h, other := newHarness(t, context.Background()), newHarness(t, context.Background())
+	foreign := executionFor(t, other, original, "work", "origin")
+	if out, err := h.v.SelectExecution(context.Background(), SelectExecutionCommand{Execution: foreign}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("a foreign execution was registered", out, err)
+	}
+	if out, err := h.v.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: original, Workspace: "work", Generation: "7", Origin: "origin"}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("a foreign execution was recovered", out, err)
+	}
+	if out, err := h.v.SelectExecution(context.Background(), SelectExecutionCommand{Execution: &Execution{e: &execution{binding: testBinding(4)}}}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("an execution without a service was registered", out, err)
+	}
+	copied := State{s: h.v.s}
+	shared, err := New(Dependencies{State: &copied, Ledger: h.l, Gate: h.v.gate, Collectors: h.v.collectors, Valid: h.v.valid, AfterFunc: context.AfterFunc, Timers: systemTimers{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := executionFor(t, h, original, "work", "origin")
+	selected, err := shared.SelectExecution(context.Background(), SelectExecutionCommand{Execution: own})
+	if err != nil || selected.Execution != own {
+		t.Fatal("a service sharing the State refused its execution", err)
+	}
+	if out, err := h.v.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: original, Workspace: "work", Generation: "7", Origin: "origin"}); err != nil || out.Execution != own {
+		t.Fatal("the shared original was not recovered", err)
+	}
+	if out, err := other.v.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: original, Workspace: "work", Generation: "7", Origin: "origin"}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("another state recovered this original", out, err)
+	}
+}
