@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func TestBeginRunAdmitsOneRunAtATime(t *testing.T) {
@@ -185,5 +186,35 @@ func TestCallCopiesEndOnce(t *testing.T) {
 	preflight.End()
 	if h.v.s.preflight != nil {
 		t.Fatal("preflight kept after its call ended")
+	}
+}
+
+func TestRunCopiesAreRefused(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.begin(t)
+	copied := *run
+	if out, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: &copied, OperationID: original, Workspace: "work"}); !errors.Is(err, ErrUnavailable) || out != nil {
+		t.Fatal("a copied run entered a call", out, err)
+	}
+	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: &copied, OperationID: original, Attempt: NewAttempt("work", mutation.ScratchPath(original), 1)}); !errors.Is(err, ErrUnavailable) || out.Admitted {
+		t.Fatal("a copied run admitted scratch", out, err)
+	}
+	call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inside := *run
+	if !h.owns(run) || h.owns(&copied) || h.owns(&inside) {
+		t.Fatal("ownership of the run or a copy")
+	}
+	call.End()
+	if out, err := h.v.AbandonRun(context.Background(), AbandonRunCommand{Run: &copied}); !errors.Is(err, ErrUnavailable) || out != nil {
+		t.Fatal("a copied run abandoned the run", out, err)
+	}
+	if FixtureOf(h.v).Run() != run {
+		t.Fatal("the run is no longer current")
+	}
+	if _, err := h.v.AbandonRun(context.Background(), AbandonRunCommand{Run: run}); err != nil {
+		t.Fatal(err)
 	}
 }
