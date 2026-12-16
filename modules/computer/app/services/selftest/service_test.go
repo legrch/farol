@@ -333,3 +333,44 @@ func TestFencedStepsRefuseBesideAHeldStageOrClosedLedger(t *testing.T) {
 		}
 	}
 }
+
+func TestNewRefusesAStateNewStateDidNotBuild(t *testing.T) {
+	gate := func() Gate { return &sync.Mutex{} }
+	if _, err := New(Dependencies{State: &State{}, Ledger: newLedgerDouble(), Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc}); !errors.Is(err, ErrDependencies) {
+		t.Fatal("service over a State NewState did not build", err)
+	}
+}
+
+func TestStateCopiesShareOneState(t *testing.T) {
+	gate := func() Gate { return &sync.Mutex{} }
+	state, err := NewState(gate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := *state
+	l := newLedgerDouble()
+	v, err := New(Dependencies{State: &copied, Ledger: l, Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.Configure(context.Background(), ConfigureCommand{Baseline: true, Owner: &ownerDouble{}, Lifetime: context.Background()}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := v.BeginRun(context.Background(), BeginRunCommand{OperationID: original, Workspace: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.With(func(h port.LedgerHeld[*Attempt]) {
+		if !state.Pending() {
+			t.Error("the original State missed the run its copy began")
+		}
+		if state.Retire(h.Entry) || copied.Pending() {
+			t.Error("retiring the original State kept the copy's run")
+		}
+	})
+	select {
+	case <-out.Run.Released():
+	default:
+		t.Fatal("retired run not released")
+	}
+}

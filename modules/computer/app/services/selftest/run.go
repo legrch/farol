@@ -15,7 +15,7 @@ import (
 // completes.
 type Run struct {
 	token                port.RunToken // its records keep its address
-	state                *State
+	state                *state
 	service              *Service
 	operation, workspace string
 	ctx                  context.Context
@@ -120,7 +120,7 @@ func (v *Service) AbandonRun(_ context.Context, cmd AbandonRunCommand) (*Abandon
 
 // abandon releases run when it is current, outside every call, no stage is
 // held and its own operation has no record. The caller holds L.
-func (s *State) abandon(run *Run, entry func(string) ledger.Entry) bool {
+func (s *state) abandon(run *Run, entry func(string) ledger.Entry) bool {
 	if s.run != run || run.active || s.stagePending || !entry(run.operation).Missing {
 		return false
 	}
@@ -129,7 +129,7 @@ func (s *State) abandon(run *Run, entry func(string) ledger.Entry) bool {
 }
 
 // release ends the run's fence. The caller holds L.
-func (s *State) release(run *Run) {
+func (s *state) release(run *Run) {
 	s.run = nil
 	close(run.released)
 	run.stop()

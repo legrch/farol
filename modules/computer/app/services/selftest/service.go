@@ -43,8 +43,12 @@ var ErrDependencies = errors.New("selftest: missing dependency")
 var ErrUnavailable = errors.New("selftest: unavailable")
 
 // State is the self-test state the ledger guards. It is built before its
-// ledger, whose rules read it through Pending, Parent and Retire.
-type State struct {
+// ledger, whose rules read it through Pending, Parent and Retire. The state
+// lives behind one pointer, so every copy of a State is the same state.
+type State struct{ s *state }
+
+// state is the self-test state of one Settings mutation owner.
+type state struct {
 	// Set once by Configure, then read under L.
 	baseline bool
 	owner    StageOwner
@@ -68,22 +72,28 @@ func NewState(gate func() Gate) (*State, error) {
 	if g == nil {
 		return nil, ErrDependencies
 	}
-	return &State{parent: &parent{gate: g}}, nil
+	return &State{s: &state{parent: &parent{gate: g}}}, nil
 }
 
 // Pending reports a held stage, run or preflight. The ledger calls it with
 // L held.
-func (s *State) Pending() bool {
-	return s.stagePending || s.run != nil || s.preflight != nil
-}
+func (s *State) Pending() bool { return s.s.Pending() }
 
 // Parent is the diagnostic parent's recovery disposition. The ledger calls
 // it with L held.
-func (s *State) Parent() string { return s.parent.disposition() }
+func (s *State) Parent() string { return s.s.Parent() }
 
 // Retire abandons a run that admitted nothing, then reports the self-test
 // work still held. The ledger calls it once, with L held, when it freezes.
-func (s *State) Retire(entry func(string) ledger.Entry) bool {
+func (s *State) Retire(entry func(string) ledger.Entry) bool { return s.s.Retire(entry) }
+
+func (s *state) Pending() bool {
+	return s.stagePending || s.run != nil || s.preflight != nil
+}
+
+func (s *state) Parent() string { return s.parent.disposition() }
+
+func (s *state) Retire(entry func(string) ledger.Entry) bool {
 	if s.run != nil {
 		s.abandon(s.run, entry)
 	}
@@ -91,12 +101,12 @@ func (s *State) Retire(entry func(string) ledger.Entry) bool {
 }
 
 // closed reports a stage admission closed or a ledger that admits nothing.
-func (s *State) closed(state *ledger.State) bool {
+func (s *state) closed(state *ledger.State) bool {
 	return s.stageClosed || state.Frozen || state.Draining || state.Reserved || state.Retired != nil
 }
 
 // staging reports the stage owner configured and its lifetime live.
-func (s *State) staging() bool {
+func (s *state) staging() bool {
 	return s.baseline && s.owner != nil && s.lifetime != nil && s.lifetime.Err() == nil
 }
 
@@ -117,7 +127,7 @@ type Dependencies struct {
 // Service is the self-test owner of one Settings mutation owner. Its
 // operations never fail but by refusal: a nil error comes with a result.
 type Service struct {
-	s          *State
+	s          *state
 	ledger     port.Ledger[*Attempt]
 	gate       func() Gate
 	collectors func(string) []string
@@ -127,10 +137,10 @@ type Service struct {
 
 // New returns the service over its state and ledger view.
 func New(d Dependencies) (*Service, error) {
-	if d.State == nil || d.Ledger == nil || d.Gate == nil || d.Collectors == nil || d.Valid == nil || d.AfterFunc == nil {
+	if d.State == nil || d.State.s == nil || d.Ledger == nil || d.Gate == nil || d.Collectors == nil || d.Valid == nil || d.AfterFunc == nil {
 		return nil, ErrDependencies
 	}
-	return &Service{s: d.State, ledger: d.Ledger, gate: d.Gate, collectors: d.Collectors, valid: d.Valid, after: d.AfterFunc}, nil
+	return &Service{s: d.State.s, ledger: d.Ledger, gate: d.Gate, collectors: d.Collectors, valid: d.Valid, after: d.AfterFunc}, nil
 }
 
 // ConfigureCommand selects the stage owner of one backend lifetime: whether
@@ -202,7 +212,7 @@ func own(h port.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
 
 // fenced reports run current, idle, live and not cleaning up, with no stage
 // held and the ledger admitting. The caller holds L.
-func (s *State) fenced(h port.LedgerHeld[*Attempt], run *Run) bool {
+func (s *state) fenced(h port.LedgerHeld[*Attempt], run *Run) bool {
 	return run != nil && s.run == run && run.state == s && !run.active && !run.cleanupStarted && run.ctx.Err() == nil && !s.stagePending && !s.closed(h.State())
 }
 

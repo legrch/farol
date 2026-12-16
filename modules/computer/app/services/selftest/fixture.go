@@ -81,7 +81,7 @@ func RunFixtureFor(ctx context.Context, v *Service, operation, workspace string,
 }
 
 // StateFixture is a service's guarded state.
-type StateFixture struct{ s *State }
+type StateFixture struct{ s *state }
 
 // Fixture returns the test seam of v's state.
 func FixtureOf(v *Service) StateFixture { return StateFixture{s: v.s} }
