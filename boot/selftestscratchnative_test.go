@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,9 +15,11 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -752,5 +755,41 @@ func TestNativeScratchLedgerCeilingRefusesBeforeClaim(t *testing.T) {
 	result, err = runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
 	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" || !operationClaimed(runtime.ingress, id) {
 		t.Fatal("creation within the ceiling refused", result, err)
+	}
+}
+
+// R2. A standalone scratch creation claims its operation ID once, in the
+// root's one claim set, with the ledger lock already released. Pinned before
+// the creation leaves boot: the move keeps the lock order R before L.
+func TestNativeScratchClaimsOutsideTheLedgerGate(t *testing.T) {
+	launch, runtime := retirementStorageFixture(t, true)
+	workspace := filepath.Join(launch.Profile.Root, "workspace")
+	if err := os.Mkdir(workspace, 0700); err != nil {
+		t.Fatal(err)
+	}
+	publication := nativeSettingsPublication(t, runtime, workspace, 1)
+	const id = "00000000-0000-4000-8000-000000000005"
+	const ws = "00000000-0000-4000-8000-000000000004"
+	root := runtime.ingress
+	probe := &ledgerProbeGate{root: &root.mu, ledger: runtime.mutations}
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.mu.Lock()
+	root.operations = claims
+	root.mu.Unlock()
+	result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
+	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" {
+		t.Fatal("scratch creation failed", result, err)
+	}
+	root.mu.Lock()
+	free := slices.Clone(probe.free)
+	root.mu.Unlock()
+	if !slices.Equal(free, []bool{true}) || !operationClaimed(root, id) {
+		t.Fatal("scratch creation did not claim exactly once outside the ledger lock", free)
+	}
+	if again, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || again != nil {
+		t.Fatal("replayed scratch operation admitted", again, err)
 	}
 }
