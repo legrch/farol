@@ -40,15 +40,38 @@ func TestProcessOffsetIsCanonicalAndBounded(t *testing.T) {
 	}
 }
 
+// Each case starts from a running window that ProcessResult accepts and
+// changes only the handle, one offset or one lifecycle fact.
 func TestProcessResultRefusesAMismatchedWindow(t *testing.T) {
-	in := wire.ComputerConnectorProcessRead{Handle: "h", StdoutOffset: "0", StderrOffset: "0"}
-	for name, out := range map[string]*processct.ReadResponse{
-		"empty":       nil,
-		"handle":      {Handle: "other"},
-		"offset":      {Handle: "h", StdoutOffset: 1},
-		"exited-live": {Handle: "h", State: processct.Terminal, RootState: processct.RootRunning, Supervisor: processct.SupervisorRunning},
+	execution := domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
+	request := func() wire.ComputerConnectorProcessRead {
+		return wire.ComputerConnectorProcessRead{Execution: ExecutionToWire(execution), CallId: "call", OperationId: "operation", Handle: "h", StdoutOffset: "0", StderrOffset: "0"}
+	}
+	response := func() *processct.ReadResponse {
+		return &processct.ReadResponse{Handle: "h", State: processct.Running, RootState: processct.RootRunning, Supervisor: processct.SupervisorRunning,
+			GroupCleanup: processct.CleanupPending, DescendantCleanup: processct.CleanupPending, StdoutBase64: "b3V0", StdoutNext: 3, StdoutBytes: 3}
+	}
+	if result, err := ProcessResult(execution, request(), response()); err != nil || result == nil || result.Handle != "h" || result.StdoutNext != "3" {
+		t.Fatal("valid running window refused", result, err)
+	}
+	for name, tc := range map[string]struct {
+		request func(*wire.ComputerConnectorProcessRead)
+		out     func(*processct.ReadResponse) *processct.ReadResponse
+	}{
+		"empty":         {out: func(*processct.ReadResponse) *processct.ReadResponse { return nil }},
+		"handle":        {out: func(o *processct.ReadResponse) *processct.ReadResponse { o.Handle = "other"; return o }},
+		"stdout-offset": {request: func(in *wire.ComputerConnectorProcessRead) { in.StdoutOffset = "1" }},
+		"stderr-offset": {request: func(in *wire.ComputerConnectorProcessRead) { in.StderrOffset = "1" }},
+		"waited-live":   {out: func(o *processct.ReadResponse) *processct.ReadResponse { o.RootWaited = true; return o }},
 	} {
-		if result, err := ProcessResult(domain.Execution{}, in, out); result != nil || err == nil {
+		in, out := request(), response()
+		if tc.request != nil {
+			tc.request(&in)
+		}
+		if tc.out != nil {
+			out = tc.out(out)
+		}
+		if result, err := ProcessResult(execution, in, out); result != nil || err == nil {
 			t.Fatal(name)
 		}
 	}

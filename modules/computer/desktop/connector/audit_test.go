@@ -10,14 +10,14 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// Each refusal reuses the valid body and connector that the live audit
+// accepts, and changes only the effect ID or the backend lifetime.
 func TestAuditMethodReportsOnlyObservedPublications(t *testing.T) {
-	method := AuditMethod(context.Background(), func() *processsvc.Connector {
+	connector := func() *processsvc.Connector {
 		return processsvc.NewConnector(processsvc.ConnectorDependencies{Valid: desktop.ValidID})
-	})
-	invalid, _ := desktop.InvalidRequest()
-	if out, err := method.Handle(context.Background(), desktop.Request{OperationID: "effect", Body: []byte("{}")}); err != nil || out.Code != invalid.Code {
-		t.Fatal("an effect ID reached the read-only audit", out, err)
 	}
+	method := AuditMethod(context.Background(), connector)
+	invalid, _ := desktop.InvalidRequest()
 	body, _ := json.Marshal(wire.ComputerProcessAuditRequest{OperationId: "operation", BuildId: "build", RuntimeId: "runtime"})
 	out, err := method.Handle(context.Background(), desktop.Request{Body: body})
 	if err != nil || out.Status != "ok" {
@@ -27,10 +27,13 @@ func TestAuditMethodReportsOnlyObservedPublications(t *testing.T) {
 	if json.Unmarshal(out.Data, &result) != nil || result.State != "not_observed" || result.Fact != nil {
 		t.Fatal("an unobserved operation disclosed a fact", string(out.Data))
 	}
+	if out, err := method.Handle(context.Background(), desktop.Request{OperationID: "effect", Body: body}); err != nil || out.Code != invalid.Code {
+		t.Fatal("an effect ID reached the read-only audit", out, err)
+	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if out, _ := AuditMethod(ended, nil).Handle(context.Background(), desktop.Request{Body: body}); out.Code != invalid.Code {
-		t.Fatal("audit after the backend lifetime")
+	if out, err := AuditMethod(ended, connector).Handle(context.Background(), desktop.Request{Body: body}); err != nil || out.Code != invalid.Code {
+		t.Fatal("audit after the backend lifetime", out, err)
 	}
 }
 

@@ -3,26 +3,47 @@ package process
 import (
 	"context"
 	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/port"
 )
 
+// Each case starts from an acknowledged original whose audit and details
+// disclose, then changes only its acknowledgement or one reference field.
 func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
-	h := newConnectorHarness(t)
-	scope := connectorScopeDouble()
-	result := TerminalResult{Scope: scope, Intent: Intent{OperationID: "operation"}}
-	p := Fixture{Origin: scope, Result: &result}.Attempt()
-	h.stage("operation", p, true)
-	query := AuditQuery{OperationID: "operation", BuildID: scope.Host.BuildID, RuntimeID: scope.Host.RuntimeID}
-	if out, err := h.c.Audit(query); err != nil || out.Observed {
-		t.Fatal("unacknowledged result disclosed")
-	}
-	Edit(p, func(f *Fixture) { f.Publication = "digest" })
-	for _, q := range []AuditQuery{{OperationID: "operation", BuildID: "foreign", RuntimeID: scope.Host.RuntimeID}, {OperationID: "operation", BuildID: scope.Host.BuildID, RuntimeID: "foreign"}, {OperationID: "other", BuildID: scope.Host.BuildID, RuntimeID: scope.Host.RuntimeID}} {
-		if out, _ := h.c.Audit(q); out.Observed {
-			t.Fatal("foreign reference disclosed", q)
-		}
-		if out, _ := h.c.Details(context.Background(), q); out.Available {
-			t.Fatal("foreign details disclosed", q)
-		}
+	for name, change := range map[string]func(h *connectorHarness, p *Attempt, q *AuditQuery){
+		"unacknowledged": func(_ *connectorHarness, p *Attempt, _ *AuditQuery) { Edit(p, func(f *Fixture) { f.Publication = "" }) },
+		"foreign-origin": func(_ *connectorHarness, p *Attempt, _ *AuditQuery) {
+			Edit(p, func(f *Fixture) { f.Origin.Host.BuildID = "foreign" })
+		},
+		// The same acknowledged attempt held under another operation ID.
+		"foreign-operation": func(h *connectorHarness, p *Attempt, q *AuditQuery) {
+			h.l.records["other"] = &recordDouble{attempt: p, settled: true}
+			q.OperationID = "other"
+		},
+		"foreign-build":   func(_ *connectorHarness, _ *Attempt, q *AuditQuery) { q.BuildID = "foreign" },
+		"foreign-runtime": func(_ *connectorHarness, _ *Attempt, q *AuditQuery) { q.RuntimeID = "foreign" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, p, _, capture := capturedFixture(t)
+			if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); err != nil {
+				t.Fatal(err)
+			}
+			scope := p.result.Scope
+			query := AuditQuery{OperationID: "operation", BuildID: scope.Host.BuildID, RuntimeID: scope.Host.RuntimeID}
+			if out, err := h.c.Audit(query); err != nil || !out.Observed || out.Audit.OperationID != "operation" {
+				t.Fatal("acknowledged original was not audited", out, err)
+			}
+			if out, err := h.c.Details(context.Background(), query); err != nil || !out.Available {
+				t.Fatal("acknowledged original had no details", out, err)
+			}
+			h.l.With(func(port.LedgerHeld[*Attempt]) { change(h, p, &query) })
+			if out, err := h.c.Audit(query); err != nil || out.Observed {
+				t.Fatal("audit disclosed", out)
+			}
+			if out, err := h.c.Details(context.Background(), query); err != nil || out.Available {
+				t.Fatal("details disclosed", out)
+			}
+		})
 	}
 }
 
