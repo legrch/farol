@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -432,7 +433,6 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		}
 	}
 	scope := c.scope(connector.Status, testCheck)
-	scope.RuntimeID = "other" // the binding is not compared
 	err := c.waits(func() error {
 		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope})
 		return err
@@ -582,10 +582,81 @@ func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
 	}
 }
 
+// B-RECORD-SCOPE: a Send record whose parent and check ID equal the armed
+// check's but whose scope differs from the armed scope in exactly one field
+// is refused and changes nothing, so a following argument-free status call
+// on the slot's own socket acknowledges nothing. The control row records
+// the Send of the exact armed scope. Mode, Model, Challenge and CheckID are
+// not varied here: another mode records nothing, another model or a
+// challenge is an invalid Status scope, and another check ID is pinned by
+// TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent.
+func TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne(t *testing.T) {
+	rows := []struct {
+		field string
+		vary  func(*connector.Scope)
+	}{
+		{"ScopeDigest", func(s *connector.Scope) { s.ScopeDigest = digestOf("other scope") }},
+		{"BuildID", func(s *connector.Scope) { s.BuildID = digestOf("other build") }},
+		{"BackendGeneration", func(s *connector.Scope) { s.BackendGeneration = "other" }},
+		{"RuntimeID", func(s *connector.Scope) { s.RuntimeID = "other" }},
+		{"ConnectorGeneration", func(s *connector.Scope) { s.ConnectorGeneration = "other" }},
+		{"ComputerGeneration", func(s *connector.Scope) { s.ComputerGeneration = "4" }},
+		{"TunnelID", func(s *connector.Scope) { s.TunnelID = "other" }},
+		{"AppName", func(s *connector.Scope) { s.AppName = "other" }},
+		{"WorkspaceID", func(s *connector.Scope) { s.WorkspaceID = "other" }},
+		{"WorkspaceID", func(s *connector.Scope) { s.WorkspaceID = "" }},
+		{"ChallengeDigest", func(s *connector.Scope) { s.ChallengeDigest = digestOf("other challenge") }},
+		{"AttachmentDigest", func(s *connector.Scope) { s.AttachmentDigest = digestOf("other attachment") }},
+		{"PromptDigest", func(s *connector.Scope) { s.PromptDigest = digestOf("other prompt") }},
+		{"DocumentDigest", func(s *connector.Scope) { s.DocumentDigest = digestOf("other document") }},
+		{"DocumentDigest", func(s *connector.Scope) { s.DocumentDigest = "" }},
+	}
+	// Every Scope field is varied by a row or excluded above, so a new field
+	// fails here until it is classified.
+	covered := map[string]bool{"Mode": true, "Model": true, "Challenge": true, "CheckID": true}
+	for _, row := range rows {
+		covered[row.field] = true
+	}
+	fields := reflect.TypeFor[connector.Scope]()
+	for i := range fields.NumField() {
+		if !covered[fields.Field(i).Name] {
+			t.Fatal("scope field not varied", fields.Field(i).Name)
+		}
+	}
+	for _, row := range rows {
+		t.Run(row.field, func(t *testing.T) {
+			c := newCheckHarness(t, true)
+			c.arm(testParent, testCheck)
+			scope := c.scope(connector.Status, testCheck)
+			row.vary(&scope)
+			if !connector.ValidScope(scope) || scope == c.scope(connector.Status, testCheck) {
+				t.Fatalf("the row does not vary one field of a valid scope: %+v", scope)
+			}
+			before := c.state()
+			if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope}); !errors.Is(err, errUnavailable) || c.state() != before {
+				t.Fatal("a Send of another scope was recorded", err, c.state())
+			}
+			if out, err := c.observe(c.slot(), nil); err != nil || out.CheckID != nil || c.state() != before {
+				t.Fatal("an argument-free status call acknowledged the check", out, err, c.state())
+			}
+		})
+	}
+	t.Run("exact armed scope", func(t *testing.T) {
+		c := newCheckHarness(t, true)
+		c.arm(testParent, testCheck)
+		if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := c.observe(c.slot(), nil); err != nil || out.CheckID == nil || *out.CheckID != testCheck ||
+			c.state() != `parent="parent" expected="11111111-1111-4111-8111-111111111111" ack="11111111-1111-4111-8111-111111111111" send=true` {
+			t.Fatal("the armed Send was not recorded", out, err, c.state())
+		}
+	})
+}
+
 // NF-1512-SCOPE: after Close and an Open of another runtime whose slot is
-// armed with the same parent and check, Arm, Confirm and Retire requests
-// naming the closed slot's endpoint are refused and change nothing. The Send
-// record does not compare the binding (a separate fix follows).
+// armed with the same parent and check, Arm, Record, Confirm and Retire
+// requests naming the closed slot's endpoint are refused and change nothing.
 func TestCheckRequestsNamingAClosedSlotAreRefusedAfterReopen(t *testing.T) {
 	c := newCheckHarness(t, true)
 	old := c.scope(connector.Status, testCheck)
@@ -597,6 +668,10 @@ func TestCheckRequestsNamingAClosedSlotAreRefusedAfterReopen(t *testing.T) {
 	c.transport.endpoint.Binding = c.binding
 	c.slot().challengeDigest = digestOf("challenge")
 	c.arm(testParent, testCheck)
+	armed := c.state()
+	if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: old}); !errors.Is(err, errUnavailable) || c.state() != armed {
+		t.Fatal("record", err, c.state())
+	}
 	c.slot().statusCheckID, c.slot().statusSendRecorded = testCheck, true
 	before := c.state()
 	if _, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: "fresh", CheckID: testCheck, Scope: old}); !errors.Is(err, errUnavailable) {
