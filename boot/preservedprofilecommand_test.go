@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	chatport "github.com/legrch/farol/modules/chat/app/port"
 )
 
 type preservedCommandInput struct {
@@ -270,5 +272,137 @@ func TestPreservedProfileIntentBindingWireKeepsExactNumbersAndBudget(t *testing.
 	defer cancel()
 	if preservedProfileIntentBindingsMatch(nil, raw, selected) || preservedProfileIntentBindingsMatch(expired, raw, selected) {
 		t.Fatal("missing or expired context admitted")
+	}
+}
+
+// preservedCommandEntries are the three preserved-profile commands through
+// their real deadline seams, with the diagnostic each prints on exit 1.
+var preservedCommandEntries = []struct {
+	name       string
+	run        func([]string, io.Reader, io.Writer, io.Writer, time.Time) int
+	diagnostic string
+}{
+	{"prepare-preserved-recovery", runPreservedProfilePreparationDeadline, "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},
+	{"observe-preserved-profile", runPreservedProfileObservationDeadline, "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n"},
+	{"discover-preserved-profile", runPreservedProfileDiscoveryDeadline, "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n"},
+}
+
+// preservedOwnerBindingFrame is a selection frame of n copies of the zero
+// owner binding, each without its key, digest and the four Identity fields the
+// host codec may omit, so 129 of them still fit one 65537-byte frame.
+// connector false also drops each binding's Connector.
+func preservedOwnerBindingFrame(t *testing.T, n int, connector bool) string {
+	t.Helper()
+	canonical, err := json.Marshal(chatport.ComputerOwnerRecord{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(canonical, &record); err != nil {
+		t.Fatal(err)
+	}
+	binding := record["Binding"].(map[string]any)
+	for _, key := range []string{"SessionID", "TaskID", "TaskEpoch", "ParticipantID"} {
+		delete(binding["Identity"].(map[string]any), key)
+	}
+	if !connector {
+		delete(binding, "Connector")
+	}
+	mutations := make([]any, n)
+	for i := range mutations {
+		mutations[i] = map[string]any{"Binding": binding}
+	}
+	raw, err := json.Marshal(map[string]any{"Mutations": mutations})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw) + "\n"
+}
+
+// ADR-0003 C2 pins. The preparation alone correlates each selected owner
+// binding with its exact wire form and caps the selection at 128 mutations
+// before any effect, exiting 2 silently; the observation entries take the
+// same frames on to their selection rules and exit 1 with their diagnostic.
+// Every frame is read whole under the one original deadline and nothing is
+// written; the selection rules refuse before the profile is qualified.
+func TestPreservedProfileCommandClassifiesSelectionRefusalsByEntry(t *testing.T) {
+	frames := []struct {
+		name string
+		raw  string
+		want map[string]int
+	}{
+		{"128-canonical-bindings", preservedOwnerBindingFrame(t, 128, true), map[string]int{"prepare-preserved-recovery": 1, "observe-preserved-profile": 1, "discover-preserved-profile": 1}},
+		{"129-canonical-bindings", preservedOwnerBindingFrame(t, 129, true), map[string]int{"prepare-preserved-recovery": 2, "observe-preserved-profile": 1, "discover-preserved-profile": 1}},
+		{"omitted-connector", preservedOwnerBindingFrame(t, 1, false), map[string]int{"prepare-preserved-recovery": 2, "observe-preserved-profile": 1, "discover-preserved-profile": 1}},
+	}
+	for _, frame := range frames {
+		if len(frame.raw) > 65537 {
+			t.Fatal("frame exceeds the request limit", frame.name, len(frame.raw))
+		}
+		for _, entry := range preservedCommandEntries {
+			t.Run(frame.name+"/"+entry.name, func(t *testing.T) {
+				reader := strings.NewReader(frame.raw)
+				r := &preservedCommandInput{Reader: reader}
+				var w preservedCommandOutput
+				var diagnostics bytes.Buffer
+				until := time.Now().Add(time.Second)
+				code := entry.run(preservedCommandArgs(), r, &w, &diagnostics, until)
+				want := frame.want[entry.name]
+				wantDiagnostic := ""
+				if want == 1 {
+					wantDiagnostic = entry.diagnostic
+				}
+				if code != want || w.Len() != 0 || diagnostics.String() != wantDiagnostic {
+					t.Fatalf("exit %d, stdout %q, diagnostics %q; want %d and %q", code, w.String(), diagnostics.String(), want, wantDiagnostic)
+				}
+				if r.calls != 1 || w.calls != 1 || r.deadline != until || w.deadline != until || reader.Len() != 0 {
+					t.Fatal("frame was not read whole under the original deadline", r.calls, w.calls, reader.Len())
+				}
+			})
+		}
+	}
+}
+
+// B-C2-HANDOFF, pinned as it is, not fixed: the preserved selection decoder
+// requires no field to be present, so a selection that omits HandoffDigest
+// decodes as a zero digest and travels on to the selection rules (exit 1),
+// while the same digest present with 31 bytes is refused as a frame (exit 2).
+func TestPreservedProfileCommandAdmitsAnOmittedHandoffDigest(t *testing.T) {
+	selected := preservedProfileInspectionInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: preservedSelectionDigest}
+	selected.Selection.HandoffDigest, selected.Selection.LifecycleDigest, selected.Selection.ResultsDigest = preservedSelectionDigest, preservedSelectionDigest, preservedSelectionDigest
+	raw, err := json.Marshal(selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame, selection map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &frame); err != nil || json.Unmarshal(frame["Selection"], &selection) != nil {
+		t.Fatal("fixture JSON", err)
+	}
+	if _, ok := selection["HandoffDigest"]; !ok {
+		t.Fatal("fixture selection lacks HandoffDigest")
+	}
+	delete(selection, "HandoffDigest")
+	if frame["Selection"], err = json.Marshal(selection); err != nil {
+		t.Fatal(err)
+	}
+	omitted, err := json.Marshal(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	truncated := withMalformedDigest(t, string(raw), "HandoffDigest", preservedSelectionDigest, "truncated")
+	for _, c := range []struct {
+		name, raw  string
+		code       int
+		diagnostic string
+	}{
+		{"omitted", string(omitted) + "\n", 1, "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},
+		{"truncated", truncated + "\n", 2, ""},
+	} {
+		r := &preservedCommandInput{Reader: strings.NewReader(c.raw)}
+		var w preservedCommandOutput
+		var diagnostics bytes.Buffer
+		if code := runPreservedProfilePreparationDeadline(preservedCommandArgs(), r, &w, &diagnostics, time.Now().Add(time.Second)); code != c.code || w.Len() != 0 || diagnostics.String() != c.diagnostic {
+			t.Fatalf("%s HandoffDigest: exit %d, %q; want %d, %q", c.name, code, diagnostics.String(), c.code, c.diagnostic)
+		}
 	}
 }

@@ -33,6 +33,20 @@ type preservedCommandTerminal struct {
 	diagnostics string
 	elapsed     time.Duration
 	closeErr    error
+	// Open descriptors of this process just before the command started and
+	// just after it returned, before the test closed its original pipes.
+	fdsBefore, fdsAfter int
+}
+
+// preservedOpenDescriptors counts this process's open descriptors. The count
+// is taken the same way on both sides of a command, so the descriptor the
+// directory listing itself holds cancels out.
+func preservedOpenDescriptors() int {
+	entries, err := os.ReadDir("/dev/fd")
+	if err != nil {
+		return -1
+	}
+	return len(entries)
 }
 
 type preservedCommandPipe struct {
@@ -40,6 +54,8 @@ type preservedCommandPipe struct {
 	reader                               *bufio.Reader
 	terminal                             chan preservedCommandTerminal
 	joined                               bool
+	// released counts host ends the test closed while the command ran.
+	released int
 }
 
 func preservedCommandNativeArgs(profile ProfileBinding) []string {
@@ -90,6 +106,7 @@ func (p *preservedCommandPipe) start(t *testing.T, args []string, deadline time.
 	})
 	go func() {
 		var diagnostics bytes.Buffer
+		fdsBefore := preservedOpenDescriptors()
 		started := time.Now()
 		var code int
 		if dispatch {
@@ -97,9 +114,11 @@ func (p *preservedCommandPipe) start(t *testing.T, args []string, deadline time.
 		} else {
 			code = runPreservedProfilePreparationDeadline(args, p.input, output, &diagnostics, deadline)
 		}
+		elapsed := time.Since(started)
+		fdsAfter := preservedOpenDescriptors()
 		// Test owns the original descriptors; command owns only its duplicates.
 		closeErr := errors.Join(p.input.Close(), p.output.Close())
-		p.terminal <- preservedCommandTerminal{code, diagnostics.String(), time.Since(started), closeErr}
+		p.terminal <- preservedCommandTerminal{code, diagnostics.String(), elapsed, closeErr, fdsBefore, fdsAfter}
 	}()
 }
 
@@ -115,9 +134,16 @@ func (p *preservedCommandPipe) finish(t *testing.T, code int) preservedCommandTe
 	select {
 	case terminal := <-p.terminal:
 		p.joined = true
-		t.Logf("original command terminal: code=%d elapsed=%s original-pipes-closed=%t goroutine=joined", terminal.code, terminal.elapsed, terminal.closeErr == nil)
+		t.Logf("original command terminal: code=%d elapsed=%s original-pipes-closed=%t goroutine=joined descriptors=%d->%d", terminal.code, terminal.elapsed, terminal.closeErr == nil, terminal.fdsBefore, terminal.fdsAfter)
 		if terminal.code != code || terminal.closeErr != nil {
 			t.Fatal("unexpected original command return", terminal.code, terminal.closeErr, terminal.diagnostics)
+		}
+		// Every descriptor the command opened (its stream duplicates, the
+		// profile and intent parents, the intent file, every claim and store)
+		// is closed exactly once by its return: none leaks, and no double
+		// close reached the test's original pipes (closeErr above).
+		if terminal.fdsBefore < 0 || terminal.fdsAfter != terminal.fdsBefore-p.released {
+			t.Fatal("command returned with a different descriptor table", terminal.fdsBefore, terminal.fdsAfter)
 		}
 		wantDiagnostic := ""
 		if code == 1 {
@@ -134,7 +160,7 @@ func (p *preservedCommandPipe) finish(t *testing.T, code int) preservedCommandTe
 }
 
 func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t *testing.T) {
-	for _, fault := range append([]string{"exact", "omitted-profile-limit", "ack-limit", "lost", "changed-digest", "changed-binding", "case", "nested-case", "duplicate", "unknown", "extra-value", "oversize", "late", "final-short", "final-late"}, append(malformedReceipts, malformedOwners...)...) {
+	for _, fault := range append([]string{"exact", "omitted-profile-limit", "ack-limit", "lost", "changed-digest", "changed-binding", "case", "nested-case", "duplicate", "unknown", "extra-value", "oversize", "late", "final-short", "final-late", "omitted-handoff-digest", "missing-handoff-id", "publication-short", "publication-vanished", "final-vanished", "final-full"}, append(malformedReceipts, malformedOwners...)...) {
 		t.Run(fault, func(t *testing.T) {
 			in, workspace := preservedProfileFixture(t, true)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -161,6 +187,25 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			if err != nil {
 				t.Fatal(err)
 			}
+			if fault == "omitted-handoff-digest" {
+				// B-C2-HANDOFF, pinned as it is: this fixture's handoff chain has
+				// no stage, so its selected digest is zero, and a selection that
+				// omits the field is the same selection.
+				if in.Selection.HandoffDigest != ([32]byte{}) {
+					t.Fatal("fixture handoff digest is no longer zero")
+				}
+				var fields, selection map[string]json.RawMessage
+				if err := json.Unmarshal(raw, &fields); err != nil || json.Unmarshal(fields["Selection"], &selection) != nil {
+					t.Fatal("request JSON", err)
+				}
+				delete(selection, "HandoffDigest")
+				if fields["Selection"], err = json.Marshal(selection); err != nil {
+					t.Fatal(err)
+				}
+				if raw, err = json.Marshal(fields); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if fault == "omitted-profile-limit" {
 				var fields map[string]json.RawMessage
 				if err := json.Unmarshal(raw, &fields); err != nil {
@@ -178,12 +223,40 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			if fault == "late" || fault == "final-late" {
 				deadline = time.Now().Add(700 * time.Millisecond)
 			}
+			if fault == "final-full" {
+				deadline = time.Now().Add(1500 * time.Millisecond)
+			}
 			var output io.Writer = p.output
-			if fault == "final-short" || fault == "final-late" {
-				output = &preservedCommandFinalOutput{File: p.output, deadline: deadline, late: fault == "final-late"}
+			switch fault {
+			case "final-short", "final-late":
+				output = &preservedCommandFinalOutput{File: p.output, deadline: deadline, late: fault == "final-late", short: 2}
+			case "publication-short":
+				output = &preservedCommandFinalOutput{File: p.output, deadline: deadline, short: 1}
+			case "publication-vanished":
+				// The observer is gone before the publication: its write fails.
+				if err := p.hostOutput.Close(); err != nil {
+					t.Fatal(err)
+				}
 			}
 			p.start(t, preservedCommandNativeArgs(profile), deadline, fault == "exact", output)
 			p.send(t, append(raw, '\n'))
+			if strings.HasPrefix(fault, "publication-") {
+				// No publication reached the observer, so it sent no ACK: the
+				// captured transition is fenced and nothing follows.
+				// The failed write ends the exchange at once; the command never
+				// waits for an ACK of a publication it did not deliver.
+				if terminal := p.finish(t, 1); terminal.elapsed > time.Second {
+					t.Fatal("an undelivered publication waited for its ACK", terminal.elapsed)
+				}
+				if fault == "publication-short" {
+					if remaining, err := io.ReadAll(p.reader); err != nil || len(remaining) != 0 {
+						t.Fatal("a short publication delivered bytes", err, len(remaining))
+					}
+				}
+				requireOnlyCapturedAndFenced(t, profile)
+				requirePreservedArchiveAndPending(t, ctx, in, oldChat, archiveBefore)
+				return
+			}
 			line, err := p.reader.ReadBytes('\n')
 			if err != nil {
 				t.Fatal("prepared publication unavailable", err)
@@ -230,6 +303,17 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 				ackRaw = append(ackRaw, []byte(" {}")...)
 			case "oversize":
 				ackRaw = append(ackRaw, bytes.Repeat([]byte(" "), 4096-len(ackRaw))...)
+			case "missing-handoff-id":
+				// Natively every publication field is nonzero, so this missing
+				// field is also a crossed ACK; the adapter tests tell them apart.
+				var fields map[string]map[string]json.RawMessage
+				if err := json.Unmarshal(ackRaw, &fields); err != nil {
+					t.Fatal(err)
+				}
+				delete(fields["Publication"], "HandoffID")
+				if ackRaw, err = json.Marshal(fields); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if strings.HasPrefix(fault, "receipt-") {
 				ackRaw = bytes.TrimSuffix(malformedReceiptACK(t, publication, fault), []byte("\n"))
@@ -237,10 +321,21 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			if strings.HasPrefix(fault, "owner-") {
 				ackRaw = []byte(withMalformedOwner(t, string(ackRaw), publication, fault))
 			}
+			if fault == "final-vanished" {
+				// The observer leaves after its ACK, before the final line.
+				if err := p.hostOutput.Close(); err != nil {
+					t.Fatal(err)
+				}
+				p.released++
+			}
+			if fault == "final-full" {
+				fillPreservedCommandPipe(t, p.output)
+			}
 			if fault == "lost" {
 				if err := p.hostInput.Close(); err != nil {
 					t.Fatal(err)
 				}
+				p.released++
 			} else if fault == "late" {
 				// The original ACK frame remains incomplete on the open pipe until
 				// its original deadline; no buffered/stored ACK or replay is used.
@@ -248,7 +343,9 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			} else {
 				p.send(t, append(ackRaw, '\n'))
 			}
-			success := fault == "exact" || fault == "omitted-profile-limit" || fault == "ack-limit"
+			success := fault == "exact" || fault == "omitted-profile-limit" || fault == "ack-limit" || fault == "omitted-handoff-digest"
+			// These failed after the ACK was durable: the final line was lost.
+			finalFailure := fault == "final-short" || fault == "final-late" || fault == "final-vanished" || fault == "final-full"
 			wantCode := 1
 			if success {
 				wantCode = 0
@@ -257,9 +354,15 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			if (fault == "late" || fault == "final-late") && terminal.elapsed < 650*time.Millisecond {
 				t.Fatal("deadline case did not reach original deadline")
 			}
-			remaining, err := io.ReadAll(p.reader)
-			if err != nil {
-				t.Fatal("original output terminal unavailable", err)
+			if fault == "final-full" && time.Until(deadline) > 0 {
+				t.Fatal("a full observer did not hold the final line to the original deadline")
+			}
+			var remaining []byte
+			if fault != "final-vanished" && fault != "final-full" {
+				remaining, err = io.ReadAll(p.reader)
+				if err != nil {
+					t.Fatal("original output terminal unavailable", err)
+				}
 			}
 			if success {
 				var acknowledged struct {
@@ -270,25 +373,16 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 				if json.Unmarshal(remaining, &acknowledged) != nil || bytes.Count(remaining, []byte("\n")) != 1 || acknowledged.Schema != "farol-preserved-recovery-acknowledged/1" || acknowledged.BuildID != BuildID || acknowledged.Acknowledgement.HandoffId != publication.HandoffID || acknowledged.Acknowledgement.ReceiptDigest != hex.EncodeToString(publication.ReceiptDigest[:]) || len(acknowledged.Acknowledgement.AckDigest) != 64 {
 					t.Fatal("acknowledged envelope did not correlate exact publication")
 				}
-			} else if fault != "final-short" && fault != "final-late" && len(remaining) != 0 {
+			} else if !finalFailure && len(remaining) != 0 {
 				t.Fatal("unconfirmed ACK emitted success")
 			}
 			// Every unsuccessful exchange whose ACK was not delivered leaves only
-			// the captured transition and the fence; final-short and final-late
-			// failed after the ACK was durable.
-			if !success && fault != "final-short" && fault != "final-late" {
+			// the captured transition and the fence; the final failures failed
+			// after the ACK was durable.
+			if !success && !finalFailure {
 				requireOnlyCapturedAndFenced(t, profile)
 			}
-			oldChat.Path = filepath.Join(profile.Root, "chat-retired-"+in.Selection.OperationID)
-			archiveAfter, err := emptyRecoveryArchiveFiles(ctx, oldChat)
-			if err != nil || !reflect.DeepEqual(archiveBefore, archiveAfter) {
-				t.Fatal("original nonempty/UNKNOWN archive changed", err)
-			}
-			pendingRaw, err := os.ReadFile(emptyRecoveryPendingPath(profile.Root))
-			var pending preservedProfileInspectionInput
-			if err != nil || json.Unmarshal(pendingRaw, &pending) != nil || !reflect.DeepEqual(pending, in) || refusePendingEmptyRecovery(profile) == nil {
-				t.Fatal("permanent pending lost full original selection/mutations/digests", err)
-			}
+			requirePreservedArchiveAndPending(t, ctx, in, oldChat, archiveBefore)
 			// Command success still lacks the real host terminal/marker handoff.
 			beforeWriter := recoverySnapshot(t, profile.Root)
 			writer, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: profile, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
@@ -315,18 +409,66 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 	}
 }
 
+// requirePreservedArchiveAndPending requires the old Chat archived unchanged
+// and the permanent pending intent holding the complete original selection.
+func requirePreservedArchiveAndPending(t *testing.T, ctx context.Context, in preservedProfileInspectionInput, oldChat NativeRoot, archiveBefore map[string]emptyRecoveryFile) {
+	t.Helper()
+	oldChat.Path = filepath.Join(in.Profile.Root, "chat-retired-"+in.Selection.OperationID)
+	archiveAfter, err := emptyRecoveryArchiveFiles(ctx, oldChat)
+	if err != nil || !reflect.DeepEqual(archiveBefore, archiveAfter) {
+		t.Fatal("original nonempty/UNKNOWN archive changed", err)
+	}
+	pendingRaw, err := os.ReadFile(emptyRecoveryPendingPath(in.Profile.Root))
+	var pending preservedProfileInspectionInput
+	if err != nil || json.Unmarshal(pendingRaw, &pending) != nil || !reflect.DeepEqual(pending, in) || refusePendingEmptyRecovery(in.Profile) == nil {
+		t.Fatal("permanent pending lost full original selection/mutations/digests", err)
+	}
+}
+
+// fillPreservedCommandPipe fills an actual pipe through its write end without
+// File.Fd (which changes Go poller behavior), so the next write blocks.
+func fillPreservedCommandPipe(t *testing.T, w *os.File) {
+	t.Helper()
+	rawFD, err := w.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := false
+	var fillErr error
+	if err := rawFD.Control(func(fd uintptr) {
+		if fillErr = unix.SetNonblock(int(fd), true); fillErr != nil {
+			return
+		}
+		for n := 0; n < 1024; n++ {
+			_, fillErr = unix.Write(int(fd), bytes.Repeat([]byte("x"), 4096))
+			if fillErr == unix.EAGAIN {
+				full, fillErr = true, nil
+				return
+			}
+			if fillErr != nil {
+				return
+			}
+		}
+	}); err != nil || fillErr != nil || !full {
+		t.Fatal("actual pipe backpressure unavailable", err, fillErr, full)
+	}
+}
+
 // The publication uses a real pipe; only final-write fault injection differs.
 // This supplements, rather than qualifies, the real native pipe exchanges.
 type preservedCommandFinalOutput struct {
 	*os.File
 	deadline time.Time
 	late     bool
-	writes   int
+	// short is the write (1 the publication, 2 the final line) that is
+	// faulted: late, or else reported one byte short with nothing written.
+	short  int
+	writes int
 }
 
 func (w *preservedCommandFinalOutput) Write(raw []byte) (int, error) {
 	w.writes++
-	if w.writes == 2 {
+	if w.writes == w.short {
 		if w.late {
 			time.Sleep(time.Until(w.deadline) + time.Millisecond)
 			return w.File.Write(raw)
@@ -375,30 +517,7 @@ func TestPreservedProfileCommandNativeBlockedPublicationKeepsPendingAndArchive(t
 		t.Fatal(err)
 	}
 	p := newPreservedCommandPipe(t)
-	// Fill the actual pipe without File.Fd (which changes Go poller behavior).
-	rawFD, err := p.output.SyscallConn()
-	if err != nil {
-		t.Fatal(err)
-	}
-	full := false
-	var fillErr error
-	if err := rawFD.Control(func(fd uintptr) {
-		if fillErr = unix.SetNonblock(int(fd), true); fillErr != nil {
-			return
-		}
-		for n := 0; n < 1024; n++ {
-			_, fillErr = unix.Write(int(fd), bytes.Repeat([]byte("x"), 4096))
-			if fillErr == unix.EAGAIN {
-				full, fillErr = true, nil
-				return
-			}
-			if fillErr != nil {
-				return
-			}
-		}
-	}); err != nil || fillErr != nil || !full {
-		t.Fatal("actual publication pipe backpressure unavailable", err, fillErr, full)
-	}
+	fillPreservedCommandPipe(t, p.output)
 	request := in
 	request.Profile = ProfileBinding{}
 	raw, err := json.Marshal(request)
