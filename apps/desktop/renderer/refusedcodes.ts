@@ -76,6 +76,8 @@ export const refusedCodes = [
   "COMPUTER_SELFTEST_HISTORY_FULL",
   "COMPUTER_SELFTEST_MARKER_REQUIRED",
   "COMPUTER_SELFTEST_UNRESOLVED",
+  // A self-test selection the service refused, before any marker or effect.
+  "COMPUTER_SELFTEST_UNAVAILABLE",
   "SELF_TEST_INVALID_REQUEST",
   "SELF_TEST_UNAVAILABLE",
   "invalid_self_test_history",
