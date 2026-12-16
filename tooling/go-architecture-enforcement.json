@@ -330,11 +330,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/selftestdurable.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/selftestfactory.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -361,11 +356,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/selftestparentgate.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestplan.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -1207,18 +1197,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestdurable.go",
-      "detail": "conditions other than err != nil",
-      "amount": 57
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestdurable.go",
-      "detail": "for statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestfactory.go",
       "detail": "conditions other than err != nil",
       "amount": 4
@@ -1269,48 +1247,18 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestparentgate.go",
       "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplan.go",
-      "detail": "conditions other than err != nil",
-      "amount": 19
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplan.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplan.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 4
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestplanowner.go",
       "detail": "conditions other than err != nil",
-      "amount": 34
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplanowner.go",
-      "detail": "for statements",
-      "amount": 3
+      "amount": 26
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestplanowner.go",
       "detail": "select statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplanowner.go",
-      "detail": "top-level types beyond one namespace type",
       "amount": 1
     },
     {
@@ -1323,7 +1271,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestregistry.go",
       "detail": "conditions other than err != nil",
-      "amount": 6
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1335,19 +1283,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestrunshell.go",
       "detail": "conditions other than err != nil",
-      "amount": 18
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestrunshell.go",
-      "detail": "for statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestrunshell.go",
-      "detail": "select statements",
-      "amount": 1
+      "amount": 5
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1360,12 +1296,6 @@
       "file": "boot/selftestshell.go",
       "detail": "conditions other than err != nil",
       "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestshell.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2993,11 +2923,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/selftestdurable.go",
-      "detail": "File name outside the admitted vocabulary: selftestdurable"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/selftestfactory.go",
       "detail": "File name outside the admitted vocabulary: selftestfactory"
     },
@@ -3025,11 +2950,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/selftestparentgate.go",
       "detail": "File name outside the admitted vocabulary: selftestparentgate"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestplan.go",
-      "detail": "File name outside the admitted vocabulary: selftestplan"
     },
     {
       "code": "GO_FILE_WORD",
