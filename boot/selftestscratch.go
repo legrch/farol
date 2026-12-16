@@ -30,7 +30,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	if err != nil || generation > state.MaxSafeInteger || strconv.FormatUint(generation, 10) != publication.Generation {
 		return nil, mutationInvalid()
 	}
-	native, ok := s.dependencies.native.(stagedScratchNative)
+	native, ok := s.dependencies.native.(selftestsvc.StagedNative)
 	if !ok || native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
@@ -72,25 +72,31 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	if clock == nil {
 		clock = accessrepo.Clock{}
 	}
-	stage := &stagedScratchWorkspace{ledger: s, operation: operation, native: native, hold: run != nil}
+	staged, err := s.selftest.StageWorkspace(ctx, selftestsvc.StageWorkspaceCommand{OperationID: operation, Native: native, Hold: run != nil, Unavailable: workspacect.StoreUnavailable})
+	if err != nil {
+		finish(nil, workspacect.StoreUnavailable(), true, false)
+		return nil, workspacect.StoreUnavailable()
+	}
+	stage := staged.Workspace
 	service, err := mutationsvc.NewForOwnerExecution(ctx, s.selection(operation, generation), current, s.dependencies.repository, stage, s.dependencies.digester, &sync.Mutex{}, clock)
 	if err != nil {
 		finish(nil, err, true, false)
 		return nil, err
 	}
 	result, err := service.CreateScratch(ctx, workspace)
+	custody := stage.TakeCustody()
 	settled := err == nil && result != nil && result.Publication == "durable" && (result.Phase == "completed" || result.Phase == "failed")
 	if run != nil && settled && result.Phase == "completed" {
-		if stage.custody == nil || result.Receipt == nil {
+		if custody == nil || result.Receipt == nil {
 			settled = false
 			err = workspacect.StoreUnavailable()
 		} else {
-			_, _ = s.selftest.KeepScratchCustody(ctx, selftestsvc.KeepScratchCustodyCommand{Run: run, Custody: stage.custody, Identity: result.Receipt.Directory})
-			stage.custody = nil
+			_, _ = s.selftest.KeepScratchCustody(ctx, selftestsvc.KeepScratchCustodyCommand{Run: run, Custody: custody, Identity: result.Receipt.Directory})
+			custody = nil
 		}
 	}
-	if stage.custody != nil {
-		if closeErr := stage.custody.Close(); closeErr != nil {
+	if custody != nil {
+		if closeErr := custody.Close(); closeErr != nil {
 			settled = false
 			err = workspacect.StoreUnavailable()
 		}

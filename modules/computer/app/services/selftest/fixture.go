@@ -177,3 +177,12 @@ func PlanOwnerRun(owner PlanOwner) *Run {
 	}
 	return nil
 }
+
+// StagedStage is the stage lease of a staged attempt BeginStage returned,
+// nil for any other mutation.
+func StagedStage(m port.StagedMutation) *Stage {
+	if a, ok := m.(*stagedAttempt); ok {
+		return a.lease
+	}
+	return nil
+}
