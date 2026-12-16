@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -792,4 +793,56 @@ func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 			t.Fatal("connector Open claim site", got)
 		}
 	})
+}
+
+// A withdrawal that lands after the Store inserted the participant crosses
+// the admission's commit boundary. The admission is unknown: no receipt, no
+// installed route and no usable captured admission. The root stays unknown,
+// the fence moved exactly the one withdrawal step, and no replacement claim
+// succeeds.
+func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
+	ctx := context.Background()
+	p := newTaskPublicationFixture(t)
+	receipt := p.publish(t, nil)
+	fence, err := strconv.ParseUint(receipt.Fence, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route := p.ingress.route
+	withdrawals := 0
+	p.store.afterAdmit = func() {
+		withdrawals++
+		if _, err := p.ingress.rootState().Withdraw(); err != nil {
+			t.Error(err)
+		}
+	}
+	request := func(turn string) wire.ChatComputerAdmissionRequest {
+		return wire.ChatComputerAdmissionRequest{Publication: *receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}}
+	}
+	out, err := p.ingress.Admit(ctx, "admit-crossed", request("crossed"))
+	if err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || out != nil || withdrawals != 1 || p.store.admits != 1 {
+		t.Fatal("crossed admission", out, err, withdrawals, p.store.admits)
+	}
+	p.ingress.mu.Lock()
+	installed, captured := p.ingress.route, p.ingress.readIntents["admit-crossed"]
+	p.ingress.mu.Unlock()
+	if installed != route || captured == nil || captured.admission != nil || captured.route != nil || captured.activation != nil {
+		t.Fatal("crossed admission installed a route or a usable capture")
+	}
+	if selected, err := p.ingress.selectedRoute(); err == nil || selected != nil {
+		t.Fatal("unknown root selected a route", selected)
+	}
+	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Active() || p.ingress.rootState().Exhausted() || p.ingress.rootState().Revision() != fence+1 {
+		t.Fatal("fence after the crossed admission", p.ingress.rootState().Revision(), fence)
+	}
+	p.store.afterAdmit = nil
+	if out, err := p.ingress.Admit(ctx, "admit-replacement", request("replacement")); err == nil || out != nil || operationClaimed(p.ingress, "admit-replacement") {
+		t.Fatal("replacement admission", out, err)
+	}
+	if out, err := p.ingress.Deactivate(ctx, "withdraw-replacement"); err == nil || out != nil || operationClaimed(p.ingress, "withdraw-replacement") {
+		t.Fatal("replacement withdrawal", out, err)
+	}
+	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != fence+1 || p.store.admits != 1 {
+		t.Fatal("root left unknown", p.ingress.rootState().Revision(), p.store.admits)
+	}
 }
