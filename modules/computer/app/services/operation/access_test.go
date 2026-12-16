@@ -17,10 +17,13 @@ type attempt struct{ id string }
 type carrier struct {
 	*record
 	a     *attempt
-	owner any
+	owner *port.RunToken
 }
 
 var _ port.Ledger[*attempt] = (*View[*carrier, *attempt])(nil)
+
+// testRun is the self-test run admissions in these tests keep.
+var testRun = new(port.RunToken)
 
 // viewHarness is one ledger of carriers over the harness's gates and claim
 // set, and a view whose every port checks which gate it runs under.
@@ -48,7 +51,8 @@ func newViewHarness(t *testing.T) *viewHarness {
 	}
 	h.view, err = NewView(h.ledger, Access[*carrier, *attempt]{
 		Attempt: func(c *carrier) *attempt { held("Attempt"); return c.a },
-		New: func(a *attempt, owner any) *carrier {
+		Owner:   func(c *carrier) *port.RunToken { held("Owner"); return c.owner },
+		New: func(a *attempt, owner *port.RunToken) *carrier {
 			held("New")
 			return &carrier{record: &record{pending: true}, a: a, owner: owner}
 		},
@@ -75,7 +79,7 @@ func newViewHarness(t *testing.T) *viewHarness {
 
 func (h *viewHarness) admit(t *testing.T, id string, a *attempt, refusal ledger.Refusal) (ledger.Refusal, error) {
 	t.Helper()
-	return h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: id, Attempt: a, Owner: "run",
+	return h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: id, Attempt: a, Owner: testRun,
 		Decide: func(held port.LedgerHeld[*attempt]) ledger.Refusal {
 			if !h.gate.held.Load() {
 				t.Error("Decide ran without the ledger gate")
@@ -104,7 +108,7 @@ func TestViewAdmitInsertsUnderTheGateThenClaimsOutsideIt(t *testing.T) {
 		t.Fatal(refusal, err, h.claimed)
 	}
 	r := LedgerFixtureOf(h.ledger).Records()["op"]
-	if r == nil || r.a != a || r.owner != "run" || !r.pending {
+	if r == nil || r.a != a || r.owner != testRun || !r.pending {
 		t.Fatal("record not inserted pending with its attempt and owner", r)
 	}
 	if FixtureOf(h.claims).Len() != 1 {
@@ -205,7 +209,7 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 	h := newViewHarness(t)
 	a, b := &attempt{id: "a"}, &attempt{id: "b"}
 	records := LedgerFixtureOf(h.ledger).Records()
-	records["a"] = &carrier{record: &record{pending: true}, a: a}
+	records["a"] = &carrier{record: &record{pending: true}, a: a, owner: testRun}
 	records["b"] = &carrier{record: &record{settled: true, scratch: true}, a: b}
 	records["plain"] = &carrier{record: &record{pending: true}}
 	records["nil"] = nil
@@ -251,6 +255,17 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 		held.Entries()(func(ledger.Entry) bool { entries++; return true })
 		if entries != 4 {
 			t.Error("entries", entries)
+		}
+		owners, missing := map[string]*port.RunToken{}, 0
+		held.Records()(func(id string, e ledger.Entry, owner *port.RunToken) bool {
+			owners[id] = owner
+			if e.Missing {
+				missing++
+			}
+			return true
+		})
+		if len(owners) != 4 || owners["a"] != testRun || owners["b"] != nil || owners["plain"] != nil || owners["nil"] != nil || missing != 1 {
+			t.Error("records", owners, missing)
 		}
 	})
 	if calls != 1 || !LedgerFixtureOf(h.ledger).State().Draining || h.gate.held.Load() {

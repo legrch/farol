@@ -39,7 +39,7 @@ func cleanupPriorEligible(record *settingsMutationOperation, run *selfTestRunLea
 	if !stagingPriorEligible(record) {
 		return false
 	}
-	if record.selfTestRun != run || record.process == nil || record.process.Result() == nil {
+	if record.run != run.owner() || record.process == nil || record.process.Result() == nil {
 		return true
 	}
 	return record.process.Result().Observation.DescendantCleanup == processsvc.CleanupConfirmed
@@ -87,7 +87,7 @@ func (s *SettingsMutationIngress) beginSelfTestStageBound(ctx context.Context, o
 		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
-	if s.selfTestRun != own.selfTestRun || (own.selfTestRun != nil && (own.selfTestRun.operation != operation || own.selfTestRun.workspace != own.workspace || own.selfTestRun.ctx.Err() != nil)) {
+	if s.selfTestRun.owner() != own.run || (own.run != nil && (s.selfTestRun.operation != operation || s.selfTestRun.workspace != own.workspace || s.selfTestRun.ctx.Err() != nil)) {
 		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}

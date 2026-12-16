@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -32,6 +33,15 @@ type selfTestRunLease struct {
 	fixtureCustody       port.ScratchFileCustody      // protected by the ledger gate (lockLedger)
 	scratchCustody       port.ScratchDirectoryCustody // protected by the ledger gate (lockLedger)
 	scratchIdentity      mutation.DirectoryIdentity
+	token                port.RunToken // its records keep its address
+}
+
+// owner is the token the run's records keep, nil for no run.
+func (r *selfTestRunLease) owner() *port.RunToken {
+	if r == nil {
+		return nil
+	}
+	return &r.token
 }
 
 func (s *SettingsMutationIngress) beginSelfTestRun(ctx context.Context, operation, workspace string) (*selfTestRunLease, error) {
@@ -65,15 +75,15 @@ func (r *selfTestRunLease) abandonUnstarted() error {
 	s := r.ledger
 	held := s.lockLedger()
 	defer held.Leave()
-	if !r.abandonUnstartedLocked(held) {
+	if !r.abandonUnstartedLocked(heldEntry(held)) {
 		return workspacect.StoreUnavailable()
 	}
 	return nil
 }
 
-func (r *selfTestRunLease) abandonUnstartedLocked(held *operationsvc.Scope[*settingsMutationOperation]) bool {
+func (r *selfTestRunLease) abandonUnstartedLocked(entry func(string) ledgerdomain.Entry) bool {
 	s := r.ledger
-	if s.selfTestRun != r || r.active || s.stagePending || held.Record(r.operation) != nil {
+	if s.selfTestRun != r || r.active || s.stagePending || !entry(r.operation).Missing {
 		return false
 	}
 	s.selfTestRun = nil
@@ -84,4 +94,14 @@ func (r *selfTestRunLease) abandonUnstartedLocked(held *operationsvc.Scope[*sett
 	}
 	r.cancel()
 	return true
+}
+
+// heldEntry reads records through a held Scope, Missing for none.
+func heldEntry(held *operationsvc.Scope[*settingsMutationOperation]) func(string) ledgerdomain.Entry {
+	return func(id string) ledgerdomain.Entry {
+		if r := held.Record(id); r != nil {
+			return r.Entry()
+		}
+		return ledgerdomain.Entry{Missing: true}
+	}
 }

@@ -56,10 +56,10 @@ type settingsMutationOperation struct {
 	mutation        *mutationsvc.Attempt
 	process         *processsvc.Attempt
 	connectorScope  bool
-	stageScratch    bool // Set only by the trusted self-test admission owner.
-	scratchCreated  bool // The original creation was completed and durable.
-	stageAttempted  bool // Sticky once the original staging attempt is entered.
-	selfTestRun     *selfTestRunLease
+	stageScratch    bool                   // Set only by the trusted self-test admission owner.
+	scratchCreated  bool                   // The original creation was completed and durable.
+	stageAttempted  bool                   // Sticky once the original staging attempt is entered.
+	run             *computerport.RunToken // the self-test run the record keeps
 	failure         error
 }
 
@@ -86,7 +86,7 @@ func settingsMutationIngress(computer *ComputerIngress, d computerMutationDepend
 // claim set, and the self-test state it reads under that lock.
 func settingsLedger(s *SettingsMutationIngress, claims *operationsvc.Service) (*operationsvc.Ledger[*settingsMutationOperation], error) {
 	return operationsvc.NewLedger[*settingsMutationOperation](operationsvc.LedgerDependencies{Gate: new(sync.Mutex), Claims: claims,
-		Staging: operationsvc.Staging{Ready: s.ledgerReady, Pending: s.stagingHeld, Parent: s.selfTestParent.disposition}})
+		Staging: operationsvc.Staging{Ready: s.ledgerReady, Pending: s.stagingHeld, Parent: s.selfTestParent.disposition, Retire: s.retireStaging}})
 }
 
 // lockLedger takes the ledger lock for the paths still in boot.
@@ -100,6 +100,15 @@ func (s *SettingsMutationIngress) ledgerReady() bool {
 }
 func (s *SettingsMutationIngress) stagingHeld() bool {
 	return s.stagePending || s.selfTestRun != nil || s.scratchPreflight != nil
+}
+
+// retireStaging abandons a run that admitted nothing, then reports the
+// self-test work still held; the ledger calls it once, when it freezes.
+func (s *SettingsMutationIngress) retireStaging(entry func(string) ledgerdomain.Entry) bool {
+	if s.selfTestRun != nil {
+		s.selfTestRun.abandonUnstartedLocked(entry)
+	}
+	return s.stagingHeld()
 }
 
 // Finish ends the record's pending attempt; the ledger calls it with its lock held.
@@ -240,25 +249,11 @@ func (s *SettingsMutationIngress) freezeForRetirement() error {
 	if s == nil {
 		return nil
 	}
-	parentUnconfirmed := s.selfTestParent.freeze()
-	held := s.lockLedger()
-	defer held.Leave()
-	if held.State().Frozen {
-		return held.State().Retired
+	unconfirmed := s.selfTestParent.freeze()
+	out, err := s.ledger.Freeze(context.Background(), operationsvc.FreezeCommand{Unconfirmed: unconfirmed,
+		Unknown: &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}})
+	if err != nil {
+		return err
 	}
-	held.State().Frozen = true
-	if s.selfTestRun != nil {
-		s.selfTestRun.abandonUnstartedLocked(held)
-	}
-	if parentUnconfirmed || s.stagePending || s.selfTestRun != nil || s.scratchPreflight != nil {
-		held.State().Retired = &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
-		return held.State().Retired
-	}
-	for _, operation := range held.Records() {
-		if operation.pending || !operation.settled {
-			held.State().Retired = &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
-			return held.State().Retired
-		}
-	}
-	return nil
+	return out.Retired
 }

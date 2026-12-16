@@ -125,7 +125,7 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 		t.Fatal(err)
 	}
 	journal.records[identity] = created.Clone()
-	s.mutations.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: leaf, generation: 3, stageScratch: true, scratchCreated: true, settled: true, scratch: &mutationsvc.OwnerService{}, selfTestRun: run}
+	s.mutations.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: leaf, generation: 3, stageScratch: true, scratchCreated: true, settled: true, scratch: &mutationsvc.OwnerService{}, run: run.owner()}
 	return s, run, journal, native
 }
 

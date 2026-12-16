@@ -75,7 +75,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 			run.active = false
 			close(done)
 			if run.ctx.Err() != nil {
-				run.abandonUnstartedLocked(held)
+				run.abandonUnstartedLocked(heldEntry(held))
 			}
 			held.Leave()
 		}()
@@ -105,7 +105,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 			return nil, workspacect.StoreUnavailable()
 		}
 	}
-	record := &settingsMutationOperation{workspace: workspace, path: leaf, generation: generation, pending: true, stageScratch: true, selfTestRun: run, scratchDone: make(chan struct{})}
+	record := &settingsMutationOperation{workspace: workspace, path: leaf, generation: generation, pending: true, stageScratch: true, run: run.owner(), scratchDone: make(chan struct{})}
 	held.Insert(operation, record)
 	held.Leave()
 	finish := func(service *mutationsvc.OwnerService, err error, settled, created bool) {

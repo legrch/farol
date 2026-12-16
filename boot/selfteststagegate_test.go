@@ -54,7 +54,7 @@ func TestStagingRefusesPriorUnsettledFileMutation(t *testing.T) {
 func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 	run := &selfTestRunLease{}
 	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
-	prior := &settingsMutationOperation{settled: true, selfTestRun: run, process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
+	prior := &settingsMutationOperation{settled: true, run: run.owner(), process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
 	if !stagingPriorEligible(prior) || cleanupPriorEligible(prior, run) {
 		t.Fatal("group-only settlement allowed removal after test-owned shell")
 	}
@@ -63,7 +63,7 @@ func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 		t.Fatal("confirmed test-owned process refused")
 	}
 	terminal.Observation.DescendantCleanup = processsvc.CleanupUnverified
-	prior.selfTestRun = nil
+	prior.run = nil
 	if !cleanupPriorEligible(prior, run) {
 		t.Fatal("unrelated read-only process changed staging policy")
 	}

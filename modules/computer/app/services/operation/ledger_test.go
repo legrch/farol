@@ -13,9 +13,10 @@ func TestNewLedgerRequiresEveryPort(t *testing.T) {
 	for name, d := range map[string]LedgerDependencies{
 		"gate":    {Claims: h.claims, Staging: ports},
 		"claims":  {Gate: h.gate, Staging: ports},
-		"ready":   {Gate: h.gate, Claims: h.claims, Staging: Staging{Pending: ports.Pending, Parent: ports.Parent}},
-		"pending": {Gate: h.gate, Claims: h.claims, Staging: Staging{Ready: ports.Ready, Parent: ports.Parent}},
-		"parent":  {Gate: h.gate, Claims: h.claims, Staging: Staging{Ready: ports.Ready, Pending: ports.Pending}},
+		"ready":   {Gate: h.gate, Claims: h.claims, Staging: Staging{Pending: ports.Pending, Parent: ports.Parent, Retire: ports.Retire}},
+		"pending": {Gate: h.gate, Claims: h.claims, Staging: Staging{Ready: ports.Ready, Parent: ports.Parent, Retire: ports.Retire}},
+		"parent":  {Gate: h.gate, Claims: h.claims, Staging: Staging{Ready: ports.Ready, Pending: ports.Pending, Retire: ports.Retire}},
+		"retire":  {Gate: h.gate, Claims: h.claims, Staging: Staging{Ready: ports.Ready, Pending: ports.Pending, Parent: ports.Parent}},
 	} {
 		if l, err := NewLedger[*record](d); !errors.Is(err, ErrDependencies) || l != nil {
 			t.Fatal(name, err)

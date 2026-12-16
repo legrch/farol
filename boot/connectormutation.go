@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/computer/app/port"
 	"sync"
 
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
@@ -32,11 +33,10 @@ func (s *computerConnector) mutationDependencies() mutationsvc.ConnectorDependen
 	}
 	view, err := operationsvc.NewView(s.mutations.ledger, operationsvc.Access[*settingsMutationOperation, *mutationsvc.Attempt]{
 		Attempt: func(r *settingsMutationOperation) *mutationsvc.Attempt { return r.mutation },
-		New: func(a *mutationsvc.Attempt, owner any) *settingsMutationOperation {
-			run, _ := owner.(*selfTestRunLease)
-			return &settingsMutationOperation{workspace: a.Workspace(), path: a.Path(), generation: a.Generation(), pending: true, connectorScope: true, selfTestRun: run, mutation: a}
+		New: func(a *mutationsvc.Attempt, run *port.RunToken) *settingsMutationOperation {
+			return &settingsMutationOperation{workspace: a.Workspace(), path: a.Path(), generation: a.Generation(), pending: true, connectorScope: true, run: run, mutation: a}
 		},
-		Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
+		Owner: recordOwner, Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
 	if err != nil {
 		return d
 	}
@@ -54,7 +54,7 @@ func (s *computerConnector) mutationRun(run *selfTestRunLease, bounded *selfTest
 	if run == nil || bounded == nil {
 		return &mutationsvc.Run{}
 	}
-	return &mutationsvc.Run{Workspace: run.workspace, OperationID: run.operation, Owner: run, Native: bounded, Generation: bounded.binding.Creation.ComputerGeneration,
+	return &mutationsvc.Run{Workspace: run.workspace, OperationID: run.operation, Owner: run.owner(), Native: bounded, Generation: bounded.binding.Creation.ComputerGeneration,
 		Bound: bounded.native != nil && bounded.binding.Valid() && bounded.binding.Creation.Identity.OperationID == run.operation && bounded.binding.Creation.WorkspaceID == run.workspace && validSelfTestFileOperation(op),
 		Owns:  func() bool { return s.runOwnsAdmission(run) }}
 }

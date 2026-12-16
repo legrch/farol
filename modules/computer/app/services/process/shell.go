@@ -92,7 +92,7 @@ type Run struct {
 	// admission now.
 	Owns func() bool
 	// Owner is the run the ledger record keeps.
-	Owner any
+	Owner *port.RunToken
 }
 
 // Attempt is one original connector process operation: the slot that

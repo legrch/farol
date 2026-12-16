@@ -112,7 +112,7 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	}
 	held := s.lockLedger()
 	record := held.Record(run.operation)
-	if s.selfTestRun != run || run.ledger != s || run.active || run.cleanupStarted || run.ctx.Err() != nil || s.stageClosed || held.State().Frozen || s.stagePending || held.State().Draining || held.State().Reserved || held.State().Retired != nil || s.stageOwner == nil || run.scratchCustody == nil || !run.scratchIdentity.Valid() || record == nil || !record.stageScratch || !record.scratchCreated || record.selfTestRun != run || record.pending || !record.settled || record.scratch == nil || record.workspace != run.workspace || record.generation != generation {
+	if s.selfTestRun != run || run.ledger != s || run.active || run.cleanupStarted || run.ctx.Err() != nil || s.stageClosed || held.State().Frozen || s.stagePending || held.State().Draining || held.State().Reserved || held.State().Retired != nil || s.stageOwner == nil || run.scratchCustody == nil || !run.scratchIdentity.Valid() || record == nil || !record.stageScratch || !record.scratchCreated || record.run != run.owner() || record.pending || !record.settled || record.scratch == nil || record.workspace != run.workspace || record.generation != generation {
 		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}

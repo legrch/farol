@@ -31,7 +31,7 @@ func (r *selfTestRunLease) checkShellForRun(ctx context.Context, check *selfTest
 	s := r.ledger
 	held := s.lockLedger()
 	record := held.Record(r.operation)
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || record == nil || !record.stageScratch || !record.scratchCreated || record.selfTestRun != r || record.pending || !record.settled || record.scratch == nil || record.path != mutation.ScratchPath(r.operation) {
+	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || record == nil || !record.stageScratch || !record.scratchCreated || record.run != r.owner() || record.pending || !record.settled || record.scratch == nil || record.path != mutation.ScratchPath(r.operation) {
 		held.Leave()
 		return refused
 	}

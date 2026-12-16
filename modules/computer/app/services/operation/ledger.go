@@ -12,15 +12,18 @@ type Record interface {
 	Finish(ledger.Outcome)
 }
 
-// Staging is the self-test state the ledger's rules read. It stays with its
-// boot owner until P9 and is guarded by the ledger Gate: each function is
-// called only with that Gate held. Ready reports the ledger's repository,
-// workspace and digester; Pending a held stage, run or preflight; Parent the
-// self-test parent's disposition.
+// Staging is the self-test state the ledger's rules read, guarded by the
+// ledger Gate: each function is called only with that Gate held and must not
+// call the Ledger. Ready reports the ledger's repository, workspace and
+// digester; Pending a held stage, run or preflight; Parent the self-test
+// parent's disposition. Retire runs once, when the ledger freezes: it
+// abandons a run that admitted nothing, reading records through entry, and
+// reports whether self-test work is still held.
 type Staging struct {
 	Ready   func() bool
 	Pending func() bool
 	Parent  func() string
+	Retire  func(entry func(id string) ledger.Entry) bool
 }
 
 // LedgerDependencies are a Ledger's ports: its one Gate, the claim set of
@@ -43,7 +46,7 @@ type Ledger[P Record] struct {
 
 // NewLedger returns an empty ledger over its ports.
 func NewLedger[P Record](d LedgerDependencies) (*Ledger[P], error) {
-	if d.Gate == nil || d.Claims == nil || d.Staging.Ready == nil || d.Staging.Pending == nil || d.Staging.Parent == nil {
+	if d.Gate == nil || d.Claims == nil || d.Staging.Ready == nil || d.Staging.Pending == nil || d.Staging.Parent == nil || d.Staging.Retire == nil {
 		return nil, ErrDependencies
 	}
 	return &Ledger[P]{gate: d.Gate, claims: d.Claims, staging: d.Staging, records: make(map[string]P)}, nil

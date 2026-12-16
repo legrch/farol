@@ -514,7 +514,7 @@ func TestNativeScratchRunRetainsFixtureForUnverifiedTestDescendants(t *testing.T
 		t.Fatalf("create %#v %v", created, err)
 	}
 	runtime.mutations.fixture().Gate().Lock()
-	runtime.mutations.fixture().Records()["synthetic-test-process"] = &settingsMutationOperation{settled: true, selfTestRun: run, process: processsvc.Fixture{Publication: "durable", Result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}.Attempt()}
+	runtime.mutations.fixture().Records()["synthetic-test-process"] = &settingsMutationOperation{settled: true, run: run.owner(), process: processsvc.Fixture{Publication: "durable", Result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}.Attempt()}
 	runtime.mutations.fixture().Gate().Unlock()
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err == nil || cleaned != nil {

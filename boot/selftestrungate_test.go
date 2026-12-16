@@ -44,7 +44,7 @@ func TestSelfTestRunBindsOriginalStageAndRetainsAdmittedAttempt(t *testing.T) {
 	if lease, err := s.beginSelfTestStageForWorkspace(context.Background(), id, "work"); err == nil || lease != nil {
 		t.Fatal("stage accepted without the original token")
 	}
-	record.selfTestRun = run
+	record.run = run.owner()
 	lease, err := s.beginSelfTestStageForWorkspace(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal("original stage refused", err)
@@ -150,7 +150,7 @@ func TestSelfTestRunCloseJoinsAttemptBeforeStageBegins(t *testing.T) {
 	}
 	s.fixture().Gate().Lock()
 	attemptDone := make(chan struct{})
-	s.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), pending: true, stageScratch: true, selfTestRun: run, scratchDone: attemptDone}
+	s.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), pending: true, stageScratch: true, run: run.owner(), scratchDone: attemptDone}
 	s.fixture().Gate().Unlock()
 	s.closeSelfTestStageAdmission()
 	joined := make(chan struct{})

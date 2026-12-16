@@ -29,7 +29,7 @@ type recordDouble struct {
 	attempt          *Attempt
 	pending, settled bool
 	failure          error
-	owner            any
+	owner            *port.RunToken
 }
 
 func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]*recordDouble{}} }
@@ -86,6 +86,15 @@ func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = 
 func (h ledgerHeld) State() *ledger.State           { return &h.l.state }
 func (h ledgerHeld) ScratchPending() bool           { return h.l.scratch }
 func (h ledgerHeld) Len() int                       { return len(h.l.records) }
+func (h ledgerHeld) Records() func(func(string, ledger.Entry, *port.RunToken) bool) {
+	return func(yield func(string, ledger.Entry, *port.RunToken) bool) {
+		for id, r := range h.l.records {
+			if !yield(id, h.Entry(id), r.owner) {
+				return
+			}
+		}
+	}
+}
 func (h ledgerHeld) Attempts() func(func(string, *Attempt) bool) {
 	return func(yield func(string, *Attempt) bool) {
 		for id, r := range h.l.records {

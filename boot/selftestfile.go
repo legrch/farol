@@ -44,7 +44,7 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	}
 	held := s.lockLedger()
 	original := held.Record(r.operation)
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || r.scratchCustody == nil || !r.scratchIdentity.Valid() || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.scratch == nil || original.workspace != r.workspace || (edit && (r.fixtureEditStarted || r.fixtureWriteHash != selfTestFileHash(selfTestFileBefore) || !r.fixtureFileIdentity.Valid() || r.fixtureCustody == nil)) || (!edit && r.fixtureWriteStarted) {
+	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || r.scratchCustody == nil || !r.scratchIdentity.Valid() || original == nil || !original.stageScratch || !original.scratchCreated || original.run != r.owner() || original.pending || !original.settled || original.scratch == nil || original.workspace != r.workspace || (edit && (r.fixtureEditStarted || r.fixtureWriteHash != selfTestFileHash(selfTestFileBefore) || !r.fixtureFileIdentity.Valid() || r.fixtureCustody == nil)) || (!edit && r.fixtureWriteStarted) {
 		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}

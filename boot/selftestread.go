@@ -43,7 +43,7 @@ func (r *selfTestRunLease) readFixture(ctx context.Context, connector *computerC
 	s := r.ledger
 	held := s.lockLedger()
 	original := held.Record(r.operation)
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != r || original.pending || !original.settled || original.workspace != r.workspace || r.scratchCustody == nil || !r.scratchIdentity.Valid() || r.fixtureCustody == nil || !r.fixtureFileIdentity.Valid() || r.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !r.fixtureEditStarted || !desktop.ValidID(r.fixtureOperation) {
+	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.run != r.owner() || original.pending || !original.settled || original.workspace != r.workspace || r.scratchCustody == nil || !r.scratchIdentity.Valid() || r.fixtureCustody == nil || !r.fixtureFileIdentity.Valid() || r.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !r.fixtureEditStarted || !desktop.ValidID(r.fixtureOperation) {
 		held.Leave()
 		return nil, workspacect.StoreUnavailable()
 	}
