@@ -1,0 +1,113 @@
+package preservation
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
+	"github.com/legrch/farol/modules/chat/app/port"
+)
+
+// discovery is a discovery selection: no scope generation and no digests.
+func discovery() port.PreservedRecoveryInput {
+	in := observed()
+	in.Selection.Current.Scope.BackendGeneration = ""
+	return in
+}
+
+func snapshotOf(h *harness) {
+	h.inspected = &port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}
+}
+
+func TestDiscoverObservesTheInspectedScope(t *testing.T) {
+	h := &harness{}
+	snapshotOf(h)
+	var seen []port.PreservedRecoveryInspection
+	result, err := h.service().Discover(bounded(t), DiscoverQuery{Input: discovery(), Visit: func(v port.PreservedRecoveryInspection) error { seen = append(seen, v); return nil }})
+	if err != nil || result == nil || len(seen) != 1 || seen[0].Plan.Selection != input().Selection {
+		t.Fatalf("Discover = %v, %v, %+v", result, err, seen)
+	}
+	// The diagnostic qualification closes before the observation qualifies
+	// the profile again.
+	requireEvents(t, h, join(sequence("qualify", "lifecycle inspect", "profile close"), claimsOpen, recheck(), recheck(), claimsClose))
+}
+
+func TestDiscoverRefusesASelectedScopeOrDigestBeforeAnyEffect(t *testing.T) {
+	for name, edit := range map[string]func(*port.PreservedRecoveryInput, *harness){
+		"invalid profile": func(_ *port.PreservedRecoveryInput, h *harness) {
+			h.fail = map[string]error{"invalid profile": archive.Refused}
+		},
+		"owner":         func(in *port.PreservedRecoveryInput, _ *harness) { in.OwnerID = "" },
+		"computer":      func(in *port.PreservedRecoveryInput, _ *harness) { in.ComputerID = "" },
+		"build":         func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.BuildID = "other" },
+		"operation":     func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.OperationID = "" },
+		"host":          func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.HostLifetimeID = "" },
+		"child":         func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.ChildLaunchID = "" },
+		"scope profile": func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.Current.Scope.ProfileID = "p2" },
+		"selected generation": func(in *port.PreservedRecoveryInput, _ *harness) {
+			in.Selection.Current.Scope.BackendGeneration = "guessed"
+		},
+		"next profile":     func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.Next.ProfileID = "p2" },
+		"next generation":  func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.Next.BackendGeneration = "" },
+		"handoff digest":   func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.HandoffDigest[0] = 1 },
+		"lifecycle digest": func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.LifecycleDigest[0] = 1 },
+		"results digest":   func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.ResultsDigest[0] = 1 },
+		"no access digest": func(in *port.PreservedRecoveryInput, _ *harness) { in.AccessDigest = [32]byte{} },
+		"129 mutations": func(in *port.PreservedRecoveryInput, _ *harness) {
+			in.Mutations = make([]port.ComputerOwnerRecord, 129)
+		},
+	} {
+		h := &harness{}
+		snapshotOf(h)
+		in := discovery()
+		edit(&in, h)
+		if result, err := h.service().Discover(bounded(t), DiscoverQuery{Input: in, Visit: func(port.PreservedRecoveryInspection) error { return nil }}); err != archive.Refused || result != nil || len(h.events) != 0 {
+			t.Errorf("%s: Discover = %v, %v after %v", name, result, err, h.events)
+		}
+	}
+	h := &harness{}
+	if _, err := h.service().Discover(bounded(t), DiscoverQuery{Input: discovery()}); err != archive.Refused || len(h.events) != 0 {
+		t.Fatalf("nil visitor = %v", err)
+	}
+	if _, err := h.service().Discover(context.Background(), DiscoverQuery{Input: discovery(), Visit: func(port.PreservedRecoveryInspection) error { return nil }}); err != archive.Refused || len(h.events) != 0 {
+		t.Fatalf("unbounded = %v", err)
+	}
+}
+
+func TestDiscoverPublishesNoScopeTheSnapshotDoesNotProve(t *testing.T) {
+	failure := errors.New("snapshot")
+	for name, c := range map[string]struct {
+		snapshot *port.RecoveryLifecycleInspection
+		fail     map[string]error
+		edit     func(*port.PreservedRecoveryInput)
+		want     error
+		events   []string
+	}{
+		"inspect error": {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"lifecycle inspect": failure}, nil, failure, sequence("qualify", "lifecycle inspect", "profile close")},
+		"no snapshot":   {nil, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"other profile": {&port.RecoveryLifecycleInspection{Scope: port.JournalScope{ProfileID: "p2", BackendGeneration: "current"}, Root: chatID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"no generation": {&port.RecoveryLifecycleInspection{Scope: port.JournalScope{ProfileID: "p1"}, Root: chatID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"other root":    {&port.RecoveryLifecycleInspection{Scope: scope, Root: parentID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"other chat":    {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, nil, func(in *port.PreservedRecoveryInput) { in.Selection.Current.ChatRoot.Inode = 9 }, archive.Refused, sequence("qualify", "profile close")},
+		"other parent":  {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, nil, func(in *port.PreservedRecoveryInput) { in.Selection.Current.ParentRoot.Inode = 9 }, archive.Refused, sequence("qualify", "profile close")},
+		"qualify error": {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"qualify": failure}, nil, failure, sequence("qualify")},
+		"roots error":   {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"roots": failure}, nil, failure, sequence("qualify", "profile close")},
+		"close error":   {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"profile close": failure}, nil, failure, sequence("qualify", "lifecycle inspect", "profile close")},
+	} {
+		h := &harness{inspected: c.snapshot, fail: c.fail}
+		in := discovery()
+		if c.edit != nil {
+			c.edit(&in)
+		}
+		result, err := h.service().Discover(bounded(t), DiscoverQuery{Input: in, Visit: func(port.PreservedRecoveryInspection) error { t.Fatal("visited"); return nil }})
+		if result != nil || !errors.Is(err, c.want) {
+			t.Errorf("%s: Discover = %v, %v", name, result, err)
+		}
+		if name == "close error" {
+			// A close failure after a proven scope publishes nothing either.
+			c.events = sequence("qualify", "lifecycle inspect", "profile close")
+		}
+		requireEvents(t, h, c.events)
+	}
+}
