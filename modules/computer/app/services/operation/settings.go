@@ -43,10 +43,12 @@ func (l *Ledger[P]) ReadSettingsEdit(_ context.Context, q ReadSettingsEditQuery[
 	return &ReadSettingsEditResult{Found: true, Read: read}, nil
 }
 
-// SettleSettingsEditCommand marks one observed edit record settled. Settle
-// runs with the Gate held and must only set that.
+// SettleSettingsEditCommand marks the record of one observed edit settled:
+// Edit is the identity the observation read. Settle runs with the Gate held
+// and must only set that.
 type SettleSettingsEditCommand[P Record] struct {
 	OperationID string
+	Edit        ledger.Edit
 	Settle      func(P)
 }
 
@@ -56,8 +58,9 @@ type SettleSettingsEditResult struct {
 }
 
 // SettleSettingsEdit settles the operation's record once its observation
-// found a durable terminal. Records are never replaced, so it is the record
-// the observation read.
+// found a durable terminal. Only the finished record of exactly that edit
+// settles: an absent, connector-scoped, self-test scratch, pending or other
+// edit's record is left as it is.
 func (l *Ledger[P]) SettleSettingsEdit(_ context.Context, cmd SettleSettingsEditCommand[P]) (*SettleSettingsEditResult, error) {
 	if cmd.Settle == nil {
 		return nil, ErrDependencies
@@ -67,6 +70,10 @@ func (l *Ledger[P]) SettleSettingsEdit(_ context.Context, cmd SettleSettingsEdit
 	defer l.gate.Unlock()
 	record := l.records[cmd.OperationID]
 	if record == missing {
+		return &SettleSettingsEditResult{}, nil
+	}
+	entry := record.Entry()
+	if entry.Scratch || ledger.ReadSettings(entry, cmd.Edit) != ledger.SettingsReadable {
 		return &SettleSettingsEditResult{}, nil
 	}
 	cmd.Settle(record)

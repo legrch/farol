@@ -190,8 +190,9 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 	}
 	var contract *mutationct.OwnerContract
 	var failure error
+	edit := ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: generation}
 	read, err := s.ledger.ReadSettingsEdit(ctx, operationsvc.ReadSettingsEditQuery[*settingsMutationOperation]{OperationID: in.OperationId,
-		Edit: ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: generation},
+		Edit: edit,
 		Read: func(r *settingsMutationOperation) { contract, failure = r.contract, r.failure }})
 	if err != nil {
 		return nil, mutationInvalid()
@@ -221,7 +222,7 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 	}
 	result, err := settingsMutationResult(in.OperationId, in.WorkspaceId, in.RelativePath, generation, out)
 	if found && settledSettingsMutation(result, err) {
-		_, _ = s.ledger.SettleSettingsEdit(ctx, operationsvc.SettleSettingsEditCommand[*settingsMutationOperation]{OperationID: in.OperationId,
+		_, _ = s.ledger.SettleSettingsEdit(ctx, operationsvc.SettleSettingsEditCommand[*settingsMutationOperation]{OperationID: in.OperationId, Edit: edit,
 			Settle: func(r *settingsMutationOperation) { r.settled = true }})
 	}
 	return result, err
