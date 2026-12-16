@@ -175,7 +175,7 @@ func TestSelfTestGitVersionUsesOneReadOnlyConfinedCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	started, err := check.start(context.Background())
+	started, err := check.process.Start(context.Background())
 	if err != nil || started == nil || native.spawns != 1 || journal.reserves != 1 || len(native.requests) != 1 {
 		t.Fatal("Git check did not start once", started, err, native.spawns, journal.reserves)
 	}
@@ -183,7 +183,7 @@ func TestSelfTestGitVersionUsesOneReadOnlyConfinedCommand(t *testing.T) {
 	if request.Command != "git --version" || request.Write || request.WorkspaceID != "work" || request.RelativeCwd != "." {
 		t.Fatal("Git check widened its scope", request)
 	}
-	if _, err := check.start(context.Background()); err == nil || native.spawns != 1 {
+	if _, err := check.process.Start(context.Background()); err == nil || native.spawns != 1 {
 		t.Fatal("original Git check was repeated", err)
 	}
 }

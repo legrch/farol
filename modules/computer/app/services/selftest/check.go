@@ -7,13 +7,15 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/modules/computer/app/port"
 )
 
 // shellPoll paces a shell check's reads of a running process.
 const shellPoll = 25 * time.Millisecond
 
 // ProcessState is a shell check process's state.
-type ProcessState string
+type ProcessState = port.SelfTestProcessState
 
 // The process states a shell check reads.
 const (
@@ -24,7 +26,7 @@ const (
 )
 
 // SupervisorState is the state of a process's supervisor.
-type SupervisorState string
+type SupervisorState = port.SelfTestSupervisorState
 
 // The supervisor states a shell check reads.
 const (
@@ -34,7 +36,7 @@ const (
 )
 
 // RootState is the state of a process's root.
-type RootState string
+type RootState = port.SelfTestRootState
 
 // The root states a shell check reads.
 const (
@@ -43,7 +45,7 @@ const (
 )
 
 // Cleanup is the state of a process group's or its descendants' cleanup.
-type Cleanup string
+type Cleanup = port.SelfTestCleanup
 
 // The cleanup states a shell check reads.
 const (
@@ -53,7 +55,7 @@ const (
 )
 
 // CancelStatus is a cancellation's acknowledgement.
-type CancelStatus string
+type CancelStatus = port.SelfTestCancelStatus
 
 // The cancellation acknowledgements a shell check reads.
 const (
@@ -63,36 +65,31 @@ const (
 )
 
 // ShellStarted is a started check process's handle.
-type ShellStarted struct{ Handle string }
+type ShellStarted = port.SelfTestShellStarted
 
 // ShellRead is one read of a check process from offset zero of each stream:
 // exactly the facts a shell check classifies.
-type ShellRead struct {
-	Handle                                                                       string
-	State                                                                        ProcessState
-	RootState                                                                    RootState
-	Supervisor                                                                   SupervisorState
-	RootWaited                                                                   bool
-	ExitCode                                                                     *int
-	ExitSignal                                                                   int
-	GroupCleanup, DescendantCleanup                                              Cleanup
-	StdoutBase64, StderrBase64                                                   string
-	StdoutOffset, StderrOffset, StdoutNext, StderrNext, StdoutBytes, StderrBytes uint64
-	OutputLimitReached, OutputDrained, CancelRequested, TimedOut, AuthorityLost  bool
-}
+type ShellRead = port.SelfTestShellRead
 
 // ShellCancelled is a cancellation's acknowledgement.
-type ShellCancelled struct{ Status CancelStatus }
+type ShellCancelled = port.SelfTestShellCancelled
 
 // ShellFailure is a classified failure of a ShellProcess call: its code, and
 // whether the call was refused before any effect. Any other error is an
 // unknown outcome.
-type ShellFailure struct {
-	Code    string
-	Refused bool
-}
+type ShellFailure = port.SelfTestShellFailure
 
-func (f *ShellFailure) Error() string { return f.Code }
+// ShellInput is the read-only foreground command of one check of kind in
+// workspace: a fixed output, a 30 s sleep to cancel, or the Git version.
+func ShellInput(kind ShellKind, workspace string) port.ShellInput {
+	command := "printf 'farol self-test\\n'"
+	if kind == ShellCancel {
+		command = "/bin/sleep 30"
+	} else if kind == ShellGitVersion {
+		command = "git --version"
+	}
+	return port.ShellInput{WorkspaceID: workspace, RelativeCwd: ".", Command: command, Write: false}
+}
 
 // ShellProcess is the one foreground process of one shell check: Start
 // starts it at most once, Read reads it, and Cancel cancels it at most once.

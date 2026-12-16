@@ -123,7 +123,7 @@ func (s connectorSelfTestSteps) Shell(kind selftestsvc.ShellKind, workspace, ope
 	if check.owner.mutations == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return selfTestShellProcess{check}, nil
+	return check.process, nil
 }
 
 // workspace is the slot's workspace checks over its route as it is now.

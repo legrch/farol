@@ -24,23 +24,23 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		started, err := check.start(ctx)
+		started, err := check.process.Start(ctx)
 		if err != nil {
 			t.Fatal("self-test start", err)
 		}
 		if kind == selftestsvc.ShellCancel {
-			out, err := check.read(ctx, 0, 0)
+			out, err := check.process.Read(ctx)
 			if err != nil || out.State != "running" || out.Handle != started.Handle {
 				t.Fatal("running observation", out, err)
 			}
-			ack, err := check.cancel(ctx)
+			ack, err := check.process.Cancel(ctx)
 			if err != nil || ack.Status != "requested" {
 				t.Fatal("single cancel not acknowledged", ack, err)
 			}
 		}
 		deadline := time.Now().Add(10 * time.Second)
 		for {
-			out, err := check.read(ctx, 0, 0)
+			out, err := check.process.Read(ctx)
 			if err != nil || out == nil || out.Handle != started.Handle || out.State == "unknown" {
 				t.Fatal("self-test observation unconfirmed", out, err)
 			}

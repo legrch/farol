@@ -88,3 +88,51 @@ type SelfTestCheckRequest struct {
 	Pattern, Mismatch                 string
 	Binding                           ScratchReadBinding
 }
+
+// SelfTestProcessState is a self-test shell check process's state.
+type SelfTestProcessState string
+
+// SelfTestSupervisorState is the state of a check process's supervisor.
+type SelfTestSupervisorState string
+
+// SelfTestRootState is the state of a check process's root.
+type SelfTestRootState string
+
+// SelfTestCleanup is the state of a check process group's or its
+// descendants' cleanup.
+type SelfTestCleanup string
+
+// SelfTestCancelStatus is a check process cancellation's acknowledgement.
+type SelfTestCancelStatus string
+
+// SelfTestShellStarted is a started check process's handle.
+type SelfTestShellStarted struct{ Handle string }
+
+// SelfTestShellRead is one read of a check process from offset zero of each
+// stream: exactly the facts a shell check classifies.
+type SelfTestShellRead struct {
+	Handle                                                                       string
+	State                                                                        SelfTestProcessState
+	RootState                                                                    SelfTestRootState
+	Supervisor                                                                   SelfTestSupervisorState
+	RootWaited                                                                   bool
+	ExitCode                                                                     *int
+	ExitSignal                                                                   int
+	GroupCleanup, DescendantCleanup                                              SelfTestCleanup
+	StdoutBase64, StderrBase64                                                   string
+	StdoutOffset, StderrOffset, StdoutNext, StderrNext, StdoutBytes, StderrBytes uint64
+	OutputLimitReached, OutputDrained, CancelRequested, TimedOut, AuthorityLost  bool
+}
+
+// SelfTestShellCancelled is a check process cancellation's acknowledgement.
+type SelfTestShellCancelled struct{ Status SelfTestCancelStatus }
+
+// SelfTestShellFailure is a classified failure of one check process call:
+// its code, and whether the call was refused before any effect. Any other
+// error is an unknown outcome.
+type SelfTestShellFailure struct {
+	Code    string
+	Refused bool
+}
+
+func (f *SelfTestShellFailure) Error() string { return f.Code }

@@ -2,79 +2,41 @@ package boot
 
 import (
 	"context"
-	"sync"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
+	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// selfTestShell owns one foreground canary in the already admitted connector.
-// It cannot be restored from history or moved to a replacement connector.
+// selfTestShell wires one shell check's process bridge to the already
+// admitted connector slot it was selected on and its execution then.
 type selfTestShell struct {
-	mu                                          sync.Mutex
-	owner                                       *computerConnector
-	slot                                        *connectorSlot
-	execution                                   connectordomain.Execution
-	selectLaunch                                connectorShellSelection
-	workspace, operation, call, cancelOperation string
-	kind                                        selftestsvc.ShellKind
-	attempted, cancelAttempted                  bool
-	handle                                      string
-	run                                         *selfTestRunLease
+	owner                                 *computerConnector
+	workspace, operation, cancelOperation string
+	kind                                  selftestsvc.ShellKind
+	process                               selftestinfra.Shell
+	// start is the process start bound to a run, nil for none.
+	start func(*selfTestRunLease) selftestinfra.ShellStart
 }
 
 func newSelfTestShell(owner *computerConnector, slot *connectorSlot, workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
 	if owner == nil || slot == nil || owner.processes == nil || !desktop.ValidID(workspace) || !desktop.ValidID(operation) || !desktop.ValidID(call) || !desktop.ValidID(cancelOperation) || operation == cancelOperation || (kind != selftestsvc.ShellQuick && kind != selftestsvc.ShellCancel && kind != selftestsvc.ShellGitVersion) {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
-	return &selfTestShell{owner: owner, slot: slot, execution: slot.Execution(), selectLaunch: owner.processes, workspace: workspace, operation: operation, call: call, cancelOperation: cancelOperation, kind: kind}, nil
-}
-
-func (s *selfTestShell) start(ctx context.Context) (*processct.StartResponse, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.attempted {
-		return nil, connectorProcessRefusal("PROCESS_SELF_TEST_ALREADY_ATTEMPTED")
+	execution, selectLaunch := slot.Execution(), owner.processes
+	start := func(run *selfTestRunLease) selftestinfra.ShellStart {
+		return func(ctx context.Context, input connectorShellRequest) (*processct.StartResponse, error) {
+			return owner.startQualifiedShellForRun(ctx, slot, execution, operation, call, input, selectLaunch, run)
+		}
 	}
-	s.attempted = true
-	command := "printf 'farol self-test\\n'"
-	if s.kind == selftestsvc.ShellCancel {
-		command = "/bin/sleep 30"
-	} else if s.kind == selftestsvc.ShellGitVersion {
-		command = "git --version"
-	}
-	request := connectorShellRequest{WorkspaceID: s.workspace, RelativeCwd: ".", Command: command, Write: false}
-	out, err := s.owner.startQualifiedShellForRun(ctx, s.slot, s.execution, s.operation, s.call, request, s.selectLaunch, s.run)
-	if err != nil {
-		return nil, err
-	}
-	s.handle = out.Handle
-	return out, nil
-}
-
-func (s *selfTestShell) read(ctx context.Context, stdout, stderr uint64) (*processct.ReadResponse, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.handle == "" {
-		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
-	}
-	if err := s.owner.checkMutationSlot(ctx, s.slot, s.execution); err != nil {
-		return nil, err
-	}
-	return s.owner.observeProcess(ctx, s.slot, s.operation, processct.ReadRequest{Handle: s.handle, StdoutOffset: stdout, StderrOffset: stderr})
-}
-
-func (s *selfTestShell) cancel(ctx context.Context) (*processct.CancelResponse, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.kind != selftestsvc.ShellCancel || s.handle == "" || s.cancelAttempted {
-		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
-	}
-	s.cancelAttempted = true
-	if err := s.owner.checkMutationSlot(ctx, s.slot, s.execution); err != nil {
-		return nil, err
-	}
-	return s.owner.cancelProcess(ctx, s.slot, s.cancelOperation, s.operation, s.handle)
+	process := selftestinfra.NewShell(selftestinfra.ShellConfig{Input: selftestsvc.ShellInput(kind, workspace), Cancellable: kind == selftestsvc.ShellCancel, Start: start(nil),
+		Confirm: func(ctx context.Context) error { return owner.checkMutationSlot(ctx, slot, execution) },
+		Read: func(ctx context.Context, request processct.ReadRequest) (*processct.ReadResponse, error) {
+			return owner.observeProcess(ctx, slot, operation, request)
+		},
+		Cancel: func(ctx context.Context, handle string) (*processct.CancelResponse, error) {
+			return owner.cancelProcess(ctx, slot, cancelOperation, operation, handle)
+		}})
+	return &selfTestShell{owner: owner, workspace: workspace, operation: operation, cancelOperation: cancelOperation, kind: kind, process: process, start: start}, nil
 }
