@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -155,4 +156,26 @@ func TestCustodyOperationsRefuseAnyRunButTheCurrentOne(t *testing.T) {
 	if f := RunFixtureOf(run); f.ScratchCustody != nil || f.FixtureCustody != nil {
 		t.Fatal("the current run kept its custody", f)
 	}
+}
+
+func TestCleanupNeverBeginsAfterTheRunIsCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lifetime, cancel := context.WithCancel(context.Background())
+		h := newHarness(t, lifetime)
+		var log []string
+		run := h.created(t, custodyDouble{"directory", &log})
+		cancel()
+		synctest.Wait()
+		if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("cleanup began after the run was cancelled")
+		}
+		select {
+		case <-run.Released():
+			t.Fatal("a cancelled run that admitted its scratch released its fence")
+		default:
+		}
+		if len(log) != 0 {
+			t.Fatal("custody closed without a cleanup", log)
+		}
+	})
 }

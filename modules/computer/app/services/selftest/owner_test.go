@@ -333,3 +333,32 @@ func releaseRun(h *harness, run *Run) {
 	h.l.With(func(port.LedgerHeld[*Attempt]) { h.v.s.run = nil })
 	delete(h.l.records, run.operation)
 }
+
+func TestStepsNeverRepeatAnEffectAfterAnUnknownOutcome(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.begin(t)
+	ids := planIDs(t, 1)
+	lost := &port.SelfTestFailure{Unsettled: true}
+	steps := &stepsDouble{mutateErr: lost, observeErr: lost, cleanupErr: lost}
+	owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: steps, Run: run}.Owner(h.v)
+	for _, out := range []Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background())} {
+		if out.Status != "unknown" || out.Code != "" {
+			t.Fatal("unknown effect settled", out)
+		}
+	}
+	want := []string{"mutate " + ids.Write, "mutate " + ids.Edit, "observe", "cleanup"}
+	if len(steps.calls) != len(want) {
+		t.Fatal("an effect was repeated", steps.calls)
+	}
+	for i := range want {
+		if steps.calls[i] != want[i] {
+			t.Fatal("an effect was repeated", steps.calls)
+		}
+	}
+	// A shell check whose process outcome is lost is unknown after one start.
+	process := &processDouble{startErr: errors.New("lost")}
+	owner = PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: &stepsDouble{process: process}}.Owner(h.v)
+	if out := owner.Shell(context.Background(), ShellQuick); out.Status != "unknown" || out.Code != "PROCESS_OUTCOME_UNKNOWN" || process.starts != 1 {
+		t.Fatal("shell start repeated", out, process.starts)
+	}
+}
