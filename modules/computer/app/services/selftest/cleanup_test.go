@@ -82,3 +82,24 @@ func TestCleanupRequiresAStartedFileFullyHeld(t *testing.T) {
 		}
 	})
 }
+
+func TestCleanupCopiesShareOneCompletion(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.created(t, custodyDouble{"directory", new([]string)})
+	cleanup, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := *cleanup
+	copied.Finish(true)
+	select {
+	case <-run.Released():
+	default:
+		t.Fatal("a completed cleanup finished through a copy kept the run fenced")
+	}
+	cleanup.Finish(false)
+	cleanup.End()
+	if next, err := h.v.BeginRun(context.Background(), BeginRunCommand{OperationID: other, Workspace: "work"}); err != nil || next.Run == nil {
+		t.Fatal("no new run after the released cleanup", err)
+	}
+}

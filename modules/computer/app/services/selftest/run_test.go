@@ -151,3 +151,39 @@ func TestCallEndsWithTheRunAndLeavesItIdle(t *testing.T) {
 		})
 	})
 }
+
+func TestCallCopiesEndOnce(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.begin(t)
+	out, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := *out.Call
+	copied.End()
+	out.End()
+	if h.owns(run) || RunFixtureOf(run).Active {
+		t.Fatal("ended call left the run active")
+	}
+	again, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	if err != nil {
+		t.Fatal("run refused a new call after its call ended", err)
+	}
+	again.End()
+
+	standalone, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{OperationID: other, Workspace: "work"})
+	if err == nil {
+		t.Fatal("preflight admitted beside a run", standalone)
+	}
+	h = newHarness(t, context.Background())
+	preflight, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{OperationID: original, Workspace: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copiedPreflight := *preflight.Call
+	copiedPreflight.End()
+	preflight.End()
+	if h.v.s.preflight != nil {
+		t.Fatal("preflight kept after its call ended")
+	}
+}

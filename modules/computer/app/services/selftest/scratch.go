@@ -64,7 +64,7 @@ func (v *Service) BeginScratch(ctx context.Context, cmd BeginScratchCommand) (*B
 		if s.run != run || run.state != s || run.operation != cmd.OperationID || run.workspace != cmd.Workspace || run.active || run.ctx.Err() != nil || s.closed(h.State()) {
 			return
 		}
-		c = v.call(ctx, run, run.enter(), false, func(h port.LedgerHeld[*Attempt]) {
+		c = v.call(ctx, run, run.enter(), false, func(h port.LedgerHeld[*Attempt], _ bool) {
 			if run.ctx.Err() != nil {
 				s.abandon(run, h.Entry)
 			}
@@ -80,10 +80,15 @@ func (v *Service) BeginScratch(ctx context.Context, cmd BeginScratchCommand) (*B
 func (v *Service) preflight(ctx, lifetime context.Context, done chan struct{}) *Call {
 	bounded, cancel := context.WithCancel(ctx)
 	stop := v.after(lifetime, cancel)
-	return &Call{ctx: bounded, end: func() {
+	ended := false // guarded by L
+	return &Call{ctx: bounded, end: func(bool) {
 		stop()
 		cancel()
 		v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+			if ended {
+				return
+			}
+			ended = true
 			v.s.preflight = nil
 			close(done)
 		})

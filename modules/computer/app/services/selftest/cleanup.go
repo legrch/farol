@@ -20,7 +20,6 @@ type BeginCleanupCommand struct {
 // that file's custody, identity, durable operation and digest.
 type BeginCleanupResult struct {
 	*Call
-	completed     bool
 	Owner         StageOwner
 	Directory     port.ScratchDirectoryCustody
 	Identity      mutation.DirectoryIdentity
@@ -33,11 +32,9 @@ type BeginCleanupResult struct {
 
 // Finish ends the cleanup. A durable completed cleanup releases the run's
 // fence in the same critical section, unless a stage is held; anything else
-// keeps it, with the original fixture.
-func (c *BeginCleanupResult) Finish(completed bool) {
-	c.completed = completed
-	c.End()
-}
+// keeps it, with the original fixture. Only the first Finish or End, from
+// any copy, ends it.
+func (c *BeginCleanupResult) Finish(completed bool) { c.end(completed) }
 
 // BeginCleanup enters the cleanup once, never retried, when run is fenced,
 // the stage owner is configured, run holds its scratch, and its own creation
@@ -73,8 +70,8 @@ func (v *Service) BeginCleanup(ctx context.Context, cmd BeginCleanupCommand) (*B
 		r.cleanupStarted = true
 		c := &BeginCleanupResult{Owner: s.owner, Directory: r.scratchCustody, Identity: r.scratchIdentity, HasFile: hasFile,
 			File: r.fixtureCustody, FileIdentity: r.fixtureFileIdentity, FileOperation: r.fixtureOperation, FileHash: r.fixtureFileHash}
-		c.Call = v.call(ctx, r, r.enter(), true, func(port.LedgerHeld[*Attempt]) {
-			if c.completed && s.run == r && !s.stagePending {
+		c.Call = v.call(ctx, r, r.enter(), true, func(_ port.LedgerHeld[*Attempt], completed bool) {
+			if completed && s.run == r && !s.stagePending {
 				s.release(r)
 			}
 		})
