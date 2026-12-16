@@ -2,29 +2,16 @@ package boot
 
 import (
 	"context"
-	"encoding/base64"
-	"strings"
-	"time"
-	"unicode/utf8"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 )
 
-// shellCheckResult reports only bounded facts; it does not retain raw output or
-// create an execution authority. A timeout after Start is always unknown.
-type shellCheckResult struct {
-	Status, Code, Operation, Handle, CancelOperation string
-	Supervisor                                       processct.SupervisorState
-	GroupCleanup, DescendantCleanup                  processct.Cleanup
-	RootWaited, OutputDrained                        bool
-}
-
 // checkShellForRun reserves a single check inside the original whole-run
 // fence. A returned process result is not proof that its journal collector or
 // descendants have settled; cleanup independently checks those owners.
-func (s *SettingsMutationIngress) checkShellForRun(ctx context.Context, r *selfTestRunLease, check *selfTestShell) shellCheckResult {
-	refused := shellCheckResult{Status: "fail", Code: "PROCESS_UNAVAILABLE"}
+func (s *SettingsMutationIngress) checkShellForRun(ctx context.Context, r *selfTestRunLease, check *selfTestShell) selftestsvc.CheckShellResult {
+	refused := selftestsvc.CheckShellResult{Status: "fail", Code: "PROCESS_UNAVAILABLE"}
 	if s == nil || r == nil || ctx == nil || ctx.Err() != nil || check == nil || check.owner == nil || check.owner.mutations != s || check.workspace != r.Workspace() || check.operation == r.Operation() {
 		return refused
 	}
@@ -44,112 +31,66 @@ func (s *SettingsMutationIngress) checkShellForRun(ctx context.Context, r *selfT
 	return check.check(call.Context())
 }
 
-func (s *selfTestShell) check(ctx context.Context) shellCheckResult {
-	result := shellCheckResult{Status: "unknown", Operation: s.operation}
-	recordTerminal := func(out *processct.ReadResponse) {
-		result.Supervisor = out.Supervisor
-		result.RootWaited = out.RootWaited
-		result.GroupCleanup = out.GroupCleanup
-		result.DescendantCleanup = out.DescendantCleanup
-		result.OutputDrained = out.OutputDrained
+// check runs the self-test service's shell check over this one process. A
+// connector without its mutation owner, which production never builds, has
+// no service to check with: that is unknown, before any effect.
+func (s *selfTestShell) check(ctx context.Context) selftestsvc.CheckShellResult {
+	if s.owner.mutations == nil {
+		return selftestsvc.CheckShellResult{Status: "unknown", Operation: s.operation}
 	}
-	classify := func(err error) shellCheckResult {
-		outcome, _ := connectorProcessOutcome(nil, err)
-		if outcome != nil {
-			result.Code = outcome.Code
-			if outcome.Status == "refused" && result.Handle == "" {
-				result.Status = "fail"
-			}
-		}
-		return result
-	}
-	start, err := s.start(ctx)
-	if err != nil {
-		return classify(err)
-	}
-	result.Handle = start.Handle
-	if s.kind == selftestsvc.ShellCancel {
-		read, err := s.read(ctx, 0, 0)
-		if err != nil {
-			return classify(err)
-		}
-		if read == nil || read.Handle != start.Handle || read.State == processct.Unknown {
-			result.Code = "PROCESS_OUTCOME_UNKNOWN"
-			return result
-		}
-		if read.State != processct.Running {
-			recordTerminal(read)
-			if (read.State != processct.Terminal && read.State != processct.Exited) || read.RootState != processct.RootExited || read.Supervisor != processct.SupervisorExited || !read.RootWaited || read.GroupCleanup != processct.CleanupConfirmed {
-				result.Code = "PROCESS_OUTCOME_UNKNOWN"
-				return result
-			}
-			result.Status, result.Code = "fail", "SELF_TEST_PROCESS_NOT_RUNNING"
-			return result
-		}
-		result.CancelOperation = s.cancelOperation
-		ack, err := s.cancel(ctx)
-		if err != nil {
-			return classify(err)
-		}
-		if ack == nil || ack.Status != processct.CancelRequested {
-			result.Code = "PROCESS_OUTCOME_UNKNOWN"
-			return result
-		}
-	}
-	for {
-		out, err := s.read(ctx, 0, 0)
-		if err != nil {
-			return classify(err)
-		}
-		if out == nil || out.Handle != start.Handle || out.State == processct.Unknown {
-			result.Code = "PROCESS_OUTCOME_UNKNOWN"
-			return result
-		}
-		if out.State != processct.Running {
-			recordTerminal(out)
-			if (out.State != processct.Terminal && out.State != processct.Exited) || out.RootState != processct.RootExited || out.Supervisor != processct.SupervisorExited || !out.RootWaited || out.GroupCleanup != processct.CleanupConfirmed || !out.OutputDrained || out.OutputLimitReached || out.AuthorityLost || out.TimedOut {
-				result.Code = "PROCESS_OUTCOME_UNKNOWN"
-				return result
-			}
-			if s.kind == selftestsvc.ShellQuick || s.kind == selftestsvc.ShellGitVersion {
-				output, err := base64.StdEncoding.Strict().DecodeString(out.StdoutBase64)
-				validOutput := s.kind == selftestsvc.ShellQuick && string(output) == "farol self-test\n" || s.kind == selftestsvc.ShellGitVersion && validSelfTestGitVersion(output)
-				if err != nil || out.StdoutOffset != 0 || out.StdoutNext != uint64(len(output)) || out.StdoutBytes != out.StdoutNext || out.StderrOffset != 0 || out.StderrNext != 0 || out.StderrBytes != 0 || out.StderrBase64 != "" || out.ExitCode == nil || *out.ExitCode != 0 || !validOutput {
-					result.Status, result.Code = "fail", "SELF_TEST_OUTPUT_MISMATCH"
-					return result
-				}
-			} else if !out.CancelRequested || out.ExitSignal == 0 {
-				result.Status, result.Code = "fail", "SELF_TEST_CANCEL_NOT_CONFIRMED"
-				return result
-			}
-			result.Status = "pass"
-			return result
-		}
-		timer := time.NewTimer(25 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			result.Code = "PROCESS_OUTCOME_UNKNOWN"
-			return result
-		case <-timer.C:
-		}
-	}
+	out, _ := s.owner.mutations.selftest.CheckShell(ctx, selftestsvc.CheckShellCommand{Process: selfTestShellProcess{s}, Kind: s.kind, Operation: s.operation, CancelOperation: s.cancelOperation})
+	return *out
 }
 
-// Availability only: this does not establish repository or hook behavior.
-func validSelfTestGitVersion(output []byte) bool {
-	if len(output) > 512 || !utf8.Valid(output) {
-		return false
+// selfTestShellProcess is the shell check's process port over the boot
+// shell owner, until it moves to infra: process values map one to one, and
+// every error arrives classified as the desktop process outcome classifies
+// it.
+type selfTestShellProcess struct{ s *selfTestShell }
+
+func (p selfTestShellProcess) Start(ctx context.Context) (*selftestsvc.ShellStarted, error) {
+	out, err := p.s.start(ctx)
+	if err != nil {
+		return nil, selfTestShellFailure(err)
 	}
-	line := string(output)
-	const prefix = "git version "
-	if !strings.HasPrefix(line, prefix) || !strings.HasSuffix(line, "\n") || len(line) <= len(prefix)+1 || line[len(prefix)] < '0' || line[len(prefix)] > '9' {
-		return false
+	return &selftestsvc.ShellStarted{Handle: out.Handle}, nil
+}
+
+func (p selfTestShellProcess) Read(ctx context.Context) (*selftestsvc.ShellRead, error) {
+	out, err := p.s.read(ctx, 0, 0)
+	if err != nil {
+		return nil, selfTestShellFailure(err)
 	}
-	for _, r := range strings.TrimSuffix(line, "\n") {
-		if r < 32 || r == 127 {
-			return false
-		}
+	return selfTestShellRead(out), nil
+}
+
+func (p selfTestShellProcess) Cancel(ctx context.Context) (*selftestsvc.ShellCancelled, error) {
+	out, err := p.s.cancel(ctx)
+	if err != nil {
+		return nil, selfTestShellFailure(err)
 	}
-	return true
+	return selfTestShellCancel(out), nil
+}
+
+func selfTestShellFailure(err error) error {
+	outcome, _ := connectorProcessOutcome(nil, err)
+	return &selftestsvc.ShellFailure{Code: outcome.Code, Refused: outcome.Status == "refused"}
+}
+
+func selfTestShellRead(out *processct.ReadResponse) *selftestsvc.ShellRead {
+	if out == nil {
+		return nil
+	}
+	return &selftestsvc.ShellRead{Handle: out.Handle, State: selftestsvc.ProcessState(out.State), RootState: selftestsvc.RootState(out.RootState), Supervisor: selftestsvc.SupervisorState(out.Supervisor),
+		RootWaited: out.RootWaited, ExitCode: out.ExitCode, ExitSignal: out.ExitSignal, GroupCleanup: selftestsvc.Cleanup(out.GroupCleanup), DescendantCleanup: selftestsvc.Cleanup(out.DescendantCleanup),
+		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: out.StdoutOffset, StderrOffset: out.StderrOffset, StdoutNext: out.StdoutNext, StderrNext: out.StderrNext,
+		StdoutBytes: out.StdoutBytes, StderrBytes: out.StderrBytes, OutputLimitReached: out.OutputLimitReached, OutputDrained: out.OutputDrained, CancelRequested: out.CancelRequested,
+		TimedOut: out.TimedOut, AuthorityLost: out.AuthorityLost}
+}
+
+func selfTestShellCancel(out *processct.CancelResponse) *selftestsvc.ShellCancelled {
+	if out == nil {
+		return nil
+	}
+	return &selftestsvc.ShellCancelled{Status: selftestsvc.CancelStatus(out.Status)}
 }

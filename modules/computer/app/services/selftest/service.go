@@ -116,7 +116,7 @@ func (s *state) staging() bool {
 // of an original parent that Close joins, the operation ID syntax,
 // AfterFunc, which arranges to call f once ctx is done, as
 // context.AfterFunc does, and returns its stop, and the Timers that bound a
-// reservation.
+// reservation and pace a shell check's reads.
 type Dependencies struct {
 	State      *State
 	Ledger     port.Ledger[*Attempt]

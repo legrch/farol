@@ -188,24 +188,6 @@ func TestSelfTestGitVersionUsesOneReadOnlyConfinedCommand(t *testing.T) {
 	}
 }
 
-func TestSelfTestGitVersionOutputIsBoundedAndNotRepositoryProof(t *testing.T) {
-	for _, value := range []string{"git version 2.45.0\n", "git version 2.39.3 (Apple Git-145)\n"} {
-		if !validSelfTestGitVersion([]byte(value)) {
-			t.Fatal("valid version refused", value)
-		}
-	}
-	for _, value := range []string{"", "git version \n", "git version unknown\n", "git version 2\nprivate\n", "git version 2\x00\n", "git version 2"} {
-		if validSelfTestGitVersion([]byte(value)) {
-			t.Fatal("invalid version accepted", value)
-		}
-	}
-	tooLong := append([]byte("git version 2"), make([]byte, 512)...)
-	tooLong = append(tooLong, '\n')
-	if validSelfTestGitVersion(tooLong) || validSelfTestGitVersion([]byte{'g', 'i', 't', ' ', 'v', 'e', 'r', 's', 'i', 'o', 'n', ' ', '2', 0xff, '\n'}) {
-		t.Fatal("oversized or malformed output accepted")
-	}
-}
-
 func TestSelfTestGitVersionReportsOnlyConfirmedBoundedOutput(t *testing.T) {
 	for _, scenario := range []string{"success", "bad-output", "unconfirmed-group"} {
 		t.Run(scenario, func(t *testing.T) {
