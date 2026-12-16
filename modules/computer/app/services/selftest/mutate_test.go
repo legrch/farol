@@ -188,6 +188,40 @@ func TestMutateFileHandsTheConnectorTheRunsOwnCheck(t *testing.T) {
 	}
 }
 
+// A workspace or request that is not the run's own scratch check is never
+// bound: an unbound workspace, another scratch, another workspace or
+// another request each leave Bound false.
+func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.created(t, &boundHold{})
+	prepared, err := mutation.NewScratchCleanup(creationRecord(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := port.SelfTestFileRequest{Content: FileBefore}
+	bound := func(native port.ScratchBoundMutableWorkspace, binding mutation.ScratchCleanupBinding) *BoundWorkspace {
+		return &BoundWorkspace{w: &boundWorkspace{native: native, binding: binding}}
+	}
+	if got := h.v.fileRun(run, bound(&fileNative{}, prepared.Binding()), write); !got.Bound || got.Generation != 1 {
+		t.Fatal("the run's own check unbound", got)
+	}
+	other := prepared.Binding()
+	other.Creation.WorkspaceID = "other"
+	crossed := prepared.Binding()
+	crossed.Creation.Identity.OperationID = "other"
+	for name, got := range map[string]FileRun{
+		"no native":       h.v.fileRun(run, bound(nil, prepared.Binding()), write),
+		"no binding":      h.v.fileRun(run, bound(&fileNative{}, mutation.ScratchCleanupBinding{}), write),
+		"other workspace": h.v.fileRun(run, bound(&fileNative{}, other), write),
+		"other scratch":   h.v.fileRun(run, bound(&fileNative{}, crossed), write),
+		"other request":   h.v.fileRun(run, bound(&fileNative{}, prepared.Binding()), port.SelfTestFileRequest{Content: FileAfter}),
+	} {
+		if got.Bound {
+			t.Fatal(name, "bound")
+		}
+	}
+}
+
 func TestFileRequestValidAdmitsOnlyTheTwoFixtureOperations(t *testing.T) {
 	write := port.SelfTestFileRequest{Content: FileBefore}
 	edit := port.SelfTestFileRequest{Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
