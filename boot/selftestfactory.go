@@ -40,7 +40,10 @@ func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *conn
 	if !binding.Valid() {
 		return nil, mutationInvalid()
 	}
-	plan := &connectorSelfTestPlan{connector: s, slot: slot, workspace: workspace, publication: publication, ids: ids}
+	owner, err := s.mutations.selftest.NewPlanOwner(ctx, selftestsvc.NewPlanOwnerCommand{IDs: ids, Workspace: workspace, Steps: connectorSelfTestSteps{connector: s, slot: slot, publication: publication}})
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
 	preflight := func(ctx context.Context) error {
 		execution := slot.Execution()
 		if err := s.checkMutationSlot(ctx, slot, execution); err != nil {
@@ -49,7 +52,7 @@ func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *conn
 		_, err := s.root.settingsAuthority(ctx, requested)
 		return err
 	}
-	out, err := s.mutations.selftest.NewExecution(ctx, selftestsvc.NewExecutionCommand{Binding: binding, Repository: repo, Preflight: preflight, Owner: plan, Version: 4, Origin: selfTestOrigin{slot: slot, publication: publication}})
+	out, err := s.mutations.selftest.NewExecution(ctx, selftestsvc.NewExecutionCommand{Binding: binding, Repository: repo, Preflight: preflight, Owner: owner.Owner, Version: 4, Origin: selfTestOrigin{slot: slot, publication: publication}})
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}

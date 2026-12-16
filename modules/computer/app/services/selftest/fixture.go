@@ -154,3 +154,26 @@ func Registered(v *Service) int {
 
 // PreflightOf is the preflight x rechecks its caller's authority with.
 func PreflightOf(x *Execution) func(context.Context) error { return x.e.preflight }
+
+// PlanOwnerFixture is a plan owner of v over Steps whose Create already
+// opened Run, nil for none.
+type PlanOwnerFixture struct {
+	IDs       IDs
+	Workspace string
+	Steps     Steps
+	Run       *Run
+}
+
+// Owner is the fixture's plan owner.
+func (f PlanOwnerFixture) Owner(v *Service) PlanOwner {
+	return &planOwner{v: v, steps: f.Steps, workspace: f.Workspace, ids: f.IDs, run: f.Run}
+}
+
+// PlanOwnerRun is the run a plan owner's Create opened, nil for none or for
+// another owner.
+func PlanOwnerRun(owner PlanOwner) *Run {
+	if p, ok := owner.(*planOwner); ok {
+		return p.run
+	}
+	return nil
+}

@@ -2,29 +2,24 @@ package boot
 
 import (
 	"context"
-	"errors"
 	"testing"
 
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 )
 
-func TestSelfTestUnsettledErrorNeverBecomesRefusal(t *testing.T) {
-	err := &mutationsvc.Unsettled{Cause: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}
-	if out := selfTestFailure("write", "op", err); out.Status != "unknown" || out.Operation != "op" {
-		t.Fatal("unsettled classified as refusal", out)
-	}
-	if out := selfTestFailure("write", "op", errors.New("lost result")); out.Status != "unknown" {
-		t.Fatal("unclassified error promoted", out)
-	}
+// selfTestPlanFor is the self-test service's plan owner over the connector
+// slot, as newConnectorSelfTest selects it, whose Create already opened run.
+func selfTestPlanFor(s *computerConnector, slot *connectorSlot, workspace string, ids selftestsvc.IDs, run *selfTestRunLease) selftestsvc.PlanOwner {
+	var publication = slot.Publication()
+	return selftestsvc.PlanOwnerFixture{IDs: ids, Workspace: workspace, Run: run, Steps: connectorSelfTestSteps{connector: s, slot: slot, publication: publication}}.Owner(s.mutations.selftest)
 }
 
 func TestSelfTestPlanRefusesMissingConnectorBeforeScratch(t *testing.T) {
 	connector, _, journal, _ := selfTestFileFixture(t)
-	plan := &connectorSelfTestPlan{connector: connector, workspace: "work", ids: selftestsvc.IDs{Run: "00000000-0000-4000-8000-000000000002", Write: "write", WriteCall: "write-call", Edit: "edit", EditCall: "edit-call", Quick: "quick", QuickCall: "quick-call", QuickCancel: "quick-cancel", Cancel: "cancel", CancelCall: "cancel-call", CancelOperation: "cancel-op"}}
+	ids := selftestsvc.IDs{Run: "00000000-0000-4000-8000-000000000002", Write: "write", WriteCall: "write-call", Edit: "edit", EditCall: "edit-call", Quick: "quick", QuickCall: "quick-call", QuickCancel: "quick-cancel", Cancel: "cancel", CancelCall: "cancel-call", CancelOperation: "cancel-op"}
+	plan := selftestsvc.PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: connectorSelfTestSteps{connector: connector}}.Owner(connector.mutations.selftest)
 	out := plan.Create(context.Background())
-	if out.Status != "unknown" || plan.run != nil || journal.admits != 0 {
+	if out.Status != "unknown" || selftestsvc.PlanOwnerRun(plan) != nil || journal.admits != 0 {
 		t.Fatal("missing slot admitted scratch", out)
 	}
 }

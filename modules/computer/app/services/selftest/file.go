@@ -2,10 +2,18 @@ package selftest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
+
+// FileHash is the hex SHA-256 digest of a fixture file's content.
+func FileHash(content string) string {
+	digest := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(digest[:])
+}
 
 // BeginFileCommand enters run's fixture write, or its edit. WriteHash is the
 // digest a durable fixture write records, which an edit requires.

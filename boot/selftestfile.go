@@ -2,8 +2,6 @@ package boot
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -13,13 +11,10 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-const selfTestFileBefore = "Farol self-test\n"
-const selfTestFileAfter = "Farol self-test verified\n"
+const selfTestFileBefore = selftestsvc.FileBefore
+const selfTestFileAfter = selftestsvc.FileAfter
 
-func selfTestFileHash(value string) string {
-	digest := sha256.Sum256([]byte(value))
-	return hex.EncodeToString(digest[:])
-}
+func selfTestFileHash(value string) string { return selftestsvc.FileHash(value) }
 
 func validSelfTestFileOperation(op mutationct.Operation) bool {
 	switch v := op.(type) {

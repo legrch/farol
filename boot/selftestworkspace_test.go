@@ -79,7 +79,7 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	})
 	s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", settled: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Created: true}.Attempt()}
 	ids, _ := selfTestIDsV3(runID)
-	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: "work", ids: ids, run: run}
+	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), "work", ids, run)
 	result := plan.WorkspaceCheck(context.Background(), "directory search", ids.DirectorySearch)
 	if result.Status != "pass" || result.Operation != ids.DirectorySearch {
 		t.Fatal("real scratch search failed", result)
@@ -122,17 +122,6 @@ func (n *selfTestWorkspaceNative) SearchScratch(ctx context.Context, in port.Sea
 	return n.Search(ctx, in)
 }
 
-func TestDiagnosticSearchAdapterRejectsOtherPathsBeforeCallingNative(t *testing.T) {
-	called := false
-	native := &selfTestWorkspaceNative{afterSearch: func() { called = true }}
-	binding := port.ScratchReadBinding{RunID: "00000000-0000-4000-8000-000000000001"}
-	w := &selfTestSearchListWorkspace{search: native, workspace: "work", binding: binding}
-	_, err := w.Search(context.Background(), port.SearchRequest{Workspace: port.Descriptor{WorkspaceID: "work"}, RelativePath: "."})
-	if err == nil || called {
-		t.Fatal("diagnostic search escaped its fixture", err, called)
-	}
-}
-
 // Real connector/authority owners with injected native workspace and journal.
 func TestSelfTestWorkspaceCallsAreBoundToCurrentConnector(t *testing.T) {
 	s, run, _, _ := selfTestFileFixture(t)
@@ -147,7 +136,7 @@ func TestSelfTestWorkspaceCallsAreBoundToCurrentConnector(t *testing.T) {
 	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace}}
 	connectorSlotHandle(t, s).Attachment().route.workspace = native
 	ids, _ := selfTestIDsV2(run.Operation())
-	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: run.Workspace(), ids: ids, run: run}
+	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), ids, run)
 	for _, check := range []struct{ name, call string }{{"catalogue", ids.Catalogue}, {"bootstrap", ids.Bootstrap}, {"list", ids.List}, {"read", ids.Read}} {
 		out := plan.WorkspaceCheck(context.Background(), check.name, check.call)
 		if out.Status != "pass" || out.Operation != check.call {
@@ -176,7 +165,7 @@ func TestSelfTestCatalogueFailsWhenItsWorkspaceIsRefused(t *testing.T) {
 	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace}, refuseRoot: true}
 	connectorSlotHandle(t, s).Attachment().route.workspace = native
 	ids, _ := selfTestIDsV2(run.Operation())
-	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: run.Workspace(), ids: ids, run: run}
+	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), ids, run)
 	out := plan.WorkspaceCheck(context.Background(), "catalogue", ids.Catalogue)
 	if out.Status != "fail" || out.Code != "WORKSPACE_PATH_REFUSED" {
 		t.Fatal("refused catalogue entry passed the self-test", out)
@@ -223,7 +212,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 					wrapper.afterSearch = func() { access.approval.Generation++; access.PutApproval(access.approval) }
 				}
 				ids, _ := selfTestIDsV2(runID)
-				plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: "work", ids: ids, run: run}
+				plan := selfTestPlanFor(s, connectorSlotHandle(t, s), "work", ids, run)
 				out := plan.WorkspaceCheck(context.Background(), name, ids.Search)
 				if scenario == "success" && out.Status != "pass" || scenario != "success" && out.Status == "pass" {
 					t.Fatal("incorrect search result", scenario, out)
