@@ -752,7 +752,7 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 	t.Run("status replaces an acknowledged sent check", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
 		f.armed(checkParent, checkID)
-		if got := f.observed(); got != (checkObserved{checkParent, checkID, checkParent}) {
+		if got := f.observed(); got != (checkObserved{status: checkParent, statusID: checkID}) {
 			t.Fatal("prior state", got)
 		}
 		held := -1
@@ -760,9 +760,10 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 		err := f.admitted("arm", func(ctx context.Context) error {
 			return f.s.ArmOriginalStatusCheck(ctx, checkOtherParent, checkOtherID, f.scope(check.Status, checkOtherID))
 		})
-		// Only the new parent is bound and its check is not acknowledged; the
-		// slot expects exactly that check, unsent, so its Send records once.
-		if got := f.observed(); err != nil || held != 1 || got != (checkObserved{bootstrap: checkOtherParent}) {
+		// Only the new parent is bound and its check is not acknowledged, so
+		// no confirmation is accepted; the slot expects exactly that check,
+		// unsent, so its Send records once.
+		if got := f.observed(); err != nil || held != 1 || got != (checkObserved{}) {
 			t.Fatal(err, held, got)
 		}
 		if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(check.Status, checkID)); checkClass(err) != "unavailable" {
@@ -962,6 +963,13 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 		{"other workspace", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.WorkspaceID = "other" }},
 		{"other attachment", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.AttachmentDigest = hash("other") }},
 		{"other check", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.CheckID = checkOtherID }},
+		// B-CONFIRM-SCOPE: the confirmation names the exact armed scope.
+		{"other scope digest", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ScopeDigest = hash("other") }},
+		{"other tunnel", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.TunnelID = "other" }},
+		{"other app", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.AppName = "other" }},
+		{"other prompt", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.PromptDigest = hash("other") }},
+		{"other document", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.DocumentDigest = hash("other") }},
+		{"bootstrap scope of the armed status check", 1, func(f *checkNativeFixture, scope *check.Scope, _ *string) { *scope = f.scope(check.Bootstrap, "") }},
 		{"not acknowledged", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) {
 			// The same check armed again is unacknowledged and unsent. Its
 			// Store read is the fixture's own.
@@ -989,6 +997,20 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 			}
 		})
 	}
+	// B-CONFIRM-SCOPE: a Bootstrap confirmation of an armed Status check
+	// whose Send is neither recorded nor acknowledged names the same parent,
+	// endpoint, workspace and challenge, and is still refused.
+	t.Run("bootstrap scope before acknowledgement", func(t *testing.T) {
+		f := newCheckNativeFixture(t, true)
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+			t.Fatal(err)
+		}
+		before := f.observed()
+		digest, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), checkParent, f.scope(check.Bootstrap, ""))
+		if checkClass(err) != "unavailable" || digest != "" || f.observed() != before {
+			t.Fatal("a Bootstrap confirmation of an armed Status check", checkClass(err), digest, f.observed())
+		}
+	})
 	t.Run("no proof", func(t *testing.T) {
 		f := newCheckNativeFixture(t, false)
 		scope := f.scope(check.Bootstrap, "")
@@ -1001,12 +1023,15 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 		}
 	})
 	t.Run("pending proof", func(t *testing.T) {
-		// An unarmed slot has no parent, so the empty parent passes the slot
-		// check and the pending proof is what refuses.
+		// The armed Bootstrap scope passes the slot check, so the pending
+		// proof is what refuses.
 		f := newCheckNativeFixture(t, false)
 		scope := f.scope(check.Bootstrap, "")
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", scope); err != nil {
+			t.Fatal(err)
+		}
 		f.pend()
-		digest, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), "", scope)
+		digest, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), checkParent, scope)
 		if checkClass(err) != "unavailable" || digest != "" {
 			t.Fatal(checkClass(err), digest)
 		}
