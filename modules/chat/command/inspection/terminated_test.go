@@ -240,11 +240,11 @@ func observation(selected port.TerminatedProfileInput) (port.TerminatedProfileIn
 // only after the observation returned. A visitor after the deadline, or an
 // observation that returns after it, exits 1 with
 // TERMINATED_PROFILE_INSPECTION_REFUSED and writes nothing. A short or failed
-// write exits 1 with TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED. Today a
-// write that returns whole after the deadline still exits 0.
+// write, or a whole one that returns at or after the deadline, exits 1 with
+// TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED.
 func TestTerminatedOutputBoundaries(t *testing.T) {
 	args, raw, selected := selection(t)
-	for _, kind := range []string{"exact", "short", "vanished", "late-write", "late-visitor", "late-observation"} {
+	for _, kind := range []string{"exact", "short", "vanished", "late-write", "deadline-write", "late-visitor", "late-observation"} {
 		t.Run(kind, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				value, line := observation(selected)
@@ -256,6 +256,8 @@ func TestTerminatedOutputBoundaries(t *testing.T) {
 					out.answer = func([]byte) (int, error) { return 0, io.ErrClosedPipe }
 				case "late-write":
 					out.answer = func(p []byte) (int, error) { time.Sleep(6 * time.Second); return len(p), nil }
+				case "deadline-write":
+					out.answer = func(p []byte) (int, error) { time.Sleep(5 * time.Second); return len(p), nil }
 				}
 				var diagnostics bytes.Buffer
 				started := time.Now()
@@ -281,7 +283,9 @@ func TestTerminatedOutputBoundaries(t *testing.T) {
 					writes      int
 					diagnostics string
 				}{
-					"exact": {0, 1, ""}, "late-write": {0, 1, ""},
+					"exact":            {0, 1, ""},
+					"late-write":       {1, 1, "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
+					"deadline-write":   {1, 1, "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
 					"short":            {1, 1, "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
 					"vanished":         {1, 1, "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
 					"late-visitor":     {1, 0, "TERMINATED_PROFILE_INSPECTION_REFUSED\n"},

@@ -78,8 +78,8 @@ func projectTerminated(buildID string, binding port.RecoveryProfile, v port.Term
 // parsing. The line is disclosed only after the original claims finished: a
 // refusal, a late recheck or close error, or a second visit exits 1 with
 // TERMINATED_PROFILE_INSPECTION_REFUSED. A line that does not encode exits 1
-// silently; a failed or short write exits 1 with
-// TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED.
+// silently; a failed or short write, or one that returns at or after the
+// deadline, exits 1 with TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED.
 func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, diagnostics io.Writer) int {
 	binding, ok := cli.Binding(args, d.BuildID)
 	if !ok || in == nil || out == nil || d.Terminated == nil || d.Admissible == nil {
@@ -119,7 +119,7 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 	if err != nil {
 		return 1
 	}
-	if cli.RawLine(out, encoded) != nil {
+	if cli.RawLine(out, encoded) != nil || late(ctx, d.Now) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED")
 		return 1
 	}

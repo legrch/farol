@@ -54,3 +54,10 @@ func physical(device, inode uint64) root {
 func (d Dependencies) deadline(timeout time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithDeadline(context.Background(), d.Now().Add(timeout))
 }
+
+// late reports whether now has reached the command's deadline. The context's
+// own timer may not have fired yet, so the clock is read directly.
+func late(ctx context.Context, now func() time.Time) bool {
+	deadline, ok := ctx.Deadline()
+	return ok && !now().Before(deadline)
+}

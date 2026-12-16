@@ -129,11 +129,10 @@ func stateLine(planCount int) (*inspection.StateResult, string) {
 // written once, whole, after the observation returned inside the deadline. A
 // refused, missing or late observation exits 1 with
 // NATIVE_STATE_INSPECTION_UNAVAILABLE and writes nothing; a short or failed
-// write exits 1 with NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED. Today a write
-// that returns whole after the deadline still exits 0: nothing rechecks the
-// deadline after the observation.
+// write, or a whole one that returns at or after the deadline, exits 1 with
+// NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED.
 func TestStateOutputBoundaries(t *testing.T) {
-	for _, kind := range []string{"exact", "exact-plan", "short", "vanished", "late-write", "late-observation", "refused", "missing"} {
+	for _, kind := range []string{"exact", "exact-plan", "short", "vanished", "late-write", "deadline-write", "late-observation", "refused", "missing"} {
 		t.Run(kind, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				plan := 0
@@ -149,6 +148,8 @@ func TestStateOutputBoundaries(t *testing.T) {
 					out.answer = func([]byte) (int, error) { return 0, io.ErrClosedPipe }
 				case "late-write":
 					out.answer = func(p []byte) (int, error) { time.Sleep(3 * time.Second); return len(p), nil }
+				case "deadline-write":
+					out.answer = func(p []byte) (int, error) { time.Sleep(2 * time.Second); return len(p), nil }
 				}
 				var diagnostics bytes.Buffer
 				started := time.Now()
@@ -175,7 +176,9 @@ func TestStateOutputBoundaries(t *testing.T) {
 					writes      int
 					diagnostics string
 				}{
-					"exact": {0, 1, ""}, "exact-plan": {0, 1, ""}, "late-write": {0, 1, ""},
+					"exact": {0, 1, ""}, "exact-plan": {0, 1, ""},
+					"late-write":       {1, 1, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
+					"deadline-write":   {1, 1, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
 					"short":            {1, 1, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
 					"vanished":         {1, 1, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
 					"late-observation": {1, 0, "NATIVE_STATE_INSPECTION_UNAVAILABLE\n"},
