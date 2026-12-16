@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -431,5 +432,62 @@ func TestNativeSeamTerminatedProfileRefusalsAndLockOrder(t *testing.T) {
 				t.Fatalf("refusal changed: %q visits=%d", got, visits)
 			}
 		})
+	}
+}
+
+// inspect-terminated-profile through Run: the exact selection succeeds with
+// one line and no diagnostic. A crossed known ACK digest, a crossed original
+// publication or an unknown Chat entry exits 1 with
+// TERMINATED_PROFILE_INSPECTION_REFUSED and nothing on stdout. Every return
+// leaves the profile bytes and identities and the descriptor table as it
+// found them.
+func TestNativeTerminatedProfileCommandDescriptorsAndCrossedACK(t *testing.T) {
+	for _, kind := range []string{"success", "crossed-ack", "crossed-receipt", "crossed-child", "unknown"} {
+		t.Run(kind, func(t *testing.T) {
+			in := terminatedProfileNativeFixture(t, false)
+			switch kind {
+			case "crossed-ack":
+				in.KnownACKDigest[0]++
+			case "crossed-receipt":
+				in.Publication.ReceiptDigest[0]++
+			case "crossed-child":
+				in.Publication.Binding.ChildLaunchID = "other-original"
+			case "unknown":
+				if err := os.WriteFile(filepath.Join(in.Profile.Root, "chat", "chat-handoff.unknown"), []byte("synthetic unknown"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			profile := in.Profile
+			in.Profile = ProfileBinding{}
+			raw, err := json.Marshal(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"inspect-terminated-profile", "--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+			inventory := terminatedProfileNativeInventory(t, profile.Root)
+			var out, diagnostics bytes.Buffer
+			before, beforeErr := preservedDescriptors()
+			code := Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionBufferCloser{&out}, &diagnostics)
+			after, afterErr := preservedDescriptors()
+			if beforeErr != nil || afterErr != nil {
+				t.Fatal(beforeErr, afterErr)
+			}
+			requireSameDescriptors(t, before, after, nil)
+			if !reflect.DeepEqual(inventory, terminatedProfileNativeInventory(t, profile.Root)) {
+				t.Fatal("command changed the original profile")
+			}
+			if kind == "success" {
+				if code != 0 || diagnostics.Len() != 0 || bytes.Count(out.Bytes(), []byte("\n")) != 1 || !strings.HasPrefix(out.String(), `{"schema":"farol-terminated-profile-inspection/1",`) {
+					t.Fatal(code, diagnostics.String(), out.String())
+				}
+				return
+			}
+			if code != 1 || out.Len() != 0 || diagnostics.String() != "TERMINATED_PROFILE_INSPECTION_REFUSED\n" {
+				t.Fatalf("exit %d, stdout %q, diagnostics %q", code, out.String(), diagnostics.String())
+			}
+		})
+		if t.Failed() {
+			return
+		}
 	}
 }

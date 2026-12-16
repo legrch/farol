@@ -79,7 +79,7 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 		diagnostics.Reset()
 		return Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionBufferCloser{&output}, &diagnostics)
 	}
-	if code := run(); code != 1 || output.Len() != 0 {
+	if code := run(); code != 1 || output.Len() != 0 || diagnostics.String() != "NATIVE_STATE_INSPECTION_UNAVAILABLE\n" {
 		t.Fatal("live Chat owner was inspected", code)
 	}
 	if err := journal.Close(); err != nil {
@@ -105,7 +105,7 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "computer", "mutations", ".retained-unknown.tmp"), []byte("unknown staging"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := run(); code != 1 || output.Len() != 0 {
+	if code := run(); code != 1 || output.Len() != 0 || diagnostics.String() != "NATIVE_STATE_INSPECTION_UNAVAILABLE\n" {
 		t.Fatal("nonempty mutation store or staging was omitted", code)
 	}
 }
@@ -219,6 +219,62 @@ func TestNativeSeamNativeStateRefusals(t *testing.T) {
 			value, err := inspectNativeState(context.Background(), binding)
 			if got := seamError(err); got != cases[kind] || value != nil {
 				t.Fatalf("refusal changed: %q visits=0", got)
+			}
+		})
+	}
+}
+
+// inspect-native-state through Run on the seam fixture: a success writes one
+// line with no diagnostic, and a held Chat claim, a staged mutation record or a
+// missing mutation lock exits 1 with NATIVE_STATE_INSPECTION_UNAVAILABLE and
+// nothing on stdout. Every return leaves the descriptor table as it found it.
+func TestNativeSeamNativeStateCommandDescriptors(t *testing.T) {
+	for _, kind := range []string{"success", "held-claim", "staged-record", "missing-lock"} {
+		t.Run(kind, func(t *testing.T) {
+			binding := seamNativeStateFixture(t)
+			switch kind {
+			case "held-claim":
+				var c unix.Stat_t
+				if err := unix.Lstat(filepath.Join(binding.Root, "chat"), &c); err != nil {
+					t.Fatal(err)
+				}
+				// A held closed-inspection claim stands in for the live owner here;
+				// TestNativeStateInspectionCommand holds the owner itself.
+				lease, err := chatrepo.AcquireClosedInspection(context.Background(), chatrepo.Root{Path: filepath.Join(binding.Root, "chat"), ProfileID: binding.ProfileID, Device: uint64(c.Dev), Inode: c.Ino, OwnerUID: c.Uid}, chatport.JournalScope{ProfileID: binding.ProfileID, BackendGeneration: "original-backend"}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := lease.Close(); err != nil {
+						t.Error(err)
+					}
+				})
+			case "staged-record":
+				if err := os.WriteFile(filepath.Join(binding.Root, "computer", "mutations", ".retained-unknown.tmp"), []byte("unknown staging"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "missing-lock":
+				if err := os.Remove(filepath.Join(binding.Root, "computer", ".mutation-writer.lock")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			args := []string{"inspect-native-state", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+			var output, diagnostics bytes.Buffer
+			before, beforeErr := preservedDescriptors()
+			code := Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionBufferCloser{&output}, &diagnostics)
+			after, afterErr := preservedDescriptors()
+			if beforeErr != nil || afterErr != nil {
+				t.Fatal(beforeErr, afterErr)
+			}
+			requireSameDescriptors(t, before, after, nil)
+			if kind == "success" {
+				if code != 0 || diagnostics.Len() != 0 || bytes.Count(output.Bytes(), []byte("\n")) != 1 {
+					t.Fatal(code, diagnostics.String(), output.String())
+				}
+				return
+			}
+			if code != 1 || output.Len() != 0 || diagnostics.String() != "NATIVE_STATE_INSPECTION_UNAVAILABLE\n" {
+				t.Fatalf("exit %d, stdout %q, diagnostics %q", code, output.String(), diagnostics.String())
 			}
 		})
 	}
