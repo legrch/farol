@@ -128,6 +128,9 @@ export const unknownCodes = [
   "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
   // A preserved observation exit 1 does not confirm what it observed.
   "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED",
+  // An inspection line whose write failed or fell short may have been read.
+  "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED",
+  "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED",
   "CHAT_JOURNAL_UNKNOWN",
   "CHAT_LIFECYCLE_SOURCE_INCOMPLETE",
   "CHAT_LIFECYCLE_UNSETTLED",

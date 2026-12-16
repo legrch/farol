@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -26,11 +27,25 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// New disposable profile; every root is retained, even on known success. Actual
+// New disposable profile; terminatedProfileNativeFixture retains every root,
+// even on known success. Actual
 // NativeRuntime/Retire/ACK/recorder/store owners are used, but child exit, host
 // drain, Settings and completed File receipts are explicit fixtures. This cannot
 // qualify an installed app, helper restore, real file effect or process closure.
 func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfileInspectionInput {
+	t.Helper()
+	return terminatedProfileNativeFixtureRetained(t, ancestor, true)
+}
+
+// terminatedProfileNativeFixtureRemoved is the same fixture whose root is
+// removed after the test's owners closed, but only on a known success: a
+// failed test keeps its root as evidence.
+func terminatedProfileNativeFixtureRemoved(t *testing.T, ancestor bool) terminatedProfileInspectionInput {
+	t.Helper()
+	return terminatedProfileNativeFixtureRetained(t, ancestor, false)
+}
+
+func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool) terminatedProfileInspectionInput {
 	t.Helper()
 	if !*ingressNative {
 		t.Skip("requires explicit Lead -ingress-native lane")
@@ -43,7 +58,20 @@ func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfi
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fixture_root=%s retained=true terminal=synthetic process_closure=unproven", root)
+	if !retain {
+		// Registered first, so it runs after every owner the fixture and the
+		// test register later has closed.
+		t.Cleanup(func() {
+			if t.Failed() {
+				t.Logf("fixture_root=%s retained=true reason=test_failed", root)
+				return
+			}
+			if err := os.RemoveAll(root); err != nil {
+				t.Errorf("fixture_root=%s removal failed: %v", root, err)
+			}
+		})
+	}
+	t.Logf("fixture_root=%s retained=%t terminal=synthetic process_closure=unproven", root, retain)
 	for _, name := range []string{"computer", "chat", "task"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal(err)
@@ -127,7 +155,7 @@ func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfi
 	if err != nil || len(ackRaw) != 32 {
 		t.Fatal("original ACK digest malformed", err)
 	}
-	in := terminatedProfileInspectionInput{Profile: launch.Profile, Publication: hv.Publication, KnownACKDigest: [32]byte(ackRaw), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
+	in := terminatedProfileInspectionInput{Profile: chatport.RecoveryProfile(launch.Profile), Publication: hv.Publication, KnownACKDigest: [32]byte(ackRaw), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
 	m, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +274,7 @@ func TestNativeTerminatedProfileInspectionOriginalOwnersAndExactClaims(t *testin
 				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, accessrepo.Binding(v.Access.Binding), in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
 					t.Fatal("visitor lost access lock")
 				}
-				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: in.Profile}, v.Chat), v.Scope); err == nil {
+				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: ProfileBinding(in.Profile)}, NativeRoot(v.Chat)), v.Scope); err == nil {
 					lease.Close()
 					t.Fatal("visitor lost handoff claim")
 				}
@@ -358,14 +386,14 @@ func TestNativeSeamTerminatedProfileObservationAndOutputBytes(t *testing.T) {
 		t.Fatalf("mutation observation bytes changed:\n got %s\nwant %s", retained, want)
 	}
 	profile := in.Profile
-	in.Profile = ProfileBinding{}
+	in.Profile = chatport.RecoveryProfile{}
 	raw, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
 	var out, diagnostics bytes.Buffer
-	if code := runTerminatedProfileInspection(args, bytes.NewReader(raw), &out, &diagnostics, inspectTerminatedProfile); code != 0 || diagnostics.Len() != 0 {
+	if code := Run(append([]string{"inspect-terminated-profile"}, args...), io.NopCloser(bytes.NewReader(raw)), inspectionBufferCloser{&out}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	root := func(name string) string {
@@ -431,5 +459,62 @@ func TestNativeSeamTerminatedProfileRefusalsAndLockOrder(t *testing.T) {
 				t.Fatalf("refusal changed: %q visits=%d", got, visits)
 			}
 		})
+	}
+}
+
+// inspect-terminated-profile through Run: the exact selection succeeds with
+// one line and no diagnostic. A crossed known ACK digest, a crossed original
+// publication or an unknown Chat entry exits 1 with
+// TERMINATED_PROFILE_INSPECTION_REFUSED and nothing on stdout. Every return
+// leaves the profile bytes and identities and the descriptor table as it
+// found them.
+func TestNativeTerminatedProfileCommandDescriptorsAndCrossedACK(t *testing.T) {
+	for _, kind := range []string{"success", "crossed-ack", "crossed-receipt", "crossed-child", "unknown"} {
+		t.Run(kind, func(t *testing.T) {
+			in := terminatedProfileNativeFixtureRemoved(t, false)
+			switch kind {
+			case "crossed-ack":
+				in.KnownACKDigest[0]++
+			case "crossed-receipt":
+				in.Publication.ReceiptDigest[0]++
+			case "crossed-child":
+				in.Publication.Binding.ChildLaunchID = "other-original"
+			case "unknown":
+				if err := os.WriteFile(filepath.Join(in.Profile.Root, "chat", "chat-handoff.unknown"), []byte("synthetic unknown"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			profile := in.Profile
+			in.Profile = chatport.RecoveryProfile{}
+			raw, err := json.Marshal(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"inspect-terminated-profile", "--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+			inventory := terminatedProfileNativeInventory(t, profile.Root)
+			var out, diagnostics bytes.Buffer
+			before, beforeErr := preservedDescriptors()
+			code := Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionBufferCloser{&out}, &diagnostics)
+			after, afterErr := preservedDescriptors()
+			if beforeErr != nil || afterErr != nil {
+				t.Fatal(beforeErr, afterErr)
+			}
+			requireSameDescriptors(t, before, after, nil)
+			if !reflect.DeepEqual(inventory, terminatedProfileNativeInventory(t, profile.Root)) {
+				t.Fatal("command changed the original profile")
+			}
+			if kind == "success" {
+				if code != 0 || diagnostics.Len() != 0 || bytes.Count(out.Bytes(), []byte("\n")) != 1 || !strings.HasPrefix(out.String(), `{"schema":"farol-terminated-profile-inspection/1",`) {
+					t.Fatal(code, diagnostics.String(), out.String())
+				}
+				return
+			}
+			if code != 1 || out.Len() != 0 || diagnostics.String() != "TERMINATED_PROFILE_INSPECTION_REFUSED\n" {
+				t.Fatalf("exit %d, stdout %q, diagnostics %q", code, out.String(), diagnostics.String())
+			}
+		})
+		if t.Failed() {
+			return
+		}
 	}
 }

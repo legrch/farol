@@ -10,9 +10,11 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
+	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
+	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
@@ -41,6 +43,16 @@ func chatRecovery() recoverycommand.Dependencies {
 	service := emptyrecovery.New(emptyrecovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Archive: recoverynative.Archive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interruptedretirement.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
 	preserved := chatPreservation()
 	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, Observe: preserved.Observe, Discover: preserved.Discover, Preserve: preserved.Preserve, BuildID: BuildID, Now: time.Now}
+}
+
+// chatInspection composes Chat's native inspection and terminal-record
+// commands over their Chat-owned ports and the Computer inspection peer. The
+// profile qualification's own Invalid and Unavailable refusals keep their
+// codes.
+func chatInspection() inspectioncommand.Dependencies {
+	rules := chatinspection.Rules{Valid: recoverynative.Profiles{}.Valid, ValidID: desktop.ValidID, BuildID: BuildID}
+	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Handoffs: recoverynative.TerminatedHandoffs{}, Stores: recoverynative.Stores{}, Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), Rules: rules, Invalid: profileFailure(ProfileInvalid), Unavailable: profileFailure(ProfileUnavailable)})
+	return inspectioncommand.Dependencies{State: service.State, Terminated: service.Terminated, Record: service.Record, Admissible: rules.Terminated, BuildID: BuildID, Now: time.Now}
 }
 
 // chatPreservation composes Chat's preserved-profile recovery service over its

@@ -3,10 +3,24 @@ package ipc
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"reflect"
 	"strconv"
 	"strings"
 )
+
+// Decode strictly decodes one canonical JSON value of T: valid JSON, exact
+// field spellings, every byte array exactly its length, no unknown field and
+// nothing after the value. It checks spellings and lengths only; it does not
+// require every field to be present (see PresentFields).
+func Decode[T any](raw []byte, value *T) bool {
+	if ValidateJSON(raw) != nil || !CanonicalFields(raw, reflect.TypeFor[T]()) || !ExactByteArrays(raw, reflect.TypeFor[T]()) {
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	return d.Decode(value) == nil && d.Decode(new(any)) == io.EOF
+}
 
 // CanonicalFields reports whether every object key in raw, recursively, is the
 // exact exported field name of target. encoding/json accepts case aliases even
