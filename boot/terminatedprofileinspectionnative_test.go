@@ -27,11 +27,25 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// New disposable profile; every root is retained, even on known success. Actual
+// New disposable profile; terminatedProfileNativeFixture retains every root,
+// even on known success. Actual
 // NativeRuntime/Retire/ACK/recorder/store owners are used, but child exit, host
 // drain, Settings and completed File receipts are explicit fixtures. This cannot
 // qualify an installed app, helper restore, real file effect or process closure.
 func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfileInspectionInput {
+	t.Helper()
+	return terminatedProfileNativeFixtureRetained(t, ancestor, true)
+}
+
+// terminatedProfileNativeFixtureRemoved is the same fixture whose root is
+// removed after the test's owners closed, but only on a known success: a
+// failed test keeps its root as evidence.
+func terminatedProfileNativeFixtureRemoved(t *testing.T, ancestor bool) terminatedProfileInspectionInput {
+	t.Helper()
+	return terminatedProfileNativeFixtureRetained(t, ancestor, false)
+}
+
+func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool) terminatedProfileInspectionInput {
 	t.Helper()
 	if !*ingressNative {
 		t.Skip("requires explicit Lead -ingress-native lane")
@@ -44,7 +58,20 @@ func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfi
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fixture_root=%s retained=true terminal=synthetic process_closure=unproven", root)
+	if !retain {
+		// Registered first, so it runs after every owner the fixture and the
+		// test register later has closed.
+		t.Cleanup(func() {
+			if t.Failed() {
+				t.Logf("fixture_root=%s retained=true reason=test_failed", root)
+				return
+			}
+			if err := os.RemoveAll(root); err != nil {
+				t.Errorf("fixture_root=%s removal failed: %v", root, err)
+			}
+		})
+	}
+	t.Logf("fixture_root=%s retained=%t terminal=synthetic process_closure=unproven", root, retain)
 	for _, name := range []string{"computer", "chat", "task"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal(err)
@@ -444,7 +471,7 @@ func TestNativeSeamTerminatedProfileRefusalsAndLockOrder(t *testing.T) {
 func TestNativeTerminatedProfileCommandDescriptorsAndCrossedACK(t *testing.T) {
 	for _, kind := range []string{"success", "crossed-ack", "crossed-receipt", "crossed-child", "unknown"} {
 		t.Run(kind, func(t *testing.T) {
-			in := terminatedProfileNativeFixture(t, false)
+			in := terminatedProfileNativeFixtureRemoved(t, false)
 			switch kind {
 			case "crossed-ack":
 				in.KnownACKDigest[0]++
