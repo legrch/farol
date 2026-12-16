@@ -197,24 +197,24 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 	if err != nil || generation > 9007199254740991 {
 		return nil, mutationInvalid()
 	}
-	held := s.lockLedger()
-	record := held.Record(in.OperationId)
 	var contract *mutationct.OwnerContract
-	if record != nil {
-		if record.connectorScope || record.workspace != in.WorkspaceId || record.path != in.RelativePath || record.generation != generation {
-			held.Leave()
-			return nil, mutationInvalid()
-		}
-		if record.pending {
-			held.Leave()
-			return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
-		}
-		contract, err = record.contract, record.failure
+	var failure error
+	read, err := s.ledger.ReadSettingsEdit(ctx, operationsvc.ReadSettingsEditQuery[*settingsMutationOperation]{OperationID: in.OperationId,
+		Edit: ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: generation},
+		Read: func(r *settingsMutationOperation) { contract, failure = r.contract, r.failure }})
+	if err != nil {
+		return nil, mutationInvalid()
 	}
-	held.Leave()
+	switch read.Read {
+	case ledgerdomain.SettingsCrossed:
+		return nil, mutationInvalid()
+	case ledgerdomain.SettingsPending:
+		return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
+	}
+	found := read.Found
 	if contract == nil {
-		if record != nil {
-			return nil, err
+		if found {
+			return nil, failure
 		}
 		// Rejoin observes the exact original identity only. No current write
 		// publication/lease or original mutation text is required or recreated.
@@ -229,10 +229,9 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 		return nil, err
 	}
 	result, err := settingsMutationResult(in.OperationId, in.WorkspaceId, in.RelativePath, generation, out)
-	if record != nil && settledSettingsMutation(result, err) {
-		held = s.lockLedger()
-		record.settled = true
-		held.Leave()
+	if found && settledSettingsMutation(result, err) {
+		_, _ = s.ledger.SettleSettingsEdit(ctx, operationsvc.SettleSettingsEditCommand[*settingsMutationOperation]{OperationID: in.OperationId,
+			Settle: func(r *settingsMutationOperation) { r.settled = true }})
 	}
 	return result, err
 }
