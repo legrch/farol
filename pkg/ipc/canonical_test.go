@@ -201,3 +201,63 @@ func TestPresentFields(t *testing.T) {
 		t.Fatal("promoted fields of an embedded struct are required at its level")
 	}
 }
+
+// Level is an exported named scalar; embedded, encoding/json names it Level.
+type Level uint32
+
+func TestPresentFieldsFixedArraysAndEmbeddedFields(t *testing.T) {
+	type identity struct {
+		Device   uint64
+		OwnerUID uint32
+	}
+	type pair struct{ Roots [2]identity }
+	pairs := reflect.TypeFor[pair]()
+	for _, c := range []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"exact non-byte array", `{"Roots":[{"Device":1,"OwnerUID":0},{"Device":2,"OwnerUID":0}]}`, true},
+		{"truncated non-byte array", `{"Roots":[{"Device":1,"OwnerUID":0}]}`, false},
+		{"oversized non-byte array", `{"Roots":[{"Device":1,"OwnerUID":0},{"Device":2,"OwnerUID":0},{"Device":3,"OwnerUID":0}]}`, false},
+		{"empty non-byte array", `{"Roots":[]}`, false},
+	} {
+		if got := PresentFields([]byte(c.raw), pairs); got != c.want {
+			t.Errorf("%s: PresentFields(%s) = %v, want %v", c.name, c.raw, got, c.want)
+		}
+	}
+	type leveled struct {
+		Level
+		Name string
+	}
+	levels := reflect.TypeFor[leveled]()
+	for _, c := range []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"explicit zero embedded scalar", `{"Level":0,"Name":""}`, true},
+		{"embedded scalar", `{"Level":3,"Name":"n"}`, true},
+		{"omitted embedded scalar", `{"Name":""}`, false},
+		{"null embedded scalar", `{"Level":null,"Name":""}`, false},
+	} {
+		if got := PresentFields([]byte(c.raw), levels); got != c.want {
+			t.Errorf("%s: PresentFields(%s) = %v, want %v", c.name, c.raw, got, c.want)
+		}
+	}
+	type pointed struct {
+		*identity
+		Name string
+	}
+	pointers := reflect.TypeFor[pointed]()
+	if !PresentFields([]byte(`{"Device":1,"OwnerUID":0,"Name":""}`), pointers) || PresentFields([]byte(`{"Device":1,"Name":""}`), pointers) {
+		t.Fatal("an embedded struct pointer is flattened: its fields are required at its level")
+	}
+	type tagged struct {
+		identity `json:"Identity"`
+		Name     string
+	}
+	if PresentFields([]byte(`{"Device":1,"OwnerUID":0,"Name":""}`), reflect.TypeFor[tagged]()) {
+		t.Fatal("a tagged embedded struct is not flattened")
+	}
+}
