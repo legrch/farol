@@ -1,0 +1,203 @@
+package selftest
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
+)
+
+var fileOwner = Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+
+// creationRecord is the completed original scratch creation of the
+// harness's run under generation 1, at the harness's directory identity.
+func creationRecord(t *testing.T) *mutation.State {
+	t.Helper()
+	leaf := mutation.ScratchPath(original)
+	b := mutation.Binding{Identity: fileOwner.identity(mutation.ScopeOwnerSettings, original), WorkspaceID: "work", ComputerGeneration: 1, RelativePath: leaf, RequestDigest: strings.Repeat("a", 64),
+		Scratch: mutation.ScratchBinding{RunID: original, Root: "/disposable", Leaf: leaf, RootIdentity: mutation.DirectoryIdentity{Device: "1", Inode: "1"}, ExpectedInventory: mutation.EmptyScratchInventory}}
+	prepared, err := mutation.NewPrepared(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := prepared.Complete(mutation.Receipt{Operation: mutation.ScratchKind, RelativePath: leaf, Directory: identity})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return created
+}
+
+// fileConnector is the connector mutation double: it drives the bound
+// workspace once, as the engine does, then answers its outcome.
+type fileConnector struct {
+	calls    int
+	requests []port.SelfTestFileRequest
+	outcome  func(port.SelfTestFileRequest) *port.SelfTestOutcome
+	err      error
+}
+
+func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request port.SelfTestFileRequest, bound *BoundWorkspace) (any, *port.SelfTestOutcome, error) {
+	c.calls++
+	c.requests = append(c.requests, request)
+	if _, err := bound.Mutate(ctx, port.MutationRequest{}); err != nil {
+		return nil, nil, err
+	}
+	out := c.outcome(request)
+	if out != nil {
+		out.OperationID = operation
+	}
+	return "response", out, c.err
+}
+
+// durableFile is the confirmed durable outcome of request.
+func durableFile(request port.SelfTestFileRequest) *port.SelfTestOutcome {
+	kind, hash := "write", FileHash(FileBefore)
+	if request.Edit {
+		kind, hash = "edit", FileHash(FileAfter)
+	}
+	return &port.SelfTestOutcome{Phase: "completed", Publication: "durable", RelativePath: request.RelativePath, Receipt: true, ReceiptKind: kind, AfterSHA256: hash}
+}
+
+// fileNative publishes each mutation's file with a new held custody.
+type fileNative struct {
+	calls int
+	holds []*boundHold
+}
+
+func (n *fileNative) MutateScratch(_ context.Context, r port.MutationRequest, _ mutation.ScratchCleanupBinding) (*port.MutationReceipt, error) {
+	n.calls++
+	hold := &boundHold{}
+	n.holds = append(n.holds, hold)
+	return &port.MutationReceipt{ScratchFile: mutation.DirectoryIdentity{Device: "1", Inode: string(rune('0' + n.calls))}, ScratchFileHold: hold}, nil
+}
+
+func fileCommand(t *testing.T, run *Run, operation string, edit bool, native port.ScratchBoundMutableWorkspace, c *fileConnector) MutateFileCommand {
+	record := creationRecord(t)
+	return MutateFileCommand{Run: run, OperationID: operation, CallID: operation + "-call", Edit: edit, Owner: fileOwner, Valid: func(id string) bool { return id != "" && id != "bad" }, Native: native,
+		Load: func(_ context.Context, id mutation.Identity) (*mutation.State, error) {
+			if id != fileOwner.identity(mutation.ScopeOwnerSettings, original) {
+				return nil, errors.New("unexpected identity")
+			}
+			return record, nil
+		},
+		Mutate: c.mutate, Invalid: invalid, Unavailable: storeUnavailable}
+}
+
+func TestMutateFileRefusesBeforeAnyEffect(t *testing.T) {
+	for name, c := range map[string]struct {
+		edit func(*harness, *MutateFileCommand)
+		want error
+	}{
+		"no run":        {func(_ *harness, c *MutateFileCommand) { c.Run = nil }, errInvalid},
+		"operation":     {func(_ *harness, c *MutateFileCommand) { c.OperationID = "bad" }, errInvalid},
+		"call":          {func(_ *harness, c *MutateFileCommand) { c.CallID = "bad" }, errInvalid},
+		"the run's own": {func(_ *harness, c *MutateFileCommand) { c.OperationID = original }, errInvalid},
+		"no native":     {func(_ *harness, c *MutateFileCommand) { c.Native = nil }, errStore},
+		"edit first":    {func(_ *harness, c *MutateFileCommand) { c.Edit = true }, errStore},
+		"no record":     {func(_ *harness, c *MutateFileCommand) { c.Load = (&fileConnector{}).noRecord }, errStore},
+		"another owner": {func(_ *harness, c *MutateFileCommand) {
+			c.Owner.ProfileID = "other"
+			c.Load = func(context.Context, mutation.Identity) (*mutation.State, error) { return creationRecord(t), nil }
+		}, errStore},
+		"no ports":   {func(_ *harness, c *MutateFileCommand) { c.Mutate = nil }, ErrUnavailable},
+		"stage held": {func(h *harness, _ *MutateFileCommand) { h.v.s.stagePending = true }, errStore},
+		"another dir": {func(h *harness, c *MutateFileCommand) {
+			EditRun(c.Run, func(f *RunFixture) { f.ScratchIdentity = mutation.DirectoryIdentity{Device: "9", Inode: "9"} })
+		}, errStore},
+	} {
+		h := newHarness(t, context.Background())
+		run := h.created(t, &boundHold{})
+		native, connector := &fileNative{}, &fileConnector{outcome: durableFile}
+		cmd := fileCommand(t, run, "write-op", false, native, connector)
+		c.edit(h, &cmd)
+		if out, err := h.v.MutateFile(context.Background(), cmd); out != nil || !errors.Is(err, c.want) {
+			t.Fatal(name, out, err)
+		}
+		if connector.calls != 0 || native.calls != 0 || RunFixtureOf(run).FixtureCustody != nil {
+			t.Fatal("a refused file mutation reached an effect", name)
+		}
+	}
+}
+
+func (*fileConnector) noRecord(context.Context, mutation.Identity) (*mutation.State, error) {
+	return nil, errors.New("missing")
+}
+
+func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.created(t, &boundHold{})
+	native, connector := &fileNative{}, &fileConnector{outcome: durableFile}
+	out, err := h.v.MutateFile(context.Background(), fileCommand(t, run, "write-op", false, native, connector))
+	if err != nil || out.Response != "response" {
+		t.Fatal("write", out, err)
+	}
+	write := connector.requests[0]
+	if write.Edit || write.Content != FileBefore || write.WorkspaceID != "work" || write.RelativePath != mutation.ScratchPath(original)+"/check.txt" {
+		t.Fatal("write request", write)
+	}
+	got := RunFixtureOf(run)
+	if got.FixtureCustody != native.holds[0] || got.FixtureOperation != "write-op" || got.FixtureFileHash != FileHash(FileBefore) || native.holds[0].closed != 0 {
+		t.Fatal("written file not kept", got)
+	}
+	out, err = h.v.MutateFile(context.Background(), fileCommand(t, run, "edit-op", true, native, connector))
+	if err != nil || out.Response != "response" {
+		t.Fatal("edit", out, err)
+	}
+	edit := connector.requests[1]
+	if !edit.Edit || edit.ExpectedSHA256 != FileHash(FileBefore) || edit.OldText != FileBefore || edit.NewText != FileAfter || edit.Content != "" {
+		t.Fatal("edit request", edit)
+	}
+	got = RunFixtureOf(run)
+	if native.holds[0].closed != 1 || got.FixtureCustody != native.holds[1] || got.FixtureOperation != "edit-op" || got.FixtureFileHash != FileHash(FileAfter) {
+		t.Fatal("edited file not kept", got)
+	}
+	for _, edit := range []bool{false, true} {
+		if again, err := h.v.MutateFile(context.Background(), fileCommand(t, run, "again", edit, native, connector)); again != nil || !errors.Is(err, errStore) || connector.calls != 2 {
+			t.Fatal("a fixture mutation repeated", edit, err)
+		}
+	}
+}
+
+func TestMutateFileClosesAnUnconfirmedFile(t *testing.T) {
+	lost := errors.New("lost")
+	for name, c := range map[string]struct {
+		outcome func(port.SelfTestFileRequest) *port.SelfTestOutcome
+		err     error
+		want    error
+		reply   bool
+	}{
+		"another digest": {func(r port.SelfTestFileRequest) *port.SelfTestOutcome {
+			out := durableFile(r)
+			out.AfterSHA256 = FileHash("other")
+			return out
+		}, nil, errStore, false},
+		"another path": {func(r port.SelfTestFileRequest) *port.SelfTestOutcome {
+			out := durableFile(r)
+			out.RelativePath = "other"
+			return out
+		}, nil, errStore, false},
+		"not durable": {func(r port.SelfTestFileRequest) *port.SelfTestOutcome {
+			out := durableFile(r)
+			out.Publication = "pending"
+			return out
+		}, nil, errStore, false},
+		"failed": {func(r port.SelfTestFileRequest) *port.SelfTestOutcome {
+			return &port.SelfTestOutcome{Phase: "failed", Publication: "durable"}
+		}, nil, nil, true},
+		"lost": {durableFile, lost, lost, true},
+	} {
+		h := newHarness(t, context.Background())
+		run := h.created(t, &boundHold{})
+		native, connector := &fileNative{}, &fileConnector{outcome: c.outcome, err: c.err}
+		out, err := h.v.MutateFile(context.Background(), fileCommand(t, run, "write-op", false, native, connector))
+		if !errors.Is(err, c.want) || (out != nil) != c.reply {
+			t.Fatal(name, out, err)
+		}
+		if native.holds[0].closed != 1 || RunFixtureOf(run).FixtureCustody != nil {
+			t.Fatal("an unconfirmed file was kept", name)
+		}
+	}
+}

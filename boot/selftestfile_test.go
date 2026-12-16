@@ -15,6 +15,19 @@ import (
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
+type fileWorkspaceHold struct {
+	closed   int
+	closeErr error
+}
+
+func (h *fileWorkspaceHold) Check(state.DirectoryIdentity) error {
+	if h.closed != 0 {
+		return errors.New("closed")
+	}
+	return nil
+}
+func (h *fileWorkspaceHold) Close() error { h.closed++; return h.closeErr }
+
 type selfTestFileNative struct {
 	*chatMutationNative
 	bound   int

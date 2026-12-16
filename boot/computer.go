@@ -238,7 +238,7 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, ope
 	return s.mutateForSelfTest(ctx, slot, operation, call, request, nil, nil)
 }
 
-func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest, run *selfTestRunLease, bounded *selfTestBoundWorkspace) (*mutationct.ConnectorResponse, error) {
+func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest, run *selfTestRunLease, bounded *selftestsvc.BoundWorkspace) (*mutationct.ConnectorResponse, error) {
 	return mutationct.ConnectorMutate(s.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call,
 		Request: mutationct.AppConnectorRequest(request), Run: s.mutationRun(run, bounded, request.Operation)}))
 }

@@ -7,6 +7,7 @@ import (
 
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -47,15 +48,15 @@ func (s *computerConnector) mutationDependencies() mutationsvc.ConnectorDependen
 
 // mutationRun is the self-test run of one scratch check; temporary until
 // P9. A bound workspace without a run is never the run's own check.
-func (s *computerConnector) mutationRun(run *selfTestRunLease, bounded *selfTestBoundWorkspace, op mutationct.Operation) *mutationsvc.Run {
+func (s *computerConnector) mutationRun(run *selfTestRunLease, bounded *selftestsvc.BoundWorkspace, op mutationct.Operation) *mutationsvc.Run {
 	if run == nil && bounded == nil {
 		return nil
 	}
 	if run == nil || bounded == nil {
 		return &mutationsvc.Run{}
 	}
-	return &mutationsvc.Run{Workspace: run.Workspace(), OperationID: run.Operation(), Owner: run.Owner(), Native: bounded, Generation: bounded.binding.Creation.ComputerGeneration,
-		Bound: bounded.native != nil && bounded.binding.Valid() && bounded.binding.Creation.Identity.OperationID == run.Operation() && bounded.binding.Creation.WorkspaceID == run.Workspace() && validSelfTestFileOperation(op),
+	return &mutationsvc.Run{Workspace: run.Workspace(), OperationID: run.Operation(), Owner: run.Owner(), Native: bounded, Generation: bounded.Binding().Creation.ComputerGeneration,
+		Bound: bounded.Bound() && bounded.Binding().Valid() && bounded.Binding().Creation.Identity.OperationID == run.Operation() && bounded.Binding().Creation.WorkspaceID == run.Workspace() && validSelfTestFileOperation(op),
 		Owns:  func() bool { return s.runOwnsAdmission(run) }}
 }
 

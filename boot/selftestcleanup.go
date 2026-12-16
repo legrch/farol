@@ -24,7 +24,9 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	fileNative, _ := s.dependencies.native.(port.ScratchFileCleanupWorkspace)
 	out, err := s.selftest.CleanupScratch(ctx, selftestsvc.CleanupScratchCommand{Run: run, Generation: publication.Generation,
 		Owner:  selftestsvc.Owner{OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID},
-		Native: native, FileNative: fileNative, Load: s.dependencies.repository.Load, Invalid: mutationInvalid, Unavailable: workspacect.StoreUnavailable,
+		Native: native, FileNative: fileNative, Load: func(ctx context.Context, id state.Identity) (*state.State, error) {
+			return s.dependencies.repository.Load(ctx, id)
+		}, Invalid: mutationInvalid, Unavailable: workspacect.StoreUnavailable,
 		Engine: func(ctx context.Context, generation uint64) (*selftestsvc.CleanupEngine, error) {
 			engines, err := s.ownerAuthority(ctx, run.Operation(), publication)
 			if err != nil {

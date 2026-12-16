@@ -28,14 +28,27 @@ func (f *SelfTestFailure) Error() string {
 }
 
 // SelfTestOutcome is the durable outcome of one self-test effect on a
-// scratch fixture: its operation, phase and publication, whether it has a
-// receipt and the receipt's after digest, and the code of its recorded
-// failure, empty when it has none.
+// scratch fixture: its operation, phase, publication and path, whether it
+// has a receipt with the receipt's kind and after digest, and the code of
+// its recorded failure, empty when it has none.
 type SelfTestOutcome struct {
 	OperationID, Phase, Publication string
+	RelativePath                    string
 	Receipt                         bool
+	ReceiptKind                     string
 	AfterSHA256                     string
 	FailureCode                     string
+}
+
+// SelfTestFileRequest is the one connector write or edit of a self-test
+// fixture file: a write of Content, or an edit of OldText to NewText from
+// the file whose digest is ExpectedSHA256.
+type SelfTestFileRequest struct {
+	WorkspaceID, RelativePath string
+	Edit                      bool
+	Content                   string
+	ExpectedSHA256            string
+	OldText, NewText          string
 }
 
 // SelfTestMatch is one search match a self-test workspace check observed.

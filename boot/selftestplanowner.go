@@ -75,7 +75,7 @@ func (s connectorSelfTestSteps) Mutate(ctx context.Context, run *selftestsvc.Run
 	if err != nil {
 		return nil, selftestinfra.Failure(err)
 	}
-	return connectorOutcome(out), nil
+	return selftestinfra.Outcome(out), nil
 }
 
 func (s connectorSelfTestSteps) Observe(ctx context.Context, operation, workspace, path string) (*port.SelfTestOutcome, error) {
@@ -83,21 +83,7 @@ func (s connectorSelfTestSteps) Observe(ctx context.Context, operation, workspac
 	if err != nil {
 		return nil, selftestinfra.Failure(err)
 	}
-	return connectorOutcome(out), nil
-}
-
-func connectorOutcome(out *mutationct.ConnectorResponse) *port.SelfTestOutcome {
-	if out == nil {
-		return nil
-	}
-	outcome := &port.SelfTestOutcome{OperationID: out.OperationID, Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt != nil}
-	if out.Receipt != nil {
-		outcome.AfterSHA256 = out.Receipt.AfterSHA256
-	}
-	if out.Failure != nil {
-		outcome.FailureCode = out.Failure.Code
-	}
-	return outcome
+	return selftestinfra.Outcome(out), nil
 }
 
 func (s connectorSelfTestSteps) Cleanup(ctx context.Context, run *selftestsvc.Run) (*port.SelfTestOutcome, error) {
