@@ -23,9 +23,11 @@ type RecordResult struct{}
 // Record never constructs a native runtime, a Chat owner, a provider or live
 // admission. The running build must be the retiring publication's. The
 // digests and the exit code are judged only after the handoff store opened.
-// A reply that fails, or one that ends after the deadline, must not leave a
-// complete-looking publication eligible for another host: the store is
-// fenced as unknown before it closes. A refused record is not fenced.
+// A reply that fails, or one that ends at or after the deadline on the
+// service's clock, must not leave a complete-looking publication eligible for
+// another host: the store is fenced as unknown before it closes, even when the
+// context's own timer has not fired yet. A refused record is not fenced; a
+// service without a clock refuses before any effect.
 func (s *Service) Record(ctx context.Context, cmd RecordCommand) (*RecordResult, error) {
 	if err := s.record(ctx, cmd); err != nil {
 		return nil, err
@@ -34,6 +36,9 @@ func (s *Service) Record(ctx context.Context, cmd RecordCommand) (*RecordResult,
 }
 
 func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) {
+	if s.deps.Now == nil {
+		return handoff.Invalid
+	}
 	in := cmd.Observation
 	qualified, err := s.deps.Profiles.Qualify(cmd.Profile)
 	if err != nil {
@@ -83,6 +88,9 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 		err = handoff.Invalid
 	} else {
 		err = cmd.Acknowledge(port.RecoveryAcknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
+	}
+	if deadline, ok := ctx.Deadline(); ok && !s.deps.Now().Before(deadline) {
+		err = errors.Join(err, context.DeadlineExceeded)
 	}
 	if err != nil || ctx.Err() != nil {
 		return errors.Join(handoff.Unknown, err, ctx.Err(), store.Fence(context.WithoutCancel(ctx)))

@@ -141,7 +141,6 @@ func (p pending) Deadline() (time.Time, bool) { return p.deadline, true }
 // even while the context's timer has not fired; the clock is read only after
 // the reply returned. A reply that ends before the deadline is not fenced.
 func TestRecordFencesAReplyThatEndsPastTheDeadline(t *testing.T) {
-	t.Skip("B-C3-LATE-FENCE: Record has no clock, so a reply after the deadline but before the timer succeeds unfenced; enabled by the fix")
 	deadline := time.Unix(1_000_000, 0)
 	for _, c := range []struct {
 		name string
@@ -179,6 +178,19 @@ func TestRecordFencesAReplyThatEndsPastTheDeadline(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A service without a clock cannot judge its reply's deadline: the record is
+// refused before any effect and nothing is fenced.
+func TestRecordWithoutAClockRefusesBeforeAnyEffect(t *testing.T) {
+	h := &harness{}
+	service := h.service()
+	service.deps.Now = nil
+	result, err := service.Record(context.Background(), RecordCommand{Profile: profile, Observation: observation(), Acknowledge: func(port.RecoveryAcknowledgement) error { t.Fatal("replied"); return nil }})
+	if result != nil || !errors.Is(err, handoff.Invalid) {
+		t.Fatal(result, err)
+	}
+	requireEvents(t, h)
 }
 
 // A refusal before or at the observation returns its error with no reply and
