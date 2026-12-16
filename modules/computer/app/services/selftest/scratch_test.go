@@ -123,3 +123,22 @@ func TestReadScratchReadsOnlyTheExactCreation(t *testing.T) {
 		t.Fatal("finish kept the attempt pending")
 	}
 }
+
+func TestFinishScratchEndsOnlyAPendingAttemptOnce(t *testing.T) {
+	h := newHarness(t, context.Background())
+	if out, err := h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Settled: true}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("missing attempt finished")
+	}
+	a := h.admit(t, nil, original)
+	unknown, engine := errors.New("outcome unknown"), &struct{}{}
+	if _, err := h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Engine: engine, Failure: unknown}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Engine: &struct{}{}, Settled: true, Created: true}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("finished attempt finished again")
+	}
+	read, _ := h.v.ReadScratch(context.Background(), ReadScratchQuery{OperationID: original, Workspace: "work", Generation: 1})
+	if read.Read != ScratchEnded || read.Engine != engine || read.Failure != unknown || a.created || h.l.records[original].settled {
+		t.Fatal("second completion changed the original outcome", read, a.created, h.l.records[original].settled)
+	}
+}

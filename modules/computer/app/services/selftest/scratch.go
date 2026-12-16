@@ -158,18 +158,24 @@ type FinishScratchCommand struct {
 type FinishScratchResult struct{}
 
 // FinishScratch ends the attempt in one critical section and closes its done
-// channel.
+// channel. Only a scratch attempt still pending ends: a missing or already
+// finished one returns ErrUnavailable and keeps its original outcome.
 func (v *Service) FinishScratch(_ context.Context, cmd FinishScratchCommand) (*FinishScratchResult, error) {
+	finished := false
 	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
 		a, _ := h.Attempt(cmd.OperationID)
-		if a == nil {
+		if a == nil || h.Entry(cmd.OperationID).Phase != ledger.Pending {
 			return
 		}
 		a.engine = cmd.Engine
 		h.Finish(cmd.OperationID, ledger.Outcome{Failure: cmd.Failure, Settled: cmd.Settled})
 		a.created = cmd.Created
 		close(a.done)
+		finished = true
 	})
+	if !finished {
+		return nil, ErrUnavailable
+	}
 	return &FinishScratchResult{}, nil
 }
 
