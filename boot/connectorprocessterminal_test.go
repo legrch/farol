@@ -28,15 +28,27 @@ func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorSl
 	if err != nil {
 		return "", err
 	}
-	s.mutations.fixture().Gate().Lock()
-	record := s.mutations.fixture().Records()[operation]
-	s.mutations.fixture().Gate().Unlock()
-	if record == nil || record.process == nil || processsvc.Inspect(record.process).Service == nil {
+	record, snapshot := processSnapshot(s, operation)
+	if record == nil || record.process == nil || snapshot.Service == nil {
 		return "", connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
+	service, workspace := snapshot.Service, snapshot.Workspace
 	return s.retainProcessResult(ctx, operation, record, func(ctx context.Context) (*processsvc.TerminalResult, error) {
-		return processsvc.Inspect(record.process).Service.CaptureTerminal(ctx, current, processsvc.Inspect(record.process).Workspace)
+		return service.CaptureTerminal(ctx, current, workspace)
 	})
+}
+
+// processSnapshot takes operation's record and one snapshot of its process
+// attempt under the ledger gate. A live collector writes the attempt under
+// that gate, so a helper reads it only here and uses the copies after.
+func processSnapshot(s *computerConnector, operation string) (*settingsMutationOperation, processsvc.Fixture) {
+	s.mutations.fixture().Gate().Lock()
+	defer s.mutations.fixture().Gate().Unlock()
+	record := s.mutations.fixture().Records()[operation]
+	if record == nil || record.process == nil {
+		return record, processsvc.Fixture{}
+	}
+	return record, processsvc.Inspect(record.process)
 }
 
 func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processsvc.TerminalResult) (string, error) {
@@ -124,7 +136,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 				if publisher.publishes != 0 || native.reads != 0 {
 					t.Fatal("withdrawn capture performed IO")
 				}
-			} else if publisher.publishes != 1 || processsvc.Inspect(s.mutations.fixture().Records()[start.OperationID].process).Result == nil {
+			} else if _, snapshot := processSnapshot(s, start.OperationID); publisher.publishes != 1 || snapshot.Result == nil {
 				t.Fatal("original memory result lost")
 			}
 		})

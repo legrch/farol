@@ -305,8 +305,11 @@ func TestConnectorProcessWireLateCancelWithdrawalCannotDiscloseAck(t *testing.T)
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-late", processWireCancel(t, s)); out.Status != "unknown" || n.cancels != 1 {
 		t.Fatal("late stale cancellation ACK disclosed", out.Status, out.Code)
 	}
+	s.mutations.fixture().Gate().Lock()
 	p := s.mutations.fixture().Records()["wire-process"]
-	if p.settled || !processsvc.Inspect(p.process).CancelUnknown {
+	settled, unknown := p.settled, processsvc.Inspect(p.process).CancelUnknown
+	s.mutations.fixture().Gate().Unlock()
+	if settled || !unknown {
 		t.Fatal("lost current cancellation settled")
 	}
 }

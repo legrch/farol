@@ -57,7 +57,8 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, err := processsvc.Inspect(original.mutations.fixture().Records()[start.OperationID].process).Service.CaptureTerminal(context.Background(), current, child)
+	_, snapshot := processSnapshot(original, start.OperationID)
+	value, err := snapshot.Service.CaptureTerminal(context.Background(), current, child)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,9 +247,9 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			if fault == "lease-deadline" {
 				access.clock.now = selected.Deadline().Add(-20 * time.Millisecond)
 			}
-			record := s.mutations.fixture().Records()[start.OperationID]
+			record, snapshot := processSnapshot(s, start.OperationID)
 			guard := processsvc.Guard(s.processConnector(), selected, start.OperationID, record.process)
-			contract, _ := processct.New(processsvc.Inspect(record.process).Service)
+			contract, _ := processct.New(snapshot.Service)
 			observer, err := contract.ConnectorObserver(guard, child)
 			if err != nil {
 				t.Fatal(err)
