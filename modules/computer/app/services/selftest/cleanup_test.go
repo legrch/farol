@@ -1,0 +1,84 @@
+package selftest
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
+)
+
+func TestCleanupRunsOnceAndReleasesTheFenceOnlyWhenCompleted(t *testing.T) {
+	for _, completed := range []bool{false, true} {
+		h := newHarness(t, context.Background())
+		var log []string
+		run := h.created(t, custodyDouble{"directory", &log})
+		if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 2}); out != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("cleanup under another generation")
+		}
+		cleanup, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1})
+		if err != nil || cleanup.Owner != h.owner || cleanup.Directory == nil || cleanup.Identity != identity || cleanup.HasFile {
+			t.Fatal("cleanup refused", err)
+		}
+		if h.owns(run) {
+			t.Fatal("cleaning run owns admission")
+		}
+		cleanup.Finish(completed)
+		select {
+		case <-run.Released():
+			if !completed {
+				t.Fatal("incomplete cleanup released the fence")
+			}
+		default:
+			if completed {
+				t.Fatal("completed cleanup kept the fence")
+			}
+		}
+		if again, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); again != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("cleanup retried")
+		}
+	}
+}
+
+func TestCleanupRequiresTheRunsOwnProcessesConfirmed(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.created(t, custodyDouble{"directory", new([]string)})
+	h.l.records["shell"] = &recordDouble{settled: true, owner: run.Owner(), process: &ledger.Process{Result: true, Published: true, GroupConfirmed: true}}
+	if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("cleanup beside an unconfirmed test-owned process")
+	}
+	h.l.records["shell"].process.DescendantConfirmed = true
+	if _, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); err != nil {
+		t.Fatal("cleanup refused beside a confirmed process", err)
+	}
+}
+
+func TestCleanupRequiresAStartedFileFullyHeld(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.created(t, custodyDouble{"directory", new([]string)})
+	EditRun(run, func(f *RunFixture) { f.FixtureWriteStarted = true })
+	if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("cleanup with a written file not held")
+	}
+	EditRun(run, func(f *RunFixture) {
+		f.FixtureFileIdentity, f.FixtureFileHash, f.FixtureOperation, f.FixtureCustody = identity, "hash", "write", custodyDouble{"file", new([]string)}
+	})
+	cleanup, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1})
+	if err != nil || !cleanup.HasFile || cleanup.FileOperation != "write" || cleanup.FileHash != "hash" {
+		t.Fatal("held file refused", err)
+	}
+	cleanup.Finish(false)
+	if _, err := h.v.DropCustody(context.Background(), DropCustodyCommand{Run: run, File: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := RunFixtureOf(run)
+	if got.ScratchCustody != nil || got.FixtureCustody != nil {
+		t.Fatal("custody kept after its close was attempted")
+	}
+	h.l.With(func(held port.LedgerHeld[*Attempt]) {
+		if held.Entry(original).Phase != ledger.Settled {
+			t.Fatal("cleanup changed the creation record")
+		}
+	})
+}

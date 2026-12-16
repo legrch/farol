@@ -23,3 +23,12 @@ func TestReadSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsEditIsNilForConnectorRecords(t *testing.T) {
+	if SettingsEdit(true, "work", "a.txt", 1) != nil {
+		t.Fatal("connector record has a Settings edit identity")
+	}
+	if got := SettingsEdit(false, "work", "a.txt", 1); got == nil || *got != (Edit{Workspace: "work", Path: "a.txt", Generation: 1}) {
+		t.Fatal("Settings edit identity", got)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -33,46 +34,21 @@ func validSelfTestFileOperation(op mutationct.Operation) bool {
 
 // mutateFixture owns one fixed operation under the same run fence. Its new
 // descriptor remains private until the original terminal is durably saved.
-func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *computerConnector, slot *connectorSlot, operation, call string, edit bool) (*mutationct.ConnectorResponse, error) {
-	if r == nil || r.ledger == nil || r.ledger.computer == nil || ctx == nil || ctx.Err() != nil || connector == nil || connector.mutations != r.ledger || slot == nil || !desktop.ValidID(operation) || !desktop.ValidID(call) || operation == r.operation {
+func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, r *selfTestRunLease, connector *computerConnector, slot *connectorSlot, operation, call string, edit bool) (*mutationct.ConnectorResponse, error) {
+	if s == nil || s.computer == nil || r == nil || ctx == nil || ctx.Err() != nil || connector == nil || connector.mutations != s || slot == nil || !desktop.ValidID(operation) || !desktop.ValidID(call) || operation == r.Operation() {
 		return nil, mutationInvalid()
 	}
-	s := r.ledger
 	native, ok := s.dependencies.native.(port.ScratchBoundMutableWorkspace)
 	if !ok || native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	held := s.lockLedger()
-	original := held.Record(r.operation)
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || r.scratchCustody == nil || !r.scratchIdentity.Valid() || original == nil || !original.stageScratch || !original.scratchCreated || original.run != r.owner() || original.pending || !original.settled || original.scratch == nil || original.workspace != r.workspace || (edit && (r.fixtureEditStarted || r.fixtureWriteHash != selfTestFileHash(selfTestFileBefore) || !r.fixtureFileIdentity.Valid() || r.fixtureCustody == nil)) || (!edit && r.fixtureWriteStarted) {
-		held.Leave()
+	file, err := s.selftest.BeginFile(ctx, selftestsvc.BeginFileCommand{Run: r, Edit: edit, WriteHash: selfTestFileHash(selfTestFileBefore)})
+	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	for id, previous := range held.Records() {
-		if id != r.operation && !stagingPriorEligible(previous) {
-			held.Leave()
-			return nil, workspacect.StoreUnavailable()
-		}
-	}
-	if edit {
-		r.fixtureEditStarted = true
-	} else {
-		r.fixtureWriteStarted = true
-	}
-	r.active, r.callDone = true, make(chan struct{})
-	done, generation, directory, previous, originalFile := r.callDone, original.generation, r.scratchCustody, r.fixtureCustody, r.fixtureFileIdentity
-	held.Leave()
-	boundedCtx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(r.ctx, cancel)
-	defer func() {
-		stop()
-		cancel()
-		held := s.lockLedger()
-		r.active = false
-		close(done)
-		held.Leave()
-	}()
-	identity := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: r.operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
+	defer file.End()
+	boundedCtx, generation, directory, directoryIdentity, previous, originalFile := file.Context(), file.Generation, file.Directory, file.Identity, file.Previous, file.File
+	identity := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: r.Operation(), OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
 	creation, err := s.dependencies.repository.Load(boundedCtx, identity)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
@@ -82,7 +58,7 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 		return nil, workspacect.StoreUnavailable()
 	}
 	binding := prepared.Binding()
-	if binding.Creation.Identity != identity || binding.Creation.ComputerGeneration != generation || binding.Creation.WorkspaceID != r.workspace || binding.Creation.RelativePath != state.ScratchPath(r.operation) || binding.Directory != r.scratchIdentity {
+	if binding.Creation.Identity != identity || binding.Creation.ComputerGeneration != generation || binding.Creation.WorkspaceID != r.Workspace() || binding.Creation.RelativePath != state.ScratchPath(r.Operation()) || binding.Directory != directoryIdentity {
 		return nil, workspacect.StoreUnavailable()
 	}
 	path := binding.Creation.RelativePath + "/check.txt"
@@ -92,11 +68,9 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 		op = mutationct.Edit{RelativePath: path, ExpectedSHA256: selfTestFileHash(selfTestFileBefore), Edits: []mutationct.TextEdit{{OldText: selfTestFileBefore, NewText: selfTestFileAfter}}}
 		adapter.previous, adapter.expected = previous, &originalFile
 	}
-	out, callErr := connector.mutateForSelfTest(boundedCtx, slot, operation, call, mutationct.ConnectorRequest{WorkspaceID: r.workspace, Operation: op}, r, adapter)
+	out, callErr := connector.mutateForSelfTest(boundedCtx, slot, operation, call, mutationct.ConnectorRequest{WorkspaceID: r.Workspace(), Operation: op}, r, adapter)
 	if adapter.previousCloseAttempted {
-		held = s.lockLedger()
-		r.fixtureCustody = nil
-		held.Leave()
+		_, _ = s.selftest.DropFileCustody(ctx, selftestsvc.DropFileCustodyCommand{Run: r})
 	}
 	expectedKind, expectedHash := "write", selfTestFileHash(selfTestFileBefore)
 	if edit {
@@ -104,12 +78,7 @@ func (r *selfTestRunLease) mutateFixture(ctx context.Context, connector *compute
 	}
 	confirmed := callErr == nil && out != nil && out.Phase == "completed" && out.Publication == "durable" && out.OperationID == operation && out.RelativePath == path && out.Receipt != nil && out.Receipt.Operation == expectedKind && out.Receipt.AfterSHA256 == expectedHash && adapter.published.Valid() && adapter.custody != nil
 	if confirmed {
-		held = s.lockLedger()
-		r.fixtureCustody, r.fixtureFileIdentity, r.fixtureFileHash, r.fixtureOperation = adapter.custody, adapter.published, expectedHash, operation
-		if !edit {
-			r.fixtureWriteHash = expectedHash
-		}
-		held.Leave()
+		_, _ = s.selftest.KeepFile(ctx, selftestsvc.KeepFileCommand{Run: r, Custody: adapter.custody, File: adapter.published, Hash: expectedHash, Operation: operation, Write: !edit})
 		adapter.custody = nil
 	}
 	if adapter.custody != nil {

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -60,18 +62,23 @@ func TestSelfTestReadFilePolicyComposition(t *testing.T) {
 
 func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 	s, run, _, _ := selfTestFileFixture(t)
-	run.scratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"}
-	run.scratchCustody = &fileWorkspaceHold{}
-	run.fixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
-	run.fixtureCustody = &fileWorkspaceHold{}
-	run.fixtureFileHash = selfTestFileHash(selfTestFileAfter)
-	run.fixtureEditStarted, run.fixtureOperation = true, "original-edit"
+	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"} })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchCustody = &fileWorkspaceHold{} })
+	editRun(run, func(f *selftestsvc.RunFixture) {
+		f.FixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
+	})
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 	entered, release := make(chan struct{}), make(chan struct{})
 	native := &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace, after: func() { close(entered); <-release }}
 	connectorSlotHandle(t, s).Attachment().route.workspace = native
 	readDone := make(chan struct{})
 	slot := connectorSlotHandle(t, s)
-	go func() { _, _ = run.readFixture(context.Background(), s, slot, "read-call"); close(readDone) }()
+	go func() {
+		_, _ = s.mutations.readFixture(context.Background(), run, s, slot, "read-call")
+		close(readDone)
+	}()
 	<-entered
 	s.mutations.closeSelfTestStageAdmission()
 	joined := make(chan struct{})
@@ -109,12 +116,14 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 	for _, scenario := range []string{"success", "withdraw", "missing-custody"} {
 		t.Run(scenario, func(t *testing.T) {
 			s, run, _, _ := selfTestFileFixture(t)
-			run.scratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"}
-			run.scratchCustody = &fileWorkspaceHold{}
-			run.fixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
-			run.fixtureCustody = &fileWorkspaceHold{}
-			run.fixtureFileHash = selfTestFileHash(selfTestFileAfter)
-			run.fixtureEditStarted, run.fixtureOperation = true, "original-edit"
+			editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"} })
+			editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchCustody = &fileWorkspaceHold{} })
+			editRun(run, func(f *selftestsvc.RunFixture) {
+				f.FixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
+			})
+			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
+			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
+			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 			native := &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace}
 			connectorSlotHandle(t, s).Attachment().route.workspace = native
 			if scenario == "withdraw" {
@@ -126,9 +135,9 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 				}
 			}
 			if scenario == "missing-custody" {
-				run.fixtureCustody = nil
+				editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = nil })
 			}
-			out, err := run.readFixture(context.Background(), s, connectorSlotHandle(t, s), "read-call")
+			out, err := s.mutations.readFixture(context.Background(), run, s, connectorSlotHandle(t, s), "read-call")
 			if scenario == "success" {
 				if err != nil || out == nil || out.Text != selfTestFileAfter || native.calls != 1 {
 					t.Fatal("current read failed", out, err)
@@ -136,7 +145,7 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 			} else if err == nil || out != nil || (scenario == "missing-custody" && native.calls != 0) {
 				t.Fatal("unqualified read disclosed", out, err, native.calls)
 			}
-			if run.active {
+			if runState(run).Active {
 				t.Fatal("read did not release run fence")
 			}
 		})

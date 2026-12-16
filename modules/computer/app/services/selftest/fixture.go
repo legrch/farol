@@ -1,0 +1,131 @@
+package selftest
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
+)
+
+// The fixtures below are test seams for the boot tests that predate this
+// package and set or read self-test state directly. They take no Gate, like
+// the field accesses they replace, and production code never constructs or
+// calls them. They are removed when those tests move next to the
+// operations they exercise.
+
+// AttemptFixture is a scratch attempt's state.
+type AttemptFixture struct {
+	Workspace, Path    string
+	Generation         uint64
+	Done               chan struct{}
+	Created, Attempted bool
+	Engine             any
+}
+
+// Attempt is a new attempt in the fixture's state.
+func (f AttemptFixture) Attempt() *Attempt {
+	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, done: f.Done, created: f.Created, attempted: f.Attempted, engine: f.Engine}
+}
+
+// AttemptFixtureOf reads an attempt's state.
+func AttemptFixtureOf(a *Attempt) AttemptFixture {
+	return AttemptFixture{Workspace: a.workspace, Path: a.path, Generation: a.generation, Done: a.done, Created: a.created, Attempted: a.attempted, Engine: a.engine}
+}
+
+// RunFixture is a run's guarded state.
+type RunFixture struct {
+	Active                                  bool
+	CallDone                                chan struct{}
+	CleanupStarted                          bool
+	FixtureWriteStarted, FixtureEditStarted bool
+	FixtureWriteHash                        string
+	FixtureFileIdentity                     mutation.DirectoryIdentity
+	FixtureFileHash, FixtureOperation       string
+	FixtureCustody                          port.ScratchFileCustody
+	ScratchCustody                          port.ScratchDirectoryCustody
+	ScratchIdentity                         mutation.DirectoryIdentity
+}
+
+// RunFixtureOf reads a run's guarded state.
+func RunFixtureOf(r *Run) RunFixture {
+	return RunFixture{Active: r.active, CallDone: r.callDone, CleanupStarted: r.cleanupStarted,
+		FixtureWriteStarted: r.fixtureWriteStarted, FixtureEditStarted: r.fixtureEditStarted, FixtureWriteHash: r.fixtureWriteHash,
+		FixtureFileIdentity: r.fixtureFileIdentity, FixtureFileHash: r.fixtureFileHash, FixtureOperation: r.fixtureOperation,
+		FixtureCustody: r.fixtureCustody, ScratchCustody: r.scratchCustody, ScratchIdentity: r.scratchIdentity}
+}
+
+// EditRun changes a run's guarded state.
+func EditRun(r *Run, edit func(*RunFixture)) {
+	f := RunFixtureOf(r)
+	edit(&f)
+	r.active, r.callDone, r.cleanupStarted = f.Active, f.CallDone, f.CleanupStarted
+	r.fixtureWriteStarted, r.fixtureEditStarted, r.fixtureWriteHash = f.FixtureWriteStarted, f.FixtureEditStarted, f.FixtureWriteHash
+	r.fixtureFileIdentity, r.fixtureFileHash, r.fixtureOperation = f.FixtureFileIdentity, f.FixtureFileHash, f.FixtureOperation
+	r.fixtureCustody, r.scratchCustody, r.scratchIdentity = f.FixtureCustody, f.ScratchCustody, f.ScratchIdentity
+}
+
+// RunFixtureFor is a run of v's state over operation and workspace, bound
+// to ctx, that no operation began; it is not v's current run until
+// StateFixture.SetRun. Its cancellation calls onCancel first, when set.
+func RunFixtureFor(ctx context.Context, v *Service, operation, workspace string, onCancel func()) *Run {
+	bounded, cancel := context.WithCancel(ctx)
+	if onCancel != nil {
+		inner := cancel
+		cancel = func() { onCancel(); inner() }
+	}
+	return &Run{state: v.s, service: v, operation: operation, workspace: workspace, ctx: bounded, cancel: cancel, stop: func() bool { return true }, released: make(chan struct{})}
+}
+
+// StateFixture is a service's guarded state.
+type StateFixture struct{ s *State }
+
+// Fixture returns the test seam of v's state.
+func FixtureOf(v *Service) StateFixture { return StateFixture{s: v.s} }
+
+// Run is the current run, nil for none.
+func (f StateFixture) Run() *Run { return f.s.run }
+
+// SetRun makes run current.
+func (f StateFixture) SetRun(run *Run) { f.s.run = run }
+
+// StagePending reports a held stage; SetStagePending holds or clears one.
+func (f StateFixture) StagePending() bool        { return f.s.stagePending }
+func (f StateFixture) SetStagePending(held bool) { f.s.stagePending = held }
+
+// StageClosed reports stage admission closed; SetStageClosed closes or
+// opens it.
+func (f StateFixture) StageClosed() bool          { return f.s.stageClosed }
+func (f StateFixture) SetStageClosed(closed bool) { f.s.stageClosed = closed }
+
+// SetStageDone sets the held stage's done channel.
+func (f StateFixture) SetStageDone(done chan struct{}) { f.s.stageDone = done }
+
+// Preflight is the held standalone preflight; SetPreflight holds or clears it.
+func (f StateFixture) Preflight() chan struct{}             { return f.s.preflight }
+func (f StateFixture) SetPreflight(preflight chan struct{}) { f.s.preflight = preflight }
+
+// Baseline reports the confirmed staging baseline.
+func (f StateFixture) Baseline() bool { return f.s.baseline }
+
+// StageOwnerFunc is a stage owner over one func.
+type StageOwnerFunc func(context.Context, func(context.Context, int, port.Root) error) error
+
+// Run calls f.
+func (f StageOwnerFunc) Run(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+	return f(ctx, use)
+}
+
+// SetStageOwner replaces the stage owner a lease lends from.
+func SetStageOwner(l *Stage, owner StageOwner) { l.owner = owner }
+
+// StageContext is a lease's bounded context.
+func StageContext(l *Stage) context.Context { return l.ctx }
+
+// AbandonFixture abandons run through the service that began it.
+func AbandonFixture(run *Run) error {
+	_, err := run.service.AbandonRun(context.Background(), AbandonRunCommand{Run: run})
+	return err
+}
+
+// Parent is the diagnostic parent's recovery disposition.
+func (f StateFixture) Parent() string { return f.s.Parent() }

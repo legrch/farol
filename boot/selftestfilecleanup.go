@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -10,7 +11,7 @@ import (
 // runScratchFileCleanup joins the profile owner around one native cleanup.
 // Both original handles are closed before the service saves its terminal.
 type runScratchFileCleanup struct {
-	owner          *computerStageOwner
+	owner          selftestsvc.StageOwner
 	native         port.ScratchFileCleanupWorkspace
 	directory      port.ScratchDirectoryCustody
 	file           port.ScratchFileCustody
@@ -25,7 +26,7 @@ func (w *runScratchFileCleanup) RemoveScratchFile(ctx context.Context, request p
 	request.DirectoryHold, request.FileHold = w.directory, w.file
 	entered := false
 	var callbackErr error
-	err := w.owner.run(ctx, func(ctx context.Context, _ int, _ NativeRoot) error {
+	err := w.owner.Run(ctx, func(ctx context.Context, _ int, _ port.Root) error {
 		entered = true
 		callbackErr = w.native.RemoveScratchFile(ctx, request)
 		return callbackErr

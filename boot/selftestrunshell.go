@@ -7,8 +7,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // shellCheckResult reports only bounded facts; it does not retain raw output or
@@ -23,41 +23,25 @@ type shellCheckResult struct {
 // checkShellForRun reserves a single check inside the original whole-run
 // fence. A returned process result is not proof that its journal collector or
 // descendants have settled; cleanup independently checks those owners.
-func (r *selfTestRunLease) checkShellForRun(ctx context.Context, check *selfTestShell) shellCheckResult {
+func (s *SettingsMutationIngress) checkShellForRun(ctx context.Context, r *selfTestRunLease, check *selfTestShell) shellCheckResult {
 	refused := shellCheckResult{Status: "fail", Code: "PROCESS_UNAVAILABLE"}
-	if r == nil || r.ledger == nil || ctx == nil || ctx.Err() != nil || check == nil || check.owner == nil || check.owner.mutations != r.ledger || check.workspace != r.workspace || check.operation == r.operation {
+	if s == nil || r == nil || ctx == nil || ctx.Err() != nil || check == nil || check.owner == nil || check.owner.mutations != s || check.workspace != r.Workspace() || check.operation == r.Operation() {
 		return refused
 	}
-	s := r.ledger
-	held := s.lockLedger()
-	record := held.Record(r.operation)
-	if s.selfTestRun != r || r.active || r.cleanupStarted || r.ctx.Err() != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || record == nil || !record.stageScratch || !record.scratchCreated || record.run != r.owner() || record.pending || !record.settled || record.scratch == nil || record.path != mutation.ScratchPath(r.operation) {
-		held.Leave()
+	call, err := s.selftest.BeginShell(ctx, selftestsvc.BeginShellCommand{Run: r, Claim: func() bool {
+		check.mu.Lock()
+		defer check.mu.Unlock()
+		if check.attempted || check.run != nil {
+			return false
+		}
+		check.run = r
+		return true
+	}})
+	if err != nil {
 		return refused
 	}
-	check.mu.Lock()
-	if check.attempted || check.run != nil {
-		check.mu.Unlock()
-		held.Leave()
-		return refused
-	}
-	check.run = r
-	check.mu.Unlock()
-	r.active = true
-	r.callDone = make(chan struct{})
-	done := r.callDone
-	held.Leave()
-	bounded, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(r.ctx, cancel)
-	defer func() {
-		stop()
-		cancel()
-		held := s.lockLedger()
-		r.active = false
-		close(done)
-		held.Leave()
-	}()
-	return check.check(bounded)
+	defer call.End()
+	return check.check(call.Context())
 }
 
 func (s *selfTestShell) check(ctx context.Context) shellCheckResult {

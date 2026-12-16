@@ -1,0 +1,125 @@
+package selftest
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/domain/ledger"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
+)
+
+func TestBeginScratchHoldsTheStandalonePreflight(t *testing.T) {
+	h := newHarness(t, context.Background())
+	call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{OperationID: original, Workspace: "work"})
+	if err != nil || h.v.s.preflight == nil {
+		t.Fatal("preflight refused", err)
+	}
+	if again, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{OperationID: other, Workspace: "work"}); again != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("second preflight admitted")
+	}
+	if run, err := h.v.BeginRun(context.Background(), BeginRunCommand{OperationID: other, Workspace: "work"}); run != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("run admitted beside a preflight")
+	}
+	call.End()
+	if h.v.s.preflight != nil || call.Context().Err() == nil {
+		t.Fatal("preflight kept after its call")
+	}
+}
+
+func TestScratchReservedByRecoveryOrALaterRun(t *testing.T) {
+	h := newHarness(t, context.Background())
+	reserved := func(run *Run) bool {
+		out, err := h.v.ScratchReserved(context.Background(), ScratchReservedQuery{Run: run})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Reserved
+	}
+	if reserved(nil) {
+		t.Fatal("nothing reserved")
+	}
+	run := h.begin(t)
+	if !reserved(nil) || reserved(run) {
+		t.Fatal("a run reserves only standalone creations")
+	}
+	h.l.state.Reserved = true
+	if !reserved(run) {
+		t.Fatal("recovery reservation ignored")
+	}
+}
+
+func TestAdmitScratchRefusesEveryExclusionAndClaimsOutsideTheGate(t *testing.T) {
+	h := newHarness(t, context.Background())
+	h.admit(t, nil, original)
+	if h.l.claimUnderGate || len(h.l.claims) != 1 {
+		t.Fatal("claim under the ledger gate", h.l.claims)
+	}
+	for name, edit := range map[string]func(*harness) *Run{
+		"existing":     func(h *harness) *Run { h.admit(t, nil, other); return nil },
+		"frozen":       func(h *harness) *Run { h.l.state.Frozen = true; return nil },
+		"reserved":     func(h *harness) *Run { h.l.state.Reserved = true; return nil },
+		"stage held":   func(h *harness) *Run { h.v.s.stagePending = true; return nil },
+		"stage closed": func(h *harness) *Run { h.v.s.stageClosed = true; return nil },
+		"no staging":   func(h *harness) *Run { h.configure(false, h.owner, context.Background()); return nil },
+		"prior":        func(h *harness) *Run { h.l.records[original] = &recordDouble{pending: true}; return nil },
+		"run beside":   func(h *harness) *Run { h.begin(t); return nil },
+		"not the run's operation": func(h *harness) *Run {
+			return h.begin(t)
+		},
+		"ceiling": func(h *harness) *Run {
+			for i := 0; i < ledger.Capacity; i++ {
+				h.l.records[string(rune('a'+i%26))+string(rune('a'+i/26%26))+string(rune('a'+i/676))] = &recordDouble{settled: true}
+			}
+			return nil
+		},
+	} {
+		h := newHarness(t, context.Background())
+		run := edit(h)
+		claims := len(h.l.claims)
+		out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: run, OperationID: other, Attempt: NewAttempt("work", mutation.ScratchPath(other), 1)})
+		if out.Admitted || !errors.Is(err, ErrUnavailable) || len(h.l.claims) != claims {
+			t.Fatal("refusal admitted or claimed", name, err)
+		}
+	}
+	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{OperationID: other}); out.Admitted || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("admission without an attempt")
+	}
+}
+
+func TestReadScratchReadsOnlyTheExactCreation(t *testing.T) {
+	h := newHarness(t, context.Background())
+	read := func(workspace string, generation uint64) *ReadScratchResult {
+		out, err := h.v.ReadScratch(context.Background(), ReadScratchQuery{OperationID: original, Workspace: workspace, Generation: generation})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := read("work", 1); got.Read != ScratchAbsent {
+		t.Fatal("absent record read", got)
+	}
+	a := h.admit(t, nil, original)
+	if a.Workspace() != "work" || a.Path() != mutation.ScratchPath(original) || a.Generation() != 1 {
+		t.Fatal("attempt identity")
+	}
+	if got := read("other", 1); got.Read != ScratchCrossed {
+		t.Fatal("foreign workspace read", got)
+	}
+	if got := read("work", 2); got.Read != ScratchCrossed {
+		t.Fatal("other generation read", got)
+	}
+	if got := read("work", 1); got.Read != ScratchPending {
+		t.Fatal("pending attempt read as ended", got)
+	}
+	failure, engine := errors.New("uncertain"), &struct{}{}
+	_, _ = h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Engine: engine, Failure: failure})
+	if got := read("work", 1); got.Read != ScratchEnded || got.Engine != engine || got.Failure != failure {
+		t.Fatal("ended attempt", got)
+	}
+	select {
+	case <-a.done:
+	default:
+		t.Fatal("finish kept the attempt pending")
+	}
+}

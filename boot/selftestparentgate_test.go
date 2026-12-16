@@ -8,80 +8,82 @@ import (
 	"testing/synctest"
 	"time"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func TestSelfTestParentGateExcludesConcurrentAndUnknown(t *testing.T) {
-	var gate selfTestParentGate
+	gate := newTestParent()
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !gate.begin("original", cancel) || gate.begin("other", cancel) {
+	if !beginParent(gate, "original", cancel) || beginParent(gate, "other", cancel) {
 		t.Fatal("concurrent parent admitted")
 	}
-	gate.finish(true)
-	if gate.begin("other", cancel) {
+	finishParent(gate, true)
+	if beginParent(gate, "other", cancel) {
 		t.Fatal("unknown parent allowed another run")
 	}
 }
 
 func TestSelfTestParentGateStopsAndJoinsOriginal(t *testing.T) {
-	var gate selfTestParentGate
+	gate := newTestParent()
 	ctx, cancel := context.WithCancel(context.Background())
-	if !gate.begin("original", cancel) {
+	if !beginParent(gate, "original", cancel) {
 		t.Fatal("parent refused")
 	}
-	gate.stop()
+	stopParent(gate)
 	select {
 	case <-ctx.Done():
 	case <-time.After(time.Second):
 		t.Fatal("parent not cancelled")
 	}
 	joined := make(chan struct{})
-	go func() { gate.wait(); close(joined) }()
+	go func() { waitParent(gate); close(joined) }()
 	select {
 	case <-joined:
 		t.Fatal("quit passed before parent finished")
 	default:
 	}
-	gate.finish(true)
+	finishParent(gate, true)
 	select {
 	case <-joined:
 	case <-time.After(time.Second):
 		t.Fatal("parent not joined")
 	}
-	if gate.begin("other", cancel) {
+	if beginParent(gate, "other", cancel) {
 		t.Fatal("closed admission reopened")
 	}
 }
 
 func TestSelfTestParentGateAllowsNextAfterKnownResult(t *testing.T) {
-	var gate selfTestParentGate
+	gate := newTestParent()
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !gate.begin("original", cancel) {
+	if !beginParent(gate, "original", cancel) {
 		t.Fatal("first refused")
 	}
-	gate.finish(false)
-	if !gate.begin("other", cancel) {
+	finishParent(gate, false)
+	if !beginParent(gate, "other", cancel) {
 		t.Fatal("settled parent blocked next")
 	}
-	gate.finish(false)
+	finishParent(gate, false)
 }
 
 func TestSelfTestMarkerPermitPublishesTogetherWithGateRelease(t *testing.T) {
-	var gate selfTestParentGate
+	gate := newTestParent()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !gate.begin("marker", cancel) {
+	if !beginParent(gate, "marker", cancel) {
 		t.Fatal("marker refused")
 	}
 	entered, release := make(chan struct{}), make(chan struct{})
 	finished := make(chan bool, 1)
-	go func() { finished <- gate.finishMarker(ctx, func() { close(entered); <-release }) }()
+	go func() { finished <- finishMarker(gate, ctx, func() { close(entered); <-release }) }()
 	<-entered
 	reserved := make(chan bool, 1)
-	go func() { reserved <- gate.begin("reservation", cancel) }()
+	go func() { reserved <- beginParent(gate, "reservation", cancel) }()
 	select {
 	case <-reserved:
 		t.Fatal("reservation crossed publication")
@@ -91,7 +93,7 @@ func TestSelfTestMarkerPermitPublishesTogetherWithGateRelease(t *testing.T) {
 	if !<-finished || !<-reserved {
 		t.Fatal("reservation lost after publication")
 	}
-	gate.finish(false)
+	finishParent(gate, false)
 }
 
 func TestSelfTestParentGateBlocksCleanRetirementUntilSettled(t *testing.T) {
@@ -100,21 +102,21 @@ func TestSelfTestParentGateBlocksCleanRetirementUntilSettled(t *testing.T) {
 			s, _, _, _, _ := connectorMutationFixture(t)
 			_, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			if !s.mutations.selfTestParent.begin("original", cancel) {
+			if !beginParent(s.mutations.selftest, "original", cancel) {
 				t.Fatal("parent refused")
 			}
 			if mode != "active" {
-				s.mutations.selfTestParent.finish(mode == "unknown")
+				finishParent(s.mutations.selftest, mode == "unknown")
 			}
 			err := s.mutations.freezeForRetirement()
 			if (err == nil) != (mode == "settled") {
 				t.Fatal("incorrect retirement", mode, err)
 			}
-			if s.mutations.selfTestParent.begin("other", cancel) {
+			if beginParent(s.mutations.selftest, "other", cancel) {
 				t.Fatal("frozen parent admitted")
 			}
 			if mode == "active" {
-				s.mutations.selfTestParent.finish(true)
+				finishParent(s.mutations.selftest, true)
 			}
 		})
 	}
@@ -129,10 +131,10 @@ func TestSelfTestCollectorJoinWaitsForOriginalOnly(t *testing.T) {
 	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !ledger.selfTestParent.begin(ids.run, cancel) {
+	if !beginParent(ledger.selftest, ids.run, cancel) {
 		t.Fatal("parent refused")
 	}
-	ledger.selfTestParent.finish(true)
+	finishParent(ledger.selftest, true)
 	joined := make(chan struct{})
 	go func() { ledger.waitSelfTestCollectors(); close(joined) }()
 	select {
@@ -157,10 +159,10 @@ func TestSelfTestCollectorJoinWaitsForVersionTwo(t *testing.T) {
 	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !ledger.selfTestParent.begin(ids.run, cancel) {
+	if !beginParent(ledger.selftest, ids.run, cancel) {
 		t.Fatal("parent refused")
 	}
-	ledger.selfTestParent.finish(true)
+	finishParent(ledger.selftest, true)
 	joined := make(chan struct{})
 	go func() { ledger.waitSelfTestCollectors(); close(joined) }()
 	select {
@@ -199,7 +201,7 @@ func TestSelfTestParentAndRecoveryExcludeEachOther(t *testing.T) {
 	if disposition != "pending_operation" {
 		t.Fatal("recovery missed active parent", disposition)
 	}
-	ledger.selfTestParent.finish(true)
+	finishParent(ledger.selftest, true)
 	ledger.fixture().Gate().Lock()
 	disposition = string(ledger.fixture().Disposition(false))
 	ledger.fixture().Gate().Unlock()
@@ -252,7 +254,7 @@ func TestRuntimeCloseJoinsSelfTestCollectorsAsToday(t *testing.T) {
 					t.Fatal("close did not wait for the original parent", err)
 				default:
 				}
-				ledger.selfTestParent.finish(true)
+				finishParent(ledger.selftest, true)
 				synctest.Wait()
 				select {
 				case err := <-closed:
@@ -324,8 +326,12 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 		}
 		owner := &computerStageOwner{active: ownerActive}
 		underLedgerGate(ledger, func() {
-			ledger.stageOwner, ledger.stagePending, ledger.stageDone = owner, true, stageDone
-			ledger.selfTestRun = &selfTestRunLease{cancel: func() { log.add("run cancel") }, scratchCustody: closeLogCustody{log: log}}
+			f := ledger.staging()
+			f.SetStagePending(true)
+			f.SetStageDone(stageDone)
+			held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { log.add("run cancel") })
+			editRun(held, func(f *selftestsvc.RunFixture) { f.ScratchCustody = closeLogCustody{log: log} })
+			f.SetRun(held)
 		})
 		rt := &NativeRuntime{mutations: ledger, stageOwner: owner}
 		closed := make(chan error, 1)
@@ -344,7 +350,7 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 		}
 		step("stage owner", "run cancel,parent cancel")
 		ledger.fixture().Gate().Lock()
-		closing := ledger.stageClosed
+		closing := ledger.staging().StageClosed()
 		ledger.fixture().Gate().Unlock()
 		owner.mu.Lock()
 		ownerClosing := owner.closed
@@ -356,7 +362,7 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 		step("stage join", "run cancel,parent cancel")
 		close(stageDone)
 		step("parent wait", "run cancel,parent cancel")
-		ledger.selfTestParent.finish(true)
+		finishParent(ledger.selftest, true)
 		step("collectors", "run cancel,parent cancel,custody close")
 		close(collector)
 		synctest.Wait()
@@ -369,4 +375,25 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 			t.Fatal("close did not return after the collectors")
 		}
 	})
+}
+
+// newTestParent is the self-test service of a fresh ledger owner, whose
+// parent the durable owner tests drive.
+func newTestParent() *selftestsvc.Service {
+	return withLedger(&SettingsMutationIngress{}, nil).selftest
+}
+
+// stopParent, waitParent and freezeParent drive a service's diagnostic
+// parent; none of its operations fails.
+func stopParent(v *selftestsvc.Service) {
+	_, _ = v.StopParent(context.Background(), selftestsvc.StopParentCommand{})
+}
+
+func waitParent(v *selftestsvc.Service) {
+	_, _ = v.WaitParent(context.Background(), selftestsvc.WaitParentCommand{})
+}
+
+func freezeParent(v *selftestsvc.Service) bool {
+	out, _ := v.FreezeParent(context.Background(), selftestsvc.FreezeParentCommand{})
+	return out.Busy
 }

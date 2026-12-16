@@ -6,12 +6,14 @@ import (
 	"testing"
 	"time"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func runGateFixture() *SettingsMutationIngress {
-	return withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, nil)
+	return withStagingLedger(true, &computerStageOwner{}, context.Background(), nil)
 }
 
 func TestSelfTestRunFenceReservesBeforeEffectsAndAbandonsOnlyUnstarted(t *testing.T) {
@@ -24,10 +26,10 @@ func TestSelfTestRunFenceReservesBeforeEffectsAndAbandonsOnlyUnstarted(t *testin
 	if second, err := s.beginSelfTestRun(context.Background(), id, "work"); err == nil || second != nil {
 		t.Fatal("concurrent run admitted")
 	}
-	if err := run.abandonUnstarted(); err != nil || s.fixture().ScratchPending() {
+	if err := selftestsvc.AbandonFixture(run); err != nil || s.fixture().ScratchPending() {
 		t.Fatal("unstarted run did not release", err)
 	}
-	if err := run.abandonUnstarted(); err == nil {
+	if err := selftestsvc.AbandonFixture(run); err == nil {
 		t.Fatal("stale token released a run")
 	}
 }
@@ -39,18 +41,18 @@ func TestSelfTestRunBindsOriginalStageAndRetainsAdmittedAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record := &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), pending: true, stageScratch: true}
+	record := &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
 	s.fixture().Records()[id] = record
 	if lease, err := s.beginSelfTestStageForWorkspace(context.Background(), id, "work"); err == nil || lease != nil {
 		t.Fatal("stage accepted without the original token")
 	}
-	record.run = run.owner()
+	record.run = run.Owner()
 	lease, err := s.beginSelfTestStageForWorkspace(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal("original stage refused", err)
 	}
-	lease.release()
-	if err := run.abandonUnstarted(); err == nil || !s.fixture().ScratchPending() {
+	lease.Release()
+	if err := selftestsvc.AbandonFixture(run); err == nil || !s.fixture().ScratchPending() {
 		t.Fatal("admitted operation lost its fence")
 	}
 	var unknown *mutationct.Failure
@@ -63,7 +65,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000001"
 	connector, _, journal, native, _ := connectorMutationFixture(t)
 	ledger := connector.mutations
-	ledger.stageBaseline, ledger.stageOwner, ledger.stageLifetime = true, &computerStageOwner{}, context.Background()
+	withStaging(ledger, true, &computerStageOwner{}, context.Background())
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)
@@ -71,12 +73,12 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	if out, err := connector.mutate(context.Background(), connectorSlotHandle(t, connector), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("ordinary mutation crossed run fence", out, err)
 	}
-	if err := run.abandonUnstarted(); err != nil {
+	if err := selftestsvc.AbandonFixture(run); err != nil {
 		t.Fatal(err)
 	}
 	process, processJournal, processNative, _ := processWireFixture(t)
 	ledger = process.mutations
-	ledger.stageBaseline, ledger.stageOwner, ledger.stageLifetime = true, &computerStageOwner{}, context.Background()
+	withStaging(ledger, true, &computerStageOwner{}, context.Background())
 	run, err = ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +86,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	if out, err := process.startProcess(context.Background(), connectorSlotHandle(t, process), "process", "call", processNative.selectLaunch); err == nil || out != nil || processJournal.reserves != 0 || processNative.selects != 0 {
 		t.Fatal("ordinary shell crossed run fence", out, err)
 	}
-	if err := run.abandonUnstarted(); err != nil {
+	if err := selftestsvc.AbandonFixture(run); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -99,12 +101,12 @@ func TestSelfTestRunCancellationAbandonsOnlyBeforeAdmission(t *testing.T) {
 	}
 	cancel()
 	select {
-	case <-run.released:
+	case <-run.Released():
 	case <-time.After(time.Second):
 		t.Fatal("unstarted cancelled run retained its fence")
 	}
 	s.fixture().Gate().Lock()
-	retained := s.selfTestRun
+	retained := s.staging().Run()
 	s.fixture().Gate().Unlock()
 	if retained != nil {
 		t.Fatal("cancelled unstarted run was not released")
@@ -118,11 +120,11 @@ func TestSelfTestRunRetirementDistinguishesUnstartedAndActive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.freezeForRetirement(); err != nil || s.selfTestRun != nil {
+	if err := s.freezeForRetirement(); err != nil || s.staging().Run() != nil {
 		t.Fatal("unstarted run produced an unknown outcome", err)
 	}
 	select {
-	case <-run.released:
+	case <-run.Released():
 	default:
 		t.Fatal("unstarted run was not released")
 	}
@@ -132,11 +134,11 @@ func TestSelfTestRunRetirementDistinguishesUnstartedAndActive(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.fixture().Gate().Lock()
-	run.active = true
-	run.callDone = make(chan struct{})
+	editRun(run, func(f *selftestsvc.RunFixture) { f.Active = true })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.CallDone = make(chan struct{}) })
 	s.fixture().Gate().Unlock()
 	var unknown *mutationct.Failure
-	if err := s.freezeForRetirement(); !errors.As(err, &unknown) || unknown.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || s.selfTestRun != run {
+	if err := s.freezeForRetirement(); !errors.As(err, &unknown) || unknown.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || s.staging().Run() != run {
 		t.Fatal("active call was treated as unstarted", err)
 	}
 }
@@ -150,7 +152,7 @@ func TestSelfTestRunCloseJoinsAttemptBeforeStageBegins(t *testing.T) {
 	}
 	s.fixture().Gate().Lock()
 	attemptDone := make(chan struct{})
-	s.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), pending: true, stageScratch: true, run: run.owner(), scratchDone: attemptDone}
+	s.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), pending: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Done: attemptDone}.Attempt()}
 	s.fixture().Gate().Unlock()
 	s.closeSelfTestStageAdmission()
 	joined := make(chan struct{})
@@ -174,7 +176,7 @@ func TestSelfTestRunCloseJoinsAttemptBeforeStageBegins(t *testing.T) {
 func TestStageCloseJoinsStandaloneScratchBeforeStageBegins(t *testing.T) {
 	s := runGateFixture()
 	done := make(chan struct{})
-	s.fixture().Records()["original"] = &settingsMutationOperation{pending: true, stageScratch: true, scratchDone: done}
+	s.fixture().Records()["original"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{Done: done}.Attempt()}
 	s.closeSelfTestStageAdmission()
 	joined := make(chan struct{})
 	go func() { s.waitSelfTestStage(); close(joined) }()

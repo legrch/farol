@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"strconv"
 	"sync"
 
@@ -19,7 +20,7 @@ import (
 // removal and fd close. Once the callback starts, any lost outer result is
 // unknown: the filesystem effect may have occurred.
 type runScratchCleanup struct {
-	owner          *computerStageOwner
+	owner          selftestsvc.StageOwner
 	native         port.ScratchCleanupWorkspace
 	custody        port.ScratchDirectoryCustody
 	closed         bool
@@ -44,7 +45,7 @@ func (w *runScratchCleanup) RemoveEmptyScratch(ctx context.Context, request port
 	}
 	entered := false
 	var callbackErr error
-	err := w.owner.run(ctx, func(ctx context.Context, _ int, _ NativeRoot) error {
+	err := w.owner.Run(ctx, func(ctx context.Context, _ int, _ port.Root) error {
 		entered = true
 		callbackErr = w.native.RemoveEmptyScratch(ctx, request)
 		return callbackErr
@@ -110,46 +111,16 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	if !ok || native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	held := s.lockLedger()
-	record := held.Record(run.operation)
-	if s.selfTestRun != run || run.ledger != s || run.active || run.cleanupStarted || run.ctx.Err() != nil || s.stageClosed || held.State().Frozen || s.stagePending || held.State().Draining || held.State().Reserved || held.State().Retired != nil || s.stageOwner == nil || run.scratchCustody == nil || !run.scratchIdentity.Valid() || record == nil || !record.stageScratch || !record.scratchCreated || record.run != run.owner() || record.pending || !record.settled || record.scratch == nil || record.workspace != run.workspace || record.generation != generation {
-		held.Leave()
+	cleanup, err := s.selftest.BeginCleanup(ctx, selftestsvc.BeginCleanupCommand{Run: run, Generation: generation})
+	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	for id, previous := range held.Records() {
-		if id != run.operation && !cleanupPriorEligible(previous, run) {
-			held.Leave()
-			return nil, workspacect.StoreUnavailable()
-		}
-	}
-	hasFile := run.fixtureFileIdentity.Valid() && run.fixtureFileHash != "" && run.fixtureOperation != "" && run.fixtureCustody != nil
-	if (run.fixtureWriteStarted || run.fixtureFileIdentity.Valid() || run.fixtureFileHash != "") && !hasFile {
-		held.Leave()
-		return nil, workspacect.StoreUnavailable()
-	}
-	run.cleanupStarted, run.active = true, true
-	run.callDone = make(chan struct{})
-	done, owner, custody, identity := run.callDone, s.stageOwner, run.scratchCustody, run.scratchIdentity
-	fileCustody, fileIdentity, fileOperation, fileHash := run.fixtureCustody, run.fixtureFileIdentity, run.fixtureOperation, run.fixtureFileHash
-	held.Leave()
-	bounded, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(run.ctx, cancel)
-	defer func() { stop(); cancel() }()
+	bounded := cleanup.Context()
+	owner, custody, identity := cleanup.Owner, cleanup.Directory, cleanup.Identity
+	hasFile, fileCustody, fileIdentity, fileOperation, fileHash := cleanup.HasFile, cleanup.File, cleanup.FileIdentity, cleanup.FileOperation, cleanup.FileHash
 	var out *mutationsvc.ScratchCleanupResponse
 	defer func() {
-		held := s.lockLedger()
-		run.active = false
-		close(done)
-		if out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" && s.selfTestRun == run && !s.stagePending {
-			s.selfTestRun = nil
-			close(run.released)
-			run.stop()
-			if run.autoStop != nil {
-				run.autoStop()
-			}
-			run.cancel()
-		}
-		held.Leave()
+		cleanup.Finish(out != nil && out.Phase == string(state.Completed) && out.Publication == "durable")
 	}()
 	if err := custody.Check(identity); err != nil {
 		return nil, err
@@ -165,7 +136,7 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	if clock == nil {
 		clock = accessrepo.Clock{}
 	}
-	service, err := mutationsvc.NewForOwnerExecution(bounded, s.selection(run.operation, generation), current, s.dependencies.repository, s.dependencies.native, s.dependencies.digester, &sync.Mutex{}, clock)
+	service, err := mutationsvc.NewForOwnerExecution(bounded, s.selection(run.Operation(), generation), current, s.dependencies.repository, s.dependencies.native, s.dependencies.digester, &sync.Mutex{}, clock)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +145,7 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 		if !ok || fileNative == nil {
 			return nil, workspacect.StoreUnavailable()
 		}
-		creationID := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: run.operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
+		creationID := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: run.Operation(), OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
 		fileID := state.Identity{Scope: state.ScopeConnector, OperationID: fileOperation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
 		creation, e1 := s.dependencies.repository.Load(bounded, creationID)
 		file, e2 := s.dependencies.repository.Load(bounded, fileID)
@@ -186,11 +157,9 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 			return nil, workspacect.StoreUnavailable()
 		}
 		worker := &runScratchFileCleanup{owner: owner, native: fileNative, directory: custody, file: fileCustody}
-		out, err = service.CleanupScratchFile(bounded, run.workspace, *inventory, custody, fileCustody, worker)
+		out, err = service.CleanupScratchFile(bounded, run.Workspace(), *inventory, custody, fileCustody, worker)
 		if worker.closeAttempted {
-			held = s.lockLedger()
-			run.scratchCustody, run.fixtureCustody = nil, nil
-			held.Leave()
+			_, _ = s.selftest.DropCustody(ctx, selftestsvc.DropCustodyCommand{Run: run, File: true})
 		}
 		if err == nil && out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" && !worker.closed {
 			out = nil
@@ -199,13 +168,11 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 		return out, err
 	}
 	worker := &runScratchCleanup{owner: owner, native: native, custody: custody}
-	out, err = service.CleanupScratch(bounded, run.workspace, worker)
+	out, err = service.CleanupScratch(bounded, run.Workspace(), worker)
 	if worker.closeAttempted {
 		// Close belongs to the original attempt even when its result is
 		// unknown. Never close that same descriptor a second time at shutdown.
-		held = s.lockLedger()
-		run.scratchCustody = nil
-		held.Leave()
+		_, _ = s.selftest.DropCustody(ctx, selftestsvc.DropCustodyCommand{Run: run})
 	}
 	if err == nil && out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" {
 		if !worker.closed {

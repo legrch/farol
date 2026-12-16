@@ -2,7 +2,6 @@ package boot
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -62,12 +61,12 @@ func (a *stagedScratchAttempt) Execute(ctx context.Context) (*port.MutationRecei
 	if a == nil || a.lease == nil || a.native == nil || ctx == nil || ctx.Err() != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	stop := context.AfterFunc(ctx, a.lease.cancel)
+	stop := context.AfterFunc(ctx, a.lease.Cancel)
 	defer stop()
 	var receipt *port.MutationReceipt
-	err := a.lease.run(func(ctx context.Context, fd int, root NativeRoot) error {
+	err := stageRun(a.lease, func(ctx context.Context, fd int, root port.Root) error {
 		var err error
-		receipt, err = a.native.CreateStagedScratch(ctx, a.request, fd, port.Root{Path: root.Path, Device: strconv.FormatUint(root.Device, 10), Inode: strconv.FormatUint(root.Inode, 10)})
+		receipt, err = a.native.CreateStagedScratch(ctx, a.request, fd, root)
 		return err
 	})
 	if receipt != nil && receipt.ScratchDirectory != nil {
@@ -88,6 +87,6 @@ func (a *stagedScratchAttempt) Execute(ctx context.Context) (*port.MutationRecei
 
 func (a *stagedScratchAttempt) Release() {
 	if a != nil {
-		a.lease.release()
+		a.lease.Release()
 	}
 }

@@ -54,8 +54,8 @@ func (s *computerConnector) mutationRun(run *selfTestRunLease, bounded *selfTest
 	if run == nil || bounded == nil {
 		return &mutationsvc.Run{}
 	}
-	return &mutationsvc.Run{Workspace: run.workspace, OperationID: run.operation, Owner: run.owner(), Native: bounded, Generation: bounded.binding.Creation.ComputerGeneration,
-		Bound: bounded.native != nil && bounded.binding.Valid() && bounded.binding.Creation.Identity.OperationID == run.operation && bounded.binding.Creation.WorkspaceID == run.workspace && validSelfTestFileOperation(op),
+	return &mutationsvc.Run{Workspace: run.Workspace(), OperationID: run.Operation(), Owner: run.Owner(), Native: bounded, Generation: bounded.binding.Creation.ComputerGeneration,
+		Bound: bounded.native != nil && bounded.binding.Valid() && bounded.binding.Creation.Identity.OperationID == run.Operation() && bounded.binding.Creation.WorkspaceID == run.Workspace() && validSelfTestFileOperation(op),
 		Owns:  func() bool { return s.runOwnsAdmission(run) }}
 }
 

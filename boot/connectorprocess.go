@@ -103,7 +103,7 @@ func (s *computerConnector) processRun(run *selfTestRunLease) *processsvc.Run {
 	if run == nil {
 		return nil
 	}
-	return &processsvc.Run{Workspace: run.workspace, Owner: run.owner(), Owns: func() bool { return s.runOwnsAdmission(run) }}
+	return &processsvc.Run{Workspace: run.Workspace(), Owner: run.Owner(), Owns: func() bool { return s.runOwnsAdmission(run) }}
 }
 
 // shellSelection answers a producer's contract refusals in process terms.

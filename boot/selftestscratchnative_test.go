@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
@@ -65,13 +67,13 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 		t.Fatal("scratch native unavailable")
 	}
 	path := created.Scratch.Leaf + "/check.txt"
-	receipt, err := native.MutateScratch(context.Background(), port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: ws, Root: workspace, ApprovedRoot: root}, Operation: state.Write{RelativePath: path, Content: selfTestFileBefore}, ScratchDirectoryHold: run.scratchCustody, HoldScratchFile: true, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error { return fn() }}, cleanup.Binding())
+	receipt, err := native.MutateScratch(context.Background(), port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: ws, Root: workspace, ApprovedRoot: root}, Operation: state.Write{RelativePath: path, Content: selfTestFileBefore}, ScratchDirectoryHold: runState(run).ScratchCustody, HoldScratchFile: true, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error { return fn() }}, cleanup.Binding())
 	if err != nil || receipt == nil || receipt.ScratchFileHold == nil {
 		t.Fatal("file publication", receipt, err)
 	}
 	t.Cleanup(func() {
-		if run.fixtureCustody != nil {
-			_ = run.fixtureCustody.Close()
+		if runState(run).FixtureCustody != nil {
+			_ = runState(run).FixtureCustody.Close()
 		}
 	})
 	fileID := state.Identity{Scope: state.ScopeConnector, OperationID: "test-file-op", OwnerID: owner.ownerID, ProfileID: owner.peer.ProfileId, ComputerID: owner.computerID}
@@ -91,7 +93,9 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 	if err := runtime.mutations.dependencies.repository.Save(context.Background(), terminal); err != nil {
 		t.Fatal(err)
 	}
-	run.fixtureWriteStarted, run.fixtureCustody, run.fixtureFileIdentity, run.fixtureFileHash, run.fixtureOperation = true, receipt.ScratchFileHold, receipt.ScratchFile, receipt.AfterSHA256, fileID.OperationID
+	editRun(run, func(f *selftestsvc.RunFixture) {
+		f.FixtureWriteStarted, f.FixtureCustody, f.FixtureFileIdentity, f.FixtureFileHash, f.FixtureOperation = true, receipt.ScratchFileHold, receipt.ScratchFile, receipt.AfterSHA256, fileID.OperationID
+	})
 	loaded, err := runtime.mutations.dependencies.repository.Load(context.Background(), fileID)
 	if err != nil || loaded == nil {
 		t.Fatal("load file", err)
@@ -107,7 +111,7 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 		t.Fatalf("missing file cleanup repository: %T", runtime.mutations.dependencies.repository)
 	}
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
-	if err != nil || cleaned == nil || cleaned.Phase != "completed" || cleaned.Publication != "durable" || runtime.mutations.selfTestRun != nil {
+	if err != nil || cleaned == nil || cleaned.Phase != "completed" || cleaned.Publication != "durable" || runtime.mutations.staging().Run() != nil {
 		t.Fatal("cleanup", cleaned, err)
 	}
 	if _, err := os.Lstat(filepath.Join(workspace, created.Scratch.Leaf)); !os.IsNotExist(err) {
@@ -156,7 +160,7 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 	}
 	runtime.mutations.fixture().State().Reserved = false
 	// A prior unconfirmed attempt must not admit another filesystem effect.
-	runtime.mutations.fixture().Records()["earlier"] = &settingsMutationOperation{stageScratch: true, pending: true}
+	runtime.mutations.fixture().Records()["earlier"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
 	if result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || result != nil || runtime.mutations.fixture().Records()[id] != nil {
 		t.Fatal("unconfirmed previous operation admitted a scratch attempt")
 	}
@@ -228,10 +232,10 @@ func TestNativeScratchRetainsWholeRunFenceAfterPublication(t *testing.T) {
 	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" {
 		t.Fatal("bound native scratch failed", result, err)
 	}
-	if err := run.abandonUnstarted(); err == nil {
+	if err := selftestsvc.AbandonFixture(run); err == nil {
 		t.Fatal("published scratch was released without cleanup")
 	}
-	if runtime.mutations.selfTestRun != run || runtime.mutations.stagePending {
+	if runtime.mutations.staging().Run() != run || runtime.mutations.staging().StagePending() {
 		t.Fatal("whole-run fence ended with staging")
 	}
 	observed, err := runtime.mutations.observeSelfTestScratch(context.Background(), id, ws, result.ComputerGeneration)
@@ -259,7 +263,7 @@ func TestNativeScratchRunCleansOnceAndReleasesFence(t *testing.T) {
 	if err != nil || created == nil || created.Phase != "completed" || created.Publication != "durable" || created.Receipt == nil {
 		t.Fatalf("create %#v %v", created, err)
 	}
-	custody := run.scratchCustody
+	custody := runState(run).ScratchCustody
 	if custody == nil || custody.Check(created.Receipt.Directory) != nil {
 		t.Fatal("original custody missing")
 	}
@@ -270,7 +274,7 @@ func TestNativeScratchRunCleansOnceAndReleasesFence(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(workspace, created.Scratch.Leaf)); !os.IsNotExist(err) {
 		t.Fatal("directory not removed", err)
 	}
-	if runtime.mutations.selfTestRun != nil {
+	if runtime.mutations.staging().Run() != nil {
 		t.Fatal("completed cleanup retained run fence")
 	}
 	if custody.Check(created.Receipt.Directory) == nil {
@@ -302,7 +306,7 @@ func TestNativeScratchShutdownClosesHeldDirectoryWithoutDeleting(t *testing.T) {
 	if err != nil || created == nil || created.Receipt == nil {
 		t.Fatal("create", err)
 	}
-	custody := run.scratchCustody
+	custody := runState(run).ScratchCustody
 	if custody == nil || custody.Check(created.Receipt.Directory) != nil {
 		t.Fatal("missing custody")
 	}
@@ -317,7 +321,7 @@ func TestNativeScratchShutdownClosesHeldDirectoryWithoutDeleting(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(workspace, created.Scratch.Leaf)); err != nil {
 		t.Fatal("shutdown removed fixture", err)
 	}
-	if runtime.mutations.selfTestRun != run {
+	if runtime.mutations.staging().Run() != run {
 		t.Fatal("shutdown erased historical run")
 	}
 }
@@ -336,10 +340,10 @@ func TestNativeScratchCleanupRefusesLostCustody(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := runtime.mutations.createSelfTestScratchForRun(context.Background(), run, id, ws, publication)
-	if err != nil || created == nil || run.scratchCustody == nil {
+	if err != nil || created == nil || runState(run).ScratchCustody == nil {
 		t.Fatal("create", err)
 	}
-	if err := run.scratchCustody.Close(); err != nil {
+	if err := runState(run).ScratchCustody.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication); err == nil || out != nil {
@@ -348,7 +352,7 @@ func TestNativeScratchCleanupRefusesLostCustody(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(workspace, created.Scratch.Leaf)); err != nil {
 		t.Fatal("lost custody removed fixture", err)
 	}
-	if runtime.mutations.selfTestRun != run {
+	if runtime.mutations.staging().Run() != run {
 		t.Fatal("lost custody released fence")
 	}
 }
@@ -367,10 +371,12 @@ func TestNativeScratchCleanupPersistsUnknownWhenCustodyCloseFails(t *testing.T) 
 		t.Fatal(err)
 	}
 	created, err := runtime.mutations.createSelfTestScratchForRun(context.Background(), run, id, ws, publication)
-	if err != nil || created == nil || run.scratchCustody == nil {
+	if err != nil || created == nil || runState(run).ScratchCustody == nil {
 		t.Fatal("create", err)
 	}
-	run.scratchCustody = scratchCustodyCloseFailure{run.scratchCustody}
+	editRun(run, func(f *selftestsvc.RunFixture) {
+		f.ScratchCustody = scratchCustodyCloseFailure{runState(run).ScratchCustody}
+	})
 	out, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Publication != "durable" {
 		t.Fatalf("close failure lost %#v %v", out, err)
@@ -389,13 +395,13 @@ func TestNativeScratchCleanupPersistsUnknownWhenCustodyCloseFails(t *testing.T) 
 	if err != nil || stored == nil || stored.Phase() != state.OutcomeUnknown {
 		t.Fatal("unknown not retained in journal", stored, err)
 	}
-	if runtime.mutations.selfTestRun != run {
+	if runtime.mutations.staging().Run() != run {
 		t.Fatal("unknown cleanup released run")
 	}
 	if repeated, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication); err == nil || repeated != nil {
 		t.Fatal("unknown cleanup repeated")
 	}
-	if run.scratchCustody != nil {
+	if runState(run).ScratchCustody != nil {
 		t.Fatal("uncertain close remained eligible for retry")
 	}
 }
@@ -428,7 +434,7 @@ func TestNativeScratchRunRetainsUnexpectedContentsAndFence(t *testing.T) {
 	if data, err := os.ReadFile(file); err != nil || string(data) != "preserve" {
 		t.Fatal("unexpected data changed", err)
 	}
-	if runtime.mutations.selfTestRun != run {
+	if runtime.mutations.staging().Run() != run {
 		t.Fatal("unconfirmed cleanup released run fence")
 	}
 	if repeated, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication); err == nil || repeated != nil {
@@ -464,8 +470,10 @@ func TestNativeScratchRunRetainsFileWithoutCustodyProof(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtime.mutations.fixture().Gate().Lock()
-	run.fixtureFileIdentity = state.DirectoryIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}
-	run.fixtureFileHash = selfTestFileHash(selfTestFileAfter)
+	editRun(run, func(f *selftestsvc.RunFixture) {
+		f.FixtureFileIdentity = state.DirectoryIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}
+	})
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	runtime.mutations.fixture().Gate().Unlock()
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err == nil || cleaned != nil {
@@ -474,7 +482,7 @@ func TestNativeScratchRunRetainsFileWithoutCustodyProof(t *testing.T) {
 	if _, err := os.Lstat(file); err != nil {
 		t.Fatal("fixture not retained", err)
 	}
-	if runtime.mutations.selfTestRun != run || run.cleanupStarted {
+	if runtime.mutations.staging().Run() != run || runState(run).CleanupStarted {
 		t.Fatal("unqualified cleanup released fence")
 	}
 	identity := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: id, OwnerID: runtime.mutations.computer.ownerID, ProfileID: runtime.mutations.computer.peer.ProfileId, ComputerID: runtime.mutations.computer.computerID}
@@ -514,7 +522,7 @@ func TestNativeScratchRunRetainsFixtureForUnverifiedTestDescendants(t *testing.T
 		t.Fatalf("create %#v %v", created, err)
 	}
 	runtime.mutations.fixture().Gate().Lock()
-	runtime.mutations.fixture().Records()["synthetic-test-process"] = &settingsMutationOperation{settled: true, run: run.owner(), process: processsvc.Fixture{Publication: "durable", Result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}.Attempt()}
+	runtime.mutations.fixture().Records()["synthetic-test-process"] = &settingsMutationOperation{settled: true, run: run.Owner(), process: processsvc.Fixture{Publication: "durable", Result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}.Attempt()}
 	runtime.mutations.fixture().Gate().Unlock()
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err == nil || cleaned != nil {
@@ -523,7 +531,7 @@ func TestNativeScratchRunRetainsFixtureForUnverifiedTestDescendants(t *testing.T
 	if _, err := os.Lstat(filepath.Join(workspace, created.Scratch.Leaf)); err != nil {
 		t.Fatal("fixture removed", err)
 	}
-	if runtime.mutations.selfTestRun != run || run.cleanupStarted {
+	if runtime.mutations.staging().Run() != run || runState(run).CleanupStarted {
 		t.Fatal("refused eligibility consumed or released the run")
 	}
 }
@@ -554,7 +562,7 @@ func TestNativeScratchRunCloseJoinsCleanupPreflight(t *testing.T) {
 	deadline := time.After(time.Second)
 	for {
 		runtime.mutations.fixture().Gate().Lock()
-		active := run.active
+		active := runState(run).Active
 		runtime.mutations.fixture().Gate().Unlock()
 		if active {
 			break
@@ -589,7 +597,7 @@ func TestNativeScratchRunCloseJoinsCleanupPreflight(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(workspace, created.Scratch.Leaf)); err != nil {
 		t.Fatal("cancelled cleanup changed directory", err)
 	}
-	if runtime.mutations.selfTestRun != run {
+	if runtime.mutations.staging().Run() != run {
 		t.Fatal("cancelled cleanup released fence")
 	}
 	if repeated, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication); err == nil || repeated != nil {
@@ -619,7 +627,7 @@ func TestNativeRunCloseJoinsApprovalBeforeScratchAdmission(t *testing.T) {
 	deadline := time.After(time.Second)
 	for {
 		runtime.mutations.fixture().Gate().Lock()
-		active := run.active
+		active := runState(run).Active
 		runtime.mutations.fixture().Gate().Unlock()
 		if active {
 			break
@@ -652,7 +660,7 @@ func TestNativeRunCloseJoinsApprovalBeforeScratchAdmission(t *testing.T) {
 		t.Fatal("close did not observe the original call's return")
 	}
 	runtime.mutations.fixture().Gate().Lock()
-	record, activeRun := runtime.mutations.fixture().Records()[id], runtime.mutations.selfTestRun
+	record, activeRun := runtime.mutations.fixture().Records()[id], runtime.mutations.staging().Run()
 	runtime.mutations.fixture().Gate().Unlock()
 	if record != nil || activeRun != nil {
 		t.Fatal("cancelled pre-admission run did not release cleanly")
@@ -679,7 +687,7 @@ func TestNativeStandaloneScratchJoinsApprovalBeforeAdmission(t *testing.T) {
 	deadline := time.After(time.Second)
 	for {
 		runtime.mutations.fixture().Gate().Lock()
-		active := runtime.mutations.scratchPreflight != nil
+		active := runtime.mutations.staging().Preflight() != nil
 		runtime.mutations.fixture().Gate().Unlock()
 		if active {
 			break
@@ -718,7 +726,7 @@ func TestNativeStandaloneScratchJoinsApprovalBeforeAdmission(t *testing.T) {
 		t.Fatal("close did not join standalone return")
 	}
 	runtime.mutations.fixture().Gate().Lock()
-	record, pending := runtime.mutations.fixture().Records()[id], runtime.mutations.scratchPreflight
+	record, pending := runtime.mutations.fixture().Records()[id], runtime.mutations.staging().Preflight()
 	runtime.mutations.fixture().Gate().Unlock()
 	if record != nil || pending != nil {
 		t.Fatal("cancelled standalone preflight left an operation")

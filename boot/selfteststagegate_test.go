@@ -5,6 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/port"
+
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
+
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
@@ -13,40 +18,40 @@ import (
 func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) {
 	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: true}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
 	prior := &settingsMutationOperation{settled: true, process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
-	if stagingPriorEligible(prior) {
+	if ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("group-only settlement authorized scratch staging")
 	}
 	const id = "00000000-0000-4000-8000-000000000001"
-	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, map[string]*settingsMutationOperation{
-		id:      {stageScratch: true, pending: true, path: mutation.ScratchPath(id)},
+	ledger := withStagingLedger(true, &computerStageOwner{}, context.Background(), map[string]*settingsMutationOperation{
+		id:      {pending: true, path: mutation.ScratchPath(id), stage: selftestsvc.AttemptFixture{}.Attempt()},
 		"prior": prior,
 	})
-	if lease, err := ledger.beginSelfTestStage(context.Background(), id); err == nil || lease != nil || ledger.stagePending {
+	if lease, err := ledger.beginSelfTestStage(context.Background(), id); err == nil || lease != nil || ledger.staging().StagePending() {
 		t.Fatal("group-only prior process crossed the staging gate")
 	}
 	terminal.Observation.DescendantCleanup = processsvc.CleanupConfirmed
-	if !stagingPriorEligible(prior) {
+	if !ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("fully confirmed process was refused")
 	}
 	processsvc.Edit(prior.process, func(f *processsvc.Fixture) { f.Publication = "" })
-	if stagingPriorEligible(prior) {
+	if ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("unconfirmed terminal publication authorized staging")
 	}
 	processsvc.Edit(prior.process, func(f *processsvc.Fixture) { f.Publication = "durable" })
 	terminal.Observation.DescendantCleanup = processsvc.CleanupUnverified
 	terminal.Intent.Seal.Write = false
-	if !stagingPriorEligible(prior) {
+	if !ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("settled read-only process was treated as writable")
 	}
 }
 
 func TestStagingRefusesPriorUnsettledFileMutation(t *testing.T) {
 	for _, record := range []*settingsMutationOperation{{pending: true}, {settled: false}} {
-		if stagingPriorEligible(record) {
+		if ledgerdomain.StagingEligible(record.Entry()) {
 			t.Fatal("unsettled file mutation authorized staging")
 		}
 	}
-	if !stagingPriorEligible(&settingsMutationOperation{settled: true}) {
+	if !ledgerdomain.StagingEligible((&settingsMutationOperation{settled: true}).Entry()) {
 		t.Fatal("settled file mutation blocked staging")
 	}
 }
@@ -54,29 +59,29 @@ func TestStagingRefusesPriorUnsettledFileMutation(t *testing.T) {
 func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 	run := &selfTestRunLease{}
 	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
-	prior := &settingsMutationOperation{settled: true, run: run.owner(), process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
-	if !stagingPriorEligible(prior) || cleanupPriorEligible(prior, run) {
+	prior := &settingsMutationOperation{settled: true, run: run.Owner(), process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
+	if !ledgerdomain.StagingEligible(prior.Entry()) || ledgerdomain.CleanupEligible(prior.Entry(), prior.run == run.Owner()) {
 		t.Fatal("group-only settlement allowed removal after test-owned shell")
 	}
 	terminal.Observation.DescendantCleanup = processsvc.CleanupConfirmed
-	if !cleanupPriorEligible(prior, run) {
+	if !ledgerdomain.CleanupEligible(prior.Entry(), prior.run == run.Owner()) {
 		t.Fatal("confirmed test-owned process refused")
 	}
 	terminal.Observation.DescendantCleanup = processsvc.CleanupUnverified
 	prior.run = nil
-	if !cleanupPriorEligible(prior, run) {
+	if !ledgerdomain.CleanupEligible(prior.Entry(), prior.run == run.Owner()) {
 		t.Fatal("unrelated read-only process changed staging policy")
 	}
 }
 
 func TestScratchReservationBlocksFileMutationBeforeEffect(t *testing.T) {
 	s, _, journal, native, _ := connectorMutationFixture(t)
-	s.mutations.fixture().Records()["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
+	s.mutations.fixture().Records()["scratch"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
 	if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("connector mutation crossed scratch reservation", out, err)
 	}
 	owner, _, ownerJournal, ownerNative, in := settingsEditFixture(t)
-	owner.fixture().Records()["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
+	owner.fixture().Records()["scratch"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
 	if out, err := owner.edit(context.Background(), "edit", in); err == nil || out != nil || ownerJournal.admits != 0 || ownerNative.calls != 0 {
 		t.Fatal("settings mutation crossed scratch reservation", out, err)
 	}
@@ -85,19 +90,20 @@ func TestScratchReservationBlocksFileMutationBeforeEffect(t *testing.T) {
 func TestStageGateNeverClaimsAdmissionWithoutEvidence(t *testing.T) {
 	for _, ledger := range []*SettingsMutationIngress{
 		withLedger(&SettingsMutationIngress{}, nil),
-		withLedger(&SettingsMutationIngress{stageBaseline: true}, nil),
-		withLedger(&SettingsMutationIngress{stageOwner: &computerStageOwner{}}, nil),
-		withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}}, nil),
+		withStagingLedger(true, nil, nil, nil),
+		withStagingLedger(false, &computerStageOwner{}, nil, nil),
+		withStagingLedger(true, &computerStageOwner{}, nil, nil),
 	} {
 		called := false
-		if err := ledger.withSelfTestStage(context.Background(), "00000000-0000-4000-8000-000000000001", func(context.Context, int, NativeRoot) error { called = true; return nil }, func(err error) error { return err }); err == nil || called || ledger.stagePending {
+		if err := ledger.withSelfTestStage(context.Background(), "00000000-0000-4000-8000-000000000001", func(context.Context, int, port.Root) error { called = true; return nil }, func(err error) error { return err }); err == nil || called || ledger.staging().StagePending() {
 			t.Fatal("stage admitted without evidence")
 		}
 	}
 }
 
 func TestStageRetirementPreservesUnconfirmedOutcome(t *testing.T) {
-	ledger := withLedger(&SettingsMutationIngress{stagePending: true}, nil)
+	ledger := withLedger(&SettingsMutationIngress{}, nil)
+	ledger.staging().SetStagePending(true)
 	var failure *mutationct.Failure
 	if err := ledger.freezeForRetirement(); !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Retry != "never" {
 		t.Fatal("stage retirement was promoted to settled", err)
@@ -119,9 +125,13 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 	}{
 		{"idle", func(*testing.T, *SettingsMutationIngress) {},
 			"run:ok parent:ok staging:false recovery:settled mutate:ok retire:ok"},
-		{"stage pending", func(_ *testing.T, s *SettingsMutationIngress) { underLedgerGate(s, func() { s.stagePending = true }) },
+		{"stage pending", func(_ *testing.T, s *SettingsMutationIngress) {
+			underLedgerGate(s, func() { s.staging().SetStagePending(true) })
+		},
 			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
-		{"stage closed", func(_ *testing.T, s *SettingsMutationIngress) { underLedgerGate(s, func() { s.stageClosed = true }) },
+		{"stage closed", func(_ *testing.T, s *SettingsMutationIngress) {
+			underLedgerGate(s, func() { s.staging().SetStageClosed(true) })
+		},
 			"run:refused parent:refused staging:false recovery:settled mutate:ok retire:ok"},
 		{"unstarted run", func(t *testing.T, s *SettingsMutationIngress) {
 			if _, err := s.beginSelfTestRun(context.Background(), id, "work"); err != nil {
@@ -133,17 +143,19 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			underLedgerGate(s, func() { run.active, run.callDone = true, make(chan struct{}) })
+			underLedgerGate(s, func() {
+				editRun(run, func(f *selftestsvc.RunFixture) { f.Active, f.CallDone = true, make(chan struct{}) })
+			})
 		}, "run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
 		{"scratch preflight", func(_ *testing.T, s *SettingsMutationIngress) {
-			underLedgerGate(s, func() { s.scratchPreflight = make(chan struct{}) })
+			underLedgerGate(s, func() { s.staging().SetPreflight(make(chan struct{})) })
 		},
 			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			connector, _, _, _, _ := connectorMutationFixture(t)
 			s := connector.mutations
-			s.stageBaseline, s.stageOwner, s.stageLifetime = true, &computerStageOwner{}, context.Background()
+			withStaging(s, true, &computerStageOwner{}, context.Background())
 			scenario.hold(t, s)
 			code := func(err error) string {
 				var failure *mutationct.Failure
@@ -159,7 +171,7 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 			got := "run:"
 			if run, err := s.beginSelfTestRun(context.Background(), "00000000-0000-4000-8000-000000000002", "work"); err == nil {
 				got += "ok"
-				if err := run.abandonUnstarted(); err != nil {
+				if err := s.abandonSelfTestRun(run); err != nil {
 					t.Fatal(err)
 				}
 			} else {
@@ -169,7 +181,7 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 			defer cancel()
 			if s.beginSelfTestParent("parent", cancel) {
 				got += " parent:ok"
-				s.selfTestParent.finish(false)
+				finishParent(s.selftest, false)
 			} else {
 				got += " parent:refused"
 			}
