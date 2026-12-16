@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -81,6 +82,11 @@ func TestCreateScratchRefusesBeforeAnyEffect(t *testing.T) {
 		"run beside": {context.Background(), func(h *harness, _ *CreateScratchCommand) { h.begin(t) }, errStore},
 		"stage held": {context.Background(), func(h *harness, _ *CreateScratchCommand) { h.v.s.stagePending = true }, errStore},
 		"no ports":   {context.Background(), func(_ *harness, c *CreateScratchCommand) { c.Authorize = nil }, ErrUnavailable},
+		"ceiling": {context.Background(), func(h *harness, _ *CreateScratchCommand) {
+			for i := 0; i < ledger.Capacity; i++ {
+				h.l.records[string(rune('a'+i%26))+string(rune('a'+i/26%26))+string(rune('a'+i/676))] = &recordDouble{settled: true}
+			}
+		}, errStore},
 		"authorization": {context.Background(), func(_ *harness, c *CreateScratchCommand) {
 			c.Authorize = (&scratchEngineDouble{authorizeErr: errInvalid}).authorize
 		}, errInvalid},
