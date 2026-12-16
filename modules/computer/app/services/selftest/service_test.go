@@ -306,3 +306,30 @@ func TestRetireAbandonsAnIdleRunAndReportsHeldWork(t *testing.T) {
 		t.Fatal("held stage retired clean")
 	}
 }
+
+func TestFencedStepsRefuseBesideAHeldStageOrClosedLedger(t *testing.T) {
+	for name, edit := range map[string]func(*harness){
+		"stage held":   func(h *harness) { h.v.s.stagePending = true },
+		"stage closed": func(h *harness) { h.v.s.stageClosed = true },
+		"frozen":       func(h *harness) { h.l.state.Frozen = true },
+	} {
+		h := newHarness(t, context.Background())
+		run := h.created(t, custodyDouble{"directory", new([]string)})
+		EditRun(run, func(f *RunFixture) {
+			f.FixtureCustody, f.FixtureFileIdentity, f.FixtureFileHash, f.FixtureOperation, f.FixtureEditStarted = custodyDouble{"file", new([]string)}, identity, "after", "edit", true
+		})
+		edit(h)
+		if out, err := h.v.BeginFile(context.Background(), BeginFileCommand{Run: run}); out != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("file step admitted", name)
+		}
+		if out, err := h.v.BeginRead(context.Background(), BeginReadCommand{Run: run, EditHash: "after"}); out != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("read step admitted", name)
+		}
+		if out, err := h.v.BeginShell(context.Background(), BeginShellCommand{Run: run, Claim: func() bool { return true }}); out != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("shell step admitted", name)
+		}
+		if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("cleanup admitted", name)
+		}
+	}
+}
