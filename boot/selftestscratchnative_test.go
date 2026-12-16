@@ -17,9 +17,11 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
@@ -799,5 +801,86 @@ func TestNativeScratchClaimsOutsideTheLedgerGate(t *testing.T) {
 	}
 	if again, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || again != nil {
 		t.Fatal("replayed scratch operation admitted", again, err)
+	}
+}
+
+// A refused claim settles the scratch record it was admitted with. The
+// operation ID is claimed through the root while the ledger is empty; the
+// creation then returns that claim refusal with exactly one settled failure
+// record, its attempt ended, no journal admission and no native effect.
+// Observation and a replay leave all of it as it was.
+func TestNativeScratchPreclaimedIDSettlesTheClaimRefusal(t *testing.T) {
+	launch, runtime := retirementStorageFixture(t, true)
+	workspace := filepath.Join(launch.Profile.Root, "workspace")
+	if err := os.Mkdir(workspace, 0700); err != nil {
+		t.Fatal(err)
+	}
+	publication := nativeSettingsPublication(t, runtime, workspace, 1)
+	generation, err := strconv.ParseUint(publication.Generation, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "00000000-0000-4000-8000-000000000005"
+	const ws = "00000000-0000-4000-8000-000000000004"
+	root := runtime.ingress
+	if ledgerSize(runtime.mutations) != 0 || operationClaimed(root, id) {
+		t.Fatal("the ledger or claim set is not empty for the operation")
+	}
+	if err := root.claim(id); err != nil {
+		t.Fatal("preclaim", err)
+	}
+	claims := operationClaims(root)
+	journal, err := mutationsvc.NewOwnerObserver(runtime.mutations.selection(id, generation), runtime.mutations.dependencies.repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settled := func(step string, want error) settingsMutationOperation {
+		t.Helper()
+		record, found := ledgerRecord(runtime.mutations, id)
+		if !found || ledgerSize(runtime.mutations) != 1 || record.pending || !record.settled || record.failure == nil || want != nil && record.failure != want || record.stage == nil || record.run != nil {
+			t.Fatalf("%s: not exactly one settled failure record: %#v", step, record)
+		}
+		select {
+		case <-selftestsvc.AttemptFixtureOf(record.stage).Done:
+		default:
+			t.Fatalf("%s: the attempt channel is open", step)
+		}
+		if operationClaims(root) != claims || !operationClaimed(root, id) {
+			t.Fatalf("%s: the claim set changed", step)
+		}
+		var absent *authority.Failure
+		if out, err := journal.Observe(context.Background(), mutationsvc.OwnerObservation{WorkspaceID: ws, RelativePath: state.ScratchPath(id)}); out != nil || !errors.As(err, &absent) || absent.Code != "COMPUTER_MUTATION_OPERATION_NOT_FOUND" {
+			t.Fatalf("%s: the journal admitted the operation: %#v %v", step, out, err)
+		}
+		if _, err := os.Lstat(filepath.Join(workspace, state.ScratchPath(id))); !os.IsNotExist(err) {
+			t.Fatalf("%s: native effect: %v", step, err)
+		}
+		return record
+	}
+	result, refusal := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
+	var failure *workspacect.Failure
+	if result != nil || !errors.As(refusal, &failure) || *failure != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+		t.Fatal("the creation did not return the claim refusal", result, refusal)
+	}
+	first := settled("refused claim", refusal)
+	observe := func() error {
+		t.Helper()
+		out, err := runtime.mutations.observeSelfTestScratch(context.Background(), id, ws, generation)
+		if out != nil {
+			t.Fatal("observed a result for a refused claim", out)
+		}
+		return err
+	}
+	if observed := observe(); observed != refusal {
+		t.Fatal("observation is not the claim refusal", observed)
+	}
+	if again, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || again != nil {
+		t.Fatal("replay admitted", again, err)
+	}
+	if after := settled("replay", refusal); after != first {
+		t.Fatalf("replay changed the record: %#v", after)
+	}
+	if observed := observe(); observed != refusal {
+		t.Fatal("observation changed after replay", observed)
 	}
 }
