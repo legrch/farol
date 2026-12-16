@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
@@ -105,7 +107,7 @@ func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 				if gate == "recovery" {
 					s.fixture().State().Reserved = true
 				} else {
-					s.stagePending = true
+					s.staging().SetStagePending(true)
 				}
 				reserved = true
 			}
@@ -116,7 +118,7 @@ func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 			if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
 				t.Fatal("refused edit recorded a claim or dispatched an effect")
 			}
-			if gate == "recovery" && !s.fixture().State().Reserved || gate == "scratch" && !s.stagePending {
+			if gate == "recovery" && !s.fixture().State().Reserved || gate == "scratch" && !s.staging().StagePending() {
 				t.Fatal("refused edit released another owner's reservation")
 			}
 		})
@@ -422,11 +424,9 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 	if root == nil {
 		root = withClaims(&ComputerIngress{})
 	}
-	ledger, err := settingsLedger(s, root.operations)
-	if err != nil {
+	if err := settingsLedger(s, root); err != nil {
 		panic(err)
 	}
-	s.ledger = ledger
 	for id, record := range records {
 		s.fixture().Records()[id] = record
 	}
@@ -563,4 +563,33 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 	if err := s.freezeForRetirement(); err != nil {
 		t.Fatal("settled refusal blocked retirement", err)
 	}
+}
+
+// withStaging configures s's stage owner as its runtime does: the staging
+// baseline, the owner when there is one, and the stage lifetime.
+func withStaging(s *SettingsMutationIngress, baseline bool, owner *computerStageOwner, lifetime context.Context) *SettingsMutationIngress {
+	var o selftestsvc.StageOwner
+	if owner != nil {
+		o = owner
+	}
+	_, _ = s.selftest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: baseline, Owner: o, Lifetime: lifetime})
+	return s
+}
+
+// withStagingLedger is a literal ledger owner holding records whose stage
+// owner is configured.
+func withStagingLedger(baseline bool, owner *computerStageOwner, lifetime context.Context, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
+	return withStaging(withLedger(&SettingsMutationIngress{}, records), baseline, owner, lifetime)
+}
+
+// staging reads and sets the self-test state without the ledger lock.
+func (s *SettingsMutationIngress) staging() selftestsvc.StateFixture {
+	return selftestsvc.FixtureOf(s.selftest)
+}
+
+// runState reads a run's guarded state without the ledger lock; editRun
+// changes it.
+func runState(run *selfTestRunLease) selftestsvc.RunFixture { return selftestsvc.RunFixtureOf(run) }
+func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
+	selftestsvc.EditRun(run, edit)
 }

@@ -76,7 +76,7 @@ type Run struct {
 	// admission now.
 	Owns func() bool
 	// Owner is the run the ledger record keeps.
-	Owner any
+	Owner *port.RunToken
 	// Native is the run's scratch-bound workspace, Bound whether it and the
 	// request are the run's own scratch check, and Generation the Computer
 	// generation its scratch was created under.
@@ -155,7 +155,7 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 	}
 	operation := cmd.OperationID
 	attempt := &Attempt{workspace: request.WorkspaceID, path: path, generation: generation}
-	var owner any
+	var owner *port.RunToken
 	if run != nil {
 		owner = run.Owner
 	}

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -725,7 +727,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.write", "draining", connectorWireWrite(t, s)
 		}, want: desktop.Outcome{Status: "ok"}, claimed: true, effects: 1},
 		{name: "write-scratch-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "scratch", &settingsMutationOperation{stageScratch: true, pending: true})
+			insert(s, "scratch", &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "behind-scratch", connectorWireWrite(t, s)
 		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},

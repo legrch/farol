@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -560,7 +562,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			change(s, func(v *ledgerdomain.State, _ *settingsMutationOperation) { v.Reserved = true })
 		}, request: start, want: unknown},
 		{name: "start-scratch-pending", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
-			insert(s, "scratch", &settingsMutationOperation{stageScratch: true, pending: true})
+			insert(s, "scratch", &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()})
 		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
 		{name: "start-no-reservation-owner", prepare: func(s *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
 			s.mutations.dependencies.repository = j.chatMutationJournal

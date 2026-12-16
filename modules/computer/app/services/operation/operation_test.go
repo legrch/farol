@@ -77,6 +77,12 @@ type staging struct {
 	ready   bool
 	pending bool
 	parent  string
+	// busy is what Retire reports; retired counts its calls and abandon is
+	// the operation ID whose record it reads.
+	busy    bool
+	retired int
+	abandon string
+	read    ledger.Entry
 	// gate, when set, must be held on every read.
 	gate *probeGate
 	t    *testing.T
@@ -92,6 +98,14 @@ func (s *staging) ports() Staging {
 		Ready:   func() bool { s.check(); return s.ready },
 		Pending: func() bool { s.check(); return s.pending },
 		Parent:  func() string { s.check(); return s.parent },
+		Retire: func(entry func(string) ledger.Entry) bool {
+			s.check()
+			s.retired++
+			if s.abandon != "" {
+				s.read = entry(s.abandon)
+			}
+			return s.busy
+		},
 	}
 }
 

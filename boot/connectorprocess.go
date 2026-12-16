@@ -69,11 +69,10 @@ func (s *computerConnector) processDependencies() processsvc.ConnectorDependenci
 	}
 	view, err := operationsvc.NewView(s.mutations.ledger, operationsvc.Access[*settingsMutationOperation, *processsvc.Attempt]{
 		Attempt: func(r *settingsMutationOperation) *processsvc.Attempt { return r.process },
-		New: func(p *processsvc.Attempt, owner any) *settingsMutationOperation {
-			run, _ := owner.(*selfTestRunLease)
-			return &settingsMutationOperation{generation: p.Generation(), pending: true, connectorScope: true, selfTestRun: run, process: p}
+		New: func(p *processsvc.Attempt, run *port.RunToken) *settingsMutationOperation {
+			return &settingsMutationOperation{generation: p.Generation(), pending: true, connectorScope: true, run: run, process: p}
 		},
-		Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
+		Owner: recordOwner, Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
 	if err != nil {
 		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
 	}
@@ -89,6 +88,7 @@ func (s *computerConnector) processDependencies() processsvc.ConnectorDependenci
 }
 
 // The ledger record accessors every connector attempt kind shares.
+func recordOwner(r *settingsMutationOperation) *port.RunToken { return r.run }
 func recordFailure(r *settingsMutationOperation) error        { return r.failure }
 func failRecord(r *settingsMutationOperation, err error)      { r.failure = err }
 func settleRecord(r *settingsMutationOperation, settled bool) { r.settled = settled }
@@ -103,7 +103,7 @@ func (s *computerConnector) processRun(run *selfTestRunLease) *processsvc.Run {
 	if run == nil {
 		return nil
 	}
-	return &processsvc.Run{Workspace: run.workspace, Owner: run, Owns: func() bool { return s.runOwnsAdmission(run) }}
+	return &processsvc.Run{Workspace: run.Workspace(), Owner: run.Owner(), Owns: func() bool { return s.runOwnsAdmission(run) }}
 }
 
 // shellSelection answers a producer's contract refusals in process terms.
