@@ -396,11 +396,14 @@ func TestArmCheckReadsTheStoreFirstAndReplacesTheSlotCheck(t *testing.T) {
 func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 	c := newCheckHarness(t, true)
 	c.arm(testParent, testCheck)
-	before := c.state()
+	before, armed := c.state(), c.slot().checkScope
+	if armed != c.scope(connector.Status, testCheck) {
+		t.Fatal("the armed scope is not kept", armed)
+	}
 	if err := c.unadmitted(func() error {
 		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{Scope: connector.Scope{Mode: connector.Bootstrap}})
 		return err
-	}); err != nil || c.state() != before {
+	}); err != nil || c.state() != before || c.slot().checkScope != armed {
 		t.Fatal("bootstrap", err)
 	}
 	invalid := c.scope(connector.Status, testCheck)
@@ -409,7 +412,7 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		"invalid scope": {ParentID: testParent, Scope: invalid},
 		"no parent":     {Scope: c.scope(connector.Status, testCheck)},
 	} {
-		if err := c.unadmitted(func() error { _, err := c.service.RecordCheckSend(context.Background(), cmd); return err }); !errors.Is(err, errUnavailable) {
+		if err := c.unadmitted(func() error { _, err := c.service.RecordCheckSend(context.Background(), cmd); return err }); !errors.Is(err, errUnavailable) || c.slot().checkScope != armed {
 			t.Fatal(name, err)
 		}
 	}
@@ -417,7 +420,7 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		"other parent": {ParentID: "other", Scope: c.scope(connector.Status, testCheck)},
 		"other check":  {ParentID: testParent, Scope: c.scope(connector.Status, testOther)},
 	} {
-		if _, err := c.service.RecordCheckSend(context.Background(), cmd); !errors.Is(err, errUnavailable) || c.state() != before {
+		if _, err := c.service.RecordCheckSend(context.Background(), cmd); !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
 			t.Fatal(name, err, c.state())
 		}
 	}
@@ -428,7 +431,7 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		mark(c.slot(), true)
 		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)})
 		mark(c.slot(), false)
-		if !errors.Is(err, errUnavailable) || c.state() != before {
+		if !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
 			t.Fatal(name, err)
 		}
 	}
@@ -437,7 +440,7 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope})
 		return err
 	})
-	if err != nil || c.state() != `parent="parent" expected="11111111-1111-4111-8111-111111111111" ack="" send=true` || len(c.calls.take()) != 0 {
+	if err != nil || c.state() != `parent="parent" expected="11111111-1111-4111-8111-111111111111" ack="" send=true` || len(c.calls.take()) != 0 || c.slot().checkScope != armed {
 		t.Fatal(err, c.state())
 	}
 	slot := c.slot()
@@ -543,12 +546,12 @@ func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
 	t.Run("an empty request waits for the admission", func(t *testing.T) {
 		c := newCheckHarness(t, true)
 		retired(c)
-		before := c.state()
+		before, armed := c.state(), c.slot().checkScope
 		err := c.waits(func() error {
 			_, err := c.service.RetireCheck(context.Background(), RetireCheckCommand{})
 			return err
 		})
-		if !errors.Is(err, errUnavailable) || c.state() != before {
+		if !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
 			t.Fatal(err, c.state())
 		}
 	})
@@ -571,11 +574,18 @@ func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
 			c := newCheckHarness(t, true)
 			retired(c)
 			cmd := RetireCheckCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}
+			slot, armed := c.slot(), c.slot().checkScope
+			if armed != cmd.Scope {
+				t.Fatal("the armed scope is not kept", armed)
+			}
 			row.prepare(c, &cmd)
 			before := c.state()
 			_, err := c.service.RetireCheck(context.Background(), cmd)
-			if row.ok && (err != nil || c.state() != cleared) || !row.ok && (!errors.Is(err, errUnavailable) || c.state() != before) {
-				t.Fatal(err, c.state())
+			// A retirement clears the armed scope with the parent; a refusal
+			// keeps it.
+			if row.ok && (err != nil || c.state() != cleared || slot.checkScope != connector.Scope{}) ||
+				!row.ok && (!errors.Is(err, errUnavailable) || c.state() != before || slot.checkScope != armed) {
+				t.Fatal(err, c.state(), slot.checkScope)
 			}
 			requireCalls(t, c.calls.take())
 		})
@@ -632,11 +642,11 @@ func TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne(t *testing.T) {
 			if !connector.ValidScope(scope) || scope == c.scope(connector.Status, testCheck) {
 				t.Fatalf("the row does not vary one field of a valid scope: %+v", scope)
 			}
-			before := c.state()
-			if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope}); !errors.Is(err, errUnavailable) || c.state() != before {
-				t.Fatal("a Send of another scope was recorded", err, c.state())
+			before, armed := c.state(), c.slot().checkScope
+			if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope}); !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
+				t.Fatal("a Send of another scope was recorded", err, c.state(), c.slot().checkScope)
 			}
-			if out, err := c.observe(c.slot(), nil); err != nil || out.CheckID != nil || c.state() != before {
+			if out, err := c.observe(c.slot(), nil); err != nil || out.CheckID != nil || c.state() != before || c.slot().checkScope != armed {
 				t.Fatal("an argument-free status call acknowledged the check", out, err, c.state())
 			}
 		})
@@ -668,8 +678,8 @@ func TestCheckRequestsNamingAClosedSlotAreRefusedAfterReopen(t *testing.T) {
 	c.transport.endpoint.Binding = c.binding
 	c.slot().challengeDigest = digestOf("challenge")
 	c.arm(testParent, testCheck)
-	armed := c.state()
-	if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: old}); !errors.Is(err, errUnavailable) || c.state() != armed {
+	armed, armedScope := c.state(), c.slot().checkScope
+	if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: old}); !errors.Is(err, errUnavailable) || c.state() != armed || c.slot().checkScope != armedScope {
 		t.Fatal("record", err, c.state())
 	}
 	c.slot().statusCheckID, c.slot().statusSendRecorded = testCheck, true
