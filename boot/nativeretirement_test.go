@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -299,6 +300,13 @@ func runTerminalCommand(t *testing.T, launch NativeLaunch, observation wire.Core
 		sink = terminalShortCloser{}
 	}
 	var diagnostics bytes.Buffer
+	// The command notifies SIGPIPE while it records. On Darwin the Go runtime
+	// opens one close-on-exec pipe for its signal note the first time any
+	// signal is notified in the process and never closes it; that pipe is set
+	// up here, so the comparison judges only the command's own descriptors.
+	settled := make(chan os.Signal, 1)
+	signal.Notify(settled, syscall.SIGPIPE)
+	signal.Stop(settled)
 	before, beforeErr := preservedDescriptors()
 	started := time.Now()
 	code := Run(terminalCommandArgs(launch), io.NopCloser(bytes.NewReader(raw)), sink, &diagnostics)
