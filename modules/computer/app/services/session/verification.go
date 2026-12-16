@@ -22,8 +22,8 @@ type ObserveVerificationQuery struct {
 
 // ObserveVerificationResult is the disclosed state the slot's edge built and
 // the check ID the observation reports, nil when none.
-type ObserveVerificationResult struct {
-	Disclosure port.VerificationDisclosure
+type ObserveVerificationResult[D any] struct {
+	Disclosure D
 	CheckID    *string
 }
 
@@ -31,7 +31,7 @@ type ObserveVerificationResult struct {
 // catalogue lease and, only after a successful disclosure, applies the
 // status acknowledgement rule: the slot's own socket may acknowledge its
 // armed check, the host observation never does.
-func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificationQuery) (*ObserveVerificationResult, error) {
+func (s *Service[A, D]) ObserveVerification(ctx context.Context, q ObserveVerificationQuery) (*ObserveVerificationResult[D], error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificat
 	if acknowledge {
 		slot.statusCheckID = slot.expectedStatusCheckID
 	}
-	return &ObserveVerificationResult{Disclosure: disclosure, CheckID: echo}, nil
+	return &ObserveVerificationResult[D]{Disclosure: disclosure, CheckID: echo}, nil
 }
 
 // VerifyCommand runs the slot's one original verification. Slot is the
@@ -71,8 +71,8 @@ type VerifyCommand struct {
 }
 
 // VerifyResult is the disclosed state the slot's edge built.
-type VerifyResult struct {
-	Disclosure port.VerificationDisclosure
+type VerifyResult[D any] struct {
+	Disclosure D
 }
 
 // Verify proves the slot once: it renews the approval, preflights the
@@ -82,7 +82,7 @@ type VerifyResult struct {
 // workspace discloses the retained proof without a new inspection; a
 // different one is refused. A failed or uncertain inspection keeps the
 // attempt reserved and is never repeated.
-func (s *Service[A]) Verify(ctx context.Context, cmd VerifyCommand) (*VerifyResult, error) {
+func (s *Service[A, D]) Verify(ctx context.Context, cmd VerifyCommand) (*VerifyResult[D], error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -145,10 +145,10 @@ func (s *Service[A]) Verify(ctx context.Context, cmd VerifyCommand) (*VerifyResu
 
 // disclose has the slot's edge build and disclose its verification state
 // under lease.
-func (s *Service[A]) disclose(ctx context.Context, slot *Slot[A], lease port.VerificationLease) (*VerifyResult, error) {
+func (s *Service[A, D]) disclose(ctx context.Context, slot *Slot[A], lease port.VerificationLease) (*VerifyResult[D], error) {
 	disclosure, err := s.verifier.Disclose(ctx, slot.attachment, lease, slot.opened.Endpoint.Binding, slot.opened.Execution)
 	if err != nil {
 		return nil, err
 	}
-	return &VerifyResult{Disclosure: disclosure}, nil
+	return &VerifyResult[D]{Disclosure: disclosure}, nil
 }

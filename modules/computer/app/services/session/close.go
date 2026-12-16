@@ -40,7 +40,7 @@ type CloseResult struct {
 // ordinary Close only while no original Stop is pending. The operation ID is
 // claimed before any close IO; a failed close keeps the slot and its memoized
 // error, and every later Close returns that error without new IO.
-func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
+func (s *Service[A, D]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 // shutdown IO; the renewal is cancelled and joined before the endpoint closes.
 // retain releases a clean slot's participant for the next Open of the same
 // connector generation instead of revoking it; see Participant.
-func (s *Service[A]) closeSlot(ctx context.Context, originalStopParent string, retain bool) error {
+func (s *Service[A, D]) closeSlot(ctx context.Context, originalStopParent string, retain bool) error {
 	slot := s.current
 	if slot == nil {
 		return nil

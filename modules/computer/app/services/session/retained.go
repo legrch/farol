@@ -14,7 +14,7 @@ import (
 // revoked ONCE before a new admission; an unacknowledged revocation is kept
 // and refuses this and every later Open, as an unknown Close does. A failed
 // liveness read refuses this Open and keeps the participant.
-func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch *port.ConnectorLaunch) (bool, error) {
+func (s *Service[A, D]) selectRetained(ctx context.Context, cmd OpenCommand, launch *port.ConnectorLaunch) (bool, error) {
 	if s.retained == nil {
 		return false, nil
 	}

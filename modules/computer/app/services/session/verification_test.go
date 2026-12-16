@@ -11,7 +11,7 @@ import (
 )
 
 // observe arms the current slot's status expectation and observes it.
-func (c *checkHarness) observe(handle SlotHandle, query *string) (*ObserveVerificationResult, error) {
+func (c *checkHarness) observe(handle SlotHandle, query *string) (*ObserveVerificationResult[any], error) {
 	return c.service.ObserveVerification(context.Background(), ObserveVerificationQuery{Slot: handle, Binding: c.binding, CheckID: query})
 }
 
@@ -19,7 +19,7 @@ func TestObserveVerificationDisclosesUnderOneCatalogueLeaseThenAcknowledges(t *t
 	c := newCheckHarness(t, true)
 	c.slot().opened.Execution.TurnID = "turn-1"
 	c.slot().expectedStatusCheckID, c.slot().statusSendRecorded = testCheck, true
-	var out *ObserveVerificationResult
+	var out *ObserveVerificationResult[any]
 	err := c.waits(func() error {
 		var err error
 		out, err = c.observe(c.slot(), nil)
@@ -173,7 +173,7 @@ func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 	}
 }
 
-func (c *checkHarness) verify(handle SlotHandle, catalogue bool, workspace, call string) (*VerifyResult, error) {
+func (c *checkHarness) verify(handle SlotHandle, catalogue bool, workspace, call string) (*VerifyResult[any], error) {
 	return c.service.Verify(context.Background(), VerifyCommand{Slot: handle, Catalogue: catalogue, Challenge: "challenge", WorkspaceID: workspace, CallID: call})
 }
 
@@ -187,7 +187,7 @@ func TestVerifyRunsTheWholeSequenceUnderTheAdmission(t *testing.T) {
 		if catalogue {
 			workspace, begin, recorded = "", "begin catalogue call held=true", "record  call held=true"
 		}
-		var out *VerifyResult
+		var out *VerifyResult[any]
 		err := c.waits(func() error {
 			var err error
 			out, err = c.verify(c.slot(), catalogue, workspace, "call")

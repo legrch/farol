@@ -15,7 +15,7 @@ type SelfTestSlotResult struct {
 // always runs against the slot current when it arrives. The admission is
 // released on return; the caller's later steps confirm the slot again where
 // they reach IO.
-func (s *Service[A]) SelfTestSlot(ctx context.Context, _ SelfTestSlotQuery) (*SelfTestSlotResult, error) {
+func (s *Service[A, D]) SelfTestSlot(ctx context.Context, _ SelfTestSlotQuery) (*SelfTestSlotResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}

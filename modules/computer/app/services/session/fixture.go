@@ -5,16 +5,16 @@ import "context"
 // Fixture is a test seam over one Service; production code never constructs
 // it. Hold is its one method, used by the boot admission tests and by this
 // package's harness. Renewal is the one approved residual (owner P10).
-type Fixture[A any] struct{ s *Service[A] }
+type Fixture[A, D any] struct{ s *Service[A, D] }
 
 // FixtureOf returns the test seam of s.
-func FixtureOf[A any](s *Service[A]) Fixture[A] { return Fixture[A]{s: s} }
+func FixtureOf[A, D any](s *Service[A, D]) Fixture[A, D] { return Fixture[A, D]{s: s} }
 
 // Hold takes the Service's one admission for a test that must prove an
 // effect waits for it, and returns its release. A nil or ended context, or
 // one that ends while waiting, is refused with the Service's refusal and
 // takes nothing. A second release panics.
-func (f Fixture[A]) Hold(ctx context.Context) (release func(), err error) {
+func (f Fixture[A, D]) Hold(ctx context.Context) (release func(), err error) {
 	if err := f.s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ func (f Fixture[A]) Hold(ctx context.Context) (release func(), err error) {
 // systemclock.System{} as the session Timers, so that test cannot drive or
 // stop the ticker any other way. Remove it when boot injects the session
 // Timers.
-func (f Fixture[A]) Renewal() (context.CancelFunc, <-chan struct{}) {
+func (f Fixture[A, D]) Renewal() (context.CancelFunc, <-chan struct{}) {
 	if f.s.current == nil || f.s.current.renewalDone == nil {
 		return nil, nil
 	}

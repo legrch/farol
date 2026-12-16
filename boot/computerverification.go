@@ -36,7 +36,7 @@ func connectorVerificationOutcome(value any, err error) (*desktop.Outcome, error
 	return desktop.Result(value, err)
 }
 
-func connectorVerificationState(ctx context.Context, owner port.VerificationOwner, binding connectordomain.Binding, e connectordomain.Execution, lease *execution.Lease) (*wire.ComputerConnectorVerificationState, error) {
+func connectorVerificationState(ctx context.Context, owner port.VerificationOwner, binding connectordomain.Binding, e connectordomain.Execution, lease port.VerificationLease) (*wire.ComputerConnectorVerificationState, error) {
 	proof, err := owner.CurrentVerification(ctx)
 	if err != nil {
 		return nil, err
@@ -110,7 +110,7 @@ func (s *computerConnector) verificationMethodFor(slot *connectorSlot, catalogue
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		return connectorVerificationOutcome(out.Disclosure.(*wire.ComputerConnectorVerificationState), nil)
+		return connectorVerificationOutcome(out.Disclosure, nil)
 	}}
 }
 
@@ -122,8 +122,7 @@ func (s *computerConnector) RefreshSlotApproval(ctx context.Context, parts *conn
 // empty catalogue, of a verification under its lease and checks that the
 // contract answered exactly this request.
 func (s *computerConnector) InspectVerification(ctx context.Context, parts *connectorParts, lease port.VerificationLease, in port.VerificationInspection) (*port.VerificationInspected, error) {
-	held, _ := lease.(*execution.Lease)
-	service, err := workspacesvc.NewForExecution(held, parts.route.workspace, parts.route.clock)
+	service, err := workspacesvc.NewForExecution(lease, parts.route.workspace, parts.route.clock)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +176,7 @@ func (s *computerConnector) verificationObservationMethodFor(expected session.Sl
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		state := out.Disclosure.(*wire.ComputerConnectorVerificationState)
+		state := out.Disclosure
 		state.CheckId = out.CheckID
 		return connectorVerificationOutcome(state, nil)
 	}}
@@ -195,9 +194,8 @@ func (s *computerConnector) AdmitVerification(ctx context.Context, parts *connec
 	}
 	return lease, nil
 }
-func (s *computerConnector) Disclose(ctx context.Context, parts *connectorParts, lease port.VerificationLease, binding connectordomain.Binding, e connectordomain.Execution) (port.VerificationDisclosure, error) {
-	held, _ := lease.(*execution.Lease)
-	state, err := connectorVerificationState(ctx, parts.owner, binding, e, held)
+func (s *computerConnector) Disclose(ctx context.Context, parts *connectorParts, lease port.VerificationLease, binding connectordomain.Binding, e connectordomain.Execution) (*wire.ComputerConnectorVerificationState, error) {
+	state, err := connectorVerificationState(ctx, parts.owner, binding, e, lease)
 	if err != nil {
 		return nil, err
 	}

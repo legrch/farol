@@ -67,6 +67,11 @@ type leaseDouble struct{ binding port.TaskBinding }
 
 func (l leaseDouble) Binding() port.TaskBinding { return l.binding }
 
+// WithSnapshot is never read by the service; the slot's edge reads through it.
+func (l leaseDouble) WithSnapshot(context.Context, string, func(port.AccessSnapshot) error) error {
+	return errors.New("the service read the lease")
+}
+
 func (v *verifierDouble) AdmitVerification(_ context.Context, a parts, catalogue bool) (port.VerificationLease, error) {
 	v.calls.add("admit %s catalogue=%v held=%v", a.name, catalogue, held(v.admission))
 	if v.admitErr != nil {
@@ -75,7 +80,7 @@ func (v *verifierDouble) AdmitVerification(_ context.Context, a parts, catalogue
 	return leaseDouble{binding: port.TaskBinding{ParticipantID: "participant", TurnID: "turn"}}, nil
 }
 
-func (v *verifierDouble) Disclose(_ context.Context, a parts, lease port.VerificationLease, binding connector.Binding, e connector.Execution) (port.VerificationDisclosure, error) {
+func (v *verifierDouble) Disclose(_ context.Context, a parts, lease port.VerificationLease, binding connector.Binding, e connector.Execution) (any, error) {
 	v.calls.add("disclose %s %s %s held=%v", a.name, lease.Binding().TurnID, binding.RuntimeID, held(v.admission))
 	if v.discloseErr != nil {
 		return nil, v.discloseErr

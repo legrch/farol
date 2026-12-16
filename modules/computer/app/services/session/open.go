@@ -65,7 +65,7 @@ func (e *BeforePublication) Unwrap() error { return e.cause }
 //
 // The PublicationGate is taken after the approval refresh, which takes it
 // itself, and held to return; a recovery reservation is released inside it.
-func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
+func (s *Service[A, D]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, er
 // openAttemptAvailable forgets claimed attempts older than OpenWindow and
 // reports whether another fits. A clock that moved backwards keeps an attempt
 // (a negative age is inside the window), so it can only delay, never widen.
-func (s *Service[A]) openAttemptAvailable() bool {
+func (s *Service[A, D]) openAttemptAvailable() bool {
 	now := s.clock.Now()
 	kept := s.recentOpens[:0]
 	for _, at := range s.recentOpens {
@@ -133,7 +133,7 @@ func (s *Service[A]) openAttemptAvailable() bool {
 // refused; a mismatch or a later refusal does not restore it. The Settings
 // connector generation is preserved across recovery; the runtime must
 // change.
-func (s *Service[A]) consumeRecovery(cmd OpenCommand) (*Closed[A], error) {
+func (s *Service[A, D]) consumeRecovery(cmd OpenCommand) (*Closed[A], error) {
 	if cmd.RecoveryFrom == nil {
 		return nil, nil
 	}
@@ -155,7 +155,7 @@ func (s *Service[A]) consumeRecovery(cmd OpenCommand) (*Closed[A], error) {
 // publish runs the rest of Open under the publication gate: current approval,
 // recovery reservation, the launch, the participant publication and the
 // endpoint.
-func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Closed[A]) (*OpenResult, error) {
+func (s *Service[A, D]) publish(ctx context.Context, cmd OpenCommand, origin *Closed[A]) (*OpenResult, error) {
 	approval, err := s.settings.CurrentApproval(ctx, cmd.Publication)
 	if err != nil {
 		return nil, err
@@ -246,7 +246,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 // start finishes an Open after its participant was written: route, endpoint,
 // launch file and reconnection, with the recovery rechecks between them. Its
 // caller classifies every failure as unknown.
-func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner port.ConnectorParticipant, launch port.ConnectorLaunch) (connector.Opened, error) {
+func (s *Service[A, D]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner port.ConnectorParticipant, launch port.ConnectorLaunch) (connector.Opened, error) {
 	ceiling, err := owner.ExecutionCeiling(ctx)
 	if err != nil {
 		return connector.Opened{}, err
@@ -309,7 +309,7 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 
 // checkRecovery rechecks a recovery Open's reserved ledger; an ordinary Open
 // has nothing to check.
-func (s *Service[A]) checkRecovery(ctx context.Context, origin *Closed[A]) error {
+func (s *Service[A, D]) checkRecovery(ctx context.Context, origin *Closed[A]) error {
 	if origin == nil {
 		return nil
 	}

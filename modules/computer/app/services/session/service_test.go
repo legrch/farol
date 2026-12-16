@@ -140,7 +140,7 @@ type harness struct {
 	ports     *openPorts
 	observer  *observerDouble
 	lifetime  context.Context
-	service   *Service[parts]
+	service   *Service[parts, any]
 	binding   connector.Binding
 }
 
@@ -167,8 +167,8 @@ func newHarness(t *testing.T) *harness {
 }
 
 // dependencies are the harness's complete ports.
-func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Dependencies[parts] {
-	return Dependencies[parts]{Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
+func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Dependencies[parts, any] {
+	return Dependencies[parts, any]{Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
 		OriginalStop: h.stop, Restriction: h.stop, Unavailable: func() error { return errUnavailable },
 		Settings: h.ports, Gate: h.ports, Recovery: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
 }
@@ -244,23 +244,23 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 	if _, err := New(complete); err != nil {
 		t.Fatal("optional stop ports are not required", err)
 	}
-	for name, clear := range map[string]func(*Dependencies[parts]){
-		"lifetime":    func(d *Dependencies[parts]) { d.Lifetime = nil },
-		"cancel":      func(d *Dependencies[parts]) { d.Cancel = nil },
-		"admission":   func(d *Dependencies[parts]) { d.Admission = nil },
-		"clock":       func(d *Dependencies[parts]) { d.Clock = nil },
-		"root":        func(d *Dependencies[parts]) { d.Root = nil },
-		"unavailable": func(d *Dependencies[parts]) { d.Unavailable = nil },
-		"timers":      func(d *Dependencies[parts]) { d.Timers = nil },
-		"settings":    func(d *Dependencies[parts]) { d.Settings = nil },
-		"gate":        func(d *Dependencies[parts]) { d.Gate = nil },
-		"recovery":    func(d *Dependencies[parts]) { d.Recovery = nil },
-		"home":        func(d *Dependencies[parts]) { d.Home = nil },
-		"ids":         func(d *Dependencies[parts]) { d.IDs = nil },
-		"codec":       func(d *Dependencies[parts]) { d.Codec = nil },
-		"parts":       func(d *Dependencies[parts]) { d.Parts = nil },
-		"journal":     func(d *Dependencies[parts]) { d.Journal = nil },
-		"observer":    func(d *Dependencies[parts]) { d.Observer = nil },
+	for name, clear := range map[string]func(*Dependencies[parts, any]){
+		"lifetime":    func(d *Dependencies[parts, any]) { d.Lifetime = nil },
+		"cancel":      func(d *Dependencies[parts, any]) { d.Cancel = nil },
+		"admission":   func(d *Dependencies[parts, any]) { d.Admission = nil },
+		"clock":       func(d *Dependencies[parts, any]) { d.Clock = nil },
+		"root":        func(d *Dependencies[parts, any]) { d.Root = nil },
+		"unavailable": func(d *Dependencies[parts, any]) { d.Unavailable = nil },
+		"timers":      func(d *Dependencies[parts, any]) { d.Timers = nil },
+		"settings":    func(d *Dependencies[parts, any]) { d.Settings = nil },
+		"gate":        func(d *Dependencies[parts, any]) { d.Gate = nil },
+		"recovery":    func(d *Dependencies[parts, any]) { d.Recovery = nil },
+		"home":        func(d *Dependencies[parts, any]) { d.Home = nil },
+		"ids":         func(d *Dependencies[parts, any]) { d.IDs = nil },
+		"codec":       func(d *Dependencies[parts, any]) { d.Codec = nil },
+		"parts":       func(d *Dependencies[parts, any]) { d.Parts = nil },
+		"journal":     func(d *Dependencies[parts, any]) { d.Journal = nil },
+		"observer":    func(d *Dependencies[parts, any]) { d.Observer = nil },
 	} {
 		d := complete
 		clear(&d)
