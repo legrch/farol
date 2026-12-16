@@ -184,9 +184,11 @@ type ConfirmCheckResult struct {
 	Digest string
 }
 
-// ConfirmCheck supplies the sole positive Go-side receipt. For Status, a
-// public status call must have acknowledged this exact check on this slot's
-// own socket; Bootstrap needs the original sealed proof. It changes nothing.
+// ConfirmCheck supplies the sole positive Go-side receipt. It must name the
+// armed parent and the exact scope the check was armed with, so one mode is
+// never confirmed as the other. For Status, a public status call must have
+// acknowledged this exact check on this slot's own socket; Bootstrap needs
+// the original sealed proof. It changes nothing.
 func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*ConfirmCheckResult, error) {
 	scope := q.Scope
 	if !connector.ValidScope(scope) || scope.DocumentDigest == "" {
@@ -203,7 +205,8 @@ func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*Co
 	}
 	slot := s.current
 	if slot == nil || slot.closing || slot.startupUncertain ||
-		slot.checkParentID != q.ParentID || scope.ChallengeDigest != slot.challengeDigest ||
+		slot.checkParentID != q.ParentID || slot.checkScope != scope ||
+		scope.ChallengeDigest != slot.challengeDigest ||
 		!scope.SameEndpoint(slot.opened.Endpoint.Binding) {
 		return nil, s.unavailable()
 	}
