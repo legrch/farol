@@ -74,6 +74,29 @@ type Process struct {
 	Unknown bool
 	// Busy: it is being cancelled, captured or still collected.
 	Busy bool
+	// The facts below are the retained original as the self-test staging
+	// rules read them; Unknown and Busy above do not depend on them.
+	//
+	// Result: its terminal result was captured. Service: its engine was
+	// constructed. Published: its terminal publication was acknowledged.
+	Result, Service, Published bool
+	// CollectionFailed: its collection ended uncertain. CancelUnknown: its
+	// cancellation is uncertain.
+	CollectionFailed, CancelUnknown bool
+	// GroupConfirmed and DescendantConfirmed: its captured result confirmed
+	// the process group's and the descendants' cleanup. Write: the captured
+	// result's seal allowed writes.
+	GroupConfirmed, DescendantConfirmed, Write bool
+	// Collection is closed once the original collection ended; nil when the
+	// attempt has no collector. It is only ever waited on, never a decision.
+	Collection <-chan struct{}
+}
+
+// Edit is the identity of a Settings edit record: the workspace, path and
+// Computer generation it was admitted for.
+type Edit struct {
+	Workspace, Path string
+	Generation      uint64
 }
 
 // Entry is one record as the ledger's rules read it.
@@ -85,6 +108,11 @@ type Entry struct {
 	Scratch bool
 	// Process is the original process of a process record, nil otherwise.
 	Process *Process
+	// Failed: the record keeps an error.
+	Failed bool
+	// Edit is the identity of a Settings edit record, nil for every
+	// connector-scoped record.
+	Edit *Edit
 }
 
 // Entries yields entries until yield returns false.
