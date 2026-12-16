@@ -75,6 +75,9 @@ func (h mutationHeld) State() *ledger.State           { return &h.l.state }
 func (h mutationHeld) ScratchPending() bool           { return h.l.scratch }
 func (h mutationHeld) Len() int                       { return len(h.l.records) }
 func (h mutationHeld) Entries() ledger.Entries        { return func(func(ledger.Entry) bool) {} }
+func (h mutationHeld) Records() func(func(string, ledger.Entry, *port.RunToken) bool) {
+	return func(func(string, ledger.Entry, *port.RunToken) bool) {}
+}
 func (h mutationHeld) Attempts() func(func(string, *Attempt) bool) {
 	return func(func(string, *Attempt) bool) {}
 }

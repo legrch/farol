@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
@@ -226,8 +227,8 @@ func processRetirement() error {
 // runOwnsAdmission reports, with the ledger lock held, whether the self-test
 // run owns connector admission now.
 func (s *computerConnector) runOwnsAdmission(run *selfTestRunLease) bool {
-	ledger := s.mutations
-	return ledger.selfTestRun == run && run.ledger == ledger && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !ledger.stagePending && !ledger.stageClosed && ledger.scratchPreflight == nil
+	out, _ := s.mutations.selftest.Owns(context.Background(), selftestsvc.OwnsQuery{Run: run})
+	return out.Owns
 }
 
 // The connector mutation family's boot names stay for the self-test and chat

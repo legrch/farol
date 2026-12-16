@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/port"
+
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -15,18 +19,18 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	lifetime, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: lifetime}, map[string]*settingsMutationOperation{id: {stageScratch: true, pending: true, path: mutation.ScratchPath(id)}})
+	ledger := withStagingLedger(true, &computerStageOwner{}, lifetime, map[string]*settingsMutationOperation{id: {pending: true, path: mutation.ScratchPath(id), stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	lease, err := ledger.beginSelfTestStage(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	entered, releaseRun, runDone := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	lease.runNative = func(ctx context.Context, _ func(context.Context, int, NativeRoot) error) error {
+	selftestsvc.SetStageOwner(lease, selftestsvc.StageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
 		close(entered)
 		<-releaseRun
 		return ctx.Err()
-	}
-	go func() { runDone <- lease.run(func(context.Context, int, NativeRoot) error { return nil }) }()
+	}))
+	go func() { runDone <- lease.Run(func(context.Context, int, port.Root) error { return nil }) }()
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
@@ -34,12 +38,12 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 	}
 	cancel()
 	select {
-	case <-lease.ctx.Done():
+	case <-selftestsvc.StageContext(lease).Done():
 	case <-time.After(time.Second):
 		t.Fatal("cancellation not delivered")
 	}
 	released := make(chan struct{})
-	go func() { lease.release(); close(released) }()
+	go func() { lease.Release(); close(released) }()
 	ledger.closeSelfTestStageAdmission()
 	waited := make(chan struct{})
 	go func() { ledger.waitSelfTestStage(); close(waited) }()
@@ -70,23 +74,23 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); lease.release() }()
+		go func() { defer wg.Done(); lease.Release() }()
 	}
 	wg.Wait()
-	if err := lease.run(func(context.Context, int, NativeRoot) error { return nil }); err == nil {
+	if err := lease.Run(func(context.Context, int, port.Root) error { return nil }); err == nil {
 		t.Fatal("released lease ran again")
 	}
 }
 
 func TestStageLeaseKeepsGateAfterRunUntilTerminalSaveFinishes(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
-	ledger := withLedger(&SettingsMutationIngress{stageBaseline: true, stageOwner: &computerStageOwner{}, stageLifetime: context.Background()}, map[string]*settingsMutationOperation{id: {stageScratch: true, pending: true, path: mutation.ScratchPath(id)}})
+	ledger := withStagingLedger(true, &computerStageOwner{}, context.Background(), map[string]*settingsMutationOperation{id: {pending: true, path: mutation.ScratchPath(id), stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	lease, err := ledger.beginSelfTestStage(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease.runNative = func(context.Context, func(context.Context, int, NativeRoot) error) error { return nil }
-	if err := lease.run(func(context.Context, int, NativeRoot) error { return nil }); err != nil {
+	selftestsvc.SetStageOwner(lease, selftestsvc.StageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error { return nil }))
+	if err := lease.Run(func(context.Context, int, port.Root) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	ledger.closeSelfTestStageAdmission()
@@ -97,7 +101,7 @@ func TestStageLeaseKeepsGateAfterRunUntilTerminalSaveFinishes(t *testing.T) {
 		t.Fatal("gate released before terminal save")
 	default:
 	}
-	lease.release()
+	lease.Release()
 	select {
 	case <-waited:
 	case <-time.After(time.Second):

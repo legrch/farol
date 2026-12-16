@@ -12,6 +12,7 @@ import (
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
@@ -31,18 +32,10 @@ type SettingsMutationIngress struct {
 	computer     *ComputerIngress
 	dependencies computerMutationDependencies
 	// The operation ledger owns the records, their admission state and the one
-	// ledger lock. The self-test fields below stay here until P9 and are
-	// guarded by that lock: read or change them only inside a ledger Scope.
-	ledger           *operationsvc.Ledger[*settingsMutationOperation]
-	stagePending     bool
-	stageDone        chan struct{}
-	stageClosed      bool
-	stageLifetime    context.Context
-	stageBaseline    bool
-	stageOwner       *computerStageOwner
-	selfTestRun      *selfTestRunLease
-	selfTestParent   selfTestParentGate
-	scratchPreflight chan struct{} // Standalone original call, including approval refresh.
+	// ledger lock; the self-test service owns the self-test state that lock
+	// guards and reaches it only through its own view.
+	ledger   *operationsvc.Ledger[*settingsMutationOperation]
+	selftest *selftestsvc.Service
 }
 type settingsMutationOperation struct {
 	workspace, path string
@@ -50,16 +43,12 @@ type settingsMutationOperation struct {
 	pending         bool
 	settled         bool
 	contract        *mutationct.OwnerContract
-	scratch         *mutationsvc.OwnerService
-	scratchDone     chan struct{}                 // Original attempt, including terminal publication.
 	connector       *mutationsvc.ConnectorService // the mutation attempt's engine once it finished
 	mutation        *mutationsvc.Attempt
 	process         *processsvc.Attempt
+	stage           *selftestsvc.Attempt // the self-test scratch creation, set only by its admission
 	connectorScope  bool
-	stageScratch    bool // Set only by the trusted self-test admission owner.
-	scratchCreated  bool // The original creation was completed and durable.
-	stageAttempted  bool // Sticky once the original staging attempt is entered.
-	selfTestRun     *selfTestRunLease
+	run             *computerport.RunToken // the self-test run the record keeps
 	failure         error
 }
 
@@ -74,32 +63,43 @@ func settingsMutationIngress(computer *ComputerIngress, d computerMutationDepend
 		return nil, workspacect.StoreUnavailable()
 	}
 	s := &SettingsMutationIngress{computer: computer, dependencies: d}
-	var err error
-	s.ledger, err = settingsLedger(s, computer.operations)
-	if err != nil {
+	if err := settingsLedger(s, computer); err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	return s, nil
 }
 
-// settingsLedger builds the owner's one ledger: its own lock, its root's
-// claim set, and the self-test state it reads under that lock.
-func settingsLedger(s *SettingsMutationIngress, claims *operationsvc.Service) (*operationsvc.Ledger[*settingsMutationOperation], error) {
-	return operationsvc.NewLedger[*settingsMutationOperation](operationsvc.LedgerDependencies{Gate: new(sync.Mutex), Claims: claims,
-		Staging: operationsvc.Staging{Ready: s.ledgerReady, Pending: s.stagingHeld, Parent: s.selfTestParent.disposition}})
+// settingsLedger builds the owner's one ledger and its self-test service:
+// the self-test state first, which the ledger's rules read under its lock,
+// then the ledger over its own lock and its root's claim set, then the
+// service over its own view of that ledger.
+func settingsLedger(s *SettingsMutationIngress, root *ComputerIngress) error {
+	gate := func() selftestsvc.Gate { return &sync.Mutex{} }
+	state, err := selftestsvc.NewState(gate)
+	if err != nil {
+		return err
+	}
+	s.ledger, err = operationsvc.NewLedger[*settingsMutationOperation](operationsvc.LedgerDependencies{Gate: new(sync.Mutex), Claims: root.operations,
+		Staging: operationsvc.Staging{Ready: s.ledgerReady, Pending: state.Pending, Parent: state.Parent, Retire: state.Retire}})
+	if err != nil {
+		return err
+	}
+	view, err := operationsvc.NewView(s.ledger, operationsvc.Access[*settingsMutationOperation, *selftestsvc.Attempt]{
+		Attempt: func(r *settingsMutationOperation) *selftestsvc.Attempt { return r.stage },
+		New: func(a *selftestsvc.Attempt, run *computerport.RunToken) *settingsMutationOperation {
+			return &settingsMutationOperation{workspace: a.Workspace(), path: a.Path(), generation: a.Generation(), pending: true, stage: a, run: run}
+		},
+		Owner: recordOwner, Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: root.claim})
+	if err != nil {
+		return err
+	}
+	s.selftest, err = selftestsvc.New(selftestsvc.Dependencies{State: state, Ledger: view, Gate: gate, Collectors: selfTestCollectors, Valid: desktop.ValidID, AfterFunc: context.AfterFunc})
+	return err
 }
 
-// lockLedger takes the ledger lock for the paths still in boot.
-func (s *SettingsMutationIngress) lockLedger() *operationsvc.Scope[*settingsMutationOperation] {
-	return s.ledger.Enter()
-}
-
-// The ledger reads these with its lock held.
+// The ledger reads this with its lock held.
 func (s *SettingsMutationIngress) ledgerReady() bool {
 	return s.dependencies.repository != nil && s.dependencies.native != nil && s.dependencies.digester != nil
-}
-func (s *SettingsMutationIngress) stagingHeld() bool {
-	return s.stagePending || s.selfTestRun != nil || s.scratchPreflight != nil
 }
 
 // Finish ends the record's pending attempt; the ledger calls it with its lock held.
@@ -188,24 +188,25 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 	if err != nil || generation > 9007199254740991 {
 		return nil, mutationInvalid()
 	}
-	held := s.lockLedger()
-	record := held.Record(in.OperationId)
 	var contract *mutationct.OwnerContract
-	if record != nil {
-		if record.connectorScope || record.workspace != in.WorkspaceId || record.path != in.RelativePath || record.generation != generation {
-			held.Leave()
-			return nil, mutationInvalid()
-		}
-		if record.pending {
-			held.Leave()
-			return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
-		}
-		contract, err = record.contract, record.failure
+	var failure error
+	edit := ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: generation}
+	read, err := s.ledger.ReadSettingsEdit(ctx, operationsvc.ReadSettingsEditQuery[*settingsMutationOperation]{OperationID: in.OperationId,
+		Edit: edit,
+		Read: func(r *settingsMutationOperation) { contract, failure = r.contract, r.failure }})
+	if err != nil {
+		return nil, mutationInvalid()
 	}
-	held.Leave()
+	if read.Read == ledgerdomain.SettingsCrossed {
+		return nil, mutationInvalid()
+	}
+	if read.Read == ledgerdomain.SettingsPending {
+		return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
+	}
+	found := read.Found
 	if contract == nil {
-		if record != nil {
-			return nil, err
+		if found {
+			return nil, failure
 		}
 		// Rejoin observes the exact original identity only. No current write
 		// publication/lease or original mutation text is required or recreated.
@@ -220,10 +221,9 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 		return nil, err
 	}
 	result, err := settingsMutationResult(in.OperationId, in.WorkspaceId, in.RelativePath, generation, out)
-	if record != nil && settledSettingsMutation(result, err) {
-		held = s.lockLedger()
-		record.settled = true
-		held.Leave()
+	if found && settledSettingsMutation(result, err) {
+		_, _ = s.ledger.SettleSettingsEdit(ctx, operationsvc.SettleSettingsEditCommand[*settingsMutationOperation]{OperationID: in.OperationId, Edit: edit,
+			Settle: func(r *settingsMutationOperation) { r.settled = true }})
 	}
 	return result, err
 }
@@ -240,25 +240,12 @@ func (s *SettingsMutationIngress) freezeForRetirement() error {
 	if s == nil {
 		return nil
 	}
-	parentUnconfirmed := s.selfTestParent.freeze()
-	held := s.lockLedger()
-	defer held.Leave()
-	if held.State().Frozen {
-		return held.State().Retired
+	parent, _ := s.selftest.FreezeParent(context.Background(), selftestsvc.FreezeParentCommand{})
+	unconfirmed := parent.Busy
+	out, err := s.ledger.Freeze(context.Background(), operationsvc.FreezeCommand{Unconfirmed: unconfirmed,
+		Unknown: &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}})
+	if err != nil {
+		return err
 	}
-	held.State().Frozen = true
-	if s.selfTestRun != nil {
-		s.selfTestRun.abandonUnstartedLocked(held)
-	}
-	if parentUnconfirmed || s.stagePending || s.selfTestRun != nil || s.scratchPreflight != nil {
-		held.State().Retired = &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
-		return held.State().Retired
-	}
-	for _, operation := range held.Records() {
-		if operation.pending || !operation.settled {
-			held.State().Retired = &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
-			return held.State().Retired
-		}
-	}
-	return nil
+	return out.Retired
 }

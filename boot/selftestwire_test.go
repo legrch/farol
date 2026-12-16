@@ -3,7 +3,9 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -475,5 +477,113 @@ func TestSelfTestWireValidatesBeforeTakingAdmission(t *testing.T) {
 	}
 	if r.effects() != before {
 		t.Fatal("invalid request caused an effect")
+	}
+}
+
+// selfTestOnlyStore is the journal with the parent self-test records but
+// without the marker or history records.
+type selfTestOnlyStore struct {
+	*chatMutationJournal
+	plan *durablePlanStore
+}
+
+func (s *selfTestOnlyStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (port.SelfTestAdmission, error) {
+	return s.plan.AdmitSelfTest(ctx, v)
+}
+func (s *selfTestOnlyStore) LoadSelfTest(ctx context.Context, b state.SelfTestBinding) (*state.SelfTestState, error) {
+	return s.plan.LoadSelfTest(ctx, b)
+}
+func (s *selfTestOnlyStore) SaveSelfTest(ctx context.Context, v *state.SelfTestState) error {
+	return s.plan.SaveSelfTest(ctx, v)
+}
+
+// Each self-test route's refusals, with their exact status, code and body.
+// Pinned before the routes leave boot: the move keeps every byte.
+func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
+	const other = "00000000-0000-4000-8000-000000000009"
+	outcome := func(out *desktop.Outcome, err error) string {
+		if err != nil || out == nil {
+			return fmt.Sprint("error ", out, err)
+		}
+		return out.Status + " " + out.Code + " " + string(out.Data)
+	}
+	body := func(t *testing.T, r *selfTestWireRig, workspace string) []byte {
+		t.Helper()
+		raw, err := json.Marshal(wire.ComputerSelfTestStart{Publication: r.open.Publication, WorkspaceId: workspace})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	history := func(t *testing.T, workspace string) []byte {
+		t.Helper()
+		raw, err := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: workspace})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	call := func(r *selfTestWireRig, method string, request desktop.Request) string {
+		return outcome(r.handle(context.Background(), selfTestWireRequest{method, request}))
+	}
+	for _, scenario := range []struct {
+		name string
+		run  func(t *testing.T, r *selfTestWireRig) []string
+		want []string
+	}{
+		{"marker.begin selection crosses the retained owner", func(t *testing.T, r *selfTestWireRig) []string {
+			return []string{call(r, "computer.selftest.marker.begin", desktop.Request{RequestID: "marker", OperationID: r.id, Body: body(t, r, "other")})}
+		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
+		{"marker.begin without a marker journal", func(t *testing.T, r *selfTestWireRig) []string {
+			r.s.mutations.dependencies.repository = &selfTestOnlyStore{chatMutationJournal: r.journal, plan: r.store.durablePlanStore}
+			return []string{outcome(r.handle(context.Background(), r.requests[1]))}
+		}, []string{"unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE "}},
+		{"marker.begin repeated", func(t *testing.T, r *selfTestWireRig) []string {
+			first := outcome(r.handle(context.Background(), r.requests[1]))
+			return []string{first[:3], outcome(r.handle(context.Background(), r.requests[1]))}
+		}, []string{"ok ", "unknown COMPUTER_SELFTEST_MARKER_UNKNOWN "}},
+		{"reserve without a live marker", func(t *testing.T, r *selfTestWireRig) []string {
+			return []string{outcome(r.handle(context.Background(), r.requests[3]))}
+		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
+		{"reserve of an operation never selected", func(t *testing.T, r *selfTestWireRig) []string {
+			return []string{call(r, "computer.selftest.reserve", desktop.Request{RequestID: "reserve", OperationID: other, Body: body(t, r, "work")})}
+		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
+		{"reserve repeated", func(t *testing.T, r *selfTestWireRig) []string {
+			marker := outcome(r.handle(context.Background(), r.requests[1]))
+			first := outcome(r.handle(context.Background(), r.requests[3]))
+			return []string{marker[:3], first[:3], outcome(r.handle(context.Background(), r.requests[3]))}
+		}, []string{"ok ", "ok ", "unknown COMPUTER_SELFTEST_RESERVATION_UNKNOWN "}},
+		{"start of an operation never selected", func(t *testing.T, r *selfTestWireRig) []string {
+			return []string{call(r, "computer.selftest.start", desktop.Request{RequestID: "start", OperationID: other, Body: body(t, r, "work")})}
+		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
+		{"start without a reservation", func(t *testing.T, r *selfTestWireRig) []string {
+			return []string{outcome(r.handle(context.Background(), r.requests[4])), fmt.Sprint(r.plan.calls, r.store.durablePlanStore.admits, r.store.durablePlanStore.saves)}
+		}, []string{`ok  {"operationId":"00000000-0000-4000-8000-000000000001","workspaceId":"work","computerGeneration":"3","planVersion":"4","status":"unknown","steps":[]}`, "0 0 0"}},
+		{"start repeated after its reservation was consumed", func(t *testing.T, r *selfTestWireRig) []string {
+			_, _ = r.handle(context.Background(), r.requests[1])
+			_, _ = r.handle(context.Background(), r.requests[3])
+			first := outcome(r.handle(context.Background(), r.requests[4]))
+			return []string{first[:3], outcome(r.handle(context.Background(), r.requests[4])), fmt.Sprint(r.plan.calls, r.store.durablePlanStore.admits, r.store.durablePlanStore.saves)}
+		}, []string{"ok ", `ok  {"operationId":"00000000-0000-4000-8000-000000000001","workspaceId":"work","computerGeneration":"3","planVersion":"4","status":"partial","steps":[{"name":"scratch","status":"pass","operationId":"00000000-0000-4000-8000-000000000001"},{"name":"write","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-write"},{"name":"edit","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-edit"},{"name":"mutation read","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-edit"},{"name":"catalogue","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-catalogue"},{"name":"bootstrap","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-bootstrap"},{"name":"list","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-list"},{"name":"read","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-read"},{"name":"search","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-search"},{"name":"directory search","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-directory-search"},{"name":"cleanup","status":"pass","operationId":"00000000-0000-4000-8000-000000000001"},{"name":"shell","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-quick"},{"name":"shell cancel","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-cancel"},{"name":"git availability","status":"pass","operationId":"00000000-0000-4000-8000-000000000001-st4-git-version"},{"name":"git and hooks","status":"not_tested"}]}`, "14 1 1"}},
+		{"observe outside the approved workspaces", func(t *testing.T, r *selfTestWireRig) []string {
+			version := "4"
+			raw, _ := json.Marshal(wire.ComputerSelfTestObserve{OperationId: r.id, WorkspaceId: "other", ComputerGeneration: r.open.Publication.Generation, PlanVersion: &version})
+			return []string{call(r, "computer.selftest.observe", desktop.Request{RequestID: "observe", Body: raw})}
+		}, []string{"unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE "}},
+		{"history outside the approved workspaces", func(t *testing.T, r *selfTestWireRig) []string {
+			return []string{call(r, "computer.selftest.history", desktop.Request{RequestID: "history", Body: history(t, "other")}),
+				call(r, "computer.selftest.marker.history", desktop.Request{RequestID: "markers", Body: history(t, "other")})}
+		}, []string{"unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE ", "unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE "}},
+		{"history whose journal listing fails", func(t *testing.T, r *selfTestWireRig) []string {
+			r.store.err = errors.New("controlled listing failure")
+			return []string{outcome(r.handle(context.Background(), r.requests[2])), outcome(r.handle(context.Background(), r.requests[0]))}
+		}, []string{"unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE ", "unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE "}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			r := newSelfTestWireRig(t)
+			if got := scenario.run(t, r); !reflect.DeepEqual(got, scenario.want) {
+				t.Fatalf("outcomes changed\n got %q\nwant %q", got, scenario.want)
+			}
+		})
 	}
 }

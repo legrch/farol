@@ -48,5 +48,5 @@ func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *conn
 		_, err := s.root.settingsAuthority(ctx, requested)
 		return err
 	}
-	return &durableSelfTestExecution{binding: binding, repository: repo, preflight: preflight, gate: &s.mutations.selfTestParent, ledger: s.mutations, execution: &selfTestExecution{owner: plan, version: 4}, originSlot: slot, originPublication: publication}, nil
+	return &durableSelfTestExecution{binding: binding, repository: repo, preflight: preflight, gate: s.mutations.selftest, ledger: s.mutations, execution: &selfTestExecution{owner: plan, version: 4}, originSlot: slot, originPublication: publication}, nil
 }

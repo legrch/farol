@@ -29,7 +29,7 @@ type recordDouble struct {
 	attempt          *Attempt
 	pending, settled bool
 	failure          error
-	owner            any
+	owner            *port.RunToken
 }
 
 func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]*recordDouble{}} }
@@ -86,6 +86,15 @@ func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = 
 func (h ledgerHeld) State() *ledger.State           { return &h.l.state }
 func (h ledgerHeld) ScratchPending() bool           { return h.l.scratch }
 func (h ledgerHeld) Len() int                       { return len(h.l.records) }
+func (h ledgerHeld) Records() func(func(string, ledger.Entry, *port.RunToken) bool) {
+	return func(yield func(string, ledger.Entry, *port.RunToken) bool) {
+		for id, r := range h.l.records {
+			if !yield(id, h.Entry(id), r.owner) {
+				return
+			}
+		}
+	}
+}
 func (h ledgerHeld) Attempts() func(func(string, *Attempt) bool) {
 	return func(yield func(string, *Attempt) bool) {
 		for id, r := range h.l.records {
@@ -247,5 +256,19 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	}
 	if out, err := c.Drain(ctx, DrainCommand{}); err != nil || out == nil {
 		t.Fatal("drain without a ledger has nothing to do")
+	}
+}
+
+// The staging facts an attempt reports are its retained state, read as is.
+func TestAttemptProcessStagingFacts(t *testing.T) {
+	done := make(chan struct{})
+	result := &TerminalResult{Intent: Intent{Seal: Seal{Write: true}}, Observation: Observation{GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupUnverified}}
+	got := Fixture{Result: result, Publication: "durable", CollectionDone: done, CancelUnknown: true, CollectionErr: errors.New("lost")}.Attempt().Process()
+	if !got.Result || got.Service || !got.Published || !got.CollectionFailed || !got.CancelUnknown || !got.GroupConfirmed || got.DescendantConfirmed || !got.Write || got.Collection != (<-chan struct{})(done) || !got.Unknown {
+		t.Fatal("staging facts misread", got)
+	}
+	got = Fixture{}.Attempt().Process()
+	if got.Result || got.Published || got.GroupConfirmed || got.Write || got.Collection != nil || !got.Unknown {
+		t.Fatal("empty attempt reported facts", got)
 	}
 }

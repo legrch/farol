@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"testing"
 	"time"
 
@@ -57,7 +58,7 @@ func TestSelfTestMarkerLivePermitNeverComesFromRestoredMarker(t *testing.T) {
 	b := state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 2}
 	marker, _ := state.RestoreSelfTestMarker(b, state.SelfTestMarkerSelected)
 	store := &durablePlanStore{marker: marker}
-	owner := &durableSelfTestExecution{binding: b, preflight: func(context.Context) error { return nil }, gate: &selfTestParentGate{}}
+	owner := &durableSelfTestExecution{binding: b, preflight: func(context.Context) error { return nil }, gate: newTestParent()}
 	if owner.admitMarker(context.Background(), store) || owner.hasLiveMarker() || store.markerAdmissions != 1 {
 		t.Fatal("restored marker granted a permit")
 	}
@@ -76,7 +77,7 @@ func TestSelfTestMarkerPostWriteRefusalDoesNotPublishPermit(t *testing.T) {
 			return errors.New("slot changed")
 		}
 		return nil
-	}, gate: &selfTestParentGate{}}
+	}, gate: newTestParent()}
 	if owner.admitMarker(context.Background(), store) || owner.hasLiveMarker() || store.markerAdmissions != 1 {
 		t.Fatal("unconfirmed marker granted a permit")
 	}
@@ -96,7 +97,7 @@ func TestSelfTestReservationPostWriteRefusalDoesNotPublishPermit(t *testing.T) {
 			return errors.New("slot changed")
 		}
 		return nil
-	}, execution: &selfTestExecution{owner: plan, version: 2}, gate: &selfTestParentGate{}}
+	}, execution: &selfTestExecution{owner: plan, version: 2}, gate: newTestParent()}
 	if owner.reserveForStart(context.Background()) || store.admits != 1 {
 		t.Fatal("unconfirmed reservation granted")
 	}
@@ -108,14 +109,14 @@ func TestSelfTestReservationPostWriteRefusalDoesNotPublishPermit(t *testing.T) {
 func TestSelfTestMarkerShutdownJoinsOriginalWrite(t *testing.T) {
 	b := state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 2}
 	store := &blockingMarkerStore{durablePlanStore: &durablePlanStore{}, entered: make(chan struct{}), release: make(chan struct{})}
-	gate := &selfTestParentGate{}
+	gate := newTestParent()
 	owner := &durableSelfTestExecution{binding: b, preflight: func(ctx context.Context) error { return ctx.Err() }, gate: gate}
 	result := make(chan bool, 1)
 	go func() { result <- owner.admitMarker(context.Background(), store) }()
 	<-store.entered
-	gate.stop()
+	stopParent(gate)
 	joined := make(chan struct{})
-	go func() { gate.wait(); close(joined) }()
+	go func() { waitParent(gate); close(joined) }()
 	select {
 	case <-joined:
 		t.Fatal("shutdown passed in-flight marker")
@@ -126,7 +127,7 @@ func TestSelfTestMarkerShutdownJoinsOriginalWrite(t *testing.T) {
 		t.Fatal("cancelled write granted permit")
 	}
 	<-joined
-	if gate.disposition() != "operation_unknown" {
+	if selftestsvc.FixtureOf(gate).Parent() != "operation_unknown" {
 		t.Fatal("lost marker not fenced")
 	}
 }
@@ -250,14 +251,14 @@ func TestSelfTestStartWithoutReservationNeverAcquiresPermitLater(t *testing.T) {
 func TestSelfTestReservationJoinsShutdownWithoutExecuting(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	binding := state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: ids.run, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 1}
-	store, plan, gate := &durablePlanStore{}, &durablePlanFake{ids: ids}, &selfTestParentGate{}
+	store, plan, gate := &durablePlanStore{}, &durablePlanFake{ids: ids}, newTestParent()
 	owner := &durableSelfTestExecution{binding: binding, repository: store, gate: gate, preflight: func(context.Context) error { return nil }, execution: &selfTestExecution{owner: plan}}
-	if !owner.reserveForStart(context.Background()) || gate.disposition() != "pending_operation" {
+	if !owner.reserveForStart(context.Background()) || selftestsvc.FixtureOf(gate).Parent() != "pending_operation" {
 		t.Fatal("reservation did not retain gate")
 	}
-	gate.stop()
-	gate.wait()
-	if gate.disposition() != "operation_unknown" || plan.calls != 0 || store.saves != 0 {
+	stopParent(gate)
+	waitParent(gate)
+	if selftestsvc.FixtureOf(gate).Parent() != "operation_unknown" || plan.calls != 0 || store.saves != 0 {
 		t.Fatal("shutdown erased or dispatched reservation")
 	}
 	if out := owner.executeReserved(context.Background()); out.Status != "unknown" || plan.calls != 0 {
@@ -269,14 +270,14 @@ func TestSelfTestShutdownWaitsForOriginalReservationIO(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	binding := state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: ids.run, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 1}
 	store := &blockingReservationStore{durablePlanStore: &durablePlanStore{}, entered: make(chan struct{}), release: make(chan struct{})}
-	gate, plan := &selfTestParentGate{}, &durablePlanFake{ids: ids}
+	gate, plan := newTestParent(), &durablePlanFake{ids: ids}
 	owner := &durableSelfTestExecution{binding: binding, repository: store, gate: gate, preflight: func(context.Context) error { return nil }, execution: &selfTestExecution{owner: plan}}
 	reserved := make(chan bool, 1)
 	go func() { reserved <- owner.reserveForStart(context.Background()) }()
 	<-store.entered
-	gate.stop()
+	stopParent(gate)
 	joined := make(chan struct{})
-	go func() { gate.wait(); close(joined) }()
+	go func() { waitParent(gate); close(joined) }()
 	select {
 	case <-joined:
 		t.Fatal("shutdown crossed pending reservation")
@@ -291,7 +292,7 @@ func TestSelfTestShutdownWaitsForOriginalReservationIO(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("reservation was not joined")
 	}
-	if gate.disposition() != "operation_unknown" || plan.calls != 0 {
+	if selftestsvc.FixtureOf(gate).Parent() != "operation_unknown" || plan.calls != 0 {
 		t.Fatal("reservation outcome erased or executed")
 	}
 }
@@ -299,13 +300,13 @@ func TestSelfTestShutdownWaitsForOriginalReservationIO(t *testing.T) {
 func TestSelfTestReservationExpiryPreservesUnknown(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	binding := state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: ids.run, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 1}
-	store, plan, gate := &durablePlanStore{}, &durablePlanFake{ids: ids}, &selfTestParentGate{}
+	store, plan, gate := &durablePlanStore{}, &durablePlanFake{ids: ids}, newTestParent()
 	owner := &durableSelfTestExecution{binding: binding, repository: store, gate: gate, preflight: func(context.Context) error { return nil }, execution: &selfTestExecution{owner: plan}, reservationBudget: 20 * time.Millisecond}
 	if !owner.reserveForStart(context.Background()) {
 		t.Fatal("reservation refused")
 	}
-	gate.wait()
-	if gate.disposition() != "operation_unknown" || plan.calls != 0 || store.record == nil || store.record.Phase() != state.Prepared {
+	waitParent(gate)
+	if selftestsvc.FixtureOf(gate).Parent() != "operation_unknown" || plan.calls != 0 || store.record == nil || store.record.Phase() != state.Prepared {
 		t.Fatal("expiry changed or dispatched history")
 	}
 	if out := owner.executeReserved(context.Background()); out.Status != "unknown" || plan.calls != 0 {
@@ -316,13 +317,13 @@ func TestSelfTestReservationExpiryPreservesUnknown(t *testing.T) {
 func TestSelfTestReservationPreflightFailureDoesNotPoisonGate(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	binding := state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: ids.run, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 1}
-	store, gate := &durablePlanStore{}, &selfTestParentGate{}
+	store, gate := &durablePlanStore{}, newTestParent()
 	owner := &durableSelfTestExecution{binding: binding, repository: store, gate: gate, preflight: func(context.Context) error { return errors.New("unavailable") }, execution: &selfTestExecution{owner: &durablePlanFake{ids: ids}}}
 	if owner.reserveForStart(context.Background()) {
 		t.Fatal("failed preflight admitted")
 	}
-	gate.wait()
-	if gate.disposition() != "settled" || store.admits != 0 {
+	waitParent(gate)
+	if selftestsvc.FixtureOf(gate).Parent() != "settled" || store.admits != 0 {
 		t.Fatal("pre-admission refusal poisoned gate")
 	}
 }
@@ -375,7 +376,7 @@ func TestDurableSelfTestAdmissionPrecedesEveryChildAndNeverReplays(t *testing.T)
 func TestDurableSelfTestLostParentAdmissionFencesAnotherRun(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	binding := state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: ids.run, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 1}
-	store, owner, gate := &durablePlanStore{admitErr: errors.New("lost admission")}, &durablePlanFake{ids: ids}, &selfTestParentGate{}
+	store, owner, gate := &durablePlanStore{admitErr: errors.New("lost admission")}, &durablePlanFake{ids: ids}, newTestParent()
 	makeExecution := func() *durableSelfTestExecution {
 		return &durableSelfTestExecution{binding: binding, repository: store, preflight: func(context.Context) error { return nil }, gate: gate, execution: &selfTestExecution{owner: owner}}
 	}

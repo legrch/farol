@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"testing"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -62,15 +64,19 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	if _, err := s.Open(context.Background(), "open", input); err != nil {
 		t.Fatal(err)
 	}
-	s.mutations.stageBaseline, s.mutations.stageOwner, s.mutations.stageLifetime = true, &computerStageOwner{}, context.Background()
+	withStaging(s.mutations, true, &computerStageOwner{}, context.Background())
 	run, err := s.mutations.beginSelfTestRun(context.Background(), runID, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
-	run.scratchIdentity, run.scratchCustody = dirID, &fileWorkspaceHold{}
-	run.fixtureFileIdentity, run.fixtureCustody = fileID, &fileWorkspaceHold{}
-	run.fixtureFileHash, run.fixtureEditStarted, run.fixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
-	s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", stageScratch: true, scratchCreated: true, settled: true, selfTestRun: run}
+	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity, f.ScratchCustody = dirID, &fileWorkspaceHold{} })
+	editRun(run, func(f *selftestsvc.RunFixture) {
+		f.FixtureFileIdentity, f.FixtureCustody = fileID, &fileWorkspaceHold{}
+	})
+	editRun(run, func(f *selftestsvc.RunFixture) {
+		f.FixtureFileHash, f.FixtureEditStarted, f.FixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
+	})
+	s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", settled: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Created: true}.Attempt()}
 	ids, _ := selfTestIDsV3(runID)
 	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: "work", ids: ids, run: run}
 	result := plan.workspaceCheck(context.Background(), "directory search", ids.directorySearch)
@@ -129,16 +135,18 @@ func TestDiagnosticSearchAdapterRejectsOtherPathsBeforeCallingNative(t *testing.
 // Real connector/authority owners with injected native workspace and journal.
 func TestSelfTestWorkspaceCallsAreBoundToCurrentConnector(t *testing.T) {
 	s, run, _, _ := selfTestFileFixture(t)
-	run.scratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"}
-	run.scratchCustody = &fileWorkspaceHold{}
-	run.fixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
-	run.fixtureCustody = &fileWorkspaceHold{}
-	run.fixtureFileHash = selfTestFileHash(selfTestFileAfter)
-	run.fixtureEditStarted, run.fixtureOperation = true, "original-edit"
+	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"} })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchCustody = &fileWorkspaceHold{} })
+	editRun(run, func(f *selftestsvc.RunFixture) {
+		f.FixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
+	})
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace}}
 	connectorSlotHandle(t, s).Attachment().route.workspace = native
-	ids, _ := selfTestIDsV2(run.operation)
-	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: run.workspace, ids: ids, run: run}
+	ids, _ := selfTestIDsV2(run.Operation())
+	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: run.Workspace(), ids: ids, run: run}
 	for _, check := range []struct{ name, call string }{{"catalogue", ids.catalogue}, {"bootstrap", ids.bootstrap}, {"list", ids.list}, {"read", ids.read}} {
 		out := plan.workspaceCheck(context.Background(), check.name, check.call)
 		if out.Status != "pass" || out.Operation != check.call {
@@ -156,16 +164,18 @@ func TestSelfTestWorkspaceCallsAreBoundToCurrentConnector(t *testing.T) {
 
 func TestSelfTestCatalogueFailsWhenItsWorkspaceIsRefused(t *testing.T) {
 	s, run, _, _ := selfTestFileFixture(t)
-	run.scratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"}
-	run.scratchCustody = &fileWorkspaceHold{}
-	run.fixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
-	run.fixtureCustody = &fileWorkspaceHold{}
-	run.fixtureFileHash = selfTestFileHash(selfTestFileAfter)
-	run.fixtureEditStarted, run.fixtureOperation = true, "original-edit"
+	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"} })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchCustody = &fileWorkspaceHold{} })
+	editRun(run, func(f *selftestsvc.RunFixture) {
+		f.FixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
+	})
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
+	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace}, refuseRoot: true}
 	connectorSlotHandle(t, s).Attachment().route.workspace = native
-	ids, _ := selfTestIDsV2(run.operation)
-	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: run.workspace, ids: ids, run: run}
+	ids, _ := selfTestIDsV2(run.Operation())
+	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: run.Workspace(), ids: ids, run: run}
 	out := plan.workspaceCheck(context.Background(), "catalogue", ids.catalogue)
 	if out.Status != "fail" || out.Code != "WORKSPACE_PATH_REFUSED" {
 		t.Fatal("refused catalogue entry passed the self-test", out)
@@ -192,18 +202,22 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				if _, err := s.Open(context.Background(), "open", input); err != nil {
 					t.Fatal(err)
 				}
-				s.mutations.stageBaseline, s.mutations.stageOwner, s.mutations.stageLifetime = true, &computerStageOwner{}, context.Background()
+				withStaging(s.mutations, true, &computerStageOwner{}, context.Background())
 				const runID = "00000000-0000-4000-8000-000000000001"
 				run, err := s.mutations.beginSelfTestRun(context.Background(), runID, "work")
 				if err != nil {
 					t.Fatal(err)
 				}
-				run.scratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"}
-				run.scratchCustody = &fileWorkspaceHold{}
-				run.fixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
-				run.fixtureCustody = &fileWorkspaceHold{}
-				run.fixtureFileHash, run.fixtureEditStarted, run.fixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
-				s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", stageScratch: true, scratchCreated: true, settled: true, selfTestRun: run}
+				editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"} })
+				editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchCustody = &fileWorkspaceHold{} })
+				editRun(run, func(f *selftestsvc.RunFixture) {
+					f.FixtureFileIdentity = state.DirectoryIdentity{Device: "1", Inode: "20"}
+				})
+				editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
+				editRun(run, func(f *selftestsvc.RunFixture) {
+					f.FixtureFileHash, f.FixtureEditStarted, f.FixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
+				})
+				s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", settled: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Created: true}.Attempt()}
 				if scenario == "withdraw" {
 					wrapper.afterSearch = func() { access.approval.Generation++; access.PutApproval(access.approval) }
 				}

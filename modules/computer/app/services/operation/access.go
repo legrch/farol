@@ -14,8 +14,11 @@ import (
 type Access[P Record, A comparable] struct {
 	// Attempt is the record's attempt of kind A, the zero A for none.
 	Attempt func(P) A
-	// New is the pending record of a newly admitted attempt and its owner.
-	New func(A, any) P
+	// New is the pending record of a newly admitted attempt and the
+	// self-test run it keeps, nil for none.
+	New func(A, *port.RunToken) P
+	// Owner is the self-test run the record keeps, nil for none.
+	Owner func(P) *port.RunToken
 	// Failure is the error the record keeps.
 	Failure func(P) error
 	// Fail keeps a later error on the record without changing its phase.
@@ -37,7 +40,7 @@ type View[P Record, A comparable] struct {
 
 // NewView returns the view of l for attempt kind A.
 func NewView[P Record, A comparable](l *Ledger[P], a Access[P, A]) (*View[P, A], error) {
-	if l == nil || a.Attempt == nil || a.New == nil || a.Failure == nil || a.Fail == nil || a.Settle == nil || a.Claim == nil {
+	if l == nil || a.Attempt == nil || a.New == nil || a.Owner == nil || a.Failure == nil || a.Fail == nil || a.Settle == nil || a.Claim == nil {
 		return nil, ErrDependencies
 	}
 	return &View[P, A]{l: l, a: a}, nil
@@ -162,6 +165,27 @@ func (h *held[P, A]) Entries() ledger.Entries {
 		h.live()
 		l.entries(yield)
 	}
+}
+
+func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *port.RunToken) bool) {
+	v := h.live()
+	return func(yield func(string, ledger.Entry, *port.RunToken) bool) {
+		h.live()
+		for id, r := range v.l.records {
+			if !yield(id, entry(r), v.owner(r)) {
+				return
+			}
+		}
+	}
+}
+
+// owner is the run a record keeps; a key without a record keeps none.
+func (v *View[P, A]) owner(r P) *port.RunToken {
+	var missing P
+	if r == missing {
+		return nil
+	}
+	return v.a.Owner(r)
 }
 
 func (h *held[P, A]) Attempts() func(yield func(string, A) bool) {
