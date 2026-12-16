@@ -1198,7 +1198,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestparentgate.go",
       "detail": "conditions other than err != nil",
-      "amount": 2
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
