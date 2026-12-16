@@ -197,7 +197,7 @@ func priorsEligible(h port.LedgerHeld[*Attempt], skip string) bool {
 func own(h port.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
 	a, _ := h.Attempt(run.operation)
 	e := h.Entry(run.operation)
-	return a, e, a != nil && e.Edit != nil && a.created && ownerOf(h, run.operation) == run.Owner() && e.Phase == ledger.Settled
+	return a, e, a != nil && e.Edit != nil && a.st.created && ownerOf(h, run.operation) == run.Owner() && e.Phase == ledger.Settled
 }
 
 // fenced reports run current, idle, live and not cleaning up, with no stage

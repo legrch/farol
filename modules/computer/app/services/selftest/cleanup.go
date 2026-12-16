@@ -50,7 +50,7 @@ func (v *Service) BeginCleanup(ctx context.Context, cmd BeginCleanupCommand) (*B
 			return
 		}
 		a, e, ok := own(h, r)
-		if !ok || a.engine == nil || e.Edit.Workspace != r.workspace || e.Edit.Generation != cmd.Generation {
+		if !ok || a.st.engine == nil || e.Edit.Workspace != r.workspace || e.Edit.Generation != cmd.Generation {
 			return
 		}
 		eligible := true

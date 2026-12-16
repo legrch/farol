@@ -30,7 +30,7 @@ func (v *Service) BeginShell(ctx context.Context, cmd BeginShellCommand) (*Begin
 			return
 		}
 		a, e, ok := own(h, r)
-		if !ok || a.engine == nil || e.Edit.Path != r.scratchPath() || !cmd.Claim() {
+		if !ok || a.st.engine == nil || e.Edit.Path != r.scratchPath() || !cmd.Claim() {
 			return
 		}
 		out = v.call(ctx, r, r.enter(), false, nil)

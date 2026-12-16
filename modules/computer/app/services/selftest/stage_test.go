@@ -15,7 +15,7 @@ func TestBeginStageAdmitsTheOriginalAttemptOnce(t *testing.T) {
 	h := newHarness(t, context.Background())
 	a := h.admit(t, nil, original)
 	out, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original, Workspace: "work"})
-	if err != nil || !a.attempted {
+	if err != nil || !a.st.attempted {
 		t.Fatal("original attempt refused", err)
 	}
 	lease := out.Stage
@@ -82,7 +82,7 @@ func TestBeginStageRefusesWhatIsNotTheOriginalAttempt(t *testing.T) {
 		if lease, err := h.v.BeginStage(context.Background(), cmd); lease != nil || !errors.Is(err, ErrUnavailable) || h.v.s.stagePending != pending {
 			t.Fatal("stage admitted", name)
 		}
-		if r := h.l.records[original]; r != nil && r.attempt != nil && r.attempt.attempted {
+		if r := h.l.records[original]; r != nil && r.attempt != nil && r.attempt.st.attempted {
 			t.Fatal("refused stage consumed the original attempt", name)
 		}
 	}
@@ -115,7 +115,7 @@ func TestWaitStageJoinsTheHeldStageAndEveryPendingAttempt(t *testing.T) {
 		default:
 			t.Fatal("wait did not join the attempt")
 		}
-		if !a.created {
+		if !a.st.created {
 			t.Fatal("creation not kept")
 		}
 	})

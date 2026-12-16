@@ -9,22 +9,30 @@ import (
 )
 
 // Attempt is the self-test part of one scratch creation record: the edit
-// identity its record is created with, then its original attempt, whose
-// fields L guards. The rules read the identity from the record's entry.
+// identity its record is created with, then its original attempt. The rules
+// read the identity from the record's entry. The attempt's state lives
+// behind one pointer, so every copy of an Attempt is the same attempt.
 type Attempt struct {
 	workspace, path string
 	generation      uint64
-	done            chan struct{} // closed when the original attempt ended, terminal publication included
-	created         bool          // the original creation completed durably
-	attempted       bool          // sticky once the original staging attempt is entered
+	st              *attempt // nil for an Attempt not built by NewAttempt
+}
+
+// attempt is the original attempt's state; L guards it.
+type attempt struct {
+	done      chan struct{} // closed when the original attempt ended, terminal publication included
+	admitted  bool          // sticky once one admission inserted a record for the attempt
+	created   bool          // the original creation completed durably
+	attempted bool          // sticky once the original staging attempt is entered
 	// engine is the original attempt's owner engine, kept for its
 	// observation. This service never calls it and reads only its presence.
 	engine any
 }
 
-// NewAttempt is the pending scratch attempt of one creation.
+// NewAttempt is the pending scratch attempt of one creation. It is
+// admitted at most once.
 func NewAttempt(workspace, path string, generation uint64) *Attempt {
-	return &Attempt{workspace: workspace, path: path, generation: generation, done: make(chan struct{})}
+	return &Attempt{workspace: workspace, path: path, generation: generation, st: &attempt{done: make(chan struct{})}}
 }
 
 // Workspace, Path and Generation are the attempt's edit identity.
@@ -124,22 +132,30 @@ type AdmitScratchResult struct{ Admitted bool }
 // AdmitScratch rechecks every exclusion, the ledger ceiling included, and
 // inserts the pending record in one critical section; the view claims the
 // operation ID after L is released. Any refusal returns ErrUnavailable and
-// inserts and claims nothing. An admitted record whose claim was refused is
-// returned admitted with that refusal: the caller must finish it.
+// inserts and claims nothing. An attempt not built by NewAttempt, one
+// already admitted once, under any ID, or one whose path is not the
+// operation's scratch path is refused. An admitted record whose claim was
+// refused is returned admitted with that refusal: the caller must finish it.
 func (v *Service) AdmitScratch(ctx context.Context, cmd AdmitScratchCommand) (*AdmitScratchResult, error) {
-	if cmd.Attempt == nil {
+	a := cmd.Attempt
+	if a == nil || a.st == nil {
 		return &AdmitScratchResult{}, ErrUnavailable
 	}
 	s, run := v.s, cmd.Run
-	refusal, err := v.ledger.Admit(ctx, port.LedgerAdmission[*Attempt]{OperationID: cmd.OperationID, Attempt: cmd.Attempt, Owner: run.Owner(),
+	refusal, err := v.ledger.Admit(ctx, port.LedgerAdmission[*Attempt]{OperationID: cmd.OperationID, Attempt: a, Owner: run.Owner(),
 		Decide: func(h port.LedgerHeld[*Attempt]) ledger.Refusal {
+			if a.st.admitted || a.path != mutation.ScratchPath(cmd.OperationID) {
+				return ledger.Staging
+			}
 			// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
-			if !s.staging() || s.stageClosed || s.stagePending || s.closed(h.State()) || !h.Entry(cmd.OperationID).Missing || ledger.Full(h.Len()) || s.run != run || run != nil && (run.state != s || run.operation != cmd.OperationID || run.workspace != cmd.Attempt.workspace || run.ctx.Err() != nil) {
+			if !s.staging() || s.stageClosed || s.stagePending || s.closed(h.State()) || !h.Entry(cmd.OperationID).Missing || ledger.Full(h.Len()) || s.run != run || run != nil && (run.state != s || run.operation != cmd.OperationID || run.workspace != a.workspace || run.ctx.Err() != nil) {
 				return ledger.Staging
 			}
 			if !priorsEligible(h, "") {
 				return ledger.Staging
 			}
+			// The view inserts the record in this critical section.
+			a.st.admitted = true
 			return ledger.Admitted
 		}})
 	if refusal != ledger.Admitted {
@@ -172,10 +188,10 @@ func (v *Service) FinishScratch(_ context.Context, cmd FinishScratchCommand) (*F
 		if a == nil || h.Entry(cmd.OperationID).Phase != ledger.Pending {
 			return
 		}
-		a.engine = cmd.Engine
+		a.st.engine = cmd.Engine
 		h.Finish(cmd.OperationID, ledger.Outcome{Failure: cmd.Failure, Settled: cmd.Settled})
-		a.created = cmd.Created
-		close(a.done)
+		a.st.created = cmd.Created
+		close(a.st.done)
 		finished = true
 	})
 	if !finished {
@@ -250,7 +266,7 @@ func (v *Service) ReadScratch(_ context.Context, q ReadScratchQuery) (*ReadScrat
 			out.Read = ScratchPending
 			return
 		}
-		out = ReadScratchResult{Read: ScratchEnded, Engine: a.engine, Failure: h.Failure(q.OperationID)}
+		out = ReadScratchResult{Read: ScratchEnded, Engine: a.st.engine, Failure: h.Failure(q.OperationID)}
 	})
 	return &out, nil
 }

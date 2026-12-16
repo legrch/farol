@@ -39,7 +39,7 @@ func (v *Service) BeginFile(ctx context.Context, cmd BeginFileCommand) (*BeginFi
 			return
 		}
 		a, e, ok := own(h, r)
-		if !ok || a.engine == nil || e.Edit.Workspace != r.workspace || cmd.Edit && (r.fixtureEditStarted || r.fixtureWriteHash != cmd.WriteHash || !r.fixtureFileIdentity.Valid() || r.fixtureCustody == nil) || !cmd.Edit && r.fixtureWriteStarted {
+		if !ok || a.st.engine == nil || e.Edit.Workspace != r.workspace || cmd.Edit && (r.fixtureEditStarted || r.fixtureWriteHash != cmd.WriteHash || !r.fixtureFileIdentity.Valid() || r.fixtureCustody == nil) || !cmd.Edit && r.fixtureWriteStarted {
 			return
 		}
 		if !priorsEligible(h, r.operation) {

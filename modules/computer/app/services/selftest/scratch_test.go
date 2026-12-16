@@ -118,7 +118,7 @@ func TestReadScratchReadsOnlyTheExactCreation(t *testing.T) {
 		t.Fatal("ended attempt", got)
 	}
 	select {
-	case <-a.done:
+	case <-a.st.done:
 	default:
 		t.Fatal("finish kept the attempt pending")
 	}
@@ -138,7 +138,45 @@ func TestFinishScratchEndsOnlyAPendingAttemptOnce(t *testing.T) {
 		t.Fatal("finished attempt finished again")
 	}
 	read, _ := h.v.ReadScratch(context.Background(), ReadScratchQuery{OperationID: original, Workspace: "work", Generation: 1})
-	if read.Read != ScratchEnded || read.Engine != engine || read.Failure != unknown || a.created || h.l.records[original].settled {
-		t.Fatal("second completion changed the original outcome", read, a.created, h.l.records[original].settled)
+	if read.Read != ScratchEnded || read.Engine != engine || read.Failure != unknown || a.st.created || h.l.records[original].settled {
+		t.Fatal("second completion changed the original outcome", read, a.st.created, h.l.records[original].settled)
 	}
+}
+
+func TestAdmitScratchConsumesAnAttemptOnce(t *testing.T) {
+	h := newHarness(t, context.Background())
+	a := h.admit(t, nil, original)
+	unknown := errors.New("outcome unknown")
+	if _, err := h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Engine: &struct{}{}, Failure: unknown, Settled: true}); err != nil {
+		t.Fatal(err)
+	}
+	first := *h.l.records[original]
+	admit := func(id string, attempt *Attempt) {
+		t.Helper()
+		if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{OperationID: id, Attempt: attempt}); !errors.Is(err, ErrUnavailable) || out.Admitted {
+			t.Fatal("attempt admitted", id, out, err)
+		}
+	}
+	// The settled attempt, under another ID, and a copy of it.
+	admit(other, a)
+	copied := *a
+	admit(other, &copied)
+	// The same attempt under its own ID once its record is gone.
+	delete(h.l.records, original)
+	admit(original, a)
+	h.l.records[original] = &first
+	// An attempt NewAttempt did not build, and a fresh one for another path.
+	admit(other, &Attempt{workspace: "work", path: mutation.ScratchPath(other), generation: 1})
+	admit(other, NewAttempt("work", mutation.ScratchPath(original), 1))
+
+	if r := h.l.records[original]; *r != first || r.attempt != a || !r.settled || r.failure != unknown {
+		t.Fatal("first record changed", r)
+	}
+	if _, found := h.l.records[other]; found || len(h.l.claims) != 1 {
+		t.Fatal("refused attempt inserted or claimed", h.l.claims)
+	}
+	if out, err := h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: other, Settled: true}); out != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("refused attempt finished")
+	}
+	h.admit(t, nil, other)
 }

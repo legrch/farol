@@ -15,21 +15,25 @@ import (
 
 // AttemptFixture is a scratch attempt's state.
 type AttemptFixture struct {
-	Workspace, Path    string
-	Generation         uint64
-	Done               chan struct{}
-	Created, Attempted bool
-	Engine             any
+	Workspace, Path              string
+	Generation                   uint64
+	Done                         chan struct{}
+	Admitted, Created, Attempted bool
+	Engine                       any
 }
 
 // Attempt is a new attempt in the fixture's state.
 func (f AttemptFixture) Attempt() *Attempt {
-	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, done: f.Done, created: f.Created, attempted: f.Attempted, engine: f.Engine}
+	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, st: &attempt{done: f.Done, admitted: f.Admitted, created: f.Created, attempted: f.Attempted, engine: f.Engine}}
 }
 
 // AttemptFixtureOf reads an attempt's state.
 func AttemptFixtureOf(a *Attempt) AttemptFixture {
-	return AttemptFixture{Workspace: a.workspace, Path: a.path, Generation: a.generation, Done: a.done, Created: a.created, Attempted: a.attempted, Engine: a.engine}
+	f := AttemptFixture{Workspace: a.workspace, Path: a.path, Generation: a.generation}
+	if a.st != nil {
+		f.Done, f.Admitted, f.Created, f.Attempted, f.Engine = a.st.done, a.st.admitted, a.st.created, a.st.attempted, a.st.engine
+	}
+	return f
 }
 
 // RunFixture is a run's guarded state.

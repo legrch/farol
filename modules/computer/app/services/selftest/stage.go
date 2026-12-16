@@ -58,7 +58,7 @@ func (v *Service) BeginStage(ctx context.Context, cmd BeginStageCommand) (*Begin
 		}
 		own, _ := h.Attempt(cmd.OperationID)
 		entry := h.Entry(cmd.OperationID)
-		if own == nil || entry.Edit == nil || cmd.Workspace != "" && entry.Edit.Workspace != cmd.Workspace || own.attempted || entry.Phase != ledger.Pending || entry.Process != nil || entry.Edit.Path != mutation.ScratchPath(cmd.OperationID) {
+		if own == nil || entry.Edit == nil || cmd.Workspace != "" && entry.Edit.Workspace != cmd.Workspace || own.st.attempted || entry.Phase != ledger.Pending || entry.Process != nil || entry.Edit.Path != mutation.ScratchPath(cmd.OperationID) {
 			return
 		}
 		owner := ownerOf(h, cmd.OperationID)
@@ -68,7 +68,7 @@ func (v *Service) BeginStage(ctx context.Context, cmd BeginStageCommand) (*Begin
 		if !priorsEligible(h, cmd.OperationID) {
 			return
 		}
-		own.attempted = true
+		own.st.attempted = true
 		s.stagePending = true
 		done := make(chan struct{})
 		s.stageDone = done
@@ -164,8 +164,8 @@ func (v *Service) WaitStage(_ context.Context, _ WaitStageCommand) (*WaitStageRe
 			attempts = append(attempts, s.run.callDone)
 		}
 		h.Attempts()(func(id string, a *Attempt) bool {
-			if h.Entry(id).Phase == ledger.Pending && a.done != nil {
-				attempts = append(attempts, a.done)
+			if h.Entry(id).Phase == ledger.Pending && a.st.done != nil {
+				attempts = append(attempts, a.st.done)
 			}
 			return true
 		})
