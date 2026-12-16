@@ -19,5 +19,13 @@ func (c *Contract) Cancel(ctx context.Context, request CancelRequest) (*CancelRe
 	if out == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_CANCEL_UNKNOWN", Unknown: true})
 	}
-	return &CancelResponse{Status: CancelStatus(out.Status)}, nil
+	return Cancelled(out), nil
+}
+
+// Cancelled maps one cancel acknowledgement; nil stays nil.
+func Cancelled(out *processsvc.CancelResponse) *CancelResponse {
+	if out == nil {
+		return nil
+	}
+	return &CancelResponse{Status: CancelStatus(out.Status)}
 }

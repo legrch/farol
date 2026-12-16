@@ -14,6 +14,8 @@ import (
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // CPU composition evidence: real connector admission, lease and compiler;
@@ -26,7 +28,7 @@ func (shellNeverQualified) Qualify(context.Context, nativeprocess.Command) error
 }
 
 type shellFactoryFixture struct {
-	factory       *connectorShellFactory
+	factory       *shellTestFactory
 	lease         *execution.Lease
 	connector     *computerConnector
 	access        *connectorJournalFixture
@@ -77,17 +79,17 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 	pin := func(path string) nativeprocess.ExecutablePin {
 		return nativeprocess.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
 	}
-	f := &connectorShellFactory{lifetime: context.Background(), clock: access.clock, protectedState: &nativeprocess.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, config: connectorShellConfig{
-		runtimeID: "shell-runtime", home: "/Users/owner", support: nativeprocess.RootScopedPlatformSupport{
+	f := &shellTestFactory{seam: shellinfra.Fixture{Lifetime: context.Background(), Clock: access.clock, Valid: desktop.ValidID, ProtectedState: &nativeprocess.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, Config: shellinfra.Config{
+		RuntimeID: "shell-runtime", Home: "/Users/owner", Support: nativeprocess.RootScopedPlatformSupport{
 			Backend: pin("/app/Farol.app/Contents/Resources/backend"), Watchdog: pin("/app/Farol.app/Contents/MacOS/helper"),
 			Mechanism: pin("/usr/bin/sandbox-exec"), Executables: []nativeprocess.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},
 			ProtectedBundle: &nativeprocess.ProtectedBundle{Path: "/app/Farol.app", Identity: authority.RootIdentity{Device: "1", Inode: "8"}},
-		}}}
+		}}}}
 	// Synthetic roots do not exist on disk; the live witness equals the saved pair.
-	f.rootIdentity = func(string) (authority.RootIdentity, error) {
+	f.seam.RootIdentity = func(string) (authority.RootIdentity, error) {
 		return authority.RootIdentity{Device: "1", Inode: "2"}, nil
 	}
-	f.scratch = func(ctx context.Context) (connectorShellScratch, error) {
+	f.seam.Scratch = func(ctx context.Context) (shellinfra.Scratch, error) {
 		if !native.unlocked() {
 			t.Fatal("scratch allocation under an owner lock")
 		}
@@ -96,9 +98,9 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 			t.Fatal("preparation did not retain the original deadline")
 		}
 		fixture.allocations++
-		return connectorShellScratch{path: "/private/tmp/farol-shell-cpu", identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
+		return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 	}
-	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation processsvc.Invocation) (processsvc.Selected, error) {
+	f.seam.Prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation processsvc.Invocation) (processsvc.Selected, error) {
 		if !native.unlocked() {
 			t.Fatal("preparation under an owner lock")
 		}
@@ -112,7 +114,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 			return nil, err
 		}
 		command.Environment = compiler.Environment(command.Write)
-		preparer, err := nativeprocess.NewPreparer(f.config.runtimeID, command, compiler, f.clock)
+		preparer, err := nativeprocess.NewPreparer(f.seam.Config.RuntimeID, command, compiler, f.seam.Clock)
 		if err != nil {
 			return nil, err
 		}
@@ -120,6 +122,18 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 	}
 	fixture.factory = f
 	return fixture
+}
+
+// shellTestFactory drives the infra shell Factory through its test seam and
+// classifies a refused preparation exactly as the process owner does.
+type shellTestFactory struct{ seam shellinfra.Fixture }
+
+func (f *shellTestFactory) selectShell(ctx context.Context, lease port.Execution, request connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+	prepared, workspace, err := f.seam.Factory().Select(ctx, lease, request)
+	if err != nil {
+		return nil, nil, connectorPreparationFailure(err)
+	}
+	return prepared, workspace, nil
 }
 
 func shellFactoryRequest() connectorShellRequest {
@@ -142,7 +156,7 @@ func TestConnectorShellFactoryUsesOriginalLeaseAndPolicy(t *testing.T) {
 		f.policy.Network != authority.NoNetwork || f.policy.Git != nativeprocess.RootScopedGit || f.policy.Scratch != "/private/tmp/farol-shell-cpu" {
 		t.Fatal("crossed root-owned inputs")
 	}
-	if f.policy.ProtectedState == nil || *f.policy.ProtectedState != *f.factory.protectedState {
+	if f.policy.ProtectedState == nil || *f.policy.ProtectedState != *f.factory.seam.ProtectedState {
 		t.Fatal("qualified state did not reach policy")
 	}
 	if f.invocation.RuntimeID != "shell-runtime" || f.invocation.SessionID != f.lease.Binding().SessionID || f.invocation.ModelID != "chatgpt" ||
@@ -206,8 +220,8 @@ func TestConnectorShellFactoryRefusesExpiredRevokedOrCancelledSelection(t *testi
 				case "before":
 					change()
 				case "scratch":
-					allocate := f.factory.scratch
-					f.factory.scratch = func(ctx context.Context) (connectorShellScratch, error) {
+					allocate := f.factory.seam.Scratch
+					f.factory.seam.Scratch = func(ctx context.Context) (shellinfra.Scratch, error) {
 						scratch, err := allocate(ctx)
 						change()
 						return scratch, err
@@ -225,16 +239,8 @@ func TestConnectorShellFactoryRefusesExpiredRevokedOrCancelledSelection(t *testi
 }
 
 func TestConnectorShellFactoryDoesNotReplaceMissingSupport(t *testing.T) {
-	if f, err := newConnectorShellFactory(context.Background(), connectorShellConfig{}, &computerClockFixture{}, port.Root{}); err == nil || f != nil {
+	if f, err := shellinfra.New(context.Background(), shellinfra.Config{}, &computerClockFixture{}, port.Root{}, desktop.ValidID); err == nil || f != nil {
 		t.Fatal("missing support enabled Shell")
-	}
-	if scratch, err := newConnectorShellScratch(nil); err == nil || scratch.path != "" {
-		t.Fatal("missing lifetime allocated scratch")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if scratch, err := newConnectorShellScratch(ctx); err == nil || scratch.path != "" {
-		t.Fatal("cancelled lifetime allocated scratch")
 	}
 }
 
@@ -276,7 +282,7 @@ func TestConnectorShellPreparationSanitizesScratchErrors(t *testing.T) {
 	for _, tc := range connectorPreparationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newShellFactoryFixture(t)
-			f.factory.scratch = func(context.Context) (connectorShellScratch, error) { return connectorShellScratch{}, tc.err }
+			f.factory.seam.Scratch = func(context.Context) (shellinfra.Scratch, error) { return shellinfra.Scratch{}, tc.err }
 			selected, observer, err := f.factory.selectShell(context.Background(), f.lease, shellFactoryRequest())
 			var failure *processct.Failure
 			if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Outcome != tc.outcome || failure.Retry != "never" || err.Error() != tc.code || f.preparations != 0 {
@@ -288,7 +294,7 @@ func TestConnectorShellPreparationSanitizesScratchErrors(t *testing.T) {
 
 func TestConnectorShellRefusesMissingStateBeforeAllocation(t *testing.T) {
 	f := newShellFactoryFixture(t)
-	f.factory.protectedState = nil
+	f.factory.seam.ProtectedState = nil
 	selected, observer, err := f.factory.selectShell(context.Background(), f.lease, shellFactoryRequest())
 	if err == nil || selected != nil || observer != nil || f.allocations != 0 || f.preparations != 0 {
 		t.Fatal("missing state reached native preparation")
@@ -299,7 +305,7 @@ func TestConnectorShellCommandCarriesLiveRootWitnessNotSavedPair(t *testing.T) {
 	f := newShellFactoryFixture(t)
 	live := authority.RootIdentity{Device: "16777233", Inode: "2"}
 	measured := ""
-	f.factory.rootIdentity = func(path string) (authority.RootIdentity, error) {
+	f.factory.seam.RootIdentity = func(path string) (authority.RootIdentity, error) {
 		measured = path
 		return live, nil
 	}
@@ -311,7 +317,7 @@ func TestConnectorShellCommandCarriesLiveRootWitnessNotSavedPair(t *testing.T) {
 		t.Fatal("Shell command used the saved pair instead of the live witness")
 	}
 	f = newShellFactoryFixture(t)
-	f.factory.rootIdentity = func(string) (authority.RootIdentity, error) {
+	f.factory.seam.RootIdentity = func(string) (authority.RootIdentity, error) {
 		return authority.RootIdentity{}, connectorProcessRefusal("PROCESS_WORKSPACE_ROOT_IDENTITY")
 	}
 	if selected, _, err := f.factory.selectShell(context.Background(), f.lease, shellFactoryRequest()); err == nil || selected != nil || f.preparations != 0 {

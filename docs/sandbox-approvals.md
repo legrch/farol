@@ -190,7 +190,7 @@ Existing admitted operations retain their captured policy, and a mode change is
 not a retrospective grant or retry permit. These source changes wire File API
 policy selection; they do not qualify a live root-scoped grant.
 
-The internal connector Shell factory in `boot/connectorshell.go` now composes
+The internal connector Shell factory in `modules/computer/infra/shell` now composes
 the original admitted lease with the supervised producer. It copies the current
 approval/grant under the existing owner, then performs native preparation outside
 the owner locks and within that same deadline. It selects the approved physical

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 )
 
 func TestSelfTestParentGateExcludesConcurrentAndUnknown(t *testing.T) {
@@ -118,8 +120,8 @@ func TestSelfTestCollectorJoinWaitsForOriginalOnly(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	known, unrelated := make(chan struct{}), make(chan struct{})
 	ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
-		ids.quick:   {process: &connectorProcessOperation{collectionDone: known}},
-		"unrelated": {process: &connectorProcessOperation{collectionDone: unrelated}},
+		ids.quick:   {process: processsvc.Fixture{CollectionDone: known}.Attempt()},
+		"unrelated": {process: processsvc.Fixture{CollectionDone: unrelated}.Attempt()},
 	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -147,7 +149,7 @@ func TestSelfTestCollectorJoinWaitsForVersionTwo(t *testing.T) {
 	ids, _ := selfTestIDsV2("00000000-0000-4000-8000-000000000001")
 	done := make(chan struct{})
 	ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
-		ids.cancel: {process: &connectorProcessOperation{collectionDone: done}},
+		ids.cancel: {process: processsvc.Fixture{CollectionDone: done}.Attempt()},
 	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()

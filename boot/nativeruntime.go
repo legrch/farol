@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 )
 
 // NativeLaunch is supplied by the trusted desktop launcher. The explicit create
@@ -43,7 +44,7 @@ type NativeLaunch struct {
 	SettingsMutations             bool
 	CodexRead                     *NativeCodexReadSelection
 	// Only Run's bounded inherited-host decoder constructs this selection.
-	shell *connectorShellConfig
+	shell *shellinfra.Config
 }
 type NativeRuntime struct {
 	cancel                   context.CancelFunc
@@ -239,9 +240,9 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if launch.shell != nil {
 			// Unsupported or changed native support withholds only Shell. The
 			// established file Computer keeps its own independently valid route.
-			factory, shellErr := newConnectorShellFactory(lifetime, *launch.shell, accessrepo.Clock{}, protectedComputerRoot(computer))
+			factory, shellErr := shellinfra.New(lifetime, *launch.shell, accessrepo.Clock{}, protectedComputerRoot(computer), desktop.ValidID)
 			if shellErr == nil {
-				runtime.connector.processes = factory.selectShell
+				runtime.connector.processes = factory.Select
 			}
 		}
 	}

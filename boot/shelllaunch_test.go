@@ -30,16 +30,16 @@ func TestShellLaunchSharedHostProjection(t *testing.T) {
 	if err != nil || config == nil {
 		t.Fatal(err)
 	}
-	if config.runtimeID != launch.ChildLaunchID || config.home != launch.Home || config.support.OS != "darwin" ||
-		config.support.ProtectedBundle.Path != "/Applications/Farol.app" || config.support.ProtectedBundle.Identity.Inode != "42" ||
-		config.support.Backend.SHA256 != strings.Repeat("c", 64) || config.watchdog.Executable != config.support.Watchdog ||
-		string(config.watchdog.Source) != "// Synthetic watchdog fixture; never executed.\n" || len(config.support.Executables) != 2 {
+	if config.RuntimeID != launch.ChildLaunchID || config.Home != launch.Home || config.Support.OS != "darwin" ||
+		config.Support.ProtectedBundle.Path != "/Applications/Farol.app" || config.Support.ProtectedBundle.Identity.Inode != "42" ||
+		config.Support.Backend.SHA256 != strings.Repeat("c", 64) || config.Watchdog.Executable != config.Support.Watchdog ||
+		string(config.Watchdog.Source) != "// Synthetic watchdog fixture; never executed.\n" || len(config.Support.Executables) != 2 {
 		t.Fatal("cross-language mapping changed")
 	}
 	for i := range raw {
 		raw[i] = 0
 	}
-	if config.support.ReleaseID != "fixture-release" {
+	if config.Support.ReleaseID != "fixture-release" {
 		t.Fatal("decoded selection retained mutable input")
 	}
 }
@@ -124,10 +124,10 @@ func TestShellLaunchSharedGitRuntimeProjection(t *testing.T) {
 	}
 	_, launch := shellLaunchFixture(t)
 	config, err := decodeShellLaunch(fixture.Payload, launch)
-	if err != nil || config == nil || config.support.GitRuntimeResources == nil {
+	if err != nil || config == nil || config.Support.GitRuntimeResources == nil {
 		t.Fatal("resource projection refused", err)
 	}
-	r := config.support.GitRuntimeResources
+	r := config.Support.GitRuntimeResources
 	if r.Git.Path != "/Library/Developer/CommandLineTools/usr/bin/git" || len(r.Files) != 2 || len(r.Directories) != 1 ||
 		r.Directories[0].Entries[0] != "description" {
 		t.Fatal("cross-language data resource mapping changed")

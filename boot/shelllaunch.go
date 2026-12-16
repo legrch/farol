@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -30,7 +31,7 @@ type shellLaunchPayload struct {
 
 func shellLaunchRefusal() error { return connectorProcessRefusal("SHELL_LAUNCH_METADATA_INVALID") }
 
-func decodeShellLaunch(raw []byte, launch NativeLaunch) (*connectorShellConfig, error) {
+func decodeShellLaunch(raw []byte, launch NativeLaunch) (*shellinfra.Config, error) {
 	if len(raw) == 0 || len(raw) > shellLaunchMaximumBytes || ipc.ValidateJSON(raw) != nil ||
 		!ipc.CanonicalFields(raw, reflect.TypeFor[shellLaunchPayload]()) ||
 		!launch.SettingsMutations || !desktop.ValidID(launch.HostLifetimeID) || !desktop.ValidID(launch.ChildLaunchID) {
@@ -57,6 +58,6 @@ func decodeShellLaunch(raw []byte, launch NativeLaunch) (*connectorShellConfig, 
 	if hex.EncodeToString(digest[:]) != payload.Support.WatchdogSourceSHA256 {
 		return nil, shellLaunchRefusal()
 	}
-	return &connectorShellConfig{runtimeID: launch.ChildLaunchID, home: launch.Home, support: payload.Support,
-		watchdog: nativeprocess.WatchdogSelection{Executable: payload.Support.Watchdog, Source: source, SourceSHA256: payload.Support.WatchdogSourceSHA256}}, nil
+	return &shellinfra.Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: payload.Support,
+		Watchdog: nativeprocess.WatchdogSelection{Executable: payload.Support.Watchdog, Source: source, SourceSHA256: payload.Support.WatchdogSourceSHA256}}, nil
 }

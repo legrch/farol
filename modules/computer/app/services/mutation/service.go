@@ -1,4 +1,10 @@
 // Package mutation owns request checking and one selected mutation attempt.
+// It has two roots. Service is the engine of ONE selected attempt: it checks,
+// executes, publishes and observes that one mutation and nothing else, so
+// the engine owns the name Service (ConnectorService is its connector
+// facade). Connector is the connector mutation operations of one root
+// (Mutate and Observe): it admits each attempt on the root's shared
+// operation ledger and gives it its own ConnectorService.
 package mutation
 
 import (

@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -122,7 +123,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	record := s.mutations.fixture().Records()[started.OperationId]
 	original := record.process
 	in, disposition := closeRecoveryFixture(t, s, in)
-	if disposition != "settled" || original.publication != publisher.digest {
+	if disposition != "settled" || processsvc.Inspect(original).Publication != publisher.digest {
 		t.Fatal("known process result did not settle Close", disposition)
 	}
 	start := s.start
@@ -140,7 +141,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	go func() { out, err := s.Open(context.Background(), "automatic", in); done <- openResult{out, err} }()
 	<-entered
 	if out, err := s.cancelProcess(context.Background(), originalSlot, "reserved-cancel", started.OperationId, started.Handle); out != nil || err == nil ||
-		original.cancelDone != nil || original.cancelling || s.root.claims().State("reserved-cancel") != fence.Absent {
+		processsvc.Inspect(original).CancelDone != nil || processsvc.Inspect(original).Cancelling || s.root.claims().State("reserved-cancel") != fence.Absent {
 		t.Error("control entered during recovery reservation", out, err)
 	}
 	close(release)
@@ -170,22 +171,22 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			case "unknown":
 				record.settled, want = false, "operation_unknown"
 			case "running":
-				record.process = &connectorProcessOperation{collectionDone: make(chan struct{})}
+				record.process = processsvc.Fixture{CollectionDone: make(chan struct{})}.Attempt()
 			case "cancelling":
-				record.process = &connectorProcessOperation{collectionDone: done, cancelling: true}
+				record.process = processsvc.Fixture{CollectionDone: done, Cancelling: true}.Attempt()
 			case "cancel-unknown":
-				record.process = &connectorProcessOperation{collectionDone: done, cancelUnknown: true}
+				record.process = processsvc.Fixture{CollectionDone: done, CancelUnknown: true}.Attempt()
 				want = "operation_unknown"
 			case "collection-error":
-				record.process = &connectorProcessOperation{collectionDone: done, collectionErr: errors.New("lost collection")}
+				record.process = processsvc.Fixture{CollectionDone: done, CollectionErr: errors.New("lost collection")}.Attempt()
 				want = "operation_unknown"
 			case "capturing":
-				record.process = &connectorProcessOperation{collectionDone: done, capturing: true}
+				record.process = processsvc.Fixture{CollectionDone: done, Capturing: true}.Attempt()
 			case "publication-unknown":
-				record.process = &connectorProcessOperation{collectionDone: done, publishAttempted: true}
+				record.process = processsvc.Fixture{CollectionDone: done, PublishAttempted: true}.Attempt()
 				want = "operation_unknown"
 			case "collector-missing":
-				record.process = &connectorProcessOperation{}
+				record.process = processsvc.Fixture{}.Attempt()
 				want = "operation_unknown"
 			case "frozen":
 				s.mutations.fixture().State().Frozen, want = true, "unavailable"

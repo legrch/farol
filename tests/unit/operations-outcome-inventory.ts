@@ -93,11 +93,10 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
     }
   };
   roots.forEach(discover);
-  // Computer's connector preparation converts failures in root composition,
-  // outside the module trees above. Scan these actual producers as well.
+  // The connector process operations, which classify preparation failures,
+  // live under modules/computer and are discovered above. Scan these actual
+  // producers as well.
   for (const file of [
-    "boot/connectorprocess.go",
-    "boot/connectorprocesswire.go",
     // New trusted Go ingress owners return lower-case outcome codes that
     // cannot be discovered from the module-domain error constants alone.
     "modules/computer/desktop/check/outcome.go",

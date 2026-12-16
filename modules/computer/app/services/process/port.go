@@ -1,4 +1,10 @@
 // Package process owns one selected process operation, not a task lifecycle.
+// It has two roots. Service is the engine of ONE selected process: it
+// prepares, starts, reads, cancels and captures that one child and nothing
+// else, so the engine owns the name Service and its Request and Response
+// types. Connector is the connector process operations of one root (Start,
+// Shell, Read, Cancel, Retain, Audit and Drain): it admits each attempt on
+// the root's shared operation ledger and gives it its own Service.
 package process
 
 import (
@@ -9,24 +15,43 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-// Execution is the SAME immutable lease selected before this operation. Neither
-// construction nor Binding grants admission. There is no renewal method here.
-type Execution interface {
-	port.ExecutionAccessRepository
-	Deadline() time.Time
-}
+// The launch types live in the process launch port; these names stay for the
+// process owners and producers that use them.
+type (
+	Execution       = port.Execution
+	Seal            = port.Seal
+	SpawnRequest    = port.Spawn
+	Prepared        = port.Prepared
+	RootState       = port.RootState
+	Cleanup         = port.Cleanup
+	SupervisorState = port.SupervisorState
+	Window          = port.Window
+	Observation     = port.Observation
+	CancelStatus    = port.CancelStatus
+	CancelReceipt   = port.CancelReceipt
+	Child           = port.Child
+	Invocation      = port.Invocation
+	Selected        = port.Selected
+	PolicyBound     = port.PolicyBound
+)
+
+const (
+	RootRunning       = port.RootRunning
+	RootExited        = port.RootExited
+	CleanupPending    = port.CleanupPending
+	CleanupConfirmed  = port.CleanupConfirmed
+	CleanupUnverified = port.CleanupUnverified
+	SupervisorRunning = port.SupervisorRunning
+	SupervisorExited  = port.SupervisorExited
+	SupervisorUnknown = port.SupervisorUnknown
+	CancelRequested   = port.CancelRequested
+	AlreadyTerminal   = port.AlreadyTerminal
+	CancelUnknown     = port.CancelUnknown
+)
 
 type Gate interface {
 	Lock()
 	Unlock()
-}
-
-// Seal is immutable correlation from a trusted prepared native launch. It is
-// never supplied by a request and is not itself permission or confinement proof.
-type Seal struct {
-	Digest, WorkspaceID, Root, Cwd string
-	RootIdentity                   authority.RootIdentity
-	Write                          bool
 }
 
 type Intent struct {
@@ -53,81 +78,6 @@ type ReservationReceipt struct {
 // The root journal owner supplies this port; this module does not add a journal.
 type Reservation interface {
 	Reserve(context.Context, Intent) (*ReservationReceipt, error)
-}
-
-type SpawnRequest struct {
-	Deadline time.Time
-	// Check re-observes the selected current owners after native preparation and
-	// immediately before the one start attempt, outside every app/owner gate.
-	Check func(context.Context) error
-}
-
-// Prepared is a selected launch, never a lookup by body IDs. Spawn is one attempt.
-// Its producer owns the exact child, output, deadline and cancellation request.
-// It must not automatically signal again after a refused/unknown signal.
-type Prepared interface {
-	Seal() Seal
-	Spawn(context.Context, SpawnRequest) (Child, error)
-}
-
-type RootState string
-
-const (
-	RootRunning RootState = "running"
-	RootExited  RootState = "exited"
-)
-
-type Cleanup string
-
-const (
-	CleanupPending    Cleanup = "pending"
-	CleanupConfirmed  Cleanup = "confirmed"
-	CleanupUnverified Cleanup = "unverified"
-)
-
-// SupervisorState describes the original execution owner, not its descendants.
-// Empty retains the legacy route without a supervisor witness. Exited requires
-// the original helper Wait and its complete, unfenced root/output report.
-type SupervisorState string
-
-const (
-	SupervisorRunning SupervisorState = "running"
-	SupervisorExited  SupervisorState = "exited"
-	SupervisorUnknown SupervisorState = "unknown"
-)
-
-type Window struct{ StdoutOffset, StderrOffset uint64 }
-type Observation struct {
-	Supervisor                                                                  SupervisorState
-	Handle                                                                      string
-	Root                                                                        RootState
-	Waited                                                                      bool
-	ExitCode                                                                    *int
-	ExitSignal                                                                  int
-	GroupCleanup, DescendantCleanup                                             Cleanup
-	Stdout, Stderr                                                              []byte
-	StdoutOffset, StderrOffset, StdoutNext, StderrNext                          uint64
-	StdoutBytes, StderrBytes                                                    uint64
-	OutputLimitReached, OutputDrained, CancelRequested, TimedOut, AuthorityLost bool
-}
-
-type CancelStatus string
-
-const (
-	CancelRequested CancelStatus = "requested"
-	AlreadyTerminal CancelStatus = "already_terminal"
-	CancelUnknown   CancelStatus = "unknown"
-)
-
-type CancelReceipt struct {
-	Handle string
-	Status CancelStatus
-}
-
-type Child interface {
-	Handle() string
-	Read(context.Context, Window) (*Observation, error)
-	Cancel(context.Context) (*CancelReceipt, error)
 }
 
 // ChildCompletion is an optional internal notification from the SAME child.
@@ -157,42 +107,10 @@ type Scope struct {
 	Write                             bool
 }
 
-// Invocation is the exact consumer-selected CLI input. AdmissionID must match
-// the selected lease's existing Grant.AuthorityID. Session/model are exact opaque
-// provider correlation, not entitlement, permission or latest-session lookup.
-type Invocation struct {
-	RuntimeID, SessionID, ModelID, AdmissionID string
-	Arguments                                  []string
-	Input                                      []byte
-}
-
-func (v Invocation) Clone() Invocation {
-	v.Arguments = append([]string(nil), v.Arguments...)
-	v.Input = append([]byte(nil), v.Input...)
-	return v
-}
-
-// Selected binds the prepared seal to an independent exact invocation copy.
-// Seal/Invocation/Scope are pure immutable value observations, never native IO.
-// Its digest covers runtime/session/model/admission, args/stdin and trusted
-// executable/environment/root policy. It never persists command text itself.
-type Selected interface {
-	Prepared
-	Invocation() Invocation
-}
-
 // InvocationPreparer constructs one immutable launch without process/provider
 // effects, journal publication or authority renewal. IO (if needed for read-only
 // preparation) runs outside owner callbacks. No unapproved executor fallback.
 type InvocationPreparer interface {
 	Scope() Scope
 	Prepare(context.Context, Invocation) (Selected, error)
-}
-
-// PolicyBound is a pure comparison with the SAME current coherent authority
-// snapshot. It runs under WithSnapshot and must perform no IO, evidence lookup,
-// admission or renewal. A prepared restrictive profile cannot use another
-// participant's broader policy just because cwd is still permitted.
-type PolicyBound interface {
-	MatchesPolicy(port.AccessSnapshot) bool
 }

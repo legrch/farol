@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -92,7 +93,7 @@ func (p *connectorSelfTestPlan) workspaceIDs() selfTestIDs { return p.ids }
 
 func selfTestFailure(name, operation string, err error) selfTestStep {
 	step := selfTestStep{Name: name, Status: "unknown", Operation: operation}
-	var unsettled *connectorMutationUnsettled
+	var unsettled *mutationsvc.Unsettled
 	if errors.As(err, &unsettled) {
 		return step
 	}
@@ -234,7 +235,7 @@ func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKin
 	record := held.Record(operation)
 	var done <-chan struct{}
 	if record != nil && record.process != nil {
-		done = record.process.collectionDone
+		done = record.process.CollectionDone()
 	}
 	held.Leave()
 	if done == nil {
@@ -248,7 +249,7 @@ func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKin
 	case <-done:
 	}
 	held = ledger.lockLedger()
-	settled := record != nil && record.process != nil && !record.pending && record.settled && record.process.collectionErr == nil && !record.process.cancelUnknown && record.process.publication != ""
+	settled := record != nil && record.process != nil && !record.pending && record.settled && record.process.CollectionErr() == nil && !record.process.CancelUnknown() && record.process.Publication() != ""
 	held.Leave()
 	if !settled {
 		step.Status = "unknown"

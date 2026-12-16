@@ -1,6 +1,9 @@
 package ledger
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func entries(list ...Entry) Entries {
 	return func(yield func(Entry) bool) {
@@ -65,6 +68,72 @@ func TestScratchPending(t *testing.T) {
 		{false, []Entry{{Phase: Settled}, pendingScratch, {Phase: Unsettled}}, true},
 	} {
 		if got := ScratchPending(test.stage, entries(test.list...)); got != test.want {
+			t.Fatal(test, got)
+		}
+	}
+}
+
+func TestAdmitConnectorMutationOrder(t *testing.T) {
+	for _, test := range []struct {
+		state   State
+		staging bool
+		exists  bool
+		size    int
+		want    Refusal
+	}{
+		{State{}, false, false, 0, Admitted},
+		{State{Draining: true}, false, false, Capacity - 1, Admitted},
+		{State{}, false, false, Capacity, Exhausted},
+		{State{}, false, true, Capacity, Exists},
+		{State{Reserved: true}, false, true, Capacity, Reserved},
+		{State{Frozen: true, Reserved: true}, false, true, Capacity, Frozen},
+		{State{Frozen: true, Reserved: true}, true, true, Capacity, Staging},
+	} {
+		if got := AdmitConnectorMutation(test.state, test.staging, test.exists, test.size); got != test.want {
+			t.Fatal(test, got)
+		}
+	}
+}
+
+func TestAdmitConnectorProcessOrder(t *testing.T) {
+	staged := []Entry{{Phase: Settled}, {Phase: Pending, Scratch: true}}
+	settled := []Entry{{Phase: Pending}, {Phase: Settled, Scratch: true}, {Missing: true, Scratch: true}}
+	for _, test := range []struct {
+		state   State
+		staging bool
+		list    []Entry
+		exists  bool
+		size    int
+		want    Refusal
+	}{
+		{State{}, false, settled, false, 0, Admitted},
+		{State{}, false, nil, false, Capacity - 1, Admitted},
+		{State{}, false, nil, false, Capacity, Exhausted},
+		{State{}, false, nil, true, Capacity, Exists},
+		{State{Reserved: true}, false, nil, true, Capacity, Reserved},
+		{State{Draining: true, Reserved: true}, false, nil, true, Capacity, Draining},
+		{State{Frozen: true, Draining: true}, false, nil, true, Capacity, Frozen},
+		{State{Frozen: true}, false, staged, true, Capacity, Staging},
+		{State{Frozen: true}, true, nil, true, Capacity, Staging},
+	} {
+		if got := AdmitConnectorProcess(test.state, test.staging, entries(test.list...), test.exists, test.size); got != test.want {
+			t.Fatal(test, got)
+		}
+	}
+}
+
+func TestStartBlocked(t *testing.T) {
+	for _, test := range []struct {
+		state State
+		want  bool
+	}{
+		{State{}, false},
+		{State{Retired: errors.New("retired")}, false},
+		{State{Frozen: true}, true},
+		{State{Draining: true}, true},
+		{State{Reserved: true}, true},
+	} {
+		if got := StartBlocked(test.state); got != test.want {
 			t.Fatal(test, got)
 		}
 	}

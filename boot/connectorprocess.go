@@ -2,314 +2,127 @@ package boot
 
 import (
 	"context"
-	"errors"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
-	"strconv"
 	"sync"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-	"github.com/legrch/farol/modules/computer/app/services/execution"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
+	processinfra "github.com/legrch/farol/modules/computer/infra/process"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// The SAME mutation repository supplies the existing process reservation. There
-// is no separate process journal, positive admission cache or handle registry.
-type connectorProcessRepository interface {
-	ConnectorProcessReservation(processsvc.ConnectorReservationScope) (processsvc.Reservation, error)
+// The shell request and selection names stay for the self-test paths.
+type connectorShellRequest = port.ShellInput       // temporary until P9
+type connectorShellSelection = port.ShellSelection // temporary until P9
+
+// connectorSlotPort is one live connector slot of this root as the
+// connector operations use it. It is comparable: two values are the same
+// connector incarnation exactly when they are equal.
+type connectorSlotPort struct {
+	slot *connectorSlot
+	s    *computerConnector
 }
 
-var _ connectorProcessRepository = (*mutationrepo.Repository)(nil)
-
-// Trusted root selects an already qualified producer using this exact lease.
-// Selection may inspect native inputs but MUST NOT reserve, spawn or signal.
-// It returns a fixed physical workspace observer, never a body-selected lookup.
-// Only independently selected native support supplies this caller. This join
-// alone grants no workspace access or native/release acceptance.
-type connectorProcessSelection func(context.Context, *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error)
-
-type connectorProcessOperation struct {
-	owner            *connectorSlot
-	origin           processsvc.ConnectorReservationScope
-	contract         *processct.Contract
-	service          *processsvc.Service
-	workspace        processsvc.ObservationWorkspace
-	capturing        bool
-	publishAttempted bool
-	result           *processsvc.TerminalResult
-	publication      string
-	publicationDone  chan struct{}
-	cancelling       bool
-	cancelUnknown    bool
-	cancelDone       chan struct{}
-	collectionDone   chan struct{}
-	collectionErr    error
-	auditCommand     processsvc.AuditCommand
-	auditOnce        sync.Once
-	auditDone        chan struct{}
-	auditMu          sync.Mutex
-	auditFinal       bool
-	auditDetails     processsvc.AuditDetails
-	auditAvailable   bool
+func (s *computerConnector) processSlot(slot *connectorSlot) port.Slot {
+	return connectorSlotPort{slot: slot, s: s}
 }
 
-func connectorProcessRefusal(code string) error {
-	return &processct.Failure{Code: code, Outcome: "refused", Retry: "never"}
+func (p connectorSlotPort) Host() port.ConnectorHost                 { return p.slot.Host() }
+func (p connectorSlotPort) Publication() connectordomain.Publication { return p.slot.Publication() }
+func (p connectorSlotPort) Execution() connectordomain.Execution     { return p.slot.Execution() }
+func (p connectorSlotPort) Binding() connectordomain.Binding         { return p.slot.Binding() }
+func (p connectorSlotPort) Sealed() authority.Approval               { return p.slot.Attachment().route.sealed }
+func (p connectorSlotPort) Routed() bool {
+	return p.slot != nil && p.s != nil && p.s.root != nil && p.slot.Attachment().route != nil && p.slot.Attachment().route.issuer != nil
 }
-
-func connectorProcessUnknown() error {
-	return &processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}
+func (p connectorSlotPort) Ready() bool {
+	return p.slot != nil && p.s != nil && p.s.root != nil && p.s.mutations != nil && p.s.mutations.computer == p.s.root &&
+		p.slot.Attachment().guard != nil && p.slot.Attachment().guard.root == p.s.root && p.slot.Attachment().route != nil && p.slot.Attachment().route.issuer != nil
 }
-
-// Preparation never discloses an underlying message, command, path or source.
-// Only these closed facts can cross the selection wrappers. Uncertain outcomes
-// remain uncertain, and no classification grants permission to retry.
-func connectorPreparationFailure(err error) error {
-	code, unknown := "PROCESS_PREPARATION_UNAVAILABLE", false
-	reason := ""
-	var contract *processct.Failure
-	var service *processsvc.Failure
-	var denied *authority.Failure
-	var native *processsvc.NativeFailure
-	switch {
-	case errors.As(err, &contract) && contract != nil:
-		code, unknown = contract.Code, contract.Outcome == "outcome_unknown"
-		reason = contract.NativeRefusalReason
-	case errors.As(err, &service) && service != nil:
-		code, unknown = service.Code, service.Unknown
-		reason = string(service.NativeRefusalReason)
-	case errors.As(err, &denied) && denied != nil:
-		code = denied.Code
-	case errors.As(err, &native) && native != nil:
-		unknown = native.Unknown
-		if native.FilesystemUnsupported {
-			code = "PROCESS_FILESYSTEM_UNSUPPORTED"
-		}
-		if unknown {
-			code = "PROCESS_OUTCOME_UNKNOWN"
-		}
-	case errors.Is(err, context.DeadlineExceeded):
-		code = "PROCESS_PREPARATION_DEADLINE"
-	case errors.Is(err, context.Canceled):
-		code = "PROCESS_CANCELLED"
-	}
-	switch code {
-	case "PROCESS_PREPARATION_UNAVAILABLE", "PROCESS_PREPARATION_POLICY_MISMATCH", "PROCESS_FILESYSTEM_UNSUPPORTED",
-		"PROCESS_PREPARATION_WORKSPACE_STALE", "PROCESS_PREPARATION_SCOPE_REFUSED",
-		"PROCESS_PREPARATION_DEADLINE", "PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
-		"PROCESS_CANCELLED", "PROCESS_NATIVE_REFUSED", "PROCESS_PREPARATION_UNKNOWN", "PROCESS_OUTCOME_UNKNOWN",
-		"AUTHORITY_EXPIRED", "AUTHORITY_OWNER_MISMATCH", "AUTHORITY_TASK_MISMATCH",
-		"AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_INFLATION_DENIED", "AUTHORITY_NETWORK_DENIED",
-		"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_COMMAND_DENIED", "AUTHORITY_PATH_DENIED",
-		"AUTHORITY_MUTATION_OWNERSHIP_DENIED", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-		"COMPUTER_PARTICIPANT_NOT_FOUND", "COMPUTER_APPROVAL_NOT_FOUND", "WORKSPACE_REQUEST_CANCELLED":
-	default:
-		code = "PROCESS_PREPARATION_UNAVAILABLE"
-		if unknown {
-			code = "PROCESS_OUTCOME_UNKNOWN"
-		}
-	}
-	outcome := "refused"
-	if unknown {
-		outcome = "outcome_unknown"
-	}
-	return &processct.Failure{Code: code, Outcome: outcome, Retry: "never", NativeRefusalReason: processct.NativeRefusalReason(code, reason)}
-}
-
-func (s *computerConnector) processSlot(slot *connectorSlot) bool {
-	return s != nil && s.root != nil && s.clock != nil && s.mutations != nil && s.mutations.computer == s.root &&
-		slot != nil && slot.Attachment().guard != nil && slot.Attachment().guard.root == s.root && slot.Attachment().route != nil && slot.Attachment().route.issuer != nil &&
-		slot.Host().ProfileID == s.root.peer.ProfileId
-}
-
-// startProcess joins the existing current connector, execution issuer, shared
-// operation ledger and durable reservation before ONE selected Start. Requests
-// cannot inject a lease, scope, journal or replacement producer. This unexported
-// composition method is shared by the optional wire adapter; startup without
-// qualified native support supplies no process producer.
-func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*processct.StartResponse, error) {
-	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, processsvc.AuditCommand{})
-}
-
-func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processct.StartResponse, error) {
-	return s.startProcessWithAuditForRun(ctx, slot, operation, call, selectLaunch, command, nil)
-}
-
-// The run token is accepted only by the private foreground self-test owner.
-// It never weakens ordinary connector admission or grants process authority.
-func (s *computerConnector) startProcessWithAuditForRun(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand, run *selfTestRunLease) (*processct.StartResponse, error) {
-	if !s.processSlot(slot) || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || !desktop.ValidID(call) || selectLaunch == nil {
-		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
-	}
-	repository, ok := s.mutations.dependencies.repository.(connectorProcessRepository)
-	if !ok {
-		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
-	}
-	generation, err := strconv.ParseUint(slot.Publication().Generation, 10, 64)
-	if err != nil || generation > 9007199254740991 {
-		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
-	}
-	callGeneration, err := strconv.ParseUint(slot.Execution().Generation, 10, 64)
-	if err != nil || callGeneration > 9007199254740991 {
-		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
-	}
-	ledger := s.mutations
-	held := ledger.lockLedger()
-	runOwnsAdmission := run != nil && ledger.selfTestRun == run && run.ledger == ledger && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !ledger.stagePending && !ledger.stageClosed && ledger.scratchPreflight == nil
-	if run != nil && !runOwnsAdmission || held.ScratchPending() && !runOwnsAdmission {
-		held.Leave()
-		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
-	}
-	// Scratch reserves its admission before its durable prepare. Do not let a
-	// Shell start enter between that reservation and the native staging lease.
-	for _, prior := range held.Records() {
-		if prior != nil && prior.stageScratch && prior.pending {
-			held.Leave()
-			return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
-		}
-	}
-	// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
-	if held.State().Frozen || held.State().Draining || held.State().Reserved || held.Record(operation) != nil || ledgerdomain.Full(held.Len()) {
-		held.Leave()
-		return nil, connectorProcessUnknown()
-	}
-	record := &settingsMutationOperation{generation: generation, pending: true, connectorScope: true, selfTestRun: run, process: &connectorProcessOperation{owner: slot, collectionDone: make(chan struct{}), auditCommand: command}}
-	held.Insert(operation, record)
-	held.Leave()
-	finish := func(err error, beforeStart bool) {
-		held := ledger.lockLedger()
-		record.failure, record.pending, record.settled = err, false, beforeStart
-		if beforeStart {
-			close(record.process.collectionDone)
-		}
-		held.Leave()
-	}
-	if err = s.root.claim(operation); err != nil {
-		finish(err, true)
-		return nil, err
-	}
-	lease, err := slot.Attachment().route.admit(ctx, authority.Shell)
-	if err != nil {
-		finish(err, true)
-		return nil, err
-	}
-	// Copy original provenance once and pass the identical value to both owners.
-	selected := processsvc.ConnectorReservationScope{Host: slot.Host(), OwnerID: s.root.ownerID, ComputerID: s.root.computerID,
-		CallID: call, ComputerGeneration: generation, Generation: callGeneration}
-	held = ledger.lockLedger()
-	record.process.origin = selected
-	held.Leave()
-	reservation, err := repository.ConnectorProcessReservation(selected)
-	if err != nil || reservation == nil {
-		err = connectorProcessRefusal("PROCESS_UNAVAILABLE")
-		finish(err, true)
-		return nil, err
-	}
-	prepared, workspace, err := selectLaunch(ctx, lease)
-	if err != nil || prepared == nil || workspace == nil {
-		err = connectorPreparationFailure(err)
-		finish(err, true)
-		return nil, err
-	}
-	service, err := processsvc.NewForConnector(operation, selected, lease, prepared, reservation, &sync.Mutex{}, s.clock)
-	if err != nil {
-		finish(err, true)
-		return nil, err
-	}
-	contract, err := processct.New(service)
-	if err != nil {
-		finish(err, true)
-		return nil, err
-	}
-	seal := prepared.Seal()
-	held = ledger.lockLedger()
-	record.workspace, record.path = seal.WorkspaceID, seal.Cwd
-	record.process.contract, record.process.service, record.process.workspace = contract, service, workspace
-	// A concurrent retirement that saw pending has already permanently refused.
-	// A freeze already visible after selection also prevents entering Start.
-	frozen := held.State().Frozen || held.State().Draining || held.State().Reserved
-	held.Leave()
-	if frozen {
-		err = connectorProcessRefusal("PROCESS_UNAVAILABLE")
-		finish(err, true)
-		return nil, err
-	}
-	result, err := contract.Start(ctx, processct.StartRequest{OperationID: operation})
-	// Once Start was entered, errors can follow durable reservation or dispatch.
-	// Even terminal memory observation is not a durable result publication. Keep
-	// retirement fenced until the existing repository owns qualified settlement.
-	finish(err, false)
-	// The original child remains owned even when final Start disclosure fails.
-	// Its backend-lifetime collector never renews execution or external READ.
-	go s.collectProcess(record, operation)
-	return result, err
-}
-
-type connectorProcessObservation struct {
-	*execution.Lease
-	scope processsvc.ConnectorReadScope
-	clock port.Clock
-}
-
-func (a *connectorProcessObservation) ConnectorScope() processsvc.ConnectorReadScope { return a.scope }
-
-var _ processsvc.ConnectorObservationAuthority = (*connectorProcessObservation)(nil)
-
-func (s *computerConnector) processObservation(ctx context.Context, slot *connectorSlot) (*connectorProcessObservation, error) {
-	if !s.processSlot(slot) || ctx == nil || ctx.Err() != nil {
-		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
-	}
-	generation, err := strconv.ParseUint(slot.Publication().Generation, 10, 64)
-	if err != nil || generation > 9007199254740991 {
-		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
-	}
-	lease, err := slot.Attachment().route.admit(ctx, authority.Read)
+func (p connectorSlotPort) Admit(ctx context.Context, kind authority.Capability) (port.Execution, error) {
+	lease, err := p.slot.Attachment().route.admit(ctx, kind)
 	if err != nil {
 		return nil, err
 	}
-	// Lease.WithSnapshot already enters the current connector's host/settings
-	// guard via its existing owner. A second nested host guard would deadlock.
-	return &connectorProcessObservation{Lease: lease, clock: s.clock, scope: processsvc.ConnectorReadScope{
-		Host: slot.Host(), OwnerID: s.root.ownerID, ComputerID: s.root.computerID, ComputerGeneration: generation}}, nil
+	return lease, nil
+}
+func (p connectorSlotPort) Current(ctx context.Context, inspect func(bool) error) error {
+	return p.slot.Attachment().guard.WithConnectorCurrent(ctx, p.slot.Host(), inspect)
 }
 
-func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	if !desktop.ValidID(operation) {
-		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
+// processConnector is the connector process operations over the root's
+// current state.
+func (s *computerConnector) processConnector() *processsvc.Connector {
+	return processsvc.NewConnector(s.processDependencies())
+}
+
+// processDependencies reads the root's current state. Without a ledger the
+// operations refuse, and a drain has nothing to do.
+func (s *computerConnector) processDependencies() processsvc.ConnectorDependencies {
+	if s == nil || s.root == nil || s.mutations == nil {
+		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
 	}
-	current, err := s.processObservation(ctx, slot)
+	view, err := operationsvc.NewView(s.mutations.ledger, operationsvc.Access[*settingsMutationOperation, *processsvc.Attempt]{
+		Attempt: func(r *settingsMutationOperation) *processsvc.Attempt { return r.process },
+		New: func(p *processsvc.Attempt, owner any) *settingsMutationOperation {
+			run, _ := owner.(*selfTestRunLease)
+			return &settingsMutationOperation{generation: p.Generation(), pending: true, connectorScope: true, selfTestRun: run, process: p}
+		},
+		Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
 	if err != nil {
-		return nil, err
+		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
 	}
-	ledger := s.mutations
-	held := ledger.lockLedger()
-	record := held.Record(operation)
-	if record == nil {
-		held.Leave()
-		return s.observeStoredProcess(ctx, current, operation, request, nativeProcessObservation)
+	repository := s.mutations.dependencies.repository
+	reservations, _ := repository.(processsvc.Reservations)
+	results, _ := repository.(processsvc.StoredResults)
+	publisher, _ := repository.(processsvc.Publisher)
+	return processsvc.ConnectorDependencies{Ledger: view, Claim: s.root.claim,
+		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, ProfileID: s.root.peer.ProfileId,
+		Reservations: reservations, Results: results, Publisher: publisher, Observe: nativeProcessObservation,
+		Clock: s.clock, Timers: systemclock.System{}, Gate: func() processsvc.Gate { return &sync.Mutex{} },
+		Lifetime: s.lifetime, Filter: s.auditFilter, Slots: s.auditSlots, Valid: desktop.ValidID, Retirement: processRetirement}
+}
+
+// The ledger record accessors every connector attempt kind shares.
+func recordFailure(r *settingsMutationOperation) error        { return r.failure }
+func failRecord(r *settingsMutationOperation, err error)      { r.failure = err }
+func settleRecord(r *settingsMutationOperation, settled bool) { r.settled = settled }
+
+func nativeProcessObservation(seal processsvc.Seal) (processsvc.ObservationWorkspace, error) {
+	return processinfra.NewObservationWorkspace(processsvc.ObservedWorkspace{
+		WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
+}
+
+// processRun is the self-test run of one shell start; temporary until P9.
+func (s *computerConnector) processRun(run *selfTestRunLease) *processsvc.Run {
+	if run == nil {
+		return nil
 	}
-	if record.process == nil {
-		held.Leave()
-		return nil, connectorProcessRefusal("PROCESS_HANDLE_MISMATCH")
+	return &processsvc.Run{Workspace: run.workspace, Owner: run, Owns: func() bool { return s.runOwnsAdmission(run) }}
+}
+
+// shellSelection answers a producer's contract refusals in process terms.
+func shellSelection(selectLaunch connectorShellSelection) port.ShellSelection {
+	if selectLaunch == nil {
+		return nil
 	}
-	if record.pending || record.process.cancelUnknown || record.process.collectionErr != nil {
-		held.Leave()
-		return nil, connectorProcessUnknown()
+	return func(ctx context.Context, lease port.Execution, in port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
+		prepared, workspace, err := selectLaunch(ctx, lease, in)
+		return prepared, workspace, processct.ServiceFailure(err)
 	}
-	retained := record.process
-	contract, workspace := retained.contract, retained.workspace
-	held.Leave()
-	if contract == nil || workspace == nil {
-		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
+}
+
+func (s *computerConnector) processMethods(slot *connectorSlot, selectLaunch connectorShellSelection) map[string]desktop.Method {
+	if selectLaunch == nil || s.mutations == nil {
+		return nil
 	}
-	guarded := &processReadObservation{connectorProcessObservation: current, ledger: ledger,
-		operation: operation, original: record, process: retained}
-	observer, err := contract.ConnectorObserver(guarded, workspace)
-	if err != nil {
-		return nil, err
-	}
-	return observer.Read(ctx, request)
+	return connectordesktop.Process{Connector: s.processConnector, Slot: s.processSlot(slot), Select: shellSelection(selectLaunch),
+		Check: func(ctx context.Context, current connectordomain.Execution) error {
+			return s.checkMutationSlot(ctx, slot, current)
+		}}.Methods()
 }

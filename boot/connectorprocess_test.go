@@ -4,17 +4,99 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/services/execution"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/transport/desktop"
 )
+
+// The process family's former boot methods, rebuilt over the app operations
+// so these tests keep driving them by their old names.
+type connectorProcessSelection = processsvc.Selection
+type connectorProcessObservation = processsvc.ReadLease
+
+func connectorProcessUnknown() error {
+	return &processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}
+}
+
+func connectorPreparationFailure(err error) error {
+	return processct.ConnectorFailure(processsvc.Preparation(processct.ServiceFailure(err)))
+}
+
+func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*processct.StartResponse, error) {
+	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, processsvc.AuditCommand{})
+}
+
+func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processct.StartResponse, error) {
+	var selected processsvc.Selection
+	if selectLaunch != nil {
+		selected = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+			prepared, workspace, err := selectLaunch(ctx, lease)
+			return prepared, workspace, processct.ServiceFailure(err)
+		}
+	}
+	return processct.ConnectorStart(s.processConnector().Start(ctx, processsvc.StartCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call, Select: selected, Audit: command}))
+}
+
+func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
+	out, _ := s.processConnector().Project(ctx, processsvc.ProjectQuery{Command: value})
+	return out.Command
+}
+
+func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (processsvc.TerminalAudit, bool) {
+	out, _ := s.processConnector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	return out.Audit, out.Observed
+}
+
+func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (processsvc.AuditDetails, bool) {
+	out, _ := s.processConnector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	return out.Details, out.Available
+}
+
+func (s *computerConnector) processObservation(ctx context.Context, slot *connectorSlot) (*connectorProcessObservation, error) {
+	out, err := s.processConnector().Lease(ctx, processsvc.LeaseQuery{Slot: s.processSlot(slot)})
+	if err != nil {
+		return nil, processct.ConnectorFailure(err)
+	}
+	return out.Lease, nil
+}
+
+func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processct.ReadRequest,
+	selectWorkspace func(processsvc.Seal) (processsvc.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
+	d := s.processDependencies()
+	d.Observe = selectWorkspace
+	return processct.ConnectorRead(processsvc.NewConnector(d).Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.ReadRequest(request)}))
+}
+
+func (s *computerConnector) retainProcessResult(ctx context.Context, operation string, original *settingsMutationOperation, capture func(context.Context) (*processsvc.TerminalResult, error)) (string, error) {
+	var attempt *processsvc.Attempt
+	if original != nil {
+		attempt = original.process
+	}
+	out, err := s.processConnector().Retain(ctx, processsvc.RetainCommand{OperationID: operation, Attempt: attempt, Capture: capture})
+	if err != nil {
+		return "", processct.ConnectorFailure(err)
+	}
+	return out.Digest, nil
+}
+
+func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *processct.ReadResponse) (*wire.ComputerConnectorProcessResult, error) {
+	if slot == nil {
+		return nil, connectorProcessUnknown()
+	}
+	return connectordesktop.ProcessResult(slot.Execution(), in, out)
+}
 
 // Real connector/host guard/execution issuer/process owners. Persistence,
 // physical workspace and child are explicit in-memory doubles. The positive
@@ -76,7 +158,7 @@ func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) er
 	}
 }
 
-func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 	n.selects++
 	if lease == nil {
 		return nil, nil, errors.New("missing original lease")
@@ -187,8 +269,8 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 		s.mutations.fixture().Gate().Lock()
 		var waits []<-chan struct{}
 		for _, operation := range s.mutations.fixture().Records() {
-			if operation.process != nil && operation.process.collectionDone != nil {
-				waits = append(waits, operation.process.collectionDone)
+			if operation.process != nil && processsvc.Inspect(operation.process).CollectionDone != nil {
+				waits = append(waits, processsvc.Inspect(operation.process).CollectionDone)
 			}
 		}
 		s.mutations.fixture().Gate().Unlock()
@@ -216,7 +298,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if s.processes == nil {
 		// The family tests select their launch themselves; Open needs only a
 		// process composition to bind the process routes.
-		s.processes = func(context.Context, *execution.Lease, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+		s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 			return nil, nil, errors.New("the process fixture selects through the family function")
 		}
 	}
@@ -347,7 +429,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			case "withdraw-before-spawn":
 				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().guard.Close
 			case "freeze-during-selection":
-				selectLaunch = func(ctx context.Context, lease *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 					if s.mutations.freezeForRetirement() == nil {
 						t.Fatal("pending selection retired")
 					}
@@ -416,7 +498,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 	for _, tc := range connectorPreparationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t)
-			selection := func(context.Context, *execution.Lease) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+			selection := func(context.Context, processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 				return nil, nil, tc.err
 			}
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "preparation-operation", "preparation-call", selection)
@@ -457,4 +539,78 @@ func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	if err := s.root.claim("over-ceiling"); err != nil {
 		t.Fatal("claim set refused a fresh ID beside a full ledger", err)
 	}
+}
+
+// ledgerProbeGate is the root's claim gate with a witness: each claim first
+// reports whether the operation ledger's gate was free when the claim began.
+type ledgerProbeGate struct {
+	root   *sync.Mutex
+	ledger *SettingsMutationIngress
+	free   []bool // guarded by root
+}
+
+func (g *ledgerProbeGate) Lock() {
+	free := g.ledger.fixture().TryLock()
+	if free {
+		g.ledger.fixture().Gate().Unlock()
+	}
+	g.root.Lock()
+	g.free = append(g.free, free)
+}
+func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
+
+// probeConnectorClaims gives the root a claim set over the same root lock
+// whose gate records, for every later claim, that the ledger gate was free.
+// Only the connector paths claim through it; the Settings ledger keeps the
+// claim set it was built with.
+func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
+	t.Helper()
+	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations}
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.root.mu.Lock()
+	s.root.operations = claims
+	s.root.mu.Unlock()
+	return probe
+}
+
+func probedClaims(s *computerConnector, probe *ledgerProbeGate) []bool {
+	s.root.mu.Lock()
+	defer s.root.mu.Unlock()
+	return slices.Clone(probe.free)
+}
+
+// R2 and R10. Every connector mutation and process entry claims its operation
+// ID in the root's one claim set, never while it holds the ledger gate, and
+// the claim it consumed refuses that ID to every other entry point.
+func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
+	t.Run("mutation", func(t *testing.T) {
+		s, _, _, native, _ := connectorMutationFixture(t)
+		probe := probeConnectorClaims(t, s)
+		connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.write", "write-op", connectorWireWrite(t, s)))
+		if got := probedClaims(s, probe); !slices.Equal(got, []bool{true}) || native.calls != 1 {
+			t.Fatal("mutation claimed under the ledger gate or more than once", got)
+		}
+		if err := s.root.claim("write-op"); err == nil {
+			t.Fatal("mutation ID stayed claimable")
+		}
+	})
+	t.Run("process", func(t *testing.T) {
+		s, _, n, _ := processWireFixture(t)
+		probe := probeConnectorClaims(t, s)
+		processWireStarted(t, s)
+		if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-op", processWireCancel(t, s)); out.Status != "ok" || n.cancels != 1 {
+			t.Fatal("cancel refused", out)
+		}
+		if got := probedClaims(s, probe); !slices.Equal(got, []bool{true, true}) {
+			t.Fatal("process claimed under the ledger gate or more than once", got)
+		}
+		for _, id := range []string{"wire-process", "cancel-op"} {
+			if err := s.root.claim(id); err == nil {
+				t.Fatal("process ID stayed claimable", id)
+			}
+		}
+	})
 }

@@ -151,7 +151,7 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 	close(gate)
 	closed = true
 	s.mutations.fixture().Gate().Lock()
-	auditDone := s.mutations.fixture().Records()[start.OperationID].process.auditDone
+	auditDone := processsvc.Inspect(s.mutations.fixture().Records()[start.OperationID].process).AuditDone
 	s.mutations.fixture().Gate().Unlock()
 	select {
 	case <-auditDone:
@@ -245,5 +245,104 @@ func TestAuditHostMasksCredentialArgumentsBeforeTransport(t *testing.T) {
 		if err != nil || out.Status != "ok" || strings.Contains(string(out.Data), "FAKE_SECRET") || !strings.Contains(string(out.Data), "[REDACTED]") {
 			t.Fatal("credential escaped audit transport", err)
 		}
+	}
+}
+
+func processAuditInvoke(t *testing.T, s *computerConnector, operation string, body any) *desktop.Outcome {
+	t.Helper()
+	raw, ok := body.([]byte)
+	if !ok {
+		var err error
+		if raw, err = json.Marshal(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := s.processAuditMethod().Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
+	if err != nil || out == nil {
+		t.Fatal(out, err)
+	}
+	return out
+}
+
+// The audit method's exact replies: refusals, the not-observed fact, and the
+// observed fact of each original publication with its own details. A second
+// retained operation never lends its facts or excerpts to the first, and the
+// command, stdout and stderr excerpts keep their places.
+func TestProcessAuditHostMethodExactBytesPerOperation(t *testing.T) {
+	s, _, journal, child, _ := connectorProcessFixture(t)
+	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	s.mutations.dependencies.repository = publisher
+	s.auditFilter = func(value string) (string, error) { return value, nil }
+	child.stdoutData, child.stderrData = []byte("alpha-out"), []byte("alpha-err")
+	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-a", "call", child.selectLaunch, processsvc.ProjectAuditCommand("git status", s.auditFilter))
+	if err != nil || start == nil {
+		t.Fatal("process did not start", err)
+	}
+	child.terminal = true
+	done := processCollectionDone(s, "audit-a")
+	close(child.completed)
+	awaitProcessCollectionDone(t, done)
+	// A second retained original: the first's published result under another
+	// operation ID with its own output and command.
+	s.mutations.fixture().Gate().Lock()
+	first := s.mutations.fixture().Records()["audit-a"].process
+	result := processsvc.Inspect(first).Result.Clone()
+	result.Intent.OperationID = "audit-b"
+	result.Observation.Stdout, result.Observation.Stderr = []byte("beta-out"), []byte("beta-err")
+	result.Observation.StdoutNext, result.Observation.StdoutBytes = 8, 8
+	result.Observation.StderrNext, result.Observation.StderrBytes = 8, 8
+	code := 3
+	result.Observation.ExitCode = &code
+	s.mutations.fixture().Records()["audit-b"] = &settingsMutationOperation{connectorScope: true, settled: true, process: processsvc.Fixture{
+		Origin: processsvc.Inspect(first).Origin, Result: &result, Publication: strings.Repeat("b", 64), CollectionDone: processsvc.Inspect(first).CollectionDone,
+		AuditCommand: processsvc.ProjectAuditCommand("ls -la", s.auditFilter)}.Attempt()}
+	s.mutations.fixture().Gate().Unlock()
+	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
+	fact := func(id, exit, command, stdout, stderr string) string {
+		return `{"state":"observed","fact":{"operationId":"` + id + `","buildId":"` + build + `","runtimeId":"` + runtime + `","exitCode":` + exit +
+			`,"exitSignal":0,"rootWaited":true,"outputDrained":true,"groupCleanup":"confirmed","descendantCleanup":"confirmed","timedOut":false,"authorityLost":false,` +
+			`"auditDetails":{"command":{"state":"filtered","text":"` + command + `"},"stdout":{"state":"filtered","text":"` + stdout + `"},"stderr":{"state":"filtered","text":"` + stderr + `"}}}}`
+	}
+	for _, tc := range []struct {
+		name, operation string
+		body            any
+		want            desktop.Outcome
+	}{
+		{"effect", "audit-op", wire.ComputerProcessAuditRequest{OperationId: "audit-a", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "refused", Code: "invalid_ingress_request"}},
+		{"malformed", "", []byte(`{"operationId":"audit-a"}`), desktop.Outcome{Status: "refused", Code: "invalid_ingress_request"}},
+		{"not-observed", "", wire.ComputerProcessAuditRequest{OperationId: "absent", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "ok", Data: []byte(`{"state":"not_observed"}`)}},
+		{"first", "", wire.ComputerProcessAuditRequest{OperationId: "audit-a", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "ok", Data: []byte(fact("audit-a", "7", "git status", "alpha-out", "alpha-err"))}},
+		{"second", "", wire.ComputerProcessAuditRequest{OperationId: "audit-b", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "ok", Data: []byte(fact("audit-b", "3", "ls -la", "beta-out", "beta-err"))}},
+		{"first-again", "", wire.ComputerProcessAuditRequest{OperationId: "audit-a", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "ok", Data: []byte(fact("audit-a", "7", "git status", "alpha-out", "alpha-err"))}},
+	} {
+		out := processAuditInvoke(t, s, tc.operation, tc.body)
+		if out.Status != tc.want.Status || out.Code != tc.want.Code || out.RefusalReason != "" || out.NativeRefusalReason != "" || string(out.Data) != string(tc.want.Data) {
+			t.Fatalf("%s: %s %s %s, want %s", tc.name, out.Status, out.Code, out.Data, tc.want.Data)
+		}
+	}
+	if child.spawns != 1 || publisher.publishes != 1 {
+		t.Fatal("audit repeated an effect", child.spawns, publisher.publishes)
+	}
+}
+
+// Without a filter the observed fact keeps its terminal facts and reports
+// every excerpt unavailable, in exact bytes.
+func TestProcessAuditHostMethodExactBytesWithoutFilter(t *testing.T) {
+	s, _, journal, child, _ := connectorProcessFixture(t)
+	s.auditFilter = nil
+	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	s.mutations.dependencies.repository = publisher
+	start := startConnectorProcessFixture(t, s, child)
+	child.terminal = true
+	done := processCollectionDone(s, start.OperationID)
+	close(child.completed)
+	awaitProcessCollectionDone(t, done)
+	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
+	out := processAuditInvoke(t, s, "", wire.ComputerProcessAuditRequest{OperationId: start.OperationID, BuildId: build, RuntimeId: runtime})
+	want := `{"state":"observed","fact":{"operationId":"` + start.OperationID + `","buildId":"` + build + `","runtimeId":"` + runtime + `","exitCode":7,` +
+		`"exitSignal":0,"rootWaited":true,"outputDrained":true,"groupCleanup":"confirmed","descendantCleanup":"confirmed","timedOut":false,"authorityLost":false,` +
+		`"auditDetails":{"command":{"state":"unavailable","reason":"filter_unavailable"},"stdout":{"state":"unavailable","reason":"filter_unavailable"},"stderr":{"state":"unavailable","reason":"filter_unavailable"}}}}`
+	if out.Status != "ok" || out.Code != "" || string(out.Data) != want {
+		t.Fatalf("%s %s %s", out.Status, out.Code, out.Data)
 	}
 }

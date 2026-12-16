@@ -3,11 +3,11 @@ package operation
 import "github.com/legrch/farol/modules/computer/domain/ledger"
 
 // Scope is one held ledger Gate for the code that has not moved into this
-// package yet: the connector process and mutation paths, which leave boot in
-// P8, and the self-test paths, which leave in P9. Its methods read and change
-// ledger state; they exist only on a Scope obtained from Enter, so holding
-// one proves the caller holds the Gate. The Gate is the ledger's one lock,
-// the same one every Ledger operation takes. A Scope used after Leave panics.
+// package yet: the self-test paths, which leave boot in P9. The connector
+// process and mutation operations reach the ledger through a View instead.
+// Its methods read and change ledger state; they exist only on a Scope
+// obtained from Enter, so holding one proves the caller holds the Gate. The
+// Gate is the ledger's one lock, the same one every Ledger operation takes. A Scope used after Leave panics.
 //
 // Scope is temporary: it is removed when those paths become operations of
 // their own services.

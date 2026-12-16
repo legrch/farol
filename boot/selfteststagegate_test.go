@@ -12,7 +12,7 @@ import (
 
 func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) {
 	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: true}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
-	prior := &settingsMutationOperation{settled: true, process: &connectorProcessOperation{result: terminal, publication: "durable"}}
+	prior := &settingsMutationOperation{settled: true, process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
 	if stagingPriorEligible(prior) {
 		t.Fatal("group-only settlement authorized scratch staging")
 	}
@@ -28,11 +28,11 @@ func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) 
 	if !stagingPriorEligible(prior) {
 		t.Fatal("fully confirmed process was refused")
 	}
-	prior.process.publication = ""
+	processsvc.Edit(prior.process, func(f *processsvc.Fixture) { f.Publication = "" })
 	if stagingPriorEligible(prior) {
 		t.Fatal("unconfirmed terminal publication authorized staging")
 	}
-	prior.process.publication = "durable"
+	processsvc.Edit(prior.process, func(f *processsvc.Fixture) { f.Publication = "durable" })
 	terminal.Observation.DescendantCleanup = processsvc.CleanupUnverified
 	terminal.Intent.Seal.Write = false
 	if !stagingPriorEligible(prior) {
@@ -54,7 +54,7 @@ func TestStagingRefusesPriorUnsettledFileMutation(t *testing.T) {
 func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 	run := &selfTestRunLease{}
 	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
-	prior := &settingsMutationOperation{settled: true, selfTestRun: run, process: &connectorProcessOperation{result: terminal, publication: "durable"}}
+	prior := &settingsMutationOperation{settled: true, selfTestRun: run, process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
 	if !stagingPriorEligible(prior) || cleanupPriorEligible(prior, run) {
 		t.Fatal("group-only settlement allowed removal after test-owned shell")
 	}

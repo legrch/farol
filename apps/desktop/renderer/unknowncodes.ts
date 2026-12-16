@@ -264,6 +264,8 @@ export const unknownCodes = [
   "PROCESS_OUTCOME_UNKNOWN",
   "PROCESS_PREPARATION_UNKNOWN",
   "PROCESS_RESERVATION_UNKNOWN",
+  // An earlier publication may have landed with an uncertain ACK.
+  "PROCESS_RESULT_ATTEMPT_CONSUMED",
   "PROFILE_BOUNDARY_UNKNOWN",
   "PROFILE_CLEANUP_UNKNOWN",
   "PROFILE_CLOSED",

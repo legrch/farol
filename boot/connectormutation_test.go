@@ -9,13 +9,23 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // This aggregate joins existing real owners with injected storage, endpoint and
 // native effects. It does not launch a backend or qualify a writable MCP route.
+// The mutation family's former boot names, kept for these tests.
+type connectorMutationUnsettled = mutationsvc.Unsettled
+type connectorMutationObservation = mutationsvc.Observation
+
+func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
+	return connectordesktop.MutationResult(connectorSlotPort{slot: slot}, call, operation, workspace, path, input, out)
+}
+
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
 	t.Helper()
 	s, access, _, endpoint, in := newConnectorFixture(t)

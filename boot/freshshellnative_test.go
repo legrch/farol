@@ -23,6 +23,8 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -177,7 +179,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		Imports: []nativeprocess.ExecutablePin{pin("/System/Library/Sandbox/Profiles/dyld-support.sb")}, Executables: []nativeprocess.ExecutablePin{pin("/bin/bash"), pin("/bin/sleep"), pin("/bin/rm")},
 		ProtectedBundle: &nativeprocess.ProtectedBundle{Path: f.Bundle, Identity: authority.RootIdentity{Device: fmt.Sprint(st.Dev), Inode: fmt.Sprint(st.Ino)}}}
 	f.Launch.HostLifetimeID, f.Launch.ChildLaunchID = fmt.Sprintf("shell-host-%d", f.Generation), fmt.Sprintf("shell-child-%d", f.Generation)
-	f.Launch.shell = &connectorShellConfig{runtimeID: f.Launch.ChildLaunchID, home: f.Launch.Home, support: support, watchdog: nativeprocess.WatchdogSelection{Executable: watchdog, Source: []byte(f.Source), SourceSHA256: sourceSHA}}
+	f.Launch.shell = &shellinfra.Config{RuntimeID: f.Launch.ChildLaunchID, Home: f.Launch.Home, Support: support, Watchdog: nativeprocess.WatchdogSelection{Executable: watchdog, Source: []byte(f.Source), SourceSHA256: sourceSHA}}
 	if _, err := nativeprocess.NewRootScopedPlatformStrategy(context.Background(), support, accessrepo.Clock{}); err != nil {
 		t.Fatal("native platform facts refused before any Shell admission", err)
 	}
@@ -190,7 +192,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = q.Close()
-	if _, err := newConnectorShellFactory(context.Background(), *f.Launch.shell, accessrepo.Clock{}, protectedComputerRoot(computer)); err != nil {
+	if _, err := shellinfra.New(context.Background(), *f.Launch.shell, accessrepo.Clock{}, protectedComputerRoot(computer), desktop.ValidID); err != nil {
 		t.Fatal("native Shell factory preflight refused before dispatch", err)
 	}
 
@@ -270,7 +272,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		t.Fatal("original terminal publication missing")
 	}
 	held := r.mutations.lockLedger()
-	receipt := held.Record(op).process.publication
+	receipt := held.Record(op).process.Publication()
 	held.Leave()
 	data, err := os.ReadFile(filepath.Join(f.Workspace, fmt.Sprintf("shell-%d.txt", f.Generation)))
 	if err != nil || string(data) != "native" {
