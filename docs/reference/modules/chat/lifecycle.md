@@ -455,6 +455,28 @@ controlled fixtures. Normal UI access to
 retired history, automatic startup selection and actual Electron writable
 recovery remain separate acceptance work.
 
+## Terminal record delivery barrier
+
+`record-native-terminal` publishes the Terminated handoff stage before it writes
+the host's acknowledgement line. `infra/repos/handoff` makes that publication
+provisional. The repository first creates the fixed-name barrier
+`chat-handoff.pending` (step index and record digest, written with the store's
+O_EXCL, fsync, directory sync and read-back sequence). The step is written only
+after that. `Deliver` removes exactly that barrier, relative to the held Chat
+directory, after an identity and content check. The inspection service calls it
+only when the reply was written before the deadline.
+
+Every other disk handle treats an unresolved barrier as
+`CHAT_HANDOFF_STORE_UNKNOWN`: the writer opener, the history scans and every
+inspection lease. A barrier with no Terminated stage is UNKNOWN too. A failed
+reply, a failed fence marker, a killed recorder and a failed clear therefore
+all leave the stage unconsumable and never retryable. The `chat-handoff.unknown`
+fence is unchanged. A cleared barrier leaves no name, so the exact Chat
+namespace inventories still admit only claims and attempt/commit pairs. A
+Terminated stage without a barrier stays consumable: the retiring old build
+records its own terminal during the update that installs the barrier, so that
+one transition keeps the unconfirmed-reply gap.
+
 ## Checks and integration handoff
 
 `infra/repos/lifecycle.AcquirePreservationInspection` retains the original existing read-only claim over a complete canonical snapshot, including nonempty writes, plans, recorded retirement and UNKNOWN history. Its copied `Inspection` contains metadata only. The original caller's absolute deadline is captured once before IO and remains effective even if context timer delivery lags. Every final `Verify` re-decodes the snapshot and checks the original named physical file, claim, scope and digest; failure poisons that lease, while `Close` releases only its descriptors. This separate observation path neither relaxes empty-only inspection nor constructs a lifecycle writer, clean retirement, successor, live handle or replay authority. Whole-profile preservation, original process/Computer settlement and fresh-owner admission remain separate enclosing work. The explicit `-chat-preservation-native` fixture lane checks actual disposable files, flock, byte/metadata preservation, substitution, relocation, cancellation and deadline expiry with synthetic canonical records; it does not prove an assembled writable restart.
