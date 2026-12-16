@@ -104,14 +104,14 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 	calls := 0
 	_, err = d.Terminated(ctx, inspection.TerminatedQuery{Input: selected, Visit: func(v port.TerminatedProfileInspection) error {
 		calls++
-		if calls != 1 || ctx.Err() != nil {
+		if calls != 1 || ctx.Err() != nil || late(ctx, d.Now) {
 			return io.ErrUnexpectedEOF
 		}
 		value := projectTerminated(d.BuildID, profile, v)
 		observed = &value
 		return nil
 	}})
-	if err != nil || ctx.Err() != nil || calls != 1 || observed == nil {
+	if err != nil || ctx.Err() != nil || late(ctx, d.Now) || calls != 1 || observed == nil {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_REFUSED")
 		return 1
 	}

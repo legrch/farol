@@ -77,7 +77,7 @@ func RunState(d Dependencies, args []string, out, diagnostics io.Writer) int {
 	ctx, cancel := d.deadline(StateTimeout)
 	defer cancel()
 	value, err := d.State(ctx, inspection.StateQuery{Profile: profile})
-	if err != nil || value == nil || ctx.Err() != nil {
+	if err != nil || value == nil || ctx.Err() != nil || late(ctx, d.Now) {
 		fmt.Fprintln(diagnostics, "NATIVE_STATE_INSPECTION_UNAVAILABLE")
 		return 1
 	}

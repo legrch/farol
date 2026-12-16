@@ -56,7 +56,8 @@ func (d Dependencies) deadline(timeout time.Duration) (context.Context, context.
 }
 
 // late reports whether now has reached the command's deadline. The context's
-// own timer may not have fired yet, so the clock is read directly.
+// own timer may not have fired yet, so the clock is read directly; every
+// ctx.Err() check before output and the check after the write use it.
 func late(ctx context.Context, now func() time.Time) bool {
 	deadline, ok := ctx.Deadline()
 	return ok && !now().Before(deadline)

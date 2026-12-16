@@ -196,6 +196,29 @@ func TestStateOutputBoundaries(t *testing.T) {
 	}
 }
 
+// The clock reaches the deadline while the observation runs and the
+// context's own timer has not fired: the observation is late, nothing is
+// written, and the command exits 1 with NATIVE_STATE_INSPECTION_UNAVAILABLE.
+func TestStateRefusesAnObservationPastTheDeadlineOnTheClock(t *testing.T) {
+	value, _ := stateLine(0)
+	started := time.Now()
+	now := started
+	d := dependencies()
+	d.Now = func() time.Time { return now }
+	d.State = func(ctx context.Context, _ inspection.StateQuery) (*inspection.StateResult, error) {
+		now = started.Add(StateTimeout)
+		if ctx.Err() != nil {
+			t.Fatal("the context's timer fired; the clock is not what is tested")
+		}
+		return value, nil
+	}
+	out := &writer{}
+	var diagnostics bytes.Buffer
+	if code := RunState(d, stateArgs(), out, &diagnostics); code != 1 || len(out.writes) != 0 || diagnostics.String() != "NATIVE_STATE_INSPECTION_UNAVAILABLE\n" {
+		t.Fatalf("exit %d, writes %d, diagnostics %q", code, len(out.writes), diagnostics.String())
+	}
+}
+
 func TestNewStateNeverTouchesStandardInput(t *testing.T) {
 	d := dependencies()
 	d.State = func(context.Context, inspection.StateQuery) (*inspection.StateResult, error) {

@@ -305,6 +305,44 @@ func TestTerminatedOutputBoundaries(t *testing.T) {
 	}
 }
 
+// The clock reaches the deadline while the observation runs and the
+// context's own timer has not fired: before the visitor, the visitor refuses
+// the value; after it, the observation is late. Either way nothing is
+// written and the command exits 1 with TERMINATED_PROFILE_INSPECTION_REFUSED.
+func TestTerminatedRefusesAnObservationPastTheDeadlineOnTheClock(t *testing.T) {
+	args, raw, selected := selection(t)
+	for _, kind := range []string{"before-visitor", "after-visitor"} {
+		t.Run(kind, func(t *testing.T) {
+			value, _ := observation(selected)
+			started := time.Now()
+			now := started
+			var visited error
+			d := terminatedWith(func(ctx context.Context, _ port.TerminatedProfileInput, visit func(port.TerminatedProfileInspection) error) error {
+				if kind == "before-visitor" {
+					now = started.Add(TerminatedTimeout)
+				}
+				visited = visit(value)
+				if kind == "after-visitor" {
+					now = started.Add(TerminatedTimeout)
+				}
+				if ctx.Err() != nil {
+					t.Fatal("the context's timer fired; the clock is not what is tested")
+				}
+				return visited
+			})
+			d.Now = func() time.Time { return now }
+			out := &writer{}
+			var diagnostics bytes.Buffer
+			if code := RunTerminated(d, args, bytes.NewReader(raw), out, &diagnostics); code != 1 || len(out.writes) != 0 || diagnostics.String() != "TERMINATED_PROFILE_INSPECTION_REFUSED\n" {
+				t.Fatalf("exit %d, writes %d, diagnostics %q", code, len(out.writes), diagnostics.String())
+			}
+			if (kind == "before-visitor") != (visited != nil) {
+				t.Fatalf("visitor answered %v", visited)
+			}
+		})
+	}
+}
+
 // The selection decoder applies ipc.CanonicalFields and ipc.ExactByteArrays,
 // not ipc.PresentFields. An absent top-level field decodes as its zero value
 // and the input rules refuse it (exit 2, INPUT_INVALID, nothing reaches
