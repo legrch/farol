@@ -485,7 +485,6 @@ func TestNativeTerminalCommandChild(t *testing.T) {
 // exits 1 with its diagnostic line, the durable unknown fence exists, and the
 // next owner of the profile is refused.
 func TestNativeTerminalCommandVanishedHostProcessFences(t *testing.T) {
-	t.Skip("B-C3-SIGPIPE: a vanished host still ends the process by SIGPIPE; enabled by the fix")
 	launch, runtime := retirementFixture(t)
 	observation := preparedTerminal(t, runtime)
 	raw, err := json.Marshal(observation)
