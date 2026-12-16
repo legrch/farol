@@ -2,7 +2,6 @@ package boot
 
 import (
 	"context"
-	"errors"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -20,16 +19,12 @@ type selfTestOrigin struct {
 // calls through the self-test service's bounded registry. It never turns a
 // lost admission into a new execution.
 func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
-	selected, err := s.newConnectorSelfTest(ctx, slot, workspace, operation, publication)
+	if s == nil || s.root == nil || s.mutations == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	out, err := s.mutations.selftest.SelectConnector(ctx, selftestsvc.SelectConnectorCommand{Open: s.selfTestOpening(slot, workspace, operation, publication)})
 	if err != nil {
 		return nil, err
-	}
-	out, err := s.mutations.selftest.SelectExecution(ctx, selftestsvc.SelectExecutionCommand{Execution: selected})
-	if errors.Is(err, selftestsvc.ErrConflict) {
-		return nil, mutationInvalid()
-	}
-	if err != nil {
-		return nil, workspacect.StoreUnavailable()
 	}
 	return out.Execution, nil
 }
