@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
@@ -32,7 +33,7 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 	root, store, _, list := settingsFixture(t)
 	store.approval.Capabilities = []authority.Capability{authority.Write}
 	store.approval.Workspaces[0].Access = authority.WriteAccess
-	root.publication.approval = store.approval.Clone()
+	root.known().Approval = store.approval.Clone()
 	deps, journal, native := chatMutationDependencies()
 	joined, err := settingsMutationIngress(root, deps)
 	if err != nil {
@@ -206,7 +207,7 @@ func TestSettingsMutationClosedWireAndActualServer(t *testing.T) {
 	now := time.Now().Truncate(time.Millisecond)
 	s.computer.clock.(*computerClockFixture).now = now
 	store.approval.ExpiresAt = now.Add(time.Hour)
-	s.computer.publication.approval.ExpiresAt = store.approval.ExpiresAt
+	s.computer.known().Approval.ExpiresAt = store.approval.ExpiresAt
 	p := taskWireTestConnectMethods(t, s.Methods(), s.computer.peer)
 	out := taskWireTestData[wire.ComputerSettingsMutationResponse](t, p.call("computer.settings.edit", "op", chatComputerWireJSON(t, in)), "ComputerSettingsMutationResponse")
 	if out.Phase != "completed" || out.OperationId != "op" {
@@ -256,7 +257,7 @@ func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
 	now := time.Now().Truncate(time.Millisecond)
 	s.computer.clock.(*computerClockFixture).now = now
 	store.approval.ExpiresAt = now.Add(time.Hour)
-	s.computer.publication.approval.ExpiresAt = store.approval.ExpiresAt
+	s.computer.known().Approval.ExpiresAt = store.approval.ExpiresAt
 	held := &settingsHeldMutation{entered: make(chan struct{}), release: make(chan struct{})}
 	defer func() {
 		select {
@@ -426,6 +427,30 @@ func (s *ComputerIngress) rootState() publication.Fixture { return publication.F
 
 // revoked reads the root's revocation as its claim set does.
 func (s *ComputerIngress) revoked() bool { return s.rootState().Revoked() }
+
+// known is the root's live publication record, nil without one.
+func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
+
+// setKnown replaces the root's publication record.
+func (s *ComputerIngress) setKnown(known *publication.Known) { s.rootState().SetKnown(known) }
+
+// receipt is the live record's wire receipt.
+func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
+	return connectordesktop.PublicationToWire(s.known().Publication)
+}
+
+// task is the live record's Task selection, which tests may mutate.
+func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSelection) }
+
+// attachedRenewal is the root's attached renewal.
+func (s *ComputerIngress) attachedRenewal() *publication.Renewal { return s.rootState().Renewal() }
+
+// withKnown installs a publication record on a literal root, as Publish
+// does.
+func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
+	root.setKnown(&publication.Known{Publication: connectordesktop.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
+	return root
+}
 
 // withLedger gives a literal ledger owner its ledger, as its constructor does,
 // holding records. Without a root it claims through a root of its own.

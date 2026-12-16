@@ -64,7 +64,7 @@ func deliveryFixture(t *testing.T) (*SettingsDeliveryIngress, *deliveryStoreFixt
 	a.approval.Workspaces[0].WorkspaceID = in.WorkspaceId
 	m.computer.clock.(*computerClockFixture).now = time.Now().Truncate(time.Millisecond)
 	a.approval.ExpiresAt = m.computer.clock.Now().Add(time.Hour)
-	m.computer.publication.approval = a.approval.Clone()
+	m.computer.known().Approval = a.approval.Clone()
 	store := &deliveryStoreFixture{value: delivery.Snapshot{Revision: 8, Current: delivery.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
 	root, err := NewSettingsDeliveryIngress(m, store)
 	if err != nil {

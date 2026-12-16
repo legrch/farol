@@ -3,7 +3,10 @@ package publication
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
+
+	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 func TestNewRequiresEveryPort(t *testing.T) {
@@ -15,9 +18,14 @@ func TestNewRequiresEveryPort(t *testing.T) {
 		"fence":       func(d *Dependencies) { d.Fence = nil },
 		"state":       func(d *Dependencies) { d.State = nil },
 		"claims":      func(d *Dependencies) { d.Claims = nil },
-		"status":      func(d *Dependencies) { d.Status = nil },
-		"continuity":  func(d *Dependencies) { d.Continuity = nil },
+		"store":       func(d *Dependencies) { d.Store = nil },
+		"codec":       func(d *Dependencies) { d.Codec = nil },
+		"identity":    func(d *Dependencies) { d.Identity = nil },
+		"clock":       func(d *Dependencies) { d.Clock = nil },
+		"timers":      func(d *Dependencies) { d.Timers = nil },
+		"ids":         func(d *Dependencies) { d.NewID = nil },
 		"unavailable": func(d *Dependencies) { d.Unavailable = nil },
+		"unknown":     func(d *Dependencies) { d.PublicationUnknown = nil },
 	} {
 		d := full
 		edit(&d)
@@ -74,6 +82,7 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 	h.fence.Lock()
 	h.state.Lock()
 	h.svc.revision, h.svc.active, h.svc.exhausted, h.svc.unknown, h.svc.retiring = 4, true, true, true, true
+	h.svc.known = &Known{Publication: connector.Publication{Fence: "4"}, RefreshCount: 2}
 	held := func(q HeldQuery) HeldResult {
 		out, err := h.svc.Held(context.Background(), q)
 		if err != nil {
@@ -86,6 +95,11 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 	h.state.Unlock()
 	h.fence.Unlock()
 	h.effects.Unlock()
+	if all.Known == nil || state.Known == nil || all.Known == h.svc.known || state.Known == h.svc.known ||
+		!reflect.DeepEqual(*all.Known, *h.svc.known) || !reflect.DeepEqual(*state.Known, *h.svc.known) {
+		t.Fatal("record not copied under State", all.Known, state.Known)
+	}
+	all.Known, state.Known = nil, nil
 	if all != (HeldResult{Revision: 4, Active: true, Exhausted: true, Unknown: true, Retiring: true}) ||
 		fence != (HeldResult{Revision: 4, Active: true, Exhausted: true}) || state != (HeldResult{Unknown: true}) ||
 		effects != (HeldResult{Retiring: true}) || none != (HeldResult{}) {

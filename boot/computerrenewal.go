@@ -2,215 +2,95 @@ package boot
 
 import (
 	"context"
-	"errors"
-	"strconv"
-	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/transport/desktop"
 )
-
-// This is a join of the existing live host, owner publication and sole Store.
-// No request body can select it or supply renewable/current proof. The original
-// Settings receipt and connector participant/launch remain immutable.
-type connectorRenewalScope struct {
-	guard *connectorHostGuard
-	owner *connectorsvc.Service
-	seal  port.ConnectorExecutionCeiling
-}
 
 type renewalApprovalStore interface {
 	UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error
 }
 
-func (p *knownComputerPublication) current() authority.Approval {
-	if p.currentApproval != nil {
-		return p.currentApproval.Clone()
+// rootStore is the access Store the root holds, as its publication service
+// uses it. Each call reads the root's Store; a Store without an optional
+// read or write refuses it.
+type rootStore struct{ root *ComputerIngress }
+
+func approvalStatus(status accessrepo.Status) port.ApprovalStatus {
+	return port.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}
+}
+func (r rootStore) WithSnapshot(ctx context.Context, participantID string, inspect func(port.AccessSnapshot) error) error {
+	return r.root.store.WithSnapshot(ctx, participantID, inspect)
+}
+func (r rootStore) Status(ctx context.Context) (port.ApprovalStatus, error) {
+	status, err := r.root.store.Status(ctx)
+	return approvalStatus(status), err
+}
+func (r rootStore) UpdateApproval(ctx context.Context, revision uint64, a authority.Approval) error {
+	return r.root.store.UpdateApproval(ctx, revision, a)
+}
+func (r rootStore) WithOwnerApproval(ctx context.Context, inspect func(port.ApprovalStatus, *authority.Approval) error) error {
+	store, ok := r.root.store.(ownerApprovalStore)
+	if !ok {
+		return workspacect.StoreUnavailable()
 	}
-	return p.approval.Clone()
+	return store.WithOwnerApproval(ctx, func(status accessrepo.Status, a *authority.Approval) error { return inspect(approvalStatus(status), a) })
+}
+func (r rootStore) Renewable() bool {
+	_, ok := r.root.store.(renewalApprovalStore)
+	return ok
+}
+func (r rootStore) UpdateApprovalWithPublication(ctx context.Context, revision uint64, a authority.Approval, publish func(func() error) error) error {
+	store, ok := r.root.store.(renewalApprovalStore)
+	if !ok {
+		return workspacect.StoreUnavailable()
+	}
+	return store.UpdateApprovalWithPublication(ctx, revision, a, publish)
 }
 
+// TransitionEffectSnapshot is the exact-original-intent read of a continuity
+// withdrawal. Ordinary Deactivate is unusable with a pending WAL: its
+// Store.Status refuses.
+func (r rootStore) TransitionEffectSnapshot(ctx context.Context, original string, phase journal.Phase, planned journal.Receipt) (port.ApprovalStatus, error) {
+	store, ok := r.root.store.(interface {
+		TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (accessrepo.Status, error)
+	})
+	if !ok {
+		return port.ApprovalStatus{}, workspacect.StoreUnavailable()
+	}
+	status, err := store.TransitionEffectSnapshot(ctx, original, phase, planned)
+	return approvalStatus(status), err
+}
+func (r rootStore) OutcomeUnknown(err error) bool { return accessrepo.OutcomeUnknown(err) }
+
+// publicationClock is the root's clock, or the Store's when none was
+// selected.
+func (s *ComputerIngress) publicationClock() port.Clock {
+	if s.clock == nil {
+		return accessrepo.Clock{}
+	}
+	return s.clock
+}
+
+// refreshCurrentApproval refreshes the attached renewal, or the owner's own
+// publication when none is attached.
 func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
-	s.mu.Lock()
-	scope := s.renewal
-	s.mu.Unlock()
-	return s.refreshApproval(ctx, scope)
+	return s.refreshApproval(ctx, s.snapshot().Renewal)
 }
 
-// Renewal occurs ONLY before admission of a new operation, or in the bounded
-// proactive poll. It never touches an issued lease, old intent or mutation.
-func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorRenewalScope) error {
-	if ctx == nil || ctx.Err() != nil {
-		return workspacect.StoreUnavailable()
-	}
-	s.effects.Lock()
-	defer s.effects.Unlock()
-	if s.retiring() || ctx.Err() != nil {
-		return workspacect.StoreUnavailable()
-	}
-	s.approvalProjection.Lock()
-	defer s.approvalProjection.Unlock()
-	store, ok := s.store.(ownerApprovalStore)
-	if !ok {
-		return workspacect.StoreUnavailable()
-	}
-	clock := s.clock
-	if clock == nil {
-		clock = accessrepo.Clock{}
-	}
-	var observedAt time.Time
-	var plan *authority.ApprovalRefreshPlan
-	var publication *knownComputerPublication
-	var revision uint64
-	// Access -> connector owner -> host/activation -> root. The independent
-	// standing-consent owner is this original acknowledged Settings publication,
-	// explicitly selected by its private producer until withdrawal. A fresh
-	// guarded read, not an expired Store snapshot, establishes its currentness.
-	err := store.WithOwnerApproval(ctx, func(status accessrepo.Status, stored *authority.Approval) error {
-		return s.withRenewalCurrent(ctx, scope, func() error {
-			p := s.publication
-			// Known Store observation and current owner precede any claim/write.
-			// Absence here is a refusal, unlike missing post-commit readback below.
-			if stored == nil || !status.ApprovalPresent {
-				return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-			}
-			if status.Generation != p.approval.Generation ||
-				!authority.SameApprovalPolicy(*stored, p.approval) || !stored.ExpiresAt.Equal(p.current().ExpiresAt) {
-				return workspacect.StoreUnavailable()
-			}
-			if !p.renewable {
-				return nil
-			}
-			now := clock.Now().Truncate(time.Millisecond)
-			observedAt = now
-			fence, err := strconv.ParseUint(p.receipt.Fence, 10, 64)
-			if err != nil {
-				return workspacect.StoreUnavailable()
-			}
-			b := authority.ApprovalRefreshBinding{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration,
-				PublicationOperationID: p.receipt.PublishOperationId, Fence: fence, StoreRevision: status.Revision,
-				ComputerGeneration: p.approval.Generation}
-			planner := authority.PlanOwnerApprovalRefresh
-			if scope != nil {
-				b.ConnectorGeneration = scope.guard.host.ConnectorGeneration
-				planner = authority.PlanApprovalRefresh
-			}
-			consent := p.approval.Clone()
-			consent.ExpiresAt = now.Add(authority.TaskGrantLifetime)
-			w := authority.ApprovalRefreshWitness{Binding: b, Approval: consent, ObservedAt: now, Current: true, Renewable: true}
-			plan, err = planner(p.approval, *stored, b, w, now)
-			publication, revision = p, status.Revision
-			return err
-		})
-	})
-	if err != nil || plan == nil || !plan.Publish {
-		return err
-	}
-	publicationStore, ok := s.store.(renewalApprovalStore)
-	if !ok {
-		return workspacect.StoreUnavailable()
-	}
-	// Qualify the original live participant independently. Store CAS protects
-	// policy revocation; the final publication gate below also protects live
-	// withdrawal, which does not itself change the Store revision.
-	if scope != nil {
-		err = s.store.WithSnapshot(ctx, scope.seal.Participant.ParticipantID, func(snapshot port.AccessSnapshot) error {
-			if snapshot.Participant == nil || snapshot.Approval == nil ||
-				!authority.SameParticipantCeiling(*snapshot.Participant, scope.seal.Participant) ||
-				!authority.SameApprovalPolicy(*snapshot.Approval, scope.seal.Approval) {
-				return workspacect.StoreUnavailable()
-			}
-			return s.withRenewalCurrent(ctx, scope, func() error { return nil })
-		})
-		if err != nil {
-			return err
-		}
-	}
-	if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
-		return workspacect.StoreUnavailable()
-	}
-	operation, err := desktop.NewID()
-	if err != nil {
-		return err
-	}
-	if err = s.claim(operation); err != nil {
-		return err
-	}
-	if err = publicationStore.UpdateApprovalWithPublication(ctx, revision, plan.Approval, func(publish func() error) error {
-		return s.withRenewalCurrent(ctx, scope, func() error {
-			if s.publication != publication || !publication.renewable {
-				return workspacect.StoreUnavailable()
-			}
-			if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
-				return workspacect.StoreUnavailable()
-			}
-			return publish()
-		})
-	}); err != nil {
-		// Store's classified pre-write/CAS refusal is known. Disk uncertainty or
-		// an unclassified result permanently fences the root, without retry.
-		var known *authority.Failure
-		if accessrepo.OutcomeUnknown(err) || !errors.As(err, &known) {
-			s.poison()
-		}
-		return err
-	}
-	// The Store acknowledged this one effect. Read it back independently of
-	// caller/connector cancellation; withdrawal still denies all new work.
-	readback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	err = store.WithOwnerApproval(readback, func(status accessrepo.Status, current *authority.Approval) error {
-		s.guard.mu.Lock()
-		defer s.guard.mu.Unlock()
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if readback.Err() != nil || s.publication != publication || current == nil || !status.ApprovalPresent || status.Revision != revision+1 ||
-			status.Generation != publication.approval.Generation || publication.refreshCount == ^uint64(0) ||
-			!authority.SameApprovalPolicy(*current, plan.Approval) || !current.ExpiresAt.Equal(plan.Approval.ExpiresAt) {
-			return workspacect.StoreUnavailable()
-		}
-		copy := current.Clone()
-		publication.currentApproval = &copy
-		publication.refreshCount++
-		return nil
-	})
-	if err != nil {
-		s.poison()
-		return err
-	}
-	// A known commit is not a positive activation receipt. Recheck currentness
-	// separately, refusing a closed host without corrupting clean retirement.
-	return s.withRenewalCurrent(ctx, scope, func() error { return nil })
+// refreshApproval is one renewal attempt for scope (see publication.Refresh).
+func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *publication.Renewal) error {
+	_, err := s.root.Refresh(ctx, publication.RefreshCommand{Renewal: scope})
+	return err
 }
 
-// Call under the Store gate for planning/participant qualification. The final
-// post-commit liveness check needs no Store access and uses the same lock order.
-func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connectorRenewalScope, inspect func() error) error {
-	if scope != nil {
-		return scope.owner.WithCurrent(ctx, func(binding *port.TaskBinding) error {
-			// Concrete host guard holds activation/root here; never nest them.
-			if binding == nil || s.unknown() || s.renewal != scope || s.publication == nil ||
-				connectordesktop.PublicationFromWire(s.publication.receipt) != scope.guard.publication || scope.guard.host.ProfileID != s.peer.ProfileId ||
-				scope.guard.host.BackendGeneration != s.peer.BackendGeneration {
-				return workspacect.StoreUnavailable()
-			}
-			return inspect()
-		})
-	}
-	s.guard.mu.Lock()
-	defer s.guard.mu.Unlock()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	p, held := s.publication, s.current()
-	if ctx.Err() != nil || held.Unknown || held.Exhausted || p == nil ||
-		strconv.FormatUint(held.Revision, 10) != p.receipt.Fence ||
-		p.approval.OwnerID != s.ownerID || p.approval.ComputerID != s.computerID {
-		return workspacect.StoreUnavailable()
-	}
-	return inspect()
+// withRenewalCurrent runs inspect while scope is current (see
+// publication.WithRenewalCurrent).
+func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
+	_, err := s.root.WithRenewalCurrent(ctx, publication.WithRenewalCurrentQuery{Renewal: scope, Inspect: inspect})
+	return err
 }

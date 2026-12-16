@@ -72,7 +72,7 @@ func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func
 		}
 		s.codexRead = &connectorCodexRead{hostID: "codex", reader: reader}
 	}
-	in := wire.ComputerConnectorOpen{Publication: p.ingress.publication.receipt, RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64)}
+	in := wire.ComputerConnectorOpen{Publication: p.ingress.receipt(), RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64)}
 	opened, err := s.Open(ctx, "connector-open", in)
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 					_, _ = s.root.rootState().Withdraw()
 				case "reference":
 					s.root.mu.Lock()
-					s.root.publication.taskCodexRead.TurnId = "other"
+					s.root.task().read.TurnId = "other"
 					s.root.mu.Unlock()
 				case "crossed":
 					out.Selection.Reference.TurnID = "other"
@@ -250,7 +250,7 @@ func TestSelectedCodexReadRouteDoesNotRaceTheOpenTail(t *testing.T) {
 		})
 	}
 	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
-	in := wire.ComputerConnectorOpen{Publication: p.ingress.publication.receipt, RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64),
+	in := wire.ComputerConnectorOpen{Publication: p.ingress.receipt(), RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64),
 		ChallengeSha256: &challenge, LifecycleRoot: &root}
 	opened, err := s.Open(ctx, "connector-open", in)
 	calls := readers.join(t)

@@ -1,0 +1,78 @@
+package publication
+
+import "context"
+
+// SnapshotQuery reads the root state under the root state gate.
+type SnapshotQuery struct{}
+
+// SnapshotResult is a copy of the record, nil without one, the root's
+// uncertainty and the attached renewal.
+type SnapshotResult struct {
+	Known   *Known
+	Unknown bool
+	Renewal *Renewal
+}
+
+// Snapshot copies the record, the uncertainty and the attached renewal
+// under R.
+func (s *Service) Snapshot(_ context.Context, _ SnapshotQuery) (*SnapshotResult, error) {
+	s.state.Lock()
+	defer s.state.Unlock()
+	return &SnapshotResult{Known: s.knownCopy(), Unknown: s.unknown, Renewal: s.renewal}, nil
+}
+
+// Current is the root state one currentness check reads: the fence, the
+// uncertainty and a copy of the record.
+type Current struct {
+	Revision          uint64
+	Active, Exhausted bool
+	Unknown           bool
+	Known             *Known
+}
+
+// WithCurrentQuery runs Inspect over the current root state.
+type WithCurrentQuery struct {
+	Inspect func(Current) error
+}
+
+// WithCurrentResult reports an accepted inspection.
+type WithCurrentResult struct{}
+
+// WithCurrent holds F, then R, across Inspect, so a withdrawal, a poison and
+// a republication wait for the check. Inspect performs no IO, takes no root
+// gate and returns its own refusal, which WithCurrent returns unchanged.
+func (s *Service) WithCurrent(_ context.Context, q WithCurrentQuery) (*WithCurrentResult, error) {
+	if q.Inspect == nil {
+		return nil, s.unavailable()
+	}
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	s.state.Lock()
+	defer s.state.Unlock()
+	if err := q.Inspect(Current{Revision: s.revision, Active: s.active, Exhausted: s.exhausted, Unknown: s.unknown, Known: s.knownCopy()}); err != nil {
+		return nil, err
+	}
+	return &WithCurrentResult{}, nil
+}
+
+// HoldEffectsCommand runs one effect under the effects gate.
+type HoldEffectsCommand struct {
+	Run func() error
+}
+
+// HoldEffectsResult reports the effect's success.
+type HoldEffectsResult struct{}
+
+// HoldEffects serializes Run with publication, admission, renewal,
+// retirement and continuity IO, and returns its error unchanged.
+func (s *Service) HoldEffects(_ context.Context, cmd HoldEffectsCommand) (*HoldEffectsResult, error) {
+	if cmd.Run == nil {
+		return nil, s.unavailable()
+	}
+	s.effects.Lock()
+	defer s.effects.Unlock()
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	return &HoldEffectsResult{}, nil
+}

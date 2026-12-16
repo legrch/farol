@@ -21,6 +21,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -367,7 +368,7 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	deps, _, _ := chatMutationDependencies()
 	var err error
 	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
@@ -1132,7 +1133,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	deps, journal, native := chatMutationDependencies()
 	// The shared doubles are single-threaded; the start window queues several
 	// mutations that run concurrently once Open releases the gate.
@@ -1718,7 +1719,7 @@ func TestComputerConnectorProductionCloseJoinsRenewalWithoutRootPublicationLock(
 			// The renewal is attached right before it starts; the session test
 			// TestCloseJoinsTheRenewal pins the start and the join.
 			s.root.mu.Lock()
-			attached := s.root.renewal != nil
+			attached := s.root.attachedRenewal() != nil
 			s.root.mu.Unlock()
 			if !attached {
 				t.Fatal("open started no renewal")
@@ -1923,11 +1924,11 @@ func TestConnectorHostGuardCurrentness(t *testing.T) {
 			return false
 		},
 		"no publication": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			root.publication = nil
+			root.setKnown(nil)
 			return false
 		},
 		"other publication": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			root.publication.receipt.SettingsRevision = "9"
+			root.known().Publication.SettingsRevision = "9"
 			return false
 		},
 	}
@@ -1965,22 +1966,22 @@ func TestConnectorHostGuardCurrentness(t *testing.T) {
 func TestConnectorRenewalAttachAndDetachKeepOneRootScope(t *testing.T) {
 	root, _, _, _ := settingsFixture(t)
 	s := &computerConnector{root: root}
-	older, newer := &connectorParts{built: &connectorRenewalScope{}}, &connectorParts{built: &connectorRenewalScope{}}
+	older, newer := &connectorParts{built: &publication.Renewal{}}, &connectorParts{built: &publication.Renewal{}}
 	s.AttachRenewal(older)
-	if root.renewal != older.built || older.renewal != older.built {
+	if root.attachedRenewal() != older.built || older.renewal != older.built {
 		t.Fatal("attach")
 	}
 	s.AttachRenewal(newer)
-	if root.renewal != newer.built || newer.renewal != newer.built || older.renewal != older.built {
+	if root.attachedRenewal() != newer.built || newer.renewal != newer.built || older.renewal != older.built {
 		t.Fatal("second attach")
 	}
 	s.DetachRenewal(older)
 	s.DetachRenewal(nil)
-	if root.renewal != newer.built {
+	if root.attachedRenewal() != newer.built {
 		t.Fatal("a stale or nil slot detached the current scope")
 	}
 	s.DetachRenewal(newer)
-	if root.renewal != nil {
+	if root.attachedRenewal() != nil {
 		t.Fatal("the current slot did not detach its scope")
 	}
 }

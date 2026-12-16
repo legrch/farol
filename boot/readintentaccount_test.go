@@ -158,12 +158,12 @@ func readAccountWireFixture(t *testing.T) (*chatComputerFixture, *ComputerIngres
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, _, _ := f.computer(t)
-	computer.publication.receipt.SettingsRevision = "1"
-	computer.publication.receipt.PublishOperationId = "publication"
-	computer.publication.receipt.ApprovalDigest = strings.Repeat("a", 64)
+	computer.known().Publication.SettingsRevision = "1"
+	computer.known().Publication.PublishOperationID = "publication"
+	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	computer.accountClock = &accountSendClock{now: 1}
 	peer := chatComputerWireConnect(t, f, computer)
-	a := taskWireTestData[wire.ChatComputerAdmissionResponse](t, peer.call("chat.turn", "wire-read", chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{Publication: computer.publication.receipt, SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"}})), "ChatComputerAdmissionResponse")
+	a := taskWireTestData[wire.ChatComputerAdmissionResponse](t, peer.call("chat.turn", "wire-read", chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"}})), "ChatComputerAdmissionResponse")
 	return f, computer, a, peer
 }
 

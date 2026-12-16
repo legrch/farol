@@ -11,6 +11,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -53,9 +54,9 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 				s.root.rootState().SetUnknown(true)
 			}
 			s.root.store = observed
-			publication := s.root.publication
-			approval := publication.approval.Clone()
-			receipt, current, refreshes, revision, unknown := publication.receipt, publication.currentApproval, publication.refreshCount, store.revision, s.root.rootState().Unknown()
+			publication := s.root.known()
+			approval := publication.Approval.Clone()
+			receipt, current, refreshes, revision, unknown := publication.Publication, publication.Current, publication.RefreshCount, store.revision, s.root.rootState().Unknown()
 			used := s.root.claims().Len()
 			native := s.root.native.(*settingsNativeFixture)
 			calls := native.calls
@@ -67,8 +68,8 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 			} else if err == nil || out != nil {
 				t.Fatal("unreadable owner became a known result", out, err)
 			}
-			if store.updates != 0 || native.calls != calls || s.root.publication != publication || !reflect.DeepEqual(publication.approval, approval) ||
-				publication.receipt != receipt || publication.currentApproval != current || publication.refreshCount != refreshes || store.revision != revision ||
+			if store.updates != 0 || native.calls != calls || s.root.known() != publication || !reflect.DeepEqual(publication.Approval, approval) ||
+				publication.Publication != receipt || publication.Current != current || publication.RefreshCount != refreshes || store.revision != revision ||
 				s.root.rootState().Unknown() != unknown || s.root.claims().Len() != used {
 				t.Fatal("pre-write refusal changed authority, claimed an operation or dispatched native IO")
 			}
@@ -126,7 +127,7 @@ func unopenedRenewalFixture(t *testing.T, renewable bool) (*computerConnector, *
 	a.ExpiresAt = j.clock.Now().Add(authority.TaskGrantLifetime)
 	j.approval = a.Clone()
 	j.PutApproval(a)
-	s.root.publication.approval, s.root.publication.renewable = a.Clone(), renewable
+	s.root.known().Approval, s.root.known().Renewable = a.Clone(), renewable
 	store := &renewalStoreFixture{settingsStoreFixture: j.settingsStoreFixture}
 	s.root.store = store
 	t.Cleanup(func() { _ = s.Shutdown() })
@@ -139,7 +140,7 @@ func TestComputerRenewalFreshOpenAfterIdleWithoutSettingsRead(t *testing.T) {
 			for _, mode := range []string{"current", "bounded", "withdrawn", "unknown", "policy-changed"} {
 				t.Run(time.Duration(elapsed).String()+"/"+map[bool]string{false: "first", true: "after-close"}[closed]+"/"+mode, func(t *testing.T) {
 					s, store, _, in := unopenedRenewalFixture(t, mode != "bounded")
-					original := s.root.publication.receipt
+					original := s.root.receipt()
 					journal := s.journal.(*connectorJournalFixture)
 					if closed {
 						opened := connectorOpen(t, s, "first-open", in)
@@ -161,7 +162,7 @@ func TestComputerRenewalFreshOpenAfterIdleWithoutSettingsRead(t *testing.T) {
 					opened, err := s.Open(context.Background(), "new-open", in)
 					if mode == "current" {
 						if err != nil || opened == nil || store.updates != 1 || journal.publications != publications+1 ||
-							s.root.publication.receipt != original || s.root.publication.refreshCount != 1 {
+							s.root.receipt() != original || s.root.known().RefreshCount != 1 {
 							t.Fatal("new Open after idle failed/republished owner", err)
 						}
 					} else if err == nil || opened != nil || store.updates != 0 || journal.publications != publications {
@@ -181,8 +182,8 @@ func renewalList(t *testing.T, methods map[string]desktop.Method, e wire.Compute
 func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *testing.T) {
 	s, store, endpoint, out := renewalFixture(t, true)
 	start := store.clock.Now()
-	original := s.root.publication.approval.Clone()
-	receipt := s.root.publication.receipt
+	original := s.root.known().Approval.Clone()
+	receipt := s.root.receipt()
 	ceiling, err := connectorSlotHandle(t, s).Attachment().owner.ExecutionCeiling(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -195,7 +196,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 		// The current slot still carries the binding and execution of the
 		// independently kept wire Open result.
 		if slot := connectorSlotHandle(t, s); connectordesktop.BindingToWire(slot.Binding()) != out.Endpoint.Binding || connectordesktop.ExecutionToWire(slot.Execution()) != out.Execution ||
-			s.root.publication.receipt != receipt || !reflect.DeepEqual(s.root.publication.approval, original) {
+			s.root.receipt() != receipt || !reflect.DeepEqual(s.root.known().Approval, original) {
 			t.Fatal("renewal replaced host, participant or original publication")
 		}
 		after, err := connectorSlotHandle(t, s).Attachment().owner.ExecutionCeiling(context.Background())
@@ -206,7 +207,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 			t.Fatal("unbounded horizon")
 		}
 	}
-	if store.updates != 3 || s.root.publication.refreshCount != 3 {
+	if store.updates != 3 || s.root.known().RefreshCount != 3 {
 		t.Fatal("wrong known renewal count", store.updates)
 	}
 	if j := s.journal.(*connectorJournalFixture); j.publications != 1 || j.withdrawals != 0 {
@@ -235,7 +236,7 @@ func TestComputerRenewalCoalescesConcurrentNewAdmissions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if store.updates != 1 || s.root.publication.refreshCount != 1 {
+	if store.updates != 1 || s.root.known().RefreshCount != 1 {
 		t.Fatal("duplicate renewal", store.updates)
 	}
 }
@@ -281,7 +282,7 @@ func TestComputerRenewalSettingsFixedLeaseAllowsOnlyAcknowledgedTimeChange(t *te
 					clock.now = clock.now.Add(16 * time.Second)
 				}
 			}
-			out, err := s.root.settingsList(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.publication.receipt, WorkspaceId: "work", RelativePath: "."})
+			out, err := s.root.settingsList(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "."})
 			if change == "renew" {
 				if err != nil || out == nil || store.updates != 1 {
 					t.Fatalf("known expiry-only commit refused: %+v %v", out, err)
@@ -305,7 +306,7 @@ func TestComputerRenewalSettingsSnapshotAcrossKnownCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := s.root.settingsSnapshot(context.Background(), wire.ComputerSettingsSnapshotRequest{Publication: s.root.publication.receipt, WorkspaceId: "work", RelativePath: "note.md"})
+	out, err := s.root.settingsSnapshot(context.Background(), wire.ComputerSettingsSnapshotRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "note.md"})
 	if err != nil || out == nil || out.Bytes != 10 || store.updates != 1 || native.calls != 1 {
 		t.Fatalf("snapshot across known commit: %+v %v", out, err)
 	}
@@ -330,7 +331,7 @@ func TestComputerRenewalRefusesBoundedChangedRevokedAndUnknownConsent(t *testing
 			case "backend":
 				s.root.peer.BackendGeneration = "changed"
 			case "publication":
-				s.root.publication.receipt.SettingsRevision = "other"
+				s.root.known().Publication.SettingsRevision = "other"
 			case "unknown":
 				s.root.rootState().SetUnknown(true)
 			case "unacknowledged-expiry":
@@ -359,7 +360,7 @@ func TestComputerRenewalUnknownCommitNeverRetry(t *testing.T) {
 			if err := s.root.refreshCurrentApproval(ctx); err == nil {
 				t.Fatal("uncertain commit accepted")
 			}
-			if !s.root.rootState().Unknown() || s.root.publication.currentApproval != nil || s.root.publication.refreshCount != 0 {
+			if !s.root.rootState().Unknown() || s.root.known().Current != nil || s.root.known().RefreshCount != 0 {
 				t.Fatal("uncertain view became known")
 			}
 			for range 2 {
@@ -379,7 +380,7 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 		t.Run(fault, func(t *testing.T) {
 			s, store, _, _ := renewalFixture(t, true)
 			store.clock.now = store.approval.ExpiresAt
-			original := s.root.publication.receipt
+			original := s.root.receipt()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			guard := connectorSlotHandle(t, s).Attachment().guard
@@ -398,8 +399,8 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 			if err := s.root.refreshCurrentApproval(ctx); err == nil {
 				t.Fatal("closed/cancelled operation authorized")
 			}
-			if s.root.rootState().Unknown() || s.root.publication.refreshCount != 1 || s.root.publication.currentApproval == nil ||
-				s.root.publication.receipt != original || store.updates != 1 {
+			if s.root.rootState().Unknown() || s.root.known().RefreshCount != 1 || s.root.known().Current == nil ||
+				s.root.receipt() != original || store.updates != 1 {
 				t.Fatal("known Store acknowledgement lost")
 			}
 			if err := s.root.freezeForRetirement(context.Background()); err != nil {
@@ -421,7 +422,7 @@ func TestComputerRenewalKnownPreWriteRevocationDoesNotBecomeUnknown(t *testing.T
 		return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 	}
 	if err := s.root.refreshCurrentApproval(context.Background()); err == nil || s.root.rootState().Unknown() ||
-		s.root.publication.refreshCount != 0 || !reflect.DeepEqual(store.approval, previous) {
+		s.root.known().RefreshCount != 0 || !reflect.DeepEqual(store.approval, previous) {
 		t.Fatal("known revocation corrupted acknowledgement/uncertainty")
 	}
 	if _, err := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.List); err == nil || store.updates != 1 {
@@ -460,13 +461,13 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 					}
 					return nil // No fabricated Store refusal: final owner gate must stop publication.
 				}
-				var selected *connectorRenewalScope
+				var selected *publication.Renewal
 				if scope == "connector" {
 					selected = connectorSlotHandle(t, s).Attachment().renewal
 				}
 				if err := s.root.refreshApproval(ctx, selected); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
 					store.revision != revision || !reflect.DeepEqual(store.approval, previous) ||
-					s.root.publication.refreshCount != 0 || s.root.publication.currentApproval != nil {
+					s.root.known().RefreshCount != 0 || s.root.known().Current != nil {
 					t.Fatal("withdrawn/cancelled/stale consent published or became uncertain", err)
 				}
 				if err := s.root.freezeForRetirement(context.Background()); err != nil {
@@ -512,7 +513,7 @@ func TestComputerRenewalProactiveHeartbeatAndStop(t *testing.T) {
 	s, store, _, _ := renewalFixture(t, true)
 	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
 	ctx, cancel := context.WithCancel(context.Background())
-	if err := s.Renew(ctx, connectorSlotHandle(t, s).Attachment()); err != nil || store.updates != 1 || s.root.publication.refreshCount != 1 {
+	if err := s.Renew(ctx, connectorSlotHandle(t, s).Attachment()); err != nil || store.updates != 1 || s.root.known().RefreshCount != 1 {
 		t.Fatal("proactive renewal missing", err, store.updates)
 	}
 	if !store.approval.ExpiresAt.Equal(store.clock.Now().Add(authority.TaskGrantLifetime)) {
@@ -529,16 +530,16 @@ func TestComputerRenewalClosedConnectorDoesNotBlockSettings(t *testing.T) {
 	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil {
 		t.Fatal(err)
 	}
-	if s.root.renewal != nil {
+	if s.root.attachedRenewal() != nil {
 		t.Fatal("closed scope retained as current")
 	}
 	start := store.clock.Now()
 	for _, hours := range []int{12, 24, 72} {
 		store.clock.now = start.Add(time.Duration(hours) * time.Hour)
-		if got, err := s.root.settingsList(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.publication.receipt, WorkspaceId: "work", RelativePath: "."}); err != nil || got == nil {
+		if got, err := s.root.settingsList(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "."}); err != nil || got == nil {
 			t.Fatal("closed scope poisoned independent Settings", hours, err)
 		}
-		if s.root.renewal != nil || connectorSlotUsable(s) {
+		if s.root.attachedRenewal() != nil || connectorSlotUsable(s) {
 			t.Fatal("Settings reopened connector")
 		}
 	}
@@ -552,7 +553,7 @@ func TestComputerRenewalSettingsWithoutConnectorKeepsConsentGuards(t *testing.T)
 		t.Run(mode, func(t *testing.T) {
 			root, fixture, native, request := settingsFixture(t)
 			store := &renewalStoreFixture{settingsStoreFixture: fixture}
-			root.store, root.publication.renewable = store, mode != "bounded"
+			root.store, root.known().Renewable = store, mode != "bounded"
 			fixture.clock.now = fixture.approval.ExpiresAt.Add(72 * time.Hour)
 			switch mode {
 			case "withdrawn":
@@ -564,7 +565,7 @@ func TestComputerRenewalSettingsWithoutConnectorKeepsConsentGuards(t *testing.T)
 			}
 			got, err := root.settingsList(context.Background(), request)
 			if mode == "current" {
-				if err != nil || got == nil || store.updates != 1 || native.calls != 1 || root.renewal != nil {
+				if err != nil || got == nil || store.updates != 1 || native.calls != 1 || root.attachedRenewal() != nil {
 					t.Fatal("owner-only renewal failed", err)
 				}
 			} else if err == nil || got != nil || store.updates != 0 || native.calls != 0 {
@@ -597,7 +598,7 @@ func TestComputerRenewalHoldsTheProjectionAcrossCommitAndReadback(t *testing.T) 
 	s, store, _, _ := renewalFixture(t, true)
 	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
 	parts := connectorSlotHandle(t, s).Attachment()
-	current, err := s.root.settingsAuthority(ctx, s.root.publication.receipt)
+	current, err := s.root.settingsAuthority(ctx, s.root.receipt())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -610,7 +611,7 @@ func TestComputerRenewalHoldsTheProjectionAcrossCommitAndReadback(t *testing.T) 
 		t.Fatal("renewal wrote without the projection")
 	}
 	s.root.approvalProjection.RUnlock()
-	if err := <-renewed; err != nil || store.updates != 1 || s.root.publication.refreshCount != 1 {
+	if err := <-renewed; err != nil || store.updates != 1 || s.root.known().RefreshCount != 1 {
 		t.Fatal("renewal behind a Settings reader", err, store.updates)
 	}
 	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
@@ -635,10 +636,10 @@ func TestComputerRenewalHoldsTheProjectionAcrossCommitAndReadback(t *testing.T) 
 	case <-time.After(20 * time.Millisecond):
 	}
 	close(release)
-	if err := <-renewed; err != nil || store.updates != 2 || s.root.publication.refreshCount != 2 {
+	if err := <-renewed; err != nil || store.updates != 2 || s.root.known().RefreshCount != 2 {
 		t.Fatal("parked renewal", err, store.updates)
 	}
-	if err := <-observed; err != nil || !expiry.Equal(store.approval.ExpiresAt) || !expiry.Equal(s.root.publication.current().ExpiresAt) {
+	if err := <-observed; err != nil || !expiry.Equal(store.approval.ExpiresAt) || !expiry.Equal(s.root.known().CurrentApproval().ExpiresAt) {
 		t.Fatal("Settings read after the renewal", err, expiry)
 	}
 }
@@ -665,7 +666,7 @@ func TestComputerRenewalRetirementWaitsForAnInflightRenewal(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 	close(release)
-	if err := <-renewed; err != nil || store.updates != 1 || s.root.publication.refreshCount != 1 {
+	if err := <-renewed; err != nil || store.updates != 1 || s.root.known().RefreshCount != 1 {
 		t.Fatal("in-flight renewal", err)
 	}
 	if err := <-retired; err != nil || !s.root.rootState().Retiring() {

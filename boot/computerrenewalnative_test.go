@@ -251,17 +251,17 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	writeOperation := id("original-write-operation")
 	write := wire.ComputerConnectorWrite{Execution: e, CallId: id("original-write"), WorkspaceId: workspaceID, RelativePath: "sentinel.txt", Content: "before renewal\n"}
 	first := nativeMutationResult(t, p.call(t, "computer.workspace.write", writeOperation, write), "completed")
-	originalApproval := root.publication.approval.Clone()
+	originalApproval := root.known().Approval.Clone()
 	for boundary, hours := range []int{12, 24, 72} {
 		before, err := store.Status(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		refreshes := root.publication.refreshCount
+		refreshes := root.known().RefreshCount
 		// +1 ms past original expiry; later advances also pass the last renewed
 		// expiry strictly, rather than relying on exact-boundary equality.
 		at := start.Add(time.Duration(hours) * time.Hour).Add(time.Duration(boundary+1) * time.Millisecond)
-		if !at.After(root.publication.current().ExpiresAt) {
+		if !at.After(root.known().CurrentApproval().ExpiresAt) {
 			t.Fatal("modeled boundary has not expired")
 		}
 		fileBefore, err := os.Lstat(filepath.Join(workspace, "sentinel.txt"))
@@ -290,15 +290,15 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			t.Fatal("retained observation repeated or changed the write", hours, err, readErr)
 		}
 		after, err := store.Status(ctx)
-		if err != nil || after.Revision != before.Revision+1 || root.publication.refreshCount != refreshes+1 ||
-			!root.publication.current().ExpiresAt.Equal(at.Add(authority.TaskGrantLifetime)) {
+		if err != nil || after.Revision != before.Revision+1 || root.known().RefreshCount != refreshes+1 ||
+			!root.known().CurrentApproval().ExpiresAt.Equal(at.Add(authority.TaskGrantLifetime)) {
 			t.Fatal("first observation did not renew exactly once", hours, err)
 		}
 		if !reflect.DeepEqual(retained.Origin, first.Origin) || !reflect.DeepEqual(retained.Receipt, first.Receipt) || retained.Publication != first.Publication {
 			t.Fatal("original result changed")
 		}
 		current := connectorSlotHandle(t, s)
-		if !reflect.DeepEqual(root.publication.approval, originalApproval) || root.publication.receipt != *publication ||
+		if !reflect.DeepEqual(root.known().Approval, originalApproval) || root.receipt() != *publication ||
 			connectordesktop.BindingToWire(current.Binding()) != opened.Endpoint.Binding || connectordesktop.ExecutionToWire(current.Execution()) != e {
 			t.Fatal("renewal replaced original identities")
 		}
@@ -309,8 +309,8 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		if got, err := root.settingsSnapshot(ctx, wire.ComputerSettingsSnapshotRequest{Publication: *publication, WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}); err != nil || got == nil {
 			t.Fatal("current Settings", hours, err)
 		}
-		if root.publication.refreshCount != refreshes+1 || !reflect.DeepEqual(root.publication.approval, originalApproval) ||
-			root.publication.receipt != *publication || connectordesktop.BindingToWire(connectorSlotHandle(t, s).Binding()) != opened.Endpoint.Binding {
+		if root.known().RefreshCount != refreshes+1 || !reflect.DeepEqual(root.known().Approval, originalApproval) ||
+			root.receipt() != *publication || connectordesktop.BindingToWire(connectorSlotHandle(t, s).Binding()) != opened.Endpoint.Binding {
 			t.Fatal("subsequent reads renewed again or replaced original identities")
 		}
 		if hours == 12 {
@@ -326,7 +326,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if proofAfter.Status != "ok" || json.Unmarshal(proofAfter.Data, &observed) != nil || !reflect.DeepEqual(observed, proofBefore) {
 		t.Fatal("verification replayed or lost original proof")
 	}
-	if root.publication.refreshCount != 3 {
+	if root.known().RefreshCount != 3 {
 		t.Fatal("unexpected renewal count")
 	}
 	content, err := os.ReadFile(filepath.Join(workspace, "sentinel.txt"))

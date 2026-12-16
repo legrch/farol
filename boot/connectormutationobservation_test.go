@@ -17,7 +17,7 @@ func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connecto
 	t.Helper()
 	s, journal, _, _, in := newConnectorFixture(t)
 	journal.approval.Capabilities = append(journal.approval.Capabilities, authority.Read)
-	s.root.publication.approval = journal.approval.Clone()
+	s.root.known().Approval = journal.approval.Clone()
 	journal.PutApproval(journal.approval)
 	connectorOpen(t, s, "open", in)
 	reader, err := s.mutationObservation(context.Background(), connectorSlotHandle(t, s))

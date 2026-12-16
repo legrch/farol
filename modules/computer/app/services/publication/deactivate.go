@@ -28,7 +28,7 @@ func (s *Service) Deactivate(ctx context.Context, cmd DeactivateCommand) (*Deact
 	if err != nil {
 		return nil, err
 	}
-	status, err := s.status(ctx)
+	status, err := s.store.Status(ctx)
 	if err != nil {
 		return nil, err
 	}

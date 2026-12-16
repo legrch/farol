@@ -3,20 +3,26 @@ package publication
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 )
 
 var (
 	errUnavailable = errors.New("unavailable")
 	errStatus      = errors.New("status")
+	errUnknownIO   = errors.New("unknown io")
+	errPubUnknown  = errors.New("publication unknown")
 )
 
 // harness is one Service over real locks, a claim set that reads the
-// revocation with the State gate held, and scripted Store reads.
+// revocation with the State gate held, and a scripted Store, codec, clock
+// and timers. The harness is the Service's Store and codec.
 type harness struct {
 	effects    sync.Mutex
 	projection sync.RWMutex
@@ -37,6 +43,30 @@ type harness struct {
 	snapshots  []journal.Phase
 	afterSnap  func()
 	afterClaim func()
+
+	// Publish.
+	updates   []authority.Approval
+	updateErr error
+	digested  []authority.Approval
+	digestErr error
+
+	// Refresh.
+	identity     port.PublicationIdentity
+	now          time.Time
+	ids          int
+	access       port.AccessSnapshot
+	participants []string
+	owner        func(read int) (port.ApprovalStatus, *authority.Approval)
+	ownerReads   int
+	ownerCtx     context.Context
+	// ownerHeld records whether each owner read saw the projection held.
+	ownerHeld    []bool
+	notRenewable bool
+	renewed      []authority.Approval
+	published    int
+	renewErr     error
+	afterRenew   func()
+	timers       fakeTimers
 }
 
 func newHarness(t *testing.T) *harness {
@@ -72,19 +102,103 @@ func (h *harness) dependencies() Dependencies {
 				return nil
 			}), nil
 		},
-		Status: func(context.Context) (port.ApprovalStatus, error) {
-			h.statuses++
-			return h.status, h.statusErr
+		Store: h, Codec: h,
+		Identity: func() port.PublicationIdentity { return h.identity },
+		Clock:    func() port.Clock { return h },
+		Timers:   &h.timers,
+		NewID: func() (string, error) {
+			h.ids++
+			return "refresh-" + strconv.Itoa(h.ids), nil
 		},
-		Continuity: func(_ context.Context, original string, phase journal.Phase, planned journal.Receipt) (port.ApprovalStatus, error) {
-			h.snapshots = append(h.snapshots, phase)
-			if h.afterSnap != nil {
-				h.afterSnap()
-			}
-			return h.snapshot, h.snapErr
-		},
-		Unavailable: func() error { return errUnavailable },
+		Unavailable:        func() error { return errUnavailable },
+		PublicationUnknown: func() error { return errPubUnknown },
 	}
+}
+
+func (h *harness) Now() time.Time { return h.now }
+
+func (h *harness) WithSnapshot(_ context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+	h.participants = append(h.participants, participant)
+	return inspect(h.access)
+}
+
+func (h *harness) Status(context.Context) (port.ApprovalStatus, error) {
+	h.statuses++
+	return h.status, h.statusErr
+}
+
+func (h *harness) UpdateApproval(_ context.Context, _ uint64, a authority.Approval) error {
+	h.updates = append(h.updates, a)
+	return h.updateErr
+}
+
+func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(port.ApprovalStatus, *authority.Approval) error) error {
+	h.ownerReads++
+	h.ownerCtx = ctx
+	h.ownerHeld = append(h.ownerHeld, !h.projection.TryLock())
+	if h.owner == nil {
+		return errUnavailable
+	}
+	status, approval := h.owner(h.ownerReads)
+	return inspect(status, approval)
+}
+
+func (h *harness) Renewable() bool { return !h.notRenewable }
+
+func (h *harness) UpdateApprovalWithPublication(_ context.Context, _ uint64, a authority.Approval, publish func(func() error) error) error {
+	h.renewed = append(h.renewed, a)
+	if err := publish(func() error { h.published++; return nil }); err != nil {
+		return err
+	}
+	if h.afterRenew != nil {
+		h.afterRenew()
+	}
+	return h.renewErr
+}
+
+func (h *harness) TransitionEffectSnapshot(_ context.Context, _ string, phase journal.Phase, _ journal.Receipt) (port.ApprovalStatus, error) {
+	h.snapshots = append(h.snapshots, phase)
+	if h.afterSnap != nil {
+		h.afterSnap()
+	}
+	return h.snapshot, h.snapErr
+}
+
+func (h *harness) OutcomeUnknown(err error) bool { return errors.Is(err, errUnknownIO) }
+
+func (h *harness) ApprovalDigest(a authority.Approval) (string, error) {
+	h.digested = append(h.digested, a)
+	return "digest-" + strconv.FormatUint(a.Generation, 10), h.digestErr
+}
+
+// fakeTimers records each bound; a test expires the latest timer by hand.
+type fakeTimers struct {
+	mu      sync.Mutex
+	bounds  []time.Duration
+	fires   []chan time.Time
+	stopped int
+}
+
+func (f *fakeTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := make(chan time.Time, 1)
+	f.bounds, f.fires = append(f.bounds, d), append(f.fires, c)
+	return c, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.stopped++
+		return true
+	}
+}
+
+func (f *fakeTimers) Ticker(time.Duration) (<-chan time.Time, func()) { panic("no ticker") }
+
+// expire fires the latest timer.
+func (f *fakeTimers) expire() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fires[len(f.fires)-1] <- time.Time{}
 }
 
 // mutexHeld reports whether m is held, releasing it at once when free.
