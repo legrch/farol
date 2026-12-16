@@ -131,7 +131,7 @@ func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmChe
 	default:
 		return nil, s.unavailable()
 	}
-	slot.checkParentID = cmd.ParentID
+	slot.checkParentID, slot.checkScope = cmd.ParentID, scope
 	return &ArmCheckResult{}, nil
 }
 
@@ -148,7 +148,9 @@ type RecordCheckSendResult struct{}
 // RecordCheckSend opens the only window in which an argument-free status
 // call may acknowledge the armed check: before it, such a call cannot be
 // this check's prompt. A Bootstrap check has no status acknowledgement and
-// records nothing, without the admission.
+// records nothing, without the admission. The Send must name the armed
+// parent and the exact scope the check was armed with, every field
+// compared, so a Send of another slot's check never opens this window.
 func (s *Service[A]) RecordCheckSend(ctx context.Context, cmd RecordCheckSendCommand) (*RecordCheckSendResult, error) {
 	scope := cmd.Scope
 	if scope.Mode != connector.Status {
@@ -162,10 +164,9 @@ func (s *Service[A]) RecordCheckSend(ctx context.Context, cmd RecordCheckSendCom
 	}
 	defer s.admission.Leave()
 	slot := s.current
-	// The scope's binding is not compared with the slot; the parent and the
-	// armed check ID are.
 	if slot == nil || slot.closing || slot.startupUncertain ||
-		slot.checkParentID != cmd.ParentID || slot.expectedStatusCheckID != scope.CheckID {
+		slot.checkParentID != cmd.ParentID || slot.expectedStatusCheckID != scope.CheckID ||
+		slot.checkScope != scope {
 		return nil, s.unavailable()
 	}
 	slot.statusSendRecorded = true
@@ -183,9 +184,11 @@ type ConfirmCheckResult struct {
 	Digest string
 }
 
-// ConfirmCheck supplies the sole positive Go-side receipt. For Status, a
-// public status call must have acknowledged this exact check on this slot's
-// own socket; Bootstrap needs the original sealed proof. It changes nothing.
+// ConfirmCheck supplies the sole positive Go-side receipt. It must name the
+// armed parent and the exact scope the check was armed with, so one mode is
+// never confirmed as the other. For Status, a public status call must have
+// acknowledged this exact check on this slot's own socket; Bootstrap needs
+// the original sealed proof. It changes nothing.
 func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*ConfirmCheckResult, error) {
 	scope := q.Scope
 	if !connector.ValidScope(scope) || scope.DocumentDigest == "" {
@@ -202,7 +205,8 @@ func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*Co
 	}
 	slot := s.current
 	if slot == nil || slot.closing || slot.startupUncertain ||
-		slot.checkParentID != q.ParentID || scope.ChallengeDigest != slot.challengeDigest ||
+		slot.checkParentID != q.ParentID || slot.checkScope != scope ||
+		scope.ChallengeDigest != slot.challengeDigest ||
 		!scope.SameEndpoint(slot.opened.Endpoint.Binding) {
 		return nil, s.unavailable()
 	}
@@ -268,7 +272,7 @@ func (s *Service[A]) RetireCheck(ctx context.Context, cmd RetireCheckCommand) (*
 		return nil, s.unavailable()
 	}
 	slot.armStatusCheck("")
-	slot.checkParentID = ""
+	slot.checkParentID, slot.checkScope = "", connector.Scope{}
 	return &RetireCheckResult{}, nil
 }
 

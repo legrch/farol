@@ -752,7 +752,7 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 	t.Run("status replaces an acknowledged sent check", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
 		f.armed(checkParent, checkID)
-		if got := f.observed(); got != (checkObserved{checkParent, checkID, checkParent}) {
+		if got := f.observed(); got != (checkObserved{status: checkParent, statusID: checkID}) {
 			t.Fatal("prior state", got)
 		}
 		held := -1
@@ -760,9 +760,10 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 		err := f.admitted("arm", func(ctx context.Context) error {
 			return f.s.ArmOriginalStatusCheck(ctx, checkOtherParent, checkOtherID, f.scope(check.Status, checkOtherID))
 		})
-		// Only the new parent is bound and its check is not acknowledged; the
-		// slot expects exactly that check, unsent, so its Send records once.
-		if got := f.observed(); err != nil || held != 1 || got != (checkObserved{bootstrap: checkOtherParent}) {
+		// Only the new parent is bound and its check is not acknowledged, so
+		// no confirmation is accepted; the slot expects exactly that check,
+		// unsent, so its Send records once.
+		if got := f.observed(); err != nil || held != 1 || got != (checkObserved{}) {
 			t.Fatal(err, held, got)
 		}
 		if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(check.Status, checkID)); checkClass(err) != "unavailable" {
@@ -803,8 +804,10 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 
 // P6a pins: recording a Send ignores a Bootstrap scope without the
 // admission, validates a Status request before it, and under it records the
-// Send of exactly the armed check of the bound parent. It reads no Store and
-// does not compare the scope's binding with the slot.
+// Send of exactly the armed check of the bound parent and its armed scope.
+// It reads no Store. The session test
+// TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne varies each scope
+// field.
 func TestRecordOriginalStatusSendRecordsOnlyTheArmedCheck(t *testing.T) {
 	t.Run("before the admission", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
@@ -859,8 +862,6 @@ func TestRecordOriginalStatusSendRecordsOnlyTheArmedCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 		reads := f.status.reads
-		// The scope's binding is not compared with the slot's today.
-		scope.RuntimeID = "other"
 		for range 2 {
 			err := f.admitted("record", func(ctx context.Context) error { return f.s.RecordOriginalStatusSend(ctx, checkParent, scope) })
 			if err != nil || f.status.reads != reads {
@@ -962,6 +963,13 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 		{"other workspace", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.WorkspaceID = "other" }},
 		{"other attachment", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.AttachmentDigest = hash("other") }},
 		{"other check", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.CheckID = checkOtherID }},
+		// B-CONFIRM-SCOPE: the confirmation names the exact armed scope.
+		{"other scope digest", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ScopeDigest = hash("other") }},
+		{"other tunnel", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.TunnelID = "other" }},
+		{"other app", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.AppName = "other" }},
+		{"other prompt", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.PromptDigest = hash("other") }},
+		{"other document", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.DocumentDigest = hash("other") }},
+		{"bootstrap scope of the armed status check", 1, func(f *checkNativeFixture, scope *check.Scope, _ *string) { *scope = f.scope(check.Bootstrap, "") }},
 		{"not acknowledged", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) {
 			// The same check armed again is unacknowledged and unsent. Its
 			// Store read is the fixture's own.
@@ -989,6 +997,20 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 			}
 		})
 	}
+	// B-CONFIRM-SCOPE: a Bootstrap confirmation of an armed Status check
+	// whose Send is neither recorded nor acknowledged names the same parent,
+	// endpoint, workspace and challenge, and is still refused.
+	t.Run("bootstrap scope before acknowledgement", func(t *testing.T) {
+		f := newCheckNativeFixture(t, true)
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+			t.Fatal(err)
+		}
+		before := f.observed()
+		digest, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), checkParent, f.scope(check.Bootstrap, ""))
+		if checkClass(err) != "unavailable" || digest != "" || f.observed() != before {
+			t.Fatal("a Bootstrap confirmation of an armed Status check", checkClass(err), digest, f.observed())
+		}
+	})
 	t.Run("no proof", func(t *testing.T) {
 		f := newCheckNativeFixture(t, false)
 		scope := f.scope(check.Bootstrap, "")
@@ -1001,12 +1023,15 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 		}
 	})
 	t.Run("pending proof", func(t *testing.T) {
-		// An unarmed slot has no parent, so the empty parent passes the slot
-		// check and the pending proof is what refuses.
+		// The armed Bootstrap scope passes the slot check, so the pending
+		// proof is what refuses.
 		f := newCheckNativeFixture(t, false)
 		scope := f.scope(check.Bootstrap, "")
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", scope); err != nil {
+			t.Fatal(err)
+		}
 		f.pend()
-		digest, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), "", scope)
+		digest, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), checkParent, scope)
 		if checkClass(err) != "unavailable" || digest != "" {
 			t.Fatal(checkClass(err), digest)
 		}
@@ -1114,6 +1139,44 @@ func TestConnectionCheckRequestsForAClosedSlotAreRefusedAfterReopen(t *testing.T
 	}
 	if f.observed() != before {
 		t.Fatal("a closed slot's request changed the new slot", f.observed())
+	}
+}
+
+// B-RECORD-SCOPE: after Close and an Open of another runtime whose slot is
+// armed with the same parent and check ID, a Send record that names the
+// closed slot's scope is refused and records nothing, so an argument-free
+// status call on the new slot's socket acknowledges nothing. The new slot's
+// own Send record still succeeds.
+func TestRecordOriginalStatusSendNamingAClosedSlotIsRefusedAfterReopen(t *testing.T) {
+	f := newCheckNativeFixture(t, true)
+	old := f.scope(check.Status, checkID)
+	f.armed(checkParent, checkID)
+	f.close()
+	in := f.input
+	in.RuntimeId = "runtime-b"
+	f.opened = connectorOpen(t, f.s, "reopen", in)
+	f.verify()
+	current := f.scope(check.Status, checkID)
+	if current.RuntimeID == old.RuntimeID {
+		t.Fatal("the reopened slot kept the closed slot's runtime")
+	}
+	if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, current); err != nil {
+		t.Fatal(err)
+	}
+	before := f.observed()
+	if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, old); checkClass(err) != "unavailable" || f.observed() != before {
+		t.Fatal("a Send record naming the closed slot's scope was accepted", checkClass(err), f.observed())
+	}
+	out, err := verificationInvoke(t, f.endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding})
+	if state := verificationState(t, out, err); state.CheckId != nil || f.acknowledged(checkID) {
+		t.Fatal("an argument-free status call acknowledged the check after a refused Send record")
+	}
+	if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, current); err != nil {
+		t.Fatal("the new slot's own Send record", checkClass(err))
+	}
+	out, err = verificationInvoke(t, f.endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding})
+	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != checkID {
+		t.Fatal("the new slot's own Send was not recorded")
 	}
 }
 
