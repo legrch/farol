@@ -340,11 +340,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/selftestfilecleanup.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/selftestfileworkspace.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1178,7 +1173,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestcleanup.go",
       "detail": "conditions other than err != nil",
-      "amount": 22
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1197,12 +1192,6 @@
       "file": "boot/selftestfile.go",
       "detail": "switch statements",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfilecleanup.go",
-      "detail": "conditions other than err != nil",
-      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2207,11 +2196,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/selftestcleanup_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/selftestdurable_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2879,11 +2863,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/selftestfile.go",
       "detail": "File name outside the admitted vocabulary: selftestfile"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestfilecleanup.go",
-      "detail": "File name outside the admitted vocabulary: selftestfilecleanup"
     },
     {
       "code": "GO_FILE_WORD",
