@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -54,11 +55,11 @@ func (s *computerConnector) selfTestHistory(slot *connectorSlot) selftestsvc.His
 	return selftestsvc.HistoryAccess{Owner: selftestsvc.Owner{OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID},
 		Confirm: func(ctx context.Context) error { return s.checkMutationSlot(ctx, slot, slot.Execution()) },
 		Guard: func(ctx context.Context) (selftestsvc.Disclosure, error) {
-			guard, err := s.mutationObservation(ctx, slot)
+			out, err := s.mutationConnector().Observation(ctx, mutationsvc.ObservationQuery{Slot: s.processSlot(slot)})
 			if err != nil {
 				return nil, err
 			}
-			return guard.WithMutationObservation, nil
+			return out.Observation.WithMutationObservation, nil
 		},
 		Invalid: mutationInvalid, Unavailable: workspacect.StoreUnavailable}
 }

@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
@@ -17,7 +18,7 @@ type selfTestShell struct {
 	kind                                  selftestsvc.ShellKind
 	process                               selftestinfra.Shell
 	// start is the process start bound to a run, nil for none.
-	start func(*selfTestRunLease) selftestinfra.ShellStart
+	start func(*processsvc.Run) selftestinfra.ShellStart
 }
 
 func newSelfTestShell(owner *computerConnector, slot *connectorSlot, workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
@@ -25,18 +26,20 @@ func newSelfTestShell(owner *computerConnector, slot *connectorSlot, workspace, 
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	execution, selectLaunch := slot.Execution(), owner.processes
-	start := func(run *selfTestRunLease) selftestinfra.ShellStart {
+	start := func(run *processsvc.Run) selftestinfra.ShellStart {
 		return func(ctx context.Context, input connectorShellRequest) (*processct.StartResponse, error) {
-			return owner.startQualifiedShellForRun(ctx, slot, execution, operation, call, input, selectLaunch, run)
+			return processct.ConnectorShell(owner.processConnector().Shell(ctx, processsvc.ShellCommand{Slot: owner.processSlot(slot), OperationID: operation, CallID: call, Input: input,
+				Select: shellSelection(selectLaunch), Run: run,
+				Confirm: func(ctx context.Context) error { return owner.checkMutationSlot(ctx, slot, execution) }}))
 		}
 	}
 	process := selftestinfra.NewShell(selftestinfra.ShellConfig{Input: selftestsvc.ShellInput(kind, workspace), Cancellable: kind == selftestsvc.ShellCancel, Start: start(nil),
 		Confirm: func(ctx context.Context) error { return owner.checkMutationSlot(ctx, slot, execution) },
 		Read: func(ctx context.Context, request processct.ReadRequest) (*processct.ReadResponse, error) {
-			return owner.observeProcess(ctx, slot, operation, request)
+			return processct.ConnectorRead(owner.processConnector().Read(ctx, processsvc.ReadQuery{Slot: owner.processSlot(slot), OperationID: operation, Request: processsvc.ReadRequest(request)}))
 		},
 		Cancel: func(ctx context.Context, handle string) (*processct.CancelResponse, error) {
-			return owner.cancelProcess(ctx, slot, cancelOperation, operation, handle)
+			return processct.ConnectorCancel(owner.processConnector().Cancel(ctx, processsvc.CancelCommand{Slot: owner.processSlot(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
 		}})
 	return &selfTestShell{owner: owner, workspace: workspace, operation: operation, cancelOperation: cancelOperation, kind: kind, process: process, start: start}, nil
 }

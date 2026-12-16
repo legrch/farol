@@ -66,7 +66,7 @@ func (a *Attempt) Service() *ConnectorService {
 	return a.service
 }
 
-// Run is the boot self-test run a mutation belongs to; temporary until P9.
+// Run is the self-test run a mutation belongs to; temporary until P10.
 // It never weakens ordinary connector admission.
 type Run struct {
 	// Workspace and OperationID are the run's workspace and scratch

@@ -35,14 +35,17 @@ func creationRecord(t *testing.T) *mutation.State {
 type fileConnector struct {
 	calls    int
 	requests []port.SelfTestFileRequest
+	runs     []FileRun
+	owned    []bool
 	outcome  func(port.SelfTestFileRequest) *port.SelfTestOutcome
 	err      error
 }
 
-func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request port.SelfTestFileRequest, bound *BoundWorkspace) (any, *port.SelfTestOutcome, error) {
+func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request port.SelfTestFileRequest, run FileRun) (any, *port.SelfTestOutcome, error) {
 	c.calls++
 	c.requests = append(c.requests, request)
-	if _, err := bound.Mutate(ctx, port.MutationRequest{}); err != nil {
+	c.runs, c.owned = append(c.runs, run), append(c.owned, run.Owns())
+	if _, err := run.Native.Mutate(ctx, port.MutationRequest{}); err != nil {
 		return nil, nil, err
 	}
 	out := c.outcome(request)
@@ -157,6 +160,48 @@ func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
 	for _, edit := range []bool{false, true} {
 		if again, err := h.v.MutateFile(context.Background(), fileCommand(t, run, "again", edit, native, connector)); again != nil || !errors.Is(err, errStore) || connector.calls != 2 {
 			t.Fatal("a fixture mutation repeated", edit, err)
+		}
+	}
+}
+
+// The connector mutation admits each fixture mutation as the run's own
+// scratch check, owning admission inside the call.
+func TestMutateFileHandsTheConnectorTheRunsOwnCheck(t *testing.T) {
+	h := newHarness(t, context.Background())
+	run := h.created(t, &boundHold{})
+	native, connector := &fileNative{}, &fileConnector{outcome: durableFile}
+	for _, c := range []struct {
+		operation string
+		edit      bool
+	}{{"write-op", false}, {"edit-op", true}} {
+		if _, err := h.v.MutateFile(context.Background(), fileCommand(t, run, c.operation, c.edit, native, connector)); err != nil {
+			t.Fatal(c.operation, err)
+		}
+	}
+	for i, got := range connector.runs {
+		if _, bound := got.Native.(*BoundWorkspace); got.Workspace != "work" || got.OperationID != original || got.Owner != run.Owner() || got.Generation != 1 || !got.Bound || !bound || !connector.owned[i] {
+			t.Fatal("run", i, got, connector.owned[i])
+		}
+		if got.Owns() {
+			t.Fatal("the run still owns admission after its call", i)
+		}
+	}
+}
+
+func TestFileRequestValidAdmitsOnlyTheTwoFixtureOperations(t *testing.T) {
+	write := port.SelfTestFileRequest{Content: FileBefore}
+	edit := port.SelfTestFileRequest{Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
+	if !fileRequestValid(write) || !fileRequestValid(edit) {
+		t.Fatal("a fixture operation refused")
+	}
+	for name, request := range map[string]port.SelfTestFileRequest{
+		"other content": {Content: FileAfter},
+		"other digest":  {Edit: true, ExpectedSHA256: FileHash(FileAfter), OldText: FileBefore, NewText: FileAfter},
+		"other old":     {Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileAfter, NewText: FileAfter},
+		"other new":     {Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileBefore},
+	} {
+		if fileRequestValid(request) {
+			t.Fatal(name)
 		}
 	}
 }

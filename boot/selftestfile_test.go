@@ -157,3 +157,8 @@ func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 		t.Fatal("refusal released or consumed the original run")
 	}
 }
+
+const selfTestFileBefore = selftestsvc.FileBefore
+const selfTestFileAfter = selftestsvc.FileAfter
+
+func selfTestFileHash(value string) string { return selftestsvc.FileHash(value) }

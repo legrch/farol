@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -11,22 +12,6 @@ import (
 	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	"github.com/legrch/farol/transport/desktop"
 )
-
-const selfTestFileBefore = selftestsvc.FileBefore
-const selfTestFileAfter = selftestsvc.FileAfter
-
-func selfTestFileHash(value string) string { return selftestsvc.FileHash(value) }
-
-func validSelfTestFileOperation(op mutationct.Operation) bool {
-	switch v := op.(type) {
-	case mutationct.Write:
-		return v.Content == selfTestFileBefore && v.ExpectedSHA256 == nil
-	case mutationct.Edit:
-		return v.ExpectedSHA256 == selfTestFileHash(selfTestFileBefore) && len(v.Edits) == 1 && v.Edits[0].OldText == selfTestFileBefore && v.Edits[0].NewText == selfTestFileAfter
-	default:
-		return false
-	}
-}
 
 // mutateFixture wires the self-test service's fixture file mutation to the
 // scratch-bound native workspace, the repository and the connector's
@@ -42,8 +27,10 @@ func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, r *selfTest
 			return s.dependencies.repository.Load(ctx, id)
 		},
 		Invalid: mutationInvalid, Unavailable: workspacect.StoreUnavailable,
-		Mutate: func(ctx context.Context, operation, call string, request port.SelfTestFileRequest, bound *selftestsvc.BoundWorkspace) (any, *port.SelfTestOutcome, error) {
-			out, err := connector.mutateForSelfTest(ctx, slot, operation, call, selftestinfra.FileRequest(request), r, bound)
+		Mutate: func(ctx context.Context, operation, call string, request port.SelfTestFileRequest, run selftestsvc.FileRun) (any, *port.SelfTestOutcome, error) {
+			out, err := mutationct.ConnectorMutate(connector.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: connector.processSlot(slot), OperationID: operation, CallID: call,
+				Request: mutationct.AppConnectorRequest(selftestinfra.FileRequest(request)),
+				Run:     &mutationsvc.Run{Workspace: run.Workspace, OperationID: run.OperationID, Owner: run.Owner, Native: run.Native, Generation: run.Generation, Bound: run.Bound, Owns: run.Owns}}))
 			return out, selftestinfra.Outcome(out), err
 		}})
 	if out == nil {

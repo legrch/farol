@@ -144,3 +144,13 @@ func TestConnectorMutationReadOriginalReceiptAndFinalWithdrawal(t *testing.T) {
 		}
 	}
 }
+
+// mutationObservation admits one READ lease on the live slot, as the
+// self-test observations wire it.
+func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (*mutationsvc.Observation, error) {
+	out, err := s.mutationConnector().Observation(ctx, mutationsvc.ObservationQuery{Slot: s.processSlot(slot)})
+	if err != nil {
+		return nil, err
+	}
+	return out.Observation, nil
+}

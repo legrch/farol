@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 )
 
@@ -14,7 +15,12 @@ func (s *SettingsMutationIngress) checkShellForRun(ctx context.Context, r *selfT
 	if s == nil || r == nil || ctx == nil || ctx.Err() != nil || check == nil || check.owner == nil || check.owner.mutations != s || check.workspace != r.Workspace() || check.operation == r.Operation() {
 		return refused
 	}
-	call, err := s.selftest.BeginShell(ctx, selftestsvc.BeginShellCommand{Run: r, Claim: func() bool { return check.process.Bind(check.start(r)) }})
+	call, err := s.selftest.BeginShell(ctx, selftestsvc.BeginShellCommand{Run: r, Claim: func() bool {
+		return check.process.Bind(check.start(&processsvc.Run{Workspace: r.Workspace(), Owner: r.Owner(), Owns: func() bool {
+			out, _ := s.selftest.Owns(context.Background(), selftestsvc.OwnsQuery{Run: r})
+			return out.Owns
+		}}))
+	}})
 	if err != nil {
 		return refused
 	}

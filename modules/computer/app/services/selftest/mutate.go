@@ -8,9 +8,50 @@ import (
 )
 
 // FileMutate is the one connector mutation of a fixture file under
-// operation and call over its bound workspace: the connector's own response
+// operation and call as the run's own check: the connector's own response
 // and its outcome.
-type FileMutate func(context.Context, string, string, port.SelfTestFileRequest, *BoundWorkspace) (any, *port.SelfTestOutcome, error)
+type FileMutate func(context.Context, string, string, port.SelfTestFileRequest, FileRun) (any, *port.SelfTestOutcome, error)
+
+// FileRun is the self-test run one fixture file mutation belongs to, as the
+// connector mutation admits it; temporary until P10, with the connector
+// mutation's own run. It never weakens ordinary connector admission.
+type FileRun struct {
+	// Workspace and OperationID are the run's workspace and scratch
+	// operation; Owner is the run its ledger record keeps.
+	Workspace, OperationID string
+	Owner                  *port.RunToken
+	// Native is the workspace bound to the run's scratch, Generation the
+	// Computer generation the scratch was created under.
+	Native     port.MutableWorkspace
+	Generation uint64
+	// Bound reports the workspace and the request the run's own scratch
+	// check.
+	Bound bool
+	// Owns reports, with the ledger lock held, whether the run owns
+	// admission now.
+	Owns func() bool
+}
+
+// fileRequestValid reports request one of the two fixture operations: the
+// write of the original text without an expected digest, or its one edit
+// from the original's digest.
+func fileRequestValid(request port.SelfTestFileRequest) bool {
+	if request.Edit {
+		return request.ExpectedSHA256 == FileHash(FileBefore) && request.OldText == FileBefore && request.NewText == FileAfter
+	}
+	return request.Content == FileBefore
+}
+
+// fileRun is r's run of request over bounded.
+func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request port.SelfTestFileRequest) FileRun {
+	binding := bounded.Binding()
+	return FileRun{Workspace: r.Workspace(), OperationID: r.Operation(), Owner: r.Owner(), Native: bounded, Generation: binding.Creation.ComputerGeneration,
+		Bound: bounded.Bound() && binding.Valid() && binding.Creation.Identity.OperationID == r.Operation() && binding.Creation.WorkspaceID == r.Workspace() && fileRequestValid(request),
+		Owns: func() bool {
+			out, _ := v.Owns(context.Background(), OwnsQuery{Run: r})
+			return out.Owns
+		}}
+}
 
 // MutateFileCommand writes, or edits, Run's fixture file once under
 // OperationID and CallID. Valid is the operation ID syntax; Native is the
@@ -74,7 +115,7 @@ func (v *Service) MutateFile(ctx context.Context, cmd MutateFileCommand) (*Mutat
 		original := file.File
 		bound.previous, bound.expected = file.Previous, &original
 	}
-	response, out, callErr := cmd.Mutate(bounded, operation, cmd.CallID, request, &BoundWorkspace{w: bound})
+	response, out, callErr := cmd.Mutate(bounded, operation, cmd.CallID, request, v.fileRun(r, &BoundWorkspace{w: bound}, request))
 	if bound.previousCloseAttempted {
 		_, _ = v.DropFileCustody(ctx, DropFileCustodyCommand{Run: r})
 	}
