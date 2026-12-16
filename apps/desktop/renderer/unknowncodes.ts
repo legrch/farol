@@ -65,6 +65,7 @@ export const unknownCodes = [
   "DEEP_TEST_RESULT_MISSING",
   "FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED",
   "SELF_TEST_START_UNCONFIRMED",
+  "SELF_TEST_SCAN_LIMITED",
   "self_test_original_unconfirmed",
   "self_test_history_unavailable",
   "self_test_marker_unavailable",
