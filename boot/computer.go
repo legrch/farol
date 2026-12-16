@@ -3,7 +3,6 @@ package boot
 import (
 	"context"
 	"errors"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
@@ -180,28 +179,9 @@ func (r *ComputerRoute) Methods(peer wire.Context) map[string]desktop.Method {
 	}
 }
 
-// The connector process family's boot names stay for the self-test paths and
-// the connector route; each is temporary until P9. They read boot state when
-// called and add no decision of their own.
-
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection) (*processct.StartResponse, error) {
-	return s.startQualifiedShellForRun(ctx, slot, current, operation, call, request, selectLaunch, nil)
-}
-
-func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
-	return processct.ConnectorShell(s.processConnector().Shell(ctx, processsvc.ShellCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call, Input: request,
-		Select: shellSelection(selectLaunch), Run: s.processRun(run),
-		Confirm: func(ctx context.Context) error { return s.checkMutationSlot(ctx, slot, current) }}))
-}
-
-func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	return processct.ConnectorRead(s.processConnector().Read(ctx, processsvc.ReadQuery{Slot: s.processSlot(slot), OperationID: operation, Request: processsvc.ReadRequest(request)}))
-}
-
-func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
-	return processct.ConnectorCancel(s.processConnector().Cancel(ctx, processsvc.CancelCommand{Slot: s.processSlot(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
-}
-
+// drainProcessesForRetirement drains the connector process operations for a
+// native retirement; temporary until P10, when retirement wires the process
+// service itself.
 func (s *computerConnector) drainProcessesForRetirement(ctx context.Context) error {
 	_, err := s.processConnector().Drain(ctx, processsvc.DrainCommand{})
 	return err
@@ -224,23 +204,12 @@ func processRetirement() error {
 	return &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
 }
 
-// runOwnsAdmission reports, with the ledger lock held, whether the self-test
-// run owns connector admission now.
-func (s *computerConnector) runOwnsAdmission(run *selfTestRunLease) bool {
-	out, _ := s.mutations.selftest.Owns(context.Background(), selftestsvc.OwnsQuery{Run: run})
-	return out.Owns
-}
-
-// The connector mutation family's boot names stay for the self-test and chat
-// paths; each is temporary until P9.
+// The connector mutation family's boot names stay for the Chat relay and
+// the self-test plan's mutation read; each is temporary until P10.
 
 func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
-	return s.mutateForSelfTest(ctx, slot, operation, call, request, nil, nil)
-}
-
-func (s *computerConnector) mutateForSelfTest(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest, run *selfTestRunLease, bounded *selfTestBoundWorkspace) (*mutationct.ConnectorResponse, error) {
 	return mutationct.ConnectorMutate(s.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call,
-		Request: mutationct.AppConnectorRequest(request), Run: s.mutationRun(run, bounded, request.Operation)}))
+		Request: mutationct.AppConnectorRequest(request)}))
 }
 
 func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {

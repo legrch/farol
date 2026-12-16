@@ -137,3 +137,52 @@ func (f StateFixture) Parent() string { return f.s.Parent() }
 // SetParentGate replaces the diagnostic parent's Gate. Call it only while
 // no operation uses the parent.
 func SetParentGate(v *Service, g Gate) { v.s.parent.gate = g }
+
+// SetPlan replaces x's plan with a new one of x's service over owner at
+// version. Call it before any operation of x.
+func SetPlan(x *Execution, owner PlanOwner, version uint8) {
+	x.e.plan = &plan{gate: x.e.v.gate(), owner: owner, version: version}
+}
+
+// Registered is the number of durable parents v's registry retains.
+func Registered(v *Service) int {
+	r := v.s.registry
+	r.gate.Lock()
+	defer r.gate.Unlock()
+	return len(r.entries)
+}
+
+// PreflightOf is the preflight x rechecks its caller's authority with.
+func PreflightOf(x *Execution) func(context.Context) error { return x.e.preflight }
+
+// PlanOwnerFixture is a plan owner of v over Steps whose Create already
+// opened Run, nil for none.
+type PlanOwnerFixture struct {
+	IDs       IDs
+	Workspace string
+	Steps     Steps
+	Run       *Run
+}
+
+// Owner is the fixture's plan owner.
+func (f PlanOwnerFixture) Owner(v *Service) PlanOwner {
+	return &planOwner{v: v, steps: f.Steps, workspace: f.Workspace, ids: f.IDs, run: f.Run}
+}
+
+// PlanOwnerRun is the run a plan owner's Create opened, nil for none or for
+// another owner.
+func PlanOwnerRun(owner PlanOwner) *Run {
+	if p, ok := owner.(*planOwner); ok {
+		return p.run
+	}
+	return nil
+}
+
+// StagedStage is the stage lease of a staged attempt BeginStage returned,
+// nil for any other mutation.
+func StagedStage(m port.StagedMutation) *Stage {
+	if a, ok := m.(*stagedAttempt); ok {
+		return a.lease
+	}
+	return nil
+}

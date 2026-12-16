@@ -494,17 +494,17 @@ func connectorShutdownKeepsUncertainty(s *computerConnector) bool {
 }
 
 // connectorSlotHandle is the usable current slot, read through the admission
-// as a self-test request reads it. Temporary until P8/P9: the family
-// functions still take *connectorSlot; never read slot state through it.
-// Use it only to pass a slot into those functions or to reach the boot parts
-// they need (owner, guard, route).
+// as a self-test request reads it. The boot self-test wiring still takes
+// *connectorSlot; never read slot state through it. Use it only to pass a
+// slot into that wiring or to reach the boot parts it needs (owner, guard,
+// route).
 func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
 	t.Helper()
-	slot, err := s.currentSelfTestSlot(context.Background())
+	out, err := s.session.SelfTestSlot(context.Background(), session.SelfTestSlotQuery{})
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
-	return slot
+	return out.Slot.(*connectorSlot)
 }
 
 func (s *computerConnector) sessionFixture() session.Fixture[*connectorParts] {

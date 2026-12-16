@@ -96,13 +96,22 @@ type DropCustodyResult struct{}
 // DropCustody forgets the scratch directory's custody, and with File the
 // fixture file's, once their close was attempted: the original attempt owns
 // that close even when its result is unknown, so shutdown never closes them
-// a second time.
+// a second time. Only the current run's custody is forgotten: another Run,
+// a copy or a released run is refused with ErrUnavailable and every custody
+// kept.
 func (v *Service) DropCustody(_ context.Context, cmd DropCustodyCommand) (*DropCustodyResult, error) {
+	dropped := false
 	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+		if dropped = v.s.current(cmd.Run); !dropped {
+			return
+		}
 		cmd.Run.scratchCustody = nil
 		if cmd.File {
 			cmd.Run.fixtureCustody = nil
 		}
 	})
+	if !dropped {
+		return nil, ErrUnavailable
+	}
 	return &DropCustodyResult{}, nil
 }

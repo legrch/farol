@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -29,7 +28,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				}
 				var child *state.State
 				if coldChild {
-					binding := state.Binding{Identity: execution.binding.Identity, WorkspaceID: "work", ComputerGeneration: execution.binding.ComputerGeneration, RelativePath: state.ScratchPath(id), RequestDigest: strings.Repeat("a", 64)}
+					binding := state.Binding{Identity: execution.Binding().Identity, WorkspaceID: "work", ComputerGeneration: execution.Binding().ComputerGeneration, RelativePath: state.ScratchPath(id), RequestDigest: strings.Repeat("a", 64)}
 					binding.Scratch = state.ScratchBinding{RunID: id, Root: "/disposable", Leaf: binding.RelativePath, RootIdentity: state.DirectoryIdentity{Device: "1", Inode: "2"}, ExpectedInventory: state.EmptyScratchInventory}
 					child, err = state.Restore(binding, state.OutcomeUnknown, nil, &state.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
 					if err != nil {
@@ -37,13 +36,13 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 					}
 					journal.records[binding.Identity] = child.Clone()
 				}
-				if !execution.admitMarker(context.Background(), store) || !execution.reserveForStart(context.Background()) {
+				if !execution.AdmitMarker(context.Background(), store) || !execution.ReserveForStart(context.Background()) {
 					t.Fatal("fixture did not admit the original parent")
 				}
 				if lostSave {
 					store.saveErr = errors.New("controlled missing save acknowledgement")
 				}
-				out := execution.executeReserved(context.Background())
+				out := execution.ExecuteReserved(context.Background())
 				if out.Status != "unknown" || len(out.Steps) != 1 || out.Steps[0].Status != "unknown" || out.Steps[0].Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Steps[0].Operation != id {
 					t.Fatalf("scratch uncertainty lost its original reason or became a known refusal: %+v", out)
 				}
@@ -57,14 +56,14 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				if store.record == nil || store.record.Phase() != phase || store.durablePlanStore.saves != 1 || store.marker.Phase() != state.SelfTestMarkerSelected {
 					t.Fatal("unknown parent or selected marker was settled")
 				}
-				observed, err := s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.binding)
+				observed, err := s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.Binding())
 				if err != nil || observed.Status != "unknown" {
 					t.Fatal("original observation changed uncertainty", observed, err)
 				}
 				if !lostSave && (len(observed.Steps) != 1 || observed.Steps[0].Code != out.Steps[0].Code) {
 					t.Fatal("saved diagnostic reason was not observable", observed)
 				}
-				_ = execution.executeReserved(context.Background())
+				_ = execution.ExecuteReserved(context.Background())
 				if journal.admits != 0 || native.calls != 0 || store.durablePlanStore.saves != 1 {
 					t.Fatal("consumed parent dispatched another attempt")
 				}
@@ -73,14 +72,5 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestSelfTestWorkspaceFailureAfterPossibleEffectStaysUnknown(t *testing.T) {
-	// This same failure can follow a native result with missing directory
-	// custody. Its no-retry classification never proves absence of an effect.
-	out := selfTestFailure("scratch", "original", workspacect.StoreUnavailable())
-	if out.Status != "unknown" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Operation != "original" {
-		t.Fatal("workspace failure became effect settlement", out)
 	}
 }

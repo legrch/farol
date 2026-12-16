@@ -77,7 +77,7 @@ func TestAdmitScratchRefusesEveryExclusionAndClaimsOutsideTheGate(t *testing.T) 
 		h := newHarness(t, context.Background())
 		run := edit(h)
 		claims := len(h.l.claims)
-		out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: run, OperationID: other, Attempt: NewAttempt("work", mutation.ScratchPath(other), 1)})
+		out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: run, OperationID: other, Attempt: h.attempt(other)})
 		if out.Admitted || !errors.Is(err, ErrUnavailable) || len(h.l.claims) != claims {
 			t.Fatal("refusal admitted or claimed", name, err)
 		}
@@ -167,7 +167,8 @@ func TestAdmitScratchConsumesAnAttemptOnce(t *testing.T) {
 	h.l.records[original] = &first
 	// An attempt NewAttempt did not build, and a fresh one for another path.
 	admit(other, &Attempt{workspace: "work", path: mutation.ScratchPath(other), generation: 1})
-	admit(other, NewAttempt("work", mutation.ScratchPath(original), 1))
+	wrong, _ := h.v.NewAttempt(context.Background(), NewAttemptCommand{Workspace: "work", Path: mutation.ScratchPath(original), Generation: 1})
+	admit(other, wrong.Attempt)
 
 	if r := h.l.records[original]; *r != first || r.attempt != a || !r.settled || r.failure != unknown {
 		t.Fatal("first record changed", r)
@@ -179,4 +180,63 @@ func TestAdmitScratchConsumesAnAttemptOnce(t *testing.T) {
 		t.Fatal("refused attempt finished")
 	}
 	h.admit(t, nil, other)
+}
+
+func TestAdmitScratchRefusesAnotherServicesAttempt(t *testing.T) {
+	first, second := newHarness(t, context.Background()), newHarness(t, context.Background())
+	a := first.attempt(original)
+	paused, resume := make(chan struct{}), make(chan struct{})
+	first.l.decide = func() {
+		close(paused)
+		<-resume
+	}
+	admitted := make(chan bool, 1)
+	go func() {
+		out, err := first.v.AdmitScratch(context.Background(), AdmitScratchCommand{OperationID: original, Attempt: a})
+		admitted <- err == nil && out.Admitted
+	}()
+	<-paused
+	if out, err := second.v.AdmitScratch(context.Background(), AdmitScratchCommand{OperationID: original, Attempt: a}); !errors.Is(err, ErrUnavailable) || out.Admitted {
+		close(resume)
+		<-admitted
+		t.Fatal("another service admitted the attempt", out, err)
+	}
+	close(resume)
+	if !<-admitted {
+		t.Fatal("the attempt's own service refused it")
+	}
+	if _, err := first.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Settled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Settled: true}); !errors.Is(err, ErrUnavailable) {
+		t.Fatal("the other service finished the attempt", err)
+	}
+	if len(first.l.records) != 1 || len(second.l.records) != 0 || len(first.l.claims) != 1 || len(second.l.claims) != 0 || !first.l.records[original].settled {
+		t.Fatal("not exactly one insertion, claim and completion", first.l.records, second.l.records, first.l.claims, second.l.claims)
+	}
+	select {
+	case <-a.st.done:
+	default:
+		t.Fatal("the attempt did not complete")
+	}
+}
+
+func TestAdmitScratchRefusesACopyTakenBeforeTheFirstAdmission(t *testing.T) {
+	h := newHarness(t, context.Background())
+	a := h.attempt(original)
+	earlier := *a
+	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{OperationID: original, Attempt: a}); err != nil || !out.Admitted {
+		t.Fatal(out, err)
+	}
+	if _, err := h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Settled: true}); err != nil {
+		t.Fatal(err)
+	}
+	delete(h.l.records, original)
+	claims := len(h.l.claims)
+	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{OperationID: original, Attempt: &earlier}); !errors.Is(err, ErrUnavailable) || out.Admitted {
+		t.Fatal("the earlier copy was admitted", out, err)
+	}
+	if len(h.l.claims) != claims || len(h.l.records) != 0 {
+		t.Fatal("the earlier copy was claimed or inserted", h.l.claims, h.l.records)
+	}
 }

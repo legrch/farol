@@ -22,6 +22,13 @@ func ConnectorFailure(err error) error {
 	return err
 }
 
+// Unsettled reports err an unsettled connector mutation: one whose engine
+// was entered, so it may have admitted or executed its effect.
+func Unsettled(err error) bool {
+	var unsettled *app.Unsettled
+	return errors.As(err, &unsettled)
+}
+
 // AppConnectorRequest is the request in the operations' terms.
 func AppConnectorRequest(r ConnectorRequest) app.ConnectorRequest {
 	return app.ConnectorRequest{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}

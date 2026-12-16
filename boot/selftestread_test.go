@@ -76,7 +76,7 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 	readDone := make(chan struct{})
 	slot := connectorSlotHandle(t, s)
 	go func() {
-		_, _ = s.mutations.readFixture(context.Background(), run, s, slot, "read-call")
+		_ = selfTestPlanFor(s, slot, run.Workspace(), selftestsvc.IDs{Run: run.Operation()}, run).WorkspaceCheck(context.Background(), "read", "read-call")
 		close(readDone)
 	}()
 	<-entered
@@ -137,13 +137,13 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 			if scenario == "missing-custody" {
 				editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = nil })
 			}
-			out, err := s.mutations.readFixture(context.Background(), run, s, connectorSlotHandle(t, s), "read-call")
+			out := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), selftestsvc.IDs{Run: run.Operation()}, run).WorkspaceCheck(context.Background(), "read", "read-call")
 			if scenario == "success" {
-				if err != nil || out == nil || out.Text != selfTestFileAfter || native.calls != 1 {
-					t.Fatal("current read failed", out, err)
+				if out.Status != "pass" || native.calls != 1 {
+					t.Fatal("current read failed", out)
 				}
-			} else if err == nil || out != nil || (scenario == "missing-custody" && native.calls != 0) {
-				t.Fatal("unqualified read disclosed", out, err, native.calls)
+			} else if out.Status == "pass" || (scenario == "missing-custody" && native.calls != 0) {
+				t.Fatal("unqualified read disclosed", out, native.calls)
 			}
 			if runState(run).Active {
 				t.Fatal("read did not release run fence")

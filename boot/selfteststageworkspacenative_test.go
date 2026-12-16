@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
@@ -54,15 +55,15 @@ func TestNativeStagedWorkspaceRetainsGateUntilRelease(t *testing.T) {
 	root := port.Root{Path: workspace, Device: strconv.FormatUint(uint64(wsStat.Dev), 10), Inode: strconv.FormatUint(wsStat.Ino, 10)}
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: workspace, Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: root.Device, Inode: root.Inode}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := withStagingLedger(true, &computerStageOwner{}, context.Background(), map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}})
-	w := &stagedScratchWorkspace{ledger: ledger, operation: id, native: filesystem.NewMutable(base)}
+	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{id: {workspace: "work", path: binding.Leaf, pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	w := stagedWorkspaceFor(t, ledger, id, filesystem.NewMutable(base), false)
 	request := port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Operation: mutation.Scratch{Binding: binding}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 	selected, err := w.BeginStage(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	attempt := selected.(*stagedScratchAttempt)
-	selftestsvc.SetStageOwner(attempt.lease, selftestsvc.StageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+	attempt := selected
+	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), selftestsvc.StageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
 		return use(ctx, fd, port.Root{Path: stagePath, Device: strconv.FormatUint(uint64(stageStat.Dev), 10), Inode: strconv.FormatUint(stageStat.Ino, 10)})
 	}))
 	result, err := attempt.Execute(context.Background())

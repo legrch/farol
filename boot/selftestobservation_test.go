@@ -35,7 +35,7 @@ func TestSelfTestMarkerHistoryChecksCurrentAuthorityAndNeverDispatches(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			binding := execution.binding
+			binding := execution.Binding()
 			if mode == "other" {
 				binding.WorkspaceID = "other"
 			}
@@ -94,7 +94,7 @@ func TestSelfTestHistoryDisclosesOnlyCurrentWorkspaceUnderReadAuthority(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			binding := execution.binding
+			binding := execution.Binding()
 			if mode == "other-workspace" {
 				binding.WorkspaceID = "other"
 			}
@@ -144,24 +144,24 @@ func TestSelfTestObservationReadsOnlyOriginalUnderCurrentAuthority(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.record, err = state.RestoreSelfTest(execution.binding, state.Prepared, nil)
+	store.record, err = state.RestoreSelfTest(execution.Binding(), state.Prepared, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.binding)
+	out, err := s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.Binding())
 	if err != nil || out.Status != "unknown" || store.durablePlanStore.loads != 1 || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("observation changed attempt", out, err)
 	}
-	store.record, err = state.RestoreSelfTest(execution.binding, state.Failed, &state.SelfTestResult{Status: "failed", Steps: []state.SelfTestStep{{Name: "scratch", Status: "fail", Operation: id, Code: "WORKSPACE_MUTATION_CONFLICT"}}})
+	store.record, err = state.RestoreSelfTest(execution.Binding(), state.Failed, &state.SelfTestResult{Status: "failed", Steps: []state.SelfTestStep{{Name: "scratch", Status: "fail", Operation: id, Code: "WORKSPACE_MUTATION_CONFLICT"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err = s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.binding)
+	out, err = s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.Binding())
 	if err != nil || out.Status != "fail" || len(out.Steps) != 1 || out.Steps[0].Code != "WORKSPACE_MUTATION_CONFLICT" {
 		t.Fatal("stored result changed", out, err)
 	}
 	store.durablePlanStore.afterLoad = func() { access.approval.Generation++; access.PutApproval(access.approval) }
-	out, err = s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.binding)
+	out, err = s.observeConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), execution.Binding())
 	if err == nil || out.Status != "unknown" || len(out.Steps) != 0 {
 		t.Fatal("withdrawn authority disclosed result", out, err)
 	}

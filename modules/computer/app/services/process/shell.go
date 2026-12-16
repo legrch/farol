@@ -83,7 +83,7 @@ type Connector struct{ d ConnectorDependencies }
 // NewConnector returns the operations over d.
 func NewConnector(d ConnectorDependencies) *Connector { return &Connector{d: d} }
 
-// Run is the boot self-test run an operation belongs to; temporary until P9.
+// Run is the self-test run an operation belongs to; temporary until P10.
 // It never weakens ordinary connector admission or grants process authority.
 type Run struct {
 	// Workspace is the run's one workspace.

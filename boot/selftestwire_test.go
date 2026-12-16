@@ -10,6 +10,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
@@ -27,8 +28,8 @@ func TestSelfTestWireStartOnceAndObserveOriginal(t *testing.T) {
 	}
 	ids, _ := selfTestIDsV4(id)
 	plan := &durablePlanFake{ids: ids}
-	execution.execution = &selfTestExecution{owner: plan, version: 4}
-	s.selfTests.entries = map[string]*durableSelfTestExecution{id: execution}
+	selftestsvc.SetPlan(execution, plan, 4)
+	selectSelfTestExecution(t, s, execution)
 	startBody, _ := json.Marshal(wire.ComputerSelfTestStart{Publication: in.Publication, WorkspaceId: "work"})
 	start := desktop.Request{RequestID: "start", OperationID: id, Body: startBody}
 	methods := s.Methods()
@@ -49,7 +50,7 @@ func TestSelfTestWireStartOnceAndObserveOriginal(t *testing.T) {
 		if json.Unmarshal(out.Data, &report) != nil || report.OperationId != id || report.Status != "partial" || len(report.Steps) != 15 {
 			t.Fatal("wrong report", report)
 		}
-		if report.PlanVersion == nil || *report.PlanVersion != "4" || report.Steps[9].Name != "directory search" || report.Steps[9].Status != "pass" || report.Steps[9].OperationId == nil || *report.Steps[9].OperationId != ids.directorySearch || report.Steps[13].Name != "git availability" || report.Steps[13].Status != "pass" || report.Steps[13].OperationId == nil || *report.Steps[13].OperationId != ids.gitVersion || report.Steps[14].Name != "git and hooks" || report.Steps[14].Status != "not_tested" {
+		if report.PlanVersion == nil || *report.PlanVersion != "4" || report.Steps[9].Name != "directory search" || report.Steps[9].Status != "pass" || report.Steps[9].OperationId == nil || *report.Steps[9].OperationId != ids.DirectorySearch || report.Steps[13].Name != "git availability" || report.Steps[13].Status != "pass" || report.Steps[13].OperationId == nil || *report.Steps[13].OperationId != ids.GitVersion || report.Steps[14].Name != "git and hooks" || report.Steps[14].Status != "not_tested" {
 			t.Fatal("directory coverage or remaining limits misreported", report)
 		}
 	}
@@ -77,7 +78,7 @@ func TestSelfTestWireObservesVersionTwoWithoutReinterpretingOldRecords(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := execution.binding
+	binding := execution.Binding()
 	binding.Version = 2
 	store.record, err = state.RestoreSelfTest(binding, state.Failed, &state.SelfTestResult{Status: "failed", Steps: []state.SelfTestStep{{Name: "scratch", Status: "fail", Operation: id}}})
 	if err != nil {
@@ -127,7 +128,7 @@ func TestSelfTestWireMarkerHistoryReadsOriginalSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.markers = []port.SelfTestMarkerHistoryEntry{{Binding: execution.binding, Phase: state.SelfTestMarkerSettling}}
+	store.markers = []port.SelfTestMarkerHistoryEntry{{Binding: execution.Binding(), Phase: state.SelfTestMarkerSettling}}
 	body, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
 	out, err := s.Methods()["computer.selftest.marker.history"].Handle(context.Background(), desktop.Request{RequestID: "markers", Body: body})
 	var result wire.ComputerSelfTestMarkerHistory
@@ -148,7 +149,7 @@ func TestSelfTestWireHistoryReturnsOriginalWithoutExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.entries = []port.SelfTestHistoryEntry{{Binding: execution.binding, Phase: state.Prepared}}
+	store.entries = []port.SelfTestHistoryEntry{{Binding: execution.Binding(), Phase: state.Prepared}}
 	body, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
 	out, err := s.Methods()["computer.selftest.history"].Handle(context.Background(), desktop.Request{RequestID: "history", Body: body})
 	var history wire.ComputerSelfTestHistory
@@ -199,20 +200,30 @@ func TestSelfTestWireStartRequiresOriginalLiveReservation(t *testing.T) {
 // injected stores and an injected plan, with the registry entry the first
 // route would select already in place. The six requests are valid for it.
 type selfTestWireRig struct {
-	s        *computerConnector
-	store    *selfTestAdmissionProbeStore
-	native   *chatMutationNative
-	journal  *chatMutationJournal
-	plan     *durablePlanFake
-	open     wire.ComputerConnectorOpen
-	id       string
-	methods  map[string]desktop.Method
-	requests []selfTestWireRequest
+	s         *computerConnector
+	store     *selfTestAdmissionProbeStore
+	native    *chatMutationNative
+	journal   *chatMutationJournal
+	plan      *durablePlanFake
+	execution *selftestsvc.Execution
+	open      wire.ComputerConnectorOpen
+	id        string
+	methods   map[string]desktop.Method
+	requests  []selfTestWireRequest
 }
 
 type selfTestWireRequest struct {
 	method string
 	desktop.Request
+}
+
+// selectSelfTestExecution retains execution as the original durable parent
+// its connector's registry selected.
+func selectSelfTestExecution(t *testing.T, s *computerConnector, execution *selftestsvc.Execution) {
+	t.Helper()
+	if _, err := s.mutations.selftest.SelectExecution(context.Background(), selftestsvc.SelectExecutionCommand{Execution: execution}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 var selfTestWireMethodNames = []string{"computer.selftest.marker.history", "computer.selftest.marker.begin", "computer.selftest.history", "computer.selftest.reserve", "computer.selftest.start", "computer.selftest.observe"}
@@ -229,15 +240,15 @@ func newSelfTestWireRig(t *testing.T) *selfTestWireRig {
 	}
 	ids, _ := selfTestIDsV4(id)
 	plan := &durablePlanFake{ids: ids}
-	execution.execution = &selfTestExecution{owner: plan, version: 4}
-	s.selfTests.entries = map[string]*durableSelfTestExecution{id: execution}
-	store.markers = []port.SelfTestMarkerHistoryEntry{{Binding: execution.binding, Phase: state.SelfTestMarkerSelected}}
-	store.entries = []port.SelfTestHistoryEntry{{Binding: execution.binding, Phase: state.Prepared}}
+	selftestsvc.SetPlan(execution, plan, 4)
+	selectSelfTestExecution(t, s, execution)
+	store.markers = []port.SelfTestMarkerHistoryEntry{{Binding: execution.Binding(), Phase: state.SelfTestMarkerSelected}}
+	store.entries = []port.SelfTestHistoryEntry{{Binding: execution.Binding(), Phase: state.Prepared}}
 	history, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
 	start, _ := json.Marshal(wire.ComputerSelfTestStart{Publication: in.Publication, WorkspaceId: "work"})
 	version := "4"
 	observe, _ := json.Marshal(wire.ComputerSelfTestObserve{OperationId: id, WorkspaceId: "work", ComputerGeneration: in.Publication.Generation, PlanVersion: &version})
-	return &selfTestWireRig{s: s, store: store, native: native, journal: journal, plan: plan, open: in, id: id, methods: s.Methods(), requests: []selfTestWireRequest{
+	return &selfTestWireRig{s: s, store: store, native: native, journal: journal, plan: plan, execution: execution, open: in, id: id, methods: s.Methods(), requests: []selfTestWireRequest{
 		{"computer.selftest.marker.history", desktop.Request{RequestID: "markers", Body: history}},
 		{"computer.selftest.marker.begin", desktop.Request{RequestID: "marker", OperationID: id, Body: start}},
 		{"computer.selftest.history", desktop.Request{RequestID: "history", Body: history}},
@@ -287,7 +298,7 @@ func (p *selfTestAdmissionProbeStore) ListSelfTests(ctx context.Context, a, b, c
 // effects is every durable, plan and native effect the routes can cause.
 func (r *selfTestWireRig) effects() string {
 	d := r.store.durablePlanStore
-	return fmt.Sprint(d.markerAdmissions, d.admits, d.saves, d.loads, r.plan.calls, r.native.calls, r.journal.admits, r.journal.saves, len(r.s.selfTests.entries))
+	return fmt.Sprint(d.markerAdmissions, d.admits, d.saves, d.loads, r.plan.calls, r.native.calls, r.journal.admits, r.journal.saves, selftestsvc.Registered(r.s.mutations.selftest))
 }
 
 func (r *selfTestWireRig) handle(ctx context.Context, request selfTestWireRequest) (*desktop.Outcome, error) {
@@ -400,8 +411,7 @@ func TestSelfTestWireReleasesAdmissionBeforeAnyEffect(t *testing.T) {
 	probe := func() { probes = append(probes, connectorAdmissionHeld(r.s)) }
 	r.store.probe = probe
 	r.store.durablePlanStore.afterLoad = probe
-	execution := r.s.selfTests.entries[r.id]
-	execution.execution = &selfTestExecution{owner: &admissionProbePlan{durablePlanFake: r.plan, probe: probe}, version: 4}
+	selftestsvc.SetPlan(r.execution, &admissionProbePlan{durablePlanFake: r.plan, probe: probe}, 4)
 	for _, request := range r.requests {
 		probes = nil
 		out, err := r.handle(context.Background(), request)
@@ -426,9 +436,9 @@ type admissionProbePlan struct {
 	probe func()
 }
 
-func (p *admissionProbePlan) create(ctx context.Context) selfTestStep {
+func (p *admissionProbePlan) Create(ctx context.Context) selftestsvc.Step {
 	p.probe()
-	return p.durablePlanFake.create(ctx)
+	return p.durablePlanFake.Create(ctx)
 }
 
 // A malformed request is refused before the admission is taken: with the

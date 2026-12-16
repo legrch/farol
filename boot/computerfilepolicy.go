@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -259,7 +260,7 @@ func (o *computerFileOwners) CreateStagedScratch(ctx context.Context, request po
 	if policy == authority.RootScopedFiles {
 		selected = o.rootMutation
 	}
-	staged, ok := selected.(stagedScratchNative)
+	staged, ok := selected.(selftestsvc.StagedNative)
 	if !ok || staged == nil {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
 	}

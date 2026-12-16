@@ -8,7 +8,6 @@ import (
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/session"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
@@ -43,30 +42,6 @@ func (s *computerConnector) mutationDependencies() mutationsvc.ConnectorDependen
 	d.Ledger, d.Gate = view, func() mutationsvc.Gate { return &sync.Mutex{} }
 	d.Repository, d.Native, d.Digester = s.mutations.dependencies.repository, s.mutations.dependencies.native, s.mutations.dependencies.digester
 	return d
-}
-
-// mutationRun is the self-test run of one scratch check; temporary until
-// P9. A bound workspace without a run is never the run's own check.
-func (s *computerConnector) mutationRun(run *selfTestRunLease, bounded *selfTestBoundWorkspace, op mutationct.Operation) *mutationsvc.Run {
-	if run == nil && bounded == nil {
-		return nil
-	}
-	if run == nil || bounded == nil {
-		return &mutationsvc.Run{}
-	}
-	return &mutationsvc.Run{Workspace: run.Workspace(), OperationID: run.Operation(), Owner: run.Owner(), Native: bounded, Generation: bounded.binding.Creation.ComputerGeneration,
-		Bound: bounded.native != nil && bounded.binding.Valid() && bounded.binding.Creation.Identity.OperationID == run.Operation() && bounded.binding.Creation.WorkspaceID == run.Workspace() && validSelfTestFileOperation(op),
-		Owns:  func() bool { return s.runOwnsAdmission(run) }}
-}
-
-// mutationObservation admits one READ lease on the live slot for the
-// self-test paths; temporary until P9.
-func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (*mutationsvc.Observation, error) {
-	out, err := s.mutationConnector().Observation(ctx, mutationsvc.ObservationQuery{Slot: s.processSlot(slot)})
-	if err != nil {
-		return nil, err
-	}
-	return out.Observation, nil
 }
 
 // A current request selects neither an owner nor a write lease. The socket's

@@ -28,6 +28,7 @@ import (
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 )
 
 // NativeLaunch is supplied by the trusted desktop launcher. The explicit create
@@ -63,7 +64,7 @@ type NativeRuntime struct {
 	settingsDelivery         *SettingsDeliveryIngress
 	settingsStore            *SettingsStoreExchange
 	mutationStore            *mutationrepo.Repository
-	stageOwner               *computerStageOwner
+	stageOwner               *stageinfra.Owner
 	closed                   atomic.Bool
 	closeOnce                sync.Once
 	closeErr                 error
@@ -215,7 +216,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if stageErr != nil {
 			stageBaseline = false
 		}
-		runtime.stageOwner, err = newComputerStageOwner(qualified)
+		runtime.stageOwner, err = stageinfra.New(qualified.retained())
 		if err != nil {
 			return fail(err)
 		}

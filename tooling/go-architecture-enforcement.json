@@ -260,27 +260,12 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/selftestdurable.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/selftestfactory.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/selftestfile.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestfilecleanup.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestfileworkspace.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -295,17 +280,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/selftestplan.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/selftestplanowner.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestread.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -340,32 +315,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/selfteststageowner.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selfteststageownerdarwin.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selfteststageownerunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selfteststageworkspace.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/selftestwire.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestworkspace.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -856,13 +806,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectormutation.go",
       "detail": "conditions other than err != nil",
-      "amount": 5
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorprocess.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1036,168 +986,60 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestcleanup.go",
       "detail": "conditions other than err != nil",
-      "amount": 22
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestdurable.go",
-      "detail": "conditions other than err != nil",
-      "amount": 57
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestdurable.go",
-      "detail": "for statements",
-      "amount": 2
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestfactory.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfile.go",
-      "detail": "conditions other than err != nil",
-      "amount": 9
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfile.go",
-      "detail": "switch statements",
       "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfilecleanup.go",
+      "file": "boot/selftestfile.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfileworkspace.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestobservation.go",
-      "detail": "conditions other than err != nil",
-      "amount": 22
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestobservation.go",
-      "detail": "for statements",
       "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestobservation.go",
-      "detail": "switch statements",
-      "amount": 2
+      "detail": "conditions other than err != nil",
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestparentgate.go",
       "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplan.go",
-      "detail": "conditions other than err != nil",
-      "amount": 19
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplan.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplan.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplanowner.go",
-      "detail": "conditions other than err != nil",
-      "amount": 34
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplanowner.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplanowner.go",
-      "detail": "select statements",
       "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestplanowner.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestread.go",
       "detail": "conditions other than err != nil",
-      "amount": 5
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestregistry.go",
       "detail": "conditions other than err != nil",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestrungate.go",
-      "detail": "conditions other than err != nil",
       "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestrunshell.go",
       "detail": "conditions other than err != nil",
-      "amount": 18
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestrunshell.go",
-      "detail": "for statements",
       "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestrunshell.go",
-      "detail": "select statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestscratch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 18
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestshell.go",
       "detail": "conditions other than err != nil",
       "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestshell.go",
-      "detail": "top-level types beyond one namespace type",
+      "detail": "conditions other than err != nil",
       "amount": 1
     },
     {
@@ -1205,60 +1047,6 @@
       "file": "boot/selfteststagegate.go",
       "detail": "conditions other than err != nil",
       "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selfteststageowner.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selfteststageownerdarwin.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selfteststageworkspace.go",
-      "detail": "conditions other than err != nil",
-      "amount": 9
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selfteststageworkspace.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestwire.go",
-      "detail": "conditions other than err != nil",
-      "amount": 23
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestwire.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestwire.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestworkspace.go",
-      "detail": "conditions other than err != nil",
-      "amount": 19
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestworkspace.go",
-      "detail": "switch statements",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2137,11 +1925,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/selftestcleanup_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/selftestdurable_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2153,11 +1936,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/selftestfile_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestfileworkspace_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -2722,11 +2500,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/selftestdurable.go",
-      "detail": "File name outside the admitted vocabulary: selftestdurable"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/selftestfactory.go",
       "detail": "File name outside the admitted vocabulary: selftestfactory"
     },
@@ -2734,16 +2507,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/selftestfile.go",
       "detail": "File name outside the admitted vocabulary: selftestfile"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestfilecleanup.go",
-      "detail": "File name outside the admitted vocabulary: selftestfilecleanup"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestfileworkspace.go",
-      "detail": "File name outside the admitted vocabulary: selftestfileworkspace"
     },
     {
       "code": "GO_FILE_WORD",
@@ -2757,18 +2520,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/selftestplan.go",
-      "detail": "File name outside the admitted vocabulary: selftestplan"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/selftestplanowner.go",
       "detail": "File name outside the admitted vocabulary: selftestplanowner"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestread.go",
-      "detail": "File name outside the admitted vocabulary: selftestread"
     },
     {
       "code": "GO_FILE_WORD",
@@ -2802,33 +2555,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/selfteststageowner.go",
-      "detail": "File name outside the admitted vocabulary: selfteststageowner"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selfteststageownerdarwin.go",
-      "detail": "File name outside the admitted vocabulary: selfteststageownerdarwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selfteststageownerunsupported.go",
-      "detail": "File name outside the admitted vocabulary: selfteststageownerunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selfteststageworkspace.go",
-      "detail": "File name outside the admitted vocabulary: selfteststageworkspace"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/selftestwire.go",
       "detail": "File name outside the admitted vocabulary: selftestwire"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestworkspace.go",
-      "detail": "File name outside the admitted vocabulary: selftestworkspace"
     },
     {
       "code": "GO_FILE_WORD",

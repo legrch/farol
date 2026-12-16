@@ -16,9 +16,10 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// The shell request and selection names stay for the self-test paths.
-type connectorShellRequest = port.ShellInput       // temporary until P9
-type connectorShellSelection = port.ShellSelection // temporary until P9
+// The shell request and selection names stay for the self-test shell
+// check and the connector's shell producer; each is temporary until P10.
+type connectorShellRequest = port.ShellInput
+type connectorShellSelection = port.ShellSelection
 
 // connectorSlotPort is one live connector slot of this root as the
 // connector operations use it. It is comparable: two values are the same
@@ -96,14 +97,6 @@ func settleRecord(r *settingsMutationOperation, settled bool) { r.settled = sett
 func nativeProcessObservation(seal processsvc.Seal) (processsvc.ObservationWorkspace, error) {
 	return processinfra.NewObservationWorkspace(processsvc.ObservedWorkspace{
 		WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
-}
-
-// processRun is the self-test run of one shell start; temporary until P9.
-func (s *computerConnector) processRun(run *selfTestRunLease) *processsvc.Run {
-	if run == nil {
-		return nil
-	}
-	return &processsvc.Run{Workspace: run.Workspace(), Owner: run.Owner(), Owns: func() bool { return s.runOwnsAdmission(run) }}
 }
 
 // shellSelection answers a producer's contract refusals in process terms.
