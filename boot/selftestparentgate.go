@@ -7,7 +7,7 @@ import (
 )
 
 // The parent may return UNKNOWN after cancellation while its original Shell
-// collector is still finishing. Join only the two fixed children of that
+// collector is still finishing. Join only the shell children of that
 // original parent before closing the journal; never start or cancel again.
 func (s *SettingsMutationIngress) waitSelfTestCollectors() {
 	if s != nil {
