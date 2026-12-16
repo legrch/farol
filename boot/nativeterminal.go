@@ -13,6 +13,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	handoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 )
@@ -36,11 +37,11 @@ func recordNativeTerminal(ctx context.Context, profile ProfileBinding, in wire.C
 		return err
 	}
 	defer func() { result = errors.Join(result, retirement.repo.Close()) }()
-	digest, err := retirementDigest(in.ReceiptDigest)
+	digest, err := domainhandoff.Digest(in.ReceiptDigest)
 	if err != nil {
 		return err
 	}
-	ack, err := retirementDigest(in.AckDigest)
+	ack, err := domainhandoff.Digest(in.AckDigest)
 	if err != nil {
 		return err
 	}

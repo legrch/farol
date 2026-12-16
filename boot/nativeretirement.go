@@ -10,6 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	handoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/transport/desktop"
@@ -85,19 +86,6 @@ func (r *nativeRetirement) openJournal(ctx context.Context, mode string, root ch
 	}
 	r.history = successor.History
 	return journal, nil
-}
-
-func retirementDigest(value string) ([32]byte, error) {
-	var digest [32]byte
-	bytes, err := hex.DecodeString(value)
-	if err != nil || len(bytes) != len(digest) || hex.EncodeToString(bytes) != value {
-		return digest, handoff.Invalid
-	}
-	copy(digest[:], bytes)
-	if digest == ([32]byte{}) {
-		return digest, handoff.Invalid
-	}
-	return digest, nil
 }
 
 func retirementOutcome(shape string, value any, err error) (*desktop.Outcome, error) {
@@ -188,7 +176,7 @@ func (r *NativeRuntime) retirementMethods() map[string]desktop.Method {
 			}
 			state.mu.Lock()
 			defer state.mu.Unlock()
-			digest, err := retirementDigest(in.ReceiptDigest)
+			digest, err := domainhandoff.Digest(in.ReceiptDigest)
 			if err != nil || state.publication == nil || state.publication.HandoffID != in.HandoffId || state.publication.ReceiptDigest != digest {
 				return retirementOutcome("", nil, handoff.Refused)
 			}
