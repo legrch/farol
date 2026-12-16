@@ -1,21 +1,41 @@
 package connector
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/session"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	domain "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/desktop"
 )
+
+// Verification consumes the workspace's published contract. Preserve its
+// classified read refusal instead of turning that independent DTO into a lost
+// owner result. An incomplete one-shot proof stays unknown and cannot replay.
+func verificationOutcome(value any, err error) (*desktop.Outcome, error) {
+	var workspace *workspacect.Failure
+	if errors.As(err, &workspace) {
+		return &desktop.Outcome{Status: "refused", Code: workspace.Code}, nil
+	}
+	var policy *authority.Failure
+	if errors.As(err, &policy) && policy.Code == "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
+		return &desktop.Outcome{Status: "unknown", Code: policy.Code}, nil
+	}
+	return desktop.Result(value, err)
+}
 
 // Disclosure is a slot's wire verification state as the session service
 // hands it back. It encodes as exactly that state.
 type Disclosure struct {
 	state *wire.ComputerConnectorVerificationState
-}
-
-// Disclose is the disclosure of state.
-func Disclose(state *wire.ComputerConnectorVerificationState) Disclosure {
-	return Disclosure{state: state}
 }
 
 // Observed sets the check ID an observation echoes on the state.
@@ -26,3 +46,104 @@ func (d Disclosure) Observed(checkID *string) port.VerificationDisclosure {
 
 // MarshalJSON encodes the wire state.
 func (d Disclosure) MarshalJSON() ([]byte, error) { return json.Marshal(d.state) }
+
+// VerificationState builds the slot's verification state for binding and
+// execution e from owner's current proof and passes it through the lease's
+// final disclosure.
+func VerificationState(ctx context.Context, owner port.VerificationOwner, binding domain.Binding, e domain.Execution, lease port.VerificationLease) (Disclosure, error) {
+	state, err := verificationState(ctx, owner, binding, e, lease)
+	if err != nil {
+		return Disclosure{}, err
+	}
+	return Disclosure{state: state}, nil
+}
+
+func verificationState(ctx context.Context, owner port.VerificationOwner, binding domain.Binding, e domain.Execution, lease port.VerificationLease) (*wire.ComputerConnectorVerificationState, error) {
+	proof, err := owner.CurrentVerification(ctx)
+	if err != nil {
+		return nil, err
+	}
+	state := &wire.ComputerConnectorVerificationState{Binding: BindingToWire(binding)}
+	// Historical host/socket status IDs are not exposed by default. Only an
+	// exact matching query for an ARMED current attempt may carry an ACK.
+	if proof != nil {
+		call := sha256.Sum256([]byte(proof.CallID))
+		var receiptValue any
+		receipt := &wire.ComputerConnectorVerificationReceipt{Binding: state.Binding, Execution: ExecutionToWire(e),
+			ChallengeSha256: hex.EncodeToString(proof.ChallengeDigest[:]), WorkspaceId: proof.WorkspaceID,
+			CallIdSha256: hex.EncodeToString(call[:]), EntryCount: proof.EntryCount, Truncated: proof.Truncated}
+		state.Receipt, receiptValue = receipt, receipt
+		receiptType := "ComputerConnectorVerificationReceipt"
+		if proof.Catalogue {
+			if proof.WorkspaceID != "" || proof.EntryCount != 0 || proof.Truncated {
+				return nil, workspacect.StoreUnavailable()
+			}
+			state.Receipt = nil
+			state.CatalogueReceipt = &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: state.Binding, Execution: ExecutionToWire(e),
+				ChallengeSha256: hex.EncodeToString(proof.ChallengeDigest[:]), CallIdSha256: hex.EncodeToString(call[:]), WorkspaceCount: 0}
+			receiptValue, receiptType = state.CatalogueReceipt, "ComputerConnectorCatalogueVerificationReceipt"
+		}
+		data, encodeErr := json.Marshal(receiptValue)
+		if encodeErr != nil || wire.Validate(receiptType, data) != nil {
+			return nil, workspacect.StoreUnavailable()
+		}
+		digest := sha256.Sum256(data)
+		value := hex.EncodeToString(digest[:])
+		state.ReceiptSha256 = &value
+	}
+	// One operation lease encloses final disclosure after the owner observation.
+	// Do not reenter the connector owner from this snapshot callback.
+	if err = lease.WithSnapshot(ctx, e.ParticipantID, func(port.AccessSnapshot) error {
+		data, e := json.Marshal(state)
+		if e != nil || wire.Validate("ComputerConnectorVerificationState", data) != nil {
+			return workspacect.StoreUnavailable()
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return state, nil
+}
+
+// The request is validated before the session's admission; the session owns
+// the verification sequence.
+func (a Session) verificationMethodFor(slot session.SlotHandle, catalogue bool) desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+		inputType := "ComputerConnectorVerify"
+		if catalogue {
+			inputType = "ComputerConnectorCatalogueVerify"
+		}
+		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate(inputType, request.Body) != nil {
+			return desktop.InvalidRequest()
+		}
+		var in wire.ComputerConnectorVerify
+		if json.Unmarshal(request.Body, &in) != nil {
+			return desktop.InvalidRequest()
+		}
+		out, err := a.Verify(ctx, session.VerifyCommand{Slot: slot, Catalogue: catalogue, Challenge: in.Challenge, WorkspaceID: in.WorkspaceId, CallID: in.CallId})
+		if err != nil {
+			return verificationOutcome(nil, err)
+		}
+		return verificationOutcome(out.Disclosure, nil)
+	}}
+}
+
+// The trusted desktop host observes its current slot. A connector socket must
+// remain bound to the exact retained slot that originally published that socket.
+// The request is validated before the session's admission.
+func (a Session) verificationObservationMethod(expected session.SlotHandle) desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorVerificationQuery", request.Body) != nil {
+			return desktop.InvalidRequest()
+		}
+		var in wire.ComputerConnectorVerificationQuery
+		if json.Unmarshal(request.Body, &in) != nil {
+			return desktop.InvalidRequest()
+		}
+		out, err := a.ObserveVerification(ctx, session.ObserveVerificationQuery{Slot: expected, Binding: BindingFromWire(in.Binding), CheckID: in.CheckId})
+		if err != nil {
+			return verificationOutcome(nil, err)
+		}
+		return verificationOutcome(out.Disclosure.Observed(out.CheckID), nil)
+	}}
+}
