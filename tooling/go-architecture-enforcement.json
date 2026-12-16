@@ -1251,7 +1251,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestscratch.go",
       "detail": "conditions other than err != nil",
-      "amount": 18
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
