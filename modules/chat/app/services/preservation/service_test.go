@@ -381,6 +381,65 @@ func requireEvents(t *testing.T, h *harness, want []string) {
 	}
 }
 
+// Only a Dev profile is maintained here: an installed root, or any root
+// outside the Dev namespace, is refused before any port is reached, so it is
+// never qualified, inspected or archived.
+func TestEveryOperationRefusesAProfileOutsideTheDevNamespace(t *testing.T) {
+	refusing := true
+	visit := func(port.PreservedRecoveryInspection) error {
+		if refusing {
+			t.Fatal("a refused root reached the visitor")
+		}
+		return nil
+	}
+	host := func(p port.HandoffPublication) (port.HandoffPublication, error) {
+		if refusing {
+			t.Fatal("a refused root reached the host")
+		}
+		return p, nil
+	}
+	operations := map[string]func(*Service, port.PreservedRecoveryInput) error{
+		"inspect": func(s *Service, in port.PreservedRecoveryInput) error {
+			_, err := s.Inspect(bounded(t), InspectQuery{Input: in, Visit: visit})
+			return err
+		},
+		"observe": func(s *Service, in port.PreservedRecoveryInput) error {
+			in.Selection.HandoffDigest, in.Selection.LifecycleDigest, in.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
+			_, err := s.Observe(bounded(t), ObserveQuery{Input: in, Visit: visit})
+			return err
+		},
+		"discover": func(s *Service, in port.PreservedRecoveryInput) error {
+			d := discovery()
+			d.Profile = in.Profile
+			_, err := s.Discover(bounded(t), DiscoverQuery{Input: d, Visit: visit})
+			return err
+		},
+		"preserve": func(s *Service, in port.PreservedRecoveryInput) error {
+			_, err := s.Preserve(bounded(t), PreserveCommand{Input: in, Host: host})
+			return err
+		},
+	}
+	for _, root := range []string{"/private/tmp/io.github.legrch.farol/farol-state/go-core", "/private/tmp/Farol/farol-state/go-core", "/private/tmp/Farol Dev/farol-state/other"} {
+		for name, run := range operations {
+			h := &harness{}
+			in := input()
+			in.Profile.Root = root
+			if err := run(h.service(), in); !errors.Is(err, archive.Refused) || err.Error() != archive.Refused.Error() || len(h.events) != 0 {
+				t.Errorf("%s at %s: %v after %v", name, root, err, h.events)
+			}
+		}
+	}
+	// The same selections at the Dev root reach their ports.
+	refusing = false
+	for name, run := range operations {
+		h := &harness{}
+		snapshotOf(h)
+		if err := run(h.service(), input()); len(h.events) == 0 {
+			t.Errorf("%s at the Dev root reached no port: %v", name, err)
+		}
+	}
+}
+
 func TestHandoffCodesAreTheDomainCodes(t *testing.T) {
 	if handoff.Unknown.Error() != "CHAT_HANDOFF_UNKNOWN" || archive.Refused.Error() != "CHAT_PRESERVED_RECOVERY_REFUSED" {
 		t.Fatal("codes changed")

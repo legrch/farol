@@ -71,6 +71,11 @@ func (c *claims) verifyOriginal() error {
 	return errors.Join(c.h.Verify(), c.l.Verify(), c.r.Verify(), c.verifyInventory(nil))
 }
 
+// Every operation is Dev-only maintenance: a profile outside the Dev
+// namespace is refused, like any other invalid selection, before its
+// qualification or any other effect. The commands check the same namespace
+// before they read a selection.
+
 // Retain the complete task namespace and exact access -> handoff -> lifecycle
 // -> results -> mutation lock order. All canonical scanners and original
 // policies remain owned by their repositories. This observation supplies no
@@ -86,7 +91,7 @@ func (s *Service) retain(ctx context.Context, in port.PreservedRecoveryInput, di
 		return err
 	}
 	in.Mutations = append([]port.ComputerOwnerRecord(nil), in.Mutations...)
-	if ctx.Err() != nil || !s.deps.Profiles.Valid(in.Profile) || !s.deps.ValidID(in.OwnerID) || !s.deps.ValidID(in.ComputerID) || in.Selection.BuildID != s.deps.BuildID || in.Selection.Current.Scope.ProfileID != in.Profile.ProfileID || !s.deps.ValidID(in.Selection.Current.Scope.BackendGeneration) || len(in.Mutations) > recovery.PreservedMutations {
+	if ctx.Err() != nil || !s.deps.Profiles.Valid(in.Profile) || !recovery.DevRoot(in.Profile.Root) || !s.deps.ValidID(in.OwnerID) || !s.deps.ValidID(in.ComputerID) || in.Selection.BuildID != s.deps.BuildID || in.Selection.Current.Scope.ProfileID != in.Profile.ProfileID || !s.deps.ValidID(in.Selection.Current.Scope.BackendGeneration) || len(in.Mutations) > recovery.PreservedMutations {
 		return archive.Refused
 	}
 	qualified, err := s.deps.Profiles.Qualify(in.Profile)

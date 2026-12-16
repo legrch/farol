@@ -51,7 +51,7 @@ func (s *Service) discover(ctx context.Context, in port.PreservedRecoveryInput, 
 func (s *Service) discoverable(in port.PreservedRecoveryInput) bool {
 	v := s.deps.ValidID
 	c := in.Selection
-	return s.deps.Profiles.Valid(in.Profile) && v(in.OwnerID) && v(in.ComputerID) &&
+	return s.deps.Profiles.Valid(in.Profile) && recovery.DevRoot(in.Profile.Root) && v(in.OwnerID) && v(in.ComputerID) &&
 		c.BuildID == s.deps.BuildID && v(c.OperationID) && v(c.HostLifetimeID) && v(c.ChildLaunchID) &&
 		c.Current.Scope.ProfileID == in.Profile.ProfileID && c.Current.Scope.BackendGeneration == "" &&
 		c.Next.ProfileID == in.Profile.ProfileID && v(c.Next.BackendGeneration) &&
