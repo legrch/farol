@@ -421,6 +421,9 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 				if got.code != 0 || got.diagnostics != "" || got.stdout != ackLine {
 					t.Fatalf("exit %d, stdout %q, diagnostics %q", got.code, got.stdout, got.diagnostics)
 				}
+				if _, err := os.Lstat(filepath.Join(launch.Profile.Root, "chat", "chat-handoff.pending")); !os.IsNotExist(err) {
+					t.Fatal("a delivered terminal kept its pending-delivery barrier", err)
+				}
 				head := terminalHead(t, launch, exact.BackendGeneration)
 				terminal := head.Head.Record.Terminal
 				if head.HeadStage != chatport.HandoffTerminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != chatport.HandoffGracefulStop || terminal.Kind != chatport.HandoffNormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
@@ -444,6 +447,9 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 				}
 				if got.code != 1 || got.diagnostics != refused || got.stdout != wantStdout {
 					t.Fatalf("exit %d, stdout %q, diagnostics %q", got.code, got.stdout, got.diagnostics)
+				}
+				if _, err := os.Lstat(filepath.Join(launch.Profile.Root, "chat", "chat-handoff.pending")); err != nil {
+					t.Fatal("an unconfirmed terminal lost its pending-delivery barrier", err)
 				}
 				if again := runTerminalCommand(t, launch, exact, "pipe", 0); again.code != 1 || again.stdout != "" || again.diagnostics != refused {
 					t.Fatalf("fenced store recorded: exit %d, stdout %q", again.code, again.stdout)
@@ -713,6 +719,43 @@ func TestNativeTerminalCommandKilledBeforeReplyStaysUnknown(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(chat, "chat-handoff.unknown")); !os.IsNotExist(err) {
 		t.Fatal("a fence marker exists although the child was killed before fencing:", err)
+	}
+	requireTerminalUnknown(t, launch, observation, terminalStep)
+}
+
+// B-C3-FENCE-DURABLE. The reply is delivered in time, but clearing the
+// pending-delivery barrier fails (the Chat directory is made immutable during
+// the reply, so neither the barrier's removal nor the fence marker's creation
+// succeeds). The barrier stays, the record reports unknown, and a fresh owner
+// of the store, even with the host drain confirmed, refuses as UNKNOWN.
+func TestNativeTerminalDeliveryClearFailureStaysUnknown(t *testing.T) {
+	launch, runtime := retirementFixture(t)
+	observation := preparedTerminal(t, runtime)
+	chat := filepath.Join(launch.Profile.Root, "chat")
+	terminalStep := committedSteps(t, chat) + 1
+	var st unix.Stat_t
+	if err := unix.Lstat(chat, &st); err != nil {
+		t.Fatal(err)
+	}
+	original := int(st.Flags)
+	restore := func() {
+		if err := unix.Chflags(chat, original); err != nil {
+			t.Error("restore Chat directory flags:", err)
+		}
+	}
+	t.Cleanup(restore)
+	err := recordNativeTerminal(context.Background(), launch.Profile, observation, func(wire.CoreRetirementAcknowledged) error {
+		if err := unix.Chflags(chat, original|unix.UF_IMMUTABLE); err != nil {
+			t.Error("make Chat directory immutable:", err)
+		}
+		return nil
+	})
+	restore()
+	if err == nil {
+		t.Fatal("a failed barrier clear was reported as delivered")
+	}
+	if _, err := os.Lstat(filepath.Join(chat, "chat-handoff.pending")); err != nil {
+		t.Fatal("the barrier was removed although its clear failed:", err)
 	}
 	requireTerminalUnknown(t, launch, observation, terminalStep)
 }
