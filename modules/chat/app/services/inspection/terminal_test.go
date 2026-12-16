@@ -3,8 +3,10 @@ package inspection
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
@@ -124,6 +126,71 @@ func TestRecordFencesAFailedLateOrMissingReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireEvents(t, h, "qualify", "store", "recorder", "observe", "fence", "store close", "profile close")
+}
+
+// pending is a context whose deadline has passed on the service's clock while
+// its own timer has not fired yet: Done never closes and Err stays nil.
+type pending struct {
+	context.Context
+	deadline time.Time
+}
+
+func (p pending) Deadline() (time.Time, bool) { return p.deadline, true }
+
+// A reply that ends at or after the absolute deadline is unknown and fenced,
+// even while the context's timer has not fired; the clock is read only after
+// the reply returned. A reply that ends before the deadline is not fenced.
+func TestRecordFencesAReplyThatEndsPastTheDeadline(t *testing.T) {
+	deadline := time.Unix(1_000_000, 0)
+	for _, c := range []struct {
+		name string
+		now  time.Time
+		late bool
+	}{
+		{"at-deadline", deadline, true},
+		{"after-deadline", deadline.Add(time.Millisecond), true},
+		{"on-time", deadline.Add(-time.Nanosecond), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := &harness{}
+			reads := 0
+			h.now = func() time.Time {
+				reads++
+				if !slices.Contains(h.events, "ack") {
+					t.Error("the clock was read before the reply")
+				}
+				return c.now
+			}
+			err := h.recordTerminal(pending{context.Background(), deadline}, observation(), func(port.RecoveryAcknowledgement) error { return nil })
+			if c.late {
+				if !errors.Is(err, handoff.Unknown) {
+					t.Fatalf("late reply returned %v", err)
+				}
+				requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "fence", "store close", "profile close")
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "store close", "profile close")
+			}
+			if reads == 0 {
+				t.Error("the deadline was not judged on the service's clock")
+			}
+		})
+	}
+}
+
+// A service without a clock cannot judge its reply's deadline: the record is
+// refused before any effect and nothing is fenced.
+func TestRecordWithoutAClockRefusesBeforeAnyEffect(t *testing.T) {
+	h := &harness{}
+	service := h.service()
+	service.deps.Now = nil
+	result, err := service.Record(context.Background(), RecordCommand{Profile: profile, Observation: observation(), Acknowledge: func(port.RecoveryAcknowledgement) error { t.Fatal("replied"); return nil }})
+	if result != nil || !errors.Is(err, handoff.Invalid) {
+		t.Fatal(result, err)
+	}
+	requireEvents(t, h)
 }
 
 // A refusal before or at the observation returns its error with no reply and

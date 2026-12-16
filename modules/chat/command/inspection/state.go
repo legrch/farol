@@ -65,8 +65,8 @@ func projectState(buildID string, binding port.RecoveryProfile, v *inspection.St
 // with NATIVE_STATE_INSPECTION_INPUT_INVALID; the deadline starts after
 // parsing. A refused, missing or late observation exits 1 with
 // NATIVE_STATE_INSPECTION_UNAVAILABLE. A line that does not encode exits 1
-// silently; a failed or short write exits 1 with
-// NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED.
+// silently; a failed or short write, or one that returns at or after the
+// deadline, exits 1 with NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED.
 func RunState(d Dependencies, args []string, out, diagnostics io.Writer) int {
 	binding, ok := cli.Binding(args, d.BuildID)
 	if !ok || d.State == nil {
@@ -77,7 +77,7 @@ func RunState(d Dependencies, args []string, out, diagnostics io.Writer) int {
 	ctx, cancel := d.deadline(StateTimeout)
 	defer cancel()
 	value, err := d.State(ctx, inspection.StateQuery{Profile: profile})
-	if err != nil || value == nil || ctx.Err() != nil {
+	if err != nil || value == nil || ctx.Err() != nil || late(ctx, d.Now) {
 		fmt.Fprintln(diagnostics, "NATIVE_STATE_INSPECTION_UNAVAILABLE")
 		return 1
 	}
@@ -86,7 +86,7 @@ func RunState(d Dependencies, args []string, out, diagnostics io.Writer) int {
 	if err != nil {
 		return 1
 	}
-	if cli.RawLine(out, encoded) != nil {
+	if cli.RawLine(out, encoded) != nil || late(ctx, d.Now) {
 		fmt.Fprintln(diagnostics, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED")
 		return 1
 	}

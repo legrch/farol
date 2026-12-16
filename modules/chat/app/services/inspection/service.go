@@ -5,7 +5,11 @@
 // closed inspections.
 package inspection
 
-import "github.com/legrch/farol/modules/chat/app/port"
+import (
+	"time"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+)
 
 // Rules are the pure admission rules the commands share with their adapter,
 // which refuses an inadmissible selection before any native effect.
@@ -31,6 +35,10 @@ type Dependencies struct {
 	// Computers reaches Computer only through its published closed inspections.
 	Computers port.ComputerInspection
 	Rules     Rules
+	// Now is the clock the terminal record judges its reply's deadline on, the
+	// one the command started that deadline from. Without it the record is
+	// refused before any effect.
+	Now func() time.Time
 	// Invalid and Unavailable are the profile qualification's own refusals:
 	// State returns Invalid for a missing or ended context and Unavailable
 	// when a root changed under the observation.

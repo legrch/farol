@@ -8,7 +8,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
@@ -152,59 +151,60 @@ func TestTerminalRefusesBeforeTheRecord(t *testing.T) {
 // The record receives the flags' profile and every observed fact as given,
 // under a deadline exactly 2 s from its start; its one reply is the
 // acknowledgement as one JSON line in one write, and a failed or short write
-// is the reply's error.
+// is the reply's error. RunTerminal notifies SIGPIPE, which starts Go's
+// process-wide signal goroutine on first use, so its tests never run inside a
+// synctest bubble: a fixed clock pins the deadline instead.
 func TestTerminalRecordsTheObservationAndRepliesOneLine(t *testing.T) {
 	for _, kind := range []string{"exact", "short", "vanished", "refused"} {
 		t.Run(kind, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				out := &writer{}
-				switch kind {
-				case "short":
-					out.answer = func(p []byte) (int, error) { return len(p) - 1, nil }
-				case "vanished":
-					out.answer = func([]byte) (int, error) { return 0, io.ErrClosedPipe }
+			out := &writer{}
+			switch kind {
+			case "short":
+				out.answer = func(p []byte) (int, error) { return len(p) - 1, nil }
+			case "vanished":
+				out.answer = func([]byte) (int, error) { return 0, io.ErrClosedPipe }
+			}
+			raw := strings.Replace(strings.Replace(terminalJSON(), `"exitCode":"0"`, `"exitCode":""`, 1), `"forced":false`, `"forced":true`, 1)
+			raw = strings.Replace(raw, `"signal":""`, `"signal":"SIGKILL"`, 1)
+			started := time.Now()
+			var replied error
+			d := dependencies()
+			d.Now = func() time.Time { return started }
+			d.Record = func(ctx context.Context, c inspection.RecordCommand) (*inspection.RecordResult, error) {
+				if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(started.Add(2*time.Second)) {
+					t.Errorf("deadline %v, want %v", deadline, started.Add(2*time.Second))
 				}
-				raw := strings.Replace(strings.Replace(terminalJSON(), `"exitCode":"0"`, `"exitCode":""`, 1), `"forced":false`, `"forced":true`, 1)
-				raw = strings.Replace(raw, `"signal":""`, `"signal":"SIGKILL"`, 1)
-				started := time.Now()
-				var replied error
-				d := dependencies()
-				d.Record = func(ctx context.Context, c inspection.RecordCommand) (*inspection.RecordResult, error) {
-					if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(started.Add(2*time.Second)) {
-						t.Errorf("deadline %v, want %v", deadline, started.Add(2*time.Second))
-					}
-					digest := strings.Repeat("ab", 32)
-					if c.Profile != (port.RecoveryProfile{ProfileID: "profile", Root: "/private/tmp/terminal-only", Device: 1, Inode: 9007199254740993}) ||
-						c.Observation != (port.TerminalObservation{HandoffID: "handoff", ReceiptDigest: digest, AckDigest: digest, BackendGeneration: "generation", HostLifetimeID: "host", ChildLaunchID: "child", Signal: "SIGKILL", Forced: true}) {
-						t.Errorf("crossed record %+v", c)
-					}
-					if kind == "refused" {
-						return nil, errors.New("refused")
-					}
-					replied = c.Acknowledge(port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "r", AckDigest: "a"})
-					if replied != nil {
-						return nil, replied
-					}
-					return &inspection.RecordResult{}, nil
+				digest := strings.Repeat("ab", 32)
+				if c.Profile != (port.RecoveryProfile{ProfileID: "profile", Root: "/private/tmp/terminal-only", Device: 1, Inode: 9007199254740993}) ||
+					c.Observation != (port.TerminalObservation{HandoffID: "handoff", ReceiptDigest: digest, AckDigest: digest, BackendGeneration: "generation", HostLifetimeID: "host", ChildLaunchID: "child", Signal: "SIGKILL", Forced: true}) {
+					t.Errorf("crossed record %+v", c)
 				}
-				var diagnostics bytes.Buffer
-				code := RunTerminal(d, terminalArgs(), strings.NewReader(raw), out, &diagnostics)
-				want := map[string]struct {
-					code    int
-					writes  int
-					replied error
-				}{"exact": {0, 1, nil}, "short": {1, 1, io.ErrShortWrite}, "vanished": {1, 1, io.ErrClosedPipe}, "refused": {1, 0, nil}}[kind]
-				diagnostic := ""
-				if want.code == 1 {
-					diagnostic = "farol terminal record: refused or unknown\n"
+				if kind == "refused" {
+					return nil, errors.New("refused")
 				}
-				if code != want.code || len(out.writes) != want.writes || replied != want.replied || diagnostics.String() != diagnostic {
-					t.Fatalf("exit %d, writes %d, reply %v, diagnostics %q", code, len(out.writes), replied, diagnostics.String())
+				replied = c.Acknowledge(port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "r", AckDigest: "a"})
+				if replied != nil {
+					return nil, replied
 				}
-				if want.writes == 1 && string(out.writes[0]) != `{"handoffId":"handoff","receiptDigest":"r","ackDigest":"a"}`+"\n" {
-					t.Fatalf("reply changed: %q", out.writes[0])
-				}
-			})
+				return &inspection.RecordResult{}, nil
+			}
+			var diagnostics bytes.Buffer
+			code := RunTerminal(d, terminalArgs(), strings.NewReader(raw), out, &diagnostics)
+			want := map[string]struct {
+				code    int
+				writes  int
+				replied error
+			}{"exact": {0, 1, nil}, "short": {1, 1, io.ErrShortWrite}, "vanished": {1, 1, io.ErrClosedPipe}, "refused": {1, 0, nil}}[kind]
+			diagnostic := ""
+			if want.code == 1 {
+				diagnostic = "farol terminal record: refused or unknown\n"
+			}
+			if code != want.code || len(out.writes) != want.writes || replied != want.replied || diagnostics.String() != diagnostic {
+				t.Fatalf("exit %d, writes %d, reply %v, diagnostics %q", code, len(out.writes), replied, diagnostics.String())
+			}
+			if want.writes == 1 && string(out.writes[0]) != `{"handoffId":"handoff","receiptDigest":"r","ackDigest":"a"}`+"\n" {
+				t.Fatalf("reply changed: %q", out.writes[0])
+			}
 		})
 	}
 }
