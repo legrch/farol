@@ -50,7 +50,7 @@ func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *connectorR
 	}
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if s.retiring || ctx.Err() != nil {
+	if s.retiring() || ctx.Err() != nil {
 		return workspacect.StoreUnavailable()
 	}
 	s.approvalProjection.Lock()
@@ -194,7 +194,7 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connect
 	if scope != nil {
 		return scope.owner.WithCurrent(ctx, func(binding *port.TaskBinding) error {
 			// Concrete host guard holds activation/root here; never nest them.
-			if binding == nil || s.unknown || s.renewal != scope || s.publication == nil ||
+			if binding == nil || s.unknown() || s.renewal != scope || s.publication == nil ||
 				connectordesktop.PublicationFromWire(s.publication.receipt) != scope.guard.publication || scope.guard.host.ProfileID != s.peer.ProfileId ||
 				scope.guard.host.BackendGeneration != s.peer.BackendGeneration {
 				return workspacect.StoreUnavailable()
@@ -206,9 +206,9 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *connect
 	defer s.guard.mu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := s.publication
-	if ctx.Err() != nil || s.unknown || s.guard.exhausted || p == nil ||
-		strconv.FormatUint(s.guard.revision, 10) != p.receipt.Fence ||
+	p, held := s.publication, s.current()
+	if ctx.Err() != nil || held.Unknown || held.Exhausted || p == nil ||
+		strconv.FormatUint(held.Revision, 10) != p.receipt.Fence ||
 		p.approval.OwnerID != s.ownerID || p.approval.ComputerID != s.computerID {
 		return workspacect.StoreUnavailable()
 	}

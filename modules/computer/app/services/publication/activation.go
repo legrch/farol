@@ -1,0 +1,178 @@
+package publication
+
+import (
+	"context"
+	"errors"
+	"math"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+)
+
+// ErrCrossed reports a Commit whose fence moved, was activated or was
+// exhausted after the caller's known effect. The root is unknown from then
+// on; the caller maps it to its own unknown outcome.
+var ErrCrossed = errors.New("publication: fence crossed")
+
+// withdraw deactivates the fence and advances it. The last revision
+// exhausts it.
+func (s *Service) withdraw() (uint64, error) {
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	s.active = false
+	if s.exhausted || s.revision == math.MaxUint64 {
+		s.exhausted = true
+		return 0, s.unavailable()
+	}
+	s.revision++
+	return s.revision, nil
+}
+
+// current reports, with the fence gate held, whether fence is the active
+// unexhausted revision.
+func (s *Service) current(fence uint64) bool {
+	return s.active && !s.exhausted && s.revision == fence
+}
+
+// InactiveQuery asks whether one fence revision is withdrawn and current.
+type InactiveQuery struct {
+	Fence uint64
+}
+
+// InactiveResult answers InactiveQuery.
+type InactiveResult struct {
+	Inactive bool
+}
+
+// Inactive reports whether fence is the exact current nonzero revision of
+// an unexhausted, withdrawn fence: the only state a publication or an
+// admission may start from.
+func (s *Service) Inactive(_ context.Context, q InactiveQuery) (*InactiveResult, error) {
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	return &InactiveResult{Inactive: !s.active && !s.exhausted && q.Fence != 0 && s.revision == q.Fence}, nil
+}
+
+// ActiveQuery asks whether one fence revision is active.
+type ActiveQuery struct {
+	Fence uint64
+}
+
+// ActiveResult answers ActiveQuery.
+type ActiveResult struct {
+	Active bool
+}
+
+// Active reports whether fence is the active revision of an unexhausted
+// fence.
+func (s *Service) Active(_ context.Context, q ActiveQuery) (*ActiveResult, error) {
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	return &ActiveResult{Active: s.current(q.Fence)}, nil
+}
+
+// ActivateCommand activates one exact withdrawn revision.
+type ActivateCommand struct {
+	Fence uint64
+}
+
+// ActivateResult reports the activation.
+type ActivateResult struct{}
+
+// Activate activates fence when it is the current nonzero revision of a
+// withdrawn, unexhausted fence. Any other state refuses and changes nothing.
+func (s *Service) Activate(_ context.Context, cmd ActivateCommand) (*ActivateResult, error) {
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	if s.active || s.exhausted || cmd.Fence == 0 || s.revision != cmd.Fence {
+		return nil, s.unavailable()
+	}
+	s.active = true
+	return &ActivateResult{}, nil
+}
+
+// CommitCommand installs the result of one known publication or admission
+// at the fence revision it started from. Install runs with the fence and
+// the root state gates held and must not take either; Activate activates
+// the fence after it.
+type CommitCommand struct {
+	Fence    uint64
+	Activate bool
+	Install  func()
+}
+
+// CommitResult reports the commit.
+type CommitResult struct{}
+
+// Commit holds the fence for the whole commit. When the fence is still the
+// withdrawn, unexhausted revision the effect started from, it runs Install
+// under the root state gate and, for an admission, activates the fence.
+// Otherwise the known effect crossed a withdrawal: the root becomes unknown
+// without a further fence step, nothing is installed and ErrCrossed is
+// returned.
+func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, error) {
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	if s.active || s.exhausted || s.revision != cmd.Fence {
+		s.state.Lock()
+		s.unknown = true
+		s.state.Unlock()
+		return nil, ErrCrossed
+	}
+	s.state.Lock()
+	if cmd.Install != nil {
+		cmd.Install()
+	}
+	s.state.Unlock()
+	if cmd.Activate {
+		s.active = true
+	}
+	return &CommitResult{}, nil
+}
+
+// AdmissionQuery binds one current admission to one fence revision.
+type AdmissionQuery struct {
+	Fence   uint64
+	Current port.CurrentTaskAdmission
+}
+
+// AdmissionResult is the bound admission.
+type AdmissionResult struct {
+	Admission port.CurrentTaskAdmission
+}
+
+// Admission returns an admission that is current only while its exact
+// fence revision is active. It captures that revision, not a mutable flag:
+// a later reactivation never revives an older admitted operation or its
+// disclosure. A nil current is refused when the admission is used.
+func (s *Service) Admission(_ context.Context, q AdmissionQuery) (*AdmissionResult, error) {
+	return &AdmissionResult{Admission: &activated{s: s, fence: q.Fence, current: q.Current}}, nil
+}
+
+type activated struct {
+	s       *Service
+	fence   uint64
+	current port.CurrentTaskAdmission
+}
+
+// WithCurrent holds the fence across the inner current check and inspect,
+// so a withdrawal waits for a disclosure in progress. The callback performs
+// no IO or mutation and never reenters the root.
+func (a *activated) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+	if a == nil || a.s == nil {
+		// Unreachable through Admission, which never returns a nil admission.
+		return ErrDependencies
+	}
+	if a.current == nil || ctx == nil || inspect == nil {
+		return a.s.unavailable()
+	}
+	if ctx.Err() != nil {
+		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
+	}
+	a.s.fence.Lock()
+	defer a.s.fence.Unlock()
+	if !a.s.current(a.fence) {
+		return a.s.unavailable()
+	}
+	return a.current.WithCurrent(ctx, inspect)
+}

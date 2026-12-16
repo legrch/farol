@@ -27,7 +27,7 @@ type capturedReadIntent struct {
 	withdrawn      bool
 	access         computerport.AccessRepository
 	seal           execution.Ceiling
-	activation     *activationFence
+	activation     *ComputerIngress
 	account        *capturedChatAccount
 	accountOwner   *accountapproval.Service
 	accountInput   *wire.ChatReadIntentAccountApprove
@@ -42,7 +42,7 @@ type capturedReadIntent struct {
 func (s *ComputerIngress) capturedRead(a wire.ChatComputerAdmissionResponse) (*capturedReadIntent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.unknown || s.readFacade == nil || s.conversations == nil {
+	if s.unknown() || s.readFacade == nil || s.conversations == nil {
 		return nil, errors.New("read_intent_unavailable")
 	}
 	c := s.readIntents[a.AdmissionOperationId]
@@ -78,10 +78,7 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 	if err = s.claim(operation); err != nil {
 		return nil, err
 	}
-	s.guard.mu.Lock()
-	current := s.guard.active && !s.guard.exhausted && s.guard.revision == c.fence
-	s.guard.mu.Unlock()
-	if !current {
+	if !s.active(c.fence) {
 		return nil, errors.New("read_intent_authority_withdrawn")
 	}
 	id, err := desktop.NewID()
@@ -148,8 +145,7 @@ func (c *capturedReadIntent) Authorize(ctx context.Context, current *conversatio
 			return err
 		}
 	}
-	guarded := &activatedAdmission{guard: c.activation, fence: c.fence, current: admitted}
-	issuer, err := execution.New(c.access, guarded, c.route.clock, c.seal)
+	issuer, err := execution.New(c.access, c.activation.admission(c.fence, admitted), c.route.clock, c.seal)
 	if err != nil {
 		return err
 	}

@@ -553,11 +553,11 @@ func TestComputerConnectorRejectsLateAuthorityAndLostPublication(t *testing.T) {
 			s, j, native, endpoint, in := newConnectorFixture(t)
 			switch mode {
 			case "before":
-				s.root.guard.deactivate()
+				s.root.rootState().Withdraw()
 			case "during":
-				j.afterAdmit = func() { s.root.guard.deactivate() }
+				j.afterAdmit = func() { s.root.rootState().Withdraw() }
 			case "disclosure":
-				native.after = func() { s.root.guard.deactivate() }
+				native.after = func() { s.root.rootState().Withdraw() }
 			case "lost":
 				j.lost = true
 			case "foreign":
@@ -644,8 +644,8 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
 	out := connectorOpen(t, s, "open", in)
 	s.root.guard.mu.Lock()
-	s.root.guard.active = true
-	previous := s.root.guard.revision
+	s.root.rootState().SetActive(true)
+	previous := s.root.rootState().Revision()
 	s.root.guard.mu.Unlock()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
@@ -654,7 +654,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing
 	s.root.guard.mu.Lock()
-	negative := !s.root.guard.active && s.root.guard.revision > previous
+	negative := !s.root.rootState().Active() && s.root.rootState().Revision() > previous
 	s.root.guard.mu.Unlock()
 	if !negative {
 		close(endpoint.release)
@@ -1806,7 +1806,7 @@ func TestConnectorHostGuardCurrentness(t *testing.T) {
 			return true
 		},
 		"active fence": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			return root.guard.activate(1) == nil
+			return root.rootState().Activate(1) == nil
 		},
 		"closed": func(g *connectorHostGuard, _ *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
 			g.Close()
@@ -1825,15 +1825,15 @@ func TestConnectorHostGuardCurrentness(t *testing.T) {
 			return false
 		},
 		"unknown root": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			root.unknown = true
+			root.rootState().SetUnknown(true)
 			return false
 		},
 		"exhausted fence": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			root.guard.exhausted = true
+			root.rootState().SetExhausted(true)
 			return false
 		},
 		"moved fence": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			_, _ = root.guard.deactivate()
+			_, _ = root.rootState().Withdraw()
 			return false
 		},
 		"no publication": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {

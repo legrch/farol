@@ -141,7 +141,7 @@ func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
 			request := sourcePublicationRequest(t, p, facts)
 			claims, revision := p.ingress.claims().Len(), p.store.revision
 			result, err := p.ingress.Publish(ctx, "refused-source-publish", request)
-			if result != nil || err == nil || p.store.updates != 0 || p.store.revision != revision || p.ingress.publication != nil || p.ingress.guard.active {
+			if result != nil || err == nil || p.store.updates != 0 || p.store.revision != revision || p.ingress.publication != nil || p.ingress.rootState().Active() {
 				t.Fatal("failed derivation published or changed approval", result, err)
 			}
 			if fault != "withdrawn-during-resolve" && p.ingress.claims().Len() != claims {

@@ -122,7 +122,7 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 	if got.State != "unobserved" || got.Reason != "missing_snapshot" || got.LocalReady || got.ObservedAtMillis != nil || got.ValidUntilMillis != nil || got.LastPollSuccessMillis != nil || got.LastResponseAcceptedMillis != nil || got.NextRetryMillis != nil {
 		t.Fatalf("missing sample retained positive facts: %+v", got)
 	}
-	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || !j.approval.ExpiresAt.Equal(expiry) || native.calls != 0 || endpoint.closes != 0 || len(endpoint.published) != 0 || connectorAdmissionHeld(s) != 0 || s.root.unknown {
+	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || !j.approval.ExpiresAt.Equal(expiry) || native.calls != 0 || endpoint.closes != 0 || len(endpoint.published) != 0 || connectorAdmissionHeld(s) != 0 || s.root.rootState().Unknown() {
 		t.Fatal("health query changed journal, proof, native effects or lifetime")
 	}
 	// The slot is still the current one and reads as before. The session test
@@ -199,10 +199,10 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "authority fence":
-				s.root.guard.deactivate()
+				s.root.rootState().Withdraw()
 			case "unknown effect":
 				s.root.mu.Lock()
-				s.root.unknown = true
+				s.root.rootState().SetUnknown(true)
 				s.root.mu.Unlock()
 			case "cancelled lifetime":
 				s.cancel()
@@ -232,7 +232,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			if j.publications != publications || j.withdrawals != withdrawals || j.revision != revision || endpoint.closes != closes || native.calls != 0 || connectorAdmissionHeld(s) != wantGate {
 				t.Fatal("refused health read caused effects")
 			}
-			if mode == "unknown effect" && !s.root.unknown {
+			if mode == "unknown effect" && !s.root.rootState().Unknown() {
 				t.Fatal("observation cleared an unknown effect")
 			}
 		})
@@ -584,11 +584,11 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			}
 		}},
 		{"authority fence", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
-			s.root.guard.deactivate()
+			s.root.rootState().Withdraw()
 		}},
 		{"unknown effect", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
 			s.root.mu.Lock()
-			s.root.unknown = true
+			s.root.rootState().SetUnknown(true)
 			s.root.mu.Unlock()
 		}},
 		{"ended backend lifetime", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {

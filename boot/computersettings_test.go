@@ -67,7 +67,7 @@ func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *se
 	native := &settingsNativeFixture{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 	root := withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, publication: &knownComputerPublication{receipt: publication, approval: a.Clone()}})
-	if _, err := root.guard.deactivate(); err != nil {
+	if _, err := root.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}
 	return root, store, native, wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: "work", RelativePath: "."}
@@ -78,7 +78,7 @@ func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	// A real Chat admission may have advanced the same store before Settings.
 	// Its existence is neither required nor fabricated by this owner call.
 	store.revision++
-	root.guard.active = true
+	root.rootState().SetActive(true)
 	body, _ := json.Marshal(request)
 	out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsListResponse", out.Data) != nil {
@@ -131,7 +131,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 			native.after = func() {
 				switch change {
 				case "withdraw":
-					_, _ = root.guard.deactivate()
+					_, _ = root.rootState().Withdraw()
 				case "revision":
 					store.revision++
 				case "root":
@@ -145,7 +145,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 				case "expiry":
 					store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Minute)
 				case "unknown":
-					root.unknown = true
+					root.rootState().SetUnknown(true)
 				case "publication":
 					root.publication.receipt.PublishOperationId = "new"
 				}
@@ -160,7 +160,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 
 func TestSettingsListRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	root, _, native, request := settingsFixture(t)
-	_, _ = root.guard.deactivate()
+	_, _ = root.rootState().Withdraw()
 	if out, err := root.settingsList(context.Background(), request); err == nil || out != nil || native.calls != 0 {
 		t.Fatal("withdrawn owner reached IO")
 	}
@@ -249,7 +249,7 @@ func TestSettingsInspectUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	// A real Chat admission may have advanced the same store before Settings.
 	// Its existence is neither required nor fabricated by this owner call.
 	store.revision++
-	root.guard.active = true
+	root.rootState().SetActive(true)
 	body, _ := json.Marshal(request)
 	out, err := root.Methods()["computer.settings.inspect"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsInspectResponse", out.Data) != nil {
@@ -271,7 +271,7 @@ func TestSettingsInspectReportsWritableByOthersOnlyWhenTrue(t *testing.T) {
 	for _, writable := range []bool{false, true} {
 		root, _, native, request := settingsFixture(t)
 		native.writable = writable
-		root.guard.active = true
+		root.rootState().SetActive(true)
 		body, _ := json.Marshal(request)
 		out, err := root.Methods()["computer.settings.inspect"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
 		if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsInspectResponse", out.Data) != nil {
@@ -322,7 +322,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 			native.after = func() {
 				switch change {
 				case "withdraw":
-					_, _ = root.guard.deactivate()
+					_, _ = root.rootState().Withdraw()
 				case "revision":
 					store.revision++
 				case "root":
@@ -336,7 +336,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 				case "expiry":
 					store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Minute)
 				case "unknown":
-					root.unknown = true
+					root.rootState().SetUnknown(true)
 				case "publication":
 					root.publication.receipt.PublishOperationId = "new"
 				}
@@ -351,7 +351,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 
 func TestSettingsInspectRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	root, _, native, request := settingsFixture(t)
-	_, _ = root.guard.deactivate()
+	_, _ = root.rootState().Withdraw()
 	if out, err := root.settingsInspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath}); err == nil || out != nil || native.calls != 0 {
 		t.Fatal("withdrawn owner reached IO")
 	}
@@ -427,7 +427,7 @@ func TestSettingsAuthorityRefusesAfterPoisonAndWithdrawal(t *testing.T) {
 		if err != nil || held.WithCurrent(ctx, inspect) != nil {
 			t.Fatal("current Settings authority", err)
 		}
-		if _, err := root.guard.deactivate(); err != nil {
+		if _, err := root.rootState().Withdraw(); err != nil {
 			t.Fatal(err)
 		}
 		if held.WithCurrent(ctx, inspect) == nil {

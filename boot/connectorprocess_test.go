@@ -362,9 +362,9 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "withdraw-child":
 				native.afterRead = withdraw
 			case "unknown-before":
-				s.root.unknown = true
+				s.root.rootState().SetUnknown(true)
 			case "unknown-child":
-				native.afterRead = func() { s.root.unknown = true }
+				native.afterRead = func() { s.root.rootState().SetUnknown(true) }
 			case "publication":
 				s.root.publication.receipt.SettingsRevision = "99"
 			case "generation":

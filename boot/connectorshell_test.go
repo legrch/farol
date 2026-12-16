@@ -205,7 +205,7 @@ func TestConnectorShellFactoryRefusesExpiredRevokedOrCancelledSelection(t *testi
 					case "deadline":
 						f.access.clock.now = f.lease.Deadline().Add(time.Millisecond)
 					case "revoked":
-						f.connector.root.guard.deactivate()
+						f.connector.root.rootState().Withdraw()
 					case "cancelled":
 						cancel()
 					case "removed-workspace":

@@ -87,8 +87,9 @@ func (g *connectorHostGuard) WithConnectorCurrent(ctx context.Context, host port
 	defer g.root.guard.mu.Unlock()
 	g.root.mu.Lock()
 	defer g.root.mu.Unlock()
+	held := g.root.current()
 	current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
-		!g.root.unknown && !g.root.guard.exhausted && g.root.guard.revision == g.fence &&
+		!held.Unknown && !held.Exhausted && held.Revision == g.fence &&
 		g.root.publication != nil && connectordesktop.PublicationFromWire(g.root.publication.receipt) == g.publication
 	return inspect(current)
 }

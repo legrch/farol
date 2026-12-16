@@ -169,11 +169,11 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			}
 		}},
 		{"authority fence", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			s.root.guard.deactivate()
+			s.root.rootState().Withdraw()
 		}},
 		{"unknown effect", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
 			s.root.mu.Lock()
-			s.root.unknown = true
+			s.root.rootState().SetUnknown(true)
 			s.root.mu.Unlock()
 		}},
 		{"ended backend lifetime", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {

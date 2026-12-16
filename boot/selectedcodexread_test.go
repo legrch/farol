@@ -180,7 +180,7 @@ func TestSelectedCodexReadWireSealsOriginalReaderAndRefusesWithdrawnOwnerBeforeI
 				return nil, task.ErrUnknown
 			})
 			if withdraw {
-				_, _ = s.root.guard.deactivate()
+				_, _ = s.root.rootState().Withdraw()
 			}
 			out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
 			if err != nil || withdraw && (out.Status == "ok" || f.publication.f.task.pipe.launches.Load() != 0) || !withdraw && out.Status != "ok" {
@@ -196,7 +196,7 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 			_, f, endpoint, _ := selectedReadConnectorFixture(t, true, func(s *computerConnector, f *taskReadSourceFixture, out *selectedthread.Response) error {
 				switch mode {
 				case "withdraw":
-					_, _ = s.root.guard.deactivate()
+					_, _ = s.root.rootState().Withdraw()
 				case "reference":
 					s.root.mu.Lock()
 					s.root.publication.taskCodexRead.TurnId = "other"

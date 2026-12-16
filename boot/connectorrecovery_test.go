@@ -195,7 +195,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			case "unqualified":
 				s.mutations.dependencies.digester, want = nil, "unavailable"
 			case "shared-authority-unknown":
-				connectorEndpointOf(t, s).afterClose = func() { s.root.unknown = true }
+				connectorEndpointOf(t, s).afterClose = func() { s.root.rootState().SetUnknown(true) }
 				want = "authority_unknown"
 			}
 			s.mutations.fixture().Records()["original"] = record
@@ -212,7 +212,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			// Test-only repaired facts cannot restore the consumed automatic
 			// attempt: the refused retry is what shows the consumption.
 			record.pending, record.settled, record.process = false, true, nil
-			s.root.unknown = false
+			s.root.rootState().SetUnknown(false)
 			if out, err := s.Open(context.Background(), "recovery-retry", in); err == nil || out != nil || access.publications != 1 {
 				t.Fatal("refused recovery retried")
 			}
@@ -258,7 +258,7 @@ func TestConnectorRecoveryExactOriginAndCurrentConsent(t *testing.T) {
 			case "current-backend":
 				s.root.peer.BackendGeneration = "foreign"
 			case "revoke":
-				_, _ = s.root.guard.deactivate()
+				_, _ = s.root.rootState().Withdraw()
 			case "replaced-ledger":
 				deps, _, _ := chatMutationDependencies()
 				s.mutations, _ = settingsMutationIngress(s.root, deps)
@@ -367,11 +367,11 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 			start := s.start
 			s.start = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 				starts++
-				_, _ = s.root.guard.deactivate()
+				_, _ = s.root.rootState().Withdraw()
 				return start(ctx, binding, methods)
 			}
 			if stage == "before-endpoint" {
-				access.afterAdmit = func() { _, _ = s.root.guard.deactivate() }
+				access.afterAdmit = func() { _, _ = s.root.rootState().Withdraw() }
 			}
 			out, err := s.Open(context.Background(), "recovery-open", in)
 			// The retry below is refused and publishes nothing. The session

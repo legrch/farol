@@ -50,12 +50,12 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 				observed.failure = errors.New("owner approval observation unavailable")
 			}
 			if mode == "already-unknown" {
-				s.root.unknown = true
+				s.root.rootState().SetUnknown(true)
 			}
 			s.root.store = observed
 			publication := s.root.publication
 			approval := publication.approval.Clone()
-			receipt, current, refreshes, revision, unknown := publication.receipt, publication.currentApproval, publication.refreshCount, store.revision, s.root.unknown
+			receipt, current, refreshes, revision, unknown := publication.receipt, publication.currentApproval, publication.refreshCount, store.revision, s.root.rootState().Unknown()
 			used := s.root.claims().Len()
 			native := s.root.native.(*settingsNativeFixture)
 			calls := native.calls
@@ -69,7 +69,7 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 			}
 			if store.updates != 0 || native.calls != calls || s.root.publication != publication || !reflect.DeepEqual(publication.approval, approval) ||
 				publication.receipt != receipt || publication.currentApproval != current || publication.refreshCount != refreshes || store.revision != revision ||
-				s.root.unknown != unknown || s.root.claims().Len() != used {
+				s.root.rootState().Unknown() != unknown || s.root.claims().Len() != used {
 				t.Fatal("pre-write refusal changed authority, claimed an operation or dispatched native IO")
 			}
 		})
@@ -151,9 +151,9 @@ func TestComputerRenewalFreshOpenAfterIdleWithoutSettingsRead(t *testing.T) {
 					store.clock.now = store.clock.Now().Add(elapsed)
 					switch mode {
 					case "withdrawn":
-						_, _ = s.root.guard.deactivate()
+						_, _ = s.root.rootState().Withdraw()
 					case "unknown":
-						s.root.unknown = true
+						s.root.rootState().SetUnknown(true)
 					case "policy-changed":
 						store.approval.Workspaces[0].RootIdentity.Inode = "changed"
 					}
@@ -268,7 +268,7 @@ func TestComputerRenewalSettingsFixedLeaseAllowsOnlyAcknowledgedTimeChange(t *te
 			s.root.native.(*settingsNativeFixture).after = func() {
 				clock.now = clock.now.Add(2 * time.Millisecond)
 				if change == "withdraw" {
-					_, _ = s.root.guard.deactivate()
+					_, _ = s.root.rootState().Withdraw()
 					return
 				}
 				if err := s.root.refreshCurrentApproval(context.Background()); err != nil {
@@ -318,7 +318,7 @@ func TestComputerRenewalRefusesBoundedChangedRevokedAndUnknownConsent(t *testing
 			store.clock.now = store.approval.ExpiresAt
 			switch change {
 			case "withdraw":
-				_, _ = s.root.guard.deactivate()
+				_, _ = s.root.rootState().Withdraw()
 			case "root":
 				store.approval.Workspaces[0].RootIdentity.Inode = "changed"
 			case "excluded":
@@ -332,7 +332,7 @@ func TestComputerRenewalRefusesBoundedChangedRevokedAndUnknownConsent(t *testing
 			case "publication":
 				s.root.publication.receipt.SettingsRevision = "other"
 			case "unknown":
-				s.root.unknown = true
+				s.root.rootState().SetUnknown(true)
 			case "unacknowledged-expiry":
 				store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Hour)
 			}
@@ -359,7 +359,7 @@ func TestComputerRenewalUnknownCommitNeverRetry(t *testing.T) {
 			if err := s.root.refreshCurrentApproval(ctx); err == nil {
 				t.Fatal("uncertain commit accepted")
 			}
-			if !s.root.unknown || s.root.publication.currentApproval != nil || s.root.publication.refreshCount != 0 {
+			if !s.root.rootState().Unknown() || s.root.publication.currentApproval != nil || s.root.publication.refreshCount != 0 {
 				t.Fatal("uncertain view became known")
 			}
 			for range 2 {
@@ -386,7 +386,7 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 			store.afterUpdate = func() {
 				switch fault {
 				case "withdraw":
-					_, _ = s.root.guard.deactivate()
+					_, _ = s.root.rootState().Withdraw()
 				case "host-close":
 					guard.Close()
 				case "lifetime-cancel":
@@ -398,7 +398,7 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 			if err := s.root.refreshCurrentApproval(ctx); err == nil {
 				t.Fatal("closed/cancelled operation authorized")
 			}
-			if s.root.unknown || s.root.publication.refreshCount != 1 || s.root.publication.currentApproval == nil ||
+			if s.root.rootState().Unknown() || s.root.publication.refreshCount != 1 || s.root.publication.currentApproval == nil ||
 				s.root.publication.receipt != original || store.updates != 1 {
 				t.Fatal("known Store acknowledgement lost")
 			}
@@ -417,10 +417,10 @@ func TestComputerRenewalKnownPreWriteRevocationDoesNotBecomeUnknown(t *testing.T
 	store.clock.now = store.approval.ExpiresAt
 	previous := store.approval.Clone()
 	store.beforeUpdate = func() error {
-		_, _ = s.root.guard.deactivate()
+		_, _ = s.root.rootState().Withdraw()
 		return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 	}
-	if err := s.root.refreshCurrentApproval(context.Background()); err == nil || s.root.unknown ||
+	if err := s.root.refreshCurrentApproval(context.Background()); err == nil || s.root.rootState().Unknown() ||
 		s.root.publication.refreshCount != 0 || !reflect.DeepEqual(store.approval, previous) {
 		t.Fatal("known revocation corrupted acknowledgement/uncertainty")
 	}
@@ -448,7 +448,7 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 				store.beforeUpdate = func() error {
 					switch fault {
 					case "withdraw":
-						_, _ = s.root.guard.deactivate()
+						_, _ = s.root.rootState().Withdraw()
 					case "host-close":
 						guard.Close()
 					case "lifetime-cancel":
@@ -464,7 +464,7 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 				if scope == "connector" {
 					selected = connectorSlotHandle(t, s).Attachment().renewal
 				}
-				if err := s.root.refreshApproval(ctx, selected); err == nil || s.root.unknown || store.updates != 1 ||
+				if err := s.root.refreshApproval(ctx, selected); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
 					store.revision != revision || !reflect.DeepEqual(store.approval, previous) ||
 					s.root.publication.refreshCount != 0 || s.root.publication.currentApproval != nil {
 					t.Fatal("withdrawn/cancelled/stale consent published or became uncertain", err)
@@ -556,9 +556,9 @@ func TestComputerRenewalSettingsWithoutConnectorKeepsConsentGuards(t *testing.T)
 			fixture.clock.now = fixture.approval.ExpiresAt.Add(72 * time.Hour)
 			switch mode {
 			case "withdrawn":
-				_, _ = root.guard.deactivate()
+				_, _ = root.rootState().Withdraw()
 			case "unknown":
-				root.unknown = true
+				root.rootState().SetUnknown(true)
 			case "policy-changed":
 				fixture.approval.Workspaces[0].RootIdentity.Inode = "changed"
 			}
@@ -668,7 +668,7 @@ func TestComputerRenewalRetirementWaitsForAnInflightRenewal(t *testing.T) {
 	if err := <-renewed; err != nil || store.updates != 1 || s.root.publication.refreshCount != 1 {
 		t.Fatal("in-flight renewal", err)
 	}
-	if err := <-retired; err != nil || !s.root.retiring {
+	if err := <-retired; err != nil || !s.root.rootState().Retiring() {
 		t.Fatal("retirement after the renewal", err)
 	}
 	claims := s.root.claims().Len()

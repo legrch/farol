@@ -25,7 +25,7 @@ func TestOwnerSettingsSearchUsesPublishedGoAuthority(t *testing.T) {
 			in := wire.ComputerSettingsSearchRequest{Publication: list.Publication, WorkspaceId: "work", RelativePath: ".", Pattern: "match"}
 			switch mode {
 			case "withdrawn":
-				root.guard.deactivate()
+				root.rootState().Withdraw()
 			case "late-policy":
 				native.after = func() { store.approval.Capabilities = []authority.Capability{authority.List} }
 			case "expired":

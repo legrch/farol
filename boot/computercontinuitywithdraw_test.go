@@ -37,18 +37,18 @@ func TestContinuityWithdrawalMustUseOriginalProtectedIntentNotOrdinaryStatus(t *
 	planned := journal.Receipt{EffectID: "withdraw-effect", Digest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 	access := &continuityReadFixture{original: original, planned: planned}
 	ingress := withClaims(&ComputerIngress{store: access})
-	fence, err := ingress.guard.deactivate()
-	if err != nil || ingress.guard.activate(fence) != nil {
+	fence, err := ingress.rootState().Withdraw()
+	if err != nil || ingress.rootState().Activate(fence) != nil {
 		t.Fatal("initial test activation failed")
 	}
 	if _, err := ingress.withdrawForContinuity(ctx, original, journal.Receipt{EffectID: "wrong", Digest: planned.Digest}); err == nil {
 		t.Fatal("wrong WAL intent crossed native fence")
 	}
-	if !ingress.guard.active {
+	if !ingress.rootState().Active() {
 		t.Fatal("wrong intent withdrew current authority")
 	}
 	ack, err := ingress.withdrawForContinuity(ctx, original, planned)
-	if err != nil || ack.EffectID != planned.EffectID || ack.Digest == "" || access.statuses != 0 || ingress.guard.active {
+	if err != nil || ack.EffectID != planned.EffectID || ack.Digest == "" || access.statuses != 0 || ingress.rootState().Active() {
 		t.Fatal("original intent not used or ordinary status observed", ack, err)
 	}
 	if _, err := ingress.withdrawForContinuity(ctx, original, planned); err == nil || access.checks != 3 {
@@ -67,7 +67,7 @@ func TestContinuityWithdrawalAcknowledgementDigestIsGolden(t *testing.T) {
 	ingress := withClaims(&ComputerIngress{store: &continuityReadFixture{original: original, planned: planned}})
 	ack, err := ingress.withdrawForContinuity(context.Background(), original, planned)
 	want := journal.Receipt{EffectID: "withdraw-effect", Digest: "b3943f0f1439cbe1202bf61a91a98005304c6c15f8808cf640b020d42655c130"}
-	if err != nil || ack != want || ingress.guard.revision != 1 || ingress.guard.active || !operationClaimed(ingress, "continuity_"+original) {
+	if err != nil || ack != want || ingress.rootState().Revision() != 1 || ingress.rootState().Active() || !operationClaimed(ingress, "continuity_"+original) {
 		t.Fatal("continuity acknowledgement", ack, err)
 	}
 }

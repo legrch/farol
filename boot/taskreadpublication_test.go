@@ -211,11 +211,11 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "exhausted":
-				p.ingress.guard.exhausted = true
+				p.ingress.rootState().SetExhausted(true)
 			case "crossed":
-				p.ingress.guard.revision++
+				p.ingress.rootState().SetRevision(p.ingress.rootState().Revision() + 1)
 			case "zero-fence":
-				p.ingress.guard.revision = 0
+				p.ingress.rootState().SetRevision(0)
 			case "no-publication":
 				p.ingress.publication = nil
 			case "no-source":

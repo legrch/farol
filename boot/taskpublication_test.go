@@ -286,7 +286,7 @@ func TestTaskPublicationIsCurrentBeforeAndAfterActualComputerAdmission(t *testin
 	p := newTaskPublicationFixture(t)
 	receipt := p.publish(t, &p.metadata)
 	before, err := p.read()
-	if err != nil || p.ingress.guard.active {
+	if err != nil || p.ingress.rootState().Active() {
 		t.Fatal(err)
 	}
 	_, err = p.ingress.Admit(context.Background(), "admit-computer", wire.ChatComputerAdmissionRequest{Publication: *receipt, SessionId: "second-session", TaskId: "second-task", TurnId: "second-turn", WorkspaceIds: []string{p.metadata.WorkspaceId}})
@@ -294,7 +294,7 @@ func TestTaskPublicationIsCurrentBeforeAndAfterActualComputerAdmission(t *testin
 		t.Fatal(err)
 	}
 	after, err := p.read()
-	if err != nil || before != after || !p.ingress.guard.active || p.store.revision != 3 {
+	if err != nil || before != after || !p.ingress.rootState().Active() || p.store.revision != 3 {
 		t.Fatal("Computer store/admission counters invalidated identical Task grant", p.store.revision, err)
 	}
 }
@@ -335,7 +335,7 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 				}
 			case "crossed":
 				p.ingress.guard.mu.Lock()
-				p.ingress.guard.revision++
+				p.ingress.rootState().SetRevision(p.ingress.rootState().Revision() + 1)
 				p.ingress.guard.mu.Unlock()
 			case "same-fence":
 				_, e := p.ingress.Publish(context.Background(), "second-publish", wire.ComputerAuthorityPublishRequest{Fence: receipt.Fence, ExpectedStoreRevision: receipt.StoreRevision, SettingsRevision: "2", Approval: p.approval, TaskCurrentSettings: p.sourceFacts(t, &p.metadata, nil)})
@@ -439,11 +439,11 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	}
 	refusedBeforeClaim("stale fence", "publish-stale", request("1"))
 	p.ingress.guard.mu.Lock()
-	p.ingress.guard.active = true
+	p.ingress.rootState().SetActive(true)
 	p.ingress.guard.mu.Unlock()
 	refusedBeforeClaim("active fence", "publish-active", request(d.Fence))
 	p.ingress.guard.mu.Lock()
-	p.ingress.guard.active = false
+	p.ingress.rootState().SetActive(false)
 	p.ingress.guard.mu.Unlock()
 	claims := operationClaims(p.ingress)
 	out, err := p.ingress.Publish(ctx, "publish-receipt", request(d.Fence))
@@ -459,7 +459,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	want := wire.ComputerAuthorityPublication{Fence: "2", StoreRevision: "2", SettingsRevision: "5", Generation: "7", ApprovalDigest: hex.EncodeToString(digest[:]), PublishOperationId: "publish-receipt"}
 	if *out != want || published.receipt != want || !published.renewable || published.currentApproval != nil || published.refreshCount != 0 ||
 		published.taskCodex != nil || published.taskCodexRead != nil || operationClaims(p.ingress) != claims+1 || p.store.updates != 1 ||
-		!p.ingress.guard.inactive(2) || p.ingress.unknown {
+		!p.ingress.rootState().Inactive(2) || p.ingress.rootState().Unknown() {
 		t.Fatalf("receipt or retained publication: %+v %+v", *out, published.receipt)
 	}
 	refusedBeforeClaim("republished fence", "publish-again", request(d.Fence))
@@ -509,10 +509,10 @@ func TestRootPublicationDeactivateCrossingTheStoreWriteIsUnknown(t *testing.T) {
 	if err == nil || err.Error() != "COMPUTER_PUBLICATION_UNKNOWN" {
 		t.Fatal("crossed publication", err)
 	}
-	if !p.ingress.unknown || p.ingress.publication != nil || p.ingress.guard.revision != 3 || p.ingress.guard.active || p.store.updates != 1 {
-		t.Fatal("crossed publication state", p.ingress.unknown, p.ingress.publication, p.ingress.guard.revision)
+	if !p.ingress.rootState().Unknown() || p.ingress.publication != nil || p.ingress.rootState().Revision() != 3 || p.ingress.rootState().Active() || p.store.updates != 1 {
+		t.Fatal("crossed publication state", p.ingress.rootState().Unknown(), p.ingress.publication, p.ingress.rootState().Revision())
 	}
-	if out, err := p.ingress.Deactivate(ctx, "withdraw-after"); out != nil || err == nil || p.ingress.guard.revision != 3 {
+	if out, err := p.ingress.Deactivate(ctx, "withdraw-after"); out != nil || err == nil || p.ingress.rootState().Revision() != 3 {
 		t.Fatal("unknown root admitted a withdrawal", out, err)
 	}
 }
@@ -535,11 +535,11 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	if out != nil || !accessrepo.OutcomeUnknown(err) {
 		t.Fatal("unknown commit", out, err)
 	}
-	if !p.ingress.unknown || p.ingress.guard.revision != 4 || p.ingress.guard.active || p.ingress.publication != retained || p.store.updates != 2 {
-		t.Fatal("poison state", p.ingress.unknown, p.ingress.guard.revision, p.ingress.publication)
+	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != 4 || p.ingress.rootState().Active() || p.ingress.publication != retained || p.store.updates != 2 {
+		t.Fatal("poison state", p.ingress.rootState().Unknown(), p.ingress.rootState().Revision(), p.ingress.publication)
 	}
 	claims := operationClaims(p.ingress)
-	if out, err := p.ingress.Deactivate(ctx, "withdraw-poisoned"); out != nil || err == nil || p.ingress.guard.revision != 4 {
+	if out, err := p.ingress.Deactivate(ctx, "withdraw-poisoned"); out != nil || err == nil || p.ingress.rootState().Revision() != 4 {
 		t.Fatal("poisoned withdrawal", out, err)
 	}
 	if out, err := p.ingress.Publish(ctx, "publish-poisoned", wire.ComputerAuthorityPublishRequest{Fence: "4", ExpectedStoreRevision: "3", SettingsRevision: "3", Approval: p.approval}); out != nil || err == nil || p.store.updates != 2 {
@@ -597,10 +597,10 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	close(store.release)
 	current := <-published
 	got := <-waiting
-	if current == nil || got.out != nil || !reflect.DeepEqual(got.err, workspacect.StoreUnavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.guard.active {
+	if current == nil || got.out != nil || !reflect.DeepEqual(got.err, workspacect.StoreUnavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
 		t.Fatal("old receipt after the publication", current, got.out, got.err)
 	}
-	if out, err := admit("admit-current", "current-turn", *current); err != nil || out == nil || !p.ingress.guard.active {
+	if out, err := admit("admit-current", "current-turn", *current); err != nil || out == nil || !p.ingress.rootState().Active() {
 		t.Fatal("current receipt", out, err)
 	}
 }
@@ -760,7 +760,7 @@ func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 		original := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 		planned := journal.Receipt{EffectID: "withdraw-effect", Digest: strings.Repeat("a", 64)}
 		root := withClaims(&ComputerIngress{store: &continuityReadFixture{original: original, planned: planned}})
-		if _, err := root.guard.deactivate(); err != nil {
+		if _, err := root.rootState().Withdraw(); err != nil {
 			t.Fatal(err)
 		}
 		probe := probeRootClaims(t, root)

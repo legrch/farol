@@ -9,7 +9,9 @@ import (
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
@@ -221,4 +223,101 @@ func (s *computerConnector) mutationMethods(slot *connectorSlot) map[string]desk
 		Check: func(ctx context.Context, current connectordomain.Execution) error {
 			return s.checkMutationSlot(ctx, slot, current)
 		}}.Methods()
+}
+
+// computerRoot builds the root's publication service over the root's lock
+// instances. Its claim set is the root's one claim set, gated by the root
+// state lock, so a poison and a claim stay one serialized decision.
+func computerRoot(root *ComputerIngress) (*publication.Service, error) {
+	return publication.New(publication.Dependencies{Effects: &root.effects, Projection: &root.approvalProjection, Fence: &root.guard.mu, State: &root.mu,
+		Claims: root.claimSet, Status: root.storeStatus, Continuity: root.continuitySnapshot, Unavailable: workspacect.StoreUnavailable})
+}
+
+// claimSet builds the root's one claim set over the service's state gate.
+func (s *ComputerIngress) claimSet(state publication.Gate, revoked func() bool) (publication.Claims, error) {
+	var err error
+	s.operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	return publication.ClaimFunc(s.claim), err
+}
+
+// storeStatus reads the Store the root currently holds.
+func (s *ComputerIngress) storeStatus(ctx context.Context) (computerport.ApprovalStatus, error) {
+	status, err := s.store.Status(ctx)
+	return computerport.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}, err
+}
+
+// held reads the root state under the gates the caller holds (see
+// publication.HeldResult).
+func (s *ComputerIngress) held(q publication.HeldQuery) publication.HeldResult {
+	out, err := s.root.Held(context.Background(), q)
+	if err != nil {
+		return publication.HeldResult{}
+	}
+	return *out
+}
+
+// unknown reads the root's uncertainty; the caller holds mu.
+func (s *ComputerIngress) unknown() bool { return s.held(publication.HeldQuery{State: true}).Unknown }
+
+// retiring reads the root's retirement; the caller holds effects.
+func (s *ComputerIngress) retiring() bool {
+	return s.held(publication.HeldQuery{Effects: true}).Retiring
+}
+
+// current reads the fence and the uncertainty; the caller holds guard.mu,
+// then mu.
+func (s *ComputerIngress) current() publication.HeldResult {
+	return s.held(publication.HeldQuery{Fence: true, State: true})
+}
+
+// inactive reports whether fence may start a publication or an admission.
+func (s *ComputerIngress) inactive(fence uint64) bool {
+	out, err := s.root.Inactive(context.Background(), publication.InactiveQuery{Fence: fence})
+	if err != nil {
+		return false
+	}
+	return out.Inactive
+}
+
+// active reports whether fence is the active revision.
+func (s *ComputerIngress) active(fence uint64) bool {
+	out, err := s.root.Active(context.Background(), publication.ActiveQuery{Fence: fence})
+	if err != nil {
+		return false
+	}
+	return out.Active
+}
+
+// activate activates the exact withdrawn revision fence.
+func (s *ComputerIngress) activate(fence uint64) error {
+	_, err := s.root.Activate(context.Background(), publication.ActivateCommand{Fence: fence})
+	return err
+}
+
+// admission binds current to the exact revision fence.
+func (s *ComputerIngress) admission(fence uint64, current computerport.CurrentTaskAdmission) computerport.CurrentTaskAdmission {
+	out, err := s.root.Admission(context.Background(), publication.AdmissionQuery{Fence: fence, Current: current})
+	if err != nil {
+		return nil
+	}
+	return out.Admission
+}
+
+// commit installs a known effect at fence, or marks the root unknown when
+// the fence crossed it.
+func (s *ComputerIngress) commit(fence uint64, activate bool, install func()) error {
+	_, err := s.root.Commit(context.Background(), publication.CommitCommand{Fence: fence, Activate: activate, Install: install})
+	return err
+}
+
+// The claim set records every consumed operation ID for this backend lifetime.
+// Nothing is evicted and no count refuses a claim: an ID stays claimed until the
+// process exits, so a late or lost reply can never mint replacement work. Each
+// entry is a fixed-size digest plus one state byte. A durable operation-ID
+// record is deferred; a restart empties the set exactly as before. Connector
+// Close, read-intent withdrawal and authority Deactivate claim like any other
+// call: with no capacity to reach they need no reserve.
+func (s *ComputerIngress) claim(operation string) error {
+	_, err := s.operations.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+	return err
 }
