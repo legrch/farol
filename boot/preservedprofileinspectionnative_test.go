@@ -223,7 +223,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		digest := sha256.Sum256(record)
 		expected = []mutationrepo.ExpectedOwnerRecord{{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: binding}}
 	}
-	in := preservedProfileInspectionInput{Profile: launch.Profile, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]chatport.ComputerOwnerRecord](t, expected), Selection: chatport.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: chatport.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
+	in := preservedProfileInspectionInput{Profile: chatport.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]chatport.ComputerOwnerRecord](t, expected), Selection: chatport.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: chatport.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
 	return in, workspace
 }
 
@@ -330,9 +330,9 @@ func TestPreservedProfileNativePreparationArchivesUnknownWithoutOldRetirement(t 
 	var original map[string]emptyRecoveryFile
 	var oldChat NativeRoot
 	if err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
-		oldChat = v.Chat
+		oldChat = NativeRoot(v.Chat)
 		var err error
-		original, err = emptyRecoveryArchiveFiles(ctx, v.Chat)
+		original, err = emptyRecoveryArchiveFiles(ctx, NativeRoot(v.Chat))
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -402,9 +402,9 @@ func TestPreservedProfileNativeUnconfirmedInitiatingACKKeepsFence(t *testing.T) 
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
-				chat = v.Chat
+				chat = NativeRoot(v.Chat)
 				var err error
-				original, err = emptyRecoveryArchiveFiles(ctx, v.Chat)
+				original, err = emptyRecoveryArchiveFiles(ctx, NativeRoot(v.Chat))
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -433,7 +433,7 @@ func TestPreservedProfileNativeUnconfirmedInitiatingACKKeepsFence(t *testing.T) 
 				t.Fatal("lost permanent intent", err)
 			}
 			before := recoverySnapshot(t, in.Profile.Root)
-			unexpected, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: in.Profile, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
+			unexpected, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: ProfileBinding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
 			if unexpected != nil {
 				if closeErr := unexpected.Close(); closeErr != nil {
 					t.Error(closeErr)

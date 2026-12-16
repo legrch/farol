@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	chatport "github.com/legrch/farol/modules/chat/app/port"
 )
 
 // Actual Go command and disposable native filesystem. The test alone observes
@@ -31,7 +33,7 @@ func TestPreservedProfileMissingPublicationAndIntentDoNotProveNondispatch(t *tes
 			before := recoverySnapshot(t, in.Profile.Root)
 			if dispatched {
 				profile := in.Profile
-				in.Profile = ProfileBinding{}
+				in.Profile = chatport.RecoveryProfile{}
 				// A launched command can reject its stale independent claim
 				// before it creates intent or publishes an initiating ACK.
 				in.Selection.HandoffDigest[0]++
@@ -40,7 +42,7 @@ func TestPreservedProfileMissingPublicationAndIntentDoNotProveNondispatch(t *tes
 					t.Fatal(err)
 				}
 				p := newPreservedCommandPipe(t)
-				p.start(t, preservedCommandNativeArgs(profile), time.Now().Add(3*time.Second), false, p.output)
+				p.start(t, preservedCommandNativeArgs(ProfileBinding(profile)), time.Now().Add(3*time.Second), false, p.output)
 				p.send(t, append(raw, '\n'))
 				p.finish(t, 1)
 				publication, err := io.ReadAll(p.reader)

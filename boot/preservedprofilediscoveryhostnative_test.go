@@ -87,7 +87,7 @@ func TestNativePreservedProfileDiscoveryWithBuiltCore(t *testing.T) {
 			}
 			snapshotPreservedProfileDiscoveryCustody(t, in, workspace)
 			selected := preservedProfileDiscoveryRequest(in)
-			selected.Profile = ProfileBinding{}
+			selected.Profile = chatport.RecoveryProfile{}
 			// The existing host wire accepts an array, including the empty set.
 			// A nil Go slice would encode null before any native child starts.
 			if selected.Mutations == nil {
@@ -99,7 +99,7 @@ func TestNativePreservedProfileDiscoveryWithBuiltCore(t *testing.T) {
 				Expected chatport.PreservedRecoverySelection `json:"expected"`
 				Profile  ProfileBinding                      `json:"profile"`
 				Home     string                              `json:"home"`
-			}{"farol.preserved-discovery-native/1", selected, in.Selection, in.Profile, base}
+			}{"farol.preserved-discovery-native/1", selected, in.Selection, ProfileBinding(in.Profile), base}
 			raw, err := json.Marshal(fixture)
 			if err != nil {
 				t.Fatal(err)
