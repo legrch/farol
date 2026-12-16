@@ -1174,7 +1174,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestfactory.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
