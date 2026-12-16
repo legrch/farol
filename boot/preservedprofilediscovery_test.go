@@ -10,12 +10,14 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 )
 
-// This syntactically valid selection deliberately names no native fixture. An
-// archive-policy refusal, rather than a native ProfileFailure, guards validation
-// before qualification without replacing any production implementation.
+// This syntactically valid selection deliberately names no native fixture. Its
+// root is in the Dev namespace and does not exist, so an archive-policy refusal,
+// rather than a native ProfileFailure, guards validation before qualification
+// without replacing any production implementation; the control below shows that
+// a valid selection with a live budget does reach qualification.
 func preservedProfileDiscoveryUnopenedInput() preservedProfileInspectionInput {
 	return preservedProfileInspectionInput{
-		Profile: chatport.RecoveryProfile{ProfileID: "selected-profile", Root: "/farol-discovery-unopened-profile", Device: 7, Inode: 11},
+		Profile: chatport.RecoveryProfile{ProfileID: "selected-profile", Root: "/farol-discovery-unopened/Farol Dev/farol-state/go-core", Device: 7, Inode: 11},
 		OwnerID: "selected-owner", ComputerID: "selected-computer", AccessDigest: [32]byte{1},
 		Selection: chatport.PreservedRecoverySelection{
 			OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c",
@@ -96,5 +98,18 @@ func TestPreservedProfileDiscoveryRefusesMissingVisitorBeforeQualification(t *te
 	defer cancel()
 	if err := discoverPreservedProfile(ctx, preservedProfileDiscoveryUnopenedInput(), nil); !errors.Is(err, archivepolicy.Refused) {
 		t.Fatal("missing discovery visitor reached qualification", err)
+	}
+}
+
+// The control for the refusals above: the same unopened Dev-shaped selection,
+// made a valid discovery request under a live budget, passes validation and
+// fails only at native qualification of its missing root.
+func TestPreservedProfileDiscoveryValidSelectionReachesQualification(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	calls := 0
+	err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(preservedProfileDiscoveryUnopenedInput()), func(preservedProfileInspection) error { calls++; return nil })
+	if err == nil || errors.Is(err, archivepolicy.Refused) || calls != 0 {
+		t.Fatal("a valid discovery selection did not reach qualification", err, calls)
 	}
 }
