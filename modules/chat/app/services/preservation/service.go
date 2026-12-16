@@ -43,55 +43,6 @@ type Service struct{ deps Dependencies }
 // New returns the preservation service over its ports.
 func New(deps Dependencies) *Service { return &Service{deps: deps} }
 
-// InspectQuery selects one read-only inspection of the selected digests.
-// Visit runs inside every held claim, between two complete rechecks.
-type InspectQuery struct {
-	Input port.PreservedRecoveryInput
-	Visit func(port.PreservedRecoveryInspection) error
-}
-
-// InspectResult reports a completed inspection; the observation went to Visit.
-type InspectResult struct{}
-
-// Inspect observes the exact selected digests under every held claim. It has
-// no command; it keeps the observation the native tests compare.
-func (s *Service) Inspect(ctx context.Context, q InspectQuery) (*InspectResult, error) {
-	if q.Visit == nil {
-		return nil, archive.Refused
-	}
-	if err := s.retain(ctx, q.Input, false, func(v port.PreservedRecoveryInspection, _ *claims) error { return q.Visit(v) }); err != nil {
-		return nil, err
-	}
-	return &InspectResult{}, nil
-}
-
-// ObserveQuery selects one observation of a known scope; its digests are zero
-// and the observation supplies them.
-type ObserveQuery struct {
-	Input port.PreservedRecoveryInput
-	Visit func(port.PreservedRecoveryInspection) error
-}
-
-// ObserveResult reports a completed observation; it went to Visit.
-type ObserveResult struct{}
-
-// Observe returns canonical metadata only. A later separately admitted
-// preparation must select these exact bytes again; it cannot enable
-// discovery. No native claim or mutable handle leaves this read-only visitor.
-func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
-	if err := s.observe(ctx, q.Input, q.Visit); err != nil {
-		return nil, err
-	}
-	return &ObserveResult{}, nil
-}
-
-func (s *Service) observe(ctx context.Context, in port.PreservedRecoveryInput, visit func(port.PreservedRecoveryInspection) error) error {
-	if visit == nil || in.Selection.HandoffDigest != ([32]byte{}) || in.Selection.LifecycleDigest != ([32]byte{}) || in.Selection.ResultsDigest != ([32]byte{}) {
-		return archive.Refused
-	}
-	return s.retain(ctx, in, true, func(v port.PreservedRecoveryInspection, _ *claims) error { return visit(v) })
-}
-
 // The handles never leave the service. Pure diagnostic visitors see only
 // copied observations. The trusted preparation may record its fully verified
 // physical archive after the exclusive rename; original path checks cannot be
