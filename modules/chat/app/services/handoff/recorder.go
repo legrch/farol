@@ -1,6 +1,10 @@
 package handoff
 
-import "github.com/legrch/farol/modules/chat/app/port"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+)
 
 // Recorder lends the handoff owner's terminal recording to the inspection
 // service, which takes it as its recorder port instead of importing this
@@ -13,7 +17,15 @@ func (Recorder) Open(store port.HandoffStore) (port.HandoffRecorder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return service, nil
+	return terminalRecorder{service}, nil
+}
+
+// terminalRecorder is the owner as the recorder port: it also returns the
+// published Terminated head, which the caller delivers after its reply.
+type terminalRecorder struct{ service *Service }
+
+func (r terminalRecorder) ObserveTerminal(ctx context.Context, t port.HandoffTerminal) ([32]byte, error) {
+	return r.service.observeTerminal(ctx, t)
 }
 
 var _ port.HandoffRecorders = Recorder{}

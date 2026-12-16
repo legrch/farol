@@ -31,6 +31,8 @@ type harness struct {
 	life      *port.RecoveryLifecycleInspection
 	empty     *port.ComputerEmptyInspection
 	terminals []port.HandoffTerminal
+	// delivered lists each head the record delivered to the store.
+	delivered [][32]byte
 	settled   []port.ComputerSettledRecord
 	visit     func(string)
 	// now is the service's clock; nil is the wall clock.
@@ -189,7 +191,11 @@ type handoffStore struct {
 }
 
 func (s handoffStore) Fence(context.Context) error { return s.h.record("fence") }
-func (s handoffStore) Close() error                { return s.h.record("store close") }
+func (s handoffStore) Deliver(_ context.Context, head [32]byte) error {
+	s.h.delivered = append(s.h.delivered, head)
+	return s.h.record("deliver")
+}
+func (s handoffStore) Close() error { return s.h.record("store close") }
 
 func (h *harness) Journal(context.Context, port.RecoveryRoot) (port.RecoveryJournal, error) {
 	return nil, h.record("journal")
@@ -211,9 +217,16 @@ func (h *harness) Open(port.HandoffStore) (port.HandoffRecorder, error) {
 	}
 	return recorder{h}, nil
 }
-func (r recorder) ObserveTerminal(_ context.Context, t port.HandoffTerminal) error {
+
+// terminalHead is the head the fake recorder reports for its publication.
+var terminalHead = [32]byte{7, 7, 7}
+
+func (r recorder) ObserveTerminal(_ context.Context, t port.HandoffTerminal) ([32]byte, error) {
 	r.h.terminals = append(r.h.terminals, t)
-	return r.h.record("observe")
+	if err := r.h.record("observe"); err != nil {
+		return [32]byte{}, err
+	}
+	return terminalHead, nil
 }
 
 // Record rules: the handoff owner's canonical validator unless a test fails it.
