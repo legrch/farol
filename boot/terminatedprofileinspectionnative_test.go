@@ -128,7 +128,7 @@ func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfi
 	if err != nil || len(ackRaw) != 32 {
 		t.Fatal("original ACK digest malformed", err)
 	}
-	in := terminatedProfileInspectionInput{Profile: launch.Profile, Publication: hv.Publication, KnownACKDigest: [32]byte(ackRaw), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
+	in := terminatedProfileInspectionInput{Profile: chatport.RecoveryProfile(launch.Profile), Publication: hv.Publication, KnownACKDigest: [32]byte(ackRaw), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
 	m, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +247,7 @@ func TestNativeTerminatedProfileInspectionOriginalOwnersAndExactClaims(t *testin
 				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, accessrepo.Binding(v.Access.Binding), in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
 					t.Fatal("visitor lost access lock")
 				}
-				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: in.Profile}, v.Chat), v.Scope); err == nil {
+				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: ProfileBinding(in.Profile)}, NativeRoot(v.Chat)), v.Scope); err == nil {
 					lease.Close()
 					t.Fatal("visitor lost handoff claim")
 				}
@@ -359,14 +359,14 @@ func TestNativeSeamTerminatedProfileObservationAndOutputBytes(t *testing.T) {
 		t.Fatalf("mutation observation bytes changed:\n got %s\nwant %s", retained, want)
 	}
 	profile := in.Profile
-	in.Profile = ProfileBinding{}
+	in.Profile = chatport.RecoveryProfile{}
 	raw, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
 	var out, diagnostics bytes.Buffer
-	if code := runTerminatedProfileInspection(args, bytes.NewReader(raw), &out, &diagnostics, inspectTerminatedProfile); code != 0 || diagnostics.Len() != 0 {
+	if code := Run(append([]string{"inspect-terminated-profile"}, args...), io.NopCloser(bytes.NewReader(raw)), inspectionBufferCloser{&out}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	root := func(name string) string {
@@ -458,7 +458,7 @@ func TestNativeTerminatedProfileCommandDescriptorsAndCrossedACK(t *testing.T) {
 				}
 			}
 			profile := in.Profile
-			in.Profile = ProfileBinding{}
+			in.Profile = chatport.RecoveryProfile{}
 			raw, err := json.Marshal(in)
 			if err != nil {
 				t.Fatal(err)

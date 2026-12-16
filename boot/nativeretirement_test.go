@@ -19,10 +19,26 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"golang.org/x/sys/unix"
 )
+
+// recordNativeTerminal runs the composed terminal record under its former boot
+// name and signature; the native fixtures record their terminal facts with it.
+func recordNativeTerminal(ctx context.Context, profile ProfileBinding, in wire.CoreTerminalObservation, acknowledge func(wire.CoreRetirementAcknowledged) error) error {
+	var reply func(chatport.RecoveryAcknowledgement) error
+	if acknowledge != nil {
+		reply = func(a chatport.RecoveryAcknowledgement) error {
+			return acknowledge(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
+		}
+	}
+	_, err := chatInspection().Record(ctx, chatinspection.RecordCommand{Profile: chatport.RecoveryProfile(profile), Acknowledge: reply,
+		Observation: chatport.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
+			HostLifetimeID: in.HostLifetimeId, ChildLaunchID: in.ChildLaunchId, ExitCode: in.ExitCode, Signal: in.Signal, Forced: in.Forced}})
+	return err
+}
 
 // Real disposable native stores and boot composition; terminal facts are explicit
 // fixtures here. Actual child close/recorder is covered by the TS host integration.

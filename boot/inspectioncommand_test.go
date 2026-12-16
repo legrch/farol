@@ -7,192 +7,66 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
+
+	chatport "github.com/legrch/farol/modules/chat/app/port"
+	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 )
+
+// The family's operations under their former boot names, for the native and
+// seam tests that drive them directly over the composed service.
+type (
+	terminatedProfileInspectionInput = chatport.TerminatedProfileInput
+	terminatedProfileInspection      = chatport.TerminatedProfileInspection
+)
+
+// inspectNativeState runs the composed native state inspection.
+func inspectNativeState(ctx context.Context, binding ProfileBinding) (*chatinspection.StateResult, error) {
+	return chatInspection().State(ctx, chatinspection.StateQuery{Profile: chatport.RecoveryProfile(binding)})
+}
+
+// inspectTerminatedProfile runs the composed terminated-profile inspection.
+func inspectTerminatedProfile(ctx context.Context, in terminatedProfileInspectionInput, visit func(terminatedProfileInspection) error) error {
+	_, err := chatInspection().Terminated(ctx, chatinspection.TerminatedQuery{Input: in, Visit: visit})
+	return err
+}
+
+type inspectionRoot struct {
+	Device string `json:"device"`
+	Inode  string `json:"inode"`
+}
+
+// nativeStateInspection decodes the inspect-native-state line.
+type nativeStateInspection struct {
+	Schema             string         `json:"schema"`
+	BuildID            string         `json:"inspectionBuildId"`
+	ProfileID          string         `json:"profileId"`
+	ProfileRoot        inspectionRoot `json:"profileRoot"`
+	ChatRoot           inspectionRoot `json:"chatRoot"`
+	BackendGeneration  string         `json:"observedChatGeneration"`
+	ChatSnapshotSHA256 string         `json:"chatSnapshotSha256"`
+	ChatVersion        int            `json:"chatVersion"`
+	ChatWriteCount     int            `json:"chatWriteCount"`
+	ChatTurnCount      int            `json:"chatTurnCount"`
+	ChatPlanCount      int            `json:"chatPlanCount,omitempty"`
+	ChatIncarnations   int            `json:"chatIncarnationCount"`
+	ChatRetirement     bool           `json:"chatRetirementRecorded"`
+	ComputerRoot       inspectionRoot `json:"computerRoot"`
+	MutationRoot       inspectionRoot `json:"emptyMutationRoot"`
+	MutationLock       inspectionRoot `json:"mutationLock"`
+	RecoveryAuthorized bool           `json:"recoveryAuthorized"`
+}
 
 func inspectionArgs() []string {
 	return []string{"--profile", "profile", "--profile-root", "/private/tmp/inspection-only", "--profile-device", "1", "--profile-inode", "9007199254740993", "--expected-build", BuildID}
 }
 
-func TestInspectionCommandRejectsCrossedInputBeforeSelection(t *testing.T) {
-	for _, kind := range []string{"missing", "duplicate", "unknown", "build", "device", "inode", "zero", "root", "profile", "overflow"} {
-		t.Run(kind, func(t *testing.T) {
-			args := inspectionArgs()
-			switch kind {
-			case "missing":
-				args = args[:len(args)-1]
-			case "duplicate":
-				args[8], args[9] = "--profile", "other"
-			case "unknown":
-				args[0] = "--home"
-			case "build":
-				args[9] += "-other"
-			case "device":
-				args[5] = "01"
-			case "inode":
-				args[7] = "+1"
-			case "zero":
-				args[7] = "0"
-			case "root":
-				args[3] = "/private/tmp/a/../b"
-			case "profile":
-				args[1] = ""
-			case "overflow":
-				args[7] = "18446744073709551616"
-			}
-			calls := 0
-			var out, diagnostic bytes.Buffer
-			code := runNativeStateInspection(args, &out, &diagnostic, func(context.Context, ProfileBinding) (*nativeStateInspection, error) {
-				calls++
-				return nil, nil
-			})
-			if code != 2 || calls != 0 || out.Len() != 0 || diagnostic.String() != "NATIVE_STATE_INSPECTION_INPUT_INVALID\n" {
-				t.Fatal("invalid input reached selection or exposed details", code, calls)
-			}
-		})
-	}
-}
-
-func TestInspectionCommandRetainsExactMetadataWithoutRecoveryAuthority(t *testing.T) {
+// inspect-terminated-profile through Run refuses missing flags as invalid input.
+func TestTerminatedInspectionCommandRunRefusesMissingFlags(t *testing.T) {
 	var out, diagnostic bytes.Buffer
-	calls := 0
-	code := runNativeStateInspection(inspectionArgs(), &out, &diagnostic, func(ctx context.Context, b ProfileBinding) (*nativeStateInspection, error) {
-		calls++
-		if _, ok := ctx.Deadline(); !ok || b.ProfileID != "profile" || b.Device != 1 || b.Inode != 9007199254740993 {
-			t.Fatal("crossed binding or missing deadline", b)
-		}
-		return &nativeStateInspection{Schema: "farol-native-state-inspection/1", BuildID: BuildID, ProfileID: b.ProfileID, ProfileRoot: inspectionPhysical(b.Device, b.Inode)}, nil
-	})
-	var value map[string]any
-	if code != 0 || calls != 1 || diagnostic.Len() != 0 || json.Unmarshal(out.Bytes(), &value) != nil || value["recoveryAuthorized"] != false || value["profileRoot"].(map[string]any)["inode"] != "9007199254740993" {
-		t.Fatal("metadata lost identity/precision or invented authority", out.String())
-	}
-}
-
-type inspectionShortWriter struct{}
-
-func (inspectionShortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
-
-func TestInspectionCommandFailureDisclosesNoRawErrorAndNeverRepeats(t *testing.T) {
-	for _, kind := range []string{"error", "missing", "short-write"} {
-		t.Run(kind, func(t *testing.T) {
-			var out, diagnostic bytes.Buffer
-			var writer io.Writer = &out
-			if kind == "short-write" {
-				writer = inspectionShortWriter{}
-			}
-			calls := 0
-			code := runNativeStateInspection(inspectionArgs(), writer, &diagnostic, func(context.Context, ProfileBinding) (*nativeStateInspection, error) {
-				calls++
-				if kind == "error" {
-					return nil, errors.New("private raw diagnostic must not be disclosed")
-				}
-				if kind == "missing" {
-					return nil, nil
-				}
-				return &nativeStateInspection{}, nil
-			})
-			if code != 1 || calls != 1 || out.Len() != 0 || strings.Contains(diagnostic.String(), "private") {
-				t.Fatal("failed inspection repeated or disclosed raw data", code, calls)
-			}
-		})
-	}
-}
-
-// inspectionWriter records every Write call of a command's one output line and
-// answers it as its observer would: exactly, short, vanished or after a delay.
-type inspectionWriter struct {
-	writes [][]byte
-	answer func(p []byte) (int, error)
-}
-
-func (w *inspectionWriter) Write(p []byte) (int, error) {
-	w.writes = append(w.writes, append([]byte(nil), p...))
-	if w.answer == nil {
-		return len(p), nil
-	}
-	return w.answer(p)
-}
-
-// inspectionStateLine is a fully populated observation and its exact line.
-func inspectionStateLine(planCount int) (*nativeStateInspection, string) {
-	value := &nativeStateInspection{Schema: "farol-native-state-inspection/1", BuildID: BuildID, ProfileID: "profile", ProfileRoot: inspectionPhysical(1, 9007199254740993), ChatRoot: inspectionPhysical(2, 3),
-		BackendGeneration: "generation", ChatSnapshotSHA256: "ab", ChatVersion: 3, ChatWriteCount: 4, ChatTurnCount: 5, ChatPlanCount: planCount, ChatIncarnations: 6, ChatRetirement: true,
-		ComputerRoot: inspectionPhysical(7, 8), MutationRoot: inspectionPhysical(9, 10), MutationLock: inspectionPhysical(11, 12)}
-	plan := ""
-	if planCount != 0 {
-		plan = `"chatPlanCount":` + strconv.Itoa(planCount) + `,`
-	}
-	return value, `{"schema":"farol-native-state-inspection/1","inspectionBuildId":` + strconv.Quote(BuildID) + `,"profileId":"profile","profileRoot":{"device":"1","inode":"9007199254740993"},"chatRoot":{"device":"2","inode":"3"},"observedChatGeneration":"generation","chatSnapshotSha256":"ab","chatVersion":3,"chatWriteCount":4,"chatTurnCount":5,` + plan + `"chatIncarnationCount":6,"chatRetirementRecorded":true,"computerRoot":{"device":"7","inode":"8"},"emptyMutationRoot":{"device":"9","inode":"10"},"mutationLock":{"device":"11","inode":"12"},"recoveryAuthorized":false}` + "\n"
-}
-
-// inspect-native-state: the deadline is exactly 2 s from the call; the line is
-// written once, whole, after the observation returned inside the deadline. A
-// refused, missing or late observation exits 1 with
-// NATIVE_STATE_INSPECTION_UNAVAILABLE and writes nothing; a short or failed
-// write exits 1 with NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED. Today a write
-// that returns whole after the deadline still exits 0: nothing rechecks the
-// deadline after the observation.
-func TestInspectionCommandOutputBoundaries(t *testing.T) {
-	for _, kind := range []string{"exact", "exact-plan", "short", "vanished", "late-write", "late-observation", "refused", "missing"} {
-		t.Run(kind, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				plan := 0
-				if kind == "exact-plan" {
-					plan = 7
-				}
-				value, line := inspectionStateLine(plan)
-				out := &inspectionWriter{}
-				switch kind {
-				case "short":
-					out.answer = func(p []byte) (int, error) { return len(p) - 1, nil }
-				case "vanished":
-					out.answer = func([]byte) (int, error) { return 0, io.ErrClosedPipe }
-				case "late-write":
-					out.answer = func(p []byte) (int, error) { time.Sleep(3 * time.Second); return len(p), nil }
-				}
-				var diagnostics bytes.Buffer
-				started := time.Now()
-				calls := 0
-				code := runNativeStateInspection(inspectionArgs(), out, &diagnostics, func(ctx context.Context, b ProfileBinding) (*nativeStateInspection, error) {
-					calls++
-					if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(started.Add(2*time.Second)) {
-						t.Errorf("deadline %v, want %v", deadline, started.Add(2*time.Second))
-					}
-					switch kind {
-					case "late-observation":
-						time.Sleep(2*time.Second + time.Millisecond)
-					case "refused":
-						return nil, errors.New("refused")
-					case "missing":
-						return nil, nil
-					}
-					return value, nil
-				})
-				want := map[string]struct {
-					code        int
-					writes      int
-					diagnostics string
-				}{
-					"exact": {0, 1, ""}, "exact-plan": {0, 1, ""}, "late-write": {0, 1, ""},
-					"short":            {1, 1, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
-					"vanished":         {1, 1, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED\n"},
-					"late-observation": {1, 0, "NATIVE_STATE_INSPECTION_UNAVAILABLE\n"},
-					"refused":          {1, 0, "NATIVE_STATE_INSPECTION_UNAVAILABLE\n"},
-					"missing":          {1, 0, "NATIVE_STATE_INSPECTION_UNAVAILABLE\n"},
-				}[kind]
-				if code != want.code || calls != 1 || len(out.writes) != want.writes || diagnostics.String() != want.diagnostics {
-					t.Fatalf("exit %d, calls %d, writes %d, diagnostics %q", code, calls, len(out.writes), diagnostics.String())
-				}
-				if want.writes == 1 && string(out.writes[0]) != line {
-					t.Fatalf("line changed:\n got %q\nwant %q", out.writes[0], line)
-				}
-			})
-		})
+	if code := Run([]string{"inspect-terminated-profile"}, io.NopCloser(bytes.NewReader(nil)), inspectionCommandCloser{&out}, &diagnostic); code != 2 || out.Len() != 0 || diagnostic.String() != "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID\n" {
+		t.Fatal("Run diagnostic dispatch failed", code)
 	}
 }
 
@@ -232,7 +106,7 @@ func (i inspectionUntouchedInput) Close() error {
 	return nil
 }
 
-// record-native-terminal shares this family's test file until it moves.
+// record-native-terminal through Run, over the composed record.
 
 // terminalStreams records what the terminal recorder does with its streams.
 type terminalStreams struct {
