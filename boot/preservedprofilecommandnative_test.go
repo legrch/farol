@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -35,18 +36,102 @@ type preservedCommandTerminal struct {
 	closeErr    error
 	// Open descriptors of this process just before the command started and
 	// just after it returned, before the test closed its original pipes.
-	fdsBefore, fdsAfter int
+	fdsBefore, fdsAfter map[int]preservedDescriptor
+	fdsErr              error
 }
 
-// preservedOpenDescriptors counts this process's open descriptors. The count
-// is taken the same way on both sides of a command, so the descriptor the
-// directory listing itself holds cancels out.
-func preservedOpenDescriptors() int {
-	entries, err := os.ReadDir("/dev/fd")
+// preservedDescriptor is the stable identity of one open descriptor.
+type preservedDescriptor struct {
+	dev, ino uint64
+	mode     uint16
+}
+
+// preservedDescriptorNumber is f's descriptor number, read without switching
+// f to blocking mode, so its deadlines keep working.
+func preservedDescriptorNumber(f *os.File) (int, error) {
+	conn, err := f.SyscallConn()
 	if err != nil {
-		return -1
+		return -1, err
 	}
-	return len(entries)
+	n := -1
+	if err := conn.Control(func(fd uintptr) { n = int(fd) }); err != nil {
+		return -1, err
+	}
+	return n, nil
+}
+
+// preservedDescriptors snapshots this process's open descriptors by number
+// with their fstat identity, leaving out the descriptors the listing itself
+// holds: its own and the duplicate Darwin's directory reader takes, both of
+// /dev/fd.
+func preservedDescriptors() (map[int]preservedDescriptor, error) {
+	dir, err := os.Open("/dev/fd")
+	if err != nil {
+		return nil, err
+	}
+	own, err := preservedDescriptorNumber(dir)
+	if err != nil {
+		return nil, errors.Join(err, dir.Close())
+	}
+	var listing unix.Stat_t
+	if err := unix.Fstat(own, &listing); err != nil {
+		return nil, errors.Join(err, dir.Close())
+	}
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return nil, errors.Join(err, dir.Close())
+	}
+	snapshot := make(map[int]preservedDescriptor, len(names))
+	for _, name := range names {
+		fd, err := strconv.Atoi(name)
+		if err != nil {
+			return nil, errors.Join(err, dir.Close())
+		}
+		var st unix.Stat_t
+		if err := unix.Fstat(fd, &st); err != nil {
+			return nil, errors.Join(fmt.Errorf("descriptor %d: %w", fd, err), dir.Close())
+		}
+		if fd == own || st.Dev == listing.Dev && st.Ino == listing.Ino {
+			continue
+		}
+		snapshot[fd] = preservedDescriptor{dev: uint64(st.Dev), ino: st.Ino, mode: st.Mode}
+	}
+	return snapshot, dir.Close()
+}
+
+// requireSameDescriptors requires after to be before without the released
+// descriptors, each by number and identity: the command leaked no
+// descriptor, closed none it did not open, and left no number reused by
+// another file. It cannot tell how often the command closed its own
+// descriptors; a failed second close is the production close check's.
+func requireSameDescriptors(t *testing.T, before, after map[int]preservedDescriptor, released []int) {
+	t.Helper()
+	want := make(map[int]preservedDescriptor, len(before))
+	for fd, d := range before {
+		want[fd] = d
+	}
+	for _, fd := range released {
+		if _, ok := want[fd]; !ok {
+			t.Fatalf("released host end %d was not open before the command", fd)
+		}
+		delete(want, fd)
+	}
+	if reflect.DeepEqual(want, after) {
+		return
+	}
+	for fd, d := range want {
+		if got, ok := after[fd]; !ok {
+			t.Errorf("descriptor %d %+v was closed by the command", fd, d)
+		} else if got != d {
+			t.Errorf("descriptor %d changed from %+v to %+v", fd, d, got)
+		}
+	}
+	for fd, d := range after {
+		if _, ok := want[fd]; !ok {
+			t.Errorf("descriptor %d %+v leaked from the command", fd, d)
+		}
+	}
+	t.FailNow()
 }
 
 type preservedCommandPipe struct {
@@ -54,8 +139,21 @@ type preservedCommandPipe struct {
 	reader                               *bufio.Reader
 	terminal                             chan preservedCommandTerminal
 	joined                               bool
-	// released counts host ends the test closed while the command ran.
-	released int
+	// released numbers the host ends the test closed while the command ran.
+	released []int
+}
+
+// release closes one host end while the command runs, recording its number.
+func (p *preservedCommandPipe) release(t *testing.T, f *os.File) {
+	t.Helper()
+	fd, err := preservedDescriptorNumber(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p.released = append(p.released, fd)
 }
 
 func preservedCommandNativeArgs(profile ProfileBinding) []string {
@@ -106,7 +204,7 @@ func (p *preservedCommandPipe) start(t *testing.T, args []string, deadline time.
 	})
 	go func() {
 		var diagnostics bytes.Buffer
-		fdsBefore := preservedOpenDescriptors()
+		fdsBefore, beforeErr := preservedDescriptors()
 		started := time.Now()
 		var code int
 		if dispatch {
@@ -115,10 +213,10 @@ func (p *preservedCommandPipe) start(t *testing.T, args []string, deadline time.
 			code = runPreservedProfilePreparationDeadline(args, p.input, output, &diagnostics, deadline)
 		}
 		elapsed := time.Since(started)
-		fdsAfter := preservedOpenDescriptors()
+		fdsAfter, afterErr := preservedDescriptors()
 		// Test owns the original descriptors; command owns only its duplicates.
 		closeErr := errors.Join(p.input.Close(), p.output.Close())
-		p.terminal <- preservedCommandTerminal{code, diagnostics.String(), elapsed, closeErr, fdsBefore, fdsAfter}
+		p.terminal <- preservedCommandTerminal{code, diagnostics.String(), elapsed, closeErr, fdsBefore, fdsAfter, errors.Join(beforeErr, afterErr)}
 	}()
 }
 
@@ -134,17 +232,20 @@ func (p *preservedCommandPipe) finish(t *testing.T, code int) preservedCommandTe
 	select {
 	case terminal := <-p.terminal:
 		p.joined = true
-		t.Logf("original command terminal: code=%d elapsed=%s original-pipes-closed=%t goroutine=joined descriptors=%d->%d", terminal.code, terminal.elapsed, terminal.closeErr == nil, terminal.fdsBefore, terminal.fdsAfter)
+		t.Logf("original command terminal: code=%d elapsed=%s original-pipes-closed=%t goroutine=joined descriptors=%d->%d", terminal.code, terminal.elapsed, terminal.closeErr == nil, len(terminal.fdsBefore), len(terminal.fdsAfter))
 		if terminal.code != code || terminal.closeErr != nil {
 			t.Fatal("unexpected original command return", terminal.code, terminal.closeErr, terminal.diagnostics)
 		}
 		// Every descriptor the command opened (its stream duplicates, the
 		// profile and intent parents, the intent file, every claim and store)
-		// is closed exactly once by its return: none leaks, and no double
-		// close reached the test's original pipes (closeErr above).
-		if terminal.fdsBefore < 0 || terminal.fdsAfter != terminal.fdsBefore-p.released {
-			t.Fatal("command returned with a different descriptor table", terminal.fdsBefore, terminal.fdsAfter)
+		// is closed by its return, and it closed no descriptor it did not
+		// own: the table is the same by number and identity, less the host
+		// ends the test released, and the test's original pipes still close
+		// (closeErr above).
+		if terminal.fdsErr != nil {
+			t.Fatal("descriptor snapshot unavailable", terminal.fdsErr)
 		}
+		requireSameDescriptors(t, terminal.fdsBefore, terminal.fdsAfter, p.released)
 		wantDiagnostic := ""
 		if code == 1 {
 			wantDiagnostic = "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"
@@ -323,19 +424,13 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			}
 			if fault == "final-vanished" {
 				// The observer leaves after its ACK, before the final line.
-				if err := p.hostOutput.Close(); err != nil {
-					t.Fatal(err)
-				}
-				p.released++
+				p.release(t, p.hostOutput)
 			}
 			if fault == "final-full" {
 				fillPreservedCommandPipe(t, p.output)
 			}
 			if fault == "lost" {
-				if err := p.hostInput.Close(); err != nil {
-					t.Fatal(err)
-				}
-				p.released++
+				p.release(t, p.hostInput)
 			} else if fault == "late" {
 				// The original ACK frame remains incomplete on the open pipe until
 				// its original deadline; no buffered/stored ACK or replay is used.
@@ -364,6 +459,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 					t.Fatal("original output terminal unavailable", err)
 				}
 			}
+			var envelopeDigest string
 			if success {
 				var acknowledged struct {
 					Schema          string                          `json:"schema"`
@@ -373,14 +469,18 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 				if json.Unmarshal(remaining, &acknowledged) != nil || bytes.Count(remaining, []byte("\n")) != 1 || acknowledged.Schema != "farol-preserved-recovery-acknowledged/1" || acknowledged.BuildID != BuildID || acknowledged.Acknowledgement.HandoffId != publication.HandoffID || acknowledged.Acknowledgement.ReceiptDigest != hex.EncodeToString(publication.ReceiptDigest[:]) || len(acknowledged.Acknowledgement.AckDigest) != 64 {
 					t.Fatal("acknowledged envelope did not correlate exact publication")
 				}
+				envelopeDigest = acknowledged.Acknowledgement.AckDigest
 			} else if !finalFailure && len(remaining) != 0 {
 				t.Fatal("unconfirmed ACK emitted success")
 			}
 			// Every unsuccessful exchange whose ACK was not delivered leaves only
-			// the captured transition and the fence; the final failures failed
-			// after the ACK was durable.
+			// the captured transition and the fence. A delivered ACK is durable
+			// before the final line: the successes and the final failures leave
+			// the store open at HOST_ACKNOWLEDGED, and a success names its head.
 			if !success && !finalFailure {
 				requireOnlyCapturedAndFenced(t, ProfileBinding(profile))
+			} else if head := requireHostAcknowledged(t, ProfileBinding(profile), publication); success && envelopeDigest != hex.EncodeToString(head[:]) {
+				t.Fatal("acknowledged envelope did not name the durable head", envelopeDigest)
 			}
 			requirePreservedArchiveAndPending(t, ctx, in, oldChat, archiveBefore)
 			// Command success still lacks the real host terminal/marker handoff.
@@ -407,6 +507,23 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			t.Log("original archive exact; full selected pending exact; normal writer withheld; no terminal recorded")
 		})
 	}
+}
+
+// requireHostAcknowledged reads the fresh Chat's handoff store after the
+// command joined. A delivered host ACK leaves it open at HOST_ACKNOWLEDGED for
+// exactly the publication and its ACK, under a nonzero head digest, which it
+// returns.
+func requireHostAcknowledged(t *testing.T, profile ProfileBinding, publication chatport.HandoffPublication) [32]byte {
+	t.Helper()
+	head, err := emptyRecoveryNewHead(t, profile)
+	if err != nil {
+		t.Fatal("a delivered ACK left no open handoff store", err)
+	}
+	r := head.Record
+	if r.Stage != chatport.HandoffAcknowledged || r.Publication != publication || r.ACK == nil || *r.ACK != (chatport.HandoffACK{Publication: publication}) || head.Digest == ([32]byte{}) {
+		t.Fatalf("fresh handoff head is %s for %+v with ACK %+v, digest %x", r.Stage, r.Publication, r.ACK, head.Digest)
+	}
+	return head.Digest
 }
 
 // requirePreservedArchiveAndPending requires the old Chat archived unchanged

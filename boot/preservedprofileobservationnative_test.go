@@ -260,15 +260,18 @@ func TestPreservedProfileObservationNativeOriginalPipeDeadlines(t *testing.T) {
 				}
 			}
 			var diagnostic bytes.Buffer
-			fdsBefore := preservedOpenDescriptors()
+			fdsBefore, beforeErr := preservedDescriptors()
 			started := time.Now()
 			code := runPreservedProfileObservationDeadline(preservedCommandNativeArgs(ProfileBinding(in.Profile)), input, output, &diagnostic, started.Add(700*time.Millisecond))
 			elapsed := time.Since(started)
 			// The command closed every descriptor it opened, its stream
-			// duplicates included, exactly once; the originals stay the test's.
-			if fdsAfter := preservedOpenDescriptors(); fdsBefore < 0 || fdsAfter != fdsBefore {
-				t.Fatal("observation returned with a different descriptor table", fdsBefore, fdsAfter)
+			// duplicates included, and none it did not open; the originals
+			// stay the test's.
+			fdsAfter, afterErr := preservedDescriptors()
+			if beforeErr != nil || afterErr != nil {
+				t.Fatal("descriptor snapshot unavailable", beforeErr, afterErr)
 			}
+			requireSameDescriptors(t, fdsBefore, fdsAfter, nil)
 			if fault == "vanished-output" {
 				if code != 1 || elapsed > 650*time.Millisecond || diagnostic.String() != "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n" {
 					t.Fatal("a vanished observer became a confirmed observation", code, elapsed)
