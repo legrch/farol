@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -201,5 +202,81 @@ func TestSelfTestParentAndRecoveryExcludeEachOther(t *testing.T) {
 	ledger.fixture().Gate().Unlock()
 	if disposition != "operation_unknown" {
 		t.Fatal("recovery missed unknown parent", disposition)
+	}
+}
+
+// Runtime Close cancels the original parent, waits for it, and then joins the
+// collectors of that parent's own shell children before closing the journal.
+// Pinned as it is today, before the move: only the version one and two
+// children are joined. A version three or four parent, which is what the
+// factory selects, is not (suspected defect B-P9-JOIN, left for its own fix).
+func TestRuntimeCloseJoinsSelfTestCollectorsAsToday(t *testing.T) {
+	const run = "00000000-0000-4000-8000-000000000001"
+	v1, _ := selfTestIDsV1(run)
+	v2, _ := selfTestIDsV2(run)
+	v3, _ := selfTestIDsV3(run)
+	v4, _ := selfTestIDsV4(run)
+	for _, scenario := range []struct {
+		name, child string
+		joined      bool
+	}{
+		{"version one quick", v1.quick, true},
+		{"version two cancel", v2.cancel, true},
+		{"version three cancel", v3.cancel, false},
+		{"version four quick", v4.quick, false},
+		{"foreign operation", "00000000-0000-4000-8000-000000000009-st2-quick", false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				done := make(chan struct{})
+				ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
+					scenario.child: {process: processsvc.Fixture{CollectionDone: done}.Attempt()},
+				})
+				parent, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				if !ledger.beginSelfTestParent(run, cancel) {
+					t.Fatal("parent refused")
+				}
+				rt := &NativeRuntime{mutations: ledger}
+				closed := make(chan error, 1)
+				go func() { closed <- rt.Close() }()
+				synctest.Wait()
+				if parent.Err() == nil {
+					t.Fatal("close did not cancel the original parent")
+				}
+				select {
+				case err := <-closed:
+					t.Fatal("close did not wait for the original parent", err)
+				default:
+				}
+				ledger.selfTestParent.finish(true)
+				synctest.Wait()
+				select {
+				case err := <-closed:
+					if scenario.joined {
+						t.Fatal("close did not join the original child collector", err)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					close(done)
+					return
+				default:
+					if !scenario.joined {
+						t.Fatal("close now joins this collector: B-P9-JOIN changed, update this pin with its fix")
+					}
+				}
+				close(done)
+				synctest.Wait()
+				select {
+				case err := <-closed:
+					if err != nil {
+						t.Fatal(err)
+					}
+				default:
+					t.Fatal("close did not return after the original collector finished")
+				}
+			})
+		})
 	}
 }
