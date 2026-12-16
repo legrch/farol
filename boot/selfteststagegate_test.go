@@ -12,6 +12,8 @@ import (
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -119,25 +121,26 @@ func TestStageRetirementPreservesUnconfirmedOutcome(t *testing.T) {
 func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000001"
 	for _, scenario := range []struct {
-		name string
-		hold func(t *testing.T, s *SettingsMutationIngress)
-		want string
+		name     string
+		hold     func(t *testing.T, s *SettingsMutationIngress)
+		want     string
+		isolated string
 	}{
 		{"idle", func(*testing.T, *SettingsMutationIngress) {},
-			"run:ok parent:ok staging:false recovery:settled mutate:ok retire:ok"},
+			"run:ok parent:ok staging:false recovery:settled mutate:ok retire:ok", "settings:ok effects:some process:ok effects:some"},
 		{"stage pending", func(_ *testing.T, s *SettingsMutationIngress) {
 			underLedgerGate(s, func() { s.staging().SetStagePending(true) })
 		},
-			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
+			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "settings:other settings_mutation_attempt_consumed effects:none process:PROCESS_UNAVAILABLE/refused/never effects:none"},
 		{"stage closed", func(_ *testing.T, s *SettingsMutationIngress) {
 			underLedgerGate(s, func() { s.staging().SetStageClosed(true) })
 		},
-			"run:refused parent:refused staging:false recovery:settled mutate:ok retire:ok"},
+			"run:refused parent:refused staging:false recovery:settled mutate:ok retire:ok", "settings:ok effects:some process:ok effects:some"},
 		{"unstarted run", func(t *testing.T, s *SettingsMutationIngress) {
 			if _, err := s.beginSelfTestRun(context.Background(), id, "work"); err != nil {
 				t.Fatal(err)
 			}
-		}, "run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:ok"},
+		}, "run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:ok", "settings:other settings_mutation_attempt_consumed effects:none process:PROCESS_UNAVAILABLE/refused/never effects:none"},
 		{"active run", func(t *testing.T, s *SettingsMutationIngress) {
 			run, err := s.beginSelfTestRun(context.Background(), id, "work")
 			if err != nil {
@@ -146,11 +149,11 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 			underLedgerGate(s, func() {
 				editRun(run, func(f *selftestsvc.RunFixture) { f.Active, f.CallDone = true, make(chan struct{}) })
 			})
-		}, "run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
+		}, "run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "settings:other settings_mutation_attempt_consumed effects:none process:PROCESS_UNAVAILABLE/refused/never effects:none"},
 		{"scratch preflight", func(_ *testing.T, s *SettingsMutationIngress) {
 			underLedgerGate(s, func() { s.staging().SetPreflight(make(chan struct{})) })
 		},
-			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
+			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "settings:other settings_mutation_attempt_consumed effects:none process:PROCESS_UNAVAILABLE/refused/never effects:none"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			connector, _, _, _, _ := connectorMutationFixture(t)
@@ -195,8 +198,54 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 			if got != scenario.want {
 				t.Fatalf("held state changed\n got %s\nwant %s", got, scenario.want)
 			}
+			if got := heldStateIsolatedAdmissions(t, scenario.hold); got != scenario.isolated {
+				t.Fatalf("held state changed an isolated admission\n got %s\nwant %s", got, scenario.isolated)
+			}
 		})
 	}
+}
+
+// heldStateIsolatedAdmissions holds one self-test state on two independent
+// fixtures and tries a Settings edit on the first and a connector process
+// start on the second. Each reports its exact classification and whether it
+// changed the claim set, journal admissions or native calls.
+func heldStateIsolatedAdmissions(t *testing.T, hold func(*testing.T, *SettingsMutationIngress)) string {
+	t.Helper()
+	classify := func(err error) string {
+		var mutation *mutationct.Failure
+		var process *processct.Failure
+		var workspace *workspacect.Failure
+		switch {
+		case err == nil:
+			return "ok"
+		case errors.As(err, &mutation):
+			return mutation.Code + "/" + mutation.Source + "/" + mutation.Retry
+		case errors.As(err, &process):
+			return process.Code + "/" + process.Outcome + "/" + process.Retry
+		case errors.As(err, &workspace):
+			return workspace.Code + "/" + workspace.Retry
+		default:
+			return "other " + err.Error()
+		}
+	}
+	effects := func(changed bool) string { return map[bool]string{false: "none", true: "some"}[changed] }
+
+	settings, _, journal, native, edit := settingsEditFixture(t)
+	withStaging(settings, true, &computerStageOwner{}, context.Background())
+	hold(t, settings)
+	claims, admits, calls := operationClaims(settings.computer), journal.admits, native.calls
+	_, err := settings.edit(context.Background(), "held-settings-edit", edit)
+	got := "settings:" + classify(err) + " effects:" + effects(operationClaims(settings.computer) != claims || journal.admits != admits || native.calls != calls)
+
+	process, processJournal, processNative, _ := processWireFixture(t)
+	withStaging(process.mutations, true, &computerStageOwner{}, context.Background())
+	hold(t, process.mutations)
+	request := connectorShellRequest{WorkspaceID: "work", RelativeCwd: ".", Command: "synthetic command"}
+	current := connectorEndpointOf(t, process).opened(t).Execution
+	claims, reserves, spawns := operationClaims(process.root), processJournal.reserves, processNative.spawns
+	_, err = process.startQualifiedShell(context.Background(), connectorSlotHandle(t, process), current, "held-process", "held-call", request, processNative.selectShell)
+	got += " process:" + classify(err) + " effects:" + effects(operationClaims(process.root) != claims || processJournal.reserves != reserves || processNative.spawns != spawns)
+	return got
 }
 
 // underLedgerGate changes self-test state with the ledger lock held, as its
