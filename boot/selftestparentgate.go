@@ -14,15 +14,3 @@ func (s *SettingsMutationIngress) waitSelfTestCollectors() {
 		_, _ = s.selftest.JoinCollectors(context.Background(), selftestsvc.JoinCollectorsCommand{})
 	}
 }
-
-// selfTestCollectors names the fixed children of an original parent that
-// runtime Close joins: the quick and cancel shell checks of its version 1 and
-// version 2 identifiers, and none unless the parent has both.
-func selfTestCollectors(original string) []string {
-	old, oldOK := selfTestIDsV1(original)
-	current, currentOK := selfTestIDsV2(original)
-	if !oldOK || !currentOK {
-		return nil
-	}
-	return []string{old.Quick, old.Cancel, current.Quick, current.Cancel}
-}

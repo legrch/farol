@@ -85,3 +85,17 @@ func TestDeriveIDsFollowTheInjectedSyntax(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectorsAreTheTwoVersionsShellChildren(t *testing.T) {
+	valid := func(id string) bool { return id != "" && len(id) <= 80 }
+	const parent = "00000000-0000-4000-8000-000000000001"
+	old, _ := DeriveIDs(parent, 1, valid)
+	current, _ := DeriveIDs(parent, 2, valid)
+	got := Collectors(parent, valid)
+	if len(got) != 4 || got[0] != old.Quick || got[1] != old.Cancel || got[2] != current.Quick || got[3] != current.Cancel {
+		t.Fatal(got)
+	}
+	if Collectors("", valid) != nil || Collectors(parent, func(string) bool { return false }) != nil {
+		t.Fatal("collectors of an invalid parent")
+	}
+}

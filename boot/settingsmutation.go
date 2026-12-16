@@ -94,7 +94,7 @@ func settingsLedger(s *SettingsMutationIngress, root *ComputerIngress) error {
 	if err != nil {
 		return err
 	}
-	s.selftest, err = selftestsvc.New(selftestsvc.Dependencies{State: state, Ledger: view, Gate: gate, Collectors: selfTestCollectors, Valid: desktop.ValidID, AfterFunc: context.AfterFunc, Timers: systemclock.System{}})
+	s.selftest, err = selftestsvc.New(selftestsvc.Dependencies{State: state, Ledger: view, Gate: gate, Collectors: func(original string) []string { return selftestsvc.Collectors(original, desktop.ValidID) }, Valid: desktop.ValidID, AfterFunc: context.AfterFunc, Timers: systemclock.System{}})
 	return err
 }
 

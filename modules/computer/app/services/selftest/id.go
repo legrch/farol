@@ -70,3 +70,15 @@ func (ids IDs) Valid(valid func(string) bool) bool {
 	}
 	return true
 }
+
+// Collectors names the fixed children of an original parent that runtime
+// Close joins: the quick and cancel shell checks of its version 1 and
+// version 2 identifiers, and none unless the parent has both under valid.
+func Collectors(original string, valid func(string) bool) []string {
+	old, oldOK := DeriveIDs(original, 1, valid)
+	current, currentOK := DeriveIDs(original, 2, valid)
+	if !oldOK || !currentOK {
+		return nil
+	}
+	return []string{old.Quick, old.Cancel, current.Quick, current.Cancel}
+}
