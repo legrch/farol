@@ -7,13 +7,15 @@ import (
 	"time"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func runGateFixture() *SettingsMutationIngress {
-	return withStagingLedger(true, &computerStageOwner{}, context.Background(), nil)
+	return withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), nil)
 }
 
 func TestSelfTestRunFenceReservesBeforeEffectsAndAbandonsOnlyUnstarted(t *testing.T) {
@@ -65,7 +67,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000001"
 	connector, _, journal, native, _ := connectorMutationFixture(t)
 	ledger := connector.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +80,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	}
 	process, processJournal, processNative, _ := processWireFixture(t)
 	ledger = process.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	run, err = ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)
@@ -191,4 +193,30 @@ func TestStageCloseJoinsStandaloneScratchBeforeStageBegins(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("close did not join standalone scratch")
 	}
+}
+
+// beginSelfTestRun and abandonSelfTestRun open and abandon one run of the
+// ingress's self-test service directly, outside any plan.
+func (s *SettingsMutationIngress) beginSelfTestRun(ctx context.Context, operation, workspace string) (*selfTestRunLease, error) {
+	if s == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	out, err := s.selftest.BeginRun(ctx, selftestsvc.BeginRunCommand{OperationID: operation, Workspace: workspace})
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	return out.Run, nil
+}
+
+// abandonSelfTestRun never removes a fixture or settles a journal entry. A
+// run that reached admission retains its fence until an actual cleanup owner
+// exists.
+func (s *SettingsMutationIngress) abandonSelfTestRun(run *selfTestRunLease) error {
+	if s == nil || run == nil {
+		return workspacect.StoreUnavailable()
+	}
+	if _, err := s.selftest.AbandonRun(context.Background(), selftestsvc.AbandonRunCommand{Run: run}); err != nil {
+		return workspacect.StoreUnavailable()
+	}
+	return nil
 }

@@ -2,133 +2,63 @@ package boot
 
 import (
 	"context"
-	"errors"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	"strconv"
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 )
 
-// runScratchCleanup keeps the original profile owner alive through native
-// removal and fd close. Once the callback starts, any lost outer result is
-// unknown: the filesystem effect may have occurred.
-type runScratchCleanup struct {
-	owner          selftestsvc.StageOwner
-	native         port.ScratchCleanupWorkspace
-	custody        port.ScratchDirectoryCustody
-	closed         bool
-	closeAttempted bool
-}
-
-func (w *runScratchCleanup) RemoveEmptyScratch(ctx context.Context, request port.ScratchCleanupRequest) error {
-	if w == nil || w.owner == nil || w.native == nil || w.custody == nil || request.WithPublication == nil {
-		return authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
-	}
-	if err := w.custody.Check(request.Binding.Directory); err != nil {
-		return err
-	}
-	guard := request.WithPublication
-	request.WithPublication = func(ctx context.Context, publish func() error) error {
-		return guard(ctx, func() error {
-			if err := w.custody.Check(request.Binding.Directory); err != nil {
-				return err
-			}
-			return publish()
-		})
-	}
-	entered := false
-	var callbackErr error
-	err := w.owner.Run(ctx, func(ctx context.Context, _ int, _ port.Root) error {
-		entered = true
-		callbackErr = w.native.RemoveEmptyScratch(ctx, request)
-		return callbackErr
-	})
-	if entered && err != nil {
-		if callbackErr != nil && onlyCleanupCallbackError(err, callbackErr) {
-			return callbackErr
-		}
-		return authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace")
-	}
-	if err == nil {
-		// This close is part of the original attempt and must precede the
-		// service's single terminal Save. Never report durable completion if
-		// descriptor closure is not confirmed.
-		w.closeAttempted = true
-		if err := w.custody.Close(); err != nil {
-			return authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace")
-		}
-		w.closed = true
-	}
-	return err
-}
-
-// A profile check or descriptor close error joined to the native result can
-// make an otherwise known native refusal uncertain. Preserve a refusal only
-// when the outer owner returned that error alone.
-func onlyCleanupCallbackError(err, callback error) bool {
-	target, ok := onlyCleanupErrorLeaf(callback)
-	if !ok {
-		return false
-	}
-	actual, ok := onlyCleanupErrorLeaf(err)
-	return ok && errors.Is(actual, target)
-}
-
-func onlyCleanupErrorLeaf(err error) (error, bool) {
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		parts := joined.Unwrap()
-		if len(parts) != 1 {
-			return nil, false
-		}
-		return onlyCleanupErrorLeaf(parts[0])
-	}
-	if inner := errors.Unwrap(err); inner != nil {
-		return onlyCleanupErrorLeaf(inner)
-	}
-	return err, err != nil
-}
-
-// cleanupSelfTestScratchForRun is the sole composition entry for a cleanup.
-// The run owns the exclusion gate before creation and until cleanup has a
-// durable completed terminal. A refusal, cancellation or unknown retains the
-// original fixture and run fence; neither action may be replayed here.
+// cleanupSelfTestScratchForRun wires the self-test service's cleanup of run
+// to the native removals, the repository and the ordinary owner engine under
+// the current approval.
 func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*mutationsvc.ScratchCleanupResponse, error) {
-	if s == nil || s.computer == nil || run == nil || ctx == nil || ctx.Err() != nil {
+	if s == nil || s.computer == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	generation, err := strconv.ParseUint(publication.Generation, 10, 64)
-	if err != nil || generation > state.MaxSafeInteger || strconv.FormatUint(generation, 10) != publication.Generation {
-		return nil, mutationInvalid()
-	}
-	native, ok := s.dependencies.native.(port.ScratchCleanupWorkspace)
-	if !ok || native == nil {
-		return nil, workspacect.StoreUnavailable()
-	}
-	cleanup, err := s.selftest.BeginCleanup(ctx, selftestsvc.BeginCleanupCommand{Run: run, Generation: generation})
-	if err != nil {
-		return nil, workspacect.StoreUnavailable()
-	}
-	bounded := cleanup.Context()
-	owner, custody, identity := cleanup.Owner, cleanup.Directory, cleanup.Identity
-	hasFile, fileCustody, fileIdentity, fileOperation, fileHash := cleanup.HasFile, cleanup.File, cleanup.FileIdentity, cleanup.FileOperation, cleanup.FileHash
-	var out *mutationsvc.ScratchCleanupResponse
-	defer func() {
-		cleanup.Finish(out != nil && out.Phase == string(state.Completed) && out.Publication == "durable")
-	}()
-	if err := custody.Check(identity); err != nil {
+	native, _ := s.dependencies.native.(port.ScratchCleanupWorkspace)
+	fileNative, _ := s.dependencies.native.(port.ScratchFileCleanupWorkspace)
+	out, err := s.selftest.CleanupScratch(ctx, selftestsvc.CleanupScratchCommand{Run: run, Generation: publication.Generation,
+		Owner:  selftestsvc.Owner{OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID},
+		Native: native, FileNative: fileNative, Load: func(ctx context.Context, id state.Identity) (*state.State, error) {
+			return s.dependencies.repository.Load(ctx, id)
+		}, Invalid: mutationInvalid, Unavailable: workspacect.StoreUnavailable,
+		Engine: func(ctx context.Context, generation uint64) (*selftestsvc.CleanupEngine, error) {
+			engines, err := s.ownerAuthority(ctx, run.Operation(), publication)
+			if err != nil {
+				return nil, err
+			}
+			service, err := engines(ctx, generation, s.dependencies.native)
+			if err != nil {
+				return nil, err
+			}
+			return &selftestsvc.CleanupEngine{
+				Scratch: func(ctx context.Context, workspace string, worker port.ScratchCleanupWorkspace) (*selftestsvc.CleanupOutcome, error) {
+					return cleanupOutcome(service.CleanupScratch(ctx, workspace, worker))
+				},
+				File: func(ctx context.Context, workspace string, inventory state.ScratchFileInventory, directory port.ScratchDirectoryCustody, file port.ScratchFileCustody, worker port.ScratchFileCleanupWorkspace) (*selftestsvc.CleanupOutcome, error) {
+					return cleanupOutcome(service.CleanupScratchFile(ctx, workspace, inventory, directory, file, worker))
+				}}, nil
+		}})
+	if out == nil || out.Response == nil {
 		return nil, err
 	}
-	if err = s.computer.refreshCurrentApproval(bounded); err != nil {
+	response, _ := out.Response.Response.(*mutationsvc.ScratchCleanupResponse)
+	return response, err
+}
+
+// ownerAuthority refreshes the current approval and resolves the settings
+// authority of publication, then returns the factory of the ordinary owner
+// engine of operation under that authority.
+func (s *SettingsMutationIngress) ownerAuthority(ctx context.Context, operation string, publication wire.ComputerAuthorityPublication) (func(context.Context, uint64, port.MutableWorkspace) (*mutationsvc.OwnerService, error), error) {
+	if err := s.computer.refreshCurrentApproval(ctx); err != nil {
 		return nil, err
 	}
-	current, err := s.computer.settingsAuthority(bounded, publication)
+	current, err := s.computer.settingsAuthority(ctx, publication)
 	if err != nil {
 		return nil, err
 	}
@@ -136,49 +66,15 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	if clock == nil {
 		clock = accessrepo.Clock{}
 	}
-	service, err := mutationsvc.NewForOwnerExecution(bounded, s.selection(run.Operation(), generation), current, s.dependencies.repository, s.dependencies.native, s.dependencies.digester, &sync.Mutex{}, clock)
-	if err != nil {
+	return func(ctx context.Context, generation uint64, native port.MutableWorkspace) (*mutationsvc.OwnerService, error) {
+		return mutationsvc.NewForOwnerExecution(ctx, s.selection(operation, generation), current, s.dependencies.repository, native, s.dependencies.digester, &sync.Mutex{}, clock)
+	}, nil
+}
+
+// cleanupResponse is the engine's cleanup response as the service reads it.
+func cleanupOutcome(out *mutationsvc.ScratchCleanupResponse, err error) (*selftestsvc.CleanupOutcome, error) {
+	if out == nil {
 		return nil, err
 	}
-	if hasFile {
-		fileNative, ok := s.dependencies.native.(port.ScratchFileCleanupWorkspace)
-		if !ok || fileNative == nil {
-			return nil, workspacect.StoreUnavailable()
-		}
-		creationID := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: run.Operation(), OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
-		fileID := state.Identity{Scope: state.ScopeConnector, OperationID: fileOperation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
-		creation, e1 := s.dependencies.repository.Load(bounded, creationID)
-		file, e2 := s.dependencies.repository.Load(bounded, fileID)
-		if e1 != nil || e2 != nil {
-			return nil, workspacect.StoreUnavailable()
-		}
-		inventory, e := state.NewScratchFileInventory(creation, file, fileIdentity)
-		if e != nil || inventory == nil || inventory.Creation.Directory != identity || inventory.SHA256 != fileHash {
-			return nil, workspacect.StoreUnavailable()
-		}
-		worker := &runScratchFileCleanup{owner: owner, native: fileNative, directory: custody, file: fileCustody}
-		out, err = service.CleanupScratchFile(bounded, run.Workspace(), *inventory, custody, fileCustody, worker)
-		if worker.closeAttempted {
-			_, _ = s.selftest.DropCustody(ctx, selftestsvc.DropCustodyCommand{Run: run, File: true})
-		}
-		if err == nil && out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" && !worker.closed {
-			out = nil
-			return nil, workspacect.StoreUnavailable()
-		}
-		return out, err
-	}
-	worker := &runScratchCleanup{owner: owner, native: native, custody: custody}
-	out, err = service.CleanupScratch(bounded, run.Workspace(), worker)
-	if worker.closeAttempted {
-		// Close belongs to the original attempt even when its result is
-		// unknown. Never close that same descriptor a second time at shutdown.
-		_, _ = s.selftest.DropCustody(ctx, selftestsvc.DropCustodyCommand{Run: run})
-	}
-	if err == nil && out != nil && out.Phase == string(state.Completed) && out.Publication == "durable" {
-		if !worker.closed {
-			out = nil
-			return nil, workspacect.StoreUnavailable()
-		}
-	}
-	return out, err
+	return &selftestsvc.CleanupOutcome{Phase: out.Phase, Publication: out.Publication, Response: out}, err
 }

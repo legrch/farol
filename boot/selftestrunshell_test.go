@@ -9,6 +9,7 @@ import (
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -17,7 +18,7 @@ import (
 
 func TestSelfTestShellCheckPreservesUnknownCancellation(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellCancel)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selftestsvc.ShellCancel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,14 +37,14 @@ func TestSelfTestShellCheckPreservesUnknownCancellation(t *testing.T) {
 func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
 	ledger := s.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ledger.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), settled: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Created: true, Engine: &mutationsvc.OwnerService{}}.Attempt()}
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellCancel)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selftestsvc.ShellCancel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,13 +71,13 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
 	ledger := s.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selftestsvc.ShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 func TestSelfTestRunCannotAuthorizeAnotherShellScope(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
 	ledger := s.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
@@ -141,7 +142,7 @@ func (c *observedDeadlineContext) expire() {
 
 func TestSelfTestShellCheckDeadlineIsUnknown(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selftestsvc.ShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,7 @@ func TestSelfTestShellCheckDeadlineIsUnknown(t *testing.T) {
 
 func TestSelfTestShellCheckReadFailureDoesNotSettleStartedProcess(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selftestsvc.ShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,11 +171,11 @@ func TestSelfTestShellCheckReadFailureDoesNotSettleStartedProcess(t *testing.T) 
 
 func TestSelfTestGitVersionUsesOneReadOnlyConfinedCommand(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "git-check", "git-call", "git-unused-cancel", selfTestShellGitVersion)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "git-check", "git-call", "git-unused-cancel", selftestsvc.ShellGitVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	started, err := check.start(context.Background())
+	started, err := check.process.Start(context.Background())
 	if err != nil || started == nil || native.spawns != 1 || journal.reserves != 1 || len(native.requests) != 1 {
 		t.Fatal("Git check did not start once", started, err, native.spawns, journal.reserves)
 	}
@@ -182,26 +183,8 @@ func TestSelfTestGitVersionUsesOneReadOnlyConfinedCommand(t *testing.T) {
 	if request.Command != "git --version" || request.Write || request.WorkspaceID != "work" || request.RelativeCwd != "." {
 		t.Fatal("Git check widened its scope", request)
 	}
-	if _, err := check.start(context.Background()); err == nil || native.spawns != 1 {
+	if _, err := check.process.Start(context.Background()); err == nil || native.spawns != 1 {
 		t.Fatal("original Git check was repeated", err)
-	}
-}
-
-func TestSelfTestGitVersionOutputIsBoundedAndNotRepositoryProof(t *testing.T) {
-	for _, value := range []string{"git version 2.45.0\n", "git version 2.39.3 (Apple Git-145)\n"} {
-		if !validSelfTestGitVersion([]byte(value)) {
-			t.Fatal("valid version refused", value)
-		}
-	}
-	for _, value := range []string{"", "git version \n", "git version unknown\n", "git version 2\nprivate\n", "git version 2\x00\n", "git version 2"} {
-		if validSelfTestGitVersion([]byte(value)) {
-			t.Fatal("invalid version accepted", value)
-		}
-	}
-	tooLong := append([]byte("git version 2"), make([]byte, 512)...)
-	tooLong = append(tooLong, '\n')
-	if validSelfTestGitVersion(tooLong) || validSelfTestGitVersion([]byte{'g', 'i', 't', ' ', 'v', 'e', 'r', 's', 'i', 'o', 'n', ' ', '2', 0xff, '\n'}) {
-		t.Fatal("oversized or malformed output accepted")
 	}
 }
 
@@ -216,7 +199,7 @@ func TestSelfTestGitVersionReportsOnlyConfirmedBoundedOutput(t *testing.T) {
 			if scenario == "bad-output" {
 				native.stdoutData = []byte("unexpected output\n")
 			}
-			check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "git-check", "git-call", "git-unused-cancel", selfTestShellGitVersion)
+			check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "git-check", "git-call", "git-unused-cancel", selftestsvc.ShellGitVersion)
 			if err != nil {
 				t.Fatal(err)
 			}

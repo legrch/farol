@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func TestCleanupRunsOnceAndReleasesTheFenceOnlyWhenCompleted(t *testing.T) {
@@ -102,4 +104,78 @@ func TestCleanupCopiesShareOneCompletion(t *testing.T) {
 	if next, err := h.v.BeginRun(context.Background(), BeginRunCommand{OperationID: other, Workspace: "work"}); err != nil || next.Run == nil {
 		t.Fatal("no new run after the released cleanup", err)
 	}
+}
+
+func TestCustodyOperationsRefuseAnyRunButTheCurrentOne(t *testing.T) {
+	h := newHarness(t, context.Background())
+	directory, file := custodyDouble{"directory", new([]string)}, custodyDouble{"file", new([]string)}
+	run := h.created(t, directory)
+	if _, err := h.v.KeepFile(context.Background(), KeepFileCommand{Run: run, Custody: file, File: identity, Hash: "hash", Operation: other, Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	foreign := newHarness(t, context.Background()).begin(t)
+	stale := RunFixtureFor(context.Background(), h.v, original, "work", nil)
+	copied := *run
+	for name, handle := range map[string]*Run{"nil": nil, "copied": &copied, "foreign": foreign, "stale": stale} {
+		before := RunFixture{}
+		if handle != nil {
+			before = RunFixtureOf(handle)
+		}
+		for op, call := range map[string]func() error{
+			"KeepScratchCustody": func() error {
+				_, err := h.v.KeepScratchCustody(context.Background(), KeepScratchCustodyCommand{Run: handle, Custody: custodyDouble{"other", new([]string)}, Identity: mutation.DirectoryIdentity{Device: "3", Inode: "4"}})
+				return err
+			},
+			"KeepFile": func() error {
+				_, err := h.v.KeepFile(context.Background(), KeepFileCommand{Run: handle, Custody: custodyDouble{"other", new([]string)}, Hash: "other", Operation: original, Write: true})
+				return err
+			},
+			"DropFileCustody": func() error {
+				_, err := h.v.DropFileCustody(context.Background(), DropFileCustodyCommand{Run: handle})
+				return err
+			},
+			"DropCustody": func() error {
+				_, err := h.v.DropCustody(context.Background(), DropCustodyCommand{Run: handle, File: true})
+				return err
+			},
+		} {
+			if err := call(); !errors.Is(err, ErrUnavailable) {
+				t.Fatal(name, op, "accepted", err)
+			}
+			if handle != nil && RunFixtureOf(handle) != before {
+				t.Fatal(name, op, "changed the handle's custody")
+			}
+			if f := RunFixtureOf(run); f.ScratchCustody != directory || f.ScratchIdentity != identity || f.FixtureCustody != file || f.FixtureFileHash != "hash" || f.FixtureWriteHash != "hash" || f.FixtureOperation != other {
+				t.Fatal(name, op, "changed the current run's custody", f)
+			}
+		}
+	}
+	if _, err := h.v.DropCustody(context.Background(), DropCustodyCommand{Run: run, File: true}); err != nil {
+		t.Fatal(err)
+	}
+	if f := RunFixtureOf(run); f.ScratchCustody != nil || f.FixtureCustody != nil {
+		t.Fatal("the current run kept its custody", f)
+	}
+}
+
+func TestCleanupNeverBeginsAfterTheRunIsCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lifetime, cancel := context.WithCancel(context.Background())
+		h := newHarness(t, lifetime)
+		var log []string
+		run := h.created(t, custodyDouble{"directory", &log})
+		cancel()
+		synctest.Wait()
+		if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("cleanup began after the run was cancelled")
+		}
+		select {
+		case <-run.Released():
+			t.Fatal("a cancelled run that admitted its scratch released its fence")
+		default:
+		}
+		if len(log) != 0 {
+			t.Fatal("custody closed without a cleanup", log)
+		}
+	})
 }

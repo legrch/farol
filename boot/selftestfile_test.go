@@ -7,12 +7,26 @@ import (
 	"testing"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
+
+type fileWorkspaceHold struct {
+	closed   int
+	closeErr error
+}
+
+func (h *fileWorkspaceHold) Check(state.DirectoryIdentity) error {
+	if h.closed != 0 {
+		return errors.New("closed")
+	}
+	return nil
+}
+func (h *fileWorkspaceHold) Close() error { h.closed++; return h.closeErr }
 
 type selfTestFileNative struct {
 	*chatMutationNative
@@ -109,7 +123,7 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 	s, _, journal, rawNative, _ := connectorMutationFixture(t)
 	native := &selfTestFileNative{chatMutationNative: rawNative}
 	s.mutations.dependencies.native = native
-	withStaging(s.mutations, true, &computerStageOwner{}, context.Background())
+	withStaging(s.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := s.mutations.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
@@ -143,3 +157,8 @@ func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 		t.Fatal("refusal released or consumed the original run")
 	}
 }
+
+const selfTestFileBefore = selftestsvc.FileBefore
+const selfTestFileAfter = selftestsvc.FileAfter
+
+func selfTestFileHash(value string) string { return selftestsvc.FileHash(value) }

@@ -614,3 +614,14 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 		}
 	})
 }
+
+// observeProcess and cancelProcess read and cancel one connector process
+// operation through the process service, as the self-test shell check
+// wires them.
+func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
+	return processct.ConnectorRead(s.processConnector().Read(ctx, processsvc.ReadQuery{Slot: s.processSlot(slot), OperationID: operation, Request: processsvc.ReadRequest(request)}))
+}
+
+func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
+	return processct.ConnectorCancel(s.processConnector().Cancel(ctx, processsvc.CancelCommand{Slot: s.processSlot(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
+}

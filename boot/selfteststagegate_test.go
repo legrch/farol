@@ -9,6 +9,7 @@ import (
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -24,7 +25,7 @@ func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) 
 		t.Fatal("group-only settlement authorized scratch staging")
 	}
 	const id = "00000000-0000-4000-8000-000000000001"
-	ledger := withStagingLedger(true, &computerStageOwner{}, context.Background(), map[string]*settingsMutationOperation{
+	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{
 		id:      {pending: true, path: mutation.ScratchPath(id), stage: selftestsvc.AttemptFixture{}.Attempt()},
 		"prior": prior,
 	})
@@ -93,8 +94,8 @@ func TestStageGateNeverClaimsAdmissionWithoutEvidence(t *testing.T) {
 	for _, ledger := range []*SettingsMutationIngress{
 		withLedger(&SettingsMutationIngress{}, nil),
 		withStagingLedger(true, nil, nil, nil),
-		withStagingLedger(false, &computerStageOwner{}, nil, nil),
-		withStagingLedger(true, &computerStageOwner{}, nil, nil),
+		withStagingLedger(false, stageinfra.Fixture{}.Owner(), nil, nil),
+		withStagingLedger(true, stageinfra.Fixture{}.Owner(), nil, nil),
 	} {
 		called := false
 		if err := ledger.withSelfTestStage(context.Background(), "00000000-0000-4000-8000-000000000001", func(context.Context, int, port.Root) error { called = true; return nil }, func(err error) error { return err }); err == nil || called || ledger.staging().StagePending() {
@@ -158,7 +159,7 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			connector, _, _, _, _ := connectorMutationFixture(t)
 			s := connector.mutations
-			withStaging(s, true, &computerStageOwner{}, context.Background())
+			withStaging(s, true, stageinfra.Fixture{}.Owner(), context.Background())
 			scenario.hold(t, s)
 			code := func(err error) string {
 				var failure *mutationct.Failure
@@ -231,14 +232,14 @@ func heldStateIsolatedAdmissions(t *testing.T, hold func(*testing.T, *SettingsMu
 	effects := func(changed bool) string { return map[bool]string{false: "none", true: "some"}[changed] }
 
 	settings, _, journal, native, edit := settingsEditFixture(t)
-	withStaging(settings, true, &computerStageOwner{}, context.Background())
+	withStaging(settings, true, stageinfra.Fixture{}.Owner(), context.Background())
 	hold(t, settings)
 	claims, admits, calls := operationClaims(settings.computer), journal.admits, native.calls
 	_, err := settings.edit(context.Background(), "held-settings-edit", edit)
 	got := "settings:" + classify(err) + " effects:" + effects(operationClaims(settings.computer) != claims || journal.admits != admits || native.calls != calls)
 
 	process, processJournal, processNative, _ := processWireFixture(t)
-	withStaging(process.mutations, true, &computerStageOwner{}, context.Background())
+	withStaging(process.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
 	hold(t, process.mutations)
 	request := connectorShellRequest{WorkspaceID: "work", RelativeCwd: ".", Command: "synthetic command"}
 	current := connectorEndpointOf(t, process).opened(t).Execution

@@ -51,7 +51,6 @@ type computerConnector struct {
 	auditFilter processsvc.AuditScalarFilter
 	auditSlots  chan struct{}
 	codexRead   *connectorCodexRead
-	selfTests   selfTestRegistry
 }
 
 // connectorParts are the boot parts of one slot the session service never

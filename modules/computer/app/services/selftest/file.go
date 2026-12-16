@@ -2,10 +2,18 @@ package selftest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
+
+// FileHash is the hex SHA-256 digest of a fixture file's content.
+func FileHash(content string) string {
+	digest := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(digest[:])
+}
 
 // BeginFileCommand enters run's fixture write, or its edit. WriteHash is the
 // digest a durable fixture write records, which an edit requires.
@@ -65,9 +73,19 @@ type DropFileCustodyCommand struct{ Run *Run }
 type DropFileCustodyResult struct{}
 
 // DropFileCustody forgets the previous file custody once its close was
-// attempted; it is never closed a second time.
+// attempted; it is never closed a second time. Only the current run's
+// custody is forgotten: another Run, a copy or a released run is refused
+// with ErrUnavailable and every custody kept.
 func (v *Service) DropFileCustody(_ context.Context, cmd DropFileCustodyCommand) (*DropFileCustodyResult, error) {
-	v.ledger.With(func(port.LedgerHeld[*Attempt]) { cmd.Run.fixtureCustody = nil })
+	dropped := false
+	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+		if dropped = v.s.current(cmd.Run); dropped {
+			cmd.Run.fixtureCustody = nil
+		}
+	})
+	if !dropped {
+		return nil, ErrUnavailable
+	}
 	return &DropFileCustodyResult{}, nil
 }
 
@@ -86,14 +104,22 @@ type KeepFileCommand struct {
 // KeepFileResult is empty: the publication is kept.
 type KeepFileResult struct{}
 
-// KeepFile keeps the confirmed publication on the run.
+// KeepFile keeps the confirmed publication on the run. Only the current
+// run keeps it: another Run, a copy or a released run is refused with
+// ErrUnavailable and its custody left as it was.
 func (v *Service) KeepFile(_ context.Context, cmd KeepFileCommand) (*KeepFileResult, error) {
-	r := cmd.Run
+	r, kept := cmd.Run, false
 	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+		if kept = v.s.current(r); !kept {
+			return
+		}
 		r.fixtureCustody, r.fixtureFileIdentity, r.fixtureFileHash, r.fixtureOperation = cmd.Custody, cmd.File, cmd.Hash, cmd.Operation
 		if cmd.Write {
 			r.fixtureWriteHash = cmd.Hash
 		}
 	})
+	if !kept {
+		return nil, ErrUnavailable
+	}
 	return &KeepFileResult{}, nil
 }

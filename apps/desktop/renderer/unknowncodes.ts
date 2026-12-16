@@ -11,6 +11,10 @@ export const unknownCodes = [
   "WORKSPACE_IDENTITY_CLOSED",
   "WORKSPACE_TRANSITION_OUTCOME_UNKNOWN",
   "COMPUTER_STOP_PREREQUISITE_UNKNOWN",
+  // A self-test marker or start reservation not admitted now may already be
+  // durable; it is never retried.
+  "COMPUTER_SELFTEST_MARKER_UNKNOWN",
+  "COMPUTER_SELFTEST_RESERVATION_UNKNOWN",
   "WORKSPACE_BOOT_IDENTITY_UNAVAILABLE",
   "WORKSPACE_ANCHOR_CLOSE_UNCONFIRMED",
   "WORKSPACE_ANCHOR_UNAVAILABLE",
@@ -65,6 +69,7 @@ export const unknownCodes = [
   "DEEP_TEST_RESULT_MISSING",
   "FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED",
   "SELF_TEST_START_UNCONFIRMED",
+  "SELF_TEST_SCAN_LIMITED",
   "self_test_original_unconfirmed",
   "self_test_history_unavailable",
   "self_test_marker_unavailable",

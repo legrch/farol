@@ -2,253 +2,134 @@ package boot
 
 import (
 	"context"
-	"errors"
+
+	"github.com/legrch/farol/modules/computer/app/port"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
-
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// All IDs are allocated by the caller before the first effect; this owner has
-// no transport or renderer entry point and grants no execution authority.
-type selfTestIDs struct {
-	run, write, writeCall, edit, editCall, quick, quickCall, quickCancel, cancel, cancelCall, cancelOperation string
-	catalogue, bootstrap, list, read, search, directorySearch                                                 string
-	gitVersion, gitVersionCall, gitVersionCancel                                                              string
+// The plan versions' operation IDs, derived under the desktop ID syntax.
+func selfTestIDsV1(run string) (selftestsvc.IDs, bool) {
+	return selftestsvc.DeriveIDs(run, 1, desktop.ValidID)
+}
+func selfTestIDsV2(run string) (selftestsvc.IDs, bool) {
+	return selftestsvc.DeriveIDs(run, 2, desktop.ValidID)
+}
+func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
+	return selftestsvc.DeriveIDs(run, 3, desktop.ValidID)
+}
+func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
+	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
 }
 
-// Versioned, bounded derivation ties each child to the original durable
-// scratch identity. This is correlation only, never an admission decision.
-func selfTestIDsV1(run string) (selfTestIDs, bool) {
-	ids := selfTestIDs{run: run, write: run + "-st1-write", writeCall: run + "-st1-write-call", edit: run + "-st1-edit", editCall: run + "-st1-edit-call", quick: run + "-st1-quick", quickCall: run + "-st1-quick-call", quickCancel: run + "-st1-quick-unused-cancel", cancel: run + "-st1-cancel", cancelCall: run + "-st1-cancel-call", cancelOperation: run + "-st1-cancel-op"}
-	return ids, ids.valid()
-}
-
-func selfTestIDsV2(run string) (selfTestIDs, bool) {
-	ids := selfTestIDs{run: run, write: run + "-st2-write", writeCall: run + "-st2-write-call", edit: run + "-st2-edit", editCall: run + "-st2-edit-call", quick: run + "-st2-quick", quickCall: run + "-st2-quick-call", quickCancel: run + "-st2-quick-unused-cancel", cancel: run + "-st2-cancel", cancelCall: run + "-st2-cancel-call", cancelOperation: run + "-st2-cancel-op", catalogue: run + "-st2-catalogue", bootstrap: run + "-st2-bootstrap", list: run + "-st2-list", read: run + "-st2-read", search: run + "-st2-search"}
-	return ids, ids.valid()
-}
-
-func selfTestIDsV3(run string) (selfTestIDs, bool) {
-	ids := selfTestIDs{run: run, write: run + "-st3-write", writeCall: run + "-st3-write-call", edit: run + "-st3-edit", editCall: run + "-st3-edit-call", quick: run + "-st3-quick", quickCall: run + "-st3-quick-call", quickCancel: run + "-st3-quick-unused-cancel", cancel: run + "-st3-cancel", cancelCall: run + "-st3-cancel-call", cancelOperation: run + "-st3-cancel-op", catalogue: run + "-st3-catalogue", bootstrap: run + "-st3-bootstrap", list: run + "-st3-list", read: run + "-st3-read", search: run + "-st3-search", directorySearch: run + "-st3-directory-search"}
-	return ids, ids.valid()
-}
-
-func selfTestIDsV4(run string) (selfTestIDs, bool) {
-	ids := selfTestIDs{run: run, write: run + "-st4-write", writeCall: run + "-st4-write-call", edit: run + "-st4-edit", editCall: run + "-st4-edit-call", quick: run + "-st4-quick", quickCall: run + "-st4-quick-call", quickCancel: run + "-st4-quick-unused-cancel", cancel: run + "-st4-cancel", cancelCall: run + "-st4-cancel-call", cancelOperation: run + "-st4-cancel-op", catalogue: run + "-st4-catalogue", bootstrap: run + "-st4-bootstrap", list: run + "-st4-list", read: run + "-st4-read", search: run + "-st4-search", directorySearch: run + "-st4-directory-search", gitVersion: run + "-st4-git-version", gitVersionCall: run + "-st4-git-version-call", gitVersionCancel: run + "-st4-git-version-unused-cancel"}
-	return ids, ids.valid()
-}
-
-func (ids selfTestIDs) valid() bool {
-	if !state.ScratchLeaf(state.ScratchPath(ids.run)) {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, id := range []string{ids.run, ids.write, ids.writeCall, ids.edit, ids.editCall, ids.quick, ids.quickCall, ids.quickCancel, ids.cancel, ids.cancelCall, ids.cancelOperation} {
-		if !desktop.ValidID(id) || seen[id] {
-			return false
-		}
-		seen[id] = true
-	}
-	reads := []string{ids.catalogue, ids.bootstrap, ids.list, ids.read, ids.search}
-	if reads[0] != "" || reads[1] != "" || reads[2] != "" || reads[3] != "" || reads[4] != "" {
-		for _, id := range reads {
-			if !desktop.ValidID(id) || seen[id] {
-				return false
-			}
-			seen[id] = true
-		}
-	}
-	if ids.directorySearch != "" && (!desktop.ValidID(ids.directorySearch) || seen[ids.directorySearch]) {
-		return false
-	}
-	if ids.directorySearch != "" {
-		seen[ids.directorySearch] = true
-	}
-	if ids.gitVersion != "" || ids.gitVersionCall != "" || ids.gitVersionCancel != "" {
-		for _, id := range []string{ids.gitVersion, ids.gitVersionCall, ids.gitVersionCancel} {
-			if !desktop.ValidID(id) || seen[id] {
-				return false
-			}
-			seen[id] = true
-		}
-	}
-	return true
-}
-
-type connectorSelfTestPlan struct {
+// connectorSelfTestSteps are the self-test service's steps over one
+// connector slot. It wires each effect to its boot owner and classifies its
+// error; the service decides every step.
+type connectorSelfTestSteps struct {
 	connector   *computerConnector
 	slot        *connectorSlot
-	workspace   string
 	publication connectordomain.Publication
-	ids         selfTestIDs
-	run         *selfTestRunLease
 }
 
-func (p *connectorSelfTestPlan) workspaceIDs() selfTestIDs { return p.ids }
+var _ selftestsvc.Steps = connectorSelfTestSteps{}
 
-func selfTestFailure(name, operation string, err error) selfTestStep {
-	step := selfTestStep{Name: name, Status: "unknown", Operation: operation}
-	var unsettled *mutationsvc.Unsettled
-	if errors.As(err, &unsettled) {
-		return step
-	}
-	var f *mutationct.Failure
-	if errors.As(err, &f) && f != nil {
-		step.Code = f.Code
-		if f.Retry == "never" && f.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
-			step.Status = "fail"
-		}
-		return step
-	}
-	var workspace *workspacect.Failure
-	if errors.As(err, &workspace) && workspace != nil {
-		// This error also covers missing custody after a possible effect. Keep
-		// UNKNOWN, including cold child records absent from the in-memory ledger.
-		step.Code = workspace.Code
-	}
-	return step
+func (s connectorSelfTestSteps) Selected() bool {
+	return s.connector != nil && s.connector.mutations != nil && s.slot != nil && s.slot.Attachment().guard != nil && s.slot.Publication() == s.publication
 }
 
-func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
-	step := selfTestStep{Name: "scratch", Status: "unknown", Operation: p.ids.run}
-	expectedIDs, validIDs := selfTestIDsV1(p.ids.run)
-	if p.ids.gitVersion != "" {
-		expectedIDs, validIDs = selfTestIDsV4(p.ids.run)
-	} else if p.ids.directorySearch != "" {
-		expectedIDs, validIDs = selfTestIDsV3(p.ids.run)
-	} else if p.ids.catalogue != "" {
-		expectedIDs, validIDs = selfTestIDsV2(p.ids.run)
-	}
-	if p.connector == nil || p.connector.mutations == nil || p.slot == nil || p.slot.Attachment().guard == nil || p.slot.Publication() != p.publication || !validIDs || p.ids != expectedIDs || !state.Identifier(p.workspace, 120) {
-		return step
-	}
-	execution := p.slot.Execution()
-	if err := p.connector.checkMutationSlot(ctx, p.slot, execution); err != nil {
-		return selfTestFailure(step.Name, step.Operation, err)
-	}
-	run, err := p.connector.mutations.beginSelfTestRun(ctx, p.ids.run, p.workspace)
+func (s connectorSelfTestSteps) Routed() bool {
+	return s.connector != nil && s.connector.mutations != nil && s.slot != nil && s.slot.Attachment().route != nil
+}
+
+func (s connectorSelfTestSteps) Confirm(ctx context.Context) error {
+	return selftestinfra.Failure(s.connector.checkMutationSlot(ctx, s.slot, s.slot.Execution()))
+}
+
+func (connectorSelfTestSteps) Unavailable() error {
+	return selftestinfra.Failure(workspacect.StoreUnavailable())
+}
+
+func (s connectorSelfTestSteps) CreateScratch(ctx context.Context, run *selftestsvc.Run, operation, workspace string) (*port.SelfTestOutcome, error) {
+	out, err := s.connector.mutations.createSelfTestScratchForRun(ctx, run, operation, workspace, connectordesktop.PublicationToWire(s.publication))
 	if err != nil {
-		return selfTestFailure(step.Name, step.Operation, err)
+		return nil, selftestinfra.Failure(err)
 	}
-	p.run = run
-	out, err := p.connector.mutations.createSelfTestScratchForRun(ctx, run, p.ids.run, p.workspace, connectordesktop.PublicationToWire(p.publication))
-	if err != nil {
-		_ = p.connector.mutations.abandonSelfTestRun(run)
-		return selfTestFailure(step.Name, step.Operation, err)
+	if out == nil {
+		return nil, nil
 	}
-	if out != nil && out.Phase == "completed" && out.Publication == "durable" && out.Receipt != nil {
-		step.Status = "pass"
-	} else if out != nil && out.Phase == "failed" && out.Publication == "durable" {
-		step.Status = "fail"
-		if out.Failure != nil {
-			step.Code = out.Failure.Code
-		}
+	outcome := &port.SelfTestOutcome{OperationID: out.OperationID, Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt != nil}
+	if out.Failure != nil {
+		outcome.FailureCode = out.Failure.Code
 	}
-	return step
+	return outcome, nil
 }
 
-func (p *connectorSelfTestPlan) mutation(ctx context.Context, name, operation, call string, edit bool) selfTestStep {
-	step := selfTestStep{Name: name, Status: "unknown", Operation: operation}
-	if p.run == nil {
-		return step
-	}
-	out, err := p.connector.mutations.mutateFixture(ctx, p.run, p.connector, p.slot, operation, call, edit)
+func (s connectorSelfTestSteps) Mutate(ctx context.Context, run *selftestsvc.Run, operation, call string, edit bool) (*port.SelfTestOutcome, error) {
+	out, err := s.connector.mutations.mutateFixture(ctx, run, s.connector, s.slot, operation, call, edit)
 	if err != nil {
-		return selfTestFailure(name, operation, err)
+		return nil, selftestinfra.Failure(err)
 	}
-	if out != nil && out.Publication == "durable" && out.Phase == "completed" {
-		step.Status = "pass"
-	} else if out != nil && out.Publication == "durable" && out.Phase == "failed" {
-		step.Status = "fail"
-		if out.Failure != nil {
-			step.Code = out.Failure.Code
-		}
-	}
-	return step
-}
-func (p *connectorSelfTestPlan) write(ctx context.Context) selfTestStep {
-	return p.mutation(ctx, "write", p.ids.write, p.ids.writeCall, false)
-}
-func (p *connectorSelfTestPlan) edit(ctx context.Context) selfTestStep {
-	return p.mutation(ctx, "edit", p.ids.edit, p.ids.editCall, true)
+	return selftestinfra.Outcome(out), nil
 }
 
-func (p *connectorSelfTestPlan) observe(ctx context.Context) selfTestStep {
-	step := selfTestStep{Name: "mutation read", Status: "unknown", Operation: p.ids.edit}
-	if p.run == nil {
-		return step
-	}
-	out, err := p.connector.observeMutation(ctx, p.slot, p.ids.edit, mutationct.ConnectorObservation{WorkspaceID: p.workspace, RelativePath: state.ScratchPath(p.ids.run) + "/check.txt"})
+func (s connectorSelfTestSteps) Observe(ctx context.Context, operation, workspace, path string) (*port.SelfTestOutcome, error) {
+	out, err := s.connector.observeMutation(ctx, s.slot, operation, mutationct.ConnectorObservation{WorkspaceID: workspace, RelativePath: path})
 	if err != nil {
-		return selfTestFailure(step.Name, step.Operation, err)
+		return nil, selftestinfra.Failure(err)
 	}
-	if out != nil && out.OperationID == p.ids.edit && out.Phase == "completed" && out.Publication == "durable" && out.Receipt != nil && out.Receipt.AfterSHA256 == selfTestFileHash(selfTestFileAfter) {
-		step.Status = "pass"
-	}
-	return step
+	return selftestinfra.Outcome(out), nil
 }
 
-func (p *connectorSelfTestPlan) cleanup(ctx context.Context) selfTestStep {
-	step := selfTestStep{Name: "cleanup", Status: "unknown", Operation: p.ids.run}
-	if p.run == nil {
-		return step
-	}
-	out, err := p.connector.mutations.cleanupSelfTestScratchForRun(ctx, p.run, connectordesktop.PublicationToWire(p.publication))
+func (s connectorSelfTestSteps) Cleanup(ctx context.Context, run *selftestsvc.Run) (*port.SelfTestOutcome, error) {
+	out, err := s.connector.mutations.cleanupSelfTestScratchForRun(ctx, run, connectordesktop.PublicationToWire(s.publication))
 	if err != nil {
-		return selfTestFailure(step.Name, step.Operation, err)
+		return nil, selftestinfra.Failure(err)
 	}
-	if out != nil && out.Phase == "completed" && out.Publication == "durable" {
-		step.Status = "pass"
-	} else if out != nil && out.Phase == "failed" && out.Publication == "durable" {
-		step.Status = "fail"
-		if out.Failure != nil {
-			step.Code = out.Failure.Code
-		}
+	if out == nil {
+		return nil, nil
 	}
-	return step
+	outcome := &port.SelfTestOutcome{Phase: out.Phase, Publication: out.Publication}
+	if out.Failure != nil {
+		outcome.FailureCode = out.Failure.Code
+	}
+	return outcome, nil
 }
 
-func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKind) selfTestStep {
-	name, operation, call, cancel := "shell", p.ids.quick, p.ids.quickCall, p.ids.quickCancel
-	if kind == selfTestShellCancel {
-		name, operation, call, cancel = "shell cancel", p.ids.cancel, p.ids.cancelCall, p.ids.cancelOperation
-	} else if kind == selfTestShellGitVersion {
-		name, operation, call, cancel = "git availability", p.ids.gitVersion, p.ids.gitVersionCall, p.ids.gitVersionCancel
-	}
-	step := selfTestStep{Name: name, Status: "unknown", Operation: operation}
-	check, err := newSelfTestShell(p.connector, p.slot, p.workspace, operation, call, cancel, kind)
+func (s connectorSelfTestSteps) Shell(kind selftestsvc.ShellKind, workspace, operation, call, cancelOperation string) (selftestsvc.ShellProcess, error) {
+	check, err := newSelfTestShell(s.connector, s.slot, workspace, operation, call, cancelOperation, kind)
 	if err != nil {
-		return step
+		return nil, err
 	}
-	result := check.check(ctx)
-	step.Status, step.Code, step.Handle, step.CancelOperation, step.DescendantCleanup = result.Status, result.Code, result.Handle, result.CancelOperation, string(result.DescendantCleanup)
-	if result.Handle == "" {
-		return step
+	if check.owner.mutations == nil {
+		return nil, workspacect.StoreUnavailable()
 	}
-	ledger := p.connector.mutations
-	collection, _ := ledger.selftest.ShellCollection(ctx, selftestsvc.ShellCollectionQuery{OperationID: operation})
-	done := collection.Done
-	if done == nil {
-		step.Status = "unknown"
-		return step
-	}
-	select {
-	case <-ctx.Done():
-		step.Status = "unknown"
-		return step
-	case <-done:
-	}
-	read, _ := ledger.selftest.ShellSettled(ctx, selftestsvc.ShellSettledQuery{OperationID: operation})
-	settled := read.Settled
-	if !settled {
-		step.Status = "unknown"
-	}
-	return step
+	return check.process, nil
+}
+
+// workspace is the slot's workspace checks over its route as it is now.
+func (s connectorSelfTestSteps) workspace() selftestinfra.Workspace {
+	route := s.slot.Attachment().route
+	return selftestinfra.Workspace{Execution: s.slot.Execution, Native: route.workspace,
+		Select: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding, kind authority.Capability, catalogue bool) (*workspacect.Contract, error) {
+			selected := *s.slot.Attachment().route
+			selected.workspace = workspace
+			if catalogue {
+				return selected.selectCatalogueContract(ctx, binding)
+			}
+			return selected.selectContract(ctx, binding, kind)
+		}}
+}
+
+func (s connectorSelfTestSteps) Bound(kind port.SelfTestCheckKind) bool {
+	return s.workspace().Bound(kind)
+}
+
+func (s connectorSelfTestSteps) Check(ctx context.Context, request port.SelfTestCheckInput) (*port.SelfTestCheck, error) {
+	return s.workspace().Check(ctx, request)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -20,6 +21,10 @@ type ledgerDouble struct {
 	records        map[string]*recordDouble
 	claims         []string
 	claimUnderGate bool
+	// claimErr is the error of every claim after an admitted insert.
+	claimErr error
+	// decide, when set, runs with the gate held before an admission's Decide.
+	decide func()
 }
 
 type recordDouble struct {
@@ -30,11 +35,27 @@ type recordDouble struct {
 	process          *ledger.Process
 }
 
+// systemTimers are the runtime's timers; inside a synctest bubble they
+// follow its fake clock.
+type systemTimers struct{}
+
+func (systemTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
+	t := time.NewTimer(d)
+	return t.C, t.Stop
+}
+func (systemTimers) Ticker(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(d)
+	return t.C, t.Stop
+}
+
 func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]*recordDouble{}} }
 
 func (l *ledgerDouble) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
 	l.With(func(held port.LedgerHeld[*Attempt]) {
+		if l.decide != nil {
+			l.decide()
+		}
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.records[a.OperationID] = &recordDouble{attempt: a.Attempt, pending: true, owner: a.Owner}
 		}
@@ -48,7 +69,7 @@ func (l *ledgerDouble) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]
 		l.claimUnderGate = true
 	}
 	l.claims = append(l.claims, a.OperationID)
-	return ledger.Admitted, nil
+	return ledger.Admitted, l.claimErr
 }
 
 func (l *ledgerDouble) With(fn func(port.LedgerHeld[*Attempt])) {
@@ -145,7 +166,7 @@ func newHarness(t *testing.T, lifetime context.Context) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.v, err = New(Dependencies{State: state, Ledger: h.l, Gate: gate, Collectors: func(id string) []string { return h.collect[id] }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc})
+	h.v, err = New(Dependencies{State: state, Ledger: h.l, Gate: gate, Collectors: func(id string) []string { return h.collect[id] }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc, Timers: systemTimers{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,9 +226,15 @@ func (c custodyDouble) Check(mutation.DirectoryIdentity) error { return nil }
 func (c custodyDouble) Close() error                           { *c.log = append(*c.log, c.name); return nil }
 
 // admit inserts the pending scratch record of id, of run when set.
+// attempt is a new attempt of h's service for id's scratch path.
+func (h *harness) attempt(id string) *Attempt {
+	out, _ := h.v.NewAttempt(context.Background(), NewAttemptCommand{Workspace: "work", Path: mutation.ScratchPath(id), Generation: 1})
+	return out.Attempt
+}
+
 func (h *harness) admit(t *testing.T, run *Run, id string) *Attempt {
 	t.Helper()
-	a := NewAttempt("work", mutation.ScratchPath(id), 1)
+	a := h.attempt(id)
 	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: run, OperationID: id, Attempt: a}); err != nil || !out.Admitted {
 		t.Fatal("scratch not admitted", err)
 	}
@@ -222,7 +249,7 @@ func TestNewRequiresEveryDependency(t *testing.T) {
 		t.Fatal("state without a gate", err)
 	}
 	state, _ := NewState(func() Gate { return &sync.Mutex{} })
-	full := Dependencies{State: state, Ledger: newLedgerDouble(), Gate: func() Gate { return &sync.Mutex{} }, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc}
+	full := Dependencies{State: state, Ledger: newLedgerDouble(), Gate: func() Gate { return &sync.Mutex{} }, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc, Timers: systemTimers{}}
 	if _, err := New(full); err != nil {
 		t.Fatal(err)
 	}
@@ -230,6 +257,7 @@ func TestNewRequiresEveryDependency(t *testing.T) {
 		"state": func(d *Dependencies) { d.State = nil }, "ledger": func(d *Dependencies) { d.Ledger = nil },
 		"gate": func(d *Dependencies) { d.Gate = nil }, "collectors": func(d *Dependencies) { d.Collectors = nil },
 		"valid": func(d *Dependencies) { d.Valid = nil }, "after": func(d *Dependencies) { d.AfterFunc = nil },
+		"timers": func(d *Dependencies) { d.Timers = nil },
 	} {
 		d := full
 		edit(&d)
@@ -336,7 +364,7 @@ func TestFencedStepsRefuseBesideAHeldStageOrClosedLedger(t *testing.T) {
 
 func TestNewRefusesAStateNewStateDidNotBuild(t *testing.T) {
 	gate := func() Gate { return &sync.Mutex{} }
-	if _, err := New(Dependencies{State: &State{}, Ledger: newLedgerDouble(), Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc}); !errors.Is(err, ErrDependencies) {
+	if _, err := New(Dependencies{State: &State{}, Ledger: newLedgerDouble(), Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc, Timers: systemTimers{}}); !errors.Is(err, ErrDependencies) {
 		t.Fatal("service over a State NewState did not build", err)
 	}
 }
@@ -349,7 +377,7 @@ func TestStateCopiesShareOneState(t *testing.T) {
 	}
 	copied := *state
 	l := newLedgerDouble()
-	v, err := New(Dependencies{State: &copied, Ledger: l, Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc})
+	v, err := New(Dependencies{State: &copied, Ledger: l, Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc, Timers: systemTimers{}})
 	if err != nil {
 		t.Fatal(err)
 	}

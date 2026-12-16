@@ -41,3 +41,12 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 		t.Fatal("request mapping")
 	}
 }
+
+func TestUnsettledFindsTheMarkerAnywhereInTheChain(t *testing.T) {
+	if Unsettled(nil) || Unsettled(errors.New("raw")) || Unsettled(&Failure{Code: "X"}) {
+		t.Fatal("an error without the marker is unsettled")
+	}
+	if !Unsettled(&app.Unsettled{}) || !Unsettled(errors.Join(errors.New("raw"), &app.Unsettled{Cause: &Failure{Code: "X"}})) {
+		t.Fatal("the marker was missed")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 )
 
@@ -13,7 +14,7 @@ func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	results := make(chan *durableSelfTestExecution, 12)
+	results := make(chan *selftestsvc.Execution, 12)
 	errs := make(chan error, 12)
 	var wg sync.WaitGroup
 	for range 12 {
@@ -31,7 +32,7 @@ func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var original *durableSelfTestExecution
+	var original *selftestsvc.Execution
 	for out := range results {
 		if original == nil {
 			original = out

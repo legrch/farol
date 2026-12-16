@@ -8,24 +8,20 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 )
 
-// selfTestStageLease retains a single attempt's admission gate until Release.
-// Native use is synchronous and one-shot; cancellation never releases the gate.
-type selfTestStageLease = selftestsvc.Stage
-
 // beginSelfTestStage only reserves the gate. It does not authorize, admit or
 // execute a mutation. The caller must already own the original admitted attempt.
-func (s *SettingsMutationIngress) beginSelfTestStage(ctx context.Context, operation string) (*selfTestStageLease, error) {
+func (s *SettingsMutationIngress) beginSelfTestStage(ctx context.Context, operation string) (*selftestsvc.Stage, error) {
 	return s.beginSelfTestStageBound(ctx, operation, "")
 }
 
-func (s *SettingsMutationIngress) beginSelfTestStageForWorkspace(ctx context.Context, operation, workspace string) (*selfTestStageLease, error) {
+func (s *SettingsMutationIngress) beginSelfTestStageForWorkspace(ctx context.Context, operation, workspace string) (*selftestsvc.Stage, error) {
 	if workspace == "" {
 		return nil, workspacect.StoreUnavailable()
 	}
 	return s.beginSelfTestStageBound(ctx, operation, workspace)
 }
 
-func (s *SettingsMutationIngress) beginSelfTestStageBound(ctx context.Context, operation, workspace string) (*selfTestStageLease, error) {
+func (s *SettingsMutationIngress) beginSelfTestStageBound(ctx context.Context, operation, workspace string) (*selftestsvc.Stage, error) {
 	if s == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
@@ -46,16 +42,11 @@ func (s *SettingsMutationIngress) withSelfTestStage(ctx context.Context, operati
 		return err
 	}
 	defer lease.Release()
-	return finish(stageRun(lease, use))
-}
-
-// stageRun lends the lease's descriptor to use, answering its refusal as
-// the workspace store's.
-func stageRun(lease *selfTestStageLease, use func(context.Context, int, port.Root) error) error {
-	if err := lease.Run(use); err != selftestsvc.ErrUnavailable {
-		return err
+	err = lease.Run(use)
+	if err == selftestsvc.ErrUnavailable {
+		err = workspacect.StoreUnavailable()
 	}
-	return workspacect.StoreUnavailable()
+	return finish(err)
 }
 
 // waitSelfTestStage joins terminal persistence after the native owner has
