@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -332,6 +333,48 @@ func exactEmptyRecoveryACK(p chatport.HandoffPublication) []byte {
 	return append(raw, '\n')
 }
 
+// requireOnlyCapturedAndFenced reads the fresh Chat's handoff store after the
+// command joined. An undelivered host ACK leaves exactly the captured first
+// transition (step 1, ORIGIN_CAPTURED, attempt and commit) and the fence
+// marker: no second attempt or commit, so HOST_ACKNOWLEDGED was never
+// persisted, and the store refuses to open as unknown.
+func requireOnlyCapturedAndFenced(t *testing.T, profile ProfileBinding) {
+	t.Helper()
+	chat := filepath.Join(profile.Root, "chat")
+	entries, err := os.ReadDir(chat)
+	if err != nil {
+		t.Fatal("fresh Chat unavailable", err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "chat-handoff") {
+			names = append(names, entry.Name())
+		}
+	}
+	if want := []string{"chat-handoff-0001.attempt", "chat-handoff-0001.commit", "chat-handoff.claim", "chat-handoff.unknown"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("fresh handoff store holds %v, want only the captured transition and the fence %v", names, want)
+	}
+	raw, err := os.ReadFile(filepath.Join(chat, "chat-handoff-0001.attempt"))
+	var first struct{ Stage chatport.HandoffStage }
+	if err != nil || json.Unmarshal(raw, &first) != nil || first.Stage != chatport.HandoffCaptured {
+		t.Fatalf("first transition is %q, want %q: %v", first.Stage, chatport.HandoffCaptured, err)
+	}
+	if head, err := emptyRecoveryNewHead(t, profile); err == nil || err.Error() != "CHAT_HANDOFF_STORE_UNKNOWN" {
+		t.Fatalf("fresh handoff store is not fenced: %v, %v", head, err)
+	}
+}
+
+// malformedReceipts name host ACKs whose receipt digest is one of the
+// malformedDigestVariants.
+var malformedReceipts = []string{"receipt-excess-0", "receipt-excess-255", "receipt-truncated", "receipt-null-element", "receipt-256", "receipt-negative"}
+
+// malformedReceiptACK is the exact ACK line for p with its receipt digest
+// rewritten as the named malformed variant.
+func malformedReceiptACK(t *testing.T, p chatport.HandoffPublication, variant string) []byte {
+	t.Helper()
+	return []byte(withMalformedDigest(t, string(exactEmptyRecoveryACK(p)), "ReceiptDigest", p.ReceiptDigest, strings.TrimPrefix(variant, "receipt-")))
+}
+
 // The durable head of the new Chat after the command released every claim. A
 // host ACK that was not delivered leaves the new handoff store fenced: it
 // cannot be reopened as delivered (or at all), only preserved for the host.
@@ -433,7 +476,7 @@ func TestNativeEmptyRecoveryPreparationOutputBytesAndOrder(t *testing.T) {
 // the new head stays captured (never acknowledged) and the pending fence stays.
 func TestNativeEmptyRecoveryPreparationNeverDeliversMissingOrCrossedACK(t *testing.T) {
 	marshal := func(v any) []byte { raw, _ := json.Marshal(v); return append(raw, '\n') }
-	for name, answer := range map[string]func(chatport.HandoffPublication) []byte{
+	answers := map[string]func(chatport.HandoffPublication) []byte{
 		"eof": nil,
 		"no-newline": func(p chatport.HandoffPublication) []byte {
 			return bytes.TrimSuffix(exactEmptyRecoveryACK(p), []byte{'\n'})
@@ -468,7 +511,16 @@ func TestNativeEmptyRecoveryPreparationNeverDeliversMissingOrCrossedACK(t *testi
 			p.Binding.ChatRoot.Inode++
 			return exactEmptyRecoveryACK(p)
 		},
-	} {
+	}
+	for _, variant := range malformedReceipts {
+		answers[variant] = func(p chatport.HandoffPublication) []byte { return malformedReceiptACK(t, p, variant) }
+	}
+	for _, variant := range malformedOwners {
+		answers[variant] = func(p chatport.HandoffPublication) []byte {
+			return []byte(withMalformedOwner(t, string(exactEmptyRecoveryACK(p)), p, variant))
+		}
+	}
+	for name, answer := range answers {
 		t.Run(name, func(t *testing.T) {
 			in := emptyRecoveryFixture(t)
 			profile, frame := emptyRecoveryFrame(t, in)
@@ -484,6 +536,7 @@ func TestNativeEmptyRecoveryPreparationNeverDeliversMissingOrCrossedACK(t *testi
 			if err := refusePendingEmptyRecovery(profile); err == nil {
 				t.Fatal("refusal cleared the host fence")
 			}
+			requireOnlyCapturedAndFenced(t, profile)
 		})
 	}
 }
