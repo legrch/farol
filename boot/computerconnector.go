@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"maps"
 	"sync"
 	"time"
@@ -22,7 +21,6 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	processinfra "github.com/legrch/farol/modules/computer/infra/process"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -253,9 +251,7 @@ func (s *computerConnector) Route(parts *connectorParts, slot *connectorSlot, ce
 	methods := route.Methods(s.root.peer)
 	renewal := &connectorRenewalScope{guard: parts.guard, owner: parts.owner, seal: ceiling}
 	route.beforeAdmission = func(ctx context.Context) error { return s.root.refreshApproval(ctx, renewal) }
-	methods["computer.connector.verify"] = s.verificationMethod(slot)
-	methods["computer.connector.catalogueverify"] = s.catalogueVerificationMethod(slot)
-	methods["computer.connector.verification"] = s.verificationObservationMethodFor(slot)
+	maps.Copy(methods, s.sessionMethods().SlotMethods(slot))
 	readSeal := s.codexReadSeal(slot)
 	if readSeal != nil {
 		methods[selectedCodexReadMethod] = s.selectedCodexReadRoute(slot, readSeal)
@@ -353,44 +349,21 @@ func (s *computerConnector) shutdown(ctx context.Context) error {
 	_, err := s.session.Shutdown(ctx, session.ShutdownCommand{})
 	return err
 }
+
+// sessionMethods are the connector session methods over this connector's
+// operations.
+func (s *computerConnector) sessionMethods() connectordesktop.Session {
+	return connectordesktop.Session{Open: s.Open, Close: s.Close, Health: s.session.Health, Polling: s.session.Polling,
+		Verify: s.session.Verify, ObserveVerification: s.session.ObserveVerification}
+}
+
+// Methods merges the host-pipe methods of the connector's adapters.
 func (s *computerConnector) Methods() map[string]desktop.Method {
 	if s == nil {
 		return nil
 	}
-	methods := map[string]desktop.Method{
-		"computer.process.audit":          s.processAuditMethod(),
-		"computer.connector.health":       s.healthMethod(),
-		"computer.connector.polling":      s.pollingMethod(),
-		"computer.connector.verification": s.verificationObservationMethod(),
-		"computer.connector.open": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerConnectorOpen", r.Body) != nil {
-				return desktop.InvalidRequest()
-			}
-			var body wire.ComputerConnectorOpen
-			if json.Unmarshal(r.Body, &body) != nil {
-				return desktop.InvalidRequest()
-			}
-			value, err := s.Open(ctx, r.OperationID, body)
-			var beforePublication *session.BeforePublication
-			if errors.As(err, &beforePublication) {
-				return &desktop.Outcome{Status: "refused", Code: "connector_open_refused_before_publication"}, nil
-			}
-			return desktop.Result(value, err)
-		}},
-		"computer.connector.close": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerConnectorClose", r.Body) != nil {
-				return desktop.InvalidRequest()
-			}
-			var body wire.ComputerConnectorClose
-			if json.Unmarshal(r.Body, &body) != nil {
-				return desktop.InvalidRequest()
-			}
-			value, err := s.Close(ctx, r.OperationID, body)
-			return desktop.Result(value, err)
-		}},
-	}
-	for name, method := range s.selfTestMethods() {
-		methods[name] = method
-	}
+	methods := map[string]desktop.Method{"computer.process.audit": s.processAuditMethod()}
+	maps.Copy(methods, s.sessionMethods().Methods())
+	maps.Copy(methods, s.selfTestMethods())
 	return methods
 }

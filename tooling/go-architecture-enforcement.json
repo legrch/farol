@@ -677,13 +677,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "conditions other than err != nil",
-      "amount": 19
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerconnector.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 14
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -767,7 +761,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerverification.go",
       "detail": "conditions other than err != nil",
-      "amount": 17
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -815,19 +809,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/health.go",
       "detail": "conditions other than err != nil",
-      "amount": 12
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/health.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/health.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 2
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -888,12 +870,6 @@
       "file": "boot/nativeruntime.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/polling.go",
-      "detail": "conditions other than err != nil",
-      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",

@@ -1,0 +1,61 @@
+package connector
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/services/session"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+func pollingValue(value *string) (*uint64, error) {
+	if value == nil {
+		return nil, nil
+	}
+	number, err := strconv.ParseUint(*value, 10, 64)
+	if err != nil {
+		return nil, err
+	}
+	return &number, nil
+}
+func pollingDecimal(value *uint64) *string {
+	if value == nil {
+		return nil
+	}
+	text := strconv.FormatUint(*value, 10)
+	return &text
+}
+
+// Inherited host pipe only. The external connector endpoint never receives
+// this diagnostic input surface. It changes no journal, proof or lifetime.
+func (a Session) pollingMethod() desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorPollingRequest", request.Body) != nil {
+			return desktop.InvalidRequest()
+		}
+		var input wire.ComputerConnectorPollingRequest
+		if json.Unmarshal(request.Body, &input) != nil {
+			return desktop.InvalidRequest()
+		}
+		cycles, err := pollingValue(input.Samples.Cycles)
+		if err != nil {
+			return desktop.InvalidRequest()
+		}
+		errors, err := pollingValue(input.Samples.Errors)
+		if err != nil {
+			return desktop.InvalidRequest()
+		}
+		last, err := pollingValue(input.Samples.LastSuccessMillis)
+		if err != nil {
+			return desktop.InvalidRequest()
+		}
+		observed, err := a.Polling(ctx, session.PollingQuery{Binding: BindingFromWire(input.Binding), Cycles: cycles, Errors: errors, LastSuccessMillis: last})
+		if err != nil {
+			return desktop.Result(nil, err)
+		}
+		return desktop.Result(&wire.ComputerConnectorPollingState{Binding: input.Binding, State: observed.State, ObservedAtMillis: strconv.FormatUint(observed.ObservedAtMillis, 10), Cycles: pollingDecimal(observed.Cycles), Errors: pollingDecimal(observed.Errors), AgeSeconds: pollingDecimal(observed.AgeSeconds)}, nil)
+	}}
+}

@@ -1499,6 +1499,92 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	}
 }
 
+// Wire pins for the connector session methods: each refuses a malformed body,
+// an unknown field and the wrong presence of an operation ID with exactly the
+// invalid-request outcome, and answers one well-formed request with ok and
+// its wire state. The before-publication Open refusal is pinned by
+// TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement.
+func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
+	s, _, _, opened := verificationOpen(t)
+	socket, host := connectorEndpointOf(t, s).methods, s.Methods()
+	now := uint64(s.clock.Now().UnixMilli())
+	binding := opened.Endpoint.Binding
+	mustJSON := func(value any) []byte {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	query := mustJSON(wire.ComputerConnectorVerificationQuery{Binding: binding})
+	health := mustJSON(healthWireQuery(now, binding))
+	polling := mustJSON(wire.ComputerConnectorPollingRequest{Binding: binding, Samples: pollingSamples(pollingText(1), pollingText(0), pollingText(now-1000))})
+	verify := mustJSON(wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "pin-call"})
+	catalogue := mustJSON(wire.ComputerConnectorCatalogueVerify{Challenge: "visible-challenge", CallId: "pin-call"})
+	reopen := connectorEndpointOf(t, s).request
+	reopen.RuntimeId, reopen.ConnectorGeneration = "pin-runtime", "9007199254740994"
+	open := mustJSON(reopen)
+	closing := mustJSON(wire.ComputerConnectorClose{Binding: binding})
+	type pinned struct {
+		name   string
+		method desktop.Method
+		effect bool
+		body   []byte
+	}
+	methods := []pinned{
+		{"open", host["computer.connector.open"], true, open},
+		{"close", host["computer.connector.close"], true, closing},
+		{"health", host["computer.connector.health"], false, health},
+		{"polling", host["computer.connector.polling"], false, polling},
+		{"host verification", host["computer.connector.verification"], false, query},
+		{"socket verification", socket["computer.connector.verification"], false, query},
+		{"verify", socket["computer.connector.verify"], false, verify},
+		{"catalogue verify", socket["computer.connector.catalogueverify"], false, catalogue},
+	}
+	invalid := &desktop.Outcome{Status: "refused", Code: "invalid_ingress_request"}
+	for _, m := range methods {
+		operation, wrong := "", "pin-operation"
+		if m.effect {
+			operation, wrong = "pin-operation", ""
+		}
+		for _, test := range []struct {
+			name, operation string
+			body            []byte
+		}{
+			{"malformed body", operation, []byte("{")},
+			{"unknown field", operation, append([]byte(`{"pinUnknown":true,`), m.body[1:]...)},
+			{"operation ID", wrong, m.body},
+		} {
+			out, err := m.method.Handle(context.Background(), desktop.Request{RequestID: "pin", OperationID: test.operation, Body: test.body})
+			if err != nil || !reflect.DeepEqual(out, invalid) {
+				t.Fatalf("%s %s = %+v, %v", m.name, test.name, out, err)
+			}
+		}
+	}
+	ok := func(m pinned, operation, shape string) json.RawMessage {
+		t.Helper()
+		out, err := m.method.Handle(context.Background(), desktop.Request{RequestID: "pin", OperationID: operation, Body: m.body})
+		if err != nil || out == nil || out.Status != "ok" || out.Code != "" || wire.Validate(shape, out.Data) != nil {
+			t.Fatalf("%s = %+v, %v", m.name, out, err)
+		}
+		return out.Data
+	}
+	ok(methods[2], "", "ComputerConnectorHealthState")
+	ok(methods[3], "", "ComputerConnectorPollingState")
+	ok(methods[4], "", "ComputerConnectorVerificationState")
+	ok(methods[5], "", "ComputerConnectorVerificationState")
+	ok(methods[6], "", "ComputerConnectorVerificationState")
+	var closed wire.ComputerConnectorClosed
+	if json.Unmarshal(ok(methods[1], "pin-close", "ComputerConnectorClosed"), &closed) != nil || closed.Binding != binding || !closed.Closed || closed.Recovery == nil {
+		t.Fatal("close result", closed)
+	}
+	var reopened wire.ComputerConnectorOpened
+	if json.Unmarshal(ok(methods[0], "pin-open", "ComputerConnectorOpened"), &reopened) != nil || reopened.Endpoint.Binding.RuntimeId != "pin-runtime" {
+		t.Fatal("open result", reopened)
+	}
+	t.Cleanup(func() { _ = s.Shutdown() })
+}
+
 // connectorHeldOpen starts an Open that holds the one production admission
 // inside its participant publication until release is closed. It counts the
 // endpoint starts of the real composition.
