@@ -542,3 +542,177 @@ func TestNativeTerminalCommandVanishedHostProcessFences(t *testing.T) {
 		t.Fatal("missing refusal")
 	}
 }
+
+// requireTerminalUnknown requires every reopening consumer of a handoff store
+// whose terminal reply the host never confirmed to refuse as UNKNOWN: the
+// read-only terminated inspection, and a next lifetime even with the host
+// drain confirmed. The terminal stage itself must be durable, so the refusal
+// cannot come from a missing publication.
+func requireTerminalUnknown(t *testing.T, launch NativeLaunch, observation wire.CoreTerminalObservation, terminalStep int) {
+	t.Helper()
+	chat := filepath.Join(launch.Profile.Root, "chat")
+	if _, err := os.Stat(filepath.Join(chat, fmt.Sprintf("chat-handoff-%04d.commit", terminalStep))); err != nil {
+		t.Fatal("terminal stage not durable:", err)
+	}
+	qualified, err := QualifyProfile(launch.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, root, err := qualified.Roots()
+	if err != nil {
+		qualified.Close()
+		t.Fatal(err)
+	}
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, root), chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
+	if lease != nil {
+		lease.Close()
+	}
+	if err := qualified.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(err, handoffrepo.Unknown) {
+		t.Error("terminated inspection of an unconfirmed terminal reply was not UNKNOWN:", err)
+	}
+	launch.StoreMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "open", "host-2", "child-2", true
+	next, err := NewNativeRuntime(context.Background(), launch, "generation-2")
+	if next != nil {
+		next.Close()
+		t.Error("a next lifetime consumed a terminal whose reply the host never confirmed")
+	}
+	if !errors.Is(err, handoffrepo.Unknown) {
+		t.Error("next lifetime refusal was not UNKNOWN:", err)
+	}
+}
+
+// committedSteps counts the committed handoff steps of the Chat root.
+func committedSteps(t *testing.T, chat string) int {
+	t.Helper()
+	steps := 0
+	for {
+		if _, err := os.Lstat(filepath.Join(chat, fmt.Sprintf("chat-handoff-%04d.commit", steps+1))); err != nil {
+			if !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			return steps
+		}
+		steps++
+	}
+}
+
+// B-C3-FENCE-DURABLE (a). The terminal stage is durable, the reply fails, and
+// creating the unknown fence marker fails too (the Chat directory is made
+// immutable during the reply, as ENOSPC would refuse the create). Only the
+// closed recorder's memory knew the outcome was unknown; a fresh owner of the
+// store, even with the host drain confirmed, must still refuse as UNKNOWN.
+func TestNativeTerminalReplyFailureWithFailedFenceStaysUnknown(t *testing.T) {
+	launch, runtime := retirementFixture(t)
+	observation := preparedTerminal(t, runtime)
+	chat := filepath.Join(launch.Profile.Root, "chat")
+	terminalStep := committedSteps(t, chat) + 1
+	var st unix.Stat_t
+	if err := unix.Lstat(chat, &st); err != nil {
+		t.Fatal(err)
+	}
+	original := int(st.Flags)
+	restore := func() {
+		if err := unix.Chflags(chat, original); err != nil {
+			t.Error("restore Chat directory flags:", err)
+		}
+	}
+	t.Cleanup(restore)
+	replied := false
+	err := recordNativeTerminal(context.Background(), launch.Profile, observation, func(wire.CoreRetirementAcknowledged) error {
+		replied = true
+		if err := unix.Chflags(chat, original|unix.UF_IMMUTABLE); err != nil {
+			t.Error("make Chat directory immutable:", err)
+		}
+		return io.ErrClosedPipe
+	})
+	restore()
+	if !replied || err == nil {
+		t.Fatal("failed reply was not reported", replied, err)
+	}
+	if _, err := os.Lstat(filepath.Join(chat, "chat-handoff.unknown")); !os.IsNotExist(err) {
+		t.Fatal("the fence marker was created; the injected failure did not apply:", err)
+	}
+	requireTerminalUnknown(t, launch, observation, terminalStep)
+}
+
+// B-C3-FENCE-DURABLE (b). record-native-terminal in its own process is killed
+// (SIGKILL, as the desktop recorder's timeout or a crash would end it) after
+// the terminal stage is durable and before its reply completes: its standard
+// output is a full pipe nobody drains, so the reply blocks. No code of the
+// child runs after the kill, so no fence can exist; a fresh owner of the
+// store, even with the host drain confirmed, must still refuse as UNKNOWN.
+func TestNativeTerminalCommandKilledBeforeReplyStaysUnknown(t *testing.T) {
+	launch, runtime := retirementFixture(t)
+	observation := preparedTerminal(t, runtime)
+	chat := filepath.Join(launch.Profile.Root, "chat")
+	terminalStep := committedSteps(t, chat) + 1
+	commit := filepath.Join(chat, fmt.Sprintf("chat-handoff-%04d.commit", terminalStep))
+	raw, err := json.Marshal(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, output, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	defer output.Close()
+	chunk := bytes.Repeat([]byte{'x'}, 4096)
+	for {
+		if err := output.SetWriteDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := output.Write(chunk); err != nil {
+			break
+		}
+	}
+	if err := output.SetWriteDeadline(time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(executable, append([]string{"-test.run=^TestNativeTerminalCommandChild$", "--"}, terminalCommandArgs(launch)...)...)
+	cmd.Env = []string{"FAROL_TEST_TERMINAL_CHILD=1", "FAROL_TEST_TERMINAL_CHILD_BUILD=" + BuildID}
+	var diagnostics bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(raw), output, &diagnostics
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	durable := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if st, err := os.Lstat(commit); err == nil && st.Size() == 64 {
+			durable = true
+			break
+		}
+		select {
+		case err := <-exited:
+			t.Fatalf("child ended before the kill: %v, diagnostics %q", err, diagnostics.String())
+		default:
+		}
+	}
+	if err := cmd.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	err = <-exited
+	if !durable {
+		t.Fatalf("terminal stage never became durable; diagnostics %q", diagnostics.String())
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("child: %v", err)
+	}
+	if status, ok := exit.Sys().(syscall.WaitStatus); !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatalf("child was not ended by the kill: %v, diagnostics %q", err, diagnostics.String())
+	}
+	if _, err := os.Lstat(filepath.Join(chat, "chat-handoff.unknown")); !os.IsNotExist(err) {
+		t.Fatal("a fence marker exists although the child was killed before fencing:", err)
+	}
+	requireTerminalUnknown(t, launch, observation, terminalStep)
+}
