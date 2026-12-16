@@ -72,13 +72,21 @@ func (ids IDs) Valid(valid func(string) bool) bool {
 }
 
 // Collectors names the fixed children of an original parent that runtime
-// Close joins: the quick and cancel shell checks of its version 1 and
-// version 2 identifiers, and none unless the parent has both under valid.
+// Close joins: for each plan version 1 to 4 whose identifiers derive valid
+// under valid, the quick and cancel shell checks and, for version 4, the Git
+// availability check. Each is a process the plan may have started; a name
+// with no live collection joins nothing. It names none for an invalid parent.
 func Collectors(original string, valid func(string) bool) []string {
-	old, oldOK := DeriveIDs(original, 1, valid)
-	current, currentOK := DeriveIDs(original, 2, valid)
-	if !oldOK || !currentOK {
-		return nil
+	var children []string
+	for version := uint8(1); version <= 4; version++ {
+		ids, ok := DeriveIDs(original, version, valid)
+		if !ok {
+			continue
+		}
+		children = append(children, ids.Quick, ids.Cancel)
+		if ids.GitVersion != "" {
+			children = append(children, ids.GitVersion)
+		}
 	}
-	return []string{old.Quick, old.Cancel, current.Quick, current.Cancel}
+	return children
 }

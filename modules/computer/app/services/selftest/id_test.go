@@ -1,6 +1,7 @@
 package selftest
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -86,16 +87,29 @@ func TestDeriveIDsFollowTheInjectedSyntax(t *testing.T) {
 	}
 }
 
-func TestCollectorsAreTheTwoVersionsShellChildren(t *testing.T) {
+func TestCollectorsAreEveryVersionsShellChildren(t *testing.T) {
 	valid := func(id string) bool { return id != "" && len(id) <= 80 }
 	const parent = "00000000-0000-4000-8000-000000000001"
-	old, _ := DeriveIDs(parent, 1, valid)
-	current, _ := DeriveIDs(parent, 2, valid)
+	var want []string
+	for version := uint8(1); version <= 4; version++ {
+		ids, ok := DeriveIDs(parent, version, valid)
+		if !ok {
+			t.Fatal("version", version, "invalid")
+		}
+		want = append(want, ids.Quick, ids.Cancel)
+		if version == 4 {
+			want = append(want, ids.GitVersion)
+		}
+	}
 	got := Collectors(parent, valid)
-	if len(got) != 4 || got[0] != old.Quick || got[1] != old.Cancel || got[2] != current.Quick || got[3] != current.Cancel {
+	if !slices.Equal(got, want) || len(got) != 9 {
 		t.Fatal(got)
 	}
 	if Collectors("", valid) != nil || Collectors(parent, func(string) bool { return false }) != nil {
 		t.Fatal("collectors of an invalid parent")
+	}
+	short := func(id string) bool { return id != "" && len(id) <= len(parent)+len("-st2-quick-unused-cancel") }
+	if got := Collectors(parent, short); len(got) != 6 || slices.Contains(got, parent+"-st4-quick") {
+		t.Fatal("version four, whose Git identifiers are too long here, must name no child", got)
 	}
 }
