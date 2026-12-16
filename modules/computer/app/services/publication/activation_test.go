@@ -6,6 +6,7 @@ import (
 	"math"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 )
@@ -74,23 +75,64 @@ func TestActivationNeverRevivesAnOldLease(t *testing.T) {
 	}
 }
 
+// attemptGate signals each lock attempt on the fence, before it waits.
+type attemptGate struct {
+	h        *harness
+	attempts chan struct{}
+}
+
+func (g *attemptGate) Lock() {
+	select {
+	case g.attempts <- struct{}{}:
+	default:
+	}
+	g.h.fence.Lock()
+}
+func (g *attemptGate) Unlock() { g.h.fence.Unlock() }
+
+// The fence is held across inspect, so a withdrawal that reaches the fence
+// during a disclosure waits for it.
 func TestActivationSerializesWithdrawalWithCurrentDisclosure(t *testing.T) {
-	g := newHarness(t).svc
+	h := &harness{}
+	fenceGate := &attemptGate{h: h, attempts: make(chan struct{}, 1)}
+	d := h.dependencies()
+	d.Fence = fenceGate
+	g, err := New(d)
+	if err != nil {
+		t.Fatal(err)
+	}
 	fence, _ := g.withdraw()
 	_ = activate(g, fence)
 	a := admission(t, g, fence, new(activationCurrent))
-	entered, release, withdone, deactivated := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	entered, release, withdone, deactivated := make(chan bool), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var wait sync.WaitGroup
-	wait.Add(2)
+	wait.Add(1)
 	go func() {
 		defer wait.Done()
 		defer close(withdone)
-		_ = a.WithCurrent(context.Background(), func(*port.TaskBinding) error { close(entered); <-release; return nil })
+		_ = a.WithCurrent(context.Background(), func(*port.TaskBinding) error { entered <- mutexHeld(&h.fence); <-release; return nil })
 	}()
-	<-entered
+	if held := <-entered; !held {
+		close(release)
+		wait.Wait()
+		t.Fatal("inspect ran without the fence")
+	}
+	for len(fenceGate.attempts) > 0 {
+		<-fenceGate.attempts
+	}
+	wait.Add(1)
 	go func() { defer wait.Done(); _, _ = g.withdraw(); close(deactivated) }()
 	select {
+	case <-fenceGate.attempts:
+	case <-time.After(10 * time.Second):
+		close(release)
+		wait.Wait()
+		t.Fatal("withdrawal never reached the fence")
+	}
+	select {
 	case <-deactivated:
+		close(release)
+		wait.Wait()
 		t.Fatal("withdrawal crossed current callback")
 	default:
 	}
@@ -241,5 +283,17 @@ func TestCommitInstallsOrMarksTheRootUnknown(t *testing.T) {
 	fence, _ = h.svc.withdraw()
 	if _, err := h.svc.Commit(context.Background(), CommitCommand{Fence: fence}); err != nil {
 		t.Fatal("commit without install", err)
+	}
+}
+
+// A fresh service has no withdrawn revision to commit at: revision zero is
+// never installed or activated, and the root becomes unknown.
+func TestCommitRefusesRevisionZeroOnAFreshService(t *testing.T) {
+	h := newHarness(t)
+	installed := false
+	_, err := h.svc.Commit(context.Background(), CommitCommand{Fence: 0, Activate: true, Install: func() { installed = true }})
+	active, _ := h.svc.Active(context.Background(), ActiveQuery{Fence: 0})
+	if !errors.Is(err, ErrCrossed) || installed || active.Active || h.svc.active || !h.svc.unknown || h.svc.revision != 0 {
+		t.Fatal("revision zero committed", err, installed, active.Active)
 	}
 }

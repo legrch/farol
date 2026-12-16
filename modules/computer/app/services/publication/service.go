@@ -24,9 +24,11 @@
 //	connector host guard -> F -> R -> operation ledger.
 //
 // F may also be held across an activated admission's callback (account
-// approval, then the Chat owner; the account guard is final-Send-only),
-// which performs no IO or mutation, never takes R and never reenters the
-// root. The private approval-renewal publication may perform one final
+// approval, then the Chat owner; the account guard is final-Send-only). The
+// callback never takes R and never reenters or mutates the root. It performs
+// no native IO, except what port.CurrentExecutionAdmission narrowly allows:
+// a mutation's one workspace-parent mkdir or its final file publication,
+// verification or guarded undo inside inspect. The private approval-renewal publication may perform one final
 // Store snapshot rename under F; staging, durability and readback stay
 // outside. No claim runs inside F. Deactivate never takes E. The retiring
 // flag is read and written only under E.

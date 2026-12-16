@@ -105,15 +105,15 @@ type CommitCommand struct {
 type CommitResult struct{}
 
 // Commit holds the fence for the whole commit. When the fence is still the
-// withdrawn, unexhausted revision the effect started from, it runs Install
-// under the root state gate and, for an admission, activates the fence.
-// Otherwise the known effect crossed a withdrawal: the root becomes unknown
-// without a further fence step, nothing is installed and ErrCrossed is
-// returned.
+// withdrawn, unexhausted nonzero revision the effect started from, it runs
+// Install under the root state gate and, for an admission, activates the
+// fence. Otherwise the known effect crossed a withdrawal, or never started
+// from one: the root becomes unknown without a further fence step, nothing
+// is installed and ErrCrossed is returned.
 func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, error) {
 	s.fence.Lock()
 	defer s.fence.Unlock()
-	if s.active || s.exhausted || s.revision != cmd.Fence {
+	if s.active || s.exhausted || cmd.Fence == 0 || s.revision != cmd.Fence {
 		s.state.Lock()
 		s.unknown = true
 		s.state.Unlock()
@@ -156,8 +156,12 @@ type activated struct {
 }
 
 // WithCurrent holds the fence across the inner current check and inspect,
-// so a withdrawal waits for a disclosure in progress. The callback performs
-// no IO or mutation and never reenters the root.
+// so a withdrawal waits for a disclosure in progress. WithCurrent itself,
+// entry before inspect included, performs no native IO. Under the port's
+// contract (port.CurrentExecutionAdmission), only a mutation's
+// WithPublication may perform its one workspace-parent mkdir or its final
+// file publication, verification or guarded undo inside inspect; all other
+// IO stays outside. Inspect never reenters or mutates the root.
 func (a *activated) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
 	if a == nil || a.s == nil {
 		// Unreachable through Admission, which never returns a nil admission.
