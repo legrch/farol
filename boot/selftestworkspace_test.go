@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -64,7 +65,7 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	if _, err := s.Open(context.Background(), "open", input); err != nil {
 		t.Fatal(err)
 	}
-	withStaging(s.mutations, true, &computerStageOwner{}, context.Background())
+	withStaging(s.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
 	run, err := s.mutations.beginSelfTestRun(context.Background(), runID, "work")
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +203,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				if _, err := s.Open(context.Background(), "open", input); err != nil {
 					t.Fatal(err)
 				}
-				withStaging(s.mutations, true, &computerStageOwner{}, context.Background())
+				withStaging(s.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
 				const runID = "00000000-0000-4000-8000-000000000001"
 				run, err := s.mutations.beginSelfTestRun(context.Background(), runID, "work")
 				if err != nil {

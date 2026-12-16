@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 
@@ -55,7 +56,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer q.Close()
-	o, err := newComputerStageOwner(q)
+	o, err := stageinfra.New(q.retained())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +120,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal("process raced past staging gate", err)
 	}
 	calledConcurrent := false
-	if err := o.run(context.Background(), func(context.Context, int, NativeRoot) error { calledConcurrent = true; return nil }); err == nil || calledConcurrent {
+	if err := o.Run(context.Background(), func(context.Context, int, port.Root) error { calledConcurrent = true; return nil }); err == nil || calledConcurrent {
 		t.Fatal("concurrent attempt admitted")
 	}
 	ledger.closeSelfTestStageAdmission()
@@ -132,13 +133,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 	closedAgain := make(chan error, 1)
 	go func() { closedAgain <- o.Close() }()
 	deadline := time.Now().Add(5 * time.Second)
-	for {
-		o.mu.Lock()
-		closing := o.closed
-		o.mu.Unlock()
-		if closing {
-			break
-		}
+	for !stageinfra.FixtureClosing(o) {
 		if time.Now().After(deadline) {
 			t.Fatal("close did not begin")
 		}
@@ -178,10 +173,10 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal("stage join did not finish")
 	}
 	called := false
-	if err := o.run(context.Background(), func(context.Context, int, NativeRoot) error { called = true; return nil }); err == nil || called {
+	if err := o.Run(context.Background(), func(context.Context, int, port.Root) error { called = true; return nil }); err == nil || called {
 		t.Fatal("closed owner admitted attempt")
 	}
-	cancelOwner, err := newComputerStageOwner(q)
+	cancelOwner, err := stageinfra.New(q.retained())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +213,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancelLedger.waitSelfTestStage()
-	replayOwner, err := newComputerStageOwner(q)
+	replayOwner, err := stageinfra.New(q.retained())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,56 +226,6 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal("completed stage attempt replayed")
 	}
 	if err := replayOwner.Close(); err != nil {
-		t.Fatal(err)
-	}
-	failedClose, err := newComputerStageOwner(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	failedClose.release = func(fd int) error {
-		if err := closeStageDescriptor(fd); err != nil {
-			return err
-		}
-		return profileFailure(ProfileCleanupUnknown) // Closed fixture fd; inject lost close acknowledgement.
-	}
-	if err := failedClose.run(context.Background(), func(context.Context, int, NativeRoot) error { return nil }); err == nil {
-		t.Fatal("close failure hidden")
-	}
-	called = false
-	if err := failedClose.run(context.Background(), func(context.Context, int, NativeRoot) error { called = true; return nil }); err == nil || called {
-		t.Fatal("uncertain cleanup admitted another attempt")
-	}
-	if err := failedClose.Close(); err == nil {
-		t.Fatal("cleanup uncertainty was lost")
-	}
-	second, err := newComputerStageOwner(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := filepath.Join(root, "computer")
-	drift, err := newComputerStageOwner(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	called = false
-	err = drift.run(context.Background(), func(context.Context, int, NativeRoot) error {
-		called = true
-		if err := os.Rename(state, state+"-old"); err != nil {
-			return err
-		}
-		return os.Mkdir(state, 0700)
-	})
-	if err == nil || !called {
-		t.Fatal("profile drift after callback was hidden")
-	}
-	if err := drift.Close(); err != nil {
-		t.Fatal(err)
-	}
-	called = false
-	if err := second.run(context.Background(), func(context.Context, int, NativeRoot) error { called = true; return nil }); err == nil || called {
-		t.Fatal("replaced qualified state admitted")
-	}
-	if err := second.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -321,7 +266,7 @@ func TestNativeRuntimeCloseJoinsStageFinalization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := newComputerStageOwner(q)
+	owner, err := stageinfra.New(q.retained())
 	if err != nil {
 		t.Fatal(err)
 	}

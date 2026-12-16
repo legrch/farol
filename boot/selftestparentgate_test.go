@@ -9,6 +9,7 @@ import (
 	"time"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
@@ -326,7 +327,7 @@ func (g *closeLogGate) Unlock() { g.mu.Unlock() }
 type closeFixture struct {
 	rt                                *NativeRuntime
 	log                               *closeLog
-	owner                             *computerStageOwner
+	owner                             *stageinfra.Owner
 	ownerActive, stageDone, collector chan struct{}
 	shutdownEntered, shutdownRelease  chan struct{}
 	closed                            chan error
@@ -349,7 +350,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 		t.Fatal("parent refused")
 	}
 	selftestsvc.SetParentGate(ledger.selftest, &closeLogGate{log: f.log})
-	f.owner = &computerStageOwner{active: f.ownerActive}
+	f.owner = stageinfra.Fixture{Active: f.ownerActive}.Owner()
 	underLedgerGate(ledger, func() {
 		state := ledger.staging()
 		state.SetStagePending(true)
@@ -420,9 +421,7 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 		ledger.fixture().Gate().Lock()
 		closing := ledger.staging().StageClosed()
 		ledger.fixture().Gate().Unlock()
-		f.owner.mu.Lock()
-		ownerClosing := f.owner.closed
-		f.owner.mu.Unlock()
+		ownerClosing := stageinfra.FixtureClosing(f.owner)
 		if !closing || !ownerClosing {
 			t.Fatal("admission or stage owner not closed first", closing, ownerClosing)
 		}

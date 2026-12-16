@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
@@ -109,7 +110,7 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 	s, _, journal, rawNative, _ := connectorMutationFixture(t)
 	native := &selfTestFileNative{chatMutationNative: rawNative}
 	s.mutations.dependencies.native = native
-	withStaging(s.mutations, true, &computerStageOwner{}, context.Background())
+	withStaging(s.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := s.mutations.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {

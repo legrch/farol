@@ -9,6 +9,7 @@ import (
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -36,7 +37,7 @@ func TestSelfTestShellCheckPreservesUnknownCancellation(t *testing.T) {
 func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
 	ledger := s.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
@@ -70,7 +71,7 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
 	ledger := s.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
@@ -92,7 +93,7 @@ func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 func TestSelfTestRunCannotAuthorizeAnotherShellScope(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
 	ledger := s.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {

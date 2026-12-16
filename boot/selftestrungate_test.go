@@ -7,13 +7,14 @@ import (
 	"time"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func runGateFixture() *SettingsMutationIngress {
-	return withStagingLedger(true, &computerStageOwner{}, context.Background(), nil)
+	return withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), nil)
 }
 
 func TestSelfTestRunFenceReservesBeforeEffectsAndAbandonsOnlyUnstarted(t *testing.T) {
@@ -65,7 +66,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000001"
 	connector, _, journal, native, _ := connectorMutationFixture(t)
 	ledger := connector.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +79,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	}
 	process, processJournal, processNative, _ := processWireFixture(t)
 	ledger = process.mutations
-	withStaging(ledger, true, &computerStageOwner{}, context.Background())
+	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	run, err = ledger.beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)

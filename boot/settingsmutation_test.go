@@ -10,6 +10,7 @@ import (
 	"time"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
@@ -567,7 +568,7 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 
 // withStaging configures s's stage owner as its runtime does: the staging
 // baseline, the owner when there is one, and the stage lifetime.
-func withStaging(s *SettingsMutationIngress, baseline bool, owner *computerStageOwner, lifetime context.Context) *SettingsMutationIngress {
+func withStaging(s *SettingsMutationIngress, baseline bool, owner *stageinfra.Owner, lifetime context.Context) *SettingsMutationIngress {
 	var o selftestsvc.StageOwner
 	if owner != nil {
 		o = owner
@@ -578,7 +579,7 @@ func withStaging(s *SettingsMutationIngress, baseline bool, owner *computerStage
 
 // withStagingLedger is a literal ledger owner holding records whose stage
 // owner is configured.
-func withStagingLedger(baseline bool, owner *computerStageOwner, lifetime context.Context, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
+func withStagingLedger(baseline bool, owner *stageinfra.Owner, lifetime context.Context, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
 	return withStaging(withLedger(&SettingsMutationIngress{}, records), baseline, owner, lifetime)
 }
 
