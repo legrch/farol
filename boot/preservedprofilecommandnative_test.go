@@ -536,9 +536,46 @@ func requirePreservedArchiveAndPending(t *testing.T, ctx context.Context, in pre
 		t.Fatal("original nonempty/UNKNOWN archive changed", err)
 	}
 	pendingRaw, err := os.ReadFile(emptyRecoveryPendingPath(in.Profile.Root))
-	var pending preservedProfileInspectionInput
-	if err != nil || json.Unmarshal(pendingRaw, &pending) != nil || !reflect.DeepEqual(pending, in) || refusePendingEmptyRecovery(in.Profile) == nil {
-		t.Fatal("permanent pending lost full original selection/mutations/digests", err)
+	if err != nil || !preservedPendingExact(pendingRaw, in) || refusePendingEmptyRecovery(in.Profile) == nil {
+		t.Fatalf("permanent pending lost full original selection/mutations/digests: %v\n got %s", err, pendingRaw)
+	}
+}
+
+// preservedPendingExact reports whether a persisted pending intent is
+// byte for byte the complete canonical encoding of in, every zero-valued
+// field included. Decoding would read an omitted field as its zero value.
+func preservedPendingExact(raw []byte, in preservedProfileInspectionInput) bool {
+	want, err := json.Marshal(in)
+	return err == nil && bytes.Equal(raw, want)
+}
+
+// The witness refuses an intent that decodes to the same selection but is not
+// its complete encoding: a missing zero HandoffDigest, a reordered field or
+// extra whitespace. The B-C2-HANDOFF case still selects with that field
+// omitted from its input; only the persisted intent must carry it.
+func TestPreservedPendingWitnessRequiresTheCompleteCanonicalEncoding(t *testing.T) {
+	in := preservedProfileInspectionInput{Profile: chatport.RecoveryProfile{ProfileID: "p1", Root: "/private/tmp/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{9}, Selection: chatport.PreservedRecoverySelection{OperationID: "operation", LifecycleDigest: [32]byte{2}, ResultsDigest: [32]byte{3}}}
+	canonical, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !preservedPendingExact(canonical, in) {
+		t.Fatal("the canonical intent was refused")
+	}
+	field := []byte(`"HandoffDigest":` + zeroDigestJSON + `,`)
+	missing := bytes.Replace(canonical, field, nil, 1)
+	var decoded preservedProfileInspectionInput
+	if bytes.Equal(missing, canonical) || json.Unmarshal(missing, &decoded) != nil || !reflect.DeepEqual(decoded, in) {
+		t.Fatal("fixture: the intent without HandoffDigest must decode to the same selection")
+	}
+	for name, raw := range map[string][]byte{
+		"missing HandoffDigest": missing,
+		"trailing newline":      append(append([]byte(nil), canonical...), '\n'),
+		"spaced":                bytes.Replace(canonical, []byte(`":`), []byte(`": `), 1),
+	} {
+		if preservedPendingExact(raw, in) {
+			t.Errorf("%s intent passed the witness", name)
+		}
 	}
 }
 
