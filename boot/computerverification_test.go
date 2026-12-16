@@ -406,7 +406,9 @@ func (f *checkNativeFixture) scope(mode check.Mode, checkID string) check.Scope 
 // checkObserved is what confirmation discloses of the slot's check without
 // changing it: the parent and check a Status confirmation accepts and the
 // parent a Bootstrap confirmation accepts, among the fixture's parents and
-// checks. Without a usable slot or a proof nothing is accepted.
+// checks, each with the fixture's scope. A confirmation must name the exact
+// armed scope, so a Status check is never accepted as Bootstrap. Without a
+// usable slot or a proof nothing is accepted.
 type checkObserved struct{ status, statusID, bootstrap string }
 
 // observed reads checkObserved through ConfirmOriginalConnectionCheck. The
