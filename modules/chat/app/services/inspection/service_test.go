@@ -23,6 +23,8 @@ type harness struct {
 	r port.RecoveryResultsObservation
 	// rootsCalls counts Roots; movedAfter moves the Chat root from that call on.
 	rootsCalls, movedAfter int
+	// computerMovedAfter moves the Computer root from that Roots call on.
+	computerMovedAfter int
 	// chat, when set, is the qualified Chat root instead of chatRoot.
 	chat      *port.RecoveryRoot
 	life      *port.RecoveryLifecycleInspection
@@ -72,6 +74,11 @@ type qualified struct{ h *harness }
 
 func (q qualified) Roots() (port.RecoveryRoot, port.RecoveryRoot, error) {
 	q.h.rootsCalls++
+	if q.h.computerMovedAfter != 0 && q.h.rootsCalls >= q.h.computerMovedAfter {
+		moved := computerRoot
+		moved.Inode++
+		return moved, chatRoot, nil
+	}
 	if q.h.movedAfter != 0 && q.h.rootsCalls >= q.h.movedAfter {
 		return computerRoot, movedChat, nil
 	}

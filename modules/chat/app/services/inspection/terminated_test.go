@@ -264,6 +264,7 @@ func TestTerminatedJoinsVisitorRecheckAndCloseErrors(t *testing.T) {
 	}{
 		{"visitor", func(*harness) {}, visitErr, []error{visitErr}, events(terminatedOpen, terminatedCheck, []string{"visit"}, terminatedCheck, terminatedClose)},
 		{"moved", func(h *harness) { h.movedAfter = 3 }, nil, []error{handoff.Refused}, events(terminatedOpen, terminatedCheck, []string{"visit"}, terminatedClose)},
+		{"computer-moved", func(h *harness) { h.computerMovedAfter = 3 }, nil, []error{handoff.Refused}, events(terminatedOpen, terminatedCheck, []string{"visit"}, terminatedClose)},
 		{"first-recheck", func(h *harness) { h.fail = map[string]error{"namespaces": visitErr} }, nil, []error{visitErr}, events(terminatedOpen, terminatedCheck, terminatedClose)},
 		{"closes", func(h *harness) {
 			h.fail = map[string]error{"results close": closeErr, "handoff close": closeErr, "profile close": closeErr}

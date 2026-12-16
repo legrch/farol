@@ -56,6 +56,7 @@ func TestStateReturnsEachRefusalAndClosesTheProfile(t *testing.T) {
 		{"computer", func(h *harness) { h.fail = map[string]error{"empty": failure} }, failure, []string{"qualify", "lifecycle inspect", "empty", "profile close"}},
 		{"no-computer", func(h *harness) { h.empty = nil }, errUnavailable, []string{"qualify", "lifecycle inspect", "empty", "profile close"}},
 		{"moved", func(h *harness) { h.movedAfter = 2 }, errUnavailable, []string{"qualify", "lifecycle inspect", "empty", "profile close"}},
+		{"computer-moved", func(h *harness) { h.computerMovedAfter = 2 }, errUnavailable, []string{"qualify", "lifecycle inspect", "empty", "profile close"}},
 		{"close", func(h *harness) { h.fail = map[string]error{"profile close": failure} }, failure, []string{"qualify", "lifecycle inspect", "empty", "profile close"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
