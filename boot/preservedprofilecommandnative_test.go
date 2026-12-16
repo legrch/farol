@@ -273,7 +273,10 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			} else if fault != "final-short" && fault != "final-late" && len(remaining) != 0 {
 				t.Fatal("unconfirmed ACK emitted success")
 			}
-			if strings.HasPrefix(fault, "receipt-") || strings.HasPrefix(fault, "owner-") {
+			// Every unsuccessful exchange whose ACK was not delivered leaves only
+			// the captured transition and the fence; final-short and final-late
+			// failed after the ACK was durable.
+			if !success && fault != "final-short" && fault != "final-late" {
 				requireOnlyCapturedAndFenced(t, profile)
 			}
 			oldChat.Path = filepath.Join(profile.Root, "chat-retired-"+in.Selection.OperationID)
