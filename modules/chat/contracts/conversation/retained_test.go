@@ -231,6 +231,14 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	if err = h.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero}); err != nil {
 		t.Fatal(err)
 	}
+	// The terminal recorder delivers its provisional stage after its reply.
+	terminated, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Deliver(ctx, terminated.Digest); err != nil {
+		t.Fatal(err)
+	}
 	bound.BackendGeneration, bound.HostLifetimeID, bound.ChildLaunchID = "backend", "host", "child"
 	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
 	next, err := h.Consume(ctx, *p, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: bound, AttemptID: "attempt"})

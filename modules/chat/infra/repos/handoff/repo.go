@@ -60,11 +60,15 @@ func fail(c Code, unknown bool) error { return &Failure{Code: c, OutcomeUnknown:
 
 // storage is private for CPU-only failure fixtures. No public injectable native
 // constructor exists. Attempt/commit files are immutable and never removed.
+// The pending-delivery barrier is the one removable file: pend creates it
+// before a Terminated step and only deliver, by its creating handle, clears it.
 type storage interface {
 	read(context.Context, int) ([]byte, bool, error)
 	append(context.Context, int, []byte) error
 	close() error
 	poison() error
+	pend(context.Context, int, [32]byte) error
+	deliver(int, [32]byte) error
 }
 type Repository struct{ owner *owner }
 type owner struct {
@@ -75,6 +79,14 @@ type owner struct {
 	poisoned, closed bool
 	closeErr         error
 	fenceErr         error
+	// provisional is the Terminated step this owner published behind its
+	// barrier and has not delivered yet.
+	provisional *provisional
+}
+
+type provisional struct {
+	index  int
+	digest [32]byte
 }
 
 var _ port.HandoffStore = (*Repository)(nil)
@@ -254,6 +266,20 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.H
 	if ctx.Err() != nil {
 		return nil, fail(Cancelled, false)
 	}
+	// A Terminated publication is provisional until Deliver: its barrier is
+	// durable before the step, so no later owner can consume a stage whose
+	// reply the host never confirmed, even if this process dies right after.
+	// Nothing follows an undelivered Terminated step in this owner either.
+	if s.provisional != nil {
+		return nil, fail(Refused, false)
+	}
+	if next.Stage == port.HandoffTerminated {
+		digest := sha256.Sum256(raw)
+		s.provisional = &provisional{index: index, digest: digest}
+		if s.disk.pend(ctx, index, digest) != nil {
+			return nil, s.uncertain()
+		}
+	}
 	if s.disk.append(ctx, index, raw) != nil {
 		return nil, s.uncertain()
 	}
@@ -264,8 +290,44 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.H
 	return &port.HandoffHead{Record: &next, Digest: sha256.Sum256(raw), EmptyRetirementChain: (h.Record == nil || h.EmptyRetirementChain) && len(next.Receipt.Write.Turns) == 0}, nil
 }
 
+// Deliver clears the pending-delivery barrier of the Terminated head this
+// repository published, once its caller confirmed the host received the reply
+// in time. head must be that exact durable head. Any failure, including a
+// different head, leaves the store UNKNOWN; a refused clear is never retried.
+func (r *Repository) Deliver(ctx context.Context, head [32]byte) error {
+	if r == nil || r.owner == nil || ctx == nil {
+		return fail(Invalid, false)
+	}
+	s := r.owner
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.poisoned || s.closed {
+		return fail(Unknown, true)
+	}
+	p := s.provisional
+	if p == nil {
+		return fail(Invalid, false)
+	}
+	if p.digest != head {
+		return s.uncertain()
+	}
+	h, next, _, err := s.scan(ctx)
+	if err != nil {
+		return err
+	}
+	if h.Record == nil || h.Record.Stage != port.HandoffTerminated || h.Digest != head || next != p.index+1 {
+		return s.uncertain()
+	}
+	if s.disk.deliver(p.index, p.digest) != nil {
+		return s.uncertain()
+	}
+	s.provisional = nil
+	return nil
+}
+
 // Close releases only owned descriptors. It never removes a claim, attempt,
-// committed record or unknown fence, and can never discharge uncertainty.
+// committed record, unknown fence or pending-delivery barrier, and can never
+// discharge uncertainty.
 func (r *Repository) Close() error {
 	if r == nil || r.owner == nil {
 		return fail(Invalid, false)

@@ -24,6 +24,11 @@ import (
 const claimName = "chat-handoff.claim"
 const unknownName = "chat-handoff.unknown"
 
+// pendingName is the pending-delivery barrier of one provisional Terminated
+// publication. It keeps the chat-handoff prefix, so a binary that predates it
+// refuses it as an unexpected handoff artifact in its own inventory.
+const pendingName = "chat-handoff.pending"
+
 type disk struct {
 	roots                          Roots
 	parent, dir, claim             int
@@ -32,6 +37,9 @@ type disk struct {
 	closeErr                       error
 	poisonAttempted                bool
 	poisonErr                      error
+	// pending is the identity of the barrier this handle created and has not
+	// cleared. Only this handle, under its exclusive claim, reads past it.
+	pending *unix.Stat_t
 }
 
 func qualified(s unix.Stat_t, r port.JournalRoot) bool {
@@ -131,7 +139,24 @@ func (d *disk) check() error {
 	} else if !errors.Is(err, unix.ENOENT) {
 		return fail(Unknown, true)
 	}
+	// An unresolved pending-delivery barrier is UNKNOWN to every handle but the
+	// one that created it: the host never confirmed the provisional Terminated
+	// publication, whether or not the stage itself became durable. A store
+	// without a barrier is read as before. That includes a Terminated stage that
+	// a build predating the barrier recorded: during the update that installs
+	// this check, the retiring old build records its own terminal, so that one
+	// transition keeps the unconfirmed-reply gap; every later one is barriered.
+	if err := unix.Fstatat(d.dir, pendingName, &named, unix.AT_SYMLINK_NOFOLLOW); err == nil {
+		if d.pending == nil || !descriptor.Same(named, *d.pending) || !descriptor.Private(named, unix.S_IFREG, 0600, d.roots.Chat.Identity.OwnerUID) {
+			return fail(Unknown, true)
+		}
+	} else if !errors.Is(err, unix.ENOENT) || d.pending != nil {
+		return fail(Unknown, true)
+	}
 	return nil
+}
+func pendingBarrier(index int, digest [32]byte) []byte {
+	return []byte(fmt.Sprintf("%04d:%s", index, hex.EncodeToString(digest[:])))
 }
 func stepName(index int, kind string) string { return fmt.Sprintf("chat-handoff-%04d.%s", index, kind) }
 func (d *disk) readFile(name string, maximum int) ([]byte, bool, error) {
@@ -202,6 +227,10 @@ func (d *disk) write(ctx context.Context, name string, raw []byte) error {
 		f.Close()
 		return fail(Unknown, true)
 	}
+	if name == pendingName {
+		// The barrier exists from here on; this handle owns it, others refuse it.
+		d.pending = &meta
+	}
 	n, e := f.Write(raw)
 	ok := e == nil && n == len(raw) && f.Sync() == nil
 	closed := f.Close()
@@ -260,6 +289,43 @@ func (d *disk) append(ctx context.Context, index int, raw []byte) (err error) {
 	sum := sha256.Sum256(raw)
 	return d.write(ctx, stepName(index, "commit"), []byte(hex.EncodeToString(sum[:])))
 }
+
+// pend durably creates the pending-delivery barrier for the Terminated step
+// index whose record bytes hash to digest, before that step is written.
+func (d *disk) pend(ctx context.Context, index int, digest [32]byte) error {
+	if index < 1 || index > maxSteps || d.pending != nil {
+		return fail(Invalid, false)
+	}
+	return d.write(ctx, pendingName, pendingBarrier(index, digest))
+}
+
+// deliver clears this handle's own barrier after the host confirmed the reply.
+// Only the exact barrier name is removed, relative to the held Chat directory,
+// and only while it is still the file this handle created with the exact
+// index and digest. Any failure leaves the outcome UNKNOWN; a barrier that may
+// remain keeps every other handle refused.
+func (d *disk) deliver(index int, digest [32]byte) error {
+	if d.pending == nil || d.check() != nil {
+		return fail(Unknown, true)
+	}
+	want := pendingBarrier(index, digest)
+	raw, present, err := d.readFile(pendingName, len(want))
+	var named unix.Stat_t
+	if err != nil || !present || !bytes.Equal(raw, want) || unix.Fstatat(d.dir, pendingName, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(named, *d.pending) || !descriptor.Private(named, unix.S_IFREG, 0600, d.roots.Chat.Identity.OwnerUID) {
+		return fail(Unknown, true)
+	}
+	if unix.Unlinkat(d.dir, pendingName, 0) != nil {
+		return fail(Unknown, true)
+	}
+	d.pending = nil
+	if unix.Fsync(d.dir) != nil {
+		return fail(Unknown, true)
+	}
+	if err := unix.Fstatat(d.dir, pendingName, &named, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
+		return fail(Unknown, true)
+	}
+	return d.check()
+}
 func (d *disk) close() error {
 	if d.closed {
 		return d.closeErr
@@ -298,6 +364,13 @@ func (d *disk) inventory(firstMissing int) error {
 		}
 		if name == unknownName {
 			return fail(Unknown, true)
+		}
+		if name == pendingName {
+			// check() already required that this handle owns it.
+			if d.pending == nil {
+				return fail(Unknown, true)
+			}
+			continue
 		}
 		suffix := strings.TrimPrefix(name, "chat-handoff-")
 		parts := strings.Split(suffix, ".")

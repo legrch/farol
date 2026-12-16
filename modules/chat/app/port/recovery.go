@@ -226,9 +226,14 @@ type RecoveryJournal interface {
 }
 
 // RecoveryHandoffStore is a fresh handoff store the recovery owns until Close.
+// Deliver clears the pending-delivery barrier of the Terminated head this
+// store published, after the host confirmed the reply in time; head is that
+// exact durable head. Until then every other owner of the store refuses it as
+// unknown. A failed Deliver leaves it unknown and is never retried.
 type RecoveryHandoffStore interface {
 	HandoffStore
 	Fence(ctx context.Context) error
+	Deliver(ctx context.Context, head [32]byte) error
 	Close() error
 }
 

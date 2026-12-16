@@ -23,6 +23,9 @@ type memoryDisk struct {
 	fenced      bool
 	calls       int
 	afterAppend func()
+	// barrier is the pending-delivery barrier "index:digest"; empty when clear.
+	barrier string
+	events  []string
 }
 
 func (d *memoryDisk) read(_ context.Context, index int) ([]byte, bool, error) {
@@ -36,6 +39,7 @@ func (d *memoryDisk) read(_ context.Context, index int) ([]byte, bool, error) {
 }
 func (d *memoryDisk) append(_ context.Context, index int, raw []byte) error {
 	d.calls++
+	d.events = append(d.events, "append")
 	if index != len(d.records)+1 {
 		return errors.New("crossed index")
 	}
@@ -54,6 +58,25 @@ func (d *memoryDisk) append(_ context.Context, index int, raw []byte) error {
 }
 func (d *memoryDisk) close() error  { return nil }
 func (d *memoryDisk) poison() error { d.fenced = true; return nil }
+func (d *memoryDisk) pend(_ context.Context, index int, digest [32]byte) error {
+	d.events = append(d.events, "pend")
+	if d.barrier != "" {
+		return errors.New("barrier exists")
+	}
+	if d.fault == "pend" {
+		return errors.New("barrier not durable")
+	}
+	d.barrier = string(pendingBarrier(index, digest))
+	return nil
+}
+func (d *memoryDisk) deliver(index int, digest [32]byte) error {
+	d.events = append(d.events, "deliver")
+	if d.fault == "deliver" || d.barrier != string(pendingBarrier(index, digest)) {
+		return errors.New("barrier not cleared")
+	}
+	d.barrier = ""
+	return nil
+}
 func recordFixture() port.HandoffRecord {
 	b := port.HandoffBinding{ProfileID: "profile", BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: port.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}}
 	receipt := port.RetirementReceipt{Write: port.RetirementWrite{Scope: port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, Revision: 1, Turns: []port.RetirementTurn{}}, PublicationDigest: [32]byte{9}}
@@ -106,6 +129,7 @@ func TestRepositoryComparePublishAndReplay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		deliverTerminal(t, repo, head)
 		if _, err = repo.Publish(ctx, prior, r); !errors.Is(err, Refused) {
 			t.Fatal("replayed transition", err)
 		}
@@ -172,6 +196,7 @@ func repositoryRoundtrip(t *testing.T, r port.HandoffRecord, maximalSuccessor bo
 		if err != nil {
 			t.Fatal(err)
 		}
+		deliverTerminal(t, repo, head)
 		// Every stage is decoded in a fresh fixture repository; no live owner is restored.
 		fresh := repoFixture(d)
 		fresh.owner.roots = repo.owner.roots
@@ -395,6 +420,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				deliverTerminal(t, repo, head)
 				if step < 3 {
 					r = nextRecord(t, r)
 				}
@@ -409,6 +435,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				deliverTerminal(t, repo, head)
 				r = nextRecord(t, r)
 			}
 			r.Consumption.Next.BackendGeneration = "generation-3"
@@ -447,6 +474,7 @@ func publishRetirementHead(t *testing.T, repo *Repository, record port.HandoffRe
 		if err != nil {
 			t.Fatal(err)
 		}
+		deliverTerminal(t, repo, head)
 		if step < 2 {
 			record = nextRecord(t, record)
 		}
@@ -565,6 +593,128 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 			next.Consumption.NextBinding.BuildID = "another-build"
 			if got, err := fresh.Publish(context.Background(), head.Digest, next); got != nil || !errors.Is(err, Unknown) || d.calls != calls {
 				t.Fatal("new build retried unknown publication", err)
+			}
+		})
+	}
+}
+
+// deliverTerminal delivers a Terminated head a fixture just published, as the
+// terminal recorder does after its reply; other stages need no delivery.
+func deliverTerminal(t *testing.T, repo *Repository, head *port.HandoffHead) {
+	t.Helper()
+	if head == nil || head.Record == nil || head.Record.Stage != port.HandoffTerminated {
+		return
+	}
+	if err := repo.Deliver(context.Background(), head.Digest); err != nil {
+		t.Fatal("deliver the published terminal:", err)
+	}
+}
+
+// memoryTerminal publishes Captured and Acknowledged and returns the
+// Terminated record that may follow them.
+func memoryTerminal(t *testing.T, repo *Repository) (*port.HandoffHead, port.HandoffRecord) {
+	t.Helper()
+	ctx := context.Background()
+	r := recordFixture()
+	head, err := repo.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for step := 0; step < 2; step++ {
+		if head, err = repo.Publish(ctx, head.Digest, r); err != nil {
+			t.Fatal(err)
+		}
+		r = nextRecord(t, r)
+	}
+	return head, r
+}
+
+// Only a Terminated publication writes its barrier, and before its step.
+func TestRepositoryBarriersOnlyTheTerminatedStageBeforeItIsWritten(t *testing.T) {
+	d := &memoryDisk{}
+	repo := repoFixture(d)
+	head, terminated := memoryTerminal(t, repo)
+	if strings.Join(d.events, ",") != "append,append" {
+		t.Fatal("an ordinary stage was barriered", d.events)
+	}
+	published, err := repo.Publish(context.Background(), head.Digest, terminated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(d.events, ",") != "append,append,pend,append" || d.barrier != string(pendingBarrier(3, published.Digest)) {
+		t.Fatal("the terminal was not barriered before its step", d.events, d.barrier)
+	}
+}
+
+// A barrier that is not durable publishes nothing, and the outcome is
+// unknown: the barrier write may have left a partial file.
+func TestRepositoryBarrierFailurePublishesNothing(t *testing.T) {
+	d := &memoryDisk{}
+	repo := repoFixture(d)
+	head, terminated := memoryTerminal(t, repo)
+	d.fault = "pend"
+	if got, err := repo.Publish(context.Background(), head.Digest, terminated); got != nil || !errors.Is(err, Unknown) {
+		t.Fatal("a terminal published without its barrier", err)
+	}
+	if len(d.records) != 2 || d.calls != 2 || !d.fenced {
+		t.Fatal("the terminal step was written or the store left unfenced", len(d.records), d.calls, d.fenced)
+	}
+}
+
+// Deliver clears exactly the provisional head this repository published. A
+// different head, a failed clear, or a Deliver before any terminal leaves the
+// barrier; nothing follows an undelivered terminal in this repository.
+func TestRepositoryDeliverClearsOnlyItsOwnProvisionalHead(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []string{"exact", "other-head", "clear-fails", "nothing-published", "closed"} {
+		t.Run(c, func(t *testing.T) {
+			d := &memoryDisk{}
+			repo := repoFixture(d)
+			head, terminated := memoryTerminal(t, repo)
+			if c == "nothing-published" {
+				if err := repo.Deliver(ctx, head.Digest); !errors.Is(err, Invalid) || d.fenced {
+					t.Fatal("a delivery without a terminal was accepted or fenced", err)
+				}
+				return
+			}
+			published, err := repo.Publish(ctx, head.Digest, terminated)
+			if err != nil {
+				t.Fatal(err)
+			}
+			consumed := nextRecord(t, terminated)
+			if got, err := repo.Publish(ctx, published.Digest, consumed); got != nil || !errors.Is(err, Refused) {
+				t.Fatal("a stage followed the undelivered terminal", err)
+			}
+			barrier := d.barrier
+			deliver := published.Digest
+			switch c {
+			case "other-head":
+				deliver = head.Digest
+			case "clear-fails":
+				d.fault = "deliver"
+			case "closed":
+				if err := repo.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = repo.Deliver(ctx, deliver)
+			if c == "exact" {
+				if err != nil || d.barrier != "" {
+					t.Fatal("the exact terminal was not delivered", err, d.barrier)
+				}
+				if _, err := repo.Publish(ctx, published.Digest, consumed); err != nil {
+					t.Fatal("the delivered terminal was not consumable", err)
+				}
+				return
+			}
+			if !errors.Is(err, Unknown) || d.barrier != barrier {
+				t.Fatal("a refused delivery cleared the barrier or was not UNKNOWN", err, d.barrier)
+			}
+			if c != "closed" && !d.fenced {
+				t.Fatal("a refused delivery left the repository usable")
+			}
+			if err := repo.Deliver(ctx, published.Digest); !errors.Is(err, Unknown) || d.barrier != barrier {
+				t.Fatal("a refused delivery was retried", err)
 			}
 		})
 	}

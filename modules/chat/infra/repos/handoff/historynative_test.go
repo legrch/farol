@@ -33,6 +33,7 @@ func historyNativeCycle(t *testing.T, repo *Repository, r port.HandoffRecord, ne
 		if err != nil {
 			t.Fatal(err)
 		}
+		deliverTerminal(t, repo, head)
 		if step < 3 {
 			r = nextRecord(t, r)
 			if r.Consumption != nil {

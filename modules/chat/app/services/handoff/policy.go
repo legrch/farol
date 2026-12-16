@@ -389,28 +389,36 @@ func (s *Service) Acknowledge(ctx context.Context, a port.HandoffACK) ([32]byte,
 
 // ObserveTerminal is intended for boot's root-qualified recorder mode of the
 // same attested executable. It creates no runtime, Chat owner or provider.
+// The store keeps the Terminated stage provisional until its owner delivers it.
 func (s *Service) ObserveTerminal(ctx context.Context, t port.HandoffTerminal) error {
+	_, err := s.observeTerminal(ctx, t)
+	return err
+}
+func (s *Service) observeTerminal(ctx context.Context, t port.HandoffTerminal) ([32]byte, error) {
 	if s == nil || s.guard == nil {
-		return Invalid
+		return [32]byte{}, Invalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()
 	if err := s.check(ctx); err != nil {
-		return err
+		return [32]byte{}, err
 	}
 	h, err := s.load(ctx)
 	if err != nil {
-		return err
+		return [32]byte{}, err
 	}
 	if h.Record == nil || h.Record.Stage != port.HandoffAcknowledged || h.Record.Publication != t.Publication || t.KnownACKDigest != h.Digest {
-		return Refused
+		return [32]byte{}, Refused
 	}
 	r := Copy(*h.Record)
 	r.Stage = port.HandoffTerminated
 	r.Terminal = &t
 	r = Copy(r)
-	_, err = s.publish(ctx, h, r)
-	return err
+	out, err := s.publish(ctx, h, r)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return out.Digest, nil
 }
 
 // Successor pairs proof with the ONLY next scope consumed in durable storage.
