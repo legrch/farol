@@ -36,7 +36,7 @@ type Steps interface {
 	// fixture custody.
 	Bound(port.SelfTestCheckKind) bool
 	// Check makes one workspace check's connector call.
-	Check(context.Context, port.SelfTestCheckRequest) (*port.SelfTestCheck, error)
+	Check(context.Context, port.SelfTestCheckInput) (*port.SelfTestCheck, error)
 }
 
 // The fixture file a plan writes and then edits.
@@ -273,7 +273,7 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) Step 
 		return readFailed(name, call, err)
 	}
 	leaf := mutation.ScratchPath(p.ids.Run)
-	request := port.SelfTestCheckRequest{CallID: call, WorkspaceID: p.workspace, Mismatch: mismatch, Binding: read.Binding}
+	request := port.SelfTestCheckInput{CallID: call, WorkspaceID: p.workspace, Mismatch: mismatch, Binding: read.Binding}
 	switch name {
 	case "catalogue":
 		request.Kind = port.SelfTestCatalogue
@@ -344,7 +344,7 @@ func (p *planOwner) read(ctx context.Context, call string) Step {
 	if err := p.steps.Confirm(bounded); err != nil {
 		return readFailed(step.Name, call, err)
 	}
-	out, err := p.steps.Check(bounded, port.SelfTestCheckRequest{Kind: port.SelfTestRead, CallID: call, WorkspaceID: run.Workspace(), RelativePath: mutation.ScratchPath(run.Operation()) + "/check.txt", Binding: read.Binding})
+	out, err := p.steps.Check(bounded, port.SelfTestCheckInput{Kind: port.SelfTestRead, CallID: call, WorkspaceID: run.Workspace(), RelativePath: mutation.ScratchPath(run.Operation()) + "/check.txt", Binding: read.Binding})
 	if err != nil {
 		return readFailed(step.Name, call, err)
 	}

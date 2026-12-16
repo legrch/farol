@@ -49,7 +49,7 @@ func (w Workspace) Bound(kind port.SelfTestCheckKind) bool {
 
 // Check makes one check's connector call and keeps its content-free facts.
 // Its errors are classified; a check it cannot make is unknown.
-func (w Workspace) Check(ctx context.Context, r port.SelfTestCheckRequest) (*port.SelfTestCheck, error) {
+func (w Workspace) Check(ctx context.Context, r port.SelfTestCheckInput) (*port.SelfTestCheck, error) {
 	if w.Execution == nil || w.Select == nil {
 		return nil, errUnknown
 	}

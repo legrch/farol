@@ -105,11 +105,11 @@ func TestCheckRefusesBeforeSelectingAContract(t *testing.T) {
 		if w.Bound(kind) {
 			t.Fatal("unbound workspace bound", kind)
 		}
-		if _, err := w.Check(context.Background(), port.SelfTestCheckRequest{Kind: kind}); err == nil {
+		if _, err := w.Check(context.Background(), port.SelfTestCheckInput{Kind: kind}); err == nil {
 			t.Fatal("unbound check made", kind)
 		}
 	}
-	if _, err := w.Check(context.Background(), port.SelfTestCheckRequest{Kind: "other"}); !errors.Is(err, errUnknown) {
+	if _, err := w.Check(context.Background(), port.SelfTestCheckInput{Kind: "other"}); !errors.Is(err, errUnknown) {
 		t.Fatal("unknown kind", err)
 	}
 	if selected != 0 {
@@ -120,7 +120,7 @@ func TestCheckRefusesBeforeSelectingAContract(t *testing.T) {
 		if !w.Bound(kind) {
 			t.Fatal("bound workspace unbound", kind)
 		}
-		_, err := w.Check(context.Background(), port.SelfTestCheckRequest{Kind: kind})
+		_, err := w.Check(context.Background(), port.SelfTestCheckInput{Kind: kind})
 		var f *port.SelfTestFailure
 		if !errors.As(err, &f) || f.Mutation != nil || f.Workspace != nil {
 			t.Fatal("selection refusal", kind, err)
@@ -133,7 +133,7 @@ func TestCheckRefusesBeforeSelectingAContract(t *testing.T) {
 	// a read; nothing is selected.
 	execution.TaskEpoch = "01"
 	for _, kind := range []port.SelfTestCheckKind{port.SelfTestRead, port.SelfTestList} {
-		_, err := w.Check(context.Background(), port.SelfTestCheckRequest{Kind: kind})
+		_, err := w.Check(context.Background(), port.SelfTestCheckInput{Kind: kind})
 		var f *port.SelfTestFailure
 		if kind == port.SelfTestRead && (!errors.As(err, &f) || f.Workspace == nil || f.Workspace.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") || kind != port.SelfTestRead && !errors.Is(err, errUnknown) {
 			t.Fatal("unparsed execution", kind, err)

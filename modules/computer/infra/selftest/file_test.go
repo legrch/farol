@@ -9,11 +9,11 @@ import (
 )
 
 func TestFileRequestMapsAWriteAndAnEditExactly(t *testing.T) {
-	write := FileRequest(port.SelfTestFileRequest{WorkspaceID: "work", RelativePath: "a/check.txt", Content: "before", ExpectedSHA256: "ignored", OldText: "x", NewText: "y"})
+	write := FileRequest(port.SelfTestFileInput{WorkspaceID: "work", RelativePath: "a/check.txt", Content: "before", ExpectedSHA256: "ignored", OldText: "x", NewText: "y"})
 	if !reflect.DeepEqual(write, mutationct.ConnectorRequest{WorkspaceID: "work", Operation: mutationct.Write{RelativePath: "a/check.txt", Content: "before"}}) {
 		t.Fatal("write", write)
 	}
-	edit := FileRequest(port.SelfTestFileRequest{WorkspaceID: "work", RelativePath: "a/check.txt", Edit: true, Content: "ignored", ExpectedSHA256: "hash", OldText: "before", NewText: "after"})
+	edit := FileRequest(port.SelfTestFileInput{WorkspaceID: "work", RelativePath: "a/check.txt", Edit: true, Content: "ignored", ExpectedSHA256: "hash", OldText: "before", NewText: "after"})
 	want := mutationct.ConnectorRequest{WorkspaceID: "work", Operation: mutationct.Edit{RelativePath: "a/check.txt", ExpectedSHA256: "hash", Edits: []mutationct.TextEdit{{OldText: "before", NewText: "after"}}}}
 	if !reflect.DeepEqual(edit, want) {
 		t.Fatal("edit", edit)

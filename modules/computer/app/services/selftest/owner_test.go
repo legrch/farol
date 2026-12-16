@@ -23,7 +23,7 @@ type stepsDouble struct {
 	check                         *port.SelfTestCheck
 	checkErr                      error
 	calls                         []string
-	requests                      []port.SelfTestCheckRequest
+	requests                      []port.SelfTestCheckInput
 }
 
 var unavailable = &port.SelfTestFailure{Workspace: &port.SelfTestCode{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Retry: "never"}}
@@ -56,7 +56,7 @@ func (s *stepsDouble) Shell(ShellKind, string, string, string, string) (ShellPro
 	return s.process, s.shellErr
 }
 func (s *stepsDouble) Bound(port.SelfTestCheckKind) bool { return !s.unbound }
-func (s *stepsDouble) Check(_ context.Context, r port.SelfTestCheckRequest) (*port.SelfTestCheck, error) {
+func (s *stepsDouble) Check(_ context.Context, r port.SelfTestCheckInput) (*port.SelfTestCheck, error) {
 	s.calls = append(s.calls, "check "+string(r.Kind))
 	s.requests = append(s.requests, r)
 	return s.check, s.checkErr

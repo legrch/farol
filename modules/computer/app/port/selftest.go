@@ -40,10 +40,10 @@ type SelfTestOutcome struct {
 	FailureCode                     string
 }
 
-// SelfTestFileRequest is the one connector write or edit of a self-test
+// SelfTestFileInput is the one connector write or edit of a self-test
 // fixture file: a write of Content, or an edit of OldText to NewText from
 // the file whose digest is ExpectedSHA256.
-type SelfTestFileRequest struct {
+type SelfTestFileInput struct {
 	WorkspaceID, RelativePath string
 	Edit                      bool
 	Content                   string
@@ -91,11 +91,11 @@ const (
 	SelfTestRead      SelfTestCheckKind = "read"
 )
 
-// SelfTestCheckRequest is one self-test workspace check: its call, its
+// SelfTestCheckInput is one self-test workspace check: its call, its
 // connector call ID, the checked workspace and path, a search's pattern,
 // the code a catalogue reports when the workspace is listed without a
 // refusal, and the run's fixture custody it borrows.
-type SelfTestCheckRequest struct {
+type SelfTestCheckInput struct {
 	Kind                              SelfTestCheckKind
 	CallID, WorkspaceID, RelativePath string
 	Pattern, Mismatch                 string

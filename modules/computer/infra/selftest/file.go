@@ -7,7 +7,7 @@ import (
 
 // FileRequest is the connector request of one self-test file write or
 // edit: a write carries no expected digest, an edit exactly one text edit.
-func FileRequest(r port.SelfTestFileRequest) mutationct.ConnectorRequest {
+func FileRequest(r port.SelfTestFileInput) mutationct.ConnectorRequest {
 	var op mutationct.Operation = mutationct.Write{RelativePath: r.RelativePath, Content: r.Content}
 	if r.Edit {
 		op = mutationct.Edit{RelativePath: r.RelativePath, ExpectedSHA256: r.ExpectedSHA256, Edits: []mutationct.TextEdit{{OldText: r.OldText, NewText: r.NewText}}}

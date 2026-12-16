@@ -10,7 +10,7 @@ import (
 // FileMutate is the one connector mutation of a fixture file under
 // operation and call as the run's own check: the connector's own response
 // and its outcome.
-type FileMutate func(context.Context, string, string, port.SelfTestFileRequest, FileRun) (any, *port.SelfTestOutcome, error)
+type FileMutate func(context.Context, string, string, port.SelfTestFileInput, FileRun) (any, *port.SelfTestOutcome, error)
 
 // FileRun is the self-test run one fixture file mutation belongs to, as the
 // connector mutation admits it; temporary until P10, with the connector
@@ -35,7 +35,7 @@ type FileRun struct {
 // fileRequestValid reports request one of the two fixture operations: the
 // write of the original text without an expected digest, or its one edit
 // from the original's digest.
-func fileRequestValid(request port.SelfTestFileRequest) bool {
+func fileRequestValid(request port.SelfTestFileInput) bool {
 	if request.Edit {
 		return request.ExpectedSHA256 == FileHash(FileBefore) && request.OldText == FileBefore && request.NewText == FileAfter
 	}
@@ -43,7 +43,7 @@ func fileRequestValid(request port.SelfTestFileRequest) bool {
 }
 
 // fileRun is r's run of request over bounded.
-func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request port.SelfTestFileRequest) FileRun {
+func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request port.SelfTestFileInput) FileRun {
 	binding := bounded.Binding()
 	return FileRun{Workspace: r.Workspace(), OperationID: r.Operation(), Owner: r.Owner(), Native: bounded, Generation: binding.Creation.ComputerGeneration,
 		Bound: bounded.Bound() && binding.Valid() && binding.Creation.Identity.OperationID == r.Operation() && binding.Creation.WorkspaceID == r.Workspace() && fileRequestValid(request),
@@ -108,10 +108,10 @@ func (v *Service) MutateFile(ctx context.Context, cmd MutateFileCommand) (*Mutat
 		return nil, cmd.Unavailable()
 	}
 	path := binding.Creation.RelativePath + "/check.txt"
-	request := port.SelfTestFileRequest{WorkspaceID: r.workspace, RelativePath: path, Content: FileBefore}
+	request := port.SelfTestFileInput{WorkspaceID: r.workspace, RelativePath: path, Content: FileBefore}
 	bound := &boundWorkspace{native: cmd.Native, binding: binding, directory: file.Directory, unavailable: cmd.Unavailable}
 	if cmd.Edit {
-		request = port.SelfTestFileRequest{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
+		request = port.SelfTestFileInput{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
 		original := file.File
 		bound.previous, bound.expected = file.Previous, &original
 	}

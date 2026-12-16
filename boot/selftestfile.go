@@ -27,7 +27,7 @@ func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, r *selfTest
 			return s.dependencies.repository.Load(ctx, id)
 		},
 		Invalid: mutationInvalid, Unavailable: workspacect.StoreUnavailable,
-		Mutate: func(ctx context.Context, operation, call string, request port.SelfTestFileRequest, run selftestsvc.FileRun) (any, *port.SelfTestOutcome, error) {
+		Mutate: func(ctx context.Context, operation, call string, request port.SelfTestFileInput, run selftestsvc.FileRun) (any, *port.SelfTestOutcome, error) {
 			out, err := mutationct.ConnectorMutate(connector.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: connector.processSlot(slot), OperationID: operation, CallID: call,
 				Request: mutationct.AppConnectorRequest(selftestinfra.FileRequest(request)),
 				Run:     &mutationsvc.Run{Workspace: run.Workspace, OperationID: run.OperationID, Owner: run.Owner, Native: run.Native, Generation: run.Generation, Bound: run.Bound, Owns: run.Owns}}))

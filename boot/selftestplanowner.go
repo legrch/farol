@@ -130,6 +130,6 @@ func (s connectorSelfTestSteps) Bound(kind port.SelfTestCheckKind) bool {
 	return s.workspace().Bound(kind)
 }
 
-func (s connectorSelfTestSteps) Check(ctx context.Context, request port.SelfTestCheckRequest) (*port.SelfTestCheck, error) {
+func (s connectorSelfTestSteps) Check(ctx context.Context, request port.SelfTestCheckInput) (*port.SelfTestCheck, error) {
 	return s.workspace().Check(ctx, request)
 }
