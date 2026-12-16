@@ -573,3 +573,107 @@ func TestComputerRenewalSettingsWithoutConnectorKeepsConsentGuards(t *testing.T)
 		})
 	}
 }
+
+// parkedRenewal parks the next renewal inside its Store write.
+func parkedRenewal(store *renewalStoreFixture) (entered, release chan struct{}) {
+	entered, release = make(chan struct{}), make(chan struct{})
+	store.beforeUpdate = func() error {
+		close(entered)
+		<-release
+		store.beforeUpdate = nil
+		return nil
+	}
+	return entered, release
+}
+
+// P10b pin. A renewal takes the effects gate before the approval projection
+// and holds the projection for writing from its plan through its
+// acknowledged readback. A Settings read waits for the whole renewal, then
+// sees the renewed expiry under the incremented refresh count. A Settings
+// reader holding the projection holds back a renewal that already has the
+// effects gate.
+func TestComputerRenewalHoldsTheProjectionAcrossCommitAndReadback(t *testing.T) {
+	ctx := context.Background()
+	s, store, _, _ := renewalFixture(t, true)
+	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
+	parts := connectorSlotHandle(t, s).Attachment()
+	current, err := s.root.settingsAuthority(ctx, s.root.publication.receipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.root.approvalProjection.RLock()
+	renewed := make(chan error, 1)
+	go func() { renewed <- s.Renew(ctx, parts) }()
+	heldEventually(t, "the effects gate before the projection", func() bool { return mutexHeld(&s.root.effects) })
+	if store.updates != 0 {
+		s.root.approvalProjection.RUnlock()
+		t.Fatal("renewal wrote without the projection")
+	}
+	s.root.approvalProjection.RUnlock()
+	if err := <-renewed; err != nil || store.updates != 1 || s.root.publication.refreshCount != 1 {
+		t.Fatal("renewal behind a Settings reader", err, store.updates)
+	}
+	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
+	entered, release := parkedRenewal(store)
+	go func() { renewed <- s.Renew(ctx, parts) }()
+	<-entered
+	if !mutexHeld(&s.root.effects) || !writeHeld(&s.root.approvalProjection) {
+		close(release)
+		<-renewed
+		t.Fatal("renewal wrote outside the effects gate or the write-held projection")
+	}
+	var expiry time.Time
+	observed := make(chan error, 1)
+	go func() {
+		observed <- current.WithCurrent(ctx, func(a *authority.Approval) error { expiry = a.ExpiresAt; return nil })
+	}()
+	select {
+	case err := <-observed:
+		close(release)
+		<-renewed
+		t.Fatal("Settings read crossed an unacknowledged renewal", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	if err := <-renewed; err != nil || store.updates != 2 || s.root.publication.refreshCount != 2 {
+		t.Fatal("parked renewal", err, store.updates)
+	}
+	if err := <-observed; err != nil || !expiry.Equal(store.approval.ExpiresAt) || !expiry.Equal(s.root.publication.current().ExpiresAt) {
+		t.Fatal("Settings read after the renewal", err, expiry)
+	}
+}
+
+// P10b pin. Retirement waits for an in-flight renewal on the effects gate;
+// the renewal's known commit is kept, and every later renewal refuses before
+// its claim or any write.
+func TestComputerRenewalRetirementWaitsForAnInflightRenewal(t *testing.T) {
+	ctx := context.Background()
+	s, store, _, _ := renewalFixture(t, true)
+	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
+	parts := connectorSlotHandle(t, s).Attachment()
+	entered, release := parkedRenewal(store)
+	renewed := make(chan error, 1)
+	go func() { renewed <- s.Renew(ctx, parts) }()
+	<-entered
+	retired := make(chan error, 1)
+	go func() { retired <- s.root.freezeForRetirement(ctx) }()
+	select {
+	case err := <-retired:
+		close(release)
+		<-renewed
+		t.Fatal("retirement crossed an in-flight renewal", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	if err := <-renewed; err != nil || store.updates != 1 || s.root.publication.refreshCount != 1 {
+		t.Fatal("in-flight renewal", err)
+	}
+	if err := <-retired; err != nil || !s.root.retiring {
+		t.Fatal("retirement after the renewal", err)
+	}
+	claims := s.root.claims().Len()
+	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
+	if err := s.root.refreshCurrentApproval(ctx); err == nil || store.updates != 1 || s.root.claims().Len() != claims {
+		t.Fatal("renewal after retirement", err, store.updates)
+	}
+}

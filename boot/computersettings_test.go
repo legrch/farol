@@ -363,3 +363,92 @@ func TestSettingsInspectRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) 
 		}
 	}
 }
+
+// P10b pin. A Settings authority read joins the root in one fixed order:
+// the approval projection (read), the owner approval Store read, the root
+// activation fence, the root state. With the root state lock held elsewhere
+// it waits holding the projection and the fence; with the fence held
+// elsewhere it waits holding the projection. Its callback runs with all
+// three root locks held. The renewal currentness check without a connector
+// takes the fence before the root state.
+func TestSettingsAuthorityJoinsTheRootLocksInOrder(t *testing.T) {
+	root, _, _, request := settingsFixture(t)
+	ctx := context.Background()
+	current, err := root.settingsAuthority(ctx, request.Publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (<-chan [3]bool, <-chan error) {
+		inside, done := make(chan [3]bool, 1), make(chan error, 1)
+		go func() {
+			done <- current.WithCurrent(ctx, func(*authority.Approval) error {
+				inside <- [3]bool{readHeld(&root.approvalProjection), mutexHeld(&root.guard.mu), mutexHeld(&root.mu)}
+				return nil
+			})
+		}()
+		return inside, done
+	}
+	root.mu.Lock()
+	inside, done := read()
+	heldEventually(t, "the projection and the fence before the root state", func() bool {
+		return readHeld(&root.approvalProjection) && mutexHeld(&root.guard.mu)
+	})
+	root.mu.Unlock()
+	if err := <-done; err != nil || <-inside != [3]bool{true, true, true} {
+		t.Fatal("Settings read under the joined locks", err)
+	}
+	root.guard.mu.Lock()
+	inside, done = read()
+	heldEventually(t, "the projection before the fence", func() bool { return readHeld(&root.approvalProjection) })
+	root.guard.mu.Unlock()
+	if err := <-done; err != nil || <-inside != [3]bool{true, true, true} {
+		t.Fatal("Settings read under the joined locks", err)
+	}
+	root.mu.Lock()
+	renewed := make(chan error, 1)
+	go func() { renewed <- root.withRenewalCurrent(ctx, nil, func() error { return nil }) }()
+	heldEventually(t, "the fence before the root state", func() bool { return mutexHeld(&root.guard.mu) })
+	root.mu.Unlock()
+	if err := <-renewed; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// P10b pin. A Settings authority taken before the root became unknown
+// refuses its next read, and no new one is issued; a withdrawal alone moves
+// the fence, which refuses the held authority but still issues a new one for
+// the same receipt.
+func TestSettingsAuthorityRefusesAfterPoisonAndWithdrawal(t *testing.T) {
+	ctx := context.Background()
+	inspect := func(*authority.Approval) error { return nil }
+	t.Run("withdrawal", func(t *testing.T) {
+		root, _, _, request := settingsFixture(t)
+		held, err := root.settingsAuthority(ctx, request.Publication)
+		if err != nil || held.WithCurrent(ctx, inspect) != nil {
+			t.Fatal("current Settings authority", err)
+		}
+		if _, err := root.guard.deactivate(); err != nil {
+			t.Fatal(err)
+		}
+		if held.WithCurrent(ctx, inspect) == nil {
+			t.Fatal("a withdrawn fence kept the Settings authority")
+		}
+		if fresh, err := root.settingsAuthority(ctx, request.Publication); err != nil || fresh == nil {
+			t.Fatal("withdrawal refused issuing a Settings authority", err)
+		}
+	})
+	t.Run("poison", func(t *testing.T) {
+		root, _, _, request := settingsFixture(t)
+		held, err := root.settingsAuthority(ctx, request.Publication)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root.poison()
+		if held.WithCurrent(ctx, inspect) == nil {
+			t.Fatal("an unknown root kept the Settings authority")
+		}
+		if fresh, err := root.settingsAuthority(ctx, request.Publication); fresh != nil || err == nil {
+			t.Fatal("an unknown root issued a Settings authority")
+		}
+	})
+}

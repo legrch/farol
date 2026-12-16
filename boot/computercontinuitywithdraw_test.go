@@ -55,3 +55,19 @@ func TestContinuityWithdrawalMustUseOriginalProtectedIntentNotOrdinaryStatus(t *
 		t.Fatal("original native withdrawal was replayed")
 	}
 }
+
+// P10b pin. The continuity withdrawal acknowledgement digest is golden: the
+// SHA-256 of the original intent, the planned receipt, the protected Store
+// revision and generation and the fence revision the withdrawal reached. The
+// withdrawal claims "continuity_" plus the original ID and leaves the fence
+// withdrawn at that revision.
+func TestContinuityWithdrawalAcknowledgementDigestIsGolden(t *testing.T) {
+	original := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	planned := journal.Receipt{EffectID: "withdraw-effect", Digest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+	ingress := withClaims(&ComputerIngress{store: &continuityReadFixture{original: original, planned: planned}})
+	ack, err := ingress.withdrawForContinuity(context.Background(), original, planned)
+	want := journal.Receipt{EffectID: "withdraw-effect", Digest: "b3943f0f1439cbe1202bf61a91a98005304c6c15f8808cf640b020d42655c130"}
+	if err != nil || ack != want || ingress.guard.revision != 1 || ingress.guard.active || !operationClaimed(ingress, "continuity_"+original) {
+		t.Fatal("continuity acknowledgement", ack, err)
+	}
+}

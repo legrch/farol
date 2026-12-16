@@ -3,10 +3,13 @@ package boot
 import (
 	"context"
 	"math"
+	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 )
 
 // Pure concurrency doubles; no filesystem, approval, journal or live admission.
@@ -91,5 +94,95 @@ func TestActivationExhaustionAndInvalidCallbacksFailClosed(t *testing.T) {
 	var a *activatedAdmission
 	if a.WithCurrent(context.Background(), func(*computerport.TaskBinding) error { return nil }) == nil {
 		t.Fatal("nil gate")
+	}
+}
+
+// P10b pin. Every state of the activation fence and every transition the
+// root publication service must keep: deactivate advances the revision and
+// withdraws, inactive accepts only the exact current nonzero revision while
+// withdrawn, activate admits that revision once, and the last revision
+// exhausts the fence permanently. Every refusal is the one Store refusal.
+func TestActivationFenceStatesAndTransitions(t *testing.T) {
+	refused := workspacect.StoreUnavailable()
+	g := new(activationFence)
+	if g.inactive(0) || g.activate(0) == nil || g.revision != 0 || g.active || g.exhausted {
+		t.Fatal("fresh fence admitted revision zero")
+	}
+	first, err := g.deactivate()
+	if err != nil || first != 1 || !g.inactive(1) || g.inactive(0) || g.inactive(2) {
+		t.Fatal("first withdrawal", first, err)
+	}
+	if err := g.activate(1); err != nil || !g.active || g.inactive(1) {
+		t.Fatal("exact activation", err)
+	}
+	if err := g.activate(1); !reflect.DeepEqual(err, refused) {
+		t.Fatal("second activation of one revision", err)
+	}
+	second, err := g.deactivate()
+	if err != nil || second != 2 || g.active || !g.inactive(2) || g.inactive(1) {
+		t.Fatal("withdrawal of an active fence", second, err)
+	}
+	if err := g.activate(1); !reflect.DeepEqual(err, refused) || g.active {
+		t.Fatal("stale activation", err)
+	}
+	g.revision = math.MaxUint64 - 1
+	last, err := g.deactivate()
+	if err != nil || last != math.MaxUint64 || g.exhausted || !g.inactive(math.MaxUint64) {
+		t.Fatal("last revision", last, err)
+	}
+	for range 2 {
+		next, err := g.deactivate()
+		if next != 0 || !reflect.DeepEqual(err, refused) || !g.exhausted || g.active || g.revision != math.MaxUint64 {
+			t.Fatal("exhausted fence moved", next, err)
+		}
+	}
+	if g.inactive(math.MaxUint64) || !reflect.DeepEqual(g.activate(math.MaxUint64), refused) {
+		t.Fatal("exhausted fence admitted")
+	}
+}
+
+// Lock witnesses for the P10b pins. A probe that wins a lock releases it at
+// once; it never holds a lock the code under test waits for.
+func mutexHeld(m *sync.Mutex) bool {
+	if m.TryLock() {
+		m.Unlock()
+		return false
+	}
+	return true
+}
+
+// readHeld reports a read hold without a write hold.
+func readHeld(m *sync.RWMutex) bool {
+	if m.TryLock() {
+		m.Unlock()
+		return false
+	}
+	if m.TryRLock() {
+		m.RUnlock()
+		return true
+	}
+	return false
+}
+
+// writeHeld reports a write hold.
+func writeHeld(m *sync.RWMutex) bool {
+	if m.TryRLock() {
+		m.RUnlock()
+		return false
+	}
+	return true
+}
+
+// heldEventually waits until held reports true. It is the positive half of
+// a lock-order witness: the code under test took a lock while the test holds
+// one it orders after.
+func heldEventually(t *testing.T, what string, held func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !held() {
+		if time.Now().After(deadline) {
+			t.Fatal(what, "was never held")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
