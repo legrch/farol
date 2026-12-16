@@ -1208,12 +1208,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestrungate.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestrunshell.go",
       "detail": "conditions other than err != nil",
       "amount": 2
