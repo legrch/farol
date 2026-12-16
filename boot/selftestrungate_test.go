@@ -10,6 +10,7 @@ import (
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -192,4 +193,30 @@ func TestStageCloseJoinsStandaloneScratchBeforeStageBegins(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("close did not join standalone scratch")
 	}
+}
+
+// beginSelfTestRun and abandonSelfTestRun open and abandon one run of the
+// ingress's self-test service directly, outside any plan.
+func (s *SettingsMutationIngress) beginSelfTestRun(ctx context.Context, operation, workspace string) (*selfTestRunLease, error) {
+	if s == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	out, err := s.selftest.BeginRun(ctx, selftestsvc.BeginRunCommand{OperationID: operation, Workspace: workspace})
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	return out.Run, nil
+}
+
+// abandonSelfTestRun never removes a fixture or settles a journal entry. A
+// run that reached admission retains its fence until an actual cleanup owner
+// exists.
+func (s *SettingsMutationIngress) abandonSelfTestRun(run *selfTestRunLease) error {
+	if s == nil || run == nil {
+		return workspacect.StoreUnavailable()
+	}
+	if _, err := s.selftest.AbandonRun(context.Background(), selftestsvc.AbandonRunCommand{Run: run}); err != nil {
+		return workspacect.StoreUnavailable()
+	}
+	return nil
 }
