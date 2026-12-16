@@ -25,7 +25,7 @@ func TestObserveVerificationDisclosesUnderOneCatalogueLeaseThenAcknowledges(t *t
 		out, err = c.observe(c.slot(), nil)
 		return err
 	})
-	if err != nil || out.Disclosure != "state of runtime turn-1" || out.CheckID == nil || *out.CheckID != testCheck || c.slot().statusCheckID != testCheck {
+	if err != nil || out.Disclosure != disclosureDouble("state of runtime turn-1") || out.CheckID == nil || *out.CheckID != testCheck || c.slot().statusCheckID != testCheck {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, c.calls.take(), "admit first catalogue=true held=true", "disclose first turn runtime held=true")
@@ -193,7 +193,7 @@ func TestVerifyRunsTheWholeSequenceUnderTheAdmission(t *testing.T) {
 			out, err = c.verify(c.slot(), catalogue, workspace, "call")
 			return err
 		})
-		if err != nil || out.Disclosure != "state of runtime turn-1" {
+		if err != nil || out.Disclosure != disclosureDouble("state of runtime turn-1") {
 			t.Fatal(catalogue, out, err)
 		}
 		requireCalls(t, c.calls.take(), "refresh first held=true", "challenge held=true", "proof held=true", begin,

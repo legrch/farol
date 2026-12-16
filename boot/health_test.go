@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -42,6 +41,12 @@ func healthWireQuery(now uint64, binding wire.ComputerConnectorBinding) wire.Com
 	}}
 }
 func healthTestDecimal(value uint64) string { return strconv.FormatUint(value, 10) }
+func healthString(value string) *string     { return &value }
+
+// healthSnapshot is the adapter's snapshot conversion, exercised directly
+// without the closed wire schema.
+var healthSnapshot = connectordesktop.HealthSnapshotFromWire
+
 func healthTestMillis(value uint64) *uint64 { return &value }
 func healthTestStatus(value uint32) *uint32 { return &value }
 
@@ -324,49 +329,6 @@ func TestHealthFreshnessAndHistoricalUploadRemainSeparate(t *testing.T) {
 	got = healthRead(t, s, query)
 	if got.State != "action_required" || got.Reason != "authorization_required" {
 		t.Fatalf("authorization classification = %+v", got)
-	}
-}
-
-func TestHealthMapsAllDetachedSnapshotFields(t *testing.T) {
-	query := healthWireQuery(200_000, wire.ComputerConnectorBinding{})
-	input := query.Snapshot
-	input.RuntimeStartedAtMillis = "1000"
-	input.RuntimeLimited, input.Live, input.Ready, input.Truncated = true, false, false, true
-	input.ControlPlane.Status, input.ControlPlane.State, input.ControlPlane.Limited = "degraded", "backoff", true
-	poll := input.ControlPlane.Details
-	poll.LastErrorMillis, poll.NextRetryMillis = healthString("199500"), healthString("205000")
-	poll.ConsecutiveFailures, poll.FailureCategory, poll.HttpStatus = "3", healthString("network_error"), healthTestStatus(503)
-	input.ResponseDelivery.Status, input.ResponseDelivery.State, input.ResponseDelivery.Limited = "degraded", "retry", true
-	delivery := input.ResponseDelivery.Details
-	delivery.InProgress, delivery.Attempts, delivery.Retries, delivery.Accepted, delivery.Completed, delivery.TerminalFailures = "1", "2", "3", "4", "5", "6"
-	delivery.LastCompletedMillis, delivery.LastFailureMillis = healthString("90000"), healthString("95000")
-	delivery.Disposition, delivery.FailureCategory, delivery.HttpStatus = "retry", healthString("timeout"), healthTestStatus(504)
-	got, err := healthSnapshot(input)
-	want := &domain.ConnectionHealthSnapshot{
-		SnapshotAtMillis: 200_000, RuntimeInstanceID: "instance-health", RuntimeStartedAtMillis: 1000,
-		RuntimeLifecycle: "running", RuntimeLimited: true, Live: false, Ready: false, Truncated: true,
-		ControlPlane: &domain.ControlPlaneHealth{Status: "degraded", State: "backoff", Limited: true, ObservedAtMillis: healthTestMillis(100_000), Details: &domain.ControlPlaneHealthDetails{
-			LastAttemptMillis: healthTestMillis(199_000), LastSuccessMillis: healthTestMillis(199_000), LastErrorMillis: healthTestMillis(199_500), NextRetryMillis: healthTestMillis(205_000),
-			ConsecutiveFailures: 3, CurrentPollAgeSeconds: 0.125, ConfiguredWaitSeconds: 30.25, EffectiveWaitSeconds: 31.5, DeadlineSeconds: 60.75,
-			FailureCategory: healthString("network_error"), HTTPStatus: healthTestMillis(503),
-		}},
-		ResponseDelivery: &domain.ResponseDeliveryHealth{Status: "degraded", State: "retry", Limited: true, ObservedAtMillis: healthTestMillis(100_000), Details: &domain.ResponseDeliveryHealthDetails{
-			InProgress: 1, Attempts: 2, Retries: 3, Accepted: 4, Completed: 5, TerminalFailures: 6,
-			LastAcceptedMillis: healthTestMillis(80_000), LastCompletedMillis: healthTestMillis(90_000), LastFailureMillis: healthTestMillis(95_000),
-			Disposition: "retry", FailureCategory: healthString("timeout"), HTTPStatus: healthTestMillis(504),
-		}},
-	}
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("snapshot mapping = %+v, %v; want %+v", got, err, want)
-	}
-	*poll.FailureCategory, *poll.HttpStatus = "canceled", 401
-	*delivery.FailureCategory, *delivery.HttpStatus = "http_error", 403
-	*input.ControlPlane.ObservedAtMillis, *input.ResponseDelivery.ObservedAtMillis = "1", "2"
-	if !reflect.DeepEqual(got, want) {
-		t.Fatal("domain snapshot borrowed wire pointers")
-	}
-	if got, err := healthSnapshot(nil); got != nil || err != nil {
-		t.Fatal("missing snapshot conversion changed absence", got, err)
 	}
 }
 

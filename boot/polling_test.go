@@ -80,6 +80,13 @@ func pollingSamples(cycles, errs, last *string) wire.ComputerConnectorPollingSam
 	return wire.ComputerConnectorPollingSamples{Cycles: cycles, Errors: errs, LastSuccessMillis: last}
 }
 func pollingText(value uint64) *string { return pollingDecimal(&value) }
+func pollingDecimal(value *uint64) *string {
+	if value == nil {
+		return nil
+	}
+	text := strconv.FormatUint(*value, 10)
+	return &text
+}
 
 // The samples map to the wire state exactly: no last success is unknown, zero
 // is no success, a last success is recent up to 90 seconds and stale after, a

@@ -24,10 +24,11 @@ type VerificationOwner interface {
 }
 
 // VerificationLease is the one execution lease that encloses a
-// verification's inspection and final disclosure. Binding is the task
-// binding the lease admitted.
+// verification's inspection and final disclosure. The inspection and the
+// disclosure read through it as their access repository; Binding is the
+// task binding the lease admitted.
 type VerificationLease interface {
-	Binding() TaskBinding
+	ExecutionAccessRepository
 }
 
 // VerificationInspection is the one inspection of a verification: the
@@ -48,8 +49,12 @@ type VerificationInspected struct {
 }
 
 // VerificationDisclosure is the verification state a slot's edge built and
-// checked inside the lease; the service hands it back unopened.
-type VerificationDisclosure any
+// checked inside the lease; the service hands it back unopened and the edge
+// encodes it. Observed is the same state as an observation reports it, with
+// the check ID the observation echoes.
+type VerificationDisclosure interface {
+	Observed(checkID *string) VerificationDisclosure
+}
 
 // ConnectorVerifier reaches the parts of a slot's attachment A that its
 // verification and connection check need. VerificationOwner returns nil,
