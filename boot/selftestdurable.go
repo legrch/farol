@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -26,7 +27,7 @@ type durableSelfTestExecution struct {
 	reservationBudget                                              time.Duration
 	reservationTimer                                               *time.Timer
 	result                                                         selfTestReport
-	gate                                                           *selfTestParentGate
+	gate                                                           *selftestsvc.Service
 	ledger                                                         *SettingsMutationIngress
 	uncertain                                                      bool
 	binding                                                        state.SelfTestBinding
@@ -55,7 +56,7 @@ func (d *durableSelfTestExecution) admitMarker(ctx context.Context, repo port.Se
 	if d.ledger != nil {
 		admitted = d.ledger.beginSelfTestParent(d.binding.Identity.OperationID, cancel)
 	} else if d.gate != nil {
-		admitted = d.gate.begin(d.binding.Identity.OperationID, cancel)
+		admitted = beginParent(d.gate, d.binding.Identity.OperationID, cancel)
 	}
 	if !admitted {
 		cancel()
@@ -69,9 +70,9 @@ func (d *durableSelfTestExecution) admitMarker(ctx context.Context, repo port.Se
 			return
 		}
 		if d.ledger != nil {
-			d.ledger.selfTestParent.finish(uncertain)
+			finishParent(d.ledger.selftest, uncertain)
 		} else if d.gate != nil {
-			d.gate.finish(uncertain)
+			finishParent(d.gate, uncertain)
 		}
 	}()
 	if d.preflight(bounded) != nil {
@@ -88,11 +89,11 @@ func (d *durableSelfTestExecution) admitMarker(ctx context.Context, repo port.Se
 	}
 	publish := func() { d.mu.Lock(); d.markerAdmitted = true; d.mu.Unlock() }
 	if d.ledger != nil {
-		if !d.ledger.selfTestParent.finishMarker(bounded, publish) {
+		if !finishMarker(d.ledger.selftest, bounded, publish) {
 			return false
 		}
 	} else if d.gate != nil {
-		if !d.gate.finishMarker(bounded, publish) {
+		if !finishMarker(d.gate, bounded, publish) {
 			return false
 		}
 	} else {
@@ -135,7 +136,7 @@ func (d *durableSelfTestExecution) execute(ctx context.Context) selfTestReport {
 	if d.ledger != nil {
 		admitted = d.ledger.beginSelfTestParent(d.binding.Identity.OperationID, cancel)
 	} else if d.gate != nil {
-		admitted = d.gate.begin(d.binding.Identity.OperationID, cancel)
+		admitted = beginParent(d.gate, d.binding.Identity.OperationID, cancel)
 	}
 	if !admitted {
 		cancel()
@@ -147,9 +148,9 @@ func (d *durableSelfTestExecution) execute(ctx context.Context) selfTestReport {
 	out := d.executeOnce(bounded)
 	cancel()
 	if d.ledger != nil {
-		d.ledger.selfTestParent.finish(d.uncertain)
+		finishParent(d.ledger.selftest, d.uncertain)
 	} else if d.gate != nil {
-		d.gate.finish(d.uncertain)
+		finishParent(d.gate, d.uncertain)
 	}
 	d.mu.Lock()
 	d.result, d.finished = copySelfTestReport(out), true
@@ -206,7 +207,7 @@ func (d *durableSelfTestExecution) reserveForStart(ctx context.Context) bool {
 	if d.ledger != nil {
 		admitted = d.ledger.beginSelfTestParent(d.binding.Identity.OperationID, cancelHold)
 	} else if d.gate != nil {
-		admitted = d.gate.begin(d.binding.Identity.OperationID, cancelHold)
+		admitted = beginParent(d.gate, d.binding.Identity.OperationID, cancelHold)
 	}
 	if !admitted {
 		cancelHold()
@@ -267,9 +268,9 @@ func (d *durableSelfTestExecution) reserveForStart(ctx context.Context) bool {
 func (d *durableSelfTestExecution) finishReservation(uncertain bool) {
 	d.reservationFinish.Do(func() {
 		if d.ledger != nil {
-			d.ledger.selfTestParent.finish(uncertain)
+			finishParent(d.ledger.selftest, uncertain)
 		} else if d.gate != nil {
-			d.gate.finish(uncertain)
+			finishParent(d.gate, uncertain)
 		}
 	})
 }

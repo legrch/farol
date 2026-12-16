@@ -92,7 +92,7 @@ type Run struct {
 	// admission now.
 	Owns func() bool
 	// Owner is the run the ledger record keeps.
-	Owner any
+	Owner *port.RunToken
 }
 
 // Attempt is one original connector process operation: the slot that
@@ -158,8 +158,19 @@ func (p *Attempt) HasService() bool { return p.service != nil }
 // Process is the attempt as the ledger's rules read it. Settlement is
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
+	facts := ledger.Process{Result: p.result != nil, Service: p.service != nil, Published: p.publication != "",
+		CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown}
+	if p.collectionDone != nil {
+		facts.Collection = p.collectionDone
+	}
+	if r := p.result; r != nil {
+		facts.GroupConfirmed = r.Observation.GroupCleanup == CleanupConfirmed
+		facts.DescendantConfirmed = r.Observation.DescendantCleanup == CleanupConfirmed
+		facts.Write = r.Intent.Seal.Write
+	}
 	if p.cancelUnknown || p.collectionErr != nil || p.publishAttempted && p.publication == "" || p.collectionDone == nil {
-		return ledger.Process{Unknown: true}
+		facts.Unknown = true
+		return facts
 	}
 	collecting := false
 	select {
@@ -167,7 +178,8 @@ func (p *Attempt) Process() ledger.Process {
 	default:
 		collecting = true
 	}
-	return ledger.Process{Busy: p.cancelling || p.capturing || collecting}
+	facts.Busy = p.cancelling || p.capturing || collecting
+	return facts
 }
 
 // engine maps one engine call's error as the process contract does, as a

@@ -1,9 +1,9 @@
 // Package operation owns the Computer operation registry of one backend
 // lifetime: the claim set of every consumed operation ID, and the bounded
 // operation ledger of original mutation, process and scratch attempts with
-// its admission state. It is their only owner; boot reaches them only through
-// these operations, through a per-kind View and, until P9, through a ledger
-// Scope.
+// its admission state. It is their only owner; boot and the services that
+// keep attempts on its records reach them only through these operations and
+// through a per-kind View.
 //
 // Two owners with different lifetimes live here. A Service is the claim set
 // of one root: every Computer entry point, Chat included, claims through the
@@ -15,7 +15,7 @@
 //     state moves (P10). Revoked is read under it, so a revocation and a
 //     claim stay one serialized decision.
 //   - The ledger Gate (L) is the one ledger lock. Every ledger operation and
-//     every Scope takes it, and no other lock guards ledger state.
+//     every View takes it, and no other lock guards ledger state.
 //   - The order is R before L: ledger state is read inside access snapshots
 //     that already hold the root lock. Claim is therefore never called while
 //     the ledger Gate is held; an admission inserts its record, releases L,

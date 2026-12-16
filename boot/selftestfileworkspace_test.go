@@ -37,7 +37,7 @@ func (n *fileWorkspaceNative) MutateScratch(_ context.Context, r port.MutationRe
 
 func TestSelfTestFileWorkspaceRetainsPublishedCustody(t *testing.T) {
 	_, run, journal, _ := selfTestFileFixture(t)
-	creation, ok := journal.records[mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: run.operation, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}]
+	creation, ok := journal.records[mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: run.Operation(), OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}]
 	if !ok {
 		t.Fatal("missing creation fixture")
 	}

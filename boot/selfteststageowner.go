@@ -3,7 +3,10 @@ package boot
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
+
+	"github.com/legrch/farol/modules/computer/app/port"
 )
 
 // computerStageOwner retains the qualified profile for one synchronous staging
@@ -69,6 +72,15 @@ func (o *computerStageOwner) run(ctx context.Context, use func(context.Context, 
 	// the caller, which owns the original publication/UNKNOWN classification.
 	_, _, checkErr := o.profile.Roots()
 	return errors.Join(err, checkErr)
+}
+
+// Run lends the descriptor with its root as the Computer workspace ports
+// name it: the device and inode in decimal. Its one caller, the stage
+// lease, refuses a nil use before it.
+func (o *computerStageOwner) Run(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+	return o.run(ctx, func(ctx context.Context, fd int, root NativeRoot) error {
+		return use(ctx, fd, port.Root{Path: root.Path, Device: strconv.FormatUint(root.Device, 10), Inode: strconv.FormatUint(root.Inode, 10)})
+	})
 }
 
 func (o *computerStageOwner) Close() error {

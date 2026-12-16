@@ -3,6 +3,8 @@ package boot
 import (
 	"context"
 	"errors"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -138,7 +140,7 @@ func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
 	p.run = run
 	out, err := p.connector.mutations.createSelfTestScratchForRun(ctx, run, p.ids.run, p.workspace, connectordesktop.PublicationToWire(p.publication))
 	if err != nil {
-		_ = run.abandonUnstarted()
+		_ = p.connector.mutations.abandonSelfTestRun(run)
 		return selfTestFailure(step.Name, step.Operation, err)
 	}
 	if out != nil && out.Phase == "completed" && out.Publication == "durable" && out.Receipt != nil {
@@ -157,7 +159,7 @@ func (p *connectorSelfTestPlan) mutation(ctx context.Context, name, operation, c
 	if p.run == nil {
 		return step
 	}
-	out, err := p.run.mutateFixture(ctx, p.connector, p.slot, operation, call, edit)
+	out, err := p.connector.mutations.mutateFixture(ctx, p.run, p.connector, p.slot, operation, call, edit)
 	if err != nil {
 		return selfTestFailure(name, operation, err)
 	}
@@ -231,13 +233,8 @@ func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKin
 		return step
 	}
 	ledger := p.connector.mutations
-	held := ledger.lockLedger()
-	record := held.Record(operation)
-	var done <-chan struct{}
-	if record != nil && record.process != nil {
-		done = record.process.CollectionDone()
-	}
-	held.Leave()
+	collection, _ := ledger.selftest.ShellCollection(ctx, selftestsvc.ShellCollectionQuery{OperationID: operation})
+	done := collection.Done
 	if done == nil {
 		step.Status = "unknown"
 		return step
@@ -248,9 +245,8 @@ func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKin
 		return step
 	case <-done:
 	}
-	held = ledger.lockLedger()
-	settled := record != nil && record.process != nil && !record.pending && record.settled && record.process.CollectionErr() == nil && !record.process.CancelUnknown() && record.process.Publication() != ""
-	held.Leave()
+	read, _ := ledger.selftest.ShellSettled(ctx, selftestsvc.ShellSettledQuery{OperationID: operation})
+	settled := read.Settled
 	if !settled {
 		step.Status = "unknown"
 	}

@@ -42,7 +42,8 @@ func (record *settingsMutationOperation) Entry() ledgerdomain.Entry {
 	if record == nil {
 		return ledgerdomain.Entry{Missing: true}
 	}
-	entry := ledgerdomain.Entry{Phase: ledgerdomain.PhaseOf(record.pending, record.settled), Scratch: record.stageScratch}
+	entry := ledgerdomain.Entry{Phase: ledgerdomain.PhaseOf(record.pending, record.settled), Scratch: record.stage != nil, Failed: record.failure != nil,
+		Edit: ledgerdomain.SettingsEdit(record.connectorScope, record.workspace, record.path, record.generation)}
 	if p := record.process; p != nil {
 		process := p.Process()
 		entry.Process = &process

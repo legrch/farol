@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -222,7 +223,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if err != nil {
 			return fail(err)
 		}
-		runtime.mutations.stageBaseline, runtime.mutations.stageOwner, runtime.mutations.stageLifetime = stageBaseline, runtime.stageOwner, lifetime
+		_, _ = runtime.mutations.selftest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: stageBaseline, Owner: runtime.stageOwner, Lifetime: lifetime})
 		runtime.settingsStore, err = NewSettingsStoreExchange(lifetime, peer)
 		if err != nil {
 			return fail(err)
@@ -301,14 +302,14 @@ func (r *NativeRuntime) closeResources() error {
 	// Close admission under the ledger lock before joining native and terminal work.
 	if r.mutations != nil {
 		r.mutations.closeSelfTestStageAdmission()
-		r.mutations.selfTestParent.stop()
+		_, _ = r.mutations.selftest.StopParent(context.Background(), selftestsvc.StopParentCommand{})
 	}
 	if r.stageOwner != nil {
 		failures = append(failures, r.stageOwner.Close())
 	}
 	if r.mutations != nil {
 		r.mutations.waitSelfTestStage()
-		r.mutations.selfTestParent.wait()
+		_, _ = r.mutations.selftest.WaitParent(context.Background(), selftestsvc.WaitParentCommand{})
 		failures = append(failures, r.mutations.closeSelfTestCustody())
 	}
 	failures = append(failures, r.closeCodexRead())

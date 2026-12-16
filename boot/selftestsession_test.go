@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 )
 
 func TestSelfTestScratchReservationBlocksConcurrentShellBeforeNativeAdmission(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	s.mutations.fixture().Records()["scratch"] = &settingsMutationOperation{stageScratch: true, pending: true}
+	s.mutations.fixture().Records()["scratch"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
 	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "concurrent-process", "concurrent-call", native.selectLaunch)
 	if err == nil || out != nil || native.selects != 0 || journal.reserves != 0 {
 		t.Fatal("shell entered while scratch admission was pending", out, err)

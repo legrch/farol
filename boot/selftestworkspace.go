@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -57,7 +58,7 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 		return step
 	}
 	if name == "read" {
-		out, err := p.run.readFixture(ctx, p.connector, p.slot, call)
+		out, err := p.connector.mutations.readFixture(ctx, p.run, p.connector, p.slot, call)
 		if err != nil {
 			return selfTestReadFailure(name, call, err)
 		}
@@ -71,31 +72,15 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 	// Retain original custody and cancel with the run on Quit. No ledger lock is
 	// held while native or authority owners run.
 	run := p.run
-	if run.ledger == nil || run.ledger != p.connector.mutations || run.operation != p.ids.run || run.workspace != p.workspace {
+	if p.connector.mutations == nil || run.Operation() != p.ids.run || run.Workspace() != p.workspace {
 		return step
 	}
-	ledger := run.ledger
-	held := ledger.lockLedger()
-	original := held.Record(run.operation)
-	if ledger.selfTestRun != run || run.active || run.cleanupStarted || run.ctx.Err() != nil || ledger.stagePending || ledger.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || original == nil || !original.stageScratch || !original.scratchCreated || original.selfTestRun != run || original.pending || !original.settled || original.workspace != run.workspace || run.scratchCustody == nil || !run.scratchIdentity.Valid() || run.fixtureCustody == nil || !run.fixtureFileIdentity.Valid() || run.fixtureFileHash != selfTestFileHash(selfTestFileAfter) || !run.fixtureEditStarted || !desktop.ValidID(run.fixtureOperation) {
-		held.Leave()
+	read, err := p.connector.mutations.selftest.BeginRead(ctx, selftestsvc.BeginReadCommand{Run: run, EditHash: selfTestFileHash(selfTestFileAfter)})
+	if err != nil {
 		return step
 	}
-	run.active, run.callDone = true, make(chan struct{})
-	done := run.callDone
-	fixture := port.ScratchReadBinding{RunID: run.operation, Directory: run.scratchIdentity, File: run.fixtureFileIdentity, DirectoryHold: run.scratchCustody, FileHold: run.fixtureCustody}
-	held.Leave()
-	bounded, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(run.ctx, cancel)
-	defer func() {
-		stop()
-		cancel()
-		held := ledger.lockLedger()
-		run.active = false
-		close(done)
-		held.Leave()
-	}()
-	ctx = bounded
+	defer read.End()
+	ctx, fixture := read.Context(), read.Binding
 	execution := p.slot.Execution()
 	if err := p.connector.checkMutationSlot(ctx, p.slot, execution); err != nil {
 		return selfTestReadFailure(name, call, err)

@@ -1074,13 +1074,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestcleanup.go",
       "detail": "conditions other than err != nil",
-      "amount": 27
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestcleanup.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 22
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1104,13 +1098,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestfile.go",
       "detail": "conditions other than err != nil",
-      "amount": 13
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfile.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 9
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1152,13 +1140,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestparentgate.go",
       "detail": "conditions other than err != nil",
-      "amount": 19
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestparentgate.go",
-      "detail": "for statements",
-      "amount": 2
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1182,7 +1164,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestplanowner.go",
       "detail": "conditions other than err != nil",
-      "amount": 35
+      "amount": 34
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1206,7 +1188,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestread.go",
       "detail": "conditions other than err != nil",
-      "amount": 6
+      "amount": 5
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1218,19 +1200,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestrungate.go",
       "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestrungate.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestrunshell.go",
       "detail": "conditions other than err != nil",
-      "amount": 19
+      "amount": 18
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1248,13 +1224,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestscratch.go",
       "detail": "conditions other than err != nil",
-      "amount": 24
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestscratch.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 18
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1272,13 +1242,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selfteststagegate.go",
       "detail": "conditions other than err != nil",
-      "amount": 30
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selfteststagegate.go",
-      "detail": "for statements",
-      "amount": 3
+      "amount": 7
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1326,7 +1290,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestworkspace.go",
       "detail": "conditions other than err != nil",
-      "amount": 20
+      "amount": 19
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1362,13 +1326,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsmutation.go",
       "detail": "conditions other than err != nil",
-      "amount": 22
+      "amount": 17
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsmutation.go",
       "detail": "for statements",
-      "amount": 2
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",

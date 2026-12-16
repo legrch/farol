@@ -2,13 +2,13 @@ package boot
 
 import (
 	"context"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	"strconv"
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -34,56 +34,13 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	if !ok || native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	if run == nil {
-		held := s.lockLedger()
-		if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.selfTestRun != nil || s.scratchPreflight != nil || s.stagePending || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil {
-			held.Leave()
-			return nil, workspacect.StoreUnavailable()
-		}
-		done := make(chan struct{})
-		s.scratchPreflight = done
-		lifetime := s.stageLifetime
-		held.Leave()
-		bounded, cancel := context.WithCancel(ctx)
-		stop := context.AfterFunc(lifetime, cancel)
-		ctx = bounded
-		defer func() {
-			stop()
-			cancel()
-			held := s.lockLedger()
-			s.scratchPreflight = nil
-			close(done)
-			held.Leave()
-		}()
-	} else {
-		held := s.lockLedger()
-		if s.selfTestRun != run || run.ledger != s || run.operation != operation || run.workspace != workspace || run.active || run.ctx.Err() != nil || s.stageClosed || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil {
-			held.Leave()
-			return nil, workspacect.StoreUnavailable()
-		}
-		run.active = true
-		run.callDone = make(chan struct{})
-		done := run.callDone
-		held.Leave()
-		bounded, cancel := context.WithCancel(ctx)
-		stop := context.AfterFunc(run.ctx, cancel)
-		ctx = bounded
-		defer func() {
-			stop()
-			cancel()
-			held := s.lockLedger()
-			run.active = false
-			close(done)
-			if run.ctx.Err() != nil {
-				run.abandonUnstartedLocked(held)
-			}
-			held.Leave()
-		}()
+	call, err := s.selftest.BeginScratch(ctx, selftestsvc.BeginScratchCommand{Run: run, OperationID: operation, Workspace: workspace})
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
 	}
-	held := s.lockLedger()
-	reserved := held.State().Reserved || (run == nil && s.selfTestRun != nil)
-	held.Leave()
-	if reserved {
+	defer call.End()
+	ctx = call.Context()
+	if reserved, _ := s.selftest.ScratchReserved(ctx, selftestsvc.ScratchReservedQuery{Run: run}); reserved.Reserved {
 		return nil, workspacect.StoreUnavailable()
 	}
 	if err := s.computer.refreshCurrentApproval(ctx); err != nil {
@@ -93,29 +50,20 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	held = s.lockLedger()
-	// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
-	if !s.stageBaseline || s.stageOwner == nil || s.stageLifetime == nil || s.stageLifetime.Err() != nil || s.stageClosed || s.stagePending || held.State().Frozen || held.State().Draining || held.State().Reserved || held.State().Retired != nil || held.Record(operation) != nil || ledgerdomain.Full(held.Len()) || s.selfTestRun != run || (run != nil && (run.ledger != s || run.operation != operation || run.workspace != workspace || run.ctx.Err() != nil)) {
-		held.Leave()
+	// One critical section rechecks every exclusion and inserts the pending
+	// record; the claim follows outside it. A refused claim is finished settled.
+	admission, err := s.selftest.AdmitScratch(ctx, selftestsvc.AdmitScratchCommand{Run: run, OperationID: operation, Attempt: selftestsvc.NewAttempt(workspace, leaf, generation)})
+	if !admission.Admitted {
 		return nil, workspacect.StoreUnavailable()
 	}
-	for _, previous := range held.Records() {
-		if !stagingPriorEligible(previous) {
-			held.Leave()
-			return nil, workspacect.StoreUnavailable()
-		}
-	}
-	record := &settingsMutationOperation{workspace: workspace, path: leaf, generation: generation, pending: true, stageScratch: true, selfTestRun: run, scratchDone: make(chan struct{})}
-	held.Insert(operation, record)
-	held.Leave()
 	finish := func(service *mutationsvc.OwnerService, err error, settled, created bool) {
-		held := s.lockLedger()
-		record.scratch, record.failure, record.pending, record.settled = service, err, false, settled
-		record.scratchCreated = created
-		close(record.scratchDone)
-		held.Leave()
+		var engine any
+		if service != nil {
+			engine = service
+		}
+		_, _ = s.selftest.FinishScratch(ctx, selftestsvc.FinishScratchCommand{OperationID: operation, Engine: engine, Failure: err, Settled: settled, Created: created})
 	}
-	if err = s.computer.claim(operation); err != nil {
+	if err != nil {
 		finish(nil, err, true, false)
 		return nil, err
 	}
@@ -136,9 +84,7 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 			settled = false
 			err = workspacect.StoreUnavailable()
 		} else {
-			held = s.lockLedger()
-			run.scratchCustody, run.scratchIdentity = stage.custody, result.Receipt.Directory
-			held.Leave()
+			_, _ = s.selftest.KeepScratchCustody(ctx, selftestsvc.KeepScratchCustodyCommand{Run: run, Custody: stage.custody, Identity: result.Receipt.Directory})
 			stage.custody = nil
 		}
 	}
@@ -158,28 +104,21 @@ func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, op
 	if s == nil || s.computer == nil || ctx == nil || ctx.Err() != nil || !state.ScratchLeaf(state.ScratchPath(operation)) || !state.Identifier(workspace, 120) || generation > state.MaxSafeInteger {
 		return nil, mutationInvalid()
 	}
-	held := s.lockLedger()
-	record := held.Record(operation)
-	var service *mutationsvc.OwnerService
-	var failure error
-	if record != nil {
-		if !record.stageScratch || record.workspace != workspace || record.path != state.ScratchPath(operation) || record.generation != generation {
-			held.Leave()
-			return nil, mutationInvalid()
-		}
-		if record.pending {
-			held.Leave()
-			return nil, workspacect.StoreUnavailable()
-		}
-		service, failure = record.scratch, record.failure
+	read, _ := s.selftest.ReadScratch(ctx, selftestsvc.ReadScratchQuery{OperationID: operation, Workspace: workspace, Generation: generation})
+	if read.Read == selftestsvc.ScratchCrossed {
+		return nil, mutationInvalid()
 	}
-	held.Leave()
+	if read.Read == selftestsvc.ScratchPending {
+		return nil, workspacect.StoreUnavailable()
+	}
+	service, _ := read.Engine.(*mutationsvc.OwnerService)
+	failure := read.Failure
 	request := mutationsvc.OwnerObservation{WorkspaceID: workspace, RelativePath: state.ScratchPath(operation)}
 	if service != nil {
 		out, err := service.Observe(ctx, request)
 		return checkedScratchObservation(operation, out, err)
 	}
-	if record != nil {
+	if read.Read == selftestsvc.ScratchEnded {
 		if failure != nil {
 			return nil, failure
 		}
