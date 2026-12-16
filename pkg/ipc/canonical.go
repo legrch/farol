@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strconv"
+	"strings"
 )
 
 // CanonicalFields reports whether every object key in raw, recursively, is the
@@ -112,12 +113,13 @@ func ExactByteArrays(raw json.RawMessage, target reflect.Type) bool {
 }
 
 // PresentFields reports whether raw gives every field of target, recursively,
-// as a present non-null value: every exported struct field by its exact name,
-// every pointer's element, and every array, slice and map element. An
-// omitted or null field decodes as its zero value, so a frame that must be
-// compared whole with an expected value could otherwise match it while
-// incomplete. It accepts no optional field; use it only on such frames.
-// Callers still check spellings and decode strictly.
+// as a present non-null value: every struct field encoding/json decodes, by
+// its exact Go name, every pointer's element, exactly a fixed array's length
+// of elements, and every slice and map element. An omitted or null field
+// decodes as its zero value, so a frame that must be compared whole with an
+// expected value could otherwise match it while incomplete. It accepts no
+// optional field; use it only on such frames. Callers still check spellings
+// and decode strictly.
 func PresentFields(raw json.RawMessage, target reflect.Type) bool {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
@@ -131,21 +133,13 @@ func PresentFields(raw json.RawMessage, target reflect.Type) bool {
 		if json.Unmarshal(raw, &object) != nil {
 			return false
 		}
-		for _, field := range reflect.VisibleFields(target) {
-			if !field.IsExported() || field.Anonymous || field.Tag.Get("json") == "-" {
-				continue
-			}
-			value, ok := object[field.Name]
-			if !ok || !PresentFields(value, field.Type) {
-				return false
-			}
-		}
+		return presentStruct(object, target)
 	case reflect.Array, reflect.Slice:
 		if target.Kind() == reflect.Slice && target.Elem().Kind() == reflect.Uint8 {
 			return true // a []byte is a base64 string
 		}
 		var elements []json.RawMessage
-		if json.Unmarshal(raw, &elements) != nil {
+		if json.Unmarshal(raw, &elements) != nil || target.Kind() == reflect.Array && len(elements) != target.Len() {
 			return false
 		}
 		for _, value := range elements {
@@ -162,6 +156,43 @@ func PresentFields(raw json.RawMessage, target reflect.Type) bool {
 			if !PresentFields(value, target.Elem()) {
 				return false
 			}
+		}
+	}
+	return true
+}
+
+// presentStruct requires every field encoding/json decodes from object by its
+// exact Go name. An untagged embedded struct, or pointer to one, is flattened
+// as encoding/json flattens it: its fields are required at this level. Any
+// other embedded field is required by its own name, and fields encoding/json
+// ignores are skipped.
+func presentStruct(object map[string]json.RawMessage, target reflect.Type) bool {
+	for i := 0; i < target.NumField(); i++ {
+		field := target.Field(i)
+		tag := field.Tag.Get("json")
+		if tag == "-" {
+			continue
+		}
+		if field.Anonymous {
+			embedded := field.Type
+			if embedded.Kind() == reflect.Pointer {
+				embedded = embedded.Elem()
+			}
+			if !field.IsExported() && embedded.Kind() != reflect.Struct {
+				continue
+			}
+			if embedded.Kind() == reflect.Struct && strings.Split(tag, ",")[0] == "" {
+				if !presentStruct(object, embedded) {
+					return false
+				}
+				continue
+			}
+		} else if !field.IsExported() {
+			continue
+		}
+		value, ok := object[field.Name]
+		if !ok || !PresentFields(value, field.Type) {
+			return false
 		}
 	}
 	return true
