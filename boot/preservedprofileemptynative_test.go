@@ -90,7 +90,7 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 	if err != nil {
 		t.Fatal(err)
 	}
-	return preservedProfileInspectionInput{Profile: launch.Profile, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: chatport.PreservedRecoverySelection{
+	return preservedProfileInspectionInput{Profile: chatport.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: chatport.PreservedRecoverySelection{
 		OperationID: freshEmptyRecoveryFixtureUUID(t),
 		Current:     chatport.PreservedRecoveryBinding{Scope: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}, ParentRoot: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: chatport.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
 		Next:        chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-empty-maintenance"}, BuildID: BuildID, HostLifetimeID: "fresh-empty-host", ChildLaunchID: "fresh-empty-child",
@@ -108,7 +108,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 	calls := 0
 	err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(in), func(v preservedProfileInspection) error {
 		calls++
-		base := chatport.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: len(v.Handoff.Stages), Incarnations: v.Lifecycle.Incarnations, RetirementPresent: true}
+		base := chatport.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: v.Handoff.Steps, Incarnations: v.Lifecycle.Incarnations, RetirementPresent: true}
 		if len(base.Incarnations) != 33 || v.Lifecycle.Retirement == nil || v.Handoff.HeadStage != chatport.HandoffTerminated {
 			t.Fatal("daily fixture lost original retired history")
 		}
@@ -204,7 +204,7 @@ func TestPreservedProfileNativeEmptySelectionKeepsExistingRefusals(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(in), func(v preservedProfileInspection) error {
-		base := chatport.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: len(v.Handoff.Stages), Incarnations: v.Lifecycle.Incarnations}
+		base := chatport.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: v.Handoff.Steps, Incarnations: v.Lifecycle.Incarnations}
 		unknown := base
 		unknown.ResultsUnresolved = true
 		if plan, err := selectPreservedProfilePlan(v.Plan.Selection, unknown, v.Handoff.EmptyHead, nil); err != nil || plan == nil || !plan.RetainsUnresolvedResults {
@@ -283,9 +283,9 @@ func testPreservedEmptyPreparation(t *testing.T, retired bool) {
 			var original map[string]emptyRecoveryFile
 			if err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(in), func(v preservedProfileInspection) error {
 				in.Selection = v.Plan.Selection
-				oldChat = v.Chat
+				oldChat = NativeRoot(v.Chat)
 				var err error
-				original, err = emptyRecoveryArchiveFiles(ctx, v.Chat)
+				original, err = emptyRecoveryArchiveFiles(ctx, NativeRoot(v.Chat))
 				return err
 			}); err != nil {
 				t.Fatal(err)

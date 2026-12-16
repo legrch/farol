@@ -257,3 +257,8 @@ type RecoveryHandoffs interface {
 type InterruptedRecoveryPlanner interface {
 	Select(InterruptedRetirementSelection, InterruptedRetirementObservation, EmptyRecoveryRecordValidator) (*EmptyRecoveryPlan, error)
 }
+
+// EmptyRecoveryPlanner selects the plan of a consumed empty Chat.
+type EmptyRecoveryPlanner interface {
+	Select(EmptyRecoverySelection, EmptyRecoveryObservation, EmptyRecoveryRecordValidator) (*EmptyRecoveryPlan, error)
+}

@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -9,8 +10,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
 func TestDecodeIsStrictAndCanonical(t *testing.T) {
@@ -108,4 +111,79 @@ func malformedSelections(fields []string) map[string]string {
 		}
 	}
 	return selections
+}
+
+// acknowledgementCases are host acknowledgement lines for prepared, each with
+// the publication the host step returns and its error.
+func acknowledgementCases(t *testing.T) map[string]struct {
+	line string
+	host port.HandoffPublication
+	err  error
+} {
+	t.Helper()
+	exact := ackLine(t, prepared)
+	crossed := prepared
+	crossed.HandoffID = "other"
+	digestField := `"ReceiptDigest":` + digest(prepared.ReceiptDigest)
+	if !strings.Contains(exact, digestField) || !strings.Contains(exact, `"HandoffID":"handoff",`) {
+		t.Fatal("publication encoding changed")
+	}
+	unknown := port.HandoffPublication{}
+	return map[string]struct {
+		line string
+		host port.HandoffPublication
+		err  error
+	}{
+		"exact":         {exact, prepared, nil},
+		"missing field": {strings.Replace(exact, `"HandoffID":"handoff",`, "", 1), unknown, handoff.Unknown},
+		"short digest":  {strings.Replace(exact, digestField, `"ReceiptDigest":`+malformedDigests(prepared.ReceiptDigest)["truncated"], 1), unknown, handoff.Unknown},
+		"unknown field": {strings.Replace(exact, `{"Publication"`, `{"Other":1,"Publication"`, 1), unknown, handoff.Unknown},
+		"extra value":   {strings.TrimSuffix(exact, "\n") + " {}\n", unknown, handoff.Unknown},
+		"over-length":   {`{"Publication":{"HandoffID":"` + strings.Repeat("x", 4096) + `"}}` + "\n", unknown, handoff.Unknown},
+		"crossed":       {ackLine(t, crossed), crossed, nil},
+	}
+}
+
+func TestAcknowledgeReadsOnlyAnExactCompleteLine(t *testing.T) {
+	for name, c := range acknowledgementCases(t) {
+		got, err := acknowledge(bufio.NewReader(strings.NewReader(c.line)))
+		if got != c.host || err != c.err {
+			t.Errorf("%s: acknowledge = %+v, %v", name, got, err)
+		}
+	}
+	for name, raw := range map[string]string{"eof": "", "no newline": strings.TrimSuffix(ackLine(t, prepared), "\n"), "not json": "not json\n", "alias": strings.Replace(ackLine(t, prepared), `"Publication"`, `"publication"`, 1)} {
+		if got, err := acknowledge(bufio.NewReader(strings.NewReader(raw))); got != (port.HandoffPublication{}) || err != handoff.Unknown {
+			t.Errorf("%s: acknowledge = %+v, %v", name, got, err)
+		}
+	}
+}
+
+// One malformed acknowledgement set through both preparations: each keeps
+// its own diagnostic and its own published line, and only the exact
+// publication is acknowledged.
+func TestBothPreparationsShareTheAcknowledgementOutcomes(t *testing.T) {
+	for name, c := range acknowledgementCases(t) {
+		wantCode, lines := 1, 1
+		if name == "exact" {
+			wantCode, lines = 0, 2
+		}
+		out := &stream{Buffer: &bytes.Buffer{}}
+		code, diagnostics, host, err := run(t, "{}\n"+c.line, out, time.Now())
+		wantDiagnostics := "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"
+		if wantCode == 0 {
+			wantDiagnostics = ""
+		}
+		if code != wantCode || diagnostics != wantDiagnostics || host != c.host || err != c.err || strings.Count(out.String(), "\n") != lines || !strings.HasPrefix(out.String(), `{"schema":"farol-empty-recovery-prepared/1"`) {
+			t.Errorf("empty %s: exit %d, %q, host %+v, %v, output %q", name, code, diagnostics, host, err, out.String())
+		}
+		out = &stream{Buffer: &bytes.Buffer{}}
+		r := runPreserved(t, prepared, "{}\n"+c.line, out)
+		wantDiagnostics = "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"
+		if wantCode == 0 {
+			wantDiagnostics = ""
+		}
+		if r.code != wantCode || r.diagnostics != wantDiagnostics || r.host != c.host || r.hostErr != c.err || strings.Count(out.String(), "\n") != lines || !strings.HasPrefix(out.String(), `{"schema":"farol-preserved-recovery-prepared/1"`) {
+			t.Errorf("preserved %s: %+v, output %q", name, r, out.String())
+		}
+	}
 }

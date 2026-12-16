@@ -18,8 +18,6 @@ const (
 	ProfileUnavailable    = profile.Unavailable
 	ProfileUnsupported    = profile.Unsupported
 	ProfileCleanupUnknown = profile.CleanupUnknown
-
-	profileOpenFlags = profile.OpenFlags
 )
 
 // QualifiedProfile copies share one descriptor owner. The zero value and nil

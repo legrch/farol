@@ -60,6 +60,16 @@ func Select(s port.EmptyRecoverySelection, o port.EmptyRecoveryObservation, vali
 	return &port.EmptyRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID}, nil
 }
 
+// Planner lends Select to another recovery as its port.
+type Planner struct{}
+
+var _ port.EmptyRecoveryPlanner = Planner{}
+
+// Select applies the package's Select unchanged.
+func (Planner) Select(s port.EmptyRecoverySelection, o port.EmptyRecoveryObservation, validator port.EmptyRecoveryRecordValidator) (*port.EmptyRecoveryPlan, error) {
+	return Select(s, o, validator)
+}
+
 func copyRecord(r port.HandoffRecord) port.HandoffRecord {
 	r.Receipt.Write = port.CopyRetirement(r.Receipt.Write)
 	if r.ACK != nil {

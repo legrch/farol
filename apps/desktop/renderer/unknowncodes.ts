@@ -129,6 +129,10 @@ export const unknownCodes = [
   "CHAT_HANDOFF_UNKNOWN",
   // An empty recovery preparation may have published before it failed.
   "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
+  // A preserved recovery preparation may have published before it failed.
+  "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
+  // A preserved observation exit 1 does not confirm what it observed.
+  "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED",
   "CHAT_JOURNAL_UNKNOWN",
   "CHAT_LIFECYCLE_SOURCE_INCOMPLETE",
   "CHAT_LIFECYCLE_UNSETTLED",
