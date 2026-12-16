@@ -1,0 +1,78 @@
+package inspection
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"strconv"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/transport/cli"
+)
+
+// TerminalName is the exact first argument of the terminal record.
+const TerminalName = "record-native-terminal"
+
+// TerminalTimeout bounds the terminal record.
+const TerminalTimeout = 2 * time.Second
+
+// NewTerminal returns the record-native-terminal command; see RunTerminal.
+func NewTerminal(d Dependencies) cli.Command {
+	return cli.Command{Name: TerminalName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		return RunTerminal(d, args, in, out, diagnostics)
+	}}
+}
+
+// RunTerminal records the trusted host's terminal facts after the original
+// exact child ended. Flags print their usage to diagnostics on a parse error;
+// any invalid flag or observation exits 2, otherwise silently. The deadline
+// starts after parsing. The acknowledgement is one JSON line on out; a refused
+// or unknown record exits 1 with "farol terminal record: refused or unknown".
+func RunTerminal(d Dependencies, args []string, in io.Reader, out io.Writer, diagnostics io.Writer) int {
+	flags := flag.NewFlagSet(TerminalName, flag.ContinueOnError)
+	flags.SetOutput(diagnostics)
+	profile := flags.String("profile", "", "exact backend profile ID")
+	root := flags.String("profile-root", "", "selected existing physical private profile root")
+	device := flags.String("profile-device", "", "selected root device, canonical decimal")
+	inode := flags.String("profile-inode", "", "selected root inode, canonical decimal")
+	if flags.Parse(args) != nil || flags.NArg() != 0 {
+		return 2
+	}
+	dev, err := strconv.ParseUint(*device, 10, 64)
+	if err != nil || dev == 0 || strconv.FormatUint(dev, 10) != *device {
+		return 2
+	}
+	ino, err := strconv.ParseUint(*inode, 10, 64)
+	if err != nil || ino == 0 || strconv.FormatUint(ino, 10) != *inode {
+		return 2
+	}
+	raw, err := limit.Read(in, 8192)
+	if err != nil || ipc.ValidateJSON(raw) != nil || wire.Validate("CoreTerminalObservation", raw) != nil {
+		return 2
+	}
+	var observation wire.CoreTerminalObservation
+	if json.Unmarshal(raw, &observation) != nil || d.Record == nil {
+		return 2
+	}
+	ctx, cancel := d.deadline(TerminalTimeout)
+	defer cancel()
+	if _, err := d.Record(ctx, inspection.RecordCommand{
+		Profile: port.RecoveryProfile{ProfileID: *profile, Root: *root, Device: dev, Inode: ino},
+		Observation: port.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
+			BackendGeneration: observation.BackendGeneration, HostLifetimeID: observation.HostLifetimeId, ChildLaunchID: observation.ChildLaunchId,
+			ExitCode: observation.ExitCode, Signal: observation.Signal, Forced: observation.Forced},
+		Acknowledge: func(a port.RecoveryAcknowledgement) error {
+			return cli.Line(out, wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
+		},
+	}); err != nil {
+		fmt.Fprintln(diagnostics, "farol terminal record: refused or unknown")
+		return 1
+	}
+	return 0
+}

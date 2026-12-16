@@ -3,18 +3,42 @@
 package boot
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chatport "github.com/legrch/farol/modules/chat/app/port"
+	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
+	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"golang.org/x/sys/unix"
 )
+
+// recordNativeTerminal runs the composed terminal record under its former boot
+// name and signature; the native fixtures record their terminal facts with it.
+func recordNativeTerminal(ctx context.Context, profile ProfileBinding, in wire.CoreTerminalObservation, acknowledge func(wire.CoreRetirementAcknowledged) error) error {
+	var reply func(chatport.RecoveryAcknowledgement) error
+	if acknowledge != nil {
+		reply = func(a chatport.RecoveryAcknowledgement) error {
+			return acknowledge(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
+		}
+	}
+	_, err := chatInspection().Record(ctx, chatinspection.RecordCommand{Profile: chatport.RecoveryProfile(profile), Acknowledge: reply,
+		Observation: chatport.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
+			HostLifetimeID: in.HostLifetimeId, ChildLaunchID: in.ChildLaunchId, ExitCode: in.ExitCode, Signal: in.Signal, Forced: in.Forced}})
+	return err
+}
 
 // Real disposable native stores and boot composition; terminal facts are explicit
 // fixtures here. Actual child close/recorder is covered by the TS host integration.
@@ -205,5 +229,234 @@ func TestNativeRetirementRefusesForcedTerminalAndMalformedDigest(t *testing.T) {
 				t.Fatal("invalid terminal was published")
 			}
 		})
+	}
+}
+
+// terminalCommandArgs are the host recorder's exact arguments for launch.
+func terminalCommandArgs(launch NativeLaunch) []string {
+	return []string{"record-native-terminal", "--profile", launch.Profile.ProfileID, "--profile-root", launch.Profile.Root, "--profile-device", strconv.FormatUint(launch.Profile.Device, 10), "--profile-inode", strconv.FormatUint(launch.Profile.Inode, 10)}
+}
+
+// terminalCommandResult is one record-native-terminal return over real pipes.
+type terminalCommandResult struct {
+	code                int
+	stdout, diagnostics string
+	elapsed             time.Duration
+}
+
+// runTerminalCommand runs record-native-terminal through Run with the
+// observation on standard input and stdout on a real pipe the test drains
+// after drainAfter (0: at once). With vanish the read end is closed first;
+// with fill the pipe is full when the command starts. The descriptor table
+// after the return is the one before it, by number and identity.
+func runTerminalCommand(t *testing.T, launch NativeLaunch, observation wire.CoreTerminalObservation, out string, drainAfter time.Duration) terminalCommandResult {
+	t.Helper()
+	raw, err := json.Marshal(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, output, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	defer output.Close()
+	prefill := 0
+	switch out {
+	case "vanish":
+		if err := host.Close(); err != nil {
+			t.Fatal(err)
+		}
+	case "fill":
+		chunk := bytes.Repeat([]byte{'x'}, 4096)
+		for {
+			if err := output.SetWriteDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
+				t.Fatal(err)
+			}
+			n, err := output.Write(chunk)
+			prefill += n
+			if err != nil {
+				break
+			}
+		}
+		if err := output.SetWriteDeadline(time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drained := make(chan []byte, 1)
+	if out != "vanish" {
+		go func() {
+			time.Sleep(drainAfter)
+			data, _ := io.ReadAll(host)
+			drained <- data
+		}()
+	}
+	var sink io.WriteCloser = output
+	if out == "short" {
+		sink = terminalShortCloser{}
+	}
+	var diagnostics bytes.Buffer
+	before, beforeErr := preservedDescriptors()
+	started := time.Now()
+	code := Run(terminalCommandArgs(launch), io.NopCloser(bytes.NewReader(raw)), sink, &diagnostics)
+	elapsed := time.Since(started)
+	after, afterErr := preservedDescriptors()
+	if err := errors.Join(beforeErr, afterErr); err != nil {
+		t.Fatal(err)
+	}
+	requireSameDescriptors(t, before, after, nil)
+	result := terminalCommandResult{code: code, diagnostics: diagnostics.String(), elapsed: elapsed}
+	if out != "vanish" {
+		if err := output.Close(); err != nil {
+			t.Fatal(err)
+		}
+		data := <-drained
+		if len(data) < prefill {
+			t.Fatal("prefill lost", len(data), prefill)
+		}
+		result.stdout = string(data[prefill:])
+	}
+	return result
+}
+
+type terminalShortCloser struct{}
+
+func (terminalShortCloser) Write(p []byte) (int, error) { return len(p) - 1, nil }
+func (terminalShortCloser) Close() error                { return nil }
+
+// terminalHead reads the durable handoff head of the closed profile.
+func terminalHead(t *testing.T, launch NativeLaunch, generation string) handoffrepo.ClosedInspection {
+	t.Helper()
+	qualified, err := QualifyProfile(launch.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer qualified.Close()
+	_, chat, err := qualified.Roots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, chat), chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation})
+	if err != nil {
+		t.Fatal("terminated head unavailable", err)
+	}
+	defer lease.Close()
+	value, err := lease.Observation()
+	if err != nil || lease.Verify() != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
+// record-native-terminal through Run over real pipes. The exact
+// CoreRetirementAcknowledged line is written once, after the terminal record
+// is durable, and the command exits 0. Replaying the same observation refuses
+// (exit 1, the diagnostic line, nothing on stdout) and leaves the head as it
+// was. A vanished or short observer, or a full one that takes the line only
+// after the 2 s deadline (the line then arrives whole), exits 1 and fences the
+// store: the exact record no longer succeeds and the next lifetime refuses. A
+// crossed or malformed observation refuses with exit 1 and nothing on stdout
+// and leaves the store unfenced: the exact record still succeeds afterwards.
+// Every return leaves the descriptor table as it found it.
+func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
+	refused := "farol terminal record: refused or unknown\n"
+	for _, kind := range []string{"exact", "vanished", "short", "full", "crossed-ack", "crossed-receipt", "crossed-handoff", "crossed-host", "crossed-generation", "zero-ack", "upper-ack", "short-receipt", "exit-leading-zero", "exit-range", "exit-unknown", "exit-nonzero", "signal", "forced"} {
+		t.Run(kind, func(t *testing.T) {
+			launch, runtime := retirementFixture(t)
+			observation := preparedTerminal(t, runtime)
+			exact := observation
+			ackLine := fmt.Sprintf(`{"handoffId":%q,"receiptDigest":%q,"ackDigest":%q}`+"\n", exact.HandoffId, exact.ReceiptDigest, exact.AckDigest)
+			out, drain := "pipe", time.Duration(0)
+			switch kind {
+			case "vanished":
+				out = "vanish"
+			case "short":
+				out = "short"
+			case "full":
+				out, drain = "fill", 2500*time.Millisecond
+			case "crossed-ack":
+				observation.AckDigest = strings.Repeat("ab", 32)
+			case "crossed-receipt":
+				observation.ReceiptDigest = strings.Repeat("ab", 32)
+			case "crossed-handoff":
+				observation.HandoffId = "handoff-other"
+			case "crossed-host":
+				observation.HostLifetimeId = "host-other"
+			case "crossed-generation":
+				observation.BackendGeneration = "generation-other"
+			case "zero-ack":
+				observation.AckDigest = strings.Repeat("0", 64)
+			case "upper-ack":
+				observation.AckDigest = strings.ToUpper(observation.AckDigest)
+			case "short-receipt":
+				observation.ReceiptDigest = observation.ReceiptDigest[:62]
+			case "exit-leading-zero":
+				observation.ExitCode = "00"
+			case "exit-range":
+				observation.ExitCode = "2147483648"
+			case "exit-unknown":
+				observation.ExitCode = ""
+			case "exit-nonzero":
+				observation.ExitCode = "1"
+			case "signal":
+				observation.Signal = "SIGTERM"
+			case "forced":
+				observation.Forced = true
+			}
+			got := runTerminalCommand(t, launch, observation, out, drain)
+			t.Logf("%s: exit %d after %s", kind, got.code, got.elapsed)
+			switch kind {
+			case "exact":
+				if got.code != 0 || got.diagnostics != "" || got.stdout != ackLine {
+					t.Fatalf("exit %d, stdout %q, diagnostics %q", got.code, got.stdout, got.diagnostics)
+				}
+				head := terminalHead(t, launch, exact.BackendGeneration)
+				terminal := head.Head.Record.Terminal
+				if head.HeadStage != chatport.HandoffTerminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != chatport.HandoffGracefulStop || terminal.Kind != chatport.HandoffNormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
+					t.Fatal("terminal record not durable as observed", head.HeadStage)
+				}
+				replay := runTerminalCommand(t, launch, exact, "pipe", 0)
+				if replay.code != 1 || replay.stdout != "" || replay.diagnostics != refused {
+					t.Fatalf("replay: exit %d, stdout %q, diagnostics %q", replay.code, replay.stdout, replay.diagnostics)
+				}
+				if again := terminalHead(t, launch, exact.BackendGeneration); again.HeadDigest != head.HeadDigest || len(again.Stages) != len(head.Stages) {
+					t.Fatal("replay changed the durable head")
+				}
+				return
+			case "vanished", "short", "full":
+				wantStdout := ""
+				if kind == "full" {
+					wantStdout = ackLine
+					if got.elapsed < 2*time.Second {
+						t.Fatal("full observer returned before the deadline", got.elapsed)
+					}
+				}
+				if got.code != 1 || got.diagnostics != refused || got.stdout != wantStdout {
+					t.Fatalf("exit %d, stdout %q, diagnostics %q", got.code, got.stdout, got.diagnostics)
+				}
+				if again := runTerminalCommand(t, launch, exact, "pipe", 0); again.code != 1 || again.stdout != "" || again.diagnostics != refused {
+					t.Fatalf("fenced store recorded: exit %d, stdout %q", again.code, again.stdout)
+				}
+				launch.StoreMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "open", "host-2", "child-2", true
+				next, err := NewNativeRuntime(context.Background(), launch, "generation-2")
+				if next != nil {
+					next.Close()
+					t.Fatal("fenced store reopened")
+				}
+				if err == nil {
+					t.Fatal("missing refusal")
+				}
+				return
+			}
+			if got.code != 1 || got.stdout != "" || got.diagnostics != refused {
+				t.Fatalf("exit %d, stdout %q, diagnostics %q", got.code, got.stdout, got.diagnostics)
+			}
+			if after := runTerminalCommand(t, launch, exact, "pipe", 0); after.code != 0 || after.stdout != ackLine {
+				t.Fatalf("refusal fenced the store: exit %d, stdout %q, diagnostics %q", after.code, after.stdout, after.diagnostics)
+			}
+		})
+		if t.Failed() {
+			return
+		}
 	}
 }

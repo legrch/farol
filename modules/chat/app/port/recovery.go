@@ -142,6 +142,7 @@ type RecoveryLifecycleObservation struct {
 	Scope          JournalScope
 	Root           JournalRoot
 	SnapshotDigest [32]byte
+	Revision       uint64
 	Incarnations   []string
 	Retirement     *RetirementWrite
 }
@@ -159,7 +160,9 @@ type RecoveryLifecycleInspection struct {
 	Scope                 JournalScope
 	Root                  JournalRoot
 	SnapshotDigest        [32]byte
+	Version               int
 	WriteCount, TurnCount int
+	PlanCount             int
 	Incarnations          []string
 	Retirement            *RecoveryLifecycleRetirement
 }

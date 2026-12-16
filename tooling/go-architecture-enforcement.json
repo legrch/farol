@@ -210,22 +210,12 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/nativeinspection.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/nativeretirement.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/nativeruntime.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/nativeterminal.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -451,16 +441,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/tasksurface.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/terminatedinspectioncommand.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/terminatedprofileinspection.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -926,21 +906,9 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeinspection.go",
-      "detail": "conditions other than err != nil",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeinspection.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeretirement.go",
       "detail": "conditions other than err != nil",
-      "amount": 15
+      "amount": 13
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -953,12 +921,6 @@
       "file": "boot/nativeruntime.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeterminal.go",
-      "detail": "conditions other than err != nil",
-      "amount": 12
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1426,42 +1388,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/tasksurface.go",
       "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/terminatedinspectioncommand.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/terminatedinspectioncommand.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/terminatedinspectioncommand.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/terminatedprofileinspection.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/terminatedprofileinspection.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/terminatedprofileinspection.go",
-      "detail": "top-level types beyond one namespace type",
       "amount": 1
     },
     {
@@ -2274,16 +2200,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/terminatedinspectioncommand_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/terminatedprofileinspection_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/terminatedprofileinspectionnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2544,11 +2460,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/nativeinspection.go",
-      "detail": "File name outside the admitted vocabulary: nativeinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/nativeretirement.go",
       "detail": "File name outside the admitted vocabulary: nativeretirement"
     },
@@ -2556,11 +2467,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/nativeruntime.go",
       "detail": "File name outside the admitted vocabulary: nativeruntime"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/nativeterminal.go",
-      "detail": "File name outside the admitted vocabulary: nativeterminal"
     },
     {
       "code": "GO_FILE_WORD",
@@ -2776,16 +2682,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/tasksurface.go",
       "detail": "File name outside the admitted vocabulary: tasksurface"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/terminatedinspectioncommand.go",
-      "detail": "File name outside the admitted vocabulary: terminatedinspectioncommand"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/terminatedprofileinspection.go",
-      "detail": "File name outside the admitted vocabulary: terminatedprofileinspection"
     },
     {
       "code": "GO_FILE_WORD",

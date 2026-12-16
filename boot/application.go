@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	"github.com/legrch/farol/modules/release/app/services/execution"
 	"github.com/legrch/farol/modules/release/app/services/helperinput"
@@ -95,13 +96,9 @@ func oneShotCommands() (cli.Table, error) {
 		recoverycommand.NewInspect(chatRecovery()),
 		recoverycommand.NewInspectPrepared(chatRecovery()),
 		recoverycommand.NewPrepareInstalled(chatRecovery()),
-		cli.Command{Name: "inspect-native-state", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runNativeStateInspection(args, out, diagnostics, inspectNativeState)
-		}},
-		cli.Command{Name: "inspect-terminated-profile", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runTerminatedProfileInspection(args, in, out, diagnostics, inspectTerminatedProfile)
-		}},
-		cli.Command{Name: "record-native-terminal", Run: runNativeTerminal},
+		inspectioncommand.NewState(chatInspection()),
+		inspectioncommand.NewTerminated(chatInspection()),
+		inspectioncommand.NewTerminal(chatInspection()),
 		installcommand.New(installcommand.Dependencies{Swap: installapp.New(installapp.Dependencies{Host: installnative.Host{}, Files: installnative.Files{}, Profile: installnative.Profile{}, Processes: installnative.Processes{}}).Swap}),
 	)
 }

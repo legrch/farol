@@ -6,9 +6,7 @@ package recovery
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"reflect"
 	"time"
@@ -18,6 +16,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // Timeout bounds every recovery command; each command starts it at the moment
@@ -64,31 +63,11 @@ type Dependencies struct {
 	Now func() time.Time
 }
 
-// decode strictly decodes one canonical JSON value of T: valid JSON, exact
-// field spellings, every digest exactly its length of bytes, no unknown field
-// and nothing after the value.
-func decode[T any](raw []byte, value *T) bool {
-	if ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[T]()) || !ipc.ExactByteArrays(raw, reflect.TypeFor[T]()) {
-		return false
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	return d.Decode(value) == nil && d.Decode(new(any)) == io.EOF
-}
+// decode is ipc.Decode, kept under the name the family's files and tests use.
+func decode[T any](raw []byte, value *T) bool { return ipc.Decode(raw, value) }
 
-// line writes value as one JSON line; a short write is io.ErrShortWrite.
-func line(out io.Writer, value any) error {
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	encoded = append(encoded, '\n')
-	n, err := out.Write(encoded)
-	if err == nil && n != len(encoded) {
-		err = io.ErrShortWrite
-	}
-	return err
-}
+// line is cli.Line, kept under the name the family's files and tests use.
+func line(out io.Writer, value any) error { return cli.Line(out, value) }
 
 // selected reports whether a decoded selection left its profile to the flags.
 func selected(in port.EmptyRecoveryInput) bool { return in.Profile == (port.RecoveryProfile{}) }
