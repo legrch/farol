@@ -2,11 +2,14 @@ package boot
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func TestSelfTestParentGateExcludesConcurrentAndUnknown(t *testing.T) {
@@ -279,4 +282,91 @@ func TestRuntimeCloseJoinsSelfTestCollectorsAsToday(t *testing.T) {
 			})
 		})
 	}
+}
+
+// closeLog records the order of the self-test phases runtime Close reaches.
+type closeLog struct {
+	mu      sync.Mutex
+	entries []string
+}
+
+func (l *closeLog) add(entry string) {
+	l.mu.Lock()
+	l.entries = append(l.entries, entry)
+	l.mu.Unlock()
+}
+func (l *closeLog) read() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Join(l.entries, ",")
+}
+
+type closeLogCustody struct{ log *closeLog }
+
+func (c closeLogCustody) Check(mutation.DirectoryIdentity) error { return nil }
+func (c closeLogCustody) Close() error                           { c.log.add("custody close"); return nil }
+
+// Runtime Close runs the self-test phases in one order: close stage admission
+// and cancel the run, stop the parent, close the stage owner, join the stage,
+// wait for the parent, close the run's custody and, after the connector,
+// join the parent's collectors. Pinned before the self-test state leaves boot.
+func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const run = "00000000-0000-4000-8000-000000000001"
+		ids, _ := selfTestIDsV2(run)
+		log := &closeLog{}
+		collector, stageDone, ownerActive := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
+			ids.quick: {process: processsvc.Fixture{CollectionDone: collector}.Attempt()},
+		})
+		if !ledger.beginSelfTestParent(run, func() { log.add("parent cancel") }) {
+			t.Fatal("parent refused")
+		}
+		owner := &computerStageOwner{active: ownerActive}
+		underLedgerGate(ledger, func() {
+			ledger.stageOwner, ledger.stagePending, ledger.stageDone = owner, true, stageDone
+			ledger.selfTestRun = &selfTestRunLease{cancel: func() { log.add("run cancel") }, scratchCustody: closeLogCustody{log: log}}
+		})
+		rt := &NativeRuntime{mutations: ledger, stageOwner: owner}
+		closed := make(chan error, 1)
+		go func() { closed <- rt.Close() }()
+		step := func(name, want string) {
+			t.Helper()
+			synctest.Wait()
+			if got := log.read(); got != want {
+				t.Fatalf("%s: phases %q, want %q", name, got, want)
+			}
+			select {
+			case err := <-closed:
+				t.Fatal(name, ": close returned early", err)
+			default:
+			}
+		}
+		step("stage owner", "run cancel,parent cancel")
+		ledger.fixture().Gate().Lock()
+		closing := ledger.stageClosed
+		ledger.fixture().Gate().Unlock()
+		owner.mu.Lock()
+		ownerClosing := owner.closed
+		owner.mu.Unlock()
+		if !closing || !ownerClosing {
+			t.Fatal("admission or stage owner not closed first", closing, ownerClosing)
+		}
+		close(ownerActive)
+		step("stage join", "run cancel,parent cancel")
+		close(stageDone)
+		step("parent wait", "run cancel,parent cancel")
+		ledger.selfTestParent.finish(true)
+		step("collectors", "run cancel,parent cancel,custody close")
+		close(collector)
+		synctest.Wait()
+		select {
+		case err := <-closed:
+			if err != nil {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("close did not return after the collectors")
+		}
+	})
 }
