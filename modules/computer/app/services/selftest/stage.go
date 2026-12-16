@@ -10,7 +10,12 @@ import (
 
 // Stage is one staging attempt's admission gate, held until Release. Native
 // use is synchronous and one-shot; cancellation never releases the gate.
-type Stage struct {
+// Every copy of a Stage is the same lease: its state lives behind one
+// shared pointer, so a copy can neither run nor release it a second time.
+type Stage struct{ l *lease }
+
+// lease is a Stage's one-shot state.
+type lease struct {
 	gate        Gate
 	v           *Service
 	owner       StageOwner
@@ -46,7 +51,7 @@ func (v *Service) BeginStage(ctx context.Context, cmd BeginStageCommand) (*Begin
 		return nil, ErrUnavailable
 	}
 	s := v.s
-	var lease *Stage
+	var held *Stage
 	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
 		if !s.staging() || s.stagePending || s.closed(h.State()) || ctx.Err() != nil {
 			return
@@ -69,20 +74,21 @@ func (v *Service) BeginStage(ctx context.Context, cmd BeginStageCommand) (*Begin
 		s.stageDone = done
 		bounded, cancel := context.WithCancel(ctx)
 		stop := v.after(s.lifetime, cancel)
-		lease = &Stage{gate: gate, v: v, owner: s.owner, ctx: bounded, cancel: cancel, stop: stop, gateDone: done}
+		held = &Stage{l: &lease{gate: gate, v: v, owner: s.owner, ctx: bounded, cancel: cancel, stop: stop, gateDone: done}}
 	})
-	if lease == nil {
+	if held == nil {
 		return nil, ErrUnavailable
 	}
-	return &BeginStageResult{Stage: lease}, nil
+	return &BeginStageResult{Stage: held}, nil
 }
 
 // Run lends the stage owner's descriptor to use. It may be entered once, and
 // cannot race a release or be reentered.
-func (l *Stage) Run(use func(context.Context, int, port.Root) error) error {
-	if l == nil || use == nil {
+func (st *Stage) Run(use func(context.Context, int, port.Root) error) error {
+	if st == nil || st.l == nil || use == nil {
 		return ErrUnavailable
 	}
+	l := st.l
 	l.gate.Lock()
 	if l.releasing || l.runDone != nil {
 		l.gate.Unlock()
@@ -96,19 +102,20 @@ func (l *Stage) Run(use func(context.Context, int, port.Root) error) error {
 }
 
 // Cancel cancels the attempt's context; it never releases the gate.
-func (l *Stage) Cancel() {
-	if l != nil {
-		l.cancel()
+func (st *Stage) Cancel() {
+	if st != nil && st.l != nil {
+		st.l.cancel()
 	}
 }
 
 // Release is idempotent and joins a running native attempt. The owner calls
 // it only after terminal Save; it never executes native work or journal
 // writes. Its own Gate is released before it takes L.
-func (l *Stage) Release() {
-	if l == nil {
+func (st *Stage) Release() {
+	if st == nil || st.l == nil {
 		return
 	}
+	l := st.l
 	l.gate.Lock()
 	if l.releaseDone != nil {
 		done := l.releaseDone

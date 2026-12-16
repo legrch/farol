@@ -116,10 +116,10 @@ func (f StageOwnerFunc) Run(ctx context.Context, use func(context.Context, int, 
 }
 
 // SetStageOwner replaces the stage owner a lease lends from.
-func SetStageOwner(l *Stage, owner StageOwner) { l.owner = owner }
+func SetStageOwner(l *Stage, owner StageOwner) { l.l.owner = owner }
 
 // StageContext is a lease's bounded context.
-func StageContext(l *Stage) context.Context { return l.ctx }
+func StageContext(l *Stage) context.Context { return l.l.ctx }
 
 // AbandonFixture abandons run through the service that began it.
 func AbandonFixture(run *Run) error {

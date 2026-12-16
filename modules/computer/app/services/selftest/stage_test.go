@@ -185,3 +185,25 @@ func TestStageReleaseJoinsARunningUse(t *testing.T) {
 		}
 	})
 }
+
+func TestStageCopiesShareOneLease(t *testing.T) {
+	h := newHarness(t, context.Background())
+	h.admit(t, nil, original)
+	out, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := *out.Stage
+	use := func(context.Context, int, port.Root) error { return nil }
+	if err := out.Stage.Run(use); err != nil {
+		t.Fatal(err)
+	}
+	if err := copied.Run(use); !errors.Is(err, ErrUnavailable) || h.owner.runs != 1 {
+		t.Fatal("a copy ran the lease again", err, h.owner.runs)
+	}
+	copied.Release()
+	out.Stage.Release()
+	if h.v.s.stagePending || h.v.s.stageDone != nil {
+		t.Fatal("stage kept after release")
+	}
+}
