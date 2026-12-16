@@ -308,72 +308,151 @@ type closeLogCustody struct{ log *closeLog }
 func (c closeLogCustody) Check(mutation.DirectoryIdentity) error { return nil }
 func (c closeLogCustody) Close() error                           { c.log.add("custody close"); return nil }
 
+// closeLogGate is the diagnostic parent's Gate, logging every entry before
+// it locks: the parent wait, the collectors' read of the original parent and
+// every other parent operation enter through it.
+type closeLogGate struct {
+	mu  sync.Mutex
+	log *closeLog
+}
+
+func (g *closeLogGate) Lock()   { g.log.add("parent gate"); g.mu.Lock() }
+func (g *closeLogGate) Unlock() { g.mu.Unlock() }
+
+// closeFixture is a runtime whose Close the order pins drive: a connector
+// whose endpoint close blocks until release, a parent whose Gate logs, a
+// held stage, a run keeping custody that logs its close, and the original
+// parent's quick shell check with its collector still running.
+type closeFixture struct {
+	rt                                *NativeRuntime
+	log                               *closeLog
+	owner                             *computerStageOwner
+	ownerActive, stageDone, collector chan struct{}
+	shutdownEntered, shutdownRelease  chan struct{}
+	closed                            chan error
+}
+
+func newCloseFixture(t *testing.T) *closeFixture {
+	t.Helper()
+	const run = "00000000-0000-4000-8000-000000000001"
+	ids, _ := selfTestIDsV2(run)
+	f := &closeFixture{log: &closeLog{}, ownerActive: make(chan struct{}), stageDone: make(chan struct{}), collector: make(chan struct{}),
+		shutdownEntered: make(chan struct{}), shutdownRelease: make(chan struct{}), closed: make(chan error, 1)}
+	connector, _, _, _, _ := connectorMutationFixture(t)
+	endpoint := connectorEndpointOf(t, connector)
+	endpoint.closing, endpoint.release = f.shutdownEntered, f.shutdownRelease
+	ledger := connector.mutations
+	underLedgerGate(ledger, func() {
+		ledger.fixture().Records()[ids.quick] = &settingsMutationOperation{process: processsvc.Fixture{CollectionDone: f.collector}.Attempt()}
+	})
+	if !ledger.beginSelfTestParent(run, func() { f.log.add("parent cancel") }) {
+		t.Fatal("parent refused")
+	}
+	selftestsvc.SetParentGate(ledger.selftest, &closeLogGate{log: f.log})
+	f.owner = &computerStageOwner{active: f.ownerActive}
+	underLedgerGate(ledger, func() {
+		state := ledger.staging()
+		state.SetStagePending(true)
+		state.SetStageDone(f.stageDone)
+		held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { f.log.add("run cancel") })
+		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeLogCustody{log: f.log} })
+		state.SetRun(held)
+	})
+	f.rt = &NativeRuntime{mutations: ledger, stageOwner: f.owner, connector: connector}
+	return f
+}
+
+func (f *closeFixture) start() { go func() { f.closed <- f.rt.Close() }() }
+
+// step waits until Close blocks again and checks the phases it reached,
+// whether the connector shutdown was entered, and that Close has not
+// returned.
+func (f *closeFixture) step(t *testing.T, name, want string, shutdown bool) {
+	t.Helper()
+	synctest.Wait()
+	if got := f.log.read(); got != want {
+		t.Fatalf("%s: phases %q, want %q", name, got, want)
+	}
+	select {
+	case <-f.shutdownEntered:
+		if !shutdown {
+			t.Fatal(name, ": connector shutdown entered early")
+		}
+	default:
+		if shutdown {
+			t.Fatal(name, ": connector shutdown not entered")
+		}
+	}
+	select {
+	case err := <-f.closed:
+		t.Fatal(name, ": close returned early", err)
+	default:
+	}
+}
+
+func (f *closeFixture) finish(t *testing.T) {
+	t.Helper()
+	close(f.collector)
+	synctest.Wait()
+	select {
+	case err := <-f.closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatal("close did not return after the collectors")
+	}
+}
+
 // Runtime Close runs the self-test phases in one order: close stage admission
 // and cancel the run, stop the parent, close the stage owner, join the stage,
-// wait for the parent, close the run's custody and, after the connector,
-// join the parent's collectors. Pinned before the self-test state leaves boot.
+// wait for the parent, close the run's custody, shut the connector down and
+// only then join the parent's collectors. Each wait is observed on its own:
+// the parent Gate logs the parent wait's entry, and the connector's endpoint
+// close is a barrier the collectors' join must not pass.
 func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		const run = "00000000-0000-4000-8000-000000000001"
-		ids, _ := selfTestIDsV2(run)
-		log := &closeLog{}
-		collector, stageDone, ownerActive := make(chan struct{}), make(chan struct{}), make(chan struct{})
-		ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
-			ids.quick: {process: processsvc.Fixture{CollectionDone: collector}.Attempt()},
-		})
-		if !ledger.beginSelfTestParent(run, func() { log.add("parent cancel") }) {
-			t.Fatal("parent refused")
-		}
-		owner := &computerStageOwner{active: ownerActive}
-		underLedgerGate(ledger, func() {
-			f := ledger.staging()
-			f.SetStagePending(true)
-			f.SetStageDone(stageDone)
-			held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { log.add("run cancel") })
-			editRun(held, func(f *selftestsvc.RunFixture) { f.ScratchCustody = closeLogCustody{log: log} })
-			f.SetRun(held)
-		})
-		rt := &NativeRuntime{mutations: ledger, stageOwner: owner}
-		closed := make(chan error, 1)
-		go func() { closed <- rt.Close() }()
-		step := func(name, want string) {
-			t.Helper()
-			synctest.Wait()
-			if got := log.read(); got != want {
-				t.Fatalf("%s: phases %q, want %q", name, got, want)
-			}
-			select {
-			case err := <-closed:
-				t.Fatal(name, ": close returned early", err)
-			default:
-			}
-		}
-		step("stage owner", "run cancel,parent cancel")
+		f := newCloseFixture(t)
+		f.start()
+		started := "run cancel,parent gate,parent cancel"
+		f.step(t, "stage owner", started, false)
+		ledger := f.rt.mutations
 		ledger.fixture().Gate().Lock()
 		closing := ledger.staging().StageClosed()
 		ledger.fixture().Gate().Unlock()
-		owner.mu.Lock()
-		ownerClosing := owner.closed
-		owner.mu.Unlock()
+		f.owner.mu.Lock()
+		ownerClosing := f.owner.closed
+		f.owner.mu.Unlock()
 		if !closing || !ownerClosing {
 			t.Fatal("admission or stage owner not closed first", closing, ownerClosing)
 		}
-		close(ownerActive)
-		step("stage join", "run cancel,parent cancel")
-		close(stageDone)
-		step("parent wait", "run cancel,parent cancel")
+		close(f.ownerActive)
+		f.step(t, "stage join", started, false)
+		close(f.stageDone)
+		f.step(t, "parent wait", started+",parent gate", false)
 		finishParent(ledger.selftest, true)
-		step("collectors", "run cancel,parent cancel,custody close")
-		close(collector)
-		synctest.Wait()
-		select {
-		case err := <-closed:
-			if err != nil {
-				t.Fatal(err)
-			}
-		default:
-			t.Fatal("close did not return after the collectors")
-		}
+		f.step(t, "connector shutdown", started+",parent gate,parent gate,custody close", true)
+		close(f.shutdownRelease)
+		f.step(t, "collectors", started+",parent gate,parent gate,custody close,parent gate", true)
+		f.finish(t)
+	})
+}
+
+// A parent that already finished does not let Close pass the stage join:
+// nothing after it runs while the stage is still held.
+func TestRuntimeCloseJoinsAHeldStageAfterTheParentFinished(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newCloseFixture(t)
+		finishParent(f.rt.mutations.selftest, false)
+		close(f.ownerActive)
+		f.start()
+		started := "parent gate,run cancel,parent gate"
+		f.step(t, "stage join", started, false)
+		close(f.stageDone)
+		f.step(t, "connector shutdown", started+",parent gate,custody close", true)
+		close(f.shutdownRelease)
+		f.step(t, "collectors", started+",parent gate,custody close,parent gate", true)
+		f.finish(t)
 	})
 }
 

@@ -129,3 +129,7 @@ func AbandonFixture(run *Run) error {
 
 // Parent is the diagnostic parent's recovery disposition.
 func (f StateFixture) Parent() string { return f.s.Parent() }
+
+// SetParentGate replaces the diagnostic parent's Gate. Call it only while
+// no operation uses the parent.
+func SetParentGate(v *Service, g Gate) { v.s.parent.gate = g }
