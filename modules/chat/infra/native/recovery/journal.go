@@ -85,7 +85,7 @@ func (Journals) Inspect(ctx context.Context, chat port.RecoveryRoot) (*port.Reco
 	if err != nil || life == nil {
 		return nil, err
 	}
-	v := &port.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, WriteCount: life.WriteCount, TurnCount: life.TurnCount, Incarnations: life.Incarnations}
+	v := &port.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, Version: life.Version, WriteCount: life.WriteCount, TurnCount: life.TurnCount, PlanCount: life.PlanCount, Incarnations: life.Incarnations}
 	if life.Retirement != nil {
 		v.Retirement = &port.RecoveryLifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
 	}
@@ -103,7 +103,7 @@ type lifecycleClaim struct{ *lifecyclerepo.ClosedLease }
 
 func (c lifecycleClaim) Observation() (port.RecoveryLifecycleObservation, error) {
 	v, err := c.ClosedLease.Observation()
-	return port.RecoveryLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, Incarnations: v.Incarnations, Retirement: v.Retirement}, err
+	return port.RecoveryLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, Revision: v.Revision, Incarnations: v.Incarnations, Retirement: v.Retirement}, err
 }
 
 type resultsClaim struct{ *results.ClosedLease }
