@@ -56,3 +56,11 @@ func TestReserveRefusesWithoutARetainedSelectionOrLiveMarker(t *testing.T) {
 		}
 	}
 }
+
+// The request's publication reaches the selection field by field.
+func TestPublicationKeepsEveryField(t *testing.T) {
+	got := publication(testPublication)
+	if got.Fence != "1" || got.StoreRevision != "4" || got.SettingsRevision != "8" || got.Generation != "3" || got.ApprovalDigest != testPublication.ApprovalDigest || got.PublishOperationID != "publication" {
+		t.Fatal(got)
+	}
+}

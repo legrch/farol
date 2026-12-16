@@ -6,9 +6,14 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// publication is the connector publication a request selects under.
+func publication(p wire.ComputerAuthorityPublication) domain.Publication {
+	return domain.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
+}
 
 // reserved is the selection a marker or reservation admitted.
 func reserved(r desktop.Request, in wire.ComputerSelfTestStart, execution *selftestsvc.Execution) (*desktop.Outcome, error) {
@@ -28,7 +33,7 @@ func (a SelfTest) markerBegin(ctx context.Context, r desktop.Request) (*desktop.
 	if err != nil {
 		return unavailable()
 	}
-	execution, err := slot.Select(ctx, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := slot.Select(ctx, in.WorkspaceId, r.OperationID, publication(in.Publication))
 	if err != nil {
 		return refused()
 	}
@@ -54,7 +59,7 @@ func (a SelfTest) reserve(ctx context.Context, r desktop.Request) (*desktop.Outc
 	if err != nil {
 		return unavailable()
 	}
-	execution, err := slot.Reserved(in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := slot.Reserved(in.WorkspaceId, r.OperationID, publication(in.Publication))
 	if err != nil || !execution.HasLiveMarker() {
 		return refused()
 	}

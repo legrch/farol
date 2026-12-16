@@ -5,7 +5,6 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -21,7 +20,7 @@ func (a SelfTest) start(ctx context.Context, r desktop.Request) (*desktop.Outcom
 	if err != nil {
 		return unavailable()
 	}
-	execution, err := slot.Reserved(in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := slot.Reserved(in.WorkspaceId, r.OperationID, publication(in.Publication))
 	if err != nil {
 		return refused()
 	}
