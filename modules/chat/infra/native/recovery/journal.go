@@ -112,3 +112,71 @@ func (c resultsClaim) Observation() (port.RecoveryResultsObservation, error) {
 	v, err := c.ClosedLease.Observation()
 	return port.RecoveryResultsObservation{Scope: v.Scope, Root: v.Root, StorageRoot: v.StorageRoot, ClaimDigest: v.ClaimDigest, ResultCount: v.ResultCount}, err
 }
+
+// PreservedJournals acquires the preservation claims of a preserved profile's
+// original Chat journals, returning the stores' errors unchanged.
+type PreservedJournals struct{}
+
+var _ port.PreservedJournals = PreservedJournals{}
+
+// Handoff acquires the handoff preservation claim.
+func (PreservedJournals) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope) (port.PreservedHandoffClaim, error) {
+	lease, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(p, chat), scope)
+	if err != nil {
+		return nil, err
+	}
+	return preservedHandoff{lease}, nil
+}
+
+// Lifecycle acquires the lifecycle preservation claim.
+func (PreservedJournals) Lifecycle(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (port.PreservedLifecycleClaim, error) {
+	lease, err := lifecyclerepo.AcquirePreservationInspection(ctx, lifecycleRoot(chat), scope, limits)
+	if err != nil {
+		return nil, err
+	}
+	return preservedLifecycle{lease}, nil
+}
+
+// Results acquires the results preservation claim.
+func (PreservedJournals) Results(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (port.PreservedResultsClaim, error) {
+	lease, err := results.AcquirePreservationInspection(ctx, resultsRoot(chat), scope, results.TextLimits())
+	if err != nil {
+		return nil, err
+	}
+	return preservedResults{lease}, nil
+}
+
+// Inspect reads the lifecycle snapshot as Journals does.
+func (PreservedJournals) Inspect(ctx context.Context, chat port.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
+	return Journals{}.Inspect(ctx, chat)
+}
+
+type preservedHandoff struct{ *handoffrepo.PreservationLease }
+
+func (c preservedHandoff) Observation() (port.PreservedHandoffObservation, error) {
+	v, err := c.PreservationLease.Observation()
+	return port.PreservedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Steps: len(v.Stages), EmptyHead: v.EmptyHead}, err
+}
+
+type preservedLifecycle struct {
+	*lifecyclerepo.PreservationLease
+}
+
+func (c preservedLifecycle) Observation() (*port.PreservedLifecycleObservation, error) {
+	v, err := c.PreservationLease.Observation()
+	if v == nil {
+		return nil, err
+	}
+	o := &port.PreservedLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, WriteCount: v.WriteCount, TurnCount: v.TurnCount, PlanCount: v.PlanCount, Incarnations: v.Incarnations}
+	if v.Retirement != nil {
+		o.Retirement = &port.RecoveryLifecycleRetirement{PreviousRevision: v.Retirement.PreviousRevision, Revision: v.Retirement.Revision, TurnCount: v.Retirement.TurnCount}
+	}
+	return o, err
+}
+
+type preservedResults struct{ *results.PreservationLease }
+
+func (c preservedResults) Observation() (port.PreservedResultsObservation, error) {
+	v, err := c.PreservationLease.Observation()
+	return port.PreservedResultsObservation{Scope: v.Scope, Root: v.Root, StorageRoot: v.StorageRoot, ClaimDigest: v.ClaimDigest, SnapshotDigest: v.SnapshotDigest, ResultCount: v.ResultCount, Unresolved: v.Unresolved}, err
+}
