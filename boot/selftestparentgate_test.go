@@ -212,11 +212,10 @@ func TestSelfTestParentAndRecoveryExcludeEachOther(t *testing.T) {
 }
 
 // Runtime Close cancels the original parent, waits for it, and then joins the
-// collectors of that parent's own shell children before closing the journal.
-// Pinned as it is today, before the move: only the version one and two
-// children are joined. A version three or four parent, which is what the
-// factory selects, is not (suspected defect B-P9-JOIN, left for its own fix).
-func TestRuntimeCloseJoinsSelfTestCollectorsAsToday(t *testing.T) {
+// collectors of that parent's own shell children before closing the journal:
+// the quick and cancel checks of every plan version and the version four Git
+// check. A foreign operation is never joined (B-P9-JOIN).
+func TestRuntimeCloseJoinsEverySelfTestCollectorOfTheOriginalParent(t *testing.T) {
 	const run = "00000000-0000-4000-8000-000000000001"
 	v1, _ := selfTestIDsV1(run)
 	v2, _ := selfTestIDsV2(run)
@@ -228,8 +227,11 @@ func TestRuntimeCloseJoinsSelfTestCollectorsAsToday(t *testing.T) {
 	}{
 		{"version one quick", v1.Quick, true},
 		{"version two cancel", v2.Cancel, true},
-		{"version three cancel", v3.Cancel, false},
-		{"version four quick", v4.Quick, false},
+		{"version three cancel", v3.Cancel, true},
+		{"version four quick", v4.Quick, true},
+		{"version four cancel", v4.Cancel, true},
+		{"version four git", v4.GitVersion, true},
+		{"version four git cancel", v4.GitVersionCancel, false},
 		{"foreign operation", "00000000-0000-4000-8000-000000000009-st2-quick", false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -269,7 +271,7 @@ func TestRuntimeCloseJoinsSelfTestCollectorsAsToday(t *testing.T) {
 					return
 				default:
 					if !scenario.joined {
-						t.Fatal("close now joins this collector: B-P9-JOIN changed, update this pin with its fix")
+						t.Fatal("close joined a collector that is not the original parent's own child")
 					}
 				}
 				close(done)
