@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
@@ -32,6 +33,8 @@ type harness struct {
 	terminals []port.HandoffTerminal
 	settled   []port.ComputerSettledRecord
 	visit     func(string)
+	// now is the service's clock; nil is the wall clock.
+	now func() time.Time
 }
 
 func (h *harness) record(event string) error {
@@ -55,8 +58,13 @@ var (
 func validID(id string) bool { return id != "" && strings.TrimSpace(id) == id }
 
 func (h *harness) service() *Service {
+	now := h.now
+	if now == nil {
+		now = time.Now
+	}
 	return New(Dependencies{Profiles: h, Namespaces: h, Journals: journals{h}, Handoffs: h, Stores: stores{h}, Recorders: h, Records: h, Computers: h,
 		Rules:   Rules{Valid: func(p port.RecoveryProfile) bool { return p.ProfileID != "" && p.Device != 0 && p.Inode != 0 }, ValidID: validID, BuildID: "build"},
+		Now:     now,
 		Invalid: errInvalid, Unavailable: errUnavailable})
 }
 

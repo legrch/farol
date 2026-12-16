@@ -5,7 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -34,6 +37,9 @@ func NewTerminal(d Dependencies) cli.Command {
 // any invalid flag or observation exits 2, otherwise silently. The deadline
 // starts after parsing. The acknowledgement is one JSON line on out; a refused
 // or unknown record exits 1 with "farol terminal record: refused or unknown".
+// While the record runs, a broken standard output or diagnostics pipe is a
+// write error rather than a fatal SIGPIPE, so a vanished host fences the
+// store instead of ending the process after the record became durable.
 func RunTerminal(d Dependencies, args []string, in io.Reader, out io.Writer, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet(TerminalName, flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
@@ -62,6 +68,7 @@ func RunTerminal(d Dependencies, args []string, in io.Reader, out io.Writer, dia
 	}
 	ctx, cancel := d.deadline(TerminalTimeout)
 	defer cancel()
+	defer brokenPipeIsAnError()()
 	if _, err := d.Record(ctx, inspection.RecordCommand{
 		Profile: port.RecoveryProfile{ProfileID: *profile, Root: *root, Device: dev, Inode: ino},
 		Observation: port.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
@@ -75,4 +82,24 @@ func RunTerminal(d Dependencies, args []string, in io.Reader, out io.Writer, dia
 		return 1
 	}
 	return 0
+}
+
+// brokenPipeIsAnError notifies SIGPIPE until the returned function runs. Go
+// ends a process that writes to a broken pipe on descriptor 1 or 2 with
+// SIGPIPE unless the program notifies it; notified, the write returns EPIPE.
+// Only this command's record is covered: the returned function stops the
+// notification and drains it, restoring the default for every other command.
+func brokenPipeIsAnError() func() {
+	pipe := make(chan os.Signal, 1)
+	signal.Notify(pipe, syscall.SIGPIPE)
+	return func() {
+		signal.Stop(pipe)
+		for {
+			select {
+			case <-pipe:
+			default:
+				return
+			}
+		}
+	}
 }
