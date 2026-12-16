@@ -52,11 +52,16 @@ func (Archive) Preserve(ctx context.Context, in port.EmptyRecoveryInput, v port.
 	if err != nil {
 		return nil, err
 	}
+	return evidence(p), nil
+}
+
+// evidence copies a preservation into its port value.
+func evidence(p *Preservation) *port.RecoveryPreservation {
 	files := make(map[string]port.RecoveryFile, len(p.Files))
 	for name, file := range p.Files {
 		files[name] = port.RecoveryFile(file)
 	}
-	return &port.RecoveryPreservation{Archive: port.RecoveryRoot(p.Archive), NewChat: port.RecoveryRoot(p.NewChat), Files: files, PendingDigest: p.PendingDigest, PendingIdentity: port.RecoveryFile(p.PendingIdentity)}, nil
+	return &port.RecoveryPreservation{Archive: port.RecoveryRoot(p.Archive), NewChat: port.RecoveryRoot(p.NewChat), Files: files, PendingDigest: p.PendingDigest, PendingIdentity: port.RecoveryFile(p.PendingIdentity)}
 }
 
 // Verify applies Verify to the preserved evidence.
@@ -88,4 +93,46 @@ func (Archive) Archived(ctx context.Context, in port.PreparedEmptyInput) (map[st
 		converted[name] = port.RecoveryFile(file)
 	}
 	return converted, nil
+}
+
+// PreservedArchive lends the nonempty Chat preservation and its recheck to
+// the preservation service as its port.
+type PreservedArchive struct{}
+
+var _ port.PreservedArchive = PreservedArchive{}
+
+// Preserve durably preserves the inspected nonempty Chat.
+func (PreservedArchive) Preserve(ctx context.Context, in port.PreservedRecoveryInput, v port.PreservedRecoveryInspection, rechecks port.PreservedRechecks) (*port.RecoveryPreservation, error) {
+	p, err := preserveNonempty(ctx, in, v, rechecks)
+	if err != nil {
+		return nil, err
+	}
+	return evidence(p), nil
+}
+
+// Verify applies Verify to the preserved evidence, as Archive does.
+func (PreservedArchive) Verify(ctx context.Context, binding port.RecoveryProfile, computer, task port.RecoveryRoot, p *port.RecoveryPreservation) error {
+	return Archive{}.Verify(ctx, binding, computer, task, p)
+}
+
+// PreservedInventory lends the preserved profile's inventory and its exact
+// namespace inspection to the preservation service as its port.
+type PreservedInventory struct{}
+
+var _ port.PreservedInventory = PreservedInventory{}
+
+// Capture captures the preserved profile's inventory; the archive named by
+// operationID must not exist yet.
+func (PreservedInventory) Capture(ctx context.Context, p port.RecoveryProfile, operationID string, chat port.RecoveryRoot) (port.PreservedSnapshot, error) {
+	inventory, err := capturePreserved(ctx, profile.Binding(p), operationID, profile.Root(chat))
+	if err != nil {
+		return nil, err
+	}
+	return inventory, nil
+}
+
+// Namespaces requires the exact inventory of the three roots for a handoff
+// chain of steps stage pairs, none included.
+func (PreservedInventory) Namespaces(ctx context.Context, computer, chat, task port.RecoveryRoot, steps int) error {
+	return preservedNamespaces(ctx, profile.Root(computer), profile.Root(chat), profile.Root(task), steps)
 }

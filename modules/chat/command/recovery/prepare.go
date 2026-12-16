@@ -3,17 +3,14 @@ package recovery
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
-	"reflect"
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/cli"
 )
@@ -100,15 +97,11 @@ func RunPrepare(d Dependencies, args []string, in io.Reader, out, diagnostics io
 		}{"farol-empty-recovery-prepared/1", d.BuildID, publication}); err != nil {
 			return port.HandoffPublication{}, err
 		}
-		raw, err := reader.ReadSlice('\n')
-		if err != nil || len(raw) > 4096 || ipc.ValidateJSON(raw) != nil {
+		acknowledged, err := acknowledge(reader)
+		if err != nil || ctx.Err() != nil {
 			return port.HandoffPublication{}, handoff.Unknown
 		}
-		var response struct{ Publication port.HandoffPublication }
-		if !ipc.CanonicalFields(raw, reflect.TypeOf(response)) || !ipc.ExactByteArrays(raw, reflect.TypeOf(response)) || !ipc.PresentFields(raw, reflect.TypeOf(response)) || json.Unmarshal(raw, &response) != nil || ctx.Err() != nil {
-			return port.HandoffPublication{}, handoff.Unknown
-		}
-		return response.Publication, nil
+		return acknowledged, nil
 	}})
 	if err != nil || ctx.Err() != nil {
 		fmt.Fprintln(diagnostics, "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN")

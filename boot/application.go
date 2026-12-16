@@ -85,15 +85,9 @@ func oneShotCommands() (cli.Table, error) {
 		launcher.New(launcher.Dependencies{Executable: os.Executable, Launch: desktoplauncher.Run}),
 		updatercommand.NewClosed(updatercommand.Dependencies{Closed: updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: processwait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: helperprotocol.Binder{Parser: helperinput.New(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{}}).Closed, Now: time.Now}),
 		updatercommand.NewLive(updatercommand.Dependencies{Live: updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: processwait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: helperprotocol.Binder{Parser: helperinput.New(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{}}).Live, Now: time.Now}),
-		cli.Command{Name: "discover-preserved-profile", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runPreservedProfileDiscovery(args, in, out, diagnostics)
-		}},
-		cli.Command{Name: "observe-preserved-profile", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runPreservedProfileObservation(args, in, out, diagnostics)
-		}},
-		cli.Command{Name: "prepare-preserved-recovery", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runPreservedProfilePreparation(args, in, out, diagnostics)
-		}},
+		recoverycommand.NewDiscover(chatRecovery()),
+		recoverycommand.NewObserve(chatRecovery()),
+		recoverycommand.NewPreserve(chatRecovery()),
 		cli.Command{Name: "publish-installed-slot-binding", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 			return runInstalledSlotBinding(args, out, diagnostics)
 		}},

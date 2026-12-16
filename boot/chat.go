@@ -12,6 +12,7 @@ import (
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
@@ -34,11 +35,18 @@ func chatComputerInspection() chatport.ComputerInspection {
 	return inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
 }
 
-// chatRecovery composes Chat's closed-profile recovery commands over their
-// Chat-owned ports and the Computer inspection peer.
+// chatRecovery composes Chat's closed-profile and preserved-profile recovery
+// commands over their Chat-owned ports and the Computer inspection peer.
 func chatRecovery() recoverycommand.Dependencies {
 	service := emptyrecovery.New(emptyrecovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Archive: recoverynative.Archive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interruptedretirement.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
-	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, BuildID: BuildID, Now: time.Now}
+	preserved := chatPreservation()
+	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, Observe: preserved.Observe, Discover: preserved.Discover, Preserve: preserved.Preserve, BuildID: BuildID, Now: time.Now}
+}
+
+// chatPreservation composes Chat's preserved-profile recovery service over its
+// Chat-owned ports and the Computer inspection peer.
+func chatPreservation() *preservation.Service {
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.PreservedJournals{}, Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: emptyrecovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
 }
 
 // composeChat builds the browser exchange, result store, lifecycle service and

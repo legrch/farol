@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
@@ -40,5 +41,31 @@ func TestJournalsReturnNoClaimOnFailure(t *testing.T) {
 	}
 	if v, err := (Journals{}).Inspect(ctx, absent); v != nil || err == nil {
 		t.Fatalf("Inspect = %v, %v", v, err)
+	}
+}
+
+// A failed preservation acquisition returns a nil claim, never a typed nil the
+// service would close.
+func TestPreservedJournalsReturnNoClaimOnFailure(t *testing.T) {
+	absent := port.RecoveryRoot{Path: filepath.Join(t.TempDir(), "absent"), ProfileID: "p1", Device: 1, Inode: 2, OwnerUID: 501, Mode: 0700}
+	profile := port.RecoveryProfile{ProfileID: "p1", Root: filepath.Dir(absent.Path), Device: 1, Inode: 1}
+	scope := port.JournalScope{ProfileID: "p1", BackendGeneration: "g"}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	if c, err := (PreservedJournals{}).Handoff(ctx, profile, absent, scope); c != nil || err == nil {
+		t.Fatalf("Handoff = %v, %v", c, err)
+	}
+	if c, err := (PreservedJournals{}).Lifecycle(ctx, absent, scope); c != nil || err == nil {
+		t.Fatalf("Lifecycle = %v, %v", c, err)
+	}
+	if c, err := (PreservedJournals{}).Results(ctx, absent, scope); c != nil || err == nil {
+		t.Fatalf("Results = %v, %v", c, err)
+	}
+	if v, err := (PreservedJournals{}).Inspect(ctx, absent); v != nil || err == nil {
+		t.Fatalf("Inspect = %v, %v", v, err)
+	}
+	// Without the original absolute budget nothing is acquired either.
+	if c, err := (PreservedJournals{}).Handoff(context.Background(), profile, absent, scope); c != nil || err == nil {
+		t.Fatalf("unbounded Handoff = %v, %v", c, err)
 	}
 }
