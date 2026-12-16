@@ -395,11 +395,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/selfteststageworkspace.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/selftestwire.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1280,18 +1275,6 @@
       "file": "boot/selfteststagegate.go",
       "detail": "conditions other than err != nil",
       "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selfteststageworkspace.go",
-      "detail": "conditions other than err != nil",
-      "amount": 9
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selfteststageworkspace.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2951,11 +2934,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/selfteststagegate.go",
       "detail": "File name outside the admitted vocabulary: selfteststagegate"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selfteststageworkspace.go",
-      "detail": "File name outside the admitted vocabulary: selfteststageworkspace"
     },
     {
       "code": "GO_FILE_WORD",
