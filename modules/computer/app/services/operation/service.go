@@ -11,9 +11,10 @@
 // only through its root's Service.
 //
 // Locks. Neither owner adds a lock of its own; each takes one injected Gate.
-//   - The claim Gate is the root's state lock (R), borrowed until the root
-//     state moves (P10). Revoked is read under it, so a revocation and a
-//     claim stay one serialized decision.
+//   - The claim Gate is the root state Gate (R) of the publication service,
+//     which builds the claim set over it and supplies Revoked. Revoked is
+//     read under it, so a revocation and a claim stay one serialized
+//     decision.
 //   - The ledger Gate (L) is the one ledger lock. Every ledger operation and
 //     every View takes it, and no other lock guards ledger state.
 //   - The order is R before L: ledger state is read inside access snapshots

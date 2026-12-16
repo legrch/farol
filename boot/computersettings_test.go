@@ -67,7 +67,7 @@ func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *se
 	native := &settingsNativeFixture{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 	root := withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, publication: &knownComputerPublication{receipt: publication, approval: a.Clone()}})
-	if _, err := root.guard.deactivate(); err != nil {
+	if _, err := root.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}
 	return root, store, native, wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: "work", RelativePath: "."}
@@ -78,7 +78,7 @@ func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	// A real Chat admission may have advanced the same store before Settings.
 	// Its existence is neither required nor fabricated by this owner call.
 	store.revision++
-	root.guard.active = true
+	root.rootState().SetActive(true)
 	body, _ := json.Marshal(request)
 	out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsListResponse", out.Data) != nil {
@@ -131,7 +131,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 			native.after = func() {
 				switch change {
 				case "withdraw":
-					_, _ = root.guard.deactivate()
+					_, _ = root.rootState().Withdraw()
 				case "revision":
 					store.revision++
 				case "root":
@@ -145,7 +145,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 				case "expiry":
 					store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Minute)
 				case "unknown":
-					root.unknown = true
+					root.rootState().SetUnknown(true)
 				case "publication":
 					root.publication.receipt.PublishOperationId = "new"
 				}
@@ -160,7 +160,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 
 func TestSettingsListRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	root, _, native, request := settingsFixture(t)
-	_, _ = root.guard.deactivate()
+	_, _ = root.rootState().Withdraw()
 	if out, err := root.settingsList(context.Background(), request); err == nil || out != nil || native.calls != 0 {
 		t.Fatal("withdrawn owner reached IO")
 	}
@@ -249,7 +249,7 @@ func TestSettingsInspectUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	// A real Chat admission may have advanced the same store before Settings.
 	// Its existence is neither required nor fabricated by this owner call.
 	store.revision++
-	root.guard.active = true
+	root.rootState().SetActive(true)
 	body, _ := json.Marshal(request)
 	out, err := root.Methods()["computer.settings.inspect"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsInspectResponse", out.Data) != nil {
@@ -271,7 +271,7 @@ func TestSettingsInspectReportsWritableByOthersOnlyWhenTrue(t *testing.T) {
 	for _, writable := range []bool{false, true} {
 		root, _, native, request := settingsFixture(t)
 		native.writable = writable
-		root.guard.active = true
+		root.rootState().SetActive(true)
 		body, _ := json.Marshal(request)
 		out, err := root.Methods()["computer.settings.inspect"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
 		if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsInspectResponse", out.Data) != nil {
@@ -322,7 +322,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 			native.after = func() {
 				switch change {
 				case "withdraw":
-					_, _ = root.guard.deactivate()
+					_, _ = root.rootState().Withdraw()
 				case "revision":
 					store.revision++
 				case "root":
@@ -336,7 +336,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 				case "expiry":
 					store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Minute)
 				case "unknown":
-					root.unknown = true
+					root.rootState().SetUnknown(true)
 				case "publication":
 					root.publication.receipt.PublishOperationId = "new"
 				}
@@ -351,7 +351,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 
 func TestSettingsInspectRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	root, _, native, request := settingsFixture(t)
-	_, _ = root.guard.deactivate()
+	_, _ = root.rootState().Withdraw()
 	if out, err := root.settingsInspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath}); err == nil || out != nil || native.calls != 0 {
 		t.Fatal("withdrawn owner reached IO")
 	}
@@ -362,4 +362,93 @@ func TestSettingsInspectRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) 
 			t.Fatalf("invalid boundary accepted: %+v %v", out, err)
 		}
 	}
+}
+
+// P10b pin. A Settings authority read joins the root in one fixed order:
+// the approval projection (read), the owner approval Store read, the root
+// activation fence, the root state. With the root state lock held elsewhere
+// it waits holding the projection and the fence; with the fence held
+// elsewhere it waits holding the projection. Its callback runs with all
+// three root locks held. The renewal currentness check without a connector
+// takes the fence before the root state.
+func TestSettingsAuthorityJoinsTheRootLocksInOrder(t *testing.T) {
+	root, _, _, request := settingsFixture(t)
+	ctx := context.Background()
+	current, err := root.settingsAuthority(ctx, request.Publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (<-chan [3]bool, <-chan error) {
+		inside, done := make(chan [3]bool, 1), make(chan error, 1)
+		go func() {
+			done <- current.WithCurrent(ctx, func(*authority.Approval) error {
+				inside <- [3]bool{readHeld(&root.approvalProjection), mutexHeld(&root.guard.mu), mutexHeld(&root.mu)}
+				return nil
+			})
+		}()
+		return inside, done
+	}
+	root.mu.Lock()
+	inside, done := read()
+	heldEventually(t, "the projection and the fence before the root state", func() bool {
+		return readHeld(&root.approvalProjection) && mutexHeld(&root.guard.mu)
+	})
+	root.mu.Unlock()
+	if err := <-done; err != nil || <-inside != [3]bool{true, true, true} {
+		t.Fatal("Settings read under the joined locks", err)
+	}
+	root.guard.mu.Lock()
+	inside, done = read()
+	heldEventually(t, "the projection before the fence", func() bool { return readHeld(&root.approvalProjection) })
+	root.guard.mu.Unlock()
+	if err := <-done; err != nil || <-inside != [3]bool{true, true, true} {
+		t.Fatal("Settings read under the joined locks", err)
+	}
+	root.mu.Lock()
+	renewed := make(chan error, 1)
+	go func() { renewed <- root.withRenewalCurrent(ctx, nil, func() error { return nil }) }()
+	heldEventually(t, "the fence before the root state", func() bool { return mutexHeld(&root.guard.mu) })
+	root.mu.Unlock()
+	if err := <-renewed; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// P10b pin. A Settings authority taken before the root became unknown
+// refuses its next read, and no new one is issued; a withdrawal alone moves
+// the fence, which refuses the held authority but still issues a new one for
+// the same receipt.
+func TestSettingsAuthorityRefusesAfterPoisonAndWithdrawal(t *testing.T) {
+	ctx := context.Background()
+	inspect := func(*authority.Approval) error { return nil }
+	t.Run("withdrawal", func(t *testing.T) {
+		root, _, _, request := settingsFixture(t)
+		held, err := root.settingsAuthority(ctx, request.Publication)
+		if err != nil || held.WithCurrent(ctx, inspect) != nil {
+			t.Fatal("current Settings authority", err)
+		}
+		if _, err := root.rootState().Withdraw(); err != nil {
+			t.Fatal(err)
+		}
+		if held.WithCurrent(ctx, inspect) == nil {
+			t.Fatal("a withdrawn fence kept the Settings authority")
+		}
+		if fresh, err := root.settingsAuthority(ctx, request.Publication); err != nil || fresh == nil {
+			t.Fatal("withdrawal refused issuing a Settings authority", err)
+		}
+	})
+	t.Run("poison", func(t *testing.T) {
+		root, _, _, request := settingsFixture(t)
+		held, err := root.settingsAuthority(ctx, request.Publication)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root.poison()
+		if held.WithCurrent(ctx, inspect) == nil {
+			t.Fatal("an unknown root kept the Settings authority")
+		}
+		if fresh, err := root.settingsAuthority(ctx, request.Publication); fresh != nil || err == nil {
+			t.Fatal("an unknown root issued a Settings authority")
+		}
+	})
 }

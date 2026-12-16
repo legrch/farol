@@ -94,7 +94,7 @@ func TestSettingsSnapshotFinalCurrentGuard(t *testing.T) {
 			native.after = func() {
 				switch change {
 				case "withdraw":
-					_, _ = root.guard.deactivate()
+					_, _ = root.rootState().Withdraw()
 				case "revision":
 					store.revision++
 				case "owner":
@@ -104,7 +104,7 @@ func TestSettingsSnapshotFinalCurrentGuard(t *testing.T) {
 				case "expiry":
 					store.approval.ExpiresAt = root.clock.Now()
 				case "unknown":
-					root.unknown = true
+					root.rootState().SetUnknown(true)
 				case "publication":
 					root.publication = nil
 				}

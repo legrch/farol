@@ -43,16 +43,16 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			start := processWireStarted(t, s)
 			originalSlot := connectorSlotHandle(t, s)
 			original := *connectorEndpointOf(t, s).current(t)
-			revision := s.root.guard.revision
+			revision := s.root.rootState().Revision()
 			child.cancelIO = func() {
 				switch change {
 				case "revision":
 					s.root.guard.mu.Lock()
-					s.root.guard.revision++
+					s.root.rootState().SetRevision(s.root.rootState().Revision() + 1)
 					s.root.guard.mu.Unlock()
 				case "root-unknown":
 					s.root.mu.Lock()
-					s.root.unknown = true
+					s.root.rootState().SetUnknown(true)
 					s.root.mu.Unlock()
 				case "reconnect":
 					connectorClose(t, s)
@@ -67,10 +67,10 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			// Restore the fixture's root fences. The original control attempt
 			// remains consumed even if the surrounding authority looks healthy.
 			s.root.guard.mu.Lock()
-			s.root.guard.revision = revision
+			s.root.rootState().SetRevision(revision)
 			s.root.guard.mu.Unlock()
 			s.root.mu.Lock()
-			s.root.unknown = false
+			s.root.rootState().SetUnknown(false)
 			s.root.mu.Unlock()
 			child.cancelIO = nil
 			if out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-after-repair", start.OperationId, start.Handle); out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || child.cancels != 1 {

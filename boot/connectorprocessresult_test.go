@@ -113,13 +113,13 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			}
 			switch fault {
 			case "unknown-before":
-				s.root.unknown = true
+				s.root.rootState().SetUnknown(true)
 			case "withdraw-before":
 				connectorSlotHandle(t, s).Attachment().guard.Close()
 			case "withdraw-load":
 				store.after = connectorSlotHandle(t, s).Attachment().guard.Close
 			case "unknown-load":
-				store.after = func() { s.root.unknown = true }
+				store.after = func() { s.root.rootState().SetUnknown(true) }
 			case "original-before":
 				retainUnknown()
 			case "original-load":

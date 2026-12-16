@@ -328,7 +328,7 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 	store.PutApproval(approval)
 	native := &computerWorkspaceFixture{}
 	ingress := withClaims(&ComputerIngress{store: store, chat: f.service, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer", tasks: make(map[string]bool), turns: make(map[string]bool), publication: &knownComputerPublication{receipt: wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval: approval}})
-	if _, err := ingress.guard.deactivate(); err != nil {
+	if _, err := ingress.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}
 	return ingress, store, native, clock
@@ -477,7 +477,7 @@ func TestChatComputerAdmissionUncertaintyNeverReadsOrReattaches(t *testing.T) {
 					}
 				}
 			case "fence-after":
-				store.afterAdmit = func() { _, _ = ingress.guard.deactivate() }
+				store.afterAdmit = func() { _, _ = ingress.rootState().Withdraw() }
 			case "journal-unknown":
 				f.journal.fail = "request-computer"
 			}
@@ -521,7 +521,7 @@ func TestChatComputerLeaseRechecksCancellationRevocationAndOriginalDeadline(t *t
 				case "deadline":
 					clock.now = clock.now.Add(authority.OrdinaryExecutionLifetime)
 				case "fence":
-					_, _ = ingress.guard.deactivate()
+					_, _ = ingress.rootState().Withdraw()
 				}
 			}
 			result, _, err := ingress.readConversation(ctx, h.handle, *correlation, "attach-disclosure", "call", "work", "note.md")

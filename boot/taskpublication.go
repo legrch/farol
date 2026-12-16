@@ -125,11 +125,12 @@ func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, s
 	defer s.guard.mu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.unknown {
+	held := s.current()
+	if held.Unknown {
 		return codexclient.AuthoritySnapshot{}, nil, task.ErrUnknown
 	}
 	p := s.publication
-	if s.guard.exhausted || p == nil || p.taskCodex == nil || p.receipt.Fence != strconv.FormatUint(s.guard.revision, 10) || s.guard.revision == 0 {
+	if held.Exhausted || p == nil || p.taskCodex == nil || p.receipt.Fence != strconv.FormatUint(held.Revision, 10) || held.Revision == 0 {
 		return codexclient.AuthoritySnapshot{}, nil, task.ErrUnavailable
 	}
 	a := *p.taskCodex

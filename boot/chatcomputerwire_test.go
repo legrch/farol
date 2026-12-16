@@ -255,7 +255,7 @@ func TestChatComputerWireReusedRouteRechecksOwnersWithoutReadmission(t *testing.
 			expectedReads := 1
 			switch reason {
 			case "fence":
-				_, _ = computer.guard.deactivate()
+				_, _ = computer.rootState().Withdraw()
 			case "revoke":
 				store.RevokeParticipant(h.binding.ParticipantID)
 			case "approval-expired":

@@ -70,7 +70,7 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "snapshot":
 				query.Snapshot = healthWireQuery(uint64(s.clock.Now().UnixMilli()), query.Binding).Snapshot
 			case "settings":
-				_, _ = s.root.guard.deactivate()
+				_, _ = s.root.rootState().Withdraw()
 			case "expired":
 				j.clock.now = j.clock.now.Add(24 * time.Hour)
 			case "backend-dead":

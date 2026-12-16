@@ -39,9 +39,7 @@ func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation stri
 	if c.promoted != nil || c.account != nil {
 		return nil, readAccountRefusal("read_intent_account_already_selected")
 	}
-	s.guard.mu.Lock()
-	current := s.guard.active && !s.guard.exhausted && s.guard.revision == c.fence
-	s.guard.mu.Unlock()
+	current := s.active(c.fence)
 	if !current {
 		return nil, readAccountRefusal("read_intent_authority_withdrawn")
 	}
@@ -81,9 +79,7 @@ func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation stri
 	}
 	// A concurrent authority withdrawal remains final. Do not publish a usable
 	// receipt or replace the captured grant after a late outcome.
-	s.guard.mu.Lock()
-	current = s.guard.active && !s.guard.exhausted && s.guard.revision == c.fence
-	s.guard.mu.Unlock()
+	current = s.active(c.fence)
 	if !current {
 		s.poison()
 		return nil, errors.New("read_intent_account_unconfirmed")

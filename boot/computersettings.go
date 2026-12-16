@@ -55,7 +55,8 @@ func (a *settingsApproval) WithCurrent(ctx context.Context, inspect func(*author
 		defer a.root.guard.mu.Unlock()
 		a.root.mu.Lock()
 		defer a.root.mu.Unlock()
-		if a.root.unknown || a.root.guard.exhausted || a.root.guard.revision != fence ||
+		held := a.root.current()
+		if held.Unknown || held.Exhausted || held.Revision != fence ||
 			a.root.publication == nil || a.root.publication.receipt != a.publication.receipt ||
 			!status.ApprovalPresent || status.Revision < published || current == nil ||
 			current.OwnerID != a.root.ownerID || current.ComputerID != a.root.computerID ||
@@ -89,7 +90,7 @@ func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.
 	}
 	s.mu.Lock()
 	p := s.publication
-	valid := !s.unknown && p != nil && p.receipt == requested
+	valid := !s.unknown() && p != nil && p.receipt == requested
 	var publication knownComputerPublication
 	if valid {
 		publication = knownComputerPublication{receipt: p.receipt, approval: p.approval.Clone()}

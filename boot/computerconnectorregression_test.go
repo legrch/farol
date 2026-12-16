@@ -461,7 +461,7 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 			p.launch = func(file, _ string, err error) (string, string, error) { return file, "not-a-digest", err }
 		}, log: with(approvals, "publish", "start", "launch"), transport: true, cause: connectorStoreUnavailable},
 		{name: "reconnect after withdrawal", inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.beforeStart = func() { _, _ = s.root.guard.deactivate() }
+			p.beforeStart = func() { _, _ = s.root.rootState().Withdraw() }
 		}, log: with(approvals, "publish", "start"), transport: true, cause: func(err error) bool { return hasCode(err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") }},
 		{name: "reconnect after cancellation", inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, cancel context.CancelFunc) {
 			p.beforeStart = cancel
@@ -598,7 +598,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			return context.Background()
 		}, outcome{claimed: true, class: storeUnavailable}},
 		{"unknown root", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
-			s.root.unknown = true
+			s.root.rootState().SetUnknown(true)
 			return context.Background()
 		}, top},
 		{"foreign publication", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
@@ -613,7 +613,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			p.onApproval = func() {
 				p.onApproval = nil
 				s.root.mu.Lock()
-				s.root.unknown = true
+				s.root.rootState().SetUnknown(true)
 				s.root.mu.Unlock()
 			}
 			return context.Background()

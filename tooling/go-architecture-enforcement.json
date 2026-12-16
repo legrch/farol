@@ -105,11 +105,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/computeractivation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/computerapproval.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -121,11 +116,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/computerconnector.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/computercontinuitywithdraw.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -241,11 +231,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/readintentselection.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/retirementpublication.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -660,18 +645,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeractivation.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeractivation.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/computerapproval.go",
       "detail": "conditions other than err != nil",
       "amount": 22
@@ -710,12 +683,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computercontinuitywithdraw.go",
-      "detail": "conditions other than err != nil",
       "amount": 5
     },
     {
@@ -933,12 +900,6 @@
       "file": "boot/readintentselection.go",
       "detail": "conditions other than err != nil",
       "amount": 10
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/retirementpublication.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2336,11 +2297,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/computeractivation.go",
-      "detail": "File name outside the admitted vocabulary: computeractivation"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/computerapproval.go",
       "detail": "File name outside the admitted vocabulary: computerapproval"
     },
@@ -2353,11 +2309,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/computerconnector.go",
       "detail": "File name outside the admitted vocabulary: computerconnector"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computercontinuitywithdraw.go",
-      "detail": "File name outside the admitted vocabulary: computercontinuitywithdraw"
     },
     {
       "code": "GO_FILE_WORD",
@@ -2458,11 +2409,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/readintentselection.go",
       "detail": "File name outside the admitted vocabulary: readintentselection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/retirementpublication.go",
-      "detail": "File name outside the admitted vocabulary: retirementpublication"
     },
     {
       "code": "GO_FILE_WORD",
