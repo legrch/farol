@@ -21,6 +21,8 @@ type ledgerDouble struct {
 	records        map[string]*recordDouble
 	claims         []string
 	claimUnderGate bool
+	// claimErr is the error of every claim after an admitted insert.
+	claimErr error
 	// decide, when set, runs with the gate held before an admission's Decide.
 	decide func()
 }
@@ -67,7 +69,7 @@ func (l *ledgerDouble) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]
 		l.claimUnderGate = true
 	}
 	l.claims = append(l.claims, a.OperationID)
-	return ledger.Admitted, nil
+	return ledger.Admitted, l.claimErr
 }
 
 func (l *ledgerDouble) With(fn func(port.LedgerHeld[*Attempt])) {
