@@ -39,3 +39,23 @@ func TestLineWritesOneJSONLineOrFails(t *testing.T) {
 		t.Fatal("unencodable value written")
 	}
 }
+
+func TestRawLineWritesTheEncodedBytesAsOneLine(t *testing.T) {
+	encoded := make([]byte, 7, 16)
+	copy(encoded, `{"a":1}`)
+	var out bytes.Buffer
+	if err := RawLine(&out, encoded); err != nil || out.String() != "{\"a\":1}\n" {
+		t.Fatalf("RawLine = %q, %v", out.String(), err)
+	}
+	if spare := encoded[:8]; spare[7] != 0 {
+		t.Fatal("RawLine wrote into the caller's spare capacity")
+	}
+	short := &codecWriter{n: 7}
+	if err := RawLine(short, encoded); err != io.ErrShortWrite || short.writes != 1 {
+		t.Fatal(err, short.writes)
+	}
+	vanished := &codecWriter{err: io.ErrClosedPipe}
+	if err := RawLine(vanished, encoded); !errors.Is(err, io.ErrClosedPipe) || vanished.writes != 1 {
+		t.Fatal(err)
+	}
+}

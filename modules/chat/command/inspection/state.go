@@ -82,10 +82,11 @@ func RunState(d Dependencies, args []string, out, diagnostics io.Writer) int {
 		return 1
 	}
 	observed := projectState(d.BuildID, profile, value)
-	if _, err := json.Marshal(observed); err != nil {
+	encoded, err := json.Marshal(observed)
+	if err != nil {
 		return 1
 	}
-	if cli.Line(out, observed) != nil {
+	if cli.RawLine(out, encoded) != nil {
 		fmt.Fprintln(diagnostics, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED")
 		return 1
 	}

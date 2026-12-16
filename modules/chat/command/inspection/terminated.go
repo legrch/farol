@@ -115,10 +115,11 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_REFUSED")
 		return 1
 	}
-	if _, err := json.Marshal(observed); err != nil {
+	encoded, err := json.Marshal(observed)
+	if err != nil {
 		return 1
 	}
-	if cli.Line(out, observed) != nil {
+	if cli.RawLine(out, encoded) != nil {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED")
 		return 1
 	}
