@@ -2,56 +2,50 @@ package boot
 
 import (
 	"context"
-	"sync"
+	"errors"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/transport/desktop"
 )
 
-// selfTestRegistry retains the original in-memory owner across duplicate IPC
-// calls. It is bounded and never turns a lost admission into a new execution.
-// Durable observation after restart is a separate read-only path.
-type selfTestRegistry struct {
-	mu      sync.Mutex
-	entries map[string]*durableSelfTestExecution
+// selfTestOrigin is where a durable parent was selected: the identity of the
+// connector slot pointer and the publication it was selected under.
+type selfTestOrigin struct {
+	slot        *connectorSlot
+	publication connectordomain.Publication
 }
 
-func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*durableSelfTestExecution, error) {
+// selectSelfTest retains the original in-memory owner across duplicate IPC
+// calls through the self-test service's bounded registry. It never turns a
+// lost admission into a new execution.
+func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
 	selected, err := s.newConnectorSelfTest(ctx, slot, workspace, operation, publication)
 	if err != nil {
 		return nil, err
 	}
-	r := &s.selfTests
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if existing := r.entries[operation]; existing != nil {
-		if existing.binding != selected.binding {
-			return nil, mutationInvalid()
-		}
-		return existing, nil
+	out, err := s.mutations.selftest.SelectExecution(ctx, selftestsvc.SelectExecutionCommand{Execution: selected})
+	if errors.Is(err, selftestsvc.ErrConflict) {
+		return nil, mutationInvalid()
 	}
-	if len(r.entries) >= 256 {
+	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	if r.entries == nil {
-		r.entries = make(map[string]*durableSelfTestExecution)
-	}
-	r.entries[operation] = selected
-	return selected, nil
+	return out.Execution, nil
 }
 
 // Only the owner created by this process's original reservation can consume
 // the in-memory permit. A new factory selection never reconstructs it.
-func (s *computerConnector) reservedSelfTest(slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*durableSelfTestExecution, error) {
+func (s *computerConnector) reservedSelfTest(slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
 	if s == nil || slot == nil || slot.Attachment().guard == nil || slot.Publication() != publication {
 		return nil, mutationInvalid()
 	}
-	s.selfTests.mu.Lock()
-	defer s.selfTests.mu.Unlock()
-	execution := s.selfTests.entries[operation]
-	if execution == nil || execution.binding.Identity.OperationID != operation || execution.binding.WorkspaceID != workspace || desktop.Decimal(execution.binding.ComputerGeneration) != publication.Generation || execution.execution == nil || execution.originSlot != slot || execution.originPublication != publication {
+	if s.mutations == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return execution, nil
+	out, err := s.mutations.selftest.ReservedExecution(context.Background(), selftestsvc.ReservedExecutionQuery{OperationID: operation, Workspace: workspace, Generation: publication.Generation, Origin: selfTestOrigin{slot: slot, publication: publication}})
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	return out.Execution, nil
 }

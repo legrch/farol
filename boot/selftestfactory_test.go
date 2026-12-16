@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 )
 
@@ -19,10 +20,10 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 	s.mutations.dependencies.repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
-	if err != nil || execution == nil || execution.binding.Identity.OperationID != id || execution.binding.WorkspaceID != "work" || execution.binding.Version != 4 || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
+	if err != nil || execution == nil || execution.Binding().Identity.OperationID != id || execution.Binding().WorkspaceID != "work" || execution.Binding().Version != 4 || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("factory selected or admitted incorrectly", err)
 	}
-	if err := execution.preflight(context.Background()); err != nil {
+	if err := selftestsvc.PreflightOf(execution)(context.Background()); err != nil {
 		t.Fatal("current owner refused", err)
 	}
 	changed := in.Publication
@@ -34,7 +35,7 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 		t.Fatal("invalid identity accepted")
 	}
 	connectorClose(t, s)
-	if execution.preflight(context.Background()) == nil || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
+	if selftestsvc.PreflightOf(execution)(context.Background()) == nil || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("closed owner accepted")
 	}
 }

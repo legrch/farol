@@ -68,7 +68,7 @@ func (s *selfTestShell) check(ctx context.Context) shellCheckResult {
 		return classify(err)
 	}
 	result.Handle = start.Handle
-	if s.kind == selfTestShellCancel {
+	if s.kind == selftestsvc.ShellCancel {
 		read, err := s.read(ctx, 0, 0)
 		if err != nil {
 			return classify(err)
@@ -111,9 +111,9 @@ func (s *selfTestShell) check(ctx context.Context) shellCheckResult {
 				result.Code = "PROCESS_OUTCOME_UNKNOWN"
 				return result
 			}
-			if s.kind == selfTestShellQuick || s.kind == selfTestShellGitVersion {
+			if s.kind == selftestsvc.ShellQuick || s.kind == selftestsvc.ShellGitVersion {
 				output, err := base64.StdEncoding.Strict().DecodeString(out.StdoutBase64)
-				validOutput := s.kind == selfTestShellQuick && string(output) == "farol self-test\n" || s.kind == selfTestShellGitVersion && validSelfTestGitVersion(output)
+				validOutput := s.kind == selftestsvc.ShellQuick && string(output) == "farol self-test\n" || s.kind == selftestsvc.ShellGitVersion && validSelfTestGitVersion(output)
 				if err != nil || out.StdoutOffset != 0 || out.StdoutNext != uint64(len(output)) || out.StdoutBytes != out.StdoutNext || out.StderrOffset != 0 || out.StderrNext != 0 || out.StderrBytes != 0 || out.StderrBase64 != "" || out.ExitCode == nil || *out.ExitCode != 0 || !validOutput {
 					result.Status, result.Code = "fail", "SELF_TEST_OUTPUT_MISMATCH"
 					return result

@@ -80,14 +80,14 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", settled: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Created: true}.Attempt()}
 	ids, _ := selfTestIDsV3(runID)
 	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: "work", ids: ids, run: run}
-	result := plan.workspaceCheck(context.Background(), "directory search", ids.directorySearch)
-	if result.Status != "pass" || result.Operation != ids.directorySearch {
+	result := plan.WorkspaceCheck(context.Background(), "directory search", ids.DirectorySearch)
+	if result.Status != "pass" || result.Operation != ids.DirectorySearch {
 		t.Fatal("real scratch search failed", result)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "unowned"), []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	result = plan.workspaceCheck(context.Background(), "directory search", ids.directorySearch+"-extra")
+	result = plan.WorkspaceCheck(context.Background(), "directory search", ids.DirectorySearch+"-extra")
 	if result.Status != "unknown" {
 		t.Fatal("unexpected file accepted", result)
 	}
@@ -148,15 +148,15 @@ func TestSelfTestWorkspaceCallsAreBoundToCurrentConnector(t *testing.T) {
 	connectorSlotHandle(t, s).Attachment().route.workspace = native
 	ids, _ := selfTestIDsV2(run.Operation())
 	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: run.Workspace(), ids: ids, run: run}
-	for _, check := range []struct{ name, call string }{{"catalogue", ids.catalogue}, {"bootstrap", ids.bootstrap}, {"list", ids.list}, {"read", ids.read}} {
-		out := plan.workspaceCheck(context.Background(), check.name, check.call)
+	for _, check := range []struct{ name, call string }{{"catalogue", ids.Catalogue}, {"bootstrap", ids.Bootstrap}, {"list", ids.List}, {"read", ids.Read}} {
+		out := plan.WorkspaceCheck(context.Background(), check.name, check.call)
 		if out.Status != "pass" || out.Operation != check.call {
 			t.Fatal("check failed", check.name, out)
 		}
 	}
 	// Search has not been granted by this fixture. The diagnostic cannot widen it.
 	for _, name := range []string{"search", "directory search"} {
-		out := plan.workspaceCheck(context.Background(), name, ids.search)
+		out := plan.WorkspaceCheck(context.Background(), name, ids.Search)
 		if out.Status != "fail" || out.Code != "AUTHORITY_CAPABILITY_DENIED" {
 			t.Fatal("search authority widened", name, out)
 		}
@@ -177,7 +177,7 @@ func TestSelfTestCatalogueFailsWhenItsWorkspaceIsRefused(t *testing.T) {
 	connectorSlotHandle(t, s).Attachment().route.workspace = native
 	ids, _ := selfTestIDsV2(run.Operation())
 	plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: run.Workspace(), ids: ids, run: run}
-	out := plan.workspaceCheck(context.Background(), "catalogue", ids.catalogue)
+	out := plan.WorkspaceCheck(context.Background(), "catalogue", ids.Catalogue)
 	if out.Status != "fail" || out.Code != "WORKSPACE_PATH_REFUSED" {
 		t.Fatal("refused catalogue entry passed the self-test", out)
 	}
@@ -224,7 +224,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				}
 				ids, _ := selfTestIDsV2(runID)
 				plan := &connectorSelfTestPlan{connector: s, slot: connectorSlotHandle(t, s), workspace: "work", ids: ids, run: run}
-				out := plan.workspaceCheck(context.Background(), name, ids.search)
+				out := plan.WorkspaceCheck(context.Background(), name, ids.Search)
 				if scenario == "success" && out.Status != "pass" || scenario != "success" && out.Status == "pass" {
 					t.Fatal("incorrect search result", scenario, out)
 				}

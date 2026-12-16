@@ -29,3 +29,22 @@ func TestFixturesRoundTrip(t *testing.T) {
 		t.Fatal("cancel hook")
 	}
 }
+
+func TestSetPlanAndRegisteredFixtures(t *testing.T) {
+	h := newHarness(t, context.Background())
+	x := h.execution(t, &durableStore{}, passing, nil, 0)
+	owner := &plannedOwner{ids: v1IDs}
+	SetPlan(x, owner, 1)
+	if out := x.Execute(context.Background()); out.Status != "partial" || len(owner.calls) != 7 {
+		t.Fatal("plan fixture not executed", out)
+	}
+	if PreflightOf(x)(context.Background()) != nil {
+		t.Fatal("preflight fixture")
+	}
+	if Registered(h.v) != 0 {
+		t.Fatal("empty registry")
+	}
+	if _, err := h.selectExecution(x); err != nil || Registered(h.v) != 1 {
+		t.Fatal("registry fixture", err)
+	}
+}

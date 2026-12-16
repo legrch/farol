@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -14,7 +15,7 @@ import (
 // newConnectorSelfTest selects only the current already-qualified connector.
 // It performs no journal write, approval renewal, or native filesystem effect.
 // The caller must retain the returned execution for its entire lifetime.
-func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*durableSelfTestExecution, error) {
+func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
 	ids, valid := selfTestIDsV4(operation)
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || slot.Attachment().guard == nil || !valid || !state.Identifier(workspace, 120) || slot.Publication() != publication {
 		return nil, workspacect.StoreUnavailable()
@@ -48,5 +49,9 @@ func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *conn
 		_, err := s.root.settingsAuthority(ctx, requested)
 		return err
 	}
-	return &durableSelfTestExecution{binding: binding, repository: repo, preflight: preflight, gate: s.mutations.selftest, ledger: s.mutations, execution: &selfTestExecution{owner: plan, version: 4}, originSlot: slot, originPublication: publication}, nil
+	out, err := s.mutations.selftest.NewExecution(ctx, selftestsvc.NewExecutionCommand{Binding: binding, Repository: repo, Preflight: preflight, Owner: plan, Version: 4, Origin: selfTestOrigin{slot: slot, publication: publication}})
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	return out.Execution, nil
 }

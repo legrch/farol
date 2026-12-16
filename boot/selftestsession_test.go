@@ -19,7 +19,7 @@ func TestSelfTestScratchReservationBlocksConcurrentShellBeforeNativeAdmission(t 
 
 func TestSelfTestShellControlsOriginalOwnerOnce(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selfTestShellCancel)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selftestsvc.ShellCancel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestSelfTestShellControlsOriginalOwnerOnce(t *testing.T) {
 
 func TestSelfTestShellUnknownCancelNeverRetries(t *testing.T) {
 	s, _, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selfTestShellCancel)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selftestsvc.ShellCancel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +68,10 @@ func TestSelfTestShellUnknownCancelNeverRetries(t *testing.T) {
 
 func TestSelfTestShellRefusesInvalidOrReplacedAuthority(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	if _, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "same", "call", "same", selfTestShellCancel); err == nil {
+	if _, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "same", "call", "same", selftestsvc.ShellCancel); err == nil {
 		t.Fatal("same operation IDs accepted")
 	}
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "self-process", "self-call", "self-cancel", selftestsvc.ShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestSelfTestShellRefusesInvalidOrReplacedAuthority(t *testing.T) {
 
 func TestSelfTestQuickCommandDoesNotCancel(t *testing.T) {
 	s, _, native, _ := processWireFixture(t)
-	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "quick-process", "quick-call", "quick-cancel", selfTestShellQuick)
+	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "quick-process", "quick-call", "quick-cancel", selftestsvc.ShellQuick)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -127,12 +127,12 @@ func TestSelfTestCollectorJoinWaitsForOriginalOnly(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	known, unrelated := make(chan struct{}), make(chan struct{})
 	ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
-		ids.quick:   {process: processsvc.Fixture{CollectionDone: known}.Attempt()},
+		ids.Quick:   {process: processsvc.Fixture{CollectionDone: known}.Attempt()},
 		"unrelated": {process: processsvc.Fixture{CollectionDone: unrelated}.Attempt()},
 	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !beginParent(ledger.selftest, ids.run, cancel) {
+	if !beginParent(ledger.selftest, ids.Run, cancel) {
 		t.Fatal("parent refused")
 	}
 	finishParent(ledger.selftest, true)
@@ -156,11 +156,11 @@ func TestSelfTestCollectorJoinWaitsForVersionTwo(t *testing.T) {
 	ids, _ := selfTestIDsV2("00000000-0000-4000-8000-000000000001")
 	done := make(chan struct{})
 	ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
-		ids.cancel: {process: processsvc.Fixture{CollectionDone: done}.Attempt()},
+		ids.Cancel: {process: processsvc.Fixture{CollectionDone: done}.Attempt()},
 	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !beginParent(ledger.selftest, ids.run, cancel) {
+	if !beginParent(ledger.selftest, ids.Run, cancel) {
 		t.Fatal("parent refused")
 	}
 	finishParent(ledger.selftest, true)
@@ -226,10 +226,10 @@ func TestRuntimeCloseJoinsSelfTestCollectorsAsToday(t *testing.T) {
 		name, child string
 		joined      bool
 	}{
-		{"version one quick", v1.quick, true},
-		{"version two cancel", v2.cancel, true},
-		{"version three cancel", v3.cancel, false},
-		{"version four quick", v4.quick, false},
+		{"version one quick", v1.Quick, true},
+		{"version two cancel", v2.Cancel, true},
+		{"version three cancel", v3.Cancel, false},
+		{"version four quick", v4.Quick, false},
 		{"foreign operation", "00000000-0000-4000-8000-000000000009-st2-quick", false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -344,7 +344,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 	endpoint.closing, endpoint.release = f.shutdownEntered, f.shutdownRelease
 	ledger := connector.mutations
 	underLedgerGate(ledger, func() {
-		ledger.fixture().Records()[ids.quick] = &settingsMutationOperation{process: processsvc.Fixture{CollectionDone: f.collector}.Attempt()}
+		ledger.fixture().Records()[ids.Quick] = &settingsMutationOperation{process: processsvc.Fixture{CollectionDone: f.collector}.Attempt()}
 	})
 	if !ledger.beginSelfTestParent(run, func() { f.log.add("parent cancel") }) {
 		t.Fatal("parent refused")
@@ -474,4 +474,29 @@ func waitParent(v *selftestsvc.Service) {
 func freezeParent(v *selftestsvc.Service) bool {
 	out, _ := v.FreezeParent(context.Background(), selftestsvc.FreezeParentCommand{})
 	return out.Busy
+}
+
+// beginSelfTestParent admits the original diagnostic parent through the
+// owner's self-test service, as the durable parent does.
+func (s *SettingsMutationIngress) beginSelfTestParent(operation string, cancel context.CancelFunc) bool {
+	if s == nil {
+		return false
+	}
+	return beginParent(s.selftest, operation, cancel)
+}
+
+// beginParent, finishParent and finishMarker reach the diagnostic parent of
+// one self-test service; none of its operations fails.
+func beginParent(v *selftestsvc.Service, operation string, cancel context.CancelFunc) bool {
+	out, _ := v.BeginParent(context.Background(), selftestsvc.BeginParentCommand{OperationID: operation, Cancel: cancel})
+	return out.Admitted
+}
+
+func finishParent(v *selftestsvc.Service, uncertain bool) {
+	_, _ = v.FinishParent(context.Background(), selftestsvc.FinishParentCommand{Uncertain: uncertain})
+}
+
+func finishMarker(v *selftestsvc.Service, ctx context.Context, publish func()) bool {
+	out, _ := v.FinishMarker(ctx, selftestsvc.FinishMarkerCommand{Publish: publish})
+	return out.Published
 }

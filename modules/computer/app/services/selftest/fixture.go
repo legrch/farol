@@ -137,3 +137,20 @@ func (f StateFixture) Parent() string { return f.s.Parent() }
 // SetParentGate replaces the diagnostic parent's Gate. Call it only while
 // no operation uses the parent.
 func SetParentGate(v *Service, g Gate) { v.s.parent.gate = g }
+
+// SetPlan replaces x's plan with a new one of x's service over owner at
+// version. Call it before any operation of x.
+func SetPlan(x *Execution, owner PlanOwner, version uint8) {
+	x.e.plan = &plan{gate: x.e.v.gate(), owner: owner, version: version}
+}
+
+// Registered is the number of durable parents v's registry retains.
+func Registered(v *Service) int {
+	r := v.s.registry
+	r.gate.Lock()
+	defer r.gate.Unlock()
+	return len(r.entries)
+}
+
+// PreflightOf is the preflight x rechecks its caller's authority with.
+func PreflightOf(x *Execution) func(context.Context) error { return x.e.preflight }

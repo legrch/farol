@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -148,8 +149,8 @@ func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *co
 // observeConnectorSelfTest reads only the original parent. It cannot create,
 // restore, resume or repeat a child; missing and Prepared are unknown. The
 // current connector read lease is checked before and after repository IO.
-func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *connectorSlot, binding state.SelfTestBinding) (selfTestReport, error) {
-	unknown := selfTestReport{Status: "unknown"}
+func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *connectorSlot, binding state.SelfTestBinding) (selftestsvc.Report, error) {
+	unknown := selftestsvc.Report{Status: "unknown"}
 	if s == nil || s.root == nil || s.mutations == nil || s.mutations.computer != s.root || slot == nil || !binding.Valid() || binding.Identity.OwnerID != s.root.ownerID || binding.Identity.ProfileID != s.root.peer.ProfileId || binding.Identity.ComputerID != s.root.computerID {
 		return unknown, mutationInvalid()
 	}
@@ -185,7 +186,7 @@ func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *
 	if err != nil {
 		return unknown, err
 	}
-	var disclosed selfTestReport
+	var disclosed selftestsvc.Report
 	err = guard.WithMutationObservation(ctx, child, binding.WorkspaceID, path, func() error {
 		if record == nil {
 			disclosed = unknown
@@ -194,7 +195,7 @@ func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *
 		if record.Binding() != binding {
 			return workspacect.StoreUnavailable()
 		}
-		disclosed = observeSelfTestState(record)
+		disclosed = selftestsvc.ReportOf(record)
 		return nil
 	})
 	if err != nil {

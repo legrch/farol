@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -30,6 +31,19 @@ type recordDouble struct {
 	failure          error
 	owner            *port.RunToken
 	process          *ledger.Process
+}
+
+// systemTimers are the runtime's timers; inside a synctest bubble they
+// follow its fake clock.
+type systemTimers struct{}
+
+func (systemTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
+	t := time.NewTimer(d)
+	return t.C, t.Stop
+}
+func (systemTimers) Ticker(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(d)
+	return t.C, t.Stop
 }
 
 func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]*recordDouble{}} }
@@ -150,7 +164,7 @@ func newHarness(t *testing.T, lifetime context.Context) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.v, err = New(Dependencies{State: state, Ledger: h.l, Gate: gate, Collectors: func(id string) []string { return h.collect[id] }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc})
+	h.v, err = New(Dependencies{State: state, Ledger: h.l, Gate: gate, Collectors: func(id string) []string { return h.collect[id] }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc, Timers: systemTimers{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +247,7 @@ func TestNewRequiresEveryDependency(t *testing.T) {
 		t.Fatal("state without a gate", err)
 	}
 	state, _ := NewState(func() Gate { return &sync.Mutex{} })
-	full := Dependencies{State: state, Ledger: newLedgerDouble(), Gate: func() Gate { return &sync.Mutex{} }, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc}
+	full := Dependencies{State: state, Ledger: newLedgerDouble(), Gate: func() Gate { return &sync.Mutex{} }, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc, Timers: systemTimers{}}
 	if _, err := New(full); err != nil {
 		t.Fatal(err)
 	}
@@ -241,6 +255,7 @@ func TestNewRequiresEveryDependency(t *testing.T) {
 		"state": func(d *Dependencies) { d.State = nil }, "ledger": func(d *Dependencies) { d.Ledger = nil },
 		"gate": func(d *Dependencies) { d.Gate = nil }, "collectors": func(d *Dependencies) { d.Collectors = nil },
 		"valid": func(d *Dependencies) { d.Valid = nil }, "after": func(d *Dependencies) { d.AfterFunc = nil },
+		"timers": func(d *Dependencies) { d.Timers = nil },
 	} {
 		d := full
 		edit(&d)
@@ -347,7 +362,7 @@ func TestFencedStepsRefuseBesideAHeldStageOrClosedLedger(t *testing.T) {
 
 func TestNewRefusesAStateNewStateDidNotBuild(t *testing.T) {
 	gate := func() Gate { return &sync.Mutex{} }
-	if _, err := New(Dependencies{State: &State{}, Ledger: newLedgerDouble(), Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc}); !errors.Is(err, ErrDependencies) {
+	if _, err := New(Dependencies{State: &State{}, Ledger: newLedgerDouble(), Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc, Timers: systemTimers{}}); !errors.Is(err, ErrDependencies) {
 		t.Fatal("service over a State NewState did not build", err)
 	}
 }
@@ -360,7 +375,7 @@ func TestStateCopiesShareOneState(t *testing.T) {
 	}
 	copied := *state
 	l := newLedgerDouble()
-	v, err := New(Dependencies{State: &copied, Ledger: l, Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc})
+	v, err := New(Dependencies{State: &copied, Ledger: l, Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(id string) bool { return id != "" }, AfterFunc: context.AfterFunc, Timers: systemTimers{}})
 	if err != nil {
 		t.Fatal(err)
 	}

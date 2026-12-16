@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 )
 
 // This shares the native fixture's exact connector and disposable workspace.
@@ -16,7 +18,7 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 	t.Helper()
 	const workspace = "00000000-0000-4000-8000-000000000004"
 	ctx := context.Background()
-	for _, kind := range []selfTestShellKind{selfTestShellQuick, selfTestShellCancel} {
+	for _, kind := range []selftestsvc.ShellKind{selftestsvc.ShellQuick, selftestsvc.ShellCancel} {
 		op := fmt.Sprintf("self-%d-%d", generation, kind)
 		check, err := newSelfTestShell(r.connector, connectorSlotHandle(t, r.connector), workspace, op, op+"-call", op+"-cancel", kind)
 		if err != nil {
@@ -26,7 +28,7 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 		if err != nil {
 			t.Fatal("self-test start", err)
 		}
-		if kind == selfTestShellCancel {
+		if kind == selftestsvc.ShellCancel {
 			out, err := check.read(ctx, 0, 0)
 			if err != nil || out.State != "running" || out.Handle != started.Handle {
 				t.Fatal("running observation", out, err)
@@ -46,7 +48,7 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 				if !out.RootWaited || out.GroupCleanup != "confirmed" {
 					t.Fatal("self-test cleanup unconfirmed", out)
 				}
-				if kind == selfTestShellQuick {
+				if kind == selftestsvc.ShellQuick {
 					output, err := base64.StdEncoding.DecodeString(out.StdoutBase64)
 					if err != nil || out.ExitCode == nil || *out.ExitCode != 0 || string(output) != "farol self-test\n" {
 						t.Fatal("quick canary failed", out, err)
@@ -67,7 +69,7 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 			t.Fatal("self-test publication unconfirmed")
 		}
 	}
-	for _, kind := range []selfTestShellKind{selfTestShellQuick, selfTestShellCancel} {
+	for _, kind := range []selftestsvc.ShellKind{selftestsvc.ShellQuick, selftestsvc.ShellCancel} {
 		op := fmt.Sprintf("self-check-%d-%d", generation, kind)
 		check, err := newSelfTestShell(r.connector, connectorSlotHandle(t, r.connector), workspace, op, op+"-call", op+"-cancel", kind)
 		if err != nil {

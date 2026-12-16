@@ -3,9 +3,9 @@ package boot
 import (
 	"context"
 	"errors"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -15,71 +15,18 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// All IDs are allocated by the caller before the first effect; this owner has
-// no transport or renderer entry point and grants no execution authority.
-type selfTestIDs struct {
-	run, write, writeCall, edit, editCall, quick, quickCall, quickCancel, cancel, cancelCall, cancelOperation string
-	catalogue, bootstrap, list, read, search, directorySearch                                                 string
-	gitVersion, gitVersionCall, gitVersionCancel                                                              string
+// The plan versions' operation IDs, derived under the desktop ID syntax.
+func selfTestIDsV1(run string) (selftestsvc.IDs, bool) {
+	return selftestsvc.DeriveIDs(run, 1, desktop.ValidID)
 }
-
-// Versioned, bounded derivation ties each child to the original durable
-// scratch identity. This is correlation only, never an admission decision.
-func selfTestIDsV1(run string) (selfTestIDs, bool) {
-	ids := selfTestIDs{run: run, write: run + "-st1-write", writeCall: run + "-st1-write-call", edit: run + "-st1-edit", editCall: run + "-st1-edit-call", quick: run + "-st1-quick", quickCall: run + "-st1-quick-call", quickCancel: run + "-st1-quick-unused-cancel", cancel: run + "-st1-cancel", cancelCall: run + "-st1-cancel-call", cancelOperation: run + "-st1-cancel-op"}
-	return ids, ids.valid()
+func selfTestIDsV2(run string) (selftestsvc.IDs, bool) {
+	return selftestsvc.DeriveIDs(run, 2, desktop.ValidID)
 }
-
-func selfTestIDsV2(run string) (selfTestIDs, bool) {
-	ids := selfTestIDs{run: run, write: run + "-st2-write", writeCall: run + "-st2-write-call", edit: run + "-st2-edit", editCall: run + "-st2-edit-call", quick: run + "-st2-quick", quickCall: run + "-st2-quick-call", quickCancel: run + "-st2-quick-unused-cancel", cancel: run + "-st2-cancel", cancelCall: run + "-st2-cancel-call", cancelOperation: run + "-st2-cancel-op", catalogue: run + "-st2-catalogue", bootstrap: run + "-st2-bootstrap", list: run + "-st2-list", read: run + "-st2-read", search: run + "-st2-search"}
-	return ids, ids.valid()
+func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
+	return selftestsvc.DeriveIDs(run, 3, desktop.ValidID)
 }
-
-func selfTestIDsV3(run string) (selfTestIDs, bool) {
-	ids := selfTestIDs{run: run, write: run + "-st3-write", writeCall: run + "-st3-write-call", edit: run + "-st3-edit", editCall: run + "-st3-edit-call", quick: run + "-st3-quick", quickCall: run + "-st3-quick-call", quickCancel: run + "-st3-quick-unused-cancel", cancel: run + "-st3-cancel", cancelCall: run + "-st3-cancel-call", cancelOperation: run + "-st3-cancel-op", catalogue: run + "-st3-catalogue", bootstrap: run + "-st3-bootstrap", list: run + "-st3-list", read: run + "-st3-read", search: run + "-st3-search", directorySearch: run + "-st3-directory-search"}
-	return ids, ids.valid()
-}
-
-func selfTestIDsV4(run string) (selfTestIDs, bool) {
-	ids := selfTestIDs{run: run, write: run + "-st4-write", writeCall: run + "-st4-write-call", edit: run + "-st4-edit", editCall: run + "-st4-edit-call", quick: run + "-st4-quick", quickCall: run + "-st4-quick-call", quickCancel: run + "-st4-quick-unused-cancel", cancel: run + "-st4-cancel", cancelCall: run + "-st4-cancel-call", cancelOperation: run + "-st4-cancel-op", catalogue: run + "-st4-catalogue", bootstrap: run + "-st4-bootstrap", list: run + "-st4-list", read: run + "-st4-read", search: run + "-st4-search", directorySearch: run + "-st4-directory-search", gitVersion: run + "-st4-git-version", gitVersionCall: run + "-st4-git-version-call", gitVersionCancel: run + "-st4-git-version-unused-cancel"}
-	return ids, ids.valid()
-}
-
-func (ids selfTestIDs) valid() bool {
-	if !state.ScratchLeaf(state.ScratchPath(ids.run)) {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, id := range []string{ids.run, ids.write, ids.writeCall, ids.edit, ids.editCall, ids.quick, ids.quickCall, ids.quickCancel, ids.cancel, ids.cancelCall, ids.cancelOperation} {
-		if !desktop.ValidID(id) || seen[id] {
-			return false
-		}
-		seen[id] = true
-	}
-	reads := []string{ids.catalogue, ids.bootstrap, ids.list, ids.read, ids.search}
-	if reads[0] != "" || reads[1] != "" || reads[2] != "" || reads[3] != "" || reads[4] != "" {
-		for _, id := range reads {
-			if !desktop.ValidID(id) || seen[id] {
-				return false
-			}
-			seen[id] = true
-		}
-	}
-	if ids.directorySearch != "" && (!desktop.ValidID(ids.directorySearch) || seen[ids.directorySearch]) {
-		return false
-	}
-	if ids.directorySearch != "" {
-		seen[ids.directorySearch] = true
-	}
-	if ids.gitVersion != "" || ids.gitVersionCall != "" || ids.gitVersionCancel != "" {
-		for _, id := range []string{ids.gitVersion, ids.gitVersionCall, ids.gitVersionCancel} {
-			if !desktop.ValidID(id) || seen[id] {
-				return false
-			}
-			seen[id] = true
-		}
-	}
-	return true
+func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
+	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
 }
 
 type connectorSelfTestPlan struct {
@@ -87,14 +34,14 @@ type connectorSelfTestPlan struct {
 	slot        *connectorSlot
 	workspace   string
 	publication connectordomain.Publication
-	ids         selfTestIDs
+	ids         selftestsvc.IDs
 	run         *selfTestRunLease
 }
 
-func (p *connectorSelfTestPlan) workspaceIDs() selfTestIDs { return p.ids }
+func (p *connectorSelfTestPlan) IDs() selftestsvc.IDs { return p.ids }
 
-func selfTestFailure(name, operation string, err error) selfTestStep {
-	step := selfTestStep{Name: name, Status: "unknown", Operation: operation}
+func selfTestFailure(name, operation string, err error) selftestsvc.Step {
+	step := selftestsvc.Step{Name: name, Status: "unknown", Operation: operation}
 	var unsettled *mutationsvc.Unsettled
 	if errors.As(err, &unsettled) {
 		return step
@@ -116,15 +63,15 @@ func selfTestFailure(name, operation string, err error) selfTestStep {
 	return step
 }
 
-func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
-	step := selfTestStep{Name: "scratch", Status: "unknown", Operation: p.ids.run}
-	expectedIDs, validIDs := selfTestIDsV1(p.ids.run)
-	if p.ids.gitVersion != "" {
-		expectedIDs, validIDs = selfTestIDsV4(p.ids.run)
-	} else if p.ids.directorySearch != "" {
-		expectedIDs, validIDs = selfTestIDsV3(p.ids.run)
-	} else if p.ids.catalogue != "" {
-		expectedIDs, validIDs = selfTestIDsV2(p.ids.run)
+func (p *connectorSelfTestPlan) Create(ctx context.Context) selftestsvc.Step {
+	step := selftestsvc.Step{Name: "scratch", Status: "unknown", Operation: p.ids.Run}
+	expectedIDs, validIDs := selfTestIDsV1(p.ids.Run)
+	if p.ids.GitVersion != "" {
+		expectedIDs, validIDs = selfTestIDsV4(p.ids.Run)
+	} else if p.ids.DirectorySearch != "" {
+		expectedIDs, validIDs = selfTestIDsV3(p.ids.Run)
+	} else if p.ids.Catalogue != "" {
+		expectedIDs, validIDs = selfTestIDsV2(p.ids.Run)
 	}
 	if p.connector == nil || p.connector.mutations == nil || p.slot == nil || p.slot.Attachment().guard == nil || p.slot.Publication() != p.publication || !validIDs || p.ids != expectedIDs || !state.Identifier(p.workspace, 120) {
 		return step
@@ -133,12 +80,12 @@ func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
 	if err := p.connector.checkMutationSlot(ctx, p.slot, execution); err != nil {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}
-	run, err := p.connector.mutations.beginSelfTestRun(ctx, p.ids.run, p.workspace)
+	run, err := p.connector.mutations.beginSelfTestRun(ctx, p.ids.Run, p.workspace)
 	if err != nil {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}
 	p.run = run
-	out, err := p.connector.mutations.createSelfTestScratchForRun(ctx, run, p.ids.run, p.workspace, connectordesktop.PublicationToWire(p.publication))
+	out, err := p.connector.mutations.createSelfTestScratchForRun(ctx, run, p.ids.Run, p.workspace, connectordesktop.PublicationToWire(p.publication))
 	if err != nil {
 		_ = p.connector.mutations.abandonSelfTestRun(run)
 		return selfTestFailure(step.Name, step.Operation, err)
@@ -154,8 +101,8 @@ func (p *connectorSelfTestPlan) create(ctx context.Context) selfTestStep {
 	return step
 }
 
-func (p *connectorSelfTestPlan) mutation(ctx context.Context, name, operation, call string, edit bool) selfTestStep {
-	step := selfTestStep{Name: name, Status: "unknown", Operation: operation}
+func (p *connectorSelfTestPlan) mutation(ctx context.Context, name, operation, call string, edit bool) selftestsvc.Step {
+	step := selftestsvc.Step{Name: name, Status: "unknown", Operation: operation}
 	if p.run == nil {
 		return step
 	}
@@ -173,30 +120,30 @@ func (p *connectorSelfTestPlan) mutation(ctx context.Context, name, operation, c
 	}
 	return step
 }
-func (p *connectorSelfTestPlan) write(ctx context.Context) selfTestStep {
-	return p.mutation(ctx, "write", p.ids.write, p.ids.writeCall, false)
+func (p *connectorSelfTestPlan) Write(ctx context.Context) selftestsvc.Step {
+	return p.mutation(ctx, "write", p.ids.Write, p.ids.WriteCall, false)
 }
-func (p *connectorSelfTestPlan) edit(ctx context.Context) selfTestStep {
-	return p.mutation(ctx, "edit", p.ids.edit, p.ids.editCall, true)
+func (p *connectorSelfTestPlan) Edit(ctx context.Context) selftestsvc.Step {
+	return p.mutation(ctx, "edit", p.ids.Edit, p.ids.EditCall, true)
 }
 
-func (p *connectorSelfTestPlan) observe(ctx context.Context) selfTestStep {
-	step := selfTestStep{Name: "mutation read", Status: "unknown", Operation: p.ids.edit}
+func (p *connectorSelfTestPlan) Observe(ctx context.Context) selftestsvc.Step {
+	step := selftestsvc.Step{Name: "mutation read", Status: "unknown", Operation: p.ids.Edit}
 	if p.run == nil {
 		return step
 	}
-	out, err := p.connector.observeMutation(ctx, p.slot, p.ids.edit, mutationct.ConnectorObservation{WorkspaceID: p.workspace, RelativePath: state.ScratchPath(p.ids.run) + "/check.txt"})
+	out, err := p.connector.observeMutation(ctx, p.slot, p.ids.Edit, mutationct.ConnectorObservation{WorkspaceID: p.workspace, RelativePath: state.ScratchPath(p.ids.Run) + "/check.txt"})
 	if err != nil {
 		return selfTestFailure(step.Name, step.Operation, err)
 	}
-	if out != nil && out.OperationID == p.ids.edit && out.Phase == "completed" && out.Publication == "durable" && out.Receipt != nil && out.Receipt.AfterSHA256 == selfTestFileHash(selfTestFileAfter) {
+	if out != nil && out.OperationID == p.ids.Edit && out.Phase == "completed" && out.Publication == "durable" && out.Receipt != nil && out.Receipt.AfterSHA256 == selfTestFileHash(selfTestFileAfter) {
 		step.Status = "pass"
 	}
 	return step
 }
 
-func (p *connectorSelfTestPlan) cleanup(ctx context.Context) selfTestStep {
-	step := selfTestStep{Name: "cleanup", Status: "unknown", Operation: p.ids.run}
+func (p *connectorSelfTestPlan) Cleanup(ctx context.Context) selftestsvc.Step {
+	step := selftestsvc.Step{Name: "cleanup", Status: "unknown", Operation: p.ids.Run}
 	if p.run == nil {
 		return step
 	}
@@ -215,14 +162,14 @@ func (p *connectorSelfTestPlan) cleanup(ctx context.Context) selfTestStep {
 	return step
 }
 
-func (p *connectorSelfTestPlan) shell(ctx context.Context, kind selfTestShellKind) selfTestStep {
-	name, operation, call, cancel := "shell", p.ids.quick, p.ids.quickCall, p.ids.quickCancel
-	if kind == selfTestShellCancel {
-		name, operation, call, cancel = "shell cancel", p.ids.cancel, p.ids.cancelCall, p.ids.cancelOperation
-	} else if kind == selfTestShellGitVersion {
-		name, operation, call, cancel = "git availability", p.ids.gitVersion, p.ids.gitVersionCall, p.ids.gitVersionCancel
+func (p *connectorSelfTestPlan) Shell(ctx context.Context, kind selftestsvc.ShellKind) selftestsvc.Step {
+	name, operation, call, cancel := "shell", p.ids.Quick, p.ids.QuickCall, p.ids.QuickCancel
+	if kind == selftestsvc.ShellCancel {
+		name, operation, call, cancel = "shell cancel", p.ids.Cancel, p.ids.CancelCall, p.ids.CancelOperation
+	} else if kind == selftestsvc.ShellGitVersion {
+		name, operation, call, cancel = "git availability", p.ids.GitVersion, p.ids.GitVersionCall, p.ids.GitVersionCancel
 	}
-	step := selfTestStep{Name: name, Status: "unknown", Operation: operation}
+	step := selftestsvc.Step{Name: name, Status: "unknown", Operation: operation}
 	check, err := newSelfTestShell(p.connector, p.slot, p.workspace, operation, call, cancel, kind)
 	if err != nil {
 		return step

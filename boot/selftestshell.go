@@ -4,17 +4,10 @@ import (
 	"context"
 	"sync"
 
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
-)
-
-type selfTestShellKind uint8
-
-const (
-	selfTestShellQuick selfTestShellKind = iota + 1
-	selfTestShellCancel
-	selfTestShellGitVersion
 )
 
 // selfTestShell owns one foreground canary in the already admitted connector.
@@ -26,14 +19,14 @@ type selfTestShell struct {
 	execution                                   connectordomain.Execution
 	selectLaunch                                connectorShellSelection
 	workspace, operation, call, cancelOperation string
-	kind                                        selfTestShellKind
+	kind                                        selftestsvc.ShellKind
 	attempted, cancelAttempted                  bool
 	handle                                      string
 	run                                         *selfTestRunLease
 }
 
-func newSelfTestShell(owner *computerConnector, slot *connectorSlot, workspace, operation, call, cancelOperation string, kind selfTestShellKind) (*selfTestShell, error) {
-	if owner == nil || slot == nil || owner.processes == nil || !desktop.ValidID(workspace) || !desktop.ValidID(operation) || !desktop.ValidID(call) || !desktop.ValidID(cancelOperation) || operation == cancelOperation || (kind != selfTestShellQuick && kind != selfTestShellCancel && kind != selfTestShellGitVersion) {
+func newSelfTestShell(owner *computerConnector, slot *connectorSlot, workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
+	if owner == nil || slot == nil || owner.processes == nil || !desktop.ValidID(workspace) || !desktop.ValidID(operation) || !desktop.ValidID(call) || !desktop.ValidID(cancelOperation) || operation == cancelOperation || (kind != selftestsvc.ShellQuick && kind != selftestsvc.ShellCancel && kind != selftestsvc.ShellGitVersion) {
 		return nil, connectorProcessRefusal("PROCESS_INPUT_INVALID")
 	}
 	return &selfTestShell{owner: owner, slot: slot, execution: slot.Execution(), selectLaunch: owner.processes, workspace: workspace, operation: operation, call: call, cancelOperation: cancelOperation, kind: kind}, nil
@@ -47,9 +40,9 @@ func (s *selfTestShell) start(ctx context.Context) (*processct.StartResponse, er
 	}
 	s.attempted = true
 	command := "printf 'farol self-test\\n'"
-	if s.kind == selfTestShellCancel {
+	if s.kind == selftestsvc.ShellCancel {
 		command = "/bin/sleep 30"
-	} else if s.kind == selfTestShellGitVersion {
+	} else if s.kind == selftestsvc.ShellGitVersion {
 		command = "git --version"
 	}
 	request := connectorShellRequest{WorkspaceID: s.workspace, RelativeCwd: ".", Command: command, Write: false}
@@ -76,7 +69,7 @@ func (s *selfTestShell) read(ctx context.Context, stdout, stderr uint64) (*proce
 func (s *selfTestShell) cancel(ctx context.Context) (*processct.CancelResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.kind != selfTestShellCancel || s.handle == "" || s.cancelAttempted {
+	if s.kind != selftestsvc.ShellCancel || s.handle == "" || s.cancelAttempted {
 		return nil, connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
 	s.cancelAttempted = true

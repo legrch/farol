@@ -3,10 +3,10 @@ package boot
 import (
 	"context"
 	"errors"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -37,8 +37,8 @@ func (w *selfTestSearchListWorkspace) Search(ctx context.Context, request port.S
 	return w.search.SearchScratch(ctx, request, w.binding)
 }
 
-func selfTestReadFailure(name, operation string, err error) selfTestStep {
-	step := selfTestStep{Name: name, Operation: operation, Status: "unknown"}
+func selfTestReadFailure(name, operation string, err error) selftestsvc.Step {
+	step := selftestsvc.Step{Name: name, Operation: operation, Status: "unknown"}
 	var failure *workspacect.Failure
 	if errors.As(err, &failure) && failure != nil && failure.Retry == "never" {
 		switch failure.Code {
@@ -49,11 +49,11 @@ func selfTestReadFailure(name, operation string, err error) selfTestStep {
 	return step
 }
 
-// workspaceCheck performs one ordinary connector call and retains only its
+// WorkspaceCheck performs one ordinary connector call and retains only its
 // content-free outcome. Bootstrap instruction text and search matches are not
 // stored or exposed. The read step uses the pinned scratch adapter.
-func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call string) selfTestStep {
-	step := selfTestStep{Name: name, Operation: call, Status: "unknown"}
+func (p *connectorSelfTestPlan) WorkspaceCheck(ctx context.Context, name, call string) selftestsvc.Step {
+	step := selftestsvc.Step{Name: name, Operation: call, Status: "unknown"}
 	if p == nil || p.run == nil || p.connector == nil || p.slot == nil || p.slot.Attachment().route == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(call) {
 		return step
 	}
@@ -72,7 +72,7 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 	// Retain original custody and cancel with the run on Quit. No ledger lock is
 	// held while native or authority owners run.
 	run := p.run
-	if p.connector.mutations == nil || run.Operation() != p.ids.run || run.Workspace() != p.workspace {
+	if p.connector.mutations == nil || run.Operation() != p.ids.Run || run.Workspace() != p.workspace {
 		return step
 	}
 	read, err := p.connector.mutations.selftest.BeginRead(ctx, selftestsvc.BeginReadCommand{Run: run, EditHash: selfTestFileHash(selfTestFileAfter)})
@@ -123,7 +123,7 @@ func (p *connectorSelfTestPlan) workspaceCheck(ctx context.Context, name, call s
 	if err != nil {
 		return selfTestReadFailure(name, call, err)
 	}
-	leaf := state.ScratchPath(p.ids.run)
+	leaf := state.ScratchPath(p.ids.Run)
 	match, mismatch := false, "SELF_TEST_RESULT_MISMATCH"
 	switch name {
 	case "catalogue":

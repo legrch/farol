@@ -60,6 +60,7 @@ type state struct {
 	run          *Run
 	preflight    chan struct{} // the standalone original call, approval refresh included
 	parent       *parent
+	registry     *registry
 }
 
 // NewState returns the state of one Settings mutation owner. Its parent
@@ -68,11 +69,11 @@ func NewState(gate func() Gate) (*State, error) {
 	if gate == nil {
 		return nil, ErrDependencies
 	}
-	g := gate()
-	if g == nil {
+	g, r := gate(), gate()
+	if g == nil || r == nil {
 		return nil, ErrDependencies
 	}
-	return &State{s: &state{parent: &parent{gate: g}}}, nil
+	return &State{s: &state{parent: &parent{gate: g}, registry: &registry{gate: r}}}, nil
 }
 
 // Pending reports a held stage, run or preflight. The ledger calls it with
@@ -111,10 +112,11 @@ func (s *state) staging() bool {
 }
 
 // Dependencies are a Service's ports: its state, its view of the ledger,
-// the Gate factory for stage leases, the fixed children of an original
-// parent that Close joins, the operation ID syntax, and AfterFunc, which
-// arranges to call f once ctx is done, as context.AfterFunc does, and
-// returns its stop.
+// the Gate factory for stage leases and durable parents, the fixed children
+// of an original parent that Close joins, the operation ID syntax,
+// AfterFunc, which arranges to call f once ctx is done, as
+// context.AfterFunc does, and returns its stop, and the Timers that bound a
+// reservation.
 type Dependencies struct {
 	State      *State
 	Ledger     port.Ledger[*Attempt]
@@ -122,6 +124,7 @@ type Dependencies struct {
 	Collectors func(original string) []string
 	Valid      func(id string) bool
 	AfterFunc  func(ctx context.Context, f func()) (stop func() bool)
+	Timers     port.Timers
 }
 
 // Service is the self-test owner of one Settings mutation owner. Its
@@ -133,14 +136,15 @@ type Service struct {
 	collectors func(string) []string
 	valid      func(string) bool
 	after      func(context.Context, func()) func() bool
+	timers     port.Timers
 }
 
 // New returns the service over its state and ledger view.
 func New(d Dependencies) (*Service, error) {
-	if d.State == nil || d.State.s == nil || d.Ledger == nil || d.Gate == nil || d.Collectors == nil || d.Valid == nil || d.AfterFunc == nil {
+	if d.State == nil || d.State.s == nil || d.Ledger == nil || d.Gate == nil || d.Collectors == nil || d.Valid == nil || d.AfterFunc == nil || d.Timers == nil {
 		return nil, ErrDependencies
 	}
-	return &Service{s: d.State.s, ledger: d.Ledger, gate: d.Gate, collectors: d.Collectors, valid: d.Valid, after: d.AfterFunc}, nil
+	return &Service{s: d.State.s, ledger: d.Ledger, gate: d.Gate, collectors: d.Collectors, valid: d.Valid, after: d.AfterFunc, timers: d.Timers}, nil
 }
 
 // ConfigureCommand selects the stage owner of one backend lifetime: whether

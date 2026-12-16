@@ -7,6 +7,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -28,7 +29,7 @@ func (s *computerConnector) currentSelfTestSlot(ctx context.Context) (*connector
 	return out.Slot.(*connectorSlot), nil
 }
 
-func selfTestWireResult(binding state.SelfTestBinding, report selfTestReport) (*wire.ComputerSelfTestReport, error) {
+func selfTestWireResult(binding state.SelfTestBinding, report selftestsvc.Report) (*wire.ComputerSelfTestReport, error) {
 	out := &wire.ComputerSelfTestReport{OperationId: binding.Identity.OperationID, WorkspaceId: binding.WorkspaceID, ComputerGeneration: desktop.Decimal(binding.ComputerGeneration), Status: report.Status, Steps: make([]wire.ComputerSelfTestStep, 0, len(report.Steps))}
 	optional := func(v string) *string {
 		if v == "" {
@@ -96,10 +97,10 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if !ok || repo == nil {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
-			if !execution.admitMarker(ctx, repo) {
+			if !execution.AdmitMarker(ctx, repo) {
 				return &desktop.Outcome{Status: "unknown", Code: "COMPUTER_SELFTEST_MARKER_UNKNOWN"}, nil
 			}
-			version := strconv.FormatUint(uint64(execution.binding.Version), 10)
+			version := strconv.FormatUint(uint64(execution.Binding().Version), 10)
 			return desktop.Result(&wire.ComputerSelfTestObserve{OperationId: r.OperationID, WorkspaceId: in.WorkspaceId, ComputerGeneration: in.Publication.Generation, PlanVersion: &version}, nil)
 		}},
 		"computer.selftest.history": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
@@ -142,13 +143,13 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 				return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 			}
 			execution, err := s.reservedSelfTest(slot, in.WorkspaceId, r.OperationID, connectordesktop.PublicationFromWire(in.Publication))
-			if err != nil || !execution.hasLiveMarker() {
+			if err != nil || !execution.HasLiveMarker() {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}
-			if !execution.reserveForStart(ctx) {
+			if !execution.ReserveForStart(ctx) {
 				return &desktop.Outcome{Status: "unknown", Code: "COMPUTER_SELFTEST_RESERVATION_UNKNOWN"}, nil
 			}
-			version := strconv.FormatUint(uint64(execution.binding.Version), 10)
+			version := strconv.FormatUint(uint64(execution.Binding().Version), 10)
 			return desktop.Result(&wire.ComputerSelfTestObserve{OperationId: r.OperationID, WorkspaceId: in.WorkspaceId, ComputerGeneration: in.Publication.Generation, PlanVersion: &version}, nil)
 		}},
 		"computer.selftest.start": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
@@ -167,13 +168,13 @@ func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
 			if err != nil {
 				return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 			}
-			_ = execution.executeReserved(ctx)
+			_ = execution.ExecuteReserved(ctx)
 			// Only a freshly authorized read of the durable parent is disclosed.
-			report, err := s.observeConnectorSelfTest(ctx, slot, execution.binding)
+			report, err := s.observeConnectorSelfTest(ctx, slot, execution.Binding())
 			if err != nil {
-				report = selfTestReport{Status: "unknown"}
+				report = selftestsvc.Report{Status: "unknown"}
 			}
-			result, err := selfTestWireResult(execution.binding, report)
+			result, err := selfTestWireResult(execution.Binding(), report)
 			return desktop.Result(result, err)
 		}},
 		"computer.selftest.observe": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
