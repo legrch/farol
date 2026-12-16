@@ -21,7 +21,7 @@ func TestInspectPreparedRefusesBeforeTheDeadline(t *testing.T) {
 		t.Fatal("refused input reached the service")
 		return nil, nil
 	}}
-	for name, c := range map[string]struct {
+	cases := map[string]struct {
 		args  []string
 		stdin io.Reader
 	}{
@@ -30,7 +30,18 @@ func TestInspectPreparedRefusesBeforeTheDeadline(t *testing.T) {
 		"alias":          {flags(devRoot), strings.NewReader(`{"original":{}}`)},
 		"profile":        {flags(devRoot), strings.NewReader(`{"Original":{"Profile":{"Root":"/p"}}}`)},
 		"trailing":       {flags(devRoot), strings.NewReader(`{} {}`)},
-	} {
+	}
+	fields := []string{`{"PendingSHA":%s}`}
+	for _, field := range selectionDigests {
+		fields = append(fields, `{"Original":`+field+`}`)
+	}
+	for name, raw := range malformedSelections(fields) {
+		cases[name] = struct {
+			args  []string
+			stdin io.Reader
+		}{flags(devRoot), strings.NewReader(raw)}
+	}
+	for name, c := range cases {
 		var diagnostics bytes.Buffer
 		if code := RunInspectPrepared(d, c.args, c.stdin, untouched{t}, &diagnostics); code != 2 || diagnostics.Len() != 0 {
 			t.Errorf("%s: exit %d, %q", name, code, diagnostics.String())

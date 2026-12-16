@@ -62,7 +62,7 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 	if ctx.Err() != nil {
 		return 1
 	}
-	if err != nil || len(raw) > 65537 || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[preservedProfileInspectionInput]()) {
+	if err != nil || len(raw) > 65537 || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[preservedProfileInspectionInput]()) || !ipc.ExactByteArrays(raw, reflect.TypeFor[preservedProfileInspectionInput]()) {
 		return 2
 	}
 	var selected preservedProfileInspectionInput
@@ -111,7 +111,7 @@ func runPreservedProfilePreparationDeadline(args []string, in io.Reader, out, di
 			return handoff.Unknown
 		}
 		var response struct{ Publication chatport.HandoffPublication }
-		if !ipc.CanonicalFields(raw, reflect.TypeOf(response)) {
+		if !ipc.CanonicalFields(raw, reflect.TypeOf(response)) || !ipc.ExactByteArrays(raw, reflect.TypeOf(response)) || !ipc.PresentFields(raw, reflect.TypeOf(response)) {
 			return handoff.Unknown
 		}
 		decoder := json.NewDecoder(bytes.NewReader(raw))
