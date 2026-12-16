@@ -106,3 +106,89 @@ func TestStageRetirementPreservesUnconfirmedOutcome(t *testing.T) {
 		t.Fatal("retirement lost sticky result", err)
 	}
 }
+
+// Each held self-test state, read under the ledger lock, against every
+// admission that consults it. Pinned before the state leaves boot: the move
+// keeps which admissions each state refuses and how retirement judges it.
+func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000001"
+	for _, scenario := range []struct {
+		name string
+		hold func(t *testing.T, s *SettingsMutationIngress)
+		want string
+	}{
+		{"idle", func(*testing.T, *SettingsMutationIngress) {},
+			"run:ok parent:ok staging:false recovery:settled mutate:ok retire:ok"},
+		{"stage pending", func(_ *testing.T, s *SettingsMutationIngress) { underLedgerGate(s, func() { s.stagePending = true }) },
+			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
+		{"stage closed", func(_ *testing.T, s *SettingsMutationIngress) { underLedgerGate(s, func() { s.stageClosed = true }) },
+			"run:refused parent:refused staging:false recovery:settled mutate:ok retire:ok"},
+		{"unstarted run", func(t *testing.T, s *SettingsMutationIngress) {
+			if _, err := s.beginSelfTestRun(context.Background(), id, "work"); err != nil {
+				t.Fatal(err)
+			}
+		}, "run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:ok"},
+		{"active run", func(t *testing.T, s *SettingsMutationIngress) {
+			run, err := s.beginSelfTestRun(context.Background(), id, "work")
+			if err != nil {
+				t.Fatal(err)
+			}
+			underLedgerGate(s, func() { run.active, run.callDone = true, make(chan struct{}) })
+		}, "run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
+		{"scratch preflight", func(_ *testing.T, s *SettingsMutationIngress) { underLedgerGate(s, func() { s.scratchPreflight = make(chan struct{}) }) },
+			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			connector, _, _, _, _ := connectorMutationFixture(t)
+			s := connector.mutations
+			s.stageBaseline, s.stageOwner, s.stageLifetime = true, &computerStageOwner{}, context.Background()
+			scenario.hold(t, s)
+			code := func(err error) string {
+				var failure *mutationct.Failure
+				switch {
+				case err == nil:
+					return "ok"
+				case errors.As(err, &failure):
+					return failure.Code
+				default:
+					return "other " + err.Error()
+				}
+			}
+			got := "run:"
+			if run, err := s.beginSelfTestRun(context.Background(), "00000000-0000-4000-8000-000000000002", "work"); err == nil {
+				got += "ok"
+				if err := run.abandonUnstarted(); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				got += "refused"
+			}
+			_, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if s.beginSelfTestParent("parent", cancel) {
+				got += " parent:ok"
+				s.selfTestParent.finish(false)
+			} else {
+				got += " parent:refused"
+			}
+			s.fixture().Gate().Lock()
+			got += " staging:" + map[bool]string{false: "false", true: "true"}[s.fixture().ScratchPending()]
+			got += " recovery:" + string(s.fixture().Disposition(false))
+			s.fixture().Gate().Unlock()
+			_, err := connector.mutate(context.Background(), connectorSlotHandle(t, connector), "write", "call", connectorWriteFixture())
+			got += " mutate:" + code(err)
+			got += " retire:" + code(s.freezeForRetirement())
+			if got != scenario.want {
+				t.Fatalf("held state changed\n got %s\nwant %s", got, scenario.want)
+			}
+		})
+	}
+}
+
+// underLedgerGate changes self-test state with the ledger lock held, as its
+// owners do.
+func underLedgerGate(s *SettingsMutationIngress, change func()) {
+	s.fixture().Gate().Lock()
+	defer s.fixture().Gate().Unlock()
+	change()
+}
