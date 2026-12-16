@@ -31,11 +31,12 @@ type Slot[A any] struct {
 	renewalCancel    context.CancelFunc
 	renewalDone      chan struct{}
 
-	statusCheckID         string // Socket-only read acknowledgement; never attachment authority.
-	expectedStatusCheckID string // Only a first durable C8 dispatch can arm it.
-	statusSendRecorded    bool   // Durable Send acknowledgement for the armed status check.
-	checkParentID         string // exact original C8 UUID of the check armed in this slot
-	challengeDigest       string // original constructor challenge, not caller input
+	statusCheckID         string          // Socket-only read acknowledgement; never attachment authority.
+	expectedStatusCheckID string          // Only a first durable C8 dispatch can arm it.
+	statusSendRecorded    bool            // Durable Send acknowledgement for the armed status check.
+	checkParentID         string          // exact original C8 UUID of the check armed in this slot
+	checkScope            connector.Scope // exact scope the check was armed with
+	challengeDigest       string          // original constructor challenge, not caller input
 
 	// Known only after a successful Open; a clean ordinary Close retains it.
 	participant *Participant
