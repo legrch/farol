@@ -261,3 +261,23 @@ func TestPresentFieldsFixedArraysAndEmbeddedFields(t *testing.T) {
 		t.Fatal("a tagged embedded struct is not flattened")
 	}
 }
+
+type decodeValue struct {
+	Name   string
+	Digest [2]byte
+}
+
+func TestDecodeIsStrictAndCanonical(t *testing.T) {
+	var value decodeValue
+	if !Decode([]byte(`{"Name":"a","Digest":[1,2]}`), &value) || value.Name != "a" || value.Digest != [2]byte{1, 2} {
+		t.Fatalf("canonical value refused: %+v", value)
+	}
+	if !Decode([]byte(`{}`), new(decodeValue)) {
+		t.Fatal("an absent field is not judged here")
+	}
+	for _, raw := range []string{``, `{`, `{"name":"a"}`, `{"Other":1}`, `{"Name":"a","Name":"b"}`, `{} {}`, `[]`, `null`, `{"Digest":[1]}`, `{"Digest":[1,2,3]}`, `{"Digest":[1,256]}`, `{"Digest":[1,null]}`} {
+		if Decode([]byte(raw), new(decodeValue)) {
+			t.Errorf("Decode(%s) accepted", raw)
+		}
+	}
+}
