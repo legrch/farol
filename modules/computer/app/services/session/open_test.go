@@ -23,7 +23,7 @@ import (
 type openPorts struct {
 	calls   *calls
 	timers  *fake.Timers
-	service *Service[parts, any]
+	service *Service[parts]
 	held    bool
 
 	settingsErr, refreshErr, approvalErr error

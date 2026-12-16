@@ -26,7 +26,7 @@ type ConfirmMutationSlotResult struct{}
 // The admission is released before the caller does any repository or native
 // IO, so a confirmation proves the slot only as of the comparison. Every
 // refusal is the Service's refusal and changes nothing.
-func (s *Service[A, D]) ConfirmMutationSlot(ctx context.Context, q ConfirmMutationSlotQuery) (*ConfirmMutationSlotResult, error) {
+func (s *Service[A]) ConfirmMutationSlot(ctx context.Context, q ConfirmMutationSlotQuery) (*ConfirmMutationSlotResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}

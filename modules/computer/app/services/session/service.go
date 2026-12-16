@@ -41,7 +41,7 @@ type Root[A any] interface {
 // A nil OriginalStop or Restriction refuses the Close that needs it. The
 // remaining ports serve Open; Timers paces the slot's renewal and Journal
 // reads the retained participant's liveness.
-type Dependencies[A, D any] struct {
+type Dependencies[A any] struct {
 	Lifetime     context.Context
 	Cancel       context.CancelFunc
 	Admission    port.Admission
@@ -65,11 +65,11 @@ type Dependencies[A, D any] struct {
 	// Checks and Verifier serve the connection check and the verification;
 	// a nil port refuses the operation that needs it.
 	Checks   port.CheckStore
-	Verifier port.ConnectorVerifier[A, D]
+	Verifier port.ConnectorVerifier[A]
 }
 
 // Service is the only writer of the connector slot state.
-type Service[A, D any] struct {
+type Service[A any] struct {
 	lifetime     context.Context
 	cancel       context.CancelFunc
 	admission    port.Admission
@@ -89,7 +89,7 @@ type Service[A, D any] struct {
 	journal      port.AccessRepository
 	observer     port.ConnectorObserver[A]
 	checks       port.CheckStore
-	verifier     port.ConnectorVerifier[A, D]
+	verifier     port.ConnectorVerifier[A]
 
 	current           *Slot[A]
 	recentOpens       []time.Time // claimed Open attempts inside OpenWindow
@@ -107,12 +107,12 @@ type Service[A, D any] struct {
 var ErrDependencies = errors.New("session: missing dependency")
 
 // New returns the Service over its ports.
-func New[A, D any](d Dependencies[A, D]) (*Service[A, D], error) {
+func New[A any](d Dependencies[A]) (*Service[A], error) {
 	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil || d.Unavailable == nil ||
 		d.Settings == nil || d.Gate == nil || d.Recovery == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
 		return nil, ErrDependencies
 	}
-	return &Service[A, D]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
+	return &Service[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
 		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
 		recovery: d.Recovery, home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,
 		checks: d.Checks, verifier: d.Verifier}, nil
@@ -120,7 +120,7 @@ func New[A, D any](d Dependencies[A, D]) (*Service[A, D], error) {
 
 // enter takes the one admission. A nil or ended context, or one that ends
 // while waiting, is refused with the Service's refusal and takes nothing.
-func (s *Service[A, D]) enter(ctx context.Context) error {
+func (s *Service[A]) enter(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
 		return s.unavailable()
 	}
@@ -141,7 +141,7 @@ type ShutdownResult struct{}
 // and attempts one revocation of a retained participant. A backend lifetime
 // never hands its participant to the next one. An earlier unacknowledged
 // revocation is reported, never retried.
-func (s *Service[A, D]) Shutdown(ctx context.Context, _ ShutdownCommand) (*ShutdownResult, error) {
+func (s *Service[A]) Shutdown(ctx context.Context, _ ShutdownCommand) (*ShutdownResult, error) {
 	s.cancel()
 	if err := s.enter(ctx); err != nil {
 		return nil, err
@@ -172,7 +172,7 @@ type CurrentStopBindingResult struct {
 
 // CurrentStopBinding captures the active original connector before C7
 // durable Stop admission. It exposes no endpoint token or new host authority.
-func (s *Service[A, D]) CurrentStopBinding(ctx context.Context, _ CurrentStopBindingQuery) (*CurrentStopBindingResult, error) {
+func (s *Service[A]) CurrentStopBinding(ctx context.Context, _ CurrentStopBindingQuery) (*CurrentStopBindingResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ type VerifyOriginalCloseResult struct{}
 
 // VerifyOriginalClose proves the ORIGINAL Go close acknowledgement retained
 // by this endpoint owner. It does not replay Close or infer success from idle.
-func (s *Service[A, D]) VerifyOriginalClose(ctx context.Context, q VerifyOriginalCloseQuery) (*VerifyOriginalCloseResult, error) {
+func (s *Service[A]) VerifyOriginalClose(ctx context.Context, q VerifyOriginalCloseQuery) (*VerifyOriginalCloseResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}

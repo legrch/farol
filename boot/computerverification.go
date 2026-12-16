@@ -176,9 +176,7 @@ func (s *computerConnector) verificationObservationMethodFor(expected session.Sl
 		if err != nil {
 			return connectorVerificationOutcome(nil, err)
 		}
-		state := out.Disclosure
-		state.CheckId = out.CheckID
-		return connectorVerificationOutcome(state, nil)
+		return connectorVerificationOutcome(out.Disclosure.Observed(out.CheckID), nil)
 	}}
 }
 
@@ -194,10 +192,10 @@ func (s *computerConnector) AdmitVerification(ctx context.Context, parts *connec
 	}
 	return lease, nil
 }
-func (s *computerConnector) Disclose(ctx context.Context, parts *connectorParts, lease port.VerificationLease, binding connectordomain.Binding, e connectordomain.Execution) (*wire.ComputerConnectorVerificationState, error) {
+func (s *computerConnector) Disclose(ctx context.Context, parts *connectorParts, lease port.VerificationLease, binding connectordomain.Binding, e connectordomain.Execution) (port.VerificationDisclosure, error) {
 	state, err := connectorVerificationState(ctx, parts.owner, binding, e, lease)
 	if err != nil {
 		return nil, err
 	}
-	return state, nil
+	return connectordesktop.Disclose(state), nil
 }

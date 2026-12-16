@@ -38,7 +38,7 @@ const (
 // One slot belongs to this backend lifetime; the session service is the only
 // writer of its state. Boot keeps the parts the service never inspects.
 type computerConnector struct {
-	session   *session.Service[*connectorParts, *wire.ComputerConnectorVerificationState]
+	session   *session.Service[*connectorParts]
 	root      *ComputerIngress
 	journal   port.ConnectorJournal
 	lifetime  context.Context
@@ -103,7 +103,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 	lifetime, cancel := context.WithCancel(ctx)
 	s := &computerConnector{root: root, journal: journal, lifetime: lifetime, cancel: cancel, clock: clock, start: start, auditSlots: make(chan struct{}, 2), auditFilter: processinfra.NewScalarFilter()}
 	var err error
-	s.session, err = session.New(session.Dependencies[*connectorParts, *wire.ComputerConnectorVerificationState]{Lifetime: lifetime, Cancel: cancel, Admission: admission.New(), Clock: clock,
+	s.session, err = session.New(session.Dependencies[*connectorParts]{Lifetime: lifetime, Cancel: cancel, Admission: admission.New(), Clock: clock,
 		Timers: systemclock.System{}, Root: s, OriginalStop: originalStop, Restriction: restriction, Unavailable: computerUnavailable,
 		Settings: s, Gate: s, Recovery: s, Home: s, IDs: s, Codec: s, Parts: s, Journal: s, Observer: s, Checks: s, Verifier: s})
 	if err != nil {

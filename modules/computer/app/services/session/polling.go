@@ -28,7 +28,7 @@ type PollingResult struct {
 // given binding, under the admission. Inherited host pipe only: it changes no
 // journal, proof, state or lifetime. A slot that is closing, startup
 // uncertain or absent refuses with the Service's refusal.
-func (s *Service[A, D]) Polling(ctx context.Context, q PollingQuery) (*PollingResult, error) {
+func (s *Service[A]) Polling(ctx context.Context, q PollingQuery) (*PollingResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}

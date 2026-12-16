@@ -33,7 +33,7 @@ type CurrentCheckResult struct {
 }
 
 // CurrentCheck observes the current slot for a new connection check.
-func (s *Service[A, D]) CurrentCheck(ctx context.Context, _ CurrentCheckQuery) (*CurrentCheckResult, error) {
+func (s *Service[A]) CurrentCheck(ctx context.Context, _ CurrentCheckQuery) (*CurrentCheckResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ type ArmCheckResult struct{}
 // settled an earlier one that never confirmed. A Bootstrap check has no
 // status nonce and clears the expectation. Both bind the parent, which the
 // socket cannot choose by making a status read.
-func (s *Service[A, D]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmCheckResult, error) {
+func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmCheckResult, error) {
 	scope := cmd.Scope
 	if !connector.ValidScope(scope) || scope.DocumentDigest == "" || cmd.ParentID == "" {
 		return nil, s.unavailable()
@@ -151,7 +151,7 @@ type RecordCheckSendResult struct{}
 // records nothing, without the admission. The Send must name the armed
 // parent and the exact scope the check was armed with, every field
 // compared, so a Send of another slot's check never opens this window.
-func (s *Service[A, D]) RecordCheckSend(ctx context.Context, cmd RecordCheckSendCommand) (*RecordCheckSendResult, error) {
+func (s *Service[A]) RecordCheckSend(ctx context.Context, cmd RecordCheckSendCommand) (*RecordCheckSendResult, error) {
 	scope := cmd.Scope
 	if scope.Mode != connector.Status {
 		return &RecordCheckSendResult{}, nil
@@ -189,7 +189,7 @@ type ConfirmCheckResult struct {
 // never confirmed as the other. For Status, a public status call must have
 // acknowledged this exact check on this slot's own socket; Bootstrap needs
 // the original sealed proof. It changes nothing.
-func (s *Service[A, D]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*ConfirmCheckResult, error) {
+func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*ConfirmCheckResult, error) {
 	scope := q.Scope
 	if !connector.ValidScope(scope) || scope.DocumentDigest == "" {
 		return nil, s.unavailable()
@@ -257,7 +257,7 @@ type RetireCheckResult struct{}
 // was durably published. No socket, observation, timeout or UNKNOWN path can
 // retire this expectation. The request is looked at only under the
 // admission.
-func (s *Service[A, D]) RetireCheck(ctx context.Context, cmd RetireCheckCommand) (*RetireCheckResult, error) {
+func (s *Service[A]) RetireCheck(ctx context.Context, cmd RetireCheckCommand) (*RetireCheckResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -286,7 +286,7 @@ func (s *Slot[A]) armStatusCheck(checkID string) {
 
 // verificationOwner is the slot's verification owner, nil without a slot,
 // a Verifier or an owner.
-func (s *Service[A, D]) verificationOwner(slot *Slot[A]) port.VerificationOwner {
+func (s *Service[A]) verificationOwner(slot *Slot[A]) port.VerificationOwner {
 	if slot == nil || s.verifier == nil {
 		return nil
 	}
@@ -295,7 +295,7 @@ func (s *Service[A, D]) verificationOwner(slot *Slot[A]) port.VerificationOwner 
 
 // approvalGeneration is the Store's computer generation in decimal; false
 // when the Store fails, has no approval or is not composed.
-func (s *Service[A, D]) approvalGeneration(ctx context.Context) (string, bool) {
+func (s *Service[A]) approvalGeneration(ctx context.Context) (string, bool) {
 	if s.checks == nil {
 		return "", false
 	}

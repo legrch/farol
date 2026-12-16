@@ -98,7 +98,7 @@ func (c Closed[A]) Recovery() port.ConnectorRecoveryOrigin {
 
 // install makes a new slot current before its first possible publication.
 // Its startup stays uncertain until its Open completes.
-func (s *Service[A, D]) install(spec SlotSpec[A]) *Slot[A] {
+func (s *Service[A]) install(spec SlotSpec[A]) *Slot[A] {
 	slot := &Slot[A]{guard: spec.Guard, host: spec.Host, publication: spec.Publication, owner: spec.Owner,
 		challengeDigest: spec.ChallengeDigest, attachment: spec.Attachment, startupUncertain: true}
 	s.current = slot

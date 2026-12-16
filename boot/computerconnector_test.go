@@ -508,7 +508,7 @@ func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
 	return out.Slot.(*connectorSlot)
 }
 
-func (s *computerConnector) sessionFixture() session.Fixture[*connectorParts, *wire.ComputerConnectorVerificationState] {
+func (s *computerConnector) sessionFixture() session.Fixture[*connectorParts] {
 	return session.FixtureOf(s.session)
 }
 

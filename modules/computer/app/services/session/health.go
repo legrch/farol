@@ -39,7 +39,7 @@ type HealthResult struct {
 // the owner it reaches through its attachment makes the observation, under the
 // admission. With no current slot only the original successful owner-stop
 // Close can answer; see stoppedHealth.
-func (s *Service[A, D]) Health(ctx context.Context, q HealthQuery) (*HealthResult, error) {
+func (s *Service[A]) Health(ctx context.Context, q HealthQuery) (*HealthResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (s *Service[A, D]) Health(ctx context.Context, q HealthQuery) (*HealthResul
 // origin's recovery must be settled both before and after the owner's
 // observation. A new Open retires the origin's owner stop, so a replaced
 // slot never answers for its predecessor.
-func (s *Service[A, D]) stoppedHealth(ctx context.Context, q HealthQuery) (*HealthResult, error) {
+func (s *Service[A]) stoppedHealth(ctx context.Context, q HealthQuery) (*HealthResult, error) {
 	if s.closed == nil {
 		return nil, s.unavailable()
 	}

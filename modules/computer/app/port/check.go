@@ -48,6 +48,14 @@ type VerificationInspected struct {
 	CallID      string
 }
 
+// VerificationDisclosure is the verification state a slot's edge built and
+// checked inside the lease; the service hands it back unopened and the edge
+// encodes it. Observed is the same state as an observation reports it, with
+// the check ID the observation echoes.
+type VerificationDisclosure interface {
+	Observed(checkID *string) VerificationDisclosure
+}
+
 // ConnectorVerifier reaches the parts of a slot's attachment A that its
 // verification and connection check need. VerificationOwner returns nil,
 // never a typed nil, when the attachment has no owner. AdmitVerification
@@ -57,13 +65,12 @@ type VerificationInspected struct {
 // slot's approval before a new verification. InspectVerification runs the
 // one inspection under the lease and refuses an answer to another request.
 // Disclose builds the slot's
-// verification state D for binding and execution from the owner's current
-// proof and passes it through the lease's final disclosure; the service hands
-// it back unopened.
-type ConnectorVerifier[A, D any] interface {
+// verification state for binding and execution from the owner's current
+// proof and passes it through the lease's final disclosure.
+type ConnectorVerifier[A any] interface {
 	VerificationOwner(A) VerificationOwner
 	RefreshSlotApproval(ctx context.Context, attachment A) error
 	AdmitVerification(ctx context.Context, attachment A, catalogue bool) (VerificationLease, error)
 	InspectVerification(ctx context.Context, attachment A, lease VerificationLease, in VerificationInspection) (*VerificationInspected, error)
-	Disclose(ctx context.Context, attachment A, lease VerificationLease, binding connector.Binding, execution connector.Execution) (D, error)
+	Disclose(ctx context.Context, attachment A, lease VerificationLease, binding connector.Binding, execution connector.Execution) (VerificationDisclosure, error)
 }
