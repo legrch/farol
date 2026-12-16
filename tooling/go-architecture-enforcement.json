@@ -1244,24 +1244,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestwire.go",
-      "detail": "conditions other than err != nil",
-      "amount": 23
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestwire.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestwire.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsdelivery.go",
       "detail": "conditions other than err != nil",
       "amount": 38
