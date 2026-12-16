@@ -135,7 +135,9 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 			}
 			underLedgerGate(s, func() { run.active, run.callDone = true, make(chan struct{}) })
 		}, "run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
-		{"scratch preflight", func(_ *testing.T, s *SettingsMutationIngress) { underLedgerGate(s, func() { s.scratchPreflight = make(chan struct{}) }) },
+		{"scratch preflight", func(_ *testing.T, s *SettingsMutationIngress) {
+			underLedgerGate(s, func() { s.scratchPreflight = make(chan struct{}) })
+		},
 			"run:refused parent:ok staging:true recovery:pending_operation mutate:COMPUTER_MUTATION_IN_PROGRESS retire:WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
