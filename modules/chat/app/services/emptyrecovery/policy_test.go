@@ -135,3 +135,16 @@ func fixtureRecord(o *port.EmptyRecoveryObservation) *port.HandoffRecord {
 	}
 	return o.Head.Record
 }
+
+func TestPlannerIsSelect(t *testing.T) {
+	s, o := fixture()
+	want, wantErr := Select(s, o, canonicalValidator{})
+	got, err := (Planner{}).Select(s, o, canonicalValidator{})
+	if err != wantErr || got == nil || want == nil || *got != *want {
+		t.Fatalf("Planner.Select = %+v, %v, want %+v, %v", got, err, want, wantErr)
+	}
+	o.WriteCount = 1
+	if p, err := (Planner{}).Select(s, o, canonicalValidator{}); p != nil || err != Refused {
+		t.Fatalf("nonempty observation = %+v, %v", p, err)
+	}
+}
