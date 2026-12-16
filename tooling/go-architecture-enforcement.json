@@ -886,13 +886,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectormutation.go",
       "detail": "conditions other than err != nil",
-      "amount": 5
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorprocess.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1181,12 +1181,6 @@
       "file": "boot/selftestfile.go",
       "detail": "conditions other than err != nil",
       "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfile.go",
-      "detail": "switch statements",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
