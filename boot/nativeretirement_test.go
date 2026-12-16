@@ -11,9 +11,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -458,5 +461,77 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 		if t.Failed() {
 			return
 		}
+	}
+}
+
+// TestNativeTerminalCommandChild is the real command entry in its own process:
+// boot.Run over the process's own standard streams, as cmd/farol calls it.
+func TestNativeTerminalCommandChild(t *testing.T) {
+	if os.Getenv("FAROL_TEST_TERMINAL_CHILD") != "1" {
+		t.Skip("Only the vanished-host terminal parent launches this helper")
+	}
+	separator := slices.Index(os.Args, "--")
+	if separator < 0 {
+		os.Exit(2)
+	}
+	BuildID = os.Getenv("FAROL_TEST_TERMINAL_CHILD_BUILD")
+	os.Exit(Run(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// record-native-terminal in its own process, whose stdout is a pipe the host
+// closed before the reply. Go ends such a process with SIGPIPE unless SIGPIPE
+// is notified, after the terminal record is durable and before the store is
+// fenced. The command must instead see the broken pipe as a failed reply: it
+// exits 1 with its diagnostic line, the durable unknown fence exists, and the
+// next owner of the profile is refused.
+func TestNativeTerminalCommandVanishedHostProcessFences(t *testing.T) {
+	t.Skip("B-C3-SIGPIPE: a vanished host still ends the process by SIGPIPE; enabled by the fix")
+	launch, runtime := retirementFixture(t)
+	observation := preparedTerminal(t, runtime)
+	raw, err := json.Marshal(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, output, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	if err := host.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, executable, append([]string{"-test.run=^TestNativeTerminalCommandChild$", "--"}, terminalCommandArgs(launch)...)...)
+	cmd.Env = []string{"FAROL_TEST_TERMINAL_CHILD=1", "FAROL_TEST_TERMINAL_CHILD_BUILD=" + BuildID}
+	cmd.WaitDelay = 2 * time.Second
+	var diagnostics bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(raw), output, &diagnostics
+	err = cmd.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("child: %v, diagnostics %q", err, diagnostics.String())
+	}
+	if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		t.Fatalf("child ended by %v after the terminal record; diagnostics %q", status.Signal(), diagnostics.String())
+	}
+	if exit.ExitCode() != 1 || diagnostics.String() != "farol terminal record: refused or unknown\n" {
+		t.Fatalf("exit %d, diagnostics %q", exit.ExitCode(), diagnostics.String())
+	}
+	if _, err := os.Stat(filepath.Join(launch.Profile.Root, "chat", "chat-handoff.unknown")); err != nil {
+		t.Fatal("no durable unknown fence:", err)
+	}
+	launch.StoreMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "open", "host-2", "child-2", true
+	next, err := NewNativeRuntime(context.Background(), launch, "generation-2")
+	if next != nil {
+		next.Close()
+		t.Fatal("fenced store reopened")
+	}
+	if err == nil {
+		t.Fatal("missing refusal")
 	}
 }

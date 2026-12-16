@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
@@ -32,6 +33,8 @@ type harness struct {
 	terminals []port.HandoffTerminal
 	settled   []port.ComputerSettledRecord
 	visit     func(string)
+	// now is the service's clock; nil is the wall clock.
+	now func() time.Time
 }
 
 func (h *harness) record(event string) error {
