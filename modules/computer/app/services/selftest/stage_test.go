@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func TestBeginStageAdmitsTheOriginalAttemptOnce(t *testing.T) {
@@ -138,7 +137,7 @@ func TestBeginStageOfARunRequiresItsOwnLiveRun(t *testing.T) {
 
 	h = newHarness(t, context.Background())
 	h.begin(t)
-	h.l.records[other] = &recordDouble{attempt: NewAttempt("work", mutation.ScratchPath(other), 1), pending: true}
+	h.l.records[other] = &recordDouble{attempt: h.attempt(other), pending: true}
 	if lease, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: other}); lease != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("standalone attempt staged beside a run")
 	}

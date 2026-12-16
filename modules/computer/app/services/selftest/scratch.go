@@ -18,8 +18,10 @@ type Attempt struct {
 	st              *attempt // nil for an Attempt not built by NewAttempt
 }
 
-// attempt is the original attempt's state; L guards it.
+// attempt is the original attempt's state. owner, the state of the service
+// that built it, is set once; L, that service's ledger gate, guards the rest.
 type attempt struct {
+	owner     *state
 	done      chan struct{} // closed when the original attempt ended, terminal publication included
 	admitted  bool          // sticky once one admission inserted a record for the attempt
 	created   bool          // the original creation completed durably
@@ -29,10 +31,19 @@ type attempt struct {
 	engine any
 }
 
-// NewAttempt is the pending scratch attempt of one creation. It is
-// admitted at most once.
-func NewAttempt(workspace, path string, generation uint64) *Attempt {
-	return &Attempt{workspace: workspace, path: path, generation: generation, st: &attempt{done: make(chan struct{})}}
+// NewAttemptCommand is the edit identity of one scratch creation.
+type NewAttemptCommand struct {
+	Workspace, Path string
+	Generation      uint64
+}
+
+// NewAttemptResult is the new pending attempt.
+type NewAttemptResult struct{ Attempt *Attempt }
+
+// NewAttempt is the pending scratch attempt of one creation, bound to this
+// service: only this service admits it, at most once.
+func (v *Service) NewAttempt(_ context.Context, cmd NewAttemptCommand) (*NewAttemptResult, error) {
+	return &NewAttemptResult{Attempt: &Attempt{workspace: cmd.Workspace, path: cmd.Path, generation: cmd.Generation, st: &attempt{owner: v.s, done: make(chan struct{})}}}, nil
 }
 
 // Workspace, Path and Generation are the attempt's edit identity.
@@ -132,13 +143,14 @@ type AdmitScratchResult struct{ Admitted bool }
 // AdmitScratch rechecks every exclusion, the ledger ceiling included, and
 // inserts the pending record in one critical section; the view claims the
 // operation ID after L is released. Any refusal returns ErrUnavailable and
-// inserts and claims nothing. An attempt not built by NewAttempt, one
-// already admitted once, under any ID, or one whose path is not the
-// operation's scratch path is refused. An admitted record whose claim was
+// inserts and claims nothing. An attempt this service's NewAttempt did not
+// build is refused before any of its state is touched; one already admitted
+// once, under any ID, or one whose path is not the operation's scratch path
+// is refused under L. An admitted record whose claim was
 // refused is returned admitted with that refusal: the caller must finish it.
 func (v *Service) AdmitScratch(ctx context.Context, cmd AdmitScratchCommand) (*AdmitScratchResult, error) {
 	a := cmd.Attempt
-	if a == nil || a.st == nil {
+	if a == nil || a.st == nil || a.st.owner != v.s {
 		return &AdmitScratchResult{}, ErrUnavailable
 	}
 	s, run := v.s, cmd.Run
@@ -213,10 +225,18 @@ type KeepScratchCustodyResult struct{}
 
 // KeepScratchCustody keeps the created scratch directory's custody and
 // identity on the run, for its later checks and cleanup.
+// Only the current run keeps it: another Run, a copy or a released run is
+// refused with ErrUnavailable and its custody left as it was.
 func (v *Service) KeepScratchCustody(_ context.Context, cmd KeepScratchCustodyCommand) (*KeepScratchCustodyResult, error) {
+	kept := false
 	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
-		cmd.Run.scratchCustody, cmd.Run.scratchIdentity = cmd.Custody, cmd.Identity
+		if kept = v.s.current(cmd.Run); kept {
+			cmd.Run.scratchCustody, cmd.Run.scratchIdentity = cmd.Custody, cmd.Identity
+		}
 	})
+	if !kept {
+		return nil, ErrUnavailable
+	}
 	return &KeepScratchCustodyResult{}, nil
 }
 

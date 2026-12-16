@@ -7,7 +7,6 @@ import (
 	"testing/synctest"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func TestBeginRunAdmitsOneRunAtATime(t *testing.T) {
@@ -196,7 +195,7 @@ func TestRunCopiesAreRefused(t *testing.T) {
 	if out, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: &copied, OperationID: original, Workspace: "work"}); !errors.Is(err, ErrUnavailable) || out != nil {
 		t.Fatal("a copied run entered a call", out, err)
 	}
-	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: &copied, OperationID: original, Attempt: NewAttempt("work", mutation.ScratchPath(original), 1)}); !errors.Is(err, ErrUnavailable) || out.Admitted {
+	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: &copied, OperationID: original, Attempt: h.attempt(original)}); !errors.Is(err, ErrUnavailable) || out.Admitted {
 		t.Fatal("a copied run admitted scratch", out, err)
 	}
 	call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})

@@ -20,6 +20,8 @@ type ledgerDouble struct {
 	records        map[string]*recordDouble
 	claims         []string
 	claimUnderGate bool
+	// decide, when set, runs with the gate held before an admission's Decide.
+	decide func()
 }
 
 type recordDouble struct {
@@ -35,6 +37,9 @@ func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]
 func (l *ledgerDouble) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
 	l.With(func(held port.LedgerHeld[*Attempt]) {
+		if l.decide != nil {
+			l.decide()
+		}
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.records[a.OperationID] = &recordDouble{attempt: a.Attempt, pending: true, owner: a.Owner}
 		}
@@ -205,9 +210,15 @@ func (c custodyDouble) Check(mutation.DirectoryIdentity) error { return nil }
 func (c custodyDouble) Close() error                           { *c.log = append(*c.log, c.name); return nil }
 
 // admit inserts the pending scratch record of id, of run when set.
+// attempt is a new attempt of h's service for id's scratch path.
+func (h *harness) attempt(id string) *Attempt {
+	out, _ := h.v.NewAttempt(context.Background(), NewAttemptCommand{Workspace: "work", Path: mutation.ScratchPath(id), Generation: 1})
+	return out.Attempt
+}
+
 func (h *harness) admit(t *testing.T, run *Run, id string) *Attempt {
 	t.Helper()
-	a := NewAttempt("work", mutation.ScratchPath(id), 1)
+	a := h.attempt(id)
 	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: run, OperationID: id, Attempt: a}); err != nil || !out.Admitted {
 		t.Fatal("scratch not admitted", err)
 	}

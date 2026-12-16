@@ -52,7 +52,8 @@ func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Contex
 	}
 	// One critical section rechecks every exclusion and inserts the pending
 	// record; the claim follows outside it. A refused claim is finished settled.
-	admission, err := s.selftest.AdmitScratch(ctx, selftestsvc.AdmitScratchCommand{Run: run, OperationID: operation, Attempt: selftestsvc.NewAttempt(workspace, leaf, generation)})
+	attempt, _ := s.selftest.NewAttempt(ctx, selftestsvc.NewAttemptCommand{Workspace: workspace, Path: leaf, Generation: generation})
+	admission, err := s.selftest.AdmitScratch(ctx, selftestsvc.AdmitScratchCommand{Run: run, OperationID: operation, Attempt: attempt.Attempt})
 	if !admission.Admitted {
 		return nil, workspacect.StoreUnavailable()
 	}

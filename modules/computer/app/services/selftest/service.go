@@ -212,6 +212,9 @@ func own(h port.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
 
 // fenced reports run current, idle, live and not cleaning up, with no stage
 // held and the ledger admitting. The caller holds L.
+// current reports run as this state's current run. The caller holds L.
+func (s *state) current(run *Run) bool { return run != nil && s.run == run && run.state == s }
+
 func (s *state) fenced(h port.LedgerHeld[*Attempt], run *Run) bool {
 	return run != nil && s.run == run && run.state == s && !run.active && !run.cleanupStarted && run.ctx.Err() == nil && !s.stagePending && !s.closed(h.State())
 }
