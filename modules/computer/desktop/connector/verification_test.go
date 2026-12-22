@@ -269,4 +269,6 @@ func TestProofDigestInputBytes(t *testing.T) {
 	// The fields the vector above leaves empty count as well.
 	proof.Truncated, proof.Catalogue = false, true
 	digests(proof, strings.Replace(want, `"Truncated":true,"Catalogue":false`, `"Truncated":false,"Catalogue":true`, 1))
+	// No field is left out for being empty.
+	digests(capability.ConnectorVerification{}, `{"Host":{"ProfileID":"","BackendGeneration":"","BuildID":"","RuntimeID":"","LaunchDigest":"","ConnectorGeneration":0},"Binding":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""},"ChallengeDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"WorkspaceID":"","CallID":"","EntryCount":0,"Truncated":false,"Catalogue":false}`)
 }

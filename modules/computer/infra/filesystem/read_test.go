@@ -734,4 +734,6 @@ func TestReadDiagnosticBindingInputBytes(t *testing.T) {
 		Identity: authority.Identity{OwnerID: "5", SessionID: "6", TaskID: "7", TaskEpoch: 8}, ParticipantID: "9", ComputerGeneration: 10, Mode: "11",
 		Descriptor: store.Descriptor{FilePolicy: "12", WorkspaceID: "13", Root: "14", ApprovedRoot: port.Root{Path: "15", Device: "16", Inode: "17"}, DeniedPaths: []string{"18"}, ExactFilePaths: []string{}}},
 		`{"WorkspaceID":"1","RelativePath":"2","AuthorityID":"3","ComputerID":"4","Identity":{"OwnerID":"5","SessionID":"6","TaskID":"7","TaskEpoch":8},"ParticipantID":"9","ComputerGeneration":10,"Mode":"11","Descriptor":{"FilePolicy":"12","WorkspaceID":"13","Root":"14","ApprovedRoot":{"Path":"15","Device":"16","Inode":"17"},"DeniedPaths":["18"],"ExactFilePaths":[]}}`)
+	// No field is left out for being empty.
+	binds(store.ReadDiagnosticSnapshot{}, `{"WorkspaceID":"","RelativePath":"","AuthorityID":"","ComputerID":"","Identity":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0},"ParticipantID":"","ComputerGeneration":0,"Mode":"","Descriptor":{"FilePolicy":"","WorkspaceID":"","Root":"","ApprovedRoot":{"Path":"","Device":"","Inode":""},"DeniedPaths":null,"ExactFilePaths":null}}`)
 }
