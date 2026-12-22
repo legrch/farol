@@ -200,7 +200,7 @@
       "task",
       "transport"
     ],
-    "GO_ERROR_INLINE": ["boot", "cmd", "gen", "pkg", "transport"],
+    "GO_ERROR_INLINE": ["boot", "cmd", "gen", "pkg", "task", "transport"],
     "GO_CONTRACT_SERVICE": [
       "boot",
       "chat",
@@ -1799,26 +1799,6 @@
       "code": "GO_ERROR_INLINE",
       "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
       "detail": "errors.New(\"desktop_launcher_predecessor_changed\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/task/desktop/delegation/launch.go",
-      "detail": "errors.New(\"CODEX_READ_LAUNCH_INVALID\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/task/desktop/delegation/wire.go",
-      "detail": "errors.New(\"task_response_invalid\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/task/desktop/settings/policy.go",
-      "detail": "errors.New(\"TASK_CURRENT_SETTINGS_UNAVAILABLE\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/task/infra/clients/codex/websocket.go",
-      "detail": "errors.New(\"CODEX_PROXY_PROTOCOL_INVALID\")"
     },
     {
       "code": "GO_ERROR_TEXT",
