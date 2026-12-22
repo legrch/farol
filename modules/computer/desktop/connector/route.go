@@ -124,7 +124,11 @@ func (r *Route) Admit(ctx context.Context, kind authority.Capability) (*executio
 			return nil, err
 		}
 	}
-	return r.Issuer.Admit(ctx, kind)
+	admitted, err := r.Issuer.Admit(ctx, execution.AdmitQuery{Kind: kind})
+	if err != nil {
+		return nil, err
+	}
+	return admitted.Lease, nil
 }
 
 // AdmitCatalogue joins the pre-admission step and admits one catalogue lease.
@@ -134,7 +138,11 @@ func (r *Route) AdmitCatalogue(ctx context.Context) (*execution.Lease, error) {
 			return nil, err
 		}
 	}
-	return r.Issuer.AdmitCatalogue(ctx)
+	admitted, err := r.Issuer.AdmitCatalogue(ctx, execution.AdmitCatalogueQuery{})
+	if err != nil {
+		return nil, err
+	}
+	return admitted.Lease, nil
 }
 
 func operationBinding(owner, session, task string, epoch uint64, participant, turn string) port.TaskBinding {

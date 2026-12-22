@@ -10,7 +10,7 @@ import (
 
 // Context uses list authority and checks one selected directory. It is not the
 // recursive native list-context verb, a file inventory or an authority grant.
-type ContextRequest struct {
+type ContextQuery struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
 	ParticipantID, TurnID             string
@@ -18,7 +18,7 @@ type ContextRequest struct {
 	CallID, WorkspaceID, RelativePath string
 }
 type Root struct{ Path, Device, Inode string }
-type ContextResponse struct {
+type ContextResult struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
 	ParticipantID, TurnID             string
@@ -36,14 +36,21 @@ type ContextResponse struct {
 	WritableByOthers bool
 }
 
-func (s *Service) Context(ctx context.Context, request ContextRequest) (*ContextResponse, error) {
+func (s *Service) Context(ctx context.Context, request ContextQuery) (*ContextResult, error) {
 	return s.directoryContext(ctx, request, contextOptions{})
 }
 
+// InspectQuery selects one directory to check; it changes no state.
+type InspectQuery ContextQuery
+
+// InspectResult is the checked directory, in the same shape Context discloses.
+type InspectResult ContextResult
+
 // Inspect checks directory access without enumerating children. It retains the
 // same execution lease, descriptor binding and disclosure policy as Context.
-func (s *Service) Inspect(ctx context.Context, request ContextRequest) (*ContextResponse, error) {
-	return s.directoryContext(ctx, request, contextOptions{inspectOnly: true})
+func (s *Service) Inspect(ctx context.Context, request InspectQuery) (*InspectResult, error) {
+	result, err := s.directoryContext(ctx, ContextQuery(request), contextOptions{inspectOnly: true})
+	return (*InspectResult)(result), err
 }
 
 // contextOptions selects how directoryContext observes the directory and how
@@ -54,7 +61,7 @@ type contextOptions struct{ inspectOnly, keepDiagnostic bool }
 // catalogue, which discloses a refusal beside usable entries and therefore also
 // retains the allowlisted path-free stage/reason pair. The catalogue's final
 // discovery disclosure rechecks authority before anything is published.
-func (s *Service) directoryContext(ctx context.Context, request ContextRequest, opts contextOptions) (*ContextResponse, error) {
+func (s *Service) directoryContext(ctx context.Context, request ContextQuery, opts contextOptions) (*ContextResult, error) {
 	classify := nativeFailure
 	if opts.keepDiagnostic {
 		classify = nativeReadFailure
@@ -92,9 +99,9 @@ func (s *Service) directoryContext(ctx context.Context, request ContextRequest, 
 	if binding.RelativePath != request.RelativePath || binding.Root != admitted.descriptor.Root || binding.ApprovedRoot != admitted.descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
-	var response *ContextResponse
+	var response *ContextResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ContextResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath,
+		response = &ContextResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath,
 			Root: binding.Root, ApprovedRoot: Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedRoot.Device, Inode: binding.ApprovedRoot.Inode}, Scope: "subtree",
 			Physical:         Root{Path: binding.Physical.Path, Device: binding.Physical.Device, Inode: binding.Physical.Inode},
 			ApprovedPhysical: Root{Path: binding.ApprovedPhysical.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode},

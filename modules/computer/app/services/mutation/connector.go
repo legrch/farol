@@ -20,12 +20,12 @@ type ConnectorSelection struct {
 	Origin             state.ConnectorOrigin
 }
 
-type ConnectorRequest struct {
+type ConnectorCommand struct {
 	WorkspaceID string
 	Operation   Operation
 }
 
-type ConnectorResponse struct {
+type ConnectorResult struct {
 	OperationID, WorkspaceID, RelativePath string
 	ComputerGeneration                     uint64
 	Origin                                 state.ConnectorOrigin
@@ -104,11 +104,11 @@ func (l *connectorMutationLease) WithSnapshot(ctx context.Context, participant s
 // Check qualifies the exact target under the original lease before composition
 // enters the mutation engine. It persists nothing and is never reusable proof:
 // Execute still rechecks at admission, native publication and disclosure.
-func (s *ConnectorService) Check(ctx context.Context, r ConnectorRequest) error {
+func (s *ConnectorService) Check(ctx context.Context, r ConnectorCommand) error {
 	if s == nil || s.engine == nil {
 		return invalid()
 	}
-	if err := ValidateOwnerRequest(OwnerRequest{WorkspaceID: r.WorkspaceID, Operation: r.Operation}); err != nil {
+	if err := ValidateOwnerRequest(OwnerCommand{WorkspaceID: r.WorkspaceID, Operation: r.Operation}); err != nil {
 		return err
 	}
 	op := convert(r.Operation)
@@ -119,11 +119,11 @@ func (s *ConnectorService) Check(ctx context.Context, r ConnectorRequest) error 
 	return err
 }
 
-func (s *ConnectorService) Execute(ctx context.Context, r ConnectorRequest) (*ConnectorResponse, error) {
+func (s *ConnectorService) Execute(ctx context.Context, r ConnectorCommand) (*ConnectorResult, error) {
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
-	if err := ValidateOwnerRequest(OwnerRequest{WorkspaceID: r.WorkspaceID, Operation: r.Operation}); err != nil {
+	if err := ValidateOwnerRequest(OwnerCommand{WorkspaceID: r.WorkspaceID, Operation: r.Operation}); err != nil {
 		return nil, err
 	}
 	op := convert(r.Operation)
@@ -143,8 +143,8 @@ func (s *ConnectorService) Execute(ctx context.Context, r ConnectorRequest) (*Co
 	return connectorResponse(binding, out), nil
 }
 
-func connectorResponse(binding state.Binding, out *attemptResult) *ConnectorResponse {
-	return &ConnectorResponse{OperationID: binding.Identity.OperationID, WorkspaceID: binding.WorkspaceID,
+func connectorResponse(binding state.Binding, out *attemptResult) *ConnectorResult {
+	return &ConnectorResult{OperationID: binding.Identity.OperationID, WorkspaceID: binding.WorkspaceID,
 		RelativePath: binding.RelativePath, ComputerGeneration: binding.ComputerGeneration, Origin: binding.Connector,
 		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt, Failure: out.Failure}
 }
@@ -236,7 +236,7 @@ func (s *ConnectorObserver) cached() (*state.State, string, error) {
 	return nil, "", nil
 }
 
-func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation) (*ConnectorResponse, error) {
+func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation) (*ConnectorResult, error) {
 	if s == nil || s.records == nil || s.current == nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
 		return nil, invalid()
 	}
@@ -254,7 +254,7 @@ func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation)
 		}
 		publication = "durable"
 	}
-	var response *ConnectorResponse
+	var response *ConnectorResult
 	err = s.authorized(ctx, r, func() error {
 		cached, retainedPublication, err := s.cached()
 		if err != nil {

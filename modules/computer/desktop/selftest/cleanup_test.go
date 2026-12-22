@@ -23,7 +23,7 @@ func TestCleanupOutcomeKeepsTheEngineResponse(t *testing.T) {
 	if out, err := cleanupOutcome(nil, cause); out != nil || err != cause {
 		t.Fatal(out, err)
 	}
-	response := &mutationsvc.ScratchCleanupResponse{Phase: "outcome_unknown", Publication: "memory_only"}
+	response := &mutationsvc.ScratchCleanupResult{Phase: "outcome_unknown", Publication: "memory_only"}
 	out, err := cleanupOutcome(response, cause)
 	if err != cause || out.Phase != "outcome_unknown" || out.Publication != "memory_only" || out.Response != response {
 		t.Fatal(out, err)

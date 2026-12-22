@@ -25,7 +25,7 @@ func (Write) operation()  {}
 func (Edit) operation()   {}
 func (Remove) operation() {}
 
-type CheckRequest struct {
+type CheckQuery struct {
 	OperationID, OwnerID, SessionID, TaskID string
 	TaskEpoch                               uint64
 	ParticipantID, TurnID                   string
@@ -37,7 +37,7 @@ type Summary struct {
 	Kind, RelativePath string
 	ExpectedSHA256     *string
 }
-type CheckResponse struct {
+type CheckResult struct {
 	OperationID, OwnerID, SessionID, TaskID string
 	TaskEpoch                               uint64
 	ParticipantID, TurnID                   string
@@ -56,7 +56,7 @@ func cloneHash(v *string) *string {
 
 // Check returns only a content-free correlation summary. It observes no Task,
 // Computer, journal or filesystem and never admits or dispatches an operation.
-func (s *Service) Check(_ context.Context, r CheckRequest) (*CheckResponse, error) {
+func (s *Service) Check(_ context.Context, r CheckQuery) (*CheckResult, error) {
 	if !mutation.Identifier(r.OwnerID, 80) || r.TaskEpoch > mutation.MaxSafeInteger || r.Generation > mutation.MaxSafeInteger {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
@@ -87,5 +87,5 @@ func (s *Service) Check(_ context.Context, r CheckRequest) (*CheckResponse, erro
 	if err := mutation.ValidateInput(op); err != nil {
 		return nil, err
 	}
-	return &CheckResponse{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: summary.RelativePath, Operation: summary}, nil
+	return &CheckResult{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: summary.RelativePath, Operation: summary}, nil
 }

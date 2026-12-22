@@ -43,13 +43,13 @@ type Observer struct {
 	connector *ConnectorReadScope
 }
 
-// Observer binds an independent READ lifetime to the original operation. The
+// NewObserver binds an independent READ lifetime to s's original operation. The
 // entire binding must match: owner/session/task/epoch/participant/turn. Connector
 // bindings are opaque lifetime correlation, not Task/Chat membership; a new
 // connector lifetime does not inherit this process. No body IDs map authority.
 // The original operation, seal, handle, invocation and execution deadline remain
 // unchanged. Construction performs no admission, owner IO or process effects.
-func (s *Service) Observer(current ObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+func NewObserver(s *Service, current ObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
 	if s == nil || current == nil || workspace == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -68,7 +68,7 @@ func (s *Service) Observer(current ObservationAuthority, workspace ObservationWo
 	return &Observer{service: s, current: current, workspace: workspace, binding: binding, deadline: deadline}, nil
 }
 
-func (o *Observer) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
+func (o *Observer) Read(ctx context.Context, request OutputQuery) (*OutputResult, error) {
 	if o == nil || o.service == nil || o.current == nil || o.workspace == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

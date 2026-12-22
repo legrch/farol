@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-func bootstrapRequest(r CatalogueRequest, directory string) BootstrapRequest {
-	return BootstrapRequest{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: "work", RelativeDirectory: directory}
+func bootstrapRequest(r CatalogueQuery, directory string) BootstrapQuery {
+	return BootstrapQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: "work", RelativeDirectory: directory}
 }
 func TestBootstrapOrderedChainTwiceWithExactCoverageAndCorrelation(t *testing.T) {
 	s, _, _, n, _, r := discoveryFixture(t)
@@ -213,12 +213,12 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 func TestDiscoverySubresponseCorrelationIsClosed(t *testing.T) {
 	s, _, _, _, _, r := discoveryFixture(t)
 	b := correlation{TaskBinding: *s.selected, generation: r.Generation, callID: r.CallID}
-	cr := b.contextRequest("work", ".")
-	valid := ContextResponse{OwnerID: cr.OwnerID, SessionID: cr.SessionID, TaskID: cr.TaskID, TaskEpoch: cr.TaskEpoch, ParticipantID: cr.ParticipantID, TurnID: cr.TurnID, Generation: cr.Generation, CallID: cr.CallID, WorkspaceID: cr.WorkspaceID, RelativePath: cr.RelativePath, Root: "/work", ApprovedRoot: Root{Path: "/work", Device: "1", Inode: "2"}, Scope: "subtree"}
+	cr := b.contextQuery("work", ".")
+	valid := ContextResult{OwnerID: cr.OwnerID, SessionID: cr.SessionID, TaskID: cr.TaskID, TaskEpoch: cr.TaskEpoch, ParticipantID: cr.ParticipantID, TurnID: cr.TurnID, Generation: cr.Generation, CallID: cr.CallID, WorkspaceID: cr.WorkspaceID, RelativePath: cr.RelativePath, Root: "/work", ApprovedRoot: Root{Path: "/work", Device: "1", Inode: "2"}, Scope: "subtree"}
 	if !b.validContext(&valid, "work", ".") {
 		t.Fatal("fixture correlation")
 	}
-	for _, change := range []func(*ContextResponse){func(v *ContextResponse) { v.OwnerID = "other" }, func(v *ContextResponse) { v.SessionID = "other" }, func(v *ContextResponse) { v.TaskID = "other" }, func(v *ContextResponse) { v.TaskEpoch++ }, func(v *ContextResponse) { v.ParticipantID = "other" }, func(v *ContextResponse) { v.TurnID = "other" }, func(v *ContextResponse) { v.Generation++ }, func(v *ContextResponse) { v.CallID = "other" }, func(v *ContextResponse) { v.WorkspaceID = "other" }, func(v *ContextResponse) { v.RelativePath = "other" }, func(v *ContextResponse) { v.Scope = "exact" }} {
+	for _, change := range []func(*ContextResult){func(v *ContextResult) { v.OwnerID = "other" }, func(v *ContextResult) { v.SessionID = "other" }, func(v *ContextResult) { v.TaskID = "other" }, func(v *ContextResult) { v.TaskEpoch++ }, func(v *ContextResult) { v.ParticipantID = "other" }, func(v *ContextResult) { v.TurnID = "other" }, func(v *ContextResult) { v.Generation++ }, func(v *ContextResult) { v.CallID = "other" }, func(v *ContextResult) { v.WorkspaceID = "other" }, func(v *ContextResult) { v.RelativePath = "other" }, func(v *ContextResult) { v.Scope = "exact" }} {
 		v := valid
 		change(&v)
 		if b.validContext(&v, "work", ".") {

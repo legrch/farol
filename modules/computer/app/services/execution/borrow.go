@@ -27,9 +27,9 @@ func Issue(access port.AccessRepository, tasks port.CurrentTaskAdmission, clock 
 
 // Admit is Service.Admit. A refusal returns no lease.
 func (b Borrowed) Admit(ctx context.Context, kind authority.Capability) (port.ExecutionAccessRepository, error) {
-	lease, err := b.s.Admit(ctx, kind)
+	out, err := b.s.Admit(ctx, AdmitQuery{Kind: kind})
 	if err != nil {
 		return nil, err
 	}
-	return lease, nil
+	return out.Lease, nil
 }

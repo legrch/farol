@@ -42,16 +42,16 @@ func TestServiceFailureInvertsTheContractFailure(t *testing.T) {
 }
 
 func TestConnectorResultsMapTheirResponses(t *testing.T) {
-	if out, err := ConnectorStart(&processsvc.StartResult{Response: &processsvc.StartResponse{OperationID: "op", Handle: "h"}}, nil); err != nil || *out != (StartResponse{OperationID: "op", Handle: "h"}) {
+	if out, err := ConnectorStart(&processsvc.StartResult{Response: &processsvc.DispatchResult{OperationID: "op", Handle: "h"}}, nil); err != nil || *out != (StartResponse{OperationID: "op", Handle: "h"}) {
 		t.Fatal("start")
 	}
-	if out, err := ConnectorShell(&processsvc.ShellResult{Response: &processsvc.StartResponse{OperationID: "op", Handle: "h"}}, nil); err != nil || out.Handle != "h" {
+	if out, err := ConnectorShell(&processsvc.ShellResult{Response: &processsvc.DispatchResult{OperationID: "op", Handle: "h"}}, nil); err != nil || out.Handle != "h" {
 		t.Fatal("shell")
 	}
-	if out, err := ConnectorCancel(&processsvc.CancelResult{Response: &processsvc.CancelResponse{Status: processsvc.CancelRequested}}, nil); err != nil || out.Status != CancelStatus(processsvc.CancelRequested) {
+	if out, err := ConnectorCancel(&processsvc.CancelResult{Response: &processsvc.StopResult{Status: processsvc.CancelRequested}}, nil); err != nil || out.Status != CancelStatus(processsvc.CancelRequested) {
 		t.Fatal("cancel")
 	}
-	if out, err := ConnectorRead(&processsvc.ReadResult{Response: &processsvc.ReadResponse{State: processsvc.Running}}, nil); err != nil || out.State != State(processsvc.Running) {
+	if out, err := ConnectorRead(&processsvc.ReadResult{Response: &processsvc.OutputResult{State: processsvc.Running}}, nil); err != nil || out.State != State(processsvc.Running) {
 		t.Fatal("read")
 	}
 	var failure *Failure

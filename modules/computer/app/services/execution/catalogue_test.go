@@ -33,7 +33,7 @@ func emptyFixture(t *testing.T) fixture {
 func TestEmptyCatalogueLeaseKeepsFixedBudgetAndNoCapabilities(t *testing.T) {
 	f := emptyFixture(t)
 	f.clock.advance(2 * time.Second) // Original outer TTL elapsed; current consent remains.
-	lease, err := f.service.AdmitCatalogue(context.Background())
+	lease, err := admitCatalogue(f.service, context.Background())
 	if err != nil || lease == nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestEmptyCatalogueLeaseKeepsFixedBudgetAndNoCapabilities(t *testing.T) {
 	f.clock.advance(authority.OrdinaryExecutionLifetime)
 	refused(t, observe(lease), "AUTHORITY_EXPIRED")
 	for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write, authority.Shell, authority.NetworkUse} {
-		value, err := f.service.Admit(context.Background(), kind)
+		value, err := f.service.Admit(context.Background(), executionsvc.AdmitQuery{Kind: kind})
 		if value != nil {
 			t.Fatalf("granted %s", kind)
 		}
@@ -71,7 +71,7 @@ func TestEmptyCatalogueCurrentOwnerChangesWinAfterAdmission(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := emptyFixture(t)
-			lease, err := f.service.AdmitCatalogue(context.Background())
+			lease, err := admitCatalogue(f.service, context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -82,9 +82,18 @@ func TestEmptyCatalogueCurrentOwnerChangesWinAfterAdmission(t *testing.T) {
 	f := emptyFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	value, err := f.service.AdmitCatalogue(ctx)
+	value, err := admitCatalogue(f.service, ctx)
 	if value != nil {
 		t.Fatal("cancelled observation admitted")
 	}
 	refused(t, err, "WORKSPACE_REQUEST_CANCELLED")
+}
+
+// admitCatalogue is the lease AdmitCatalogue answered, nil when it answered none.
+func admitCatalogue(s *executionsvc.Service, ctx context.Context) (*executionsvc.Lease, error) {
+	out, err := s.AdmitCatalogue(ctx, executionsvc.AdmitCatalogueQuery{})
+	if out == nil {
+		return nil, err
+	}
+	return out.Lease, err
 }

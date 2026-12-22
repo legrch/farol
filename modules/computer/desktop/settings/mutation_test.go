@@ -139,7 +139,7 @@ func TestMutationObserveRefusesInTheWireTerms(t *testing.T) {
 
 func TestMutationWireOfADispatchedDelivery(t *testing.T) {
 	_, _, _, in := deliveryRoute(t)
-	request := delivery.EditRequest{WorkspaceID: routeWorkspace, Authority: publicationFromWire(in.Request.Publication),
+	request := delivery.EditInput{WorkspaceID: routeWorkspace, Authority: publicationFromWire(in.Request.Publication),
 		Operation: delivery.Edit{RelativePath: "note.md", ExpectedSHA256: in.Request.ExpectedSHA256, Edits: []delivery.TextEdit{{OldText: "old", NewText: "new"}}}}
 	if got := EditToWire(request); !reflect.DeepEqual(got, in.Request) {
 		t.Fatalf("%+v", got)

@@ -2,11 +2,11 @@ package process
 
 import "context"
 
-type ReadRequest struct {
+type OutputQuery struct {
 	Handle                     string
 	StdoutOffset, StderrOffset uint64
 }
-type ReadResponse struct {
+type OutputResult struct {
 	State       State
 	Observation Observation
 }
@@ -37,7 +37,7 @@ func validObservation(o *Observation, handle string, w Window) bool {
 		return false
 	}
 }
-func (s *Service) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
+func (s *Service) Output(ctx context.Context, request OutputQuery) (*OutputResult, error) {
 	if s == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -46,7 +46,7 @@ func (s *Service) Read(ctx context.Context, request ReadRequest) (*ReadResponse,
 
 // Both readers retain the SAME child and sticky fences. The guard is selected
 // internally by the service/observer, never supplied in a request body.
-func (s *Service) read(ctx context.Context, request ReadRequest, current func(context.Context, func() error) error) (*ReadResponse, error) {
+func (s *Service) read(ctx context.Context, request OutputQuery, current func(context.Context, func() error) error) (*OutputResult, error) {
 	s.gate.Lock()
 	child, handle := s.child, s.handle
 	s.gate.Unlock()
@@ -100,7 +100,7 @@ func (s *Service) read(ctx context.Context, request ReadRequest, current func(co
 		s.uncertain = true
 	}
 	s.gate.Unlock()
-	var response *ReadResponse
+	var response *OutputResult
 	// Final response construction observes sticky state while under the current
 	// authority gates. No native IO or authority-owner mutation occurs here.
 	err = current(ctx, func() error {
@@ -118,7 +118,7 @@ func (s *Service) read(ctx context.Context, request ReadRequest, current func(co
 		} else if out.Root == RootExited || out.GroupCleanup == CleanupUnverified || out.DescendantCleanup == CleanupUnverified {
 			state = Unknown
 		}
-		response = &ReadResponse{State: state, Observation: out}
+		response = &OutputResult{State: state, Observation: out}
 		s.gate.Unlock()
 		return nil
 	})

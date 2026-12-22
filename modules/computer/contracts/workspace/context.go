@@ -40,9 +40,12 @@ func (c *Contract) Inspect(ctx context.Context, request ContextRequest) (*Contex
 func (c *Contract) directoryContext(ctx context.Context, request ContextRequest, inspectOnly bool) (*ContextResponse, error) {
 	read := c.service.Context
 	if inspectOnly {
-		read = c.service.Inspect
+		read = func(ctx context.Context, q workspacesvc.ContextQuery) (*workspacesvc.ContextResult, error) {
+			result, err := c.service.Inspect(ctx, workspacesvc.InspectQuery(q))
+			return (*workspacesvc.ContextResult)(result), err
+		}
 	}
-	out, err := read(ctx, workspacesvc.ContextRequest{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
+	out, err := read(ctx, workspacesvc.ContextQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
 		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
 	if err != nil {
 		return nil, failure(err)

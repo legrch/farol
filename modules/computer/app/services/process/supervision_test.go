@@ -14,7 +14,7 @@ func TestSupervisedResultPreservesRootFactsWithoutCleanupPromotion(t *testing.T)
 		o.Supervisor = supervisor
 		o.GroupCleanup, o.DescendantCleanup = CleanupUnverified, CleanupUnverified
 	}
-	read, err := f.s.Read(context.Background(), ReadRequest{Handle: f.child.handle})
+	read, err := f.s.Output(context.Background(), OutputQuery{Handle: f.child.handle})
 	if err != nil || read.State != Running || f.s.uncertain || f.s.terminal || read.Observation.Root != RootExited || read.Observation.ExitCode == nil {
 		t.Fatal("pending supervisor either claimed completion or poisoned original observation", read, err)
 	}
@@ -23,7 +23,7 @@ func TestSupervisedResultPreservesRootFactsWithoutCleanupPromotion(t *testing.T)
 	// Internal retention requires neither renewal nor current READ disclosure.
 	f.clock.now = f.clock.now.Add(time.Minute)
 	f.lease.closed = true
-	result, err := f.s.CaptureOwnedTerminal(context.Background())
+	result, err := f.s.capture(context.Background())
 	if err != nil || ResultState(*result) != Exited || string(result.Observation.Stdout) != "output" ||
 		result.Observation.Supervisor != SupervisorExited || result.Observation.GroupCleanup != CleanupUnverified ||
 		result.Observation.DescendantCleanup != CleanupUnverified || !f.s.terminal {
@@ -32,7 +32,7 @@ func TestSupervisedResultPreservesRootFactsWithoutCleanupPromotion(t *testing.T)
 	if f.child.waits.Load() != 1 || f.launch.calls != 1 || f.r.calls != 1 || f.child.cancels != 0 {
 		t.Fatal("retention changed original execution")
 	}
-	if out, err := f.s.Read(context.Background(), ReadRequest{Handle: f.child.handle}); out != nil || err == nil {
+	if out, err := f.s.Output(context.Background(), OutputQuery{Handle: f.child.handle}); out != nil || err == nil {
 		t.Fatal("retention renewed disclosure")
 	}
 }
@@ -61,7 +61,7 @@ func TestSupervisedResultDoesNotClearUnknownOrIncompleteOwnership(t *testing.T) 
 			}
 			if name == "prior-unknown" {
 				f.s.uncertain = true
-				if err := f.s.WaitForCompletion(context.Background()); err == nil {
+				if err := waitOwned(t, context.Background(), f.s); err == nil {
 					t.Fatal("unknown operation regained completion ownership")
 				}
 			} else {

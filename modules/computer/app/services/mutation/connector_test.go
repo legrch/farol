@@ -18,7 +18,7 @@ type connectorFixture struct {
 	executionFixture
 	connector *ConnectorService
 	selection ConnectorSelection
-	request   ConnectorRequest
+	request   ConnectorCommand
 }
 
 func newConnectorFixture(t *testing.T) connectorFixture {
@@ -35,7 +35,7 @@ func newConnectorFixture(t *testing.T) connectorFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return connectorFixture{f, connector, selection, ConnectorRequest{WorkspaceID: f.request.WorkspaceID, Operation: f.request.Operation}}
+	return connectorFixture{f, connector, selection, ConnectorCommand{WorkspaceID: f.request.WorkspaceID, Operation: f.request.Operation}}
 }
 
 // The new trusted current-read port needs a value-only stub. Its guard uses
@@ -132,7 +132,7 @@ func TestConnectorRemoveOriginalOperationIsNotReplayed(t *testing.T) {
 		}
 		return &port.MutationReceipt{Operation: "remove", RelativePath: r.Operation.Path(), BeforeSHA256: &hash}, nil
 	}
-	request := ConnectorRequest{WorkspaceID: "work", Operation: Remove{RelativePath: "note.md", ExpectedSHA256: hash}}
+	request := ConnectorCommand{WorkspaceID: "work", Operation: Remove{RelativePath: "note.md", ExpectedSHA256: hash}}
 	for i := 0; i < 2; i++ {
 		out, err := service.Execute(context.Background(), request)
 		if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.Operation != "remove" || out.Receipt.BeforeSHA256 == nil || *out.Receipt.BeforeSHA256 != hash || out.Receipt.AfterSHA256 != "" {
@@ -155,7 +155,7 @@ func TestConnectorRemoveUnknownNeverRepeats(t *testing.T) {
 	f.native.run = func(context.Context, port.MutationRequest) (*port.MutationReceipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace")
 	}
-	request := ConnectorRequest{WorkspaceID: "work", Operation: Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}}
+	request := ConnectorCommand{WorkspaceID: "work", Operation: Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}}
 	for i := 0; i < 2; i++ {
 		out, err := service.Execute(context.Background(), request)
 		if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Failure == nil || out.Failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {

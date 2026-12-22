@@ -463,15 +463,15 @@ func issuerLeases(t *testing.T, s *Store, f stateFixture, ceiling executionsvc.C
 }
 func admittedLease(t *testing.T, s *executionsvc.Service, kind authority.Capability) *executionsvc.Lease {
 	t.Helper()
-	l, err := s.Admit(context.Background(), kind)
+	l, err := admitLease(context.Background(), s, kind)
 	if err != nil || l == nil {
 		t.Fatalf("lease: %v", err)
 	}
 	return l
 }
-func leaseRequest(f stateFixture, l *executionsvc.Lease) workspacesvc.ReadRequest {
+func leaseRequest(f stateFixture, l *executionsvc.Lease) workspacesvc.ReadQuery {
 	b := l.Binding()
-	return workspacesvc.ReadRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: 99, CallID: "disposable-read", WorkspaceID: "work", RelativePath: "README.md"}
+	return workspacesvc.ReadQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: 99, CallID: "disposable-read", WorkspaceID: "work", RelativePath: "README.md"}
 }
 func nativeLeaseRead(t *testing.T, f stateFixture, l *executionsvc.Lease) {
 	t.Helper()
@@ -500,7 +500,7 @@ func TestNativeReadAcrossOuterExpiryNewTrustedTurnAndReconnect(t *testing.T) {
 	third := admittedLease(t, issuer, authority.Read)
 	nativeLeaseRead(t, f, third)
 	listLease := admittedLease(t, issuer, authority.List)
-	listing, err := workspacesvc.New(listLease, filesystem.New(f.home), f.clock).List(context.Background(), workspacesvc.ListRequest{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "main", TurnID: listLease.Binding().TurnID, CallID: "list", WorkspaceID: "work", RelativePath: "."})
+	listing, err := workspacesvc.New(listLease, filesystem.New(f.home), f.clock).List(context.Background(), workspacesvc.ListQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "main", TurnID: listLease.Binding().TurnID, CallID: "list", WorkspaceID: "work", RelativePath: "."})
 	if err != nil || listing == nil || len(listing.Entries) != 1 || listing.Entries[0] != "README.md" {
 		t.Fatalf("renewed native list: %v", err)
 	}
@@ -518,7 +518,7 @@ func TestNativeColdRestartNeedsCurrentTaskProofAndDoesNotReviveOldLease(t *testi
 	issuer := issuerLeases(t, s, f, ceiling, tasks)
 	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
 	tasks.binding = nil
-	out, err := issuer.Admit(context.Background(), authority.Read)
+	out, err := admitLease(context.Background(), issuer, authority.Read)
 	if out != nil {
 		t.Fatal("restart manufactured admission proof")
 	}
@@ -586,7 +586,7 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 			failCode(t, err, test.code)
 			s := restored(t, f)
 			again := issuerLeases(t, s, f, ceiling, tasks)
-			fresh, err := again.Admit(context.Background(), authority.Read)
+			fresh, err := admitLease(context.Background(), again, authority.Read)
 			if test.name == "lease deadline" || test.name == "trusted turn" {
 				if err != nil || fresh == nil {
 					t.Fatal(err)
@@ -616,7 +616,7 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	}
 	failCode(t, l.WithSnapshot(context.Background(), "child", func(port.AccessSnapshot) error { return nil }), "COMPUTER_PARTICIPANT_NOT_FOUND")
 	s := restored(t, f)
-	out, err := issuerLeases(t, s, f, ceiling, tasks).Admit(context.Background(), authority.Read)
+	out, err := admitLease(context.Background(), issuerLeases(t, s, f, ceiling, tasks), authority.Read)
 	if out != nil {
 		t.Fatal("lineage tombstone renewed")
 	}
@@ -637,7 +637,7 @@ func TestUnknownAuthorityPublicationIsRetainedAcrossRenewalObservation(t *testin
 		t.Fatalf("missing original unknown: %v", err)
 	}
 	original := err
-	out, err := issuer.Admit(context.Background(), authority.Read)
+	out, err := admitLease(context.Background(), issuer, authority.Read)
 	if out != nil {
 		t.Fatal("poisoned owner issued lease")
 	}
@@ -660,7 +660,7 @@ func TestNativeQualificationRefusesBeforeTrustedTaskInspection(t *testing.T) {
 	if err := os.Chmod(filepath.Join(f.root, stateName), 0644); err != nil {
 		t.Fatal(err)
 	}
-	out, err := issuer.Admit(context.Background(), authority.Read)
+	out, err := admitLease(context.Background(), issuer, authority.Read)
 	if out != nil {
 		t.Fatal("unsafe file produced authority")
 	}
@@ -881,7 +881,7 @@ func TestNativeContextMissingTaskProofCannotAdmitAnOperation(t *testing.T) {
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	tasks.binding = nil
 	issuer = issuerLeases(t, f.store, f, ceiling, tasks)
-	l, err := issuer.Admit(context.Background(), authority.List)
+	l, err := admitLease(context.Background(), issuer, authority.List)
 	if l != nil {
 		t.Fatal("missing trusted task received context lease")
 	}
@@ -928,4 +928,13 @@ func TestNativeContextKeepsObservedBindingOutOfPublishedList(t *testing.T) {
 			t.Fatal("internal native binding escaped through published List DTO")
 		}
 	}
+}
+
+// admitLease is one Admit of kind; a refusal returns no lease.
+func admitLease(ctx context.Context, s *executionsvc.Service, kind authority.Capability) (*executionsvc.Lease, error) {
+	out, err := s.Admit(ctx, executionsvc.AdmitQuery{Kind: kind})
+	if err != nil {
+		return nil, err
+	}
+	return out.Lease, nil
 }

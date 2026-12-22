@@ -72,29 +72,64 @@ func (s *Service) withVerificationCurrent(ctx context.Context, inspect func(*por
 	return result
 }
 
+// CheckVerificationChallengeQuery carries the digest the root computed.
+type CheckVerificationChallengeQuery struct{ Digest [32]byte }
+
+// CheckVerificationChallengeResult is empty: the check passed.
+type CheckVerificationChallengeResult struct{}
+
 // CheckVerificationChallenge is the current-journal preflight before verification.
 // It validates the exact current owner, sealed policy and constructor challenge. It
 // neither reserves an attempt nor grants authority to skip Begin or disclosure.
-func (s *Service) CheckVerificationChallenge(ctx context.Context, digest [32]byte) error {
-	return s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
-		if binding == nil || s.launch.VerificationChallenge == ([32]byte{}) || digest != s.launch.VerificationChallenge {
+func (s *Service) CheckVerificationChallenge(ctx context.Context, query CheckVerificationChallengeQuery) (*CheckVerificationChallengeResult, error) {
+	err := s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
+		if binding == nil || s.launch.VerificationChallenge == ([32]byte{}) || query.Digest != s.launch.VerificationChallenge {
 			return failure()
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &CheckVerificationChallengeResult{}, nil
 }
+
+// BeginVerificationCommand is the one workspace attempt of this owner.
+type BeginVerificationCommand struct {
+	Digest              [32]byte
+	WorkspaceID, CallID string
+}
+
+// BeginVerificationResult is empty: the attempt is reserved.
+type BeginVerificationResult struct{}
 
 // BeginVerification reserves this owner's only attempt before root admits or
 // dispatches List. Invalid challenge, scope or IDs do not consume the attempt.
 // After reservation, even failed or uncertain IO stays fenced: no reset or replay.
-func (s *Service) BeginVerification(ctx context.Context, digest [32]byte, workspaceID, callID string) error {
-	return s.beginVerification(ctx, digest, workspaceID, callID, false)
+func (s *Service) BeginVerification(ctx context.Context, cmd BeginVerificationCommand) (*BeginVerificationResult, error) {
+	if err := s.beginVerification(ctx, cmd.Digest, cmd.WorkspaceID, cmd.CallID, false); err != nil {
+		return nil, err
+	}
+	return &BeginVerificationResult{}, nil
 }
+
+// BeginCatalogueVerificationCommand is the one attempt over an explicitly
+// empty approval.
+type BeginCatalogueVerificationCommand struct {
+	Digest [32]byte
+	CallID string
+}
+
+// BeginCatalogueVerificationResult is empty: the attempt is reserved.
+type BeginCatalogueVerificationResult struct{}
 
 // BeginCatalogueVerification reserves the same single attempt for an explicitly
 // empty approval. It must not be used as a fallback after a failed workspace test.
-func (s *Service) BeginCatalogueVerification(ctx context.Context, digest [32]byte, callID string) error {
-	return s.beginVerification(ctx, digest, "", callID, true)
+func (s *Service) BeginCatalogueVerification(ctx context.Context, cmd BeginCatalogueVerificationCommand) (*BeginCatalogueVerificationResult, error) {
+	if err := s.beginVerification(ctx, cmd.Digest, "", cmd.CallID, true); err != nil {
+		return nil, err
+	}
+	return &BeginCatalogueVerificationResult{}, nil
 }
 
 func (s *Service) verificationScope(workspaceID string, catalogue bool) bool {
@@ -123,6 +158,16 @@ func (s *Service) beginVerification(ctx context.Context, digest [32]byte, worksp
 	})
 }
 
+// RecordVerificationCommand is the proof the root observed and the challenge
+// digest it computed.
+type RecordVerificationCommand struct {
+	ChallengeDigest [32]byte
+	Observed        port.ConnectorVerification
+}
+
+// RecordVerificationResult is empty: the proof is recorded.
+type RecordVerificationResult struct{}
+
 // RecordVerification is trusted-root-only. Root computes the challenge digest
 // and calls after Begin and the exact reserved List or empty Catalogue succeeded
 // and its disclosure passed. Root must still apply the same lease's final disclosure
@@ -130,10 +175,11 @@ func (s *Service) beginVerification(ctx context.Context, digest [32]byte, worksp
 // challenge, publish authority, or create an execution engine. Current read
 // authority is checked through the existing journal before recording the proof.
 // An exact duplicate only observes the retained value; a different value refuses.
-func (s *Service) RecordVerification(ctx context.Context, providedChallengeDigest [32]byte, observed port.ConnectorVerification) error {
-	return s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
+func (s *Service) RecordVerification(ctx context.Context, cmd RecordVerificationCommand) (*RecordVerificationResult, error) {
+	observed := cmd.Observed
+	err := s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
 		challenge := s.launch.VerificationChallenge
-		if binding == nil || challenge == ([32]byte{}) || providedChallengeDigest != challenge || observed.ChallengeDigest != challenge || observed.Host != s.launch.Host || observed.Binding != *binding || s.verification == nil || observed.WorkspaceID != s.verification.workspaceID || observed.CallID != s.verification.callID || observed.EntryCount > 500 {
+		if binding == nil || challenge == ([32]byte{}) || cmd.ChallengeDigest != challenge || observed.ChallengeDigest != challenge || observed.Host != s.launch.Host || observed.Binding != *binding || s.verification == nil || observed.WorkspaceID != s.verification.workspaceID || observed.CallID != s.verification.callID || observed.EntryCount > 500 {
 			return failure()
 		}
 		if observed.Catalogue != s.verification.catalogue || !s.verificationScope(observed.WorkspaceID, observed.Catalogue) {
@@ -152,7 +198,18 @@ func (s *Service) RecordVerification(ctx context.Context, providedChallengeDiges
 		s.verification.observation = &value
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &RecordVerificationResult{}, nil
 }
+
+// CurrentVerificationQuery reads the retained proof.
+type CurrentVerificationQuery struct{}
+
+// CurrentVerificationResult holds an independent copy of the proof;
+// Verification is nil when this owner never attempted or cannot verify.
+type CurrentVerificationResult struct{ Verification *port.ConnectorVerification }
 
 // CurrentVerification returns an independent value only under this retained
 // owner's current host guard and same-policy current journal approval. Never
@@ -160,7 +217,7 @@ func (s *Service) RecordVerification(ctx context.Context, providedChallengeDiges
 // without completed proof is unavailable, including pending and unknown outcomes.
 // Current approval expiry, withdrawal or unavailability refuses; the historical
 // launch expiry is not this read's authority. No persisted proof cache is loaded.
-func (s *Service) CurrentVerification(ctx context.Context) (*port.ConnectorVerification, error) {
+func (s *Service) CurrentVerification(ctx context.Context, _ CurrentVerificationQuery) (*CurrentVerificationResult, error) {
 	var out *port.ConnectorVerification
 	err := s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
 		if binding != nil && s.verification != nil {
@@ -175,5 +232,5 @@ func (s *Service) CurrentVerification(ctx context.Context) (*port.ConnectorVerif
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	return &CurrentVerificationResult{Verification: out}, nil
 }

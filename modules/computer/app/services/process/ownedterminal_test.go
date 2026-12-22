@@ -131,16 +131,26 @@ func newOwnedFixture(t *testing.T, stdout, stderr []byte, startChild bool) owned
 	return ownedFixture{s, child, launch, lease, clock, r}
 }
 
+// waitOwned is one completion wait: exactly one of its result and error is set.
+func waitOwned(t *testing.T, ctx context.Context, s *Service) error {
+	t.Helper()
+	out, err := s.WaitForCompletion(ctx, WaitForCompletionCommand{})
+	if (out == nil) == (err == nil) {
+		t.Error("completion result and error do not exclude each other", out, err)
+	}
+	return err
+}
+
 func completeOwned(t *testing.T, f ownedFixture) {
 	t.Helper()
-	if err := f.s.WaitForCompletion(context.Background()); err != nil {
+	if err := waitOwned(t, context.Background(), f.s); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func refuseOwned(t *testing.T, s *Service) error {
 	t.Helper()
-	out, err := s.CaptureOwnedTerminal(context.Background())
+	out, err := s.CaptureOwnedTerminal(context.Background(), CaptureOwnedTerminalCommand{})
 	if out != nil || err == nil {
 		t.Fatal("private retention escaped without known complete ownership", out, err)
 	}
@@ -191,11 +201,11 @@ func TestOwnedCompletionMissingUnknownAndCancelledNeverRetry(t *testing.T) {
 				}
 			}
 			start(t, f.s)
-			if err := f.s.WaitForCompletion(ctx); err == nil {
+			if err := waitOwned(t, ctx, f.s); err == nil {
 				t.Fatal("failed notification recorded as completion")
 			}
 			f.child.wait = nil
-			if err := f.s.WaitForCompletion(context.Background()); err == nil || f.s.completed || f.s.terminal {
+			if err := waitOwned(t, context.Background(), f.s); err == nil || f.s.completed || f.s.terminal {
 				t.Fatal("notification was retried or inferred")
 			}
 			refuseOwned(t, f.s)
@@ -210,14 +220,45 @@ func TestOwnedCompletionMissingUnknownAndCancelledNeverRetry(t *testing.T) {
 	}
 }
 
+// A failed notification answers every later call with the same code, without
+// another wait.
+func TestOwnedCompletionRepeatsItsFailureCode(t *testing.T) {
+	for _, c := range []struct {
+		fault, code string
+		wait        func(context.CancelFunc) error
+	}{
+		{"missing", "PROCESS_COMPLETION_UNAVAILABLE", nil},
+		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &NativeFailure{Unknown: true} }},
+		{"refused", "PROCESS_NATIVE_REFUSED", func(context.CancelFunc) error { return &NativeFailure{} }},
+		{"late-cancel", "PROCESS_CANCELLED", func(cancel context.CancelFunc) error { cancel(); return nil }},
+	} {
+		t.Run(c.fault, func(t *testing.T) {
+			f := newOwnedFixture(t, nil, nil, false)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if c.wait == nil {
+				f.launch.child = f.child.terminalChildDouble
+			} else {
+				f.child.wait = func(context.Context) error { return c.wait(cancel) }
+			}
+			start(t, f.s)
+			for _, call := range []context.Context{ctx, context.Background()} {
+				if err := waitOwned(t, call, f.s); err == nil || err.Error() != c.code {
+					t.Fatal(c.code, err)
+				}
+			}
+		})
+	}
+}
+
 func TestOwnedCompletionPendingDoesNotStartAnotherWait(t *testing.T) {
 	f := newOwnedFixture(t, nil, nil, true)
 	entered, release := make(chan struct{}), make(chan struct{})
 	f.child.wait = func(context.Context) error { close(entered); <-release; return nil }
 	result := make(chan error, 1)
-	go func() { result <- f.s.WaitForCompletion(context.Background()) }()
+	go func() { result <- waitOwned(t, context.Background(), f.s) }()
 	<-entered
-	if err := f.s.WaitForCompletion(context.Background()); err == nil || err.Error() != "PROCESS_COMPLETION_PENDING" {
+	if err := waitOwned(t, context.Background(), f.s); err == nil || err.Error() != "PROCESS_COMPLETION_PENDING" {
 		t.Fatal("second completion caller did not fence the pending wait", err)
 	}
 	refuseOwned(t, f.s)
@@ -230,12 +271,12 @@ func TestOwnedCompletionPendingDoesNotStartAnotherWait(t *testing.T) {
 func TestOwnedCompletionLostStartDisclosureStillUsesRetainedChild(t *testing.T) {
 	f := newOwnedFixture(t, []byte("known bytes"), nil, false)
 	f.launch.after = func() { f.lease.closed = true }
-	if out, err := f.s.Start(context.Background(), StartRequest{"operation"}); out != nil || err == nil || !f.s.started || f.s.child != f.child {
+	if out, err := f.s.Dispatch(context.Background(), DispatchCommand{"operation"}); out != nil || err == nil || !f.s.started || f.s.child != f.child {
 		t.Fatal("fixture did not retain child after lost disclosure", err)
 	}
 	accesses := f.lease.accesses
 	completeOwned(t, f)
-	out, err := f.s.CaptureOwnedTerminal(context.Background())
+	out, err := f.s.capture(context.Background())
 	if err != nil || out == nil || string(out.Observation.Stdout) != "known bytes" || f.lease.accesses != accesses || f.child.waits.Load() != 1 || f.launch.calls != 1 || f.r.calls != 1 {
 		t.Fatal("lost Start disclosure blocked internal collection or renewed access", err)
 	}
@@ -259,7 +300,7 @@ func TestOwnedCompletionWithoutKnownStartedChildRefuses(t *testing.T) {
 			case "cancelled-context":
 				cancel()
 			}
-			if err := f.s.WaitForCompletion(ctx); err == nil || f.child.waits.Load() != 0 {
+			if err := waitOwned(t, ctx, f.s); err == nil || f.child.waits.Load() != 0 {
 				t.Fatal("completion inferred a missing or fenced start")
 			}
 			refuseOwned(t, f.s)
@@ -276,10 +317,10 @@ func TestOwnedCompletionAllowsPendingCancelButCaptureWaitsForACK(t *testing.T) {
 			t.Fatal("pending cancel blocked completion or escaped retention fence", err)
 		}
 	}
-	if _, err := f.s.Cancel(context.Background(), CancelRequest{"owned-child"}); err != nil {
+	if _, err := f.s.Stop(context.Background(), StopCommand{"owned-child"}); err != nil {
 		t.Fatal(err)
 	}
-	out, err := f.s.CaptureOwnedTerminal(context.Background())
+	out, err := f.s.capture(context.Background())
 	if err != nil || out == nil || !out.Observation.CancelRequested || f.child.cancels != 1 || f.child.waits.Load() != 1 {
 		t.Fatal("known cancel ACK could not collect fully confirmed terminal facts", err)
 	}
@@ -298,7 +339,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				f.child.mutate = func(_ int, out *Observation) { out.TimedOut, out.AuthorityLost = true, true }
 				accesses := f.lease.accesses
 				completeOwned(t, f)
-				out, err := f.s.CaptureOwnedTerminal(context.Background())
+				out, err := f.s.capture(context.Background())
 				if err != nil || out == nil || !ValidTerminalResult(*out) || !bytes.Equal(out.Observation.Stdout, stdout) ||
 					!bytes.Equal(out.Observation.Stderr, stderr) || !out.Observation.TimedOut || !out.Observation.AuthorityLost ||
 					!sameIntent(out.Intent, intent) || out.Scope != scope || f.lease.accesses != accesses {
@@ -316,17 +357,17 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 						t.Fatal("capture exposed the child's retained byte slices")
 					}
 				}
-				if out, err := f.s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
+				if out, err := f.s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
 					t.Fatal("internal capture granted public execution READ", err)
 				}
 				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
 				workspace := workspaceFixture(f.s, read)
-				observer, err := f.s.ConnectorObserver(current, workspace)
+				observer, err := NewConnectorObserver(f.s, current, workspace)
 				if err != nil {
 					t.Fatal(err)
 				}
 				read.revoked = true
-				if out, err := observer.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
+				if out, err := observer.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
 					t.Fatal("retention bypassed the current connector READ guard", err)
 				}
 				if out, err := f.s.CaptureTerminal(context.Background(), current, workspace); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
@@ -334,11 +375,11 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				}
 				ordinary := readAuthority(f.clock, f.lease.execution)
 				ordinary.revoked = true
-				originalObserver, err := f.s.Observer(ordinary, workspaceFixture(f.s, ordinary))
+				originalObserver, err := NewObserver(f.s, ordinary, workspaceFixture(f.s, ordinary))
 				if err != nil {
 					t.Fatal(err)
 				}
-				if out, err := originalObserver.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
+				if out, err := originalObserver.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
 					t.Fatal("internal capture granted Task/Chat observation", err)
 				}
 			})
@@ -459,7 +500,7 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 				}
 				if phase == "wait" {
 					f.child.wait = func(context.Context) error { mutate(); return nil }
-					if err := f.s.WaitForCompletion(context.Background()); err == nil || f.s.completed {
+					if err := waitOwned(t, context.Background(), f.s); err == nil || f.s.completed {
 						t.Fatal("owner drift during completion became known")
 					}
 				} else {
@@ -508,7 +549,7 @@ func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
 			case "pending-start":
 				f.s.pending = true
 			}
-			if out, err := f.s.CaptureOwnedTerminal(ctx); out != nil || err == nil || f.s.terminal || f.child.cancels != 0 {
+			if out, err := f.s.capture(ctx); out != nil || err == nil || f.s.terminal || f.child.cancels != 0 {
 				t.Fatal("pending/uncertain cancellation or late context escaped", err)
 			}
 			wantReads := 0
@@ -535,7 +576,7 @@ func TestOwnedTerminalPreservesSignalAndCopiesExitFacts(t *testing.T) {
 	f := newOwnedFixture(t, []byte("signal bytes"), nil, true)
 	f.child.mutate = func(_ int, out *Observation) { out.ExitCode, out.ExitSignal = nil, 9 }
 	completeOwned(t, f)
-	out, err := f.s.CaptureOwnedTerminal(context.Background())
+	out, err := f.s.capture(context.Background())
 	if err != nil || out == nil || out.Observation.ExitCode != nil || out.Observation.ExitSignal != 9 || !ValidTerminalResult(*out) {
 		t.Fatal("signal facts lost", err)
 	}
@@ -563,7 +604,7 @@ func TestOwnedCompletionUnverifiableChildIdentityFailsClosed(t *testing.T) {
 			case "typed-nil":
 				f.s.child = (*ownedCompletionDouble)(nil)
 			}
-			unknown(t, f.s.WaitForCompletion(context.Background()))
+			unknown(t, waitOwned(t, context.Background(), f.s))
 			refuseOwned(t, f.s)
 			if f.child.waits.Load() != 0 || f.child.reads != 0 || !f.s.uncertain {
 				t.Fatal("unverifiable identity touched completion or output")
@@ -629,7 +670,7 @@ func TestOwnedTerminalMaximumSingleStreamAndImmutableExitCode(t *testing.T) {
 			f.s.clock = forbiddenOwnedClock{}
 			accesses := f.lease.accesses
 			completeOwned(t, f)
-			out, err := f.s.CaptureOwnedTerminal(context.Background())
+			out, err := f.s.capture(context.Background())
 			if err != nil || out == nil || !bytes.Equal(out.Observation.Stdout, stdout) || !bytes.Equal(out.Observation.Stderr, stderr) ||
 				f.child.reads != MaximumOutput/WindowBytes || f.lease.accesses != accesses {
 				t.Fatal("maximum stream was not collected in exact bounded windows", err)

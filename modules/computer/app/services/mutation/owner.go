@@ -16,12 +16,12 @@ type OwnerSelection struct {
 	ComputerGeneration                          uint64
 }
 
-type OwnerRequest struct {
+type OwnerCommand struct {
 	WorkspaceID string
 	Operation   Operation
 }
 
-type OwnerResponse struct {
+type OwnerResult struct {
 	OperationID, WorkspaceID string
 	ComputerGeneration       uint64
 	Phase, Publication       string
@@ -36,7 +36,7 @@ type OwnerService struct {
 	cleanupStarted   bool
 	cleanupWorkspace string
 	cleanupInventory *state.ScratchFileInventory
-	cleanupResult    *ScratchCleanupResponse
+	cleanupResult    *ScratchCleanupResult
 	cleanupError     error
 }
 
@@ -84,7 +84,7 @@ func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current 
 		repository: repository, native: native, digester: digester, gate: gate, clock: clock, deadline: owner.deadline}}, nil
 }
 
-func (s *OwnerService) Execute(ctx context.Context, r OwnerRequest) (*OwnerResponse, error) {
+func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResult, error) {
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
@@ -107,15 +107,15 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerRequest) (*OwnerRespo
 
 // ValidateOwnerRequest is pure. Composition may reject malformed intent before
 // beginning an execution lifetime; Execute independently enforces the same rule.
-func ValidateOwnerRequest(r OwnerRequest) error {
+func ValidateOwnerRequest(r OwnerCommand) error {
 	if !state.Identifier(r.WorkspaceID, 120) {
 		return invalid()
 	}
 	return state.ValidateInput(convert(r.Operation))
 }
 
-func ownerResponse(selected OwnerSelection, workspaceID string, out *attemptResult) *OwnerResponse {
-	return &OwnerResponse{OperationID: selected.OperationID, WorkspaceID: workspaceID, ComputerGeneration: selected.ComputerGeneration,
+func ownerResponse(selected OwnerSelection, workspaceID string, out *attemptResult) *OwnerResult {
+	return &OwnerResult{OperationID: selected.OperationID, WorkspaceID: workspaceID, ComputerGeneration: selected.ComputerGeneration,
 		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt, Failure: out.Failure}
 }
 
@@ -138,7 +138,7 @@ func NewOwnerObserver(selected OwnerSelection, records OwnerRecords) (*OwnerObse
 	return &OwnerObserver{selected: selected, records: records}, nil
 }
 
-func (s *OwnerObserver) Observe(ctx context.Context, r OwnerObservation) (*OwnerResponse, error) {
+func (s *OwnerObserver) Observe(ctx context.Context, r OwnerObservation) (*OwnerResult, error) {
 	if s == nil || s.records == nil || ctx == nil || ctx.Err() != nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
 		return nil, invalid()
 	}
@@ -157,7 +157,7 @@ func (s *OwnerObserver) Observe(ctx context.Context, r OwnerObservation) (*Owner
 
 // Observe retains a known memory-only terminal result in the current lifetime.
 // A prepared peer is re-read without admitting, saving, tombstoning or executing.
-func (s *OwnerService) Observe(ctx context.Context, r OwnerObservation) (*OwnerResponse, error) {
+func (s *OwnerService) Observe(ctx context.Context, r OwnerObservation) (*OwnerResult, error) {
 	if s == nil || s.engine == nil || ctx == nil || ctx.Err() != nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
 		return nil, invalid()
 	}
@@ -188,7 +188,7 @@ func (s *OwnerService) Observe(ctx context.Context, r OwnerObservation) (*OwnerR
 	return observer.Observe(ctx, r)
 }
 
-func observeOwnerRecord(selected OwnerSelection, r OwnerObservation, record *state.State, publication string) (*OwnerResponse, error) {
+func observeOwnerRecord(selected OwnerSelection, r OwnerObservation, record *state.State, publication string) (*OwnerResult, error) {
 	binding := record.Binding()
 	if _, err := state.Restore(binding, record.Phase(), record.Receipt(), record.Failure()); err != nil {
 		return nil, storeUnavailable()
