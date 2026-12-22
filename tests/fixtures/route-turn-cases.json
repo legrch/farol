@@ -1,5 +1,96 @@
 {
-  "note": "How a Route B turn behaves today, as events and expected answers. tests/integration/route-turn-cases.test.ts replays it against the TypeScript provider, route and task turn lifecycle; a later owner is held to the same answers. A turn's name is its turn ID and its whole user message. KNOWN marks a disagreement between the two present deciders that is pinned, not endorsed.",
+  "note": "How a Route B turn behaves today, as events and expected answers. A later owner replays it and is held to the same answers. Each case starts from nothing: no records, no tasks, an idle provider. Four parts are stand-ins. The page does only what the events say. The task admission grants every turn unless refuseAdmission says otherwise, and each grant numbers that thread task's next turn: a Cancel concerns the number current when it starts. The context preparation supplies no context and is told when a turn's context was delivered: that is the acknowledgement. The caller relay passes the page's tool calls through. KNOWN marks a disagreement between the two present deciders that is pinned, not endorsed.",
+  "request": {
+    "note": "A turn's first request: model chatgpt, stream true, one user message whose only text is the turn's name, tools empty or [tool]; session and thread IDs are the thread's name, turn and root turn IDs are the turn's name.",
+    "tool": {
+      "type": "function",
+      "name": "exec_command",
+      "description": "Run one command.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "cmd": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["cmd"],
+        "additionalProperties": false
+      },
+      "strict": true
+    }
+  },
+  "words": {
+    "start": "The host sends the turn's first request (see request) and waits until the page run starts or the response ends. Repeating a turn that already reached the page keeps that turn: later events still mean the first run. tools: offer request.tool.",
+    "send": "As start, without waiting.",
+    "answer": "Waits for what start would have waited for, after send.",
+    "text": "The running page streams this piece. The streamed text is every piece so far joined; text and item events of a turn are numbered 1, 2, 3 in one series.",
+    "brokenText": "The page reports a piece that does not continue the stream: its number skips ahead and its total is not the text so far.",
+    "item": "The page shows one whole visible item on channel status, commentary or answer. Several answer items are one answer joined by a blank line.",
+    "tool": "The page calls request.tool with cmd = call; call also names it in later events.",
+    "continue": "The host sends the next request of the turn: every call issued so far as the host received it, each followed by its output \"out-<call>\", no tools, same identity. alter: callId changes the last character of the first call's ID in the call and in its output; outputCallId changes it in the first output only; identity appends -other to the turn and root turn IDs; earlierRound sends only the first call and its output.",
+    "return": "The page run ends as pages.<page> says, claiming text as its whole answer. The event ends once the provider has finished its bookkeeping, a release of the record included.",
+    "hear": "Waits for the end of the latest response the provider accepted for the turn: the first request or a continuation.",
+    "hostLost": "The host drops the connection of that response; the event ends once the provider's server has seen it.",
+    "elapse": "Time passes on the clock that measures a turn's lifetime.",
+    "close": "The provider closes.",
+    "startCancel": "The owner's Cancel of the thread's task starts; as names it.",
+    "finishCancel": "That Cancel ends with result cancelled or outcome_unknown, and its result is written to the task only if the turn lifecycle takes it. Task lifecycle values are idle, outcome_unknown and cancelled.",
+    "refuseAdmission": "The next task admission is refused with code.",
+    "holdSyncs": "From here each durable sync of a record file or of the records directory waits until finishSync.",
+    "awaitSync": "Waits until admission is blocked at the sync of file or directory, then lets everything that does not wait for it run.",
+    "finishSync": "Lets that sync complete.",
+    "failSync": "The next sync of file or directory fails; what was already written stays.",
+    "check": "Compares only the fields it lists (see checks)."
+  },
+  "answers": {
+    "page": "started: the page run began.",
+    "http": "The HTTP status of a refusal that is not a stream.",
+    "code": "That refusal's error code.",
+    "failed": "The stream ended as failed with this code before any page run.",
+    "accepted": "The provider took the page's output.",
+    "refused": "The provider refused the page's output or call with this code.",
+    "issued": "The open response ended with the function call.",
+    "pending": "The call was taken while an earlier one still awaited its output. No case expects it.",
+    "round": "open: the continuation was accepted and a new response is open.",
+    "toolOutput": "What the page's call received.",
+    "why": "The provider's own reason, reported with FAROL_CONTINUATION_INVALID only.",
+    "host": "How the response ended for the host: completed, tool (it ended with a function call), failed:<code>, or unheard (the host received no end).",
+    "written": "Whether the Cancel's result was written to the task."
+  },
+  "checks": {
+    "activeTurns": "Turns the provider holds a slot for.",
+    "held": "Threads whose context the runtime counts as in use, in order of first use.",
+    "task": "Per thread, every lifecycle write to its task, in order.",
+    "record": "Per turn, kept or absent: whether its provider turn record is on disk.",
+    "acknowledged": "Turns whose delivered context was acknowledged, in order.",
+    "pages": "Per turn: not started, running or returned.",
+    "toolRefusals": "Every call so far that was refused or ended without an output, call to code.",
+    "taskAdmissions": "How many times a task was asked to admit a turn.",
+    "beforeWork": "Per turn: syncedAtAdmission and syncedAtPage list the syncs completed since its request was sent, when its task was asked to admit it and when its page run began; sendHooks lists which of intent and gate (see grant) the page run was given."
+  },
+  "pages": {
+    "note": "How a page run ends: the state and code it reports, or error: it fails instead of reporting.",
+    "completed": {
+      "state": "completed",
+      "code": null
+    },
+    "outcome_unknown": {
+      "state": "outcome_unknown",
+      "code": "CHATGPT_TASK_TIMEOUT"
+    },
+    "failed_before_submit": {
+      "state": "failed_before_submit",
+      "code": "CHATGPT_SUBMIT_UNAVAILABLE"
+    },
+    "not_authenticated": {
+      "state": "not_authenticated",
+      "code": null
+    },
+    "fails": {
+      "error": true
+    }
+  },
   "turns": [
     {
       "name": "eight turns are active at once and the ninth is refused before it is recorded",
@@ -99,7 +190,8 @@
         {
           "do": "return",
           "turn": "a1",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "hear",
@@ -306,7 +398,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "check",
@@ -467,7 +560,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "hear",
@@ -516,7 +610,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "outcome_unknown"
+          "page": "outcome_unknown",
+          "text": "Answer"
         },
         {
           "do": "hear",
@@ -566,7 +661,8 @@
         {
           "do": "return",
           "turn": "b",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "hear",
@@ -634,7 +730,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "hear",
@@ -885,7 +982,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "outcome_unknown"
+          "page": "outcome_unknown",
+          "text": ""
         },
         {
           "do": "check",
@@ -951,7 +1049,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "outcome_unknown"
+          "page": "outcome_unknown",
+          "text": "Answer"
         },
         {
           "do": "check",
@@ -1068,7 +1167,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "check",
@@ -1086,12 +1186,55 @@
       ]
     },
     {
-      "name": "the record is durable before the task is admitted and before the page starts, and Route B takes no Send grant",
+      "name": "the record and its directory are synced before the task is admitted or the page starts",
       "events": [
         {
-          "do": "start",
+          "do": "holdSyncs"
+        },
+        {
+          "do": "send",
           "turn": "a",
-          "thread": "t1",
+          "thread": "t1"
+        },
+        {
+          "do": "awaitSync",
+          "of": "file"
+        },
+        {
+          "do": "check",
+          "expect": {
+            "taskAdmissions": 0,
+            "pages": {
+              "a": "not started"
+            },
+            "held": ["t1"]
+          }
+        },
+        {
+          "do": "finishSync",
+          "of": "file"
+        },
+        {
+          "do": "awaitSync",
+          "of": "directory"
+        },
+        {
+          "do": "check",
+          "expect": {
+            "taskAdmissions": 0,
+            "pages": {
+              "a": "not started"
+            },
+            "held": ["t1"]
+          }
+        },
+        {
+          "do": "finishSync",
+          "of": "directory"
+        },
+        {
+          "do": "answer",
+          "turn": "a",
           "expect": {
             "page": "started"
           }
@@ -1099,12 +1242,119 @@
         {
           "do": "check",
           "expect": {
-            "grant": {
+            "taskAdmissions": 1,
+            "beforeWork": {
               "a": {
-                "recordAtAdmission": "kept",
-                "recordAtPage": "kept",
-                "observer": ["onTextDelta", "onVisibleItem"]
+                "syncedAtAdmission": ["file", "directory"],
+                "syncedAtPage": ["file", "directory"],
+                "sendHooks": []
               }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a failed sync of the file admits no task and starts no page, and the repeat stays refused",
+      "events": [
+        {
+          "do": "failSync",
+          "of": "file"
+        },
+        {
+          "do": "start",
+          "turn": "a",
+          "thread": "t1",
+          "expect": {
+            "http": 503,
+            "code": "FAROL_TURN_JOURNAL_UNAVAILABLE"
+          }
+        },
+        {
+          "do": "check",
+          "expect": {
+            "activeTurns": 0,
+            "held": [],
+            "taskAdmissions": 0,
+            "pages": {
+              "a": "not started"
+            },
+            "task": {
+              "t1": []
+            },
+            "record": {
+              "a": "kept"
+            }
+          }
+        },
+        {
+          "do": "start",
+          "turn": "a",
+          "thread": "t1",
+          "expect": {
+            "http": 409,
+            "code": "FAROL_TURN_ALREADY_SUBMITTED"
+          }
+        },
+        {
+          "do": "check",
+          "expect": {
+            "taskAdmissions": 0,
+            "pages": {
+              "a": "not started"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a failed sync of the directory admits no task and starts no page, and the repeat stays refused",
+      "events": [
+        {
+          "do": "failSync",
+          "of": "directory"
+        },
+        {
+          "do": "start",
+          "turn": "a",
+          "thread": "t1",
+          "expect": {
+            "http": 503,
+            "code": "FAROL_TURN_JOURNAL_UNAVAILABLE"
+          }
+        },
+        {
+          "do": "check",
+          "expect": {
+            "activeTurns": 0,
+            "held": [],
+            "taskAdmissions": 0,
+            "pages": {
+              "a": "not started"
+            },
+            "task": {
+              "t1": []
+            },
+            "record": {
+              "a": "kept"
+            }
+          }
+        },
+        {
+          "do": "start",
+          "turn": "a",
+          "thread": "t1",
+          "expect": {
+            "http": 409,
+            "code": "FAROL_TURN_ALREADY_SUBMITTED"
+          }
+        },
+        {
+          "do": "check",
+          "expect": {
+            "taskAdmissions": 0,
+            "pages": {
+              "a": "not started"
             }
           }
         }
@@ -1183,7 +1433,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "hear",
@@ -1219,7 +1470,8 @@
         {
           "do": "return",
           "turn": "b",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "hear",
@@ -1262,7 +1514,8 @@
         {
           "do": "return",
           "turn": "a",
-          "page": "outcome_unknown"
+          "page": "outcome_unknown",
+          "text": ""
         },
         {
           "do": "start",
@@ -1283,7 +1536,8 @@
         {
           "do": "return",
           "turn": "b",
-          "page": "completed"
+          "page": "completed",
+          "text": "Answer"
         },
         {
           "do": "hear",
@@ -1312,15 +1566,407 @@
     }
   ],
   "settle": {
-    "note": "page: how the page run ends. stream: the host stream before that. text = one accepted delta; silent = nothing; invalid = a delta the provider refused and the page swallowed; unanswered = a tool call with no output yet (the host hears the verdict only when it continues); hostLost, expired, closed follow one accepted delta; expiredSilent follows nothing. task: every lifecycle write, per Cancel. confirmed/unproven = the Cancel ends before the page returns; confirmedLate/unprovenLate = it started before and ends after; afterTurn = it started after the turn settled. record: released = the repeat is admitted again. checkpoint: whether the delivered context is acknowledged.",
-    "cancels": [
-      "none",
-      "confirmed",
-      "unproven",
-      "confirmedLate",
-      "unprovenLate",
-      "afterTurn"
-    ],
+    "note": "Every page end against every stream before it, under every Cancel. One cell replays: start turn a on thread t (tools as the stream says); the stream's events; the Cancel's beforeEnd; return with the row's page and the stream's finalText; the Cancel's afterEnd; the stream's beforeHear; hear, expecting the row's host; check activeTurns 0, held empty, task t = the row's task entry for that Cancel, record a = the row's record, acknowledged = [a] if the row's checkpoint is acknowledged and empty otherwise. A Cancel here is only its effect on the task: whether a page really ends so after a Stop is not part of the cell.",
+    "start": {
+      "do": "start",
+      "turn": "a",
+      "thread": "t",
+      "expect": {
+        "page": "started"
+      }
+    },
+    "streams": {
+      "text": {
+        "tools": false,
+        "events": [
+          {
+            "do": "text",
+            "turn": "a",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "silent": {
+        "tools": false,
+        "events": [],
+        "finalText": "",
+        "beforeHear": []
+      },
+      "invalid": {
+        "tools": false,
+        "events": [
+          {
+            "do": "text",
+            "turn": "a",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          },
+          {
+            "do": "brokenText",
+            "turn": "a",
+            "expect": {
+              "refused": "FAROL_PROVIDER_STREAM_INVALID"
+            }
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "unanswered": {
+        "tools": true,
+        "events": [
+          {
+            "do": "tool",
+            "turn": "a",
+            "call": "c1",
+            "expect": {
+              "issued": true
+            }
+          }
+        ],
+        "finalText": "",
+        "beforeHear": [
+          {
+            "do": "check",
+            "expect": {
+              "activeTurns": 1
+            }
+          },
+          {
+            "do": "continue",
+            "turn": "a",
+            "expect": {
+              "round": "open",
+              "toolOutput": "out-c1"
+            }
+          }
+        ]
+      },
+      "hostLost": {
+        "tools": false,
+        "events": [
+          {
+            "do": "text",
+            "turn": "a",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          },
+          {
+            "do": "hostLost",
+            "turn": "a"
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "expired": {
+        "tools": false,
+        "events": [
+          {
+            "do": "text",
+            "turn": "a",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          },
+          {
+            "do": "elapse",
+            "ms": 900000
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "expiredSilent": {
+        "tools": false,
+        "events": [
+          {
+            "do": "elapse",
+            "ms": 900000
+          }
+        ],
+        "finalText": "",
+        "beforeHear": []
+      },
+      "closed": {
+        "tools": false,
+        "events": [
+          {
+            "do": "text",
+            "turn": "a",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          },
+          {
+            "do": "close"
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "answerItem": {
+        "tools": false,
+        "events": [
+          {
+            "do": "item",
+            "turn": "a",
+            "channel": "answer",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "commentaryAndAnswer": {
+        "tools": false,
+        "events": [
+          {
+            "do": "item",
+            "turn": "a",
+            "channel": "commentary",
+            "text": "Looking",
+            "expect": {
+              "accepted": true
+            }
+          },
+          {
+            "do": "item",
+            "turn": "a",
+            "channel": "answer",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "commentaryOnly": {
+        "tools": false,
+        "events": [
+          {
+            "do": "item",
+            "turn": "a",
+            "channel": "commentary",
+            "text": "Looking",
+            "expect": {
+              "accepted": true
+            }
+          }
+        ],
+        "finalText": "",
+        "beforeHear": []
+      },
+      "statusOnly": {
+        "tools": false,
+        "events": [
+          {
+            "do": "item",
+            "turn": "a",
+            "channel": "status",
+            "text": "Reading",
+            "expect": {
+              "accepted": true
+            }
+          }
+        ],
+        "finalText": "",
+        "beforeHear": []
+      },
+      "textThenItem": {
+        "tools": false,
+        "events": [
+          {
+            "do": "text",
+            "turn": "a",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          },
+          {
+            "do": "item",
+            "turn": "a",
+            "channel": "status",
+            "text": "Reading",
+            "expect": {
+              "refused": "FAROL_PROVIDER_STREAM_INVALID"
+            }
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "itemThenText": {
+        "tools": false,
+        "events": [
+          {
+            "do": "item",
+            "turn": "a",
+            "channel": "status",
+            "text": "Reading",
+            "expect": {
+              "accepted": true
+            }
+          },
+          {
+            "do": "text",
+            "turn": "a",
+            "text": "Answer",
+            "expect": {
+              "refused": "FAROL_PROVIDER_STREAM_INVALID"
+            }
+          }
+        ],
+        "finalText": "Answer",
+        "beforeHear": []
+      },
+      "textDiffers": {
+        "tools": false,
+        "events": [
+          {
+            "do": "text",
+            "turn": "a",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          }
+        ],
+        "finalText": "Another answer",
+        "beforeHear": []
+      },
+      "answerItemDiffers": {
+        "tools": false,
+        "events": [
+          {
+            "do": "item",
+            "turn": "a",
+            "channel": "answer",
+            "text": "Answer",
+            "expect": {
+              "accepted": true
+            }
+          }
+        ],
+        "finalText": "Another answer",
+        "beforeHear": []
+      }
+    },
+    "cancels": {
+      "none": {
+        "beforeEnd": [],
+        "afterEnd": []
+      },
+      "confirmed": {
+        "beforeEnd": [
+          {
+            "do": "startCancel",
+            "thread": "t",
+            "as": "k"
+          },
+          {
+            "do": "finishCancel",
+            "as": "k",
+            "result": "cancelled",
+            "expect": {
+              "written": true
+            }
+          }
+        ],
+        "afterEnd": []
+      },
+      "unproven": {
+        "beforeEnd": [
+          {
+            "do": "startCancel",
+            "thread": "t",
+            "as": "k"
+          },
+          {
+            "do": "finishCancel",
+            "as": "k",
+            "result": "outcome_unknown",
+            "expect": {
+              "written": true
+            }
+          }
+        ],
+        "afterEnd": []
+      },
+      "confirmedLate": {
+        "beforeEnd": [
+          {
+            "do": "startCancel",
+            "thread": "t",
+            "as": "k"
+          }
+        ],
+        "afterEnd": [
+          {
+            "do": "finishCancel",
+            "as": "k",
+            "result": "cancelled",
+            "expect": {
+              "written": true
+            }
+          }
+        ]
+      },
+      "unprovenLate": {
+        "beforeEnd": [
+          {
+            "do": "startCancel",
+            "thread": "t",
+            "as": "k"
+          }
+        ],
+        "afterEnd": [
+          {
+            "do": "finishCancel",
+            "as": "k",
+            "result": "outcome_unknown",
+            "expect": {
+              "written": false
+            }
+          }
+        ]
+      },
+      "afterTurn": {
+        "beforeEnd": [],
+        "afterEnd": [
+          {
+            "do": "startCancel",
+            "thread": "t",
+            "as": "k"
+          },
+          {
+            "do": "finishCancel",
+            "as": "k",
+            "result": "cancelled",
+            "expect": {
+              "written": false
+            }
+          }
+        ]
+      }
+    },
     "rows": [
       {
         "page": "completed",
@@ -1449,6 +2095,132 @@
         "known": "task idle, provider unknown"
       },
       {
+        "page": "completed",
+        "stream": "answerItem",
+        "host": "completed",
+        "record": "kept",
+        "checkpoint": "acknowledged",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        }
+      },
+      {
+        "page": "completed",
+        "stream": "commentaryAndAnswer",
+        "host": "completed",
+        "record": "kept",
+        "checkpoint": "acknowledged",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        }
+      },
+      {
+        "page": "completed",
+        "stream": "commentaryOnly",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "completed",
+        "stream": "statusOnly",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "completed",
+        "stream": "textThenItem",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "completed",
+        "stream": "itemThenText",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "completed",
+        "stream": "textDiffers",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "completed",
+        "stream": "answerItemDiffers",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
         "page": "outcome_unknown",
         "stream": "text",
         "host": "failed:CHATGPT_TASK_TIMEOUT",
@@ -1557,6 +2329,126 @@
         "page": "outcome_unknown",
         "stream": "closed",
         "host": "unheard",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "outcome_unknown",
+        "stream": "answerItem",
+        "host": "failed:CHATGPT_TASK_TIMEOUT",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "outcome_unknown",
+        "stream": "commentaryAndAnswer",
+        "host": "failed:CHATGPT_TASK_TIMEOUT",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "outcome_unknown",
+        "stream": "commentaryOnly",
+        "host": "failed:CHATGPT_TASK_TIMEOUT",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "outcome_unknown",
+        "stream": "statusOnly",
+        "host": "failed:CHATGPT_TASK_TIMEOUT",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "outcome_unknown",
+        "stream": "textThenItem",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "outcome_unknown",
+        "stream": "itemThenText",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "outcome_unknown",
+        "stream": "textDiffers",
+        "host": "failed:CHATGPT_TASK_TIMEOUT",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "outcome_unknown",
+        "stream": "answerItemDiffers",
+        "host": "failed:CHATGPT_TASK_TIMEOUT",
         "record": "kept",
         "checkpoint": "not",
         "task": {
@@ -1588,7 +2480,7 @@
         "page": "failed_before_submit",
         "stream": "silent",
         "host": "failed:CHATGPT_SUBMIT_UNAVAILABLE",
-        "record": "released",
+        "record": "absent",
         "checkpoint": "not",
         "task": {
           "none": ["idle"],
@@ -1667,7 +2559,7 @@
         "page": "failed_before_submit",
         "stream": "expiredSilent",
         "host": "failed:FAROL_TURN_EXPIRED",
-        "record": "released",
+        "record": "absent",
         "checkpoint": "not",
         "task": {
           "none": ["idle"],
@@ -1682,6 +2574,134 @@
         "page": "failed_before_submit",
         "stream": "closed",
         "host": "unheard",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "failed_before_submit",
+        "stream": "answerItem",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "failed_before_submit",
+        "stream": "commentaryAndAnswer",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "failed_before_submit",
+        "stream": "commentaryOnly",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "failed_before_submit",
+        "stream": "statusOnly",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "failed_before_submit",
+        "stream": "textThenItem",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "failed_before_submit",
+        "stream": "itemThenText",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "failed_before_submit",
+        "stream": "textDiffers",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "failed_before_submit",
+        "stream": "answerItemDiffers",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
         "record": "kept",
         "checkpoint": "not",
         "task": {
@@ -1714,7 +2734,7 @@
         "page": "not_authenticated",
         "stream": "silent",
         "host": "failed:CHATGPT_SIGN_IN_REQUIRED",
-        "record": "released",
+        "record": "absent",
         "checkpoint": "not",
         "task": {
           "none": ["idle"],
@@ -1793,7 +2813,7 @@
         "page": "not_authenticated",
         "stream": "expiredSilent",
         "host": "failed:FAROL_TURN_EXPIRED",
-        "record": "released",
+        "record": "absent",
         "checkpoint": "not",
         "task": {
           "none": ["idle"],
@@ -1821,7 +2841,135 @@
         "known": "task idle, provider unknown"
       },
       {
-        "page": "throws",
+        "page": "not_authenticated",
+        "stream": "answerItem",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "not_authenticated",
+        "stream": "commentaryAndAnswer",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "not_authenticated",
+        "stream": "commentaryOnly",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "not_authenticated",
+        "stream": "statusOnly",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "not_authenticated",
+        "stream": "textThenItem",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "not_authenticated",
+        "stream": "itemThenText",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "not_authenticated",
+        "stream": "textDiffers",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "not_authenticated",
+        "stream": "answerItemDiffers",
+        "host": "failed:FAROL_PROVIDER_RESULT_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["idle"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["idle", "cancelled"],
+          "unprovenLate": ["idle"],
+          "afterTurn": ["idle"]
+        },
+        "known": "task idle, provider unknown"
+      },
+      {
+        "page": "fails",
         "stream": "text",
         "host": "failed:CHATGPT_TASK_ERROR",
         "record": "kept",
@@ -1836,7 +2984,7 @@
         }
       },
       {
-        "page": "throws",
+        "page": "fails",
         "stream": "silent",
         "host": "failed:CHATGPT_TASK_ERROR",
         "record": "kept",
@@ -1851,7 +2999,7 @@
         }
       },
       {
-        "page": "throws",
+        "page": "fails",
         "stream": "invalid",
         "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
         "record": "kept",
@@ -1866,7 +3014,7 @@
         }
       },
       {
-        "page": "throws",
+        "page": "fails",
         "stream": "unanswered",
         "host": "failed:CHATGPT_TASK_ERROR",
         "record": "kept",
@@ -1881,7 +3029,7 @@
         }
       },
       {
-        "page": "throws",
+        "page": "fails",
         "stream": "hostLost",
         "host": "unheard",
         "record": "kept",
@@ -1896,7 +3044,7 @@
         }
       },
       {
-        "page": "throws",
+        "page": "fails",
         "stream": "expired",
         "host": "failed:FAROL_TURN_EXPIRED",
         "record": "kept",
@@ -1911,7 +3059,7 @@
         }
       },
       {
-        "page": "throws",
+        "page": "fails",
         "stream": "expiredSilent",
         "host": "failed:FAROL_TURN_EXPIRED",
         "record": "kept",
@@ -1926,9 +3074,129 @@
         }
       },
       {
-        "page": "throws",
+        "page": "fails",
         "stream": "closed",
         "host": "unheard",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "fails",
+        "stream": "answerItem",
+        "host": "failed:CHATGPT_TASK_ERROR",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "fails",
+        "stream": "commentaryAndAnswer",
+        "host": "failed:CHATGPT_TASK_ERROR",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "fails",
+        "stream": "commentaryOnly",
+        "host": "failed:CHATGPT_TASK_ERROR",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "fails",
+        "stream": "statusOnly",
+        "host": "failed:CHATGPT_TASK_ERROR",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "fails",
+        "stream": "textThenItem",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "fails",
+        "stream": "itemThenText",
+        "host": "failed:FAROL_PROVIDER_STREAM_INVALID",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "fails",
+        "stream": "textDiffers",
+        "host": "failed:CHATGPT_TASK_ERROR",
+        "record": "kept",
+        "checkpoint": "not",
+        "task": {
+          "none": ["outcome_unknown"],
+          "confirmed": ["cancelled"],
+          "unproven": ["outcome_unknown", "outcome_unknown"],
+          "confirmedLate": ["outcome_unknown", "cancelled"],
+          "unprovenLate": ["outcome_unknown"],
+          "afterTurn": ["outcome_unknown"]
+        }
+      },
+      {
+        "page": "fails",
+        "stream": "answerItemDiffers",
+        "host": "failed:CHATGPT_TASK_ERROR",
         "record": "kept",
         "checkpoint": "not",
         "task": {

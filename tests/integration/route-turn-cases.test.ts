@@ -2,7 +2,8 @@
 // the product starts: the provider with its private journal, the conversation
 // runner and the task turn lifecycle. The page, the caller relay and context
 // preparation are stand-ins, so this is no evidence about ChatGPT, a relay
-// socket or a stored checkpoint.
+// socket or a stored checkpoint. What each event and field means is stated in
+// the table, for a runner in another language.
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { ServerResponse } from "node:http";
@@ -27,19 +28,23 @@ import {
 import { createTurnLifecycle } from "../../apps/desktop/task/turns";
 import table from "../fixtures/route-turn-cases.json" with { type: "json" };
 
+type Sync = "file" | "directory";
+type Channel = "status" | "commentary" | "answer";
+
 type Step = Readonly<{
   do: string;
   turn?: string;
   thread?: string;
   tools?: boolean;
   text?: string;
-  channel?: "status";
+  channel?: Channel;
   call?: string;
   alter?: string;
   page?: string;
   ms?: number;
   code?: string;
   as?: string;
+  of?: Sync;
   result?: "cancelled" | "outcome_unknown";
   expect?: Readonly<Record<string, unknown>>;
 }>;
@@ -48,17 +53,45 @@ type Row = Readonly<{
   page: string;
   stream: string;
   host: string;
-  record: "kept" | "released";
+  record: "kept" | "absent";
   checkpoint: "acknowledged" | "not";
   task: Readonly<Record<string, readonly string[]>>;
   known?: string;
+}>;
+
+type Settle = Readonly<{
+  start: Step;
+  streams: Readonly<
+    Record<
+      string,
+      Readonly<{
+        tools: boolean;
+        events: readonly Step[];
+        finalText: string;
+        beforeHear: readonly Step[];
+      }>
+    >
+  >;
+  cancels: Readonly<
+    Record<
+      string,
+      Readonly<{ beforeEnd: readonly Step[]; afterEnd: readonly Step[] }>
+    >
+  >;
+  rows: readonly Row[];
 }>;
 
 const cases = table.turns as unknown as readonly Readonly<{
   name: string;
   events: readonly Step[];
 }>[];
-const rows = table.settle.rows as unknown as readonly Row[];
+const settle = table.settle as unknown as Settle;
+const pages = table.pages as unknown as Readonly<
+  Record<
+    string,
+    Readonly<{ state?: string; code?: string | null; error?: boolean }>
+  >
+>;
 
 type Item = Readonly<Record<string, unknown>>;
 
@@ -80,18 +113,7 @@ type Turn = {
   outputs: Map<string, string>;
 };
 
-const TOOL = {
-  type: "function",
-  name: "exec_command",
-  description: "Run one command.",
-  parameters: {
-    type: "object",
-    properties: { cmd: { type: "string", minLength: 1 } },
-    required: ["cmd"],
-    additionalProperties: false,
-  },
-  strict: true,
-};
+const TOOL = table.request.tool;
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const message = (error: unknown) => (error as Error).message;
@@ -132,6 +154,61 @@ function virtualClock() {
         timers.delete(handle);
         timer.fire();
       }
+    },
+  };
+}
+
+// The durable syncs of the record files and of their directory: which have
+// completed, which are held and which is made to fail.
+function syncControl(records: string) {
+  const open = fs.open.bind(fs);
+  let holding = false;
+  let failing: Sync | null = null;
+  const done: Sync[] = [];
+  const held = new Map<Sync, () => void>();
+  const awaited = new Map<Sync, () => void>();
+  vi.spyOn(fs, "open").mockImplementation(async (file, flags, mode) => {
+    const handle = await open(file, flags, mode);
+    const name = String(file);
+    if (name !== records && !name.startsWith(records + path.sep)) return handle;
+    const of: Sync = name === records ? "directory" : "file";
+    const sync = handle.sync.bind(handle);
+    vi.spyOn(handle, "sync").mockImplementation(async () => {
+      if (failing === of) {
+        failing = null;
+        throw new Error("SYNC_FAILED");
+      }
+      if (holding) {
+        await new Promise<void>((release) => {
+          held.set(of, release);
+          awaited.get(of)?.();
+        });
+      }
+      await sync();
+      done.push(of);
+    });
+    return handle;
+  });
+  return {
+    done,
+    hold() {
+      holding = true;
+    },
+    fail(of: Sync) {
+      failing = of;
+    },
+    async reached(of: Sync) {
+      if (held.has(of)) return;
+      await new Promise<void>((resolve) => awaited.set(of, resolve));
+    },
+    finish(of: Sync) {
+      held.get(of)!();
+      held.delete(of);
+    },
+    releaseAll() {
+      holding = false;
+      for (const release of held.values()) release();
+      held.clear();
     },
   };
 }
@@ -186,20 +263,27 @@ async function startHarness() {
   >();
   const acknowledged: string[] = [];
   const toolRefusals: Record<string, string> = {};
-  const grant: Record<string, Record<string, unknown>> = {};
+  const beforeWork: Record<string, Record<string, unknown>> = {};
+  let taskAdmissions = 0;
+  const syncs = syncControl(path.join(root, "provider-turns"));
+  const sent = new Map<string, { turn: Turn; response: Promise<Response> }>();
+  const startedPages = new Map<string, Promise<"page">>();
   const releases: Promise<void>[] = [];
   const pageStarts = new Map<string, () => void>();
-  const admissions = new Map<string, string>();
+  const admissions = new Map<string, readonly Sync[]>();
   let refusal: string | null = null;
   let toolOutput: (() => void) | null = null;
 
   const recordOf = async (turn: Turn) => {
     const key = canonicalJson(identity(turn.name, turn.thread));
     const name = `${createHash("sha256").update(key).digest("hex")}.json`;
-    return fs.stat(path.join(root, "provider-turns", name)).then(
-      () => "kept",
-      () => "absent",
-    );
+    try {
+      await fs.stat(path.join(root, "provider-turns", name));
+      return "kept";
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+      throw error;
+    }
   };
   const written = (thread: string) => {
     const list = writes.get(thread) ?? [];
@@ -218,10 +302,13 @@ async function startHarness() {
       const turn = turns.get(prompt.split("\n")[0]!)!;
       turn.observer = observer;
       turn.page = "running";
-      grant[turn.name] = {
-        recordAtAdmission: admissions.get(turn.name),
-        recordAtPage: await recordOf(turn),
-        observer: Object.keys(observer),
+      const hooks = { onDispatchIntent: "intent", beforeSend: "gate" };
+      beforeWork[turn.name] = {
+        syncedAtAdmission: admissions.get(turn.name),
+        syncedAtPage: [...syncs.done],
+        sendHooks: Object.entries(hooks)
+          .filter(([hook]) => hook in observer)
+          .map(([, word]) => word),
       };
       const result = new Promise<ChatGptReadonlyTaskResult>(
         (resolve, reject) => {
@@ -235,14 +322,13 @@ async function startHarness() {
   };
   const lifecycle = createTurnLifecycle({
     surfaceFor: async (thread) => {
+      taskAdmissions += 1;
       if (refusal !== null) {
         const code = refusal;
         refusal = null;
         return { ok: false, code };
       }
-      if (admitting) {
-        admissions.set(admitting.name, await recordOf(admitting));
-      }
+      if (admitting) admissions.set(admitting.name, [...syncs.done]);
       epochs.set(thread, (epochs.get(thread) ?? 0) + 1);
       return { ok: true, surface };
     },
@@ -328,7 +414,7 @@ async function startHarness() {
     }
   };
 
-  async function start(step: Step) {
+  function send(step: Step) {
     const known = turns.get(step.turn!);
     const turn: Turn = {
       name: step.turn!,
@@ -346,14 +432,18 @@ async function startHarness() {
       calls: [],
       outputs: new Map(),
     };
-    // A repeat of a turn still known keeps that turn: only its answer is new.
-    const replaces = !known || known.page === "not started";
-    if (replaces) turns.set(turn.name, turn);
-    const started = new Promise<"page">((resolve) => {
-      pageStarts.set(turn.name, () => resolve("page"));
-    });
+    // A repeat of a turn that reached its page keeps that turn: only its
+    // answer is new.
+    if (!known || known.page === "not started") turns.set(turn.name, turn);
+    startedPages.set(
+      turn.name,
+      new Promise<"page">((resolve) => {
+        pageStarts.set(turn.name, () => resolve("page"));
+      }),
+    );
     admitting = turn;
-    const response = await post(
+    syncs.done.length = 0;
+    const response = post(
       request(
         turn,
         [
@@ -367,11 +457,19 @@ async function startHarness() {
       ),
       turn.abort.signal,
     );
+    // A case that fails before `answer` must not leave a rejection unhandled.
+    response.catch(() => undefined);
+    sent.set(turn.name, { turn, response });
+  }
+
+  async function answer(name: string) {
+    const { turn, response: pending } = sent.get(name)!;
+    const response = await pending;
     if (response.status !== 200) return refusalOf(response);
     turn.server = lastServer;
     const round = heard(response);
     follow(turn, round);
-    const first = await Promise.race([started, round]);
+    const first = await Promise.race([startedPages.get(name)!, round]);
     return first === "page"
       ? { page: "started" }
       : { failed: first.verdict.replace("failed:", "") };
@@ -462,20 +560,17 @@ async function startHarness() {
     });
   }
 
-  async function finishPage(turn: Turn, page: string) {
+  async function finishPage(turn: Turn, page: string, text: string) {
     turn.page = "returned";
-    const code: Record<string, string> = {
-      outcome_unknown: "CHATGPT_TASK_TIMEOUT",
-      failed_before_submit: "CHATGPT_SUBMIT_UNAVAILABLE",
-    };
-    if (page === "throws") turn.fail(new Error("PAGE_THREW"));
+    const end = pages[page]!;
+    if (end.error) turn.fail(new Error("PAGE_FAILED"));
     else {
       turn.finish({
-        state: page,
-        code: code[page] ?? null,
+        state: end.state,
+        code: end.code,
         deltaCount: turn.sequence,
-        observedCharacters: turn.text.length,
-        outputText: turn.text,
+        observedCharacters: text.length,
+        outputText: text,
       } as ChatGptReadonlyTaskResult);
     }
     await tick();
@@ -516,9 +611,11 @@ async function startHarness() {
       } else if (field === "toolRefusals") {
         await tick();
         actual[field] = { ...toolRefusals };
-      } else if (field === "grant") {
+      } else if (field === "taskAdmissions") {
+        actual[field] = taskAdmissions;
+      } else if (field === "beforeWork") {
         actual[field] = Object.fromEntries(
-          Object.keys(value as object).map((key) => [key, grant[key]]),
+          Object.keys(value as object).map((key) => [key, beforeWork[key]]),
         );
       } else {
         throw new Error(`UNKNOWN_CHECK:${field}`);
@@ -531,7 +628,34 @@ async function startHarness() {
     const turn = turns.get(step.turn ?? "")!;
     switch (step.do) {
       case "start":
-        return start(step);
+        send(step);
+        return answer(step.turn!);
+      case "send":
+        send(step);
+        return undefined;
+      case "answer":
+        return answer(step.turn!);
+      case "holdSyncs":
+        syncs.hold();
+        return undefined;
+      case "awaitSync":
+        await syncs.reached(step.of!);
+        // A step that does not wait for this sync runs before these return.
+        for (let trip = 0; trip < 2; trip += 1) {
+          await (
+            await fetch(`${runtime.endpoint.baseUrl}/models`, {
+              headers: { authorization: `Bearer ${runtime.endpoint.token}` },
+            })
+          ).text();
+        }
+        return undefined;
+      case "finishSync":
+        syncs.finish(step.of!);
+        await tick();
+        return undefined;
+      case "failSync":
+        syncs.fail(step.of!);
+        return undefined;
       case "text":
         return delivery(async () => {
           const text = `${turn.text}${step.text!}`;
@@ -568,7 +692,7 @@ async function startHarness() {
       case "continue":
         return resume(turn, step.alter);
       case "return":
-        return finishPage(turn, step.page!);
+        return finishPage(turn, step.page!, step.text!);
       case "hear":
         return { host: await turn.round };
       case "hostLost": {
@@ -611,9 +735,12 @@ async function startHarness() {
   return {
     run: apply,
     async close() {
+      syncs.releaseAll();
       await runtime.close();
       for (const turn of turns.values()) {
-        if (turn.page === "running") await finishPage(turn, "outcome_unknown");
+        if (turn.page === "running") {
+          await finishPage(turn, "outcome_unknown", "");
+        }
       }
       await fs.rm(root, { recursive: true, force: true });
     },
@@ -647,79 +774,91 @@ describe("Route B turn cases", () => {
     await replay(events);
   });
 
-  function settleEvents(row: Row, cancel: string): readonly Step[] {
-    const turn = "a";
-    const events: Step[] = [
-      { do: "start", turn, thread: "t", tools: row.stream === "unanswered" },
+  // One cell of the settle table, composed as the table's note says.
+  function cellEvents(row: Row, cancel: string): readonly Step[] {
+    const stream = settle.streams[row.stream]!;
+    const { beforeEnd, afterEnd } = settle.cancels[cancel]!;
+    return [
+      { ...settle.start, tools: stream.tools },
+      ...stream.events,
+      ...beforeEnd,
+      { do: "return", turn: "a", page: row.page, text: stream.finalText },
+      ...afterEnd,
+      ...stream.beforeHear,
+      { do: "hear", turn: "a", expect: { host: row.host } },
+      {
+        do: "check",
+        expect: {
+          activeTurns: 0,
+          held: [],
+          task: { t: row.task[cancel] },
+          record: { a: row.record },
+          acknowledged: row.checkpoint === "acknowledged" ? ["a"] : [],
+        },
+      },
     ];
-    const delta: Step = { do: "text", turn, text: "Answer" };
-    if (!["silent", "expiredSilent", "unanswered"].includes(row.stream)) {
-      events.push(delta);
-    }
-    if (row.stream === "invalid") events.push({ do: "brokenText", turn });
-    if (row.stream === "unanswered") {
-      events.push({ do: "tool", turn, call: "c1" });
-    }
-    if (row.stream === "hostLost") events.push({ do: "hostLost", turn });
-    if (row.stream.startsWith("expired")) {
-      events.push({ do: "elapse", ms: 15 * 60 * 1_000 });
-    }
-    if (row.stream === "closed") events.push({ do: "close" });
-    const startCancel: Step = { do: "startCancel", thread: "t", as: "k" };
-    const finishCancel: Step = {
-      do: "finishCancel",
-      as: "k",
-      result: cancel.startsWith("unproven") ? "outcome_unknown" : "cancelled",
-    };
-    const after = cancel.endsWith("Late");
-    if (cancel !== "none" && cancel !== "afterTurn") events.push(startCancel);
-    if (cancel !== "none" && cancel !== "afterTurn" && !after) {
-      events.push(finishCancel);
-    }
-    events.push({ do: "return", turn, page: row.page });
-    if (after) events.push(finishCancel);
-    if (cancel === "afterTurn") events.push(startCancel, finishCancel);
-    return events;
   }
 
-  describe.each(table.settle.cancels)("settles with Cancel %s", (cancel) => {
-    it.each(rows)("page $page, stream $stream", async (row) => {
-      await replay(settleEvents(row, cancel));
-      if (row.stream === "unanswered") {
-        await replay([
-          { do: "check", expect: { activeTurns: 1 } },
-          {
-            do: "continue",
-            turn: "a",
-            expect: { round: "open", toolOutput: "out-c1" },
-          },
-        ]);
-      }
-      await replay([
-        { do: "hear", turn: "a", expect: { host: row.host } },
-        {
-          do: "check",
-          expect: {
-            activeTurns: 0,
-            held: [],
-            task: { t: row.task[cancel] },
-            record: { a: row.record === "kept" ? "kept" : "absent" },
-            acknowledged: row.checkpoint === "acknowledged" ? ["a"] : [],
-          },
-        },
-      ]);
-    });
-  });
+  describe.each(Object.keys(settle.cancels))(
+    "settles with Cancel %s",
+    (cancel) => {
+      it.each(settle.rows)("page $page, stream $stream", async (row) => {
+        await replay(cellEvents(row, cancel));
+      });
+    },
+  );
+});
 
+describe("Route B turn table", () => {
   // KNOWN: the task takes the page's state while the provider downgrades the
   // same turn to unknown. The table must mark every row where they part.
   it("marks every row where the task reads idle and the provider does not", () => {
-    for (const row of rows) {
+    for (const row of settle.rows) {
       const parted =
         row.task.none![0] === "idle" &&
         row.record === "kept" &&
         row.checkpoint === "not";
       expect(Boolean(row.known), `${row.page}/${row.stream}`).toBe(parted);
+    }
+  });
+
+  it("has every page end against every stream", () => {
+    const pageNames = Object.keys(pages).filter((name) => name !== "note");
+    expect(
+      settle.rows.map((row) => `${row.page}/${row.stream}`).sort(),
+    ).toEqual(
+      pageNames
+        .flatMap((page) =>
+          Object.keys(settle.streams).map((stream) => `${page}/${stream}`),
+        )
+        .sort(),
+    );
+  });
+
+  it("defines every event word and expected field it uses", () => {
+    const events = [
+      ...cases.flatMap((entry) => entry.events),
+      settle.start,
+      ...Object.values(settle.streams).flatMap((stream) => [
+        ...stream.events,
+        ...stream.beforeHear,
+      ]),
+      ...Object.values(settle.cancels).flatMap((cancel) => [
+        ...cancel.beforeEnd,
+        ...cancel.afterEnd,
+      ]),
+    ];
+    for (const event of events) {
+      expect(Object.keys(table.words), event.do).toContain(event.do);
+      const defined = event.do === "check" ? table.checks : table.answers;
+      for (const field of Object.keys(event.expect ?? {})) {
+        expect(Object.keys(defined), `${event.do}: ${field}`).toContain(field);
+      }
+    }
+    for (const row of table.grant.rows) {
+      for (const field of Object.keys(row.expect)) {
+        expect(Object.keys(table.grant.answers), field).toContain(field);
+      }
     }
   });
 });
