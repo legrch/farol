@@ -71,12 +71,16 @@ explicit absolute directory. It reads and writes the store's `live-tasks.json`:
 the same modes, schema 1 and bytes, with no version change and no second file.
 Both are held to `tests/fixtures/live-task-registry-corpus.json`. A file of more
 than 128 KiB is refused on read; the domain's limits keep the largest legal
-state at 101,775 bytes, so a save has no size to refuse. A refused file is
+state at 101,853 bytes, so a save has no size to refuse. A refused file is
 neither repaired nor replaced by the load.
 
-One difference remains, in the domain's address rule: a web address whose host
-holds what IDNA forbids (U+FFFD or a lone surrogate, for example) loads in Go and
-is refused by the store's URL parser. Neither side writes such an address.
+One difference remains: the domain's address rule is looser than the URL parser
+the store uses. Go takes what IDNA refuses in a non-ASCII or `xn--` host, a
+non-ASCII host that ends in a number and is no IPv4 address, and whatever follows
+a scheme other than `http`, `https`, `ws`, `wss` and `ftp`, `file` included. The
+rule therefore does not stand in for that parser: the later wire adapter must
+pass only addresses that the browser parser accepted, or the TypeScript readers
+may be unable to read the file.
 
 A save checks the target, writes and syncs `.live-tasks.json.<uuid>.tmp`,
 verifies the caller's lease hold if one was given, renames and syncs the
