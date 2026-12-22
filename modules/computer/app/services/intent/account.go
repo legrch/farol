@@ -80,7 +80,8 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	c.account = account
 	// A concurrent authority withdrawal remains final. Do not publish a usable
 	// receipt or replace the captured grant after a late outcome.
-	if ctx.Err() != nil || !s.deps.Root.Active(c.fence) {
+	active := s.deps.Root.Active(c.fence)
+	if ctx.Err() != nil || !active {
 		s.deps.Root.Poison()
 		return nil, errors.New("read_intent_account_unconfirmed")
 	}

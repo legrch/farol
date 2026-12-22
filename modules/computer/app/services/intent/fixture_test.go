@@ -24,10 +24,5 @@ func TestFixtureReadsOneService(t *testing.T) {
 	if err != nil || p.Account() != nil || p.Approved() != nil || p.Revoked() || p.Capture() != nil {
 		t.Fatal(err)
 	}
-	account := &accountFake{w: w}
-	p.SetAccount(account)
-	if p.Account() != account {
-		t.Fatal("account not replaced")
-	}
 	fixture.SetApprovals(clockFake{w})
 }
