@@ -11,6 +11,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -213,7 +214,7 @@ func TestSettingsDeliveryRootPublicationAndEffectUnknownStayFenced(t *testing.T)
 func TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes(t *testing.T) {
 	s, store, _, n, in := deliveryFixture(t)
 	store.value.Pending = &delivery.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.Request.WorkspaceId, RelativePath: in.Request.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.Request.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
-	original := *settingsPendingToWire(store.value.Pending)
+	original := *settingsdesktop.PendingToWire(store.value.Pending)
 	out, err := s.observe(context.Background(), wire.SettingsDeliveryObserve{Pending: original})
 	if err != nil || out.Result.Phase != "outcome_unknown" || !store.value.VerificationInvalidated || n.calls != 0 {
 		t.Fatalf("missing record %+v %v", out, err)

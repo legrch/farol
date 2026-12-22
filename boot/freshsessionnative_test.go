@@ -139,18 +139,18 @@ func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
 			// Saved Settings/consent is an explicit fixture, not a host RPC.
 			r.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}
 			if fenced {
-				r.settingsStore.fence()
+				// An unanswered read is an unknown answer: it fences the exchange.
+				lost, expire := context.WithTimeout(context.Background(), 20*time.Millisecond)
+				defer expire()
+				if _, err := r.settingsStore.Load(lost); err == nil {
+					t.Fatal("unanswered read settled")
+				}
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)
 			go func() {
-				command, err := r.settingsStore.next(ctx, uint64(time.Now().Add(5*time.Second).UnixMilli()))
-				if command != nil {
-					done <- fmt.Errorf("unexpected Settings command")
-					return
-				}
-				done <- err
+				done <- pollSettingsStore(ctx, r)
 			}()
 			closed := nativeSettingsCall(t, r, "core.fresh.close", "close-idle-settings", wire.CoreFreshClose{})
 			if fenced {
@@ -162,8 +162,10 @@ func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
 			if closed.Status != "ok" {
 				t.Fatal("current fresh drain failed", closed)
 			}
-			quiesced := r.settingsStore.queue.State().Quiesced
-			if !quiesced {
+			// Only a quiesced exchange answers a new poll at once and empty.
+			bounded, stop := context.WithTimeout(context.Background(), time.Second)
+			defer stop()
+			if pollSettingsStore(bounded, r) != nil || bounded.Err() != nil {
 				t.Fatal("drained reply left the reciprocal Settings poll active")
 			}
 			select {
@@ -176,6 +178,16 @@ func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
 			}
 		})
 	}
+}
+
+// pollSettingsStore is one host poll that must end without a command.
+func pollSettingsStore(ctx context.Context, r *NativeRuntime) error {
+	body := json.RawMessage(fmt.Sprintf(`{"deadlineMillis":"%d"}`, time.Now().Add(5*time.Second).UnixMilli()))
+	out, err := r.settingsStore.Methods()["computer.settings.store.next"].Handle(ctx, desktop.Request{Body: body})
+	if err != nil || out.Status != "ok" || string(out.Data) != "{}" {
+		return fmt.Errorf("unexpected Settings poll answer %+v %v", out, err)
+	}
+	return nil
 }
 
 // Disposable native stores only, with no Electron, provider, Shell, process
