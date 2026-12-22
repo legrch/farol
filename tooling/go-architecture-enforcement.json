@@ -662,25 +662,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskprofile.go",
       "detail": "conditions other than err != nil",
-      "amount": 30
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskprofile.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskprofile.go",
-      "detail": "select statements",
-      "amount": 2
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskprofile.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 4
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -693,18 +681,6 @@
       "file": "boot/taskpublication.go",
       "detail": "for statements",
       "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadsource.go",
-      "detail": "conditions other than err != nil",
-      "amount": 13
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadsource.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -728,29 +704,11 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskselector.go",
       "detail": "conditions other than err != nil",
-      "amount": 18
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskselector.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskselector.go",
-      "detail": "top-level types beyond one namespace type",
       "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/tasksource.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/tasksource.go",
+      "file": "boot/taskselector.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 1
     },
