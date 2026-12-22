@@ -28,7 +28,7 @@ import type { NativeViewVisibility } from "../bridge/native-view-visibility";
 // move. The main process keeps the window, the page views and the navigation
 // state itself and lends them through the ports below.
 
-/** The navigation state main.ts owns; assignments here write its variables. */
+/** The navigation state the host owns; assignments here write its cells. */
 export type NavigationState = {
   section: SurfaceSection;
   selectedTaskId: string;

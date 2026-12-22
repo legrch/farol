@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, entry, everyStep, lends } from "../support/composition";
 
 // The model route readers and the Codex host path helpers live in
 // apps/desktop/runtime/model.ts, bound to the build's constants in
@@ -8,19 +9,19 @@ import { describe, expect, it } from "vitest";
 // which main-process state each port reads, that the names main keeps still
 // reach the one owner, or that every factory still receives them by their old
 // names, so a swapped getter or a port left on a stale copy would pass every
-// other test. This asserts the wiring as text; it executes nothing from main.ts.
+// other test. This asserts the wiring as text; it executes nothing from the composition.
 
 const connectorAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/connector/assembly.ts",
 );
+const endpointSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/runtime/endpoint.ts",
+);
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/assembly.ts",
-);
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
 );
 
 async function read(): Promise<{
@@ -28,7 +29,7 @@ async function read(): Promise<{
   block: string;
   flat: string;
 }> {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("status");
   const begin = source.indexOf("\nconst modelHost = assembleModelHost({");
   expect(begin).toBeGreaterThanOrEqual(0);
   const block = source
@@ -38,29 +39,27 @@ async function read(): Promise<{
 }
 
 describe("model route host wiring in main", () => {
-  it("publishes the model endpoint to main before its start is awaited", async () => {
-    const { source } = await read();
-    const created = source.indexOf(
-      "\n  modelLifecycle = createModelEndpoint({",
+  it("publishes the model endpoint to its owner before its start is awaited", async () => {
+    const endpoint = await readFile(endpointSource, "utf8");
+    const published = endpoint.indexOf("\n  ports.publish(lifecycle);");
+    const started = endpoint.indexOf(
+      "\n  if (lifecycle) await startModelEndpoint(lifecycle);",
     );
-    const started = source.indexOf(
-      "\n  if (modelLifecycle) await startModelEndpoint(modelLifecycle);",
+    expect(published).toBeGreaterThan(0);
+    expect(started).toBeGreaterThan(published);
+    expect(composition("owners")).toContain(
+      "publish: cells.desk.modelLifecycle.set,",
     );
-    expect(created).toBeGreaterThan(0);
-    expect(started).toBeGreaterThan(created);
   });
 
-  it("lends each main let as a late getter and keeps every let declared", async () => {
-    const { source, block } = await read();
-    for (const name of ["window", "configuration", "modelLifecycle"]) {
-      expect(block).toContain(` ${name}: () => ${name},`);
-      // A lent variable stays a `let` main owns, not a copy taken at creation.
-      expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
+  it("lends each cell as a late getter", async () => {
+    const { block } = await read();
+    for (const name of ["window", "configuration", "modelLifecycle"] as const)
+      expect(block).toContain(lends(name));
   });
 
-  it("shares each const owner, main helper and pure function by reference, assigning nothing back", async () => {
-    const { source, block } = await read();
+  it("shares each const owner, helper and pure function by reference, assigning nothing back", async () => {
+    const { block } = await read();
     for (const name of [
       "app",
       "dialog",
@@ -69,10 +68,8 @@ describe("model route host wiring in main", () => {
       "buildIdentity",
       "buildEnvironment",
       "activeDesktopIdentity",
-    ]) {
+    ])
       expect(block).toContain(` ${name},`);
-      expect(source).not.toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
     expect(block).toContain(" env: process.env,");
     expect(block).not.toMatch(/\(value\) =>/);
     expect(block).not.toMatch(/ set[A-Z]\w*:/);
@@ -91,8 +88,9 @@ describe("model route host wiring in main", () => {
     );
   });
 
-  it("keeps none of the moved bodies in main", async () => {
-    const { source, flat } = await read();
+  it("keeps none of the moved bodies in the composition", () => {
+    const source = everyStep();
+    const flat = source.replace(/\s+/g, " ");
     expect(source).not.toContain("codexHostHomePath");
     for (const fragment of [
       "SUPPORT_EXPORT_E2E_TARGET_INVALID",
@@ -114,10 +112,17 @@ describe("model route host wiring in main", () => {
     expect(source.match(/assembleModelHost\(/g)).toHaveLength(1);
   });
 
-  it("keeps the old names, each reaching the one owner", async () => {
-    const { source } = await read();
-    expect(source.replace(/\s+/g, " ")).toContain(
-      "const { selectedSupportExportTarget, farolModelCodexConfigPath, syntheticModelTurnHandler, farolModelProviderSpec, farolModelCodexHostPresence, } = modelHost;",
+  it("keeps the old names, each reaching the one owner", () => {
+    const configuration = composition("configuration");
+    for (const name of [
+      "selectedSupportExportTarget",
+      "farolModelCodexConfigPath",
+      "farolModelProviderSpec",
+      "farolModelCodexHostPresence",
+    ])
+      expect(configuration).toContain(`${name}: done.modelHost.${name},`);
+    expect(composition("owners")).toContain(
+      "syntheticTurn: done.modelHost.syntheticModelTurnHandler,",
     );
     for (const name of [
       "selectedSupportExportTarget",
@@ -126,8 +131,9 @@ describe("model route host wiring in main", () => {
       "farolModelProviderSpec",
       "farolModelCodexHostPresence",
     ])
-      expect(source).not.toContain(`function ${name}(`);
+      expect(everyStep()).not.toContain(`function ${name}(`);
     // The three host paths also serve the connector and product-agent code.
+    const source = composition("status");
     const wrapper = (header: string, call: string) => {
       const begin = source.indexOf(header);
       expect(begin, header).toBeGreaterThanOrEqual(0);
@@ -150,67 +156,77 @@ describe("model route host wiring in main", () => {
   });
 
   it("keeps the Computer MCP lifecycle and its stop with the connector host", async () => {
-    const { source } = await read();
     const connector = await readFile(connectorAssemblySource, "utf8");
     expect(connector).toContain("function computerMcpLifecycle(): L {");
     expect(connector).toContain("async function stopAndConfirmComputerMcp(");
     // Main still builds the concrete lifecycle.
-    expect(source).toContain("new PrivateMcpLifecycle(");
+    expect(entry()).toContain("new PrivateMcpLifecycle(");
+    expect(composition("services")).toContain(
+      "createLifecycle: parts.createComputerLifecycle,",
+    );
   });
 
   it("still passes the wrappers to each factory by their old names", async () => {
-    const { source, flat } = await read();
     // The two product-agent / connector-host ports, the configuration model and
     // support factories, and the model start.
-    expect(
-      source.match(
-        /\n\s+codexHostRuntimeRoot,\n\s+codexHostProcessHomePath,\n\s+codexHostHomeOption,/g,
-      ),
-    ).toHaveLength(2);
-    const configuration = (
+    const host = composition("host");
+    const tasks = composition("tasks");
+    const configuration = composition("configuration");
+    for (const name of [
+      "codexHostRuntimeRoot",
+      "codexHostProcessHomePath",
+      "codexHostHomeOption",
+    ]) {
+      expect(host).toContain(`${name}: () => status.${name}(),`);
+      expect(tasks).toContain(`${name}: later.${name},`);
+      expect(configuration).toContain(`${name}: done.${name},`);
+    }
+    const assembly = (
       await readFile(configurationAssemblySource, "utf8")
     ).replace(/\s+/g, " ");
-    expect(flat).toContain(
-      " farolModelProviderSpec, farolModelCodexConfigPath, farolModelCodexHostPresence,",
-    );
-    expect(configuration).toContain(
+    expect(assembly).toContain(
       " farolModelProviderSpec: ports.farolModelProviderSpec, farolModelCodexConfigPath: ports.farolModelCodexConfigPath, farolModelCodexHostPresence: ports.farolModelCodexHostPresence, previewFarolModelConfigBlock,",
     );
-    expect(flat).toContain(" openExternal: (url) => shell.openExternal(url),");
-    expect(flat).toContain(" selectedSupportExportTarget,");
     expect(configuration).toContain(
+      "openExternal: (url) => shell.openExternal(url),",
+    );
+    expect(assembly).toContain(
       " configurationFailure, openExternal: ports.openExternal, selectedSupportExportTarget: ports.selectedSupportExportTarget,",
     );
-    expect(flat).toContain(" homePath: await codexHostProcessHomePath(),");
+    expect(composition("owners")).toContain(
+      "homePath: await done.codexHostProcessHomePath(),",
+    );
   });
 
-  it("keeps the synthetic reply behind the E2E double gate in main", async () => {
-    const { flat } = await read();
+  it("keeps the synthetic reply behind the E2E double gate", async () => {
+    const endpoint = (await readFile(endpointSource, "utf8")).replace(
+      /\s+/g,
+      " ",
+    );
+    expect(endpoint).toContain(
+      'const modelSyntheticReply = ports.env.FAROL_E2E === "1" ? ports.env.FAROL_MODEL_E2E_SYNTHETIC_REPLY : undefined;',
+    );
+    expect(endpoint).toContain("syntheticReply: modelSyntheticReply,");
+    const flat = composition("owners").replace(/\s+/g, " ");
     expect(flat).toContain(
-      'const modelSyntheticReply = process.env.FAROL_E2E === "1" ? process.env.FAROL_MODEL_E2E_SYNTHETIC_REPLY : undefined;',
+      "env: process.env, stateRoot: statePaths().modelEndpoint,",
     );
     expect(flat).toContain(
-      "syntheticReply: modelSyntheticReply, stateRoot: statePaths().modelEndpoint,",
+      "syntheticTurn: done.modelHost.syntheticModelTurnHandler,",
     );
-    expect(flat).toContain("syntheticTurn: syntheticModelTurnHandler,");
     expect(flat).not.toContain("syntheticModelTurnHandler(");
   });
 
-  it("creates the owner at module level after the constants it copies and before main", async () => {
-    const { source } = await read();
-    const created = source.indexOf("\nconst modelHost = assembleModelHost({");
-    for (const earlier of [
-      "\n  buildIdentity,\n",
-      // The boot identity provides buildEnvironment and activeDesktopIdentity.
-      "\n} = readDesktopEnvironment({",
-      "\nlet window: ",
-      "\nlet configuration: ",
-      "\nlet modelLifecycle: ",
-    ]) {
-      const at = source.indexOf(earlier);
-      expect(at, earlier).toBeGreaterThanOrEqual(0);
-      expect(created, earlier).toBeGreaterThan(at);
-    }
-    expect(created).toBeLessThan(source.indexOf("\nasync function main("));
+  it("creates the owner after the values it copies and before any startup step", () => {
+    const status = composition("status");
+    const created = status.indexOf("\nconst modelHost = assembleModelHost({");
+    // The boot identity provides buildEnvironment and activeDesktopIdentity.
+    const identity = status.indexOf("\n} = base.environment;");
+    expect(identity).toBeGreaterThanOrEqual(0);
+    expect(created).toBeGreaterThan(identity);
+    const host = composition("host");
+    const composed = host.indexOf("composeStatus(base, earlier, {");
+    expect(composed).toBeGreaterThan(host.indexOf("createBase(inputs)"));
+    expect(composed).toBeLessThan(host.indexOf("startDesktop("));
   });
 });

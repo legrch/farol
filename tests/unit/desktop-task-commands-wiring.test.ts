@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The `task.*` command switch lives in apps/desktop/task/command.ts and is
 // tested there with injected ports. Nothing else checks which main-process
@@ -8,10 +9,6 @@ import { describe, expect, it } from "vitest";
 // every other test. This asserts the wiring as text; it executes nothing from
 // main.ts.
 
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 const dispatchSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/task/dispatch.ts",
@@ -24,14 +21,14 @@ const assemblySource = path.resolve(
 // `source` is main, `owner` the assembly, `body` the builder there and `lent`
 // what main hands the assembly.
 async function factoryBody() {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("tasks");
   const owner = await readFile(dispatchSource, "utf8");
   const begin = owner.indexOf("function taskCommands() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = owner
     .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  const from = source.indexOf("} = assembleTasks({");
+  const from = source.indexOf("const tasks = assembleTasks({");
   expect(from).toBeGreaterThanOrEqual(0);
   const lent = source
     .slice(from, source.indexOf("\n});\n", from) + 4)
@@ -45,9 +42,14 @@ async function factoryBody() {
   return { source, owner, body, lent, passed };
 }
 
+const stateSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/state.ts",
+);
+
 describe("task commands wiring in main", () => {
-  it("lends each cell and main let as a late getter", async () => {
-    const { source, owner, body, lent, passed } = await factoryBody();
+  it("lends each cell as a late getter", async () => {
+    const { owner, body, lent, passed } = await factoryBody();
     for (const [port, member] of Object.entries({
       liveTaskStore: "taskState.store.get",
       activeProductAgentSession: "agent.session.get",
@@ -58,35 +60,39 @@ describe("task commands wiring in main", () => {
       chatGptRoute: "ports.chatGptRoute",
     }))
       expect(body).toContain(` ${port}: ${member},`);
-    for (const name of ["selectedTaskId", "configuration", "chatGptRoute"]) {
+    for (const name of [
+      "selectedTaskId",
+      "configuration",
+      "chatGptRoute",
+    ] as const) {
       expect(passed).toContain(` ${name}: ports.${name},`);
-      expect(lent).toContain(` ${name}: () => ${name},`);
+      expect(lent).toContain(lends(name));
     }
-    // The lets stay declared in main: their other readers are untouched.
+    const state = await readFile(stateSource, "utf8");
     for (const declaration of [
-      "let selectedTaskId: string",
-      "let section: SurfaceSection",
-      "let setupOpen = true;",
-      "let shellOverlay: ShellOverlay",
-      "let configuration: ProductConfigurationService | null = null;",
-      "let chatGptRoute: ChatGptRoute | null = null;",
-      "const agent = agentCells();",
+      "selectedTaskId: createCell<string>(selectedTaskId),",
+      'section: createCell<SurfaceSection>("browser"),',
+      "setupOpen: createCell(true),",
+      'overlay: createCell<ShellOverlay>("none"),',
+      "configuration: createCell<ProductConfigurationService | null>(null),",
+      "route: createCell<ChatGptRoute | null>(null),",
+      "agent: agentCells(),",
     ])
-      expect(source).toContain(declaration);
+      expect(state).toContain(declaration);
     expect(owner).toContain("let taskCommandsCache");
   });
 
-  it("gives every setter the cell or the let it names", async () => {
+  it("gives every setter the cell it names", async () => {
     const { body, lent, passed } = await factoryBody();
-    for (const [setter, name] of Object.entries({
+    for (const [setter, cellName] of Object.entries({
       setSelectedTaskId: "selectedTaskId",
       setSection: "section",
-      setShellOverlay: "shellOverlay",
+      setShellOverlay: "overlay",
       setSetupOpen: "setupOpen",
     })) {
       expect(body).toContain(` ${setter}: ports.${setter},`);
       expect(passed).toContain(` ${setter}: ports.${setter},`);
-      expect(lent).toContain(`${setter}: (value) => { ${name} = value; },`);
+      expect(lent).toContain(` ${setter}: cells.surface.${cellName}.set,`);
     }
     expect(body).toContain(" setLiveTaskStore: taskState.store.set,");
     expect(body).toContain(
@@ -121,13 +127,21 @@ describe("task commands wiring in main", () => {
       expect(body).toContain(` ${name}: ports.${name},`);
       expect(passed).toContain(` ${name}: ports.${name},`);
     }
-    expect(lent).toContain(" applyLayout: () => applyLayout(),");
-    expect(lent).toContain(" publishLayout: () => publishLayout(),");
-    expect(lent).toContain(" chatGptTaskAdmissionReady,");
+    const host = composition("host").replace(/\s+/g, " ");
+    for (const name of ["applyLayout", "publishLayout"]) {
+      expect(lent).toContain(` ${name}: later.${name},`);
+      expect(host).toContain(` ${name}: () => navigation.${name}(),`);
+    }
+    expect(lent).toContain(
+      " chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,",
+    );
     expect(body).toContain(
       "desktopAdmission: ports.desktopAdmission(), demoMode:",
     );
-    expect(lent).toContain(" desktopAdmission: () => desktopAdmission,");
+    expect(lent).toContain(" desktopAdmission: later.desktopAdmission,");
+    expect(host).toContain(
+      " desktopAdmission: () => services.desktopAdmission,",
+    );
     expect(body).toContain("routeBTaskLifecycle: ports.routeBTaskLifecycle,");
     expect(passed).toContain(
       "routeBTaskLifecycle: thread.routeBTaskLifecycle, turnLifecycle: thread.routeBTurns,",
@@ -154,7 +168,8 @@ describe("task commands wiring in main", () => {
   });
 
   it("keeps only the thin wrapper, reaching the one lazily built instance", async () => {
-    const { source, owner } = await factoryBody();
+    const { owner } = await factoryBody();
+    const source = everyStep();
     expect(owner).toContain(
       "  function runProductTaskCommandObserved(\n    value: unknown,\n  ): Promise<ProductTaskCommandResult> {\n    return taskCommands().run(value);\n  }\n",
     );

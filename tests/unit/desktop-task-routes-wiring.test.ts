@@ -1,16 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The ChatGPT route builders live in apps/desktop/task/route.ts and are tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads, so a swapped getter would pass every other test. This asserts the
-// wiring as text; it executes nothing from main.ts.
+// wiring as text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 const assemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/task/assembly.ts",
@@ -19,14 +16,14 @@ const assemblySource = path.resolve(
 // `source` is main, `owner` the assembly, `body` the builder there and `lent`
 // what main hands the assembly.
 async function factoryBody() {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("tasks");
   const owner = await readFile(assemblySource, "utf8");
   const begin = owner.indexOf("function taskRoutes() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = owner
     .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  const from = source.indexOf("} = assembleTasks({");
+  const from = source.indexOf("const tasks = assembleTasks({");
   expect(from).toBeGreaterThanOrEqual(0);
   const lent = source
     .slice(from, source.indexOf("\n});\n", from) + 4)
@@ -34,21 +31,30 @@ async function factoryBody() {
   return { source, owner, body, lent };
 }
 
+const stateSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/state.ts",
+);
+
 describe("task routes wiring in main", () => {
-  it("lends each main-process let as a late getter", async () => {
-    const { source, owner, body, lent } = await factoryBody();
-    for (const name of ["window", "chatGptHomeUrl", "chatGptE2eOrigin"])
-      expect(lent).toContain(` ${name}: () => ${name},`);
+  it("lends each cell as a late getter", async () => {
+    const { owner, body, lent } = await factoryBody();
+    for (const name of [
+      "window",
+      "chatGptHomeUrl",
+      "chatGptE2eOrigin",
+    ] as const)
+      expect(lent).toContain(lends(name));
     expect(body).toContain(
       "window, chatGptHomeUrl, chatGptE2eOrigin: ports.chatGptE2eOrigin,",
     );
-    // The lets stay declared in main: their other readers are untouched.
+    const state = await readFile(stateSource, "utf8");
     for (const declaration of [
-      "let window: BrowserWindow | null = null;",
-      "let chatGptHomeUrl = CHATGPT_HOME;",
-      "let chatGptE2eOrigin: string | null = null;",
+      "window: createCell<BrowserWindow | null>(null),",
+      "homeUrl: createCell<string>(CHATGPT_HOME),",
+      "e2eOrigin: createCell<string | null>(null),",
     ])
-      expect(source).toContain(declaration);
+      expect(state).toContain(declaration);
     expect(owner).toContain("let taskRoutesCache");
   });
 
@@ -75,18 +81,20 @@ describe("task routes wiring in main", () => {
       expect(body).toContain(` ${name}: ports.${name},`);
       expect(lent).toContain(` ${name},`);
     }
+    const host = composition("host").replace(/\s+/g, " ");
     for (const [name, given] of [
       [
         "chatGptWindowPresentationOption",
-        "() => chatGptWindowPresentationOption()",
+        "() => views.chatGptWindowPresentationOption()",
       ],
       [
         "liveChatGptSurfaceFactory",
-        "(taskId) => liveChatGptSurfaceFactory(taskId)",
+        "(taskId) => views.liveChatGptSurfaceFactory(taskId)",
       ],
     ]) {
       expect(body).toContain(` ${name}: ports.${name},`);
-      expect(lent).toContain(` ${name}: ${given},`);
+      expect(lent).toContain(` ${name}: later.${name},`);
+      expect(host).toContain(` ${name}: ${given},`);
     }
   });
 
@@ -103,7 +111,8 @@ describe("task routes wiring in main", () => {
   });
 
   it("keeps only thin wrappers, reaching the one lazily built instance", async () => {
-    const { source, owner } = await factoryBody();
+    const { owner } = await factoryBody();
+    const source = everyStep();
     const wrapper = (header: string, call: string) => {
       const text = `${header}\n  ${call};\n}\n`.replace(/^(?=.)/gm, "  ");
       expect(owner, header).toContain(text);

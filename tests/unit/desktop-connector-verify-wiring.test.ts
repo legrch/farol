@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The connector verification lives in apps/desktop/connector/verify.ts and is
 // tested there with injected ports. Nothing else checks which main-process
 // state each port reads, that the wrappers main keeps still reach the one
 // owner, or that every consumer still gets them by their old names, so a swapped
 // getter or a port left on a stale copy would pass every other test. This
-// asserts the wiring as text; it executes nothing from main.ts.
+// asserts the wiring as text; it executes nothing from the composition.
 
 const connectorAssemblySource = path.resolve(
   import.meta.dirname,
@@ -16,10 +17,6 @@ const connectorAssemblySource = path.resolve(
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/assembly.ts",
-);
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
 );
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
@@ -33,7 +30,7 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
 }
 
 async function lentTo(assembly: string): Promise<string> {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("services");
   const begin = source.indexOf(` = ${assembly}({`);
   expect(begin).toBeGreaterThanOrEqual(0);
   return source
@@ -42,9 +39,8 @@ async function lentTo(assembly: string): Promise<string> {
 }
 
 describe("connector verify wiring in main", () => {
-  it("lends each main let as a late getter and keeps every let declared", async () => {
+  it("lends each cell as a late getter", async () => {
     const { body } = await read();
-    const main = await readFile(mainSource, "utf8");
     const lent = await lentTo("assembleConnector");
     for (const name of [
       "configuration",
@@ -52,19 +48,16 @@ describe("connector verify wiring in main", () => {
       "desktopGoCore",
       "window",
       "selectedTaskId",
-    ]) {
+    ] as const) {
       expect(body).toContain(`${name}: ports.${name},`);
-      expect(lent).toContain(` ${name}: () => ${name},`);
-      // A lent variable stays a `let` main owns, not a copy taken at creation.
-      expect(main).toMatch(new RegExp(`\\nlet ${name}\\b`));
+      expect(lent).toContain(lends(name));
     }
     expect(body).toContain("secureMcpConnectorRuntime: state.runtime.get,");
-    expect(lent).toContain(" state: connectorState,");
+    expect(lent).toContain(" state: cells.connector,");
   });
 
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
-    const main = await readFile(mainSource, "utf8");
     const lent = await lentTo("assembleConnector");
     expect(body).toContain(
       " desktopAdmission, buildIdentity, runtimeEnvironment: ports.runtimeEnvironment, randomUUID, statePaths,",
@@ -80,24 +73,28 @@ describe("connector verify wiring in main", () => {
       "buildIdentity",
       "runtimeEnvironment",
       "statePaths",
-      "configurationFailure",
-      "embeddedBrowserEnabled",
-      "chatGptTaskAdmissionReady",
     ])
       expect(lent).toContain(` ${name},`);
-    expect(main).toMatch(/\nconst desktopAdmission\b/);
-    expect(main).toMatch(/\nconst \{\n  buildIdentity,/);
-    // The boot identity fixes the runtime environment once, at import time.
-    expect(main).toMatch(
-      /\nconst \{[^}]*\bruntimeEnvironment,[^}]*\} = readDesktopEnvironment\(/,
-    );
-    expect(main).toMatch(/\n  statePaths,\n[^}]*\} = readDesktopEnvironment\(/);
-    for (const fn of [
+    for (const name of [
       "configurationFailure",
       "embeddedBrowserEnabled",
       "chatGptTaskAdmissionReady",
     ])
-      expect(main).toMatch(new RegExp(`\\nfunction ${fn}\\(`));
+      expect(lent).toContain(` ${name}: base.${name},`);
+    const services = composition("services");
+    expect(services).toContain(
+      "const desktopAdmission = new DesktopAdmission({",
+    );
+    // The boot identity fixes the runtime environment once, at import time.
+    expect(services).toMatch(
+      /\n {2}buildIdentity,\n[^}]*\bruntimeEnvironment,[^}]*\bstatePaths,[^}]*\} = base\.environment;/,
+    );
+    const base = composition("base");
+    for (const fn of ["embeddedBrowserEnabled", "chatGptTaskAdmissionReady"])
+      expect(base).toMatch(new RegExp(`\\nfunction ${fn}\\(`));
+    expect(base).toContain(
+      "...configurationFailures(cells.desk.configuration.get),",
+    );
     expect(source).toMatch(/\n {2}function connectorCheck\(/);
     // The effectful steps are the modules' own, never a copy in the assembly.
     expect(source).toContain(
@@ -134,7 +131,7 @@ describe("connector verify wiring in main", () => {
   });
 
   it("no longer owns the verification's sequence, its refusals or its report", async () => {
-    const source = (await read()).source + (await readFile(mainSource, "utf8"));
+    const source = (await read()).source + everyStep();
     for (const moved of [
       '"FAROL_STARTUP_MAINTENANCE:"',
       "FAROL_CONNECTOR_CHECK_PREFLIGHT",
@@ -161,8 +158,6 @@ describe("connector verify wiring in main", () => {
     );
     // Startup no longer runs a preserving maintenance, so nothing in main
     // reports its observations.
-    expect(await readFile(mainSource, "utf8")).not.toContain(
-      "reportMaintenanceObservation",
-    );
+    expect(everyStep()).not.toContain("reportMaintenanceObservation");
   });
 });

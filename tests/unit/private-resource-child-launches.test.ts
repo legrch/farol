@@ -29,6 +29,8 @@ vi.mock("node:child_process", async (original) => ({
 
 // Actual source composition with controlled IPC/process producers, not a native host.
 const main = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
+const tasks = fs.readFileSync("apps/desktop/boot/tasks.ts", "utf8");
+const hostStep = fs.readFileSync("apps/desktop/boot/host.ts", "utf8");
 // The local runtime start lives in apps/desktop/runtime/host.ts; main only
 // builds it. Its launch is exercised through the real factory below.
 // The connector start lives in its own module; main only builds it.
@@ -185,21 +187,37 @@ it("selects private MCP, safe-open and renderer resources from actual callers", 
     entryPath: path.join(privateDirectory, "computer-mcp.cjs"),
     launchContractPath: "/private/contract.json",
   });
-  const helper = select(
-    main,
+  // The helper path as composed: the entry's constructor, the task step's call
+  // and the host's answer for the resource directory.
+  const property = (source: string, name: string) =>
+    select(
+      source,
+      (node) =>
+        node.type === "ObjectProperty" &&
+        (node.key as { name?: string })?.name === name,
+    );
+  const call = select(
+    tasks,
     (node) =>
-      node.type === "NewExpression" &&
-      (node.callee as { name?: string })?.name === "NativeReadonlyWorkspace",
+      node.type === "CallExpression" &&
+      (node.callee as { property?: { name?: string } })?.property?.name ===
+        "createNativeWorkspace",
   );
+  const scope = {
+    path,
+    SAFE_OPEN_HELPER: {},
+    NativeReadonlyWorkspace: class {
+      constructor(readonly options: { helperPath: string }) {}
+    },
+    services: { installedUpdates: context.installedUpdates },
+  };
   const workspace = vm.runInNewContext(
-    `${stripTypeScriptTypes(helper)}`,
-    admissionFixture({
-      ...context,
-      SAFE_OPEN_HELPER: {},
-      NativeReadonlyWorkspace: class {
-        constructor(readonly options: object) {}
-      },
-    }),
+    stripTypeScriptTypes(
+      `const parts = ({${property(main, "createNativeWorkspace")}});
+       const later = ({${property(hostStep, "resourceDirectory")}});
+       ${call}`,
+    ),
+    scope,
   );
   expect(workspace.options.helperPath).toBe(
     path.join(privateDirectory, "computer-safe-open.py"),

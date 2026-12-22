@@ -7,9 +7,12 @@ import { describe, expect, it, vi } from "vitest";
 import { withStartupPromotionLease } from "../../src/apps/desktop/startup-promotion-lease";
 import type { PromotionLeaseHandle } from "../../src/apps/desktop/promotion-lease";
 
-// Execute the actual main.ts orchestration without loading Electron or touching
+// Execute the actual startup orchestration without loading Electron or touching
 // an installed profile. The lease itself uses disposable state and fake ports.
-const source = readFileSync(path.resolve("src/apps/desktop/main.ts"), "utf8");
+const source = readFileSync(
+  path.resolve("apps/desktop/boot/startup.ts"),
+  "utf8",
+);
 
 type Guard = { recheck(): Promise<void> } | null;
 type Fence = <T>(
@@ -80,7 +83,8 @@ async function fixture(
 
 describe("main startup update ordering", () => {
   it("wires main's real observer and startup callback through the fence", () => {
-    const main = source.slice(source.indexOf("async function main("));
+    const main = source.slice(source.indexOf("async function admitStartup("));
+    expect(source).toContain("await admitStartup(");
     expect(main).toMatch(
       /withInstalledStartupFence\(\s*process\.argv,[\s\S]*?observeUpdateRelaunch,\s*startup\.admit,\s*\)/,
     );
@@ -101,6 +105,43 @@ describe("main startup update ordering", () => {
     expect(runtime).toContain(
       'const RELAUNCH_ARGUMENT = "--farol-installed-update-relaunch"',
     );
+  });
+
+  it("keeps the startup steps in order and arms Quit before anything resumes", () => {
+    const inOrder = (text: string, steps: readonly string[]) => {
+      const at = steps.map((step) => {
+        const index = text.indexOf(step);
+        expect(index, step).toBeGreaterThanOrEqual(0);
+        return index;
+      });
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    };
+    inOrder(
+      source.slice(source.indexOf("export async function startDesktop(")),
+      [
+        "await admitStartup(",
+        "await settleAttachmentStaging(",
+        "await openConfiguration(",
+        "await startOwners(",
+        "await recoverChat(",
+        "await presentDesktop(",
+        "followWindow(",
+        "armQuit(",
+        "await done.withdrawDriftedWorkspaceChecksAtLaunch()",
+        "resumeConnector(",
+      ],
+    );
+    const quit = readFileSync(
+      path.resolve("apps/desktop/boot/quit.ts"),
+      "utf8",
+    );
+    inOrder(quit.slice(quit.indexOf("export function armQuit(")), [
+      "assembleQuit({",
+      'cells.quit.tracePhase.set("running");',
+      "quitOnLastWindow(",
+      "quitSignals.ready();",
+      "void done.installedUpdates.initialize();",
+    ]);
   });
 
   it("observes ordinary startup only after lease and marker check and keeps the lease through startup", async () => {

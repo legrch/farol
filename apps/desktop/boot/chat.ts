@@ -1,0 +1,74 @@
+import { dialog } from "electron";
+import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
+import { assembleChatTasks } from "../chat/assembly";
+import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/current";
+import { ReadAccountCommands } from "../read-account-commands";
+import type { ReadAccountConfirmation } from "../read-account-confirmation";
+import type { DesktopBase } from "./base";
+
+// The retained conversation and pending read-only task hosts, and what the
+// read-only account lane remembers about them.
+
+export function composeChat(base: DesktopBase) {
+  const { cells } = base;
+  const { activeDesktopIdentity, buildIdentity } = base.environment;
+  const readonlyAccountCommands = new ReadAccountCommands();
+  const readonlyAccountConfirmations = new WeakMap<
+    PendingChatGptReadonlyTask,
+    ReadAccountConfirmation
+  >();
+  const readonlyDiscardAttempts = new WeakMap<
+    PendingChatGptReadonlyTask,
+    Promise<boolean>
+  >();
+  const deepTestRequests = new Map<
+    string,
+    {
+      taskId: string;
+      test: "connection" | "deep";
+      promise: Promise<ProductConfigurationResult>;
+    }
+  >();
+  const deepTestAcknowledgements = new Map<
+    string,
+    Promise<ProductConfigurationResult>
+  >();
+  // See apps/desktop/chat/assembly.ts.
+  const chatTasks = assembleChatTasks({
+    recovery: cells.recovery,
+    chatTask: cells.chatTask,
+    chatGptRoute: cells.chat.route.get,
+    goReadonlyConversation: cells.chat.readonlyConversation.get,
+    directChatStart: cells.chat.directStart.get,
+    goChatStartupProfile: cells.chat.startupProfile.get,
+    desktopGoCore: cells.desk.goCore.get,
+    readonlyAccountConfirmations,
+    readonlyDiscardAttempts,
+    window: cells.view.window.get,
+    activeDesktopIdentity,
+    buildIdentity,
+    configurationFailure: base.configurationFailure,
+    showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
+    env: process.env,
+  });
+  const readonlyAccountCurrent = readonlyAccountCurrentCheck({
+    configuration: cells.desk.configuration.get,
+    pendingTask: cells.chatTask.readonlyTask.get,
+    chatGptRoute: cells.chat.route.get,
+    desktopGoCore: cells.desk.goCore.get,
+    buildId: buildIdentity.buildId,
+    now: () => Date.now(),
+  });
+
+  return {
+    readonlyAccountCommands,
+    readonlyAccountConfirmations,
+    deepTestRequests,
+    deepTestAcknowledgements,
+    ...chatTasks,
+    readonlyAccountCurrent,
+  };
+}
+
+export type ChatStep = ReturnType<typeof composeChat>;

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The native Product Agent host lives in apps/desktop/task/agent.ts and is
 // tested there with injected ports. Nothing else checks which main-process
@@ -8,10 +9,6 @@ import { describe, expect, it } from "vitest";
 // every other test. This asserts the wiring as text; it executes nothing from
 // main.ts.
 
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 const nativeSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/task/native.ts",
@@ -29,14 +26,14 @@ const statusSource = path.resolve(
 // `source` is main, `owner` the assembly, `body` the builder there and `lent`
 // what main hands the assembly.
 async function factoryBody() {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("tasks");
   const owner = await readFile(nativeSource, "utf8");
   const begin = owner.indexOf("function productAgentHost() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = owner
     .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  const from = source.indexOf("} = assembleTasks({");
+  const from = source.indexOf("const tasks = assembleTasks({");
   expect(from).toBeGreaterThanOrEqual(0);
   const lent = source
     .slice(from, source.indexOf("\n});\n", from) + 4)
@@ -50,22 +47,29 @@ async function factoryBody() {
   return { source, owner, body, lent, passed };
 }
 
+const stateSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/state.ts",
+);
+
 describe("product agent host wiring in main", () => {
-  it("lends each cell and main let as a late getter", async () => {
-    const { source, owner, body, lent, passed } = await factoryBody();
+  it("lends each cell as a late getter", async () => {
+    const { owner, body, lent, passed } = await factoryBody();
     expect(body).toContain(" configuration: ports.configuration,");
     expect(passed).toContain(" configuration: ports.configuration,");
-    expect(lent).toContain(" configuration: () => configuration,");
+    expect(lent).toContain(lends("configuration"));
     for (const [port, member] of Object.entries({
       productAgentStore: "agent.store.get",
       activeProductAgentSession: "agent.session.get",
       persistedProductAgentExpiry: "agent.expiry.get",
     }))
       expect(body).toContain(` ${port}: ${member},`);
-    expect(source).toContain(
-      "let configuration: ProductConfigurationService | null = null;",
+    const state = await readFile(stateSource, "utf8");
+    expect(state).toContain(
+      "configuration: createCell<ProductConfigurationService | null>(null),",
     );
-    expect(source).toContain("const agent = agentCells();");
+    expect(state).toContain("agent: agentCells(),");
+    expect(lent).toContain(" agent: cells.agent,");
     expect(owner).toContain("let productAgentHostCache");
   });
 
@@ -125,22 +129,21 @@ describe("product agent host wiring in main", () => {
     ]) {
       expect(body).toContain(` ${name}: ports.${name},`);
       expect(passed).toContain(` ${name}: ports.${name},`);
-      expect(lent).toContain(` ${name},`);
+      expect(lent).toContain(` ${name}: parts.${name},`);
     }
     for (const name of [
       "codexHostRuntimeRoot",
       "codexHostProcessHomePath",
       "codexHostHomeOption",
-      "nativeWorkspace",
-      "statePaths",
-      "buildIdentity",
     ])
+      expect(lent).toContain(` ${name}: later.${name},`);
+    for (const name of ["nativeWorkspace", "statePaths", "buildIdentity"])
       expect(lent).toContain(` ${name},`);
     expect(body).toContain(
       "authorityTransitions: ports.authorityTransitions(),",
     );
     expect(lent).toContain(
-      " authorityTransitions: () => authorityTransitions,",
+      " authorityTransitions: () => cells.authority.transitions,",
     );
     expect(body).toContain(
       "productAgentEnabled: FAROL_BACKED_PRODUCT_AGENT_ENABLED,",
@@ -157,7 +160,7 @@ describe("product agent host wiring in main", () => {
   });
 
   it("keeps only thin wrappers, each reaching the one lazily built instance", async () => {
-    const { source, owner } = await factoryBody();
+    const { owner } = await factoryBody();
     const flat = owner.replace(/\s+/g, " ");
     for (const [name, args] of [
       ["productAgentCapabilityAvailable", ""],
@@ -182,15 +185,18 @@ describe("product agent host wiring in main", () => {
     // capability through the main binding that is lent to it by its old name.
     const status = await readFile(statusSource, "utf8");
     expect(status).toContain("nativeAgent: productAgentCapabilityAvailable(),");
-    expect(source.replace(/\s+/g, " ")).toContain(
-      " chatGptConversationState, productAgentCapabilityAvailable, currentWindowState,",
+    expect(composition("status").replace(/\s+/g, " ")).toContain(
+      " productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,",
     );
-    // The call sites that remain in main still reach them by the same names.
-    expect(source).toContain("await recoverProductAgentExpiry();");
+    // Startup still reaches the recovery by the same name.
+    expect(composition("recover")).toContain(
+      "await done.recoverProductAgentExpiry();",
+    );
   });
 
   it("leaves none of the moved bodies behind", async () => {
-    const { source, owner } = await factoryBody();
+    const { owner } = await factoryBody();
+    const source = everyStep();
     for (const fragment of [
       "async function openProductAgentSession(",
       "function openAdmittedProductAgentSession(",
@@ -218,8 +224,9 @@ describe("product agent host wiring in main", () => {
       expect(source + owner).not.toContain(fragment);
     // The pending-task lookup is shared with the quit and admission guards.
     expect(owner).toContain("function pendingProductAgentTaskId()");
-    expect(source).toMatch(
-      /\nconst \{[^}]*\bpendingProductAgentTaskId,[^}]*\} = assembleTasks\(/,
+    expect(composition("tasks")).toContain("...tasks,");
+    expect(composition("configuration")).toContain(
+      "pendingProductAgentTaskId: done.pendingProductAgentTaskId,",
     );
   });
 });

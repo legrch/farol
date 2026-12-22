@@ -18,10 +18,17 @@ async function desktopRoots(userData: string) {
     "utf8",
   );
   // Desktop must build its lifecycle from the launch root this module names:
-  // main builds the concrete lifecycle, the connector stop reads the root.
+  // the entry builds the concrete lifecycle, the services step lends it, the
+  // connector stop reads the root.
   expect(source).toMatch(
-    /createLifecycle: \(secureMcpLaunch\) =>\s*new PrivateMcpLifecycle\(secureMcpLaunch\)/u,
+    /createComputerLifecycle: \(secureMcpLaunch\) =>\s*new PrivateMcpLifecycle\(secureMcpLaunch\)/u,
   );
+  expect(
+    await fs.readFile(
+      path.resolve(import.meta.dirname, "../../apps/desktop/boot/services.ts"),
+      "utf8",
+    ),
+  ).toMatch(/createLifecycle: parts\.createComputerLifecycle,/u);
   const stop = await fs.readFile(
     path.resolve(import.meta.dirname, "../../apps/desktop/connector/stop.ts"),
     "utf8",
