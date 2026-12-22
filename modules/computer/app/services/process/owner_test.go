@@ -370,7 +370,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				if out, err := observer.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
 					t.Fatal("retention bypassed the current connector READ guard", err)
 				}
-				if out, err := f.s.CaptureTerminal(context.Background(), current, workspace); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
+				if out, err := captureTerminal(context.Background(), f.s, current, workspace); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
 					t.Fatal("public terminal capture bypassed the READ guard", err)
 				}
 				ordinary := readAuthority(f.clock, f.lease.execution)

@@ -33,7 +33,7 @@ type Parts struct {
 // WithPublication runs inspect under the slot owner's current-publication gate;
 // bound reports a slot with a task binding. inspect copies values only.
 func (p *Parts) WithPublication(ctx context.Context, inspect func(bound bool) error) error {
-	return p.Owner.WithCurrent(ctx, func(binding *port.TaskBinding) error { return inspect(binding != nil) })
+	return connectorsvc.Borrow(p.Owner).WithCurrent(ctx, func(binding *port.TaskBinding) error { return inspect(binding != nil) })
 }
 
 // ReadLease admits one read lease of the slot's route for one socket operation
@@ -130,14 +130,14 @@ func (c *Connector) Owner(parts *Parts, launch port.ConnectorLaunch) (port.Conne
 // Route builds the slot's execution route and socket methods. The handlers are
 // bound to the slot.
 func (c *Connector) Route(parts *Parts, slot *Slot, ceiling port.ConnectorExecutionCeiling) (*domain.CodexRead, error) {
-	route, err := NewRoute(c.Journal, parts.Owner, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, c.Native(), c.Clock)
+	route, err := NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, c.Native(), c.Clock)
 	if err != nil {
 		return nil, err
 	}
 	parts.Route = route
 	id := c.Identify()
 	methods := route.Methods(peerOf(id))
-	renewal := &publication.Renewal{Owner: parts.Owner, Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
+	renewal := &publication.Renewal{Owner: connectorsvc.Borrow(parts.Owner), Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = func(ctx context.Context) error {
 		return c.refresh(ctx, publication.RefreshCommand{Renewal: renewal})
 	}

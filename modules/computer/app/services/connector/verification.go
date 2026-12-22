@@ -31,7 +31,7 @@ func (s *Service) withVerificationCurrent(ctx context.Context, inspect func(*por
 	// Zero challenge is unsupported, including existing source fixtures. It
 	// cannot expose proof or reserve an attempt and needs no journal observation.
 	if s.launch.VerificationChallenge == ([32]byte{}) {
-		return s.WithCurrent(ctx, inspect)
+		return s.withCurrent(ctx, inspect)
 	}
 	calls := 0
 	var result error
@@ -41,7 +41,7 @@ func (s *Service) withVerificationCurrent(ctx context.Context, inspect func(*por
 		if calls != 1 {
 			return failure()
 		}
-		return s.WithCurrent(ctx, func(binding *port.TaskBinding) error {
+		return s.withCurrent(ctx, func(binding *port.TaskBinding) error {
 			if binding == nil {
 				return inspect(nil)
 			}
