@@ -29,7 +29,7 @@ func historyNativeCycle(t *testing.T, repo *Repository, r port.HandoffRecord, ne
 		t.Fatal(err)
 	}
 	for step := 0; step < 4; step++ {
-		head, err = repo.Publish(ctx, head.Digest, r)
+		head, err = advance(ctx, repo, head.Digest, r)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -54,13 +54,20 @@ func openClosedInspectionDisk(ctx context.Context, roots Roots) (*disk, error) {
 	if ctx.Err() != nil {
 		return failure(Cancelled)
 	}
+	// As the writer's opener: evidence outranks an unobtainable claim.
+	unclaimed := func() (*disk, error) {
+		if d.unresolved() {
+			return failure(Unknown)
+		}
+		return failure(Refused)
+	}
 	d.claim, err = unix.Openat(d.dir, claimName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
-		return failure(Refused)
+		return unclaimed()
 	}
 	d.claimMeta, err = descriptor.Stat(d.claim)
 	if err != nil || !descriptor.Private(d.claimMeta, unix.S_IFREG, 0600, uid) || unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB) != nil {
-		return failure(Refused)
+		return unclaimed()
 	}
 	if err := d.check(); err != nil {
 		// Preserve the classified preexisting UNKNOWN without attempting poison.
@@ -217,6 +224,11 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 	}
 	value, err := scan(ctx, roots, read)
 	if err != nil {
+		// A scan may classify what it cannot read as refused; positive
+		// evidence of an unresolved publication keeps it unknown.
+		if d.unresolved() {
+			err = fail(Unknown, true)
+		}
 		return closedInspectionChain{}, nil, nil, err
 	}
 	if err := qualify(value); err != nil {

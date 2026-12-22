@@ -9,25 +9,28 @@ import (
 )
 
 // RecordCommand records the trusted host's terminal facts of one original
-// child after it ended. Acknowledge delivers the one reply; the store stays
-// open until it returns.
+// child after it ended. Acknowledge delivers the one reply and returns nil
+// only once the host has confirmed exactly that reply; the store stays open,
+// and the record incomplete, until it returns.
 type RecordCommand struct {
 	Profile     port.RecoveryProfile
 	Observation port.TerminalObservation
 	Acknowledge func(port.RecoveryAcknowledgement) error
 }
 
-// RecordResult reports a durable terminal record whose reply was delivered.
+// RecordResult reports a durable terminal record whose reply the host
+// confirmed.
 type RecordResult struct{}
 
 // Record never constructs a native runtime, a Chat owner, a provider or live
 // admission. The running build must be the retiring publication's. The
 // digests and the exit code are judged only after the handoff store opened.
-// A reply that fails, or one that ends at or after the deadline on the
-// service's clock, must not leave a complete-looking publication eligible for
-// another host: the store is fenced as unknown before it closes, even when the
-// context's own timer has not fired yet. A refused record is not fenced; a
-// service without a clock refuses before any effect.
+// The record is published provisionally before the reply and completed only
+// after the confirmation. A reply that fails or is not confirmed, or a
+// confirmation that ends at or after the deadline on the service's clock, even
+// when the context's own timer has not fired yet, leaves it incomplete: it is
+// abandoned, which fences the store as unknown before it closes. A refused
+// record is not fenced; a service without a clock refuses before any effect.
 func (s *Service) Record(ctx context.Context, cmd RecordCommand) (*RecordResult, error) {
 	if err := s.record(ctx, cmd); err != nil {
 		return nil, err
@@ -76,7 +79,7 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	}
 	binding := port.HandoffBinding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.Rules.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
 		ParentRoot: port.JournalRoot{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
-	err = recorder.ObserveTerminal(ctx, port.HandoffTerminal{
+	step, err := recorder.ObserveTerminal(ctx, port.HandoffTerminal{
 		Publication:    port.HandoffPublication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
 		KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: mode,
 		ExitCode: code, Signal: in.Signal,
@@ -93,7 +96,12 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 		err = errors.Join(err, context.DeadlineExceeded)
 	}
 	if err != nil || ctx.Err() != nil {
-		return errors.Join(handoff.Unknown, err, ctx.Err(), store.Fence(context.WithoutCancel(ctx)))
+		return errors.Join(handoff.Unknown, err, ctx.Err(), step.Abandon(context.WithoutCancel(ctx)))
+	}
+	// The host confirmed in time. A failed completion is unknown and has
+	// fenced the store; it is never retried.
+	if _, err := step.Finalize(context.WithoutCancel(ctx)); err != nil {
+		return errors.Join(handoff.Unknown, err)
 	}
 	return nil
 }

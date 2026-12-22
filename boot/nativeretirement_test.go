@@ -23,9 +23,13 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
+	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/transport/cli"
 	"golang.org/x/sys/unix"
 )
 
@@ -238,7 +242,7 @@ func TestNativeRetirementRefusesForcedTerminalAndMalformedDigest(t *testing.T) {
 
 // terminalCommandArgs are the host recorder's exact arguments for launch.
 func terminalCommandArgs(launch NativeLaunch) []string {
-	return []string{"record-native-terminal", "--profile", launch.Profile.ProfileID, "--profile-root", launch.Profile.Root, "--profile-device", strconv.FormatUint(launch.Profile.Device, 10), "--profile-inode", strconv.FormatUint(launch.Profile.Inode, 10)}
+	return []string{"record-native-terminal", "--profile", launch.Profile.ProfileID, "--profile-root", launch.Profile.Root, "--profile-device", strconv.FormatUint(launch.Profile.Device, 10), "--profile-inode", strconv.FormatUint(launch.Profile.Inode, 10), "--receipt-fd=3"}
 }
 
 // terminalCommandResult is one record-native-terminal return over real pipes.
@@ -248,12 +252,29 @@ type terminalCommandResult struct {
 	elapsed             time.Duration
 }
 
-// runTerminalCommand runs record-native-terminal through Run with the
-// observation on standard input and stdout on a real pipe the test drains
-// after drainAfter (0: at once). With vanish the read end is closed first;
-// with fill the pipe is full when the command starts. The descriptor table
-// after the return is the one before it, by number and identity.
+// terminalEcho is what the host does with its confirmation stream once it has
+// read the reply to its end.
+type terminalEcho func(reply []byte, confirmation *os.File)
+
+func echoReply(reply []byte, confirmation *os.File) {
+	confirmation.Write(reply)
+	confirmation.Close()
+}
+
+// runTerminalCommand is runTerminalHost with a host that confirms exactly.
 func runTerminalCommand(t *testing.T, launch NativeLaunch, observation wire.CoreTerminalObservation, out string, drainAfter time.Duration) terminalCommandResult {
+	t.Helper()
+	return runTerminalHost(t, launch, observation, out, drainAfter, echoReply)
+}
+
+// runTerminalHost runs the composed record-native-terminal command with the
+// observation on standard input, stdout on a real pipe the host drains after
+// drainAfter (0: at once) and a real claimed pipe for the confirmation, which
+// echo answers after the reply ended. With vanish the read end is closed
+// first; with fill the pipe is full when the command starts. The descriptor
+// table after the return is the one before it, by number and identity, without
+// standard output, which the command closes after its reply.
+func runTerminalHost(t *testing.T, launch NativeLaunch, observation wire.CoreTerminalObservation, out string, drainAfter time.Duration, echo terminalEcho) terminalCommandResult {
 	t.Helper()
 	raw, err := json.Marshal(observation)
 	if err != nil {
@@ -288,12 +309,34 @@ func runTerminalCommand(t *testing.T, launch NativeLaunch, observation wire.Core
 		}
 	}
 	drained := make(chan []byte, 1)
+	claimed := make(chan *os.File, 1)
+	var confirmation *os.File
+	answered := make(chan struct{})
 	if out != "vanish" {
 		go func() {
+			defer close(answered)
 			time.Sleep(drainAfter)
 			data, _ := io.ReadAll(host)
 			drained <- data
+			select {
+			case confirmation = <-claimed:
+				if len(data) > prefill {
+					echo(data[prefill:], confirmation)
+				}
+			default:
+			}
 		}()
+	} else {
+		close(answered)
+	}
+	dependencies := chatInspection()
+	dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) {
+		var ends [2]int
+		if err := syscall.Pipe(ends[:]); err != nil {
+			return nil, err
+		}
+		claimed <- os.NewFile(uintptr(ends[1]), "terminal-confirmation-host")
+		return cli.Claim(ends[0], "terminal-confirmation")
 	}
 	var sink io.WriteCloser = output
 	if out == "short" {
@@ -307,20 +350,38 @@ func runTerminalCommand(t *testing.T, launch NativeLaunch, observation wire.Core
 	settled := make(chan os.Signal, 1)
 	signal.Notify(settled, syscall.SIGPIPE)
 	signal.Stop(settled)
+	var outputFD int
+	connection, err := output.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := connection.Control(func(fd uintptr) { outputFD = int(fd) }); err != nil {
+		t.Fatal(err)
+	}
 	before, beforeErr := preservedDescriptors()
 	started := time.Now()
-	code := Run(terminalCommandArgs(launch), io.NopCloser(bytes.NewReader(raw)), sink, &diagnostics)
+	code := inspectioncommand.NewTerminal(dependencies).Run(terminalCommandArgs(launch)[1:], io.NopCloser(bytes.NewReader(raw)), sink, &diagnostics)
 	elapsed := time.Since(started)
+	// A reply that reached the host left standard output closed.
+	closedByCommand := errors.Is(output.Close(), os.ErrClosed)
+	<-answered
+	select {
+	case confirmation = <-claimed:
+	default:
+	}
+	if confirmation != nil {
+		confirmation.Close()
+	}
 	after, afterErr := preservedDescriptors()
 	if err := errors.Join(beforeErr, afterErr); err != nil {
 		t.Fatal(err)
 	}
-	requireSameDescriptors(t, before, after, nil)
+	requireSameDescriptors(t, before, after, []int{outputFD})
 	result := terminalCommandResult{code: code, diagnostics: diagnostics.String(), elapsed: elapsed}
+	if code == 0 && !closedByCommand {
+		t.Fatal("a confirmed reply left standard output open")
+	}
 	if out != "vanish" {
-		if err := output.Close(); err != nil {
-			t.Fatal(err)
-		}
 		data := <-drained
 		if len(data) < prefill {
 			t.Fatal("prefill lost", len(data), prefill)
@@ -359,13 +420,14 @@ func terminalHead(t *testing.T, launch NativeLaunch, generation string) handoffr
 	return value
 }
 
-// record-native-terminal through Run over real pipes. The exact
-// CoreRetirementAcknowledged line is written once, after the terminal record
-// is durable, and the command exits 0. Replaying the same observation refuses
+// The composed record-native-terminal command over real pipes. The exact
+// CoreRetirementAcknowledged line is written once, after the terminal attempt
+// is durable; the host echoes it, the step is committed and the command exits
+// 0. Replaying the same observation refuses
 // (exit 1, the diagnostic line, nothing on stdout) and leaves the head as it
 // was. A vanished or short observer, or a full one that takes the line only
-// after the 2 s deadline (the line then arrives whole), exits 1 and fences the
-// store: the exact record no longer succeeds and the next lifetime refuses. A
+// after the 2 s deadline (the line then arrives whole), exits 1, leaves the
+// attempt without its commit and fences the store: the exact record no longer succeeds and the next lifetime refuses. A
 // crossed or malformed observation refuses with exit 1 and nothing on stdout
 // and leaves the store unfenced: the exact record still succeeds afterwards.
 // Every return leaves the descriptor table as it found it.
@@ -421,6 +483,7 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 				if got.code != 0 || got.diagnostics != "" || got.stdout != ackLine {
 					t.Fatalf("exit %d, stdout %q, diagnostics %q", got.code, got.stdout, got.diagnostics)
 				}
+				requireHandoffNames(t, launch, 3, "")
 				head := terminalHead(t, launch, exact.BackendGeneration)
 				terminal := head.Head.Record.Terminal
 				if head.HeadStage != chatport.HandoffTerminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != chatport.HandoffGracefulStop || terminal.Kind != chatport.HandoffNormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
@@ -445,6 +508,7 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 				if got.code != 1 || got.diagnostics != refused || got.stdout != wantStdout {
 					t.Fatalf("exit %d, stdout %q, diagnostics %q", got.code, got.stdout, got.diagnostics)
 				}
+				requireHandoffNames(t, launch, 2, "chat-handoff-0003.attempt chat-handoff.unknown")
 				if again := runTerminalCommand(t, launch, exact, "pipe", 0); again.code != 1 || again.stdout != "" || again.diagnostics != refused {
 					t.Fatalf("fenced store recorded: exit %d, stdout %q", again.code, again.stdout)
 				}
@@ -483,7 +547,304 @@ func TestNativeTerminalCommandChild(t *testing.T) {
 		os.Exit(2)
 	}
 	BuildID = os.Getenv("FAROL_TEST_TERMINAL_CHILD_BUILD")
-	os.Exit(Run(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
+	stop := os.Getenv("FAROL_TEST_TERMINAL_CHILD_STOP")
+	if stop == "" {
+		os.Exit(Run(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
+	}
+	os.Exit(inspectioncommand.NewTerminal(stoppingInspection(stop)).Run(os.Args[separator+2:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// terminalEntered tells the parent on descriptor 4 that the child reached its
+// stop, then holds it there until the parent kills it.
+func terminalEntered() {
+	os.NewFile(4, "terminal-entered").Write([]byte{1})
+	time.Sleep(time.Hour)
+}
+
+type stoppingRecorders struct{ chathandoff.Recorder }
+
+func (r stoppingRecorders) Open(store chatport.HandoffStore) (chatport.HandoffRecorder, error) {
+	recorder, err := r.Recorder.Open(store)
+	return stoppingRecorder{recorder}, err
+}
+
+type stoppingRecorder struct{ chatport.HandoffRecorder }
+
+func (stoppingRecorder) ObserveTerminal(context.Context, chatport.HandoffTerminal) (chatport.HandoffPreparation, error) {
+	terminalEntered()
+	return nil, chathandoff.Refused
+}
+
+type stoppingConfirmation struct{ inspectioncommand.Confirmation }
+
+func (c stoppingConfirmation) Read(deadline time.Time, maximum int64) ([]byte, error) {
+	echo, err := c.Confirmation.Read(deadline, maximum)
+	if err == nil && len(echo) != 0 {
+		terminalEntered()
+	}
+	return nil, io.ErrUnexpectedEOF
+}
+
+// stoppingInspection is the composed command held at one point: with the store
+// open before any attempt, after the attempt before the reply, or after the
+// host's echo before the commit.
+func stoppingInspection(stop string) inspectioncommand.Dependencies {
+	dependencies := chatInspection()
+	switch stop {
+	case "before-attempt":
+		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: stoppingRecorders{}, Rules: chatinspection.Rules{BuildID: BuildID}, Now: time.Now})
+		dependencies.Record = service.Record
+	case "before-reply":
+		record := dependencies.Record
+		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordCommand) (*chatinspection.RecordResult, error) {
+			cmd.Acknowledge = func(chatport.RecoveryAcknowledgement) error { terminalEntered(); return io.ErrClosedPipe }
+			return record(ctx, cmd)
+		}
+	case "before-commit":
+		dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) {
+			pipe, err := cli.Claim(3, "terminal-confirmation")
+			if err != nil {
+				return nil, err
+			}
+			return stoppingConfirmation{pipe}, nil
+		}
+	}
+	return dependencies
+}
+
+// terminalProcess is record-native-terminal in its own process with the three
+// pipes a host holds: its standard output, the confirmation on descriptor 3 and
+// the child's "reached its stop" signal on descriptor 4.
+type terminalProcess struct {
+	command                       *exec.Cmd
+	output, confirmation, entered *os.File
+	diagnostics                   bytes.Buffer
+}
+
+func startTerminalProcess(t *testing.T, launch NativeLaunch, observation wire.CoreTerminalObservation, stop string, inherit bool) *terminalProcess {
+	t.Helper()
+	raw, err := json.Marshal(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ends [6]*os.File
+	for i := 0; i < len(ends); i += 2 {
+		if ends[i], ends[i+1], err = os.Pipe(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	output, childOutput, childConfirmation, confirmation, entered, childEntered := ends[0], ends[1], ends[2], ends[3], ends[4], ends[5]
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	p := &terminalProcess{output: output, confirmation: confirmation, entered: entered,
+		command: exec.CommandContext(ctx, executable, append([]string{"-test.run=^TestNativeTerminalCommandChild$", "--"}, terminalCommandArgs(launch)...)...)}
+	p.command.Env = []string{"FAROL_TEST_TERMINAL_CHILD=1", "FAROL_TEST_TERMINAL_CHILD_BUILD=" + BuildID, "FAROL_TEST_TERMINAL_CHILD_STOP=" + stop}
+	p.command.Stdin, p.command.Stdout, p.command.Stderr = bytes.NewReader(raw), childOutput, &p.diagnostics
+	p.command.WaitDelay = 2 * time.Second
+	if inherit {
+		p.command.ExtraFiles = []*os.File{childConfirmation, childEntered}
+	}
+	if err := p.command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []*os.File{childOutput, childConfirmation, childEntered} {
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		output.Close()
+		confirmation.Close()
+		entered.Close()
+	})
+	return p
+}
+
+// reply reads the child's standard output to its end.
+func (p *terminalProcess) reply(t *testing.T) []byte {
+	t.Helper()
+	if err := p.output.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := io.ReadAll(p.output)
+	if err != nil || len(reply) == 0 {
+		t.Fatalf("no whole reply: %q %v, diagnostics %q", reply, err, p.diagnostics.String())
+	}
+	return reply
+}
+
+func (p *terminalProcess) awaitStop(t *testing.T) {
+	t.Helper()
+	if err := p.entered.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(p.entered, make([]byte, 1)); err != nil {
+		t.Fatalf("the child never reached its stop: %v, diagnostics %q", err, p.diagnostics.String())
+	}
+}
+
+// kill ends the child with SIGKILL, as the desktop recorder's timeout or a
+// crash would, and requires that this is what ended it.
+func (p *terminalProcess) kill(t *testing.T) {
+	t.Helper()
+	if err := p.command.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	var exit *exec.ExitError
+	err := p.command.Wait()
+	if !errors.As(err, &exit) {
+		t.Fatalf("child: %v, diagnostics %q", err, p.diagnostics.String())
+	}
+	if status, ok := exit.Sys().(syscall.WaitStatus); !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatalf("child was not ended by the kill: %v, diagnostics %q", err, p.diagnostics.String())
+	}
+}
+
+// requireHandoffNames requires the Chat root's handoff names to be exactly the
+// claim, pairs complete steps and the space-separated extra names.
+func requireHandoffNames(t *testing.T, launch NativeLaunch, pairs int, extra string) {
+	t.Helper()
+	want := append([]string{"chat-handoff.claim"}, strings.Fields(extra)...)
+	for index := 1; index <= pairs; index++ {
+		want = append(want, fmt.Sprintf("chat-handoff-%04d.attempt", index), fmt.Sprintf("chat-handoff-%04d.commit", index))
+	}
+	entries, err := os.ReadDir(filepath.Join(launch.Profile.Root, "chat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "chat-handoff") {
+			got = append(got, entry.Name())
+		}
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("handoff names %v, want %v", got, want)
+	}
+}
+
+// record-native-terminal in its own process, ended at each point of the
+// handshake. Before the attempt nothing is published. From the attempt until
+// the commit, a killed recorder leaves the attempt alone, without any fence,
+// and every later owner refuses as UNKNOWN: before the reply, with the reply
+// read and the echo withheld, and with the exact echo read. Only the finished
+// command leaves a complete pair, which admits one successor.
+func TestNativeTerminalCommandCrashTable(t *testing.T) {
+	for _, point := range []string{"before-attempt", "before-reply", "echo-withheld", "before-commit", "finished"} {
+		t.Run(point, func(t *testing.T) {
+			launch, runtime := retirementFixture(t)
+			observation := preparedTerminal(t, runtime)
+			requireHandoffNames(t, launch, 2, "")
+			stop := point
+			if point == "echo-withheld" || point == "finished" {
+				stop = ""
+			}
+			child := startTerminalProcess(t, launch, observation, stop, true)
+			switch point {
+			case "before-attempt", "before-reply":
+				child.awaitStop(t)
+			case "echo-withheld":
+				child.reply(t)
+			case "before-commit":
+				if _, err := child.confirmation.Write(child.reply(t)); err != nil {
+					t.Fatal(err)
+				}
+				if err := child.confirmation.Close(); err != nil {
+					t.Fatal(err)
+				}
+				child.awaitStop(t)
+			case "finished":
+				if _, err := child.confirmation.Write(child.reply(t)); err != nil {
+					t.Fatal(err)
+				}
+				if err := child.confirmation.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if err := child.command.Wait(); err != nil || child.diagnostics.Len() != 0 {
+					t.Fatalf("confirmed record failed: %v, diagnostics %q", err, child.diagnostics.String())
+				}
+				requireHandoffNames(t, launch, 3, "")
+				launch.StoreMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "open", "host-2", "child-2", true
+				next, err := NewNativeRuntime(context.Background(), launch, "generation-2")
+				if err != nil {
+					t.Fatal("the confirmed terminal admitted no successor", err)
+				}
+				if err := next.Close(); err != nil {
+					t.Fatal(err)
+				}
+				launch.HostLifetimeID, launch.ChildLaunchID = "host-3", "child-3"
+				if second, err := NewNativeRuntime(context.Background(), launch, "generation-3"); err == nil {
+					second.Close()
+					t.Fatal("one terminal admitted two successors")
+				}
+				return
+			}
+			child.kill(t)
+			if point == "before-attempt" {
+				requireHandoffNames(t, launch, 2, "")
+				return
+			}
+			requireHandoffNames(t, launch, 2, "chat-handoff-0003.attempt")
+			requireTerminalUnknown(t, launch, observation, 3)
+		})
+	}
+}
+
+// Without an inherited descriptor 3 the command exits 2 silently and leaves the
+// profile as it was, even if the runtime took that number for itself.
+func TestNativeTerminalCommandWithoutDescriptorDoesNothing(t *testing.T) {
+	launch, runtime := retirementFixture(t)
+	observation := preparedTerminal(t, runtime)
+	child := startTerminalProcess(t, launch, observation, "", false)
+	var exit *exec.ExitError
+	if err := child.command.Wait(); !errors.As(err, &exit) || exit.ExitCode() != 2 || child.diagnostics.Len() != 0 {
+		t.Fatalf("child: %v, diagnostics %q", err, child.diagnostics.String())
+	}
+	requireHandoffNames(t, launch, 2, "")
+}
+
+// Only the exact line, ended in time, completes the record. Every other answer
+// leaves the attempt without its commit, fences the store and refuses the next
+// lifetime.
+func TestNativeTerminalCommandConfirmation(t *testing.T) {
+	answers := map[string]terminalEcho{
+		"exact": echoReply,
+		"empty": func(_ []byte, confirmation *os.File) { confirmation.Close() },
+		"wrong": func(reply []byte, confirmation *os.File) {
+			echoReply(bytes.Replace(reply, []byte("handoff-1"), []byte("handoff-9"), 1), confirmation)
+		},
+		"doubled":     func(reply []byte, confirmation *os.File) { echoReply(bytes.Repeat(reply, 2), confirmation) },
+		"missing-end": func(reply []byte, confirmation *os.File) { confirmation.Write(reply) },
+		"late": func(reply []byte, confirmation *os.File) {
+			time.Sleep(2500 * time.Millisecond)
+			echoReply(reply, confirmation)
+		},
+	}
+	for name, echo := range answers {
+		t.Run(name, func(t *testing.T) {
+			launch, runtime := retirementFixture(t)
+			observation := preparedTerminal(t, runtime)
+			got := runTerminalHost(t, launch, observation, "pipe", 0, echo)
+			if name == "exact" {
+				if got.code != 0 || got.diagnostics != "" {
+					t.Fatalf("exit %d, diagnostics %q", got.code, got.diagnostics)
+				}
+				requireHandoffNames(t, launch, 3, "")
+				return
+			}
+			if got.code != 1 || got.diagnostics != "farol terminal record: refused or unknown\n" {
+				t.Fatalf("exit %d, diagnostics %q", got.code, got.diagnostics)
+			}
+			requireHandoffNames(t, launch, 2, "chat-handoff-0003.attempt chat-handoff.unknown")
+			requireTerminalUnknown(t, launch, observation, 3)
+		})
+	}
 }
 
 // record-native-terminal in its own process, whose stdout is a pipe the host
@@ -495,39 +856,20 @@ func TestNativeTerminalCommandChild(t *testing.T) {
 func TestNativeTerminalCommandVanishedHostProcessFences(t *testing.T) {
 	launch, runtime := retirementFixture(t)
 	observation := preparedTerminal(t, runtime)
-	raw, err := json.Marshal(observation)
-	if err != nil {
+	child := startTerminalProcess(t, launch, observation, "", true)
+	if err := child.output.Close(); err != nil {
 		t.Fatal(err)
 	}
-	executable, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, output, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer output.Close()
-	if err := host.Close(); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, append([]string{"-test.run=^TestNativeTerminalCommandChild$", "--"}, terminalCommandArgs(launch)...)...)
-	cmd.Env = []string{"FAROL_TEST_TERMINAL_CHILD=1", "FAROL_TEST_TERMINAL_CHILD_BUILD=" + BuildID}
-	cmd.WaitDelay = 2 * time.Second
-	var diagnostics bytes.Buffer
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(raw), output, &diagnostics
-	err = cmd.Run()
+	err := child.command.Wait()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {
-		t.Fatalf("child: %v, diagnostics %q", err, diagnostics.String())
+		t.Fatalf("child: %v, diagnostics %q", err, child.diagnostics.String())
 	}
 	if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-		t.Fatalf("child ended by %v after the terminal record; diagnostics %q", status.Signal(), diagnostics.String())
+		t.Fatalf("child ended by %v after the terminal record; diagnostics %q", status.Signal(), child.diagnostics.String())
 	}
-	if exit.ExitCode() != 1 || diagnostics.String() != "farol terminal record: refused or unknown\n" {
-		t.Fatalf("exit %d, diagnostics %q", exit.ExitCode(), diagnostics.String())
+	if exit.ExitCode() != 1 || child.diagnostics.String() != "farol terminal record: refused or unknown\n" {
+		t.Fatalf("exit %d, diagnostics %q", exit.ExitCode(), child.diagnostics.String())
 	}
 	if _, err := os.Stat(filepath.Join(launch.Profile.Root, "chat", "chat-handoff.unknown")); err != nil {
 		t.Fatal("no durable unknown fence:", err)
@@ -540,5 +882,90 @@ func TestNativeTerminalCommandVanishedHostProcessFences(t *testing.T) {
 	}
 	if err == nil {
 		t.Fatal("missing refusal")
+	}
+}
+
+// requireTerminalUnknown requires every reopening consumer of a store whose
+// terminal step has its attempt and no commit to refuse as UNKNOWN: the
+// read-only terminated inspection, and a next lifetime even with the host drain
+// confirmed.
+func requireTerminalUnknown(t *testing.T, launch NativeLaunch, observation wire.CoreTerminalObservation, terminalStep int) {
+	t.Helper()
+	chat := filepath.Join(launch.Profile.Root, "chat")
+	if _, err := os.Lstat(filepath.Join(chat, fmt.Sprintf("chat-handoff-%04d.attempt", terminalStep))); err != nil {
+		t.Fatal("terminal attempt not durable:", err)
+	}
+	if _, err := os.Lstat(filepath.Join(chat, fmt.Sprintf("chat-handoff-%04d.commit", terminalStep))); !os.IsNotExist(err) {
+		t.Fatal("an unconfirmed terminal was committed:", err)
+	}
+	qualified, err := QualifyProfile(launch.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, root, err := qualified.Roots()
+	if err != nil {
+		qualified.Close()
+		t.Fatal(err)
+	}
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, root), chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
+	if lease != nil {
+		lease.Close()
+	}
+	if err := qualified.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(err, handoffrepo.Unknown) {
+		t.Error("terminated inspection of an unconfirmed terminal was not UNKNOWN:", err)
+	}
+	launch.StoreMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "open", "host-2", "child-2", true
+	next, err := NewNativeRuntime(context.Background(), launch, "generation-2")
+	if next != nil {
+		next.Close()
+		t.Error("a next lifetime consumed a terminal the host never confirmed")
+	}
+	if !errors.Is(err, handoffrepo.Unknown) {
+		t.Error("next lifetime refusal was not UNKNOWN:", err)
+	}
+}
+
+// The reply or the completion fails and the unknown fence cannot be written
+// either (the Chat directory is made immutable during the reply, as ENOSPC
+// would refuse a create). Only the closed recorder's memory knew the outcome;
+// the attempt without its commit still makes a fresh owner refuse as UNKNOWN.
+func TestNativeTerminalFailureWithFailedFenceStaysUnknown(t *testing.T) {
+	for _, failed := range []string{"reply", "completion"} {
+		t.Run(failed, func(t *testing.T) {
+			launch, runtime := retirementFixture(t)
+			observation := preparedTerminal(t, runtime)
+			chat := filepath.Join(launch.Profile.Root, "chat")
+			var st unix.Stat_t
+			if err := unix.Lstat(chat, &st); err != nil {
+				t.Fatal(err)
+			}
+			original := int(st.Flags)
+			restore := func() {
+				if err := unix.Chflags(chat, original); err != nil {
+					t.Error("restore Chat directory flags:", err)
+				}
+			}
+			t.Cleanup(restore)
+			replied := false
+			err := recordNativeTerminal(context.Background(), launch.Profile, observation, func(wire.CoreRetirementAcknowledged) error {
+				replied = true
+				if err := unix.Chflags(chat, original|unix.UF_IMMUTABLE); err != nil {
+					t.Error("make Chat directory immutable:", err)
+				}
+				if failed == "reply" {
+					return io.ErrClosedPipe
+				}
+				return nil
+			})
+			restore()
+			if !replied || err == nil {
+				t.Fatal("the failure was not reported", replied, err)
+			}
+			requireHandoffNames(t, launch, 2, "chat-handoff-0003.attempt")
+			requireTerminalUnknown(t, launch, observation, 3)
+		})
 	}
 }

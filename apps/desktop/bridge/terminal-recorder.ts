@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import type { Writable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "./client.ts";
 import { parseJSON } from "./frame.ts";
@@ -9,9 +10,27 @@ import {
   type CoreTerminalObservation,
 } from "./wire.ts";
 
+// The one reply is exactly one LF-terminated strict UTF-8 line carrying the
+// expected acknowledgement. Anything else throws.
+function verifyReply(reply: Buffer, expected: CoreRetirementAcknowledged) {
+  if (reply.indexOf(0x0a) !== reply.length - 1 || reply.length === 0)
+    throw new BridgeError("unknown", "terminal_record_reply_invalid");
+  const value = parseJSON(
+    new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(reply),
+  );
+  if (
+    !validate("CoreRetirementAcknowledged", value) ||
+    !isDeepStrictEqual(value, expected)
+  )
+    throw new BridgeError("unknown", "terminal_record_reply_invalid");
+}
+
 // Called only with an independently re-attested executable and the retained
 // original profile binding. This short Go mode owns durable terminal policy;
 // this adapter only owns one child, bounded pipe bytes and exact cleanup.
+// The child completes its record only after this host writes the exact reply
+// bytes back on descriptor 3; it gets them only for a valid reply from a child
+// that has neither failed nor been killed, and otherwise gets none.
 export function recordTerminal(
   executable: string,
   profile: ProfileLaunchBinding,
@@ -42,24 +61,44 @@ export function recordTerminal(
           profile.device,
           "--profile-inode",
           profile.inode,
+          "--receipt-fd=3",
         ],
-        { stdio: ["pipe", "pipe", "pipe"] },
-      );
+        // The fourth stream carries only the confirmation back to the child.
+        { stdio: ["pipe", "pipe", "pipe", "pipe"] },
+      ) as ChildProcessWithoutNullStreams;
     } catch {
       reject(new BridgeError("unknown", "terminal_record_launch_unconfirmed"));
       return;
     }
-    if (!child.stdin || !child.stdout || !child.stderr) {
+    const receipt = child.stdio[3] as Writable | null | undefined;
+    if (!child.stdin || !child.stdout || !child.stderr || !receipt) {
       reject(new BridgeError("unknown", "terminal_record_pipes_unavailable"));
       return;
     }
-    let stdout = "";
+    const reply: Buffer[] = [];
+    let replyBytes = 0;
     let diagnosticBytes = 0;
     let failed = false;
     let forced = false;
     let settled = false;
+    let answered = false;
+    let confirmed = false;
+    // Ends the confirmation stream once: with the reply, or with nothing.
+    const answer = (echo?: Buffer) => {
+      if (answered) return;
+      answered = true;
+      try {
+        if (echo) {
+          receipt.end(echo);
+          confirmed = true;
+        } else receipt.end();
+      } catch {
+        fail();
+      }
+    };
     const fail = () => {
       failed = true;
+      answer();
       if (!forced) {
         forced = true;
         try {
@@ -78,10 +117,10 @@ export function recordTerminal(
         new BridgeError("unknown", "terminal_recorder_cleanup_unconfirmed"),
       );
     }, 4000);
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (data: string) => {
-      if (Buffer.byteLength(stdout) + Buffer.byteLength(data) > 8192) fail();
-      else stdout += data;
+    child.stdout.on("data", (data: Buffer) => {
+      replyBytes += data.length;
+      if (replyBytes > 8192) fail();
+      else reply.push(data);
     });
     child.stderr.on("data", (data: Buffer) => {
       diagnosticBytes += data.length;
@@ -90,25 +129,29 @@ export function recordTerminal(
     child.stdin.on("error", fail);
     child.stdout.on("error", fail);
     child.stderr.on("error", fail);
+    receipt.on("error", fail);
     child.once("error", fail);
+    // The child closes its standard output once the whole reply is written.
+    child.stdout.once("end", () => {
+      if (failed || forced || settled) return answer();
+      const bytes = Buffer.concat(reply);
+      try {
+        verifyReply(bytes, expectedCopy);
+      } catch {
+        // No kill: the child reads an empty confirmation and fences itself.
+        failed = true;
+        return answer();
+      }
+      answer(bytes);
+    });
     child.once("close", (code, signal) => {
       clearTimeout(deadline);
       clearTimeout(cleanupDeadline);
       if (settled) return;
       settled = true;
-      try {
-        if (failed || forced || code !== 0 || signal !== null)
-          throw new BridgeError("unknown", "terminal_record_unconfirmed");
-        const value = parseJSON(stdout);
-        if (
-          !validate("CoreRetirementAcknowledged", value) ||
-          !isDeepStrictEqual(value, expectedCopy)
-        )
-          throw new BridgeError("unknown", "terminal_record_reply_invalid");
-        resolve();
-      } catch {
+      if (failed || forced || !confirmed || code !== 0 || signal !== null)
         reject(new BridgeError("unknown", "terminal_record_unconfirmed"));
-      }
+      else resolve();
     });
     child.stdin.end(payload);
   });

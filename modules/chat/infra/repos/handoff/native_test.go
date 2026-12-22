@@ -5,11 +5,14 @@ package handoff
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
@@ -139,7 +142,11 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	recorder := openRepo(t, roots)
 	service, _ = policy.New(recorder)
 	zero := 0
-	if err = service.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *publication, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero}); err != nil {
+	step, err := service.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *publication, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := step.Finalize(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err = recorder.Close(); err != nil {
@@ -354,5 +361,342 @@ func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(roots.Chat.Path, name)); err != nil {
 			t.Fatal("evidence removed", err)
 		}
+	}
+}
+
+// nativeAcknowledged publishes Captured and Acknowledged in one closed lifetime
+// and returns the Terminated record that may follow them.
+func nativeAcknowledged(t *testing.T, roots Roots) (*port.HandoffHead, port.HandoffRecord) {
+	t.Helper()
+	ctx := context.Background()
+	repo := openRepo(t, roots)
+	r := recordFixture()
+	r.Publication.Binding = nativeBinding(roots)
+	r.Receipt.Write.Root = roots.Chat.Identity
+	head, err := repo.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for step := 0; step < 2; step++ {
+		if head, err = repo.Publish(ctx, head.Digest, r); err != nil {
+			t.Fatal(err)
+		}
+		r = nextRecord(t, r)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return head, r
+}
+
+// nativePrepared prepares the Terminated step in an open recorder repository.
+func nativePrepared(t *testing.T, roots Roots) (*Repository, port.HandoffPreparation, port.HandoffRecord) {
+	t.Helper()
+	acknowledged, terminated := nativeAcknowledged(t, roots)
+	recorder := openRepo(t, roots)
+	step, err := recorder.Prepare(context.Background(), acknowledged.Digest, terminated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return recorder, step, terminated
+}
+
+// requireNativeRefusal requires each read-only inspection lease, then the
+// writer, to refuse the store with want.
+func requireNativeRefusal(t *testing.T, roots Roots, want Code) {
+	t.Helper()
+	requireInspectionRefusal(t, roots, want)
+	requireWriterRefusal(t, roots, want)
+}
+
+func requireInspectionRefusal(t *testing.T, roots Roots, want Code) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	b := nativeBinding(roots)
+	scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+	type closer interface{ Close() error }
+	for name, acquire := range map[string]func() (closer, error){
+		"terminated":   func() (closer, error) { return AcquireTerminatedRetirementInspection(ctx, roots, scope) },
+		"interrupted":  func() (closer, error) { return AcquireInterruptedRetirementInspection(ctx, roots, scope) },
+		"closed":       func() (closer, error) { return AcquireClosedInspection(ctx, roots, scope) },
+		"acknowledged": func() (closer, error) { return AcquireAcknowledgedInspection(ctx, roots, b, "handoff-1") },
+		"preservation": func() (closer, error) { return AcquirePreservationInspection(ctx, roots, scope) },
+	} {
+		lease, err := acquire()
+		if err == nil {
+			lease.Close()
+		}
+		if !errors.Is(err, want) {
+			t.Errorf("%s inspection was not %s: %v", name, want, err)
+		}
+	}
+}
+
+// The writer refuses at open, or, when it obtains the claim, at its first read,
+// which fences an unresolved store.
+func requireWriterRefusal(t *testing.T, roots Roots, want Code) {
+	t.Helper()
+	ctx := context.Background()
+	repo, err := New(ctx, roots)
+	if err == nil {
+		defer repo.Close()
+		_, err = repo.Load(ctx)
+	}
+	if !errors.Is(err, want) {
+		t.Errorf("writer was not %s: %v", want, err)
+	}
+}
+
+// chatNames lists every name of the Chat root with its kind, mode and size.
+func chatNames(t *testing.T, roots Roots) string {
+	t.Helper()
+	entries, err := os.ReadDir(roots.Chat.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		size := info.Size()
+		if info.IsDir() {
+			size = 0
+		}
+		listed = append(listed, fmt.Sprintf("%s %s %d", entry.Name(), info.Mode(), size))
+	}
+	return strings.Join(listed, ",")
+}
+
+// requireNames requires exactly the claim, pairs complete steps and extra.
+func requireNames(t *testing.T, roots Roots, pairs int, extra ...string) {
+	t.Helper()
+	want := []string{claimName}
+	for index := 1; index <= pairs; index++ {
+		want = append(want, stepName(index, "attempt"), stepName(index, "commit"))
+	}
+	want = append(want, extra...)
+	entries, err := os.ReadDir(roots.Chat.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, entry := range entries {
+		got = append(got, entry.Name())
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("Chat names %v, want %v", got, want)
+	}
+}
+
+// A prepared Terminated step is its attempt alone. The claim stays held, and
+// while it is held and after the repository closes unsettled, every other owner
+// refuses the store as UNKNOWN. Only a later writer's own read adds the fence.
+func TestNativeHandoffPreparedTerminalStaysUnknown(t *testing.T) {
+	roots := nativeRoots(t)
+	recorder, _, _ := nativePrepared(t, roots)
+	requireNames(t, roots, 2, stepName(3, "attempt"))
+	before := chatNames(t, roots)
+	requireNativeRefusal(t, roots, Unknown)
+	if err := recorder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	requireInspectionRefusal(t, roots, Unknown)
+	if after := chatNames(t, roots); after != before {
+		t.Fatal("a refused opener changed the store", before, after)
+	}
+	requireWriterRefusal(t, roots, Unknown)
+	requireNames(t, roots, 2, stepName(3, "attempt"), unknownName)
+}
+
+// Finalize writes the matching commit: one pair per step and no other name,
+// under the claim the repository still holds. The stage is then inspectable,
+// reopens and is consumable.
+func TestNativeHandoffFinalizedTerminalReopens(t *testing.T) {
+	ctx := context.Background()
+	roots := nativeRoots(t)
+	recorder, step, terminated := nativePrepared(t, roots)
+	head, err := step.Finalize(ctx)
+	if err != nil || head.Record.Stage != port.HandoffTerminated {
+		t.Fatal(err)
+	}
+	requireNames(t, roots, 3)
+	requireNativeRefusal(t, roots, Refused)
+	if loaded, err := recorder.Load(ctx); err != nil || loaded.Digest != head.Digest {
+		t.Fatal("the recorder lost its finalized head", err)
+	}
+	if err := recorder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	b := nativeBinding(roots)
+	lease, err := AcquireTerminatedRetirementInspection(ctx, roots, port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration})
+	if err != nil {
+		t.Fatal("finalized terminal not inspectable", err)
+	}
+	lease.Close()
+	next := openRepo(t, roots)
+	loaded, err := next.Load(ctx)
+	if err != nil || loaded.Digest != head.Digest {
+		t.Fatal("finalized terminal not reopened", err)
+	}
+	if _, err := next.Publish(ctx, head.Digest, nextRecord(t, terminated)); err != nil {
+		t.Fatal("finalized terminal not consumable", err)
+	}
+}
+
+func TestNativeHandoffAbandonedTerminalIsFenced(t *testing.T) {
+	roots := nativeRoots(t)
+	recorder, step, _ := nativePrepared(t, roots)
+	if err := step.Abandon(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	requireNames(t, roots, 2, stepName(3, "attempt"), unknownName)
+	if err := recorder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	requireNativeRefusal(t, roots, Unknown)
+}
+
+// Finalize completes only the very attempt it prepared, over the prefix it
+// prepared it on. A file with identical bytes under the name is another file.
+func TestNativeHandoffFinalizeRefusesAChangedStore(t *testing.T) {
+	for _, change := range []string{"replaced", "swapped", "rewritten", "other-bytes", "removed", "mode", "linked", "commit-present", "later-step", "foreign-artifact", "fence", "prefix", "claim-replaced"} {
+		t.Run(change, func(t *testing.T) {
+			roots := nativeRoots(t)
+			recorder, step, terminated := nativePrepared(t, roots)
+			chat := roots.Chat.Path
+			attempt := filepath.Join(chat, stepName(3, "attempt"))
+			raw, err := os.ReadFile(attempt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want, err := encode(terminated); err != nil || string(want) != string(raw) {
+				t.Fatal("the attempt is not the prepared record", err)
+			}
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch change {
+			case "replaced":
+				must(os.Remove(attempt))
+				writeNamed(t, chat, stepName(3, "attempt"), string(raw), 0600)
+			case "swapped":
+				must(os.Rename(attempt, filepath.Join(chat, "aside")))
+				writeNamed(t, chat, stepName(3, "attempt"), string(raw), 0600)
+			case "rewritten":
+				must(os.WriteFile(attempt, raw, 0600))
+			case "other-bytes":
+				must(os.WriteFile(attempt, append(raw[:len(raw)-1:len(raw)-1], ' '), 0600))
+			case "removed":
+				must(os.Remove(attempt))
+			case "mode":
+				must(os.Chmod(attempt, 0644))
+			case "linked":
+				must(os.Link(attempt, filepath.Join(chat, "aside")))
+			case "commit-present":
+				writeNamed(t, chat, stepName(3, "commit"), "x", 0600)
+			case "later-step":
+				writeNamed(t, chat, stepName(4, "attempt"), "x", 0600)
+			case "foreign-artifact":
+				writeNamed(t, chat, "chat-handoff.other", "x", 0600)
+			case "fence":
+				writeNamed(t, chat, unknownName, "UNKNOWN", 0600)
+			case "prefix":
+				must(os.WriteFile(filepath.Join(chat, stepName(1, "commit")), []byte(strings.Repeat("0", 64)), 0600))
+			case "claim-replaced":
+				must(os.Remove(filepath.Join(chat, claimName)))
+				writeNamed(t, chat, claimName, "", 0600)
+			}
+			head, err := step.Finalize(context.Background())
+			if head != nil || !errors.Is(err, Unknown) {
+				t.Fatal("a changed store was completed", err)
+			}
+			if _, err := os.Lstat(filepath.Join(chat, stepName(3, "commit"))); change != "commit-present" && !os.IsNotExist(err) {
+				t.Fatal("a commit was written", err)
+			}
+			if _, err := os.Lstat(filepath.Join(chat, unknownName)); err != nil {
+				t.Fatal("the store was not fenced", err)
+			}
+			if got, err := step.Finalize(context.Background()); got != nil || !errors.Is(err, Unknown) {
+				t.Fatal("a refused completion was retried", err)
+			}
+			if err := recorder.Close(); err != nil {
+				t.Fatal(err)
+			}
+			requireNativeRefusal(t, roots, Unknown)
+		})
+	}
+}
+
+// Positive evidence of an unresolved publication, the fence or a step with one
+// of its two files, outranks a claim that is missing, unusable or held: every
+// opener reports UNKNOWN. Without it the same claims stay REFUSED. No opener
+// changes the store.
+func TestNativeHandoffEvidenceOutranksAnUnobtainableClaim(t *testing.T) {
+	evidence := map[string]func(t *testing.T, chat string){
+		"none":           func(*testing.T, string) {},
+		"orphan-attempt": func(t *testing.T, chat string) { writeNamed(t, chat, stepName(3, "attempt"), "{", 0600) },
+		"orphan-commit":  func(t *testing.T, chat string) { writeNamed(t, chat, stepName(3, "commit"), "x", 0600) },
+		"gap-in-prefix": func(t *testing.T, chat string) {
+			if err := os.Remove(filepath.Join(chat, stepName(1, "commit"))); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"fence": func(t *testing.T, chat string) { writeNamed(t, chat, unknownName, "UNKNOWN", 0600) },
+	}
+	claims := map[string]func(t *testing.T, chat, claim string) error{
+		"missing":   func(_ *testing.T, _, claim string) error { return os.Remove(claim) },
+		"mode":      func(_ *testing.T, _, claim string) error { return os.Chmod(claim, 0644) },
+		"directory": func(_ *testing.T, _, claim string) error { return errors.Join(os.Remove(claim), os.Mkdir(claim, 0700)) },
+		"symlink": func(_ *testing.T, chat, claim string) error {
+			return errors.Join(os.Remove(claim), os.Symlink(filepath.Join(chat, "absent"), claim))
+		},
+		"held": func(t *testing.T, _, claim string) error {
+			held, err := os.OpenFile(claim, os.O_RDWR, 0)
+			if err != nil {
+				return err
+			}
+			t.Cleanup(func() { held.Close() })
+			return unix.Flock(int(held.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		},
+	}
+	for claim, spoil := range claims {
+		for name, leave := range evidence {
+			t.Run(claim+"/"+name, func(t *testing.T) {
+				roots := nativeRoots(t)
+				nativeAcknowledged(t, roots)
+				leave(t, roots.Chat.Path)
+				if err := spoil(t, roots.Chat.Path, filepath.Join(roots.Chat.Path, claimName)); err != nil {
+					t.Fatal(err)
+				}
+				want := Unknown
+				if name == "none" {
+					want = Refused
+				}
+				before := chatNames(t, roots)
+				requireNativeRefusal(t, roots, want)
+				if after := chatNames(t, roots); after != before {
+					t.Fatal("an opener changed the store", before, after)
+				}
+			})
+		}
+	}
+}
+
+func writeNamed(t *testing.T, dir, name, content string, mode os.FileMode) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(content), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
 	}
 }

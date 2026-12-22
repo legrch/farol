@@ -23,11 +23,18 @@ type memoryDisk struct {
 	fenced      bool
 	calls       int
 	afterAppend func()
+	// staged is the attempt without a commit; released counts its releases.
+	staged   *memoryAttempt
+	released int
+	events   []string
 }
 
 func (d *memoryDisk) read(_ context.Context, index int) ([]byte, bool, error) {
 	if d.fenced {
 		return nil, false, errors.New("unknown fence")
+	}
+	if d.staged != nil && index == d.staged.index {
+		return nil, false, errors.New("attempt without commit")
 	}
 	if index > len(d.records) {
 		return nil, false, nil
@@ -51,6 +58,69 @@ func (d *memoryDisk) append(_ context.Context, index int, raw []byte) error {
 		return errors.New("lost publication reply")
 	}
 	return nil
+}
+
+type memoryAttempt struct {
+	disk  *memoryDisk
+	index int
+	raw   []byte
+}
+
+func (d *memoryDisk) prepare(_ context.Context, index int, raw []byte) (staged, error) {
+	d.calls++
+	d.events = append(d.events, "prepare")
+	if index != len(d.records)+1 {
+		return nil, errors.New("crossed index")
+	}
+	d.staged = &memoryAttempt{disk: d, index: index, raw: append([]byte{}, raw...)}
+	if d.fault == "prepare" {
+		return nil, errors.New("attempt not durable")
+	}
+	return d.staged, nil
+}
+func (a *memoryAttempt) verify() error {
+	a.disk.events = append(a.disk.events, "verify")
+	if a.disk.fault == "verify" || a.disk.staged != a {
+		return errors.New("attempt changed")
+	}
+	return nil
+}
+func (a *memoryAttempt) commit(context.Context) error {
+	d := a.disk
+	d.events = append(d.events, "commit")
+	if d.fault == "commit" {
+		return errors.New("commit not durable")
+	}
+	d.staged = nil
+	raw := a.raw
+	if d.fault == "readback" {
+		raw = []byte("{")
+	}
+	d.records = append(d.records, raw)
+	if d.afterAppend != nil {
+		d.afterAppend()
+	}
+	return nil
+}
+func (a *memoryAttempt) release() error {
+	a.disk.released++
+	if a.disk.fault == "release" {
+		return errors.New("close failed")
+	}
+	return nil
+}
+
+// advance publishes the next stage as its producer does: a Terminated stage is
+// prepared and, its reply confirmed, finalized at once.
+func advance(ctx context.Context, repo *Repository, expected [32]byte, r port.HandoffRecord) (*port.HandoffHead, error) {
+	if r.Stage != port.HandoffTerminated {
+		return repo.Publish(ctx, expected, r)
+	}
+	step, err := repo.Prepare(ctx, expected, r)
+	if err != nil {
+		return nil, err
+	}
+	return step.Finalize(ctx)
 }
 func (d *memoryDisk) close() error  { return nil }
 func (d *memoryDisk) poison() error { d.fenced = true; return nil }
@@ -102,7 +172,7 @@ func TestRepositoryComparePublishAndReplay(t *testing.T) {
 	}
 	for i := 0; i < 4; i++ {
 		prior := head.Digest
-		head, err = repo.Publish(ctx, prior, r)
+		head, err = advance(ctx, repo, prior, r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +238,7 @@ func repositoryRoundtrip(t *testing.T, r port.HandoffRecord, maximalSuccessor bo
 	for step := 0; step < 4; step++ {
 		previous := head.Digest
 		var err error
-		head, err = repo.Publish(ctx, previous, r)
+		head, err = advance(ctx, repo, previous, r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -391,7 +461,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 			r := recordFixture()
 			head, _ = repo.Load(ctx)
 			for step := 0; step < 4; step++ {
-				head, err = repo.Publish(ctx, head.Digest, r)
+				head, err = advance(ctx, repo, head.Digest, r)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -405,7 +475,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 			r.Publication.HandoffID = "handoff-2"
 			r.Receipt.Write.Scope = successor.Next
 			for step := 0; step < 3; step++ {
-				head, err = repo.Publish(ctx, head.Digest, r)
+				head, err = advance(ctx, repo, head.Digest, r)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -443,7 +513,7 @@ func publishRetirementHead(t *testing.T, repo *Repository, record port.HandoffRe
 		t.Fatal(err)
 	}
 	for step := 0; step < 3; step++ {
-		head, err = repo.Publish(ctx, head.Digest, record)
+		head, err = advance(ctx, repo, head.Digest, record)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -565,6 +635,188 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 			next.Consumption.NextBinding.BuildID = "another-build"
 			if got, err := fresh.Publish(context.Background(), head.Digest, next); got != nil || !errors.Is(err, Unknown) || d.calls != calls {
 				t.Fatal("new build retried unknown publication", err)
+			}
+		})
+	}
+}
+
+// memoryTerminal publishes Captured and Acknowledged and returns the
+// Terminated record that may follow them.
+func memoryTerminal(t *testing.T, repo *Repository) (*port.HandoffHead, port.HandoffRecord) {
+	t.Helper()
+	ctx := context.Background()
+	r := recordFixture()
+	head, err := repo.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for step := 0; step < 2; step++ {
+		if head, err = repo.Publish(ctx, head.Digest, r); err != nil {
+			t.Fatal(err)
+		}
+		r = nextRecord(t, r)
+	}
+	return head, r
+}
+
+// Publish never completes a Terminated stage; Prepare takes only that stage,
+// over the exact head.
+func TestRepositoryTerminatedStageIsOnlyPrepared(t *testing.T) {
+	ctx := context.Background()
+	d := &memoryDisk{}
+	repo := repoFixture(d)
+	head, terminated := memoryTerminal(t, repo)
+	if got, err := repo.Publish(ctx, head.Digest, terminated); got != nil || !errors.Is(err, Refused) {
+		t.Fatal("a terminal was published complete", err)
+	}
+	if got, err := repo.Prepare(ctx, head.Digest, *head.Record); got != nil || !errors.Is(err, Invalid) {
+		t.Fatal("another stage was prepared", err)
+	}
+	if got, err := repo.Prepare(ctx, [32]byte{5}, terminated); got != nil || !errors.Is(err, Refused) {
+		t.Fatal("a terminal was prepared over another head", err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if got, err := repo.Prepare(cancelled, head.Digest, terminated); got != nil || !errors.Is(err, Cancelled) {
+		t.Fatal("a cancelled preparation ran", err)
+	}
+	if d.calls != 2 || len(d.records) != 2 || d.fenced {
+		t.Fatal("a refusal wrote or fenced", d.calls, len(d.records), d.fenced)
+	}
+}
+
+// Prepare writes only the attempt. Finalize verifies it, then writes its
+// commit, once; the finalized stage is consumable.
+func TestRepositoryFinalizeCompletesThePreparedStage(t *testing.T) {
+	ctx := context.Background()
+	d := &memoryDisk{}
+	repo := repoFixture(d)
+	head, terminated := memoryTerminal(t, repo)
+	step, err := repo.Prepare(ctx, head.Digest, terminated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(d.events, ",") != "prepare" || len(d.records) != 2 || d.released != 0 {
+		t.Fatal("preparation completed the stage", d.events, len(d.records))
+	}
+	done, err := step.Finalize(ctx)
+	if err != nil || done.Record.Stage != port.HandoffTerminated || !done.EmptyRetirementChain {
+		t.Fatal("the prepared stage was not completed", err)
+	}
+	if strings.Join(d.events, ",") != "prepare,verify,commit" || d.released != 1 {
+		t.Fatal("the commit was not after the verification", d.events, d.released)
+	}
+	loaded, err := repo.Load(ctx)
+	if err != nil || loaded.Digest != done.Digest {
+		t.Fatal("the completed head differs from the stored one", err)
+	}
+	if got, err := step.Finalize(ctx); got != nil || !errors.Is(err, Invalid) {
+		t.Fatal("finalized twice", err)
+	}
+	if err := step.Abandon(ctx); !errors.Is(err, Invalid) || d.fenced || d.released != 1 {
+		t.Fatal("a completed stage was abandoned", err, d.fenced)
+	}
+	if _, err := repo.Publish(ctx, done.Digest, nextRecord(t, terminated)); err != nil {
+		t.Fatal("the finalized terminal was not consumable", err)
+	}
+}
+
+// A preparation or completion that fails in any way is UNKNOWN, fences, writes
+// no commit beyond the failed one, releases the attempt once and is not retried.
+func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
+	for _, fault := range []string{"prepare", "verify", "commit", "readback", "release", "cancelled", "late", "prefix-changed", "prefix-gone", "loaded", "published"} {
+		t.Run(fault, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			d := &memoryDisk{}
+			repo := repoFixture(d)
+			head, terminated := memoryTerminal(t, repo)
+			if fault == "prepare" {
+				d.fault = fault
+				if step, err := repo.Prepare(ctx, head.Digest, terminated); step != nil || !errors.Is(err, Unknown) || !d.fenced {
+					t.Fatal("a failed preparation was not unknown", err)
+				}
+				return
+			}
+			step, err := repo.Prepare(ctx, head.Digest, terminated)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch fault {
+			case "verify", "commit", "readback", "release":
+				d.fault = fault
+			case "cancelled":
+				cancel()
+			case "late":
+				d.afterAppend = cancel
+			case "prefix-changed":
+				d.records[1] = d.records[0]
+			case "prefix-gone":
+				d.records = d.records[:1]
+			case "loaded":
+				if got, err := repo.Load(ctx); got != nil || !errors.Is(err, Unknown) {
+					t.Fatal("a provisional stage was readable", err)
+				}
+			case "published":
+				if got, err := repo.Publish(ctx, head.Digest, terminated); got != nil || !errors.Is(err, Unknown) {
+					t.Fatal("a stage passed the provisional one", err)
+				}
+			}
+			records := len(d.records)
+			if got, err := step.Finalize(ctx); got != nil || !errors.Is(err, Unknown) || !d.fenced {
+				t.Fatal("an unfinished terminal was not unknown and fenced", err, d.fenced)
+			}
+			// Only a fault at or after the commit can leave a record behind.
+			if fault != "readback" && fault != "release" && fault != "late" && len(d.records) != records {
+				t.Fatal("a commit was written", records, len(d.records))
+			}
+			_ = repo.Close()
+			if d.released != 1 {
+				t.Fatal("the attempt was not released once", d.released)
+			}
+			if got, err := step.Finalize(context.Background()); got != nil || !errors.Is(err, Unknown) {
+				t.Fatal("an unfinished terminal was retried", err)
+			}
+		})
+	}
+}
+
+// Abandon writes no commit and fences; Close releases an unsettled step without
+// completing it, and reports a release it could not make.
+func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
+	for _, c := range []string{"abandon", "close", "close-fails"} {
+		t.Run(c, func(t *testing.T) {
+			ctx := context.Background()
+			d := &memoryDisk{}
+			repo := repoFixture(d)
+			head, terminated := memoryTerminal(t, repo)
+			step, err := repo.Prepare(ctx, head.Digest, terminated)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch c {
+			case "abandon":
+				if err := step.Abandon(ctx); err != nil || !d.fenced || d.released != 1 {
+					t.Fatal("abandonment did not fence and release", err, d.fenced, d.released)
+				}
+				if err := repo.Close(); err != nil {
+					t.Fatal(err)
+				}
+			case "close":
+				if err := repo.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if err := step.Abandon(ctx); !errors.Is(err, Unknown) {
+					t.Fatal("abandoned after close", err)
+				}
+			case "close-fails":
+				d.fault = "release"
+				if err := repo.Close(); !errors.Is(err, Unknown) {
+					t.Fatal("a failed release was not reported", err)
+				}
+			}
+			if got, err := step.Finalize(ctx); got != nil || !errors.Is(err, Unknown) || len(d.records) != 2 || d.released != 1 {
+				t.Fatal("an unsettled step was completed", err, len(d.records), d.released)
 			}
 		})
 	}

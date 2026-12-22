@@ -1,6 +1,13 @@
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { PassThrough } from "node:stream";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { recordTerminal } from "../../apps/desktop/bridge/terminal-recorder";
 
 const ports = vi.hoisted(() => ({ spawn: vi.fn() }));
@@ -30,14 +37,25 @@ let child: EventEmitter & {
   stdin: PassThrough;
   stdout: PassThrough;
   stderr: PassThrough;
+  stdio: (PassThrough | undefined)[];
   kill: ReturnType<typeof vi.fn>;
 };
+// The fourth stream and every way the host ended it.
+let receipt: PassThrough;
+let answers: MockInstance;
 beforeEach(() => {
   vi.useFakeTimers();
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  receipt = new PassThrough();
+  receipt.resume();
+  answers = vi.spyOn(receipt, "end");
   child = Object.assign(new EventEmitter(), {
-    stdin: new PassThrough(),
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
+    stdin,
+    stdout,
+    stderr,
+    stdio: [stdin, stdout, stderr, receipt],
     kill: vi.fn(),
   });
   ports.spawn.mockReset().mockReturnValue(child);
@@ -45,8 +63,18 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 const record = () =>
   recordTerminal("/attested/backend", profile, observation, ack);
+const line = JSON.stringify(ack) + "\n";
+// The child writes its whole reply and closes its standard output.
+const reply = async (bytes: string | Buffer) => {
+  const ended = once(child.stdout, "end");
+  child.stdout.end(bytes);
+  await ended;
+};
+const confirmedExactly = (bytes: string) =>
+  expect(answers.mock.calls).toEqual([[Buffer.from(bytes)]]);
+const confirmedNothing = () => expect(answers.mock.calls).toEqual([[]]);
 
-it("sends exact retained identity once and waits for original successful close", async () => {
+it("sends exact retained identity once, echoes the exact reply and waits for original successful close", async () => {
   let payload = "";
   child.stdin.on("data", (bytes) => {
     payload += bytes.toString();
@@ -56,8 +84,11 @@ it("sends exact retained identity once and waits for original successful close",
   void done.then(() => {
     settled = true;
   });
-  child.stdout.write(JSON.stringify(ack));
-  await Promise.resolve();
+  child.stdout.write(line.slice(0, 7));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(answers).not.toHaveBeenCalled();
+  await reply(line.slice(7));
+  confirmedExactly(line);
   expect(settled).toBe(false);
   expect(JSON.parse(payload)).toEqual(observation);
   expect(ports.spawn).toHaveBeenCalledExactlyOnceWith(
@@ -72,47 +103,141 @@ it("sends exact retained identity once and waits for original successful close",
       "1",
       "--profile-inode",
       "2",
+      "--receipt-fd=3",
     ],
-    { stdio: ["pipe", "pipe", "pipe"] },
+    { stdio: ["pipe", "pipe", "pipe", "pipe"] },
   );
   child.emit("close", 0, null);
   await done;
   expect(child.kill).not.toHaveBeenCalled();
+  expect(answers).toHaveBeenCalledTimes(1);
+});
+it("registers every error handler before it writes the observation", () => {
+  let handlers: number[] = [];
+  const end = child.stdin.end.bind(child.stdin);
+  vi.spyOn(child.stdin, "end").mockImplementation((...args: unknown[]) => {
+    handlers = [
+      child.stdin,
+      child.stdout,
+      child.stderr,
+      receipt,
+      child as EventEmitter,
+    ].map((stream) => stream.listenerCount("error"));
+    return end(args[0] as string);
+  });
+  void record().catch(() => {});
+  expect(handlers).toHaveLength(5);
+  expect(handlers.every((count) => count > 0)).toBe(true);
+  child.emit("close", 1, null);
 });
 it.each([
-  [
-    "crossed ACK",
-    JSON.stringify({ ...ack, ackDigest: "b".repeat(64) }),
-    0,
-    null,
-  ],
+  ["crossed ACK", JSON.stringify({ ...ack, ackDigest: "b".repeat(64) }) + "\n"],
   [
     "duplicate field",
-    JSON.stringify(ack).replace(
-      '"handoffId":',
-      '"handoffId":"other","handoffId":',
-    ),
-    0,
-    null,
+    line.replace('"handoffId":', '"handoffId":"other","handoffId":'),
   ],
-  ["nonzero terminal", JSON.stringify(ack), 1, null],
-  ["signal terminal", JSON.stringify(ack), null, "SIGTERM"],
-  ["missing reply", "", 0, null],
+  ["unknown field", JSON.stringify({ ...ack, other: 1 }) + "\n"],
+  ["missing reply", ""],
+  ["unterminated line", JSON.stringify(ack)],
+  ["trailing data", line + "x"],
+  ["two lines", line + line],
+  ["a blank second line", line + "\n"],
+  ["a line break inside", line.replace(",", ",\n")],
+  ["a byte order mark", "\uFEFF" + line],
+  [
+    "invalid UTF-8",
+    Buffer.concat([
+      Buffer.from(JSON.stringify(ack)),
+      Buffer.from([0xff, 0x0a]),
+    ]),
+  ],
 ] as const)(
-  "rejects %s without replacement",
-  async (_name, bytes, code, signal) => {
+  "confirms nothing and rejects %s even at a zero close",
+  async (_name, bytes) => {
     const check = expect(record()).rejects.toMatchObject({ state: "unknown" });
-    child.stdout.write(bytes);
+    await reply(bytes);
+    confirmedNothing();
+    child.emit("close", 0, null);
+    await check;
+    // The child is left to read the empty confirmation and fence itself.
+    expect(child.kill).not.toHaveBeenCalled();
+    expect(ports.spawn).toHaveBeenCalledTimes(1);
+  },
+);
+it.each([
+  ["nonzero terminal", 1, null],
+  ["signal terminal", null, "SIGTERM"],
+] as const)(
+  "rejects %s after a confirmed reply without replacement",
+  async (_name, code, signal) => {
+    const check = expect(record()).rejects.toMatchObject({ state: "unknown" });
+    await reply(line);
     child.emit("close", code, signal);
     await check;
     expect(ports.spawn).toHaveBeenCalledTimes(1);
   },
 );
+it("rejects a zero close whose reply never ended", async () => {
+  const check = expect(record()).rejects.toMatchObject({ state: "unknown" });
+  child.stdout.write(line);
+  child.emit("close", 0, null);
+  await check;
+  expect(answers).not.toHaveBeenCalled();
+});
+it("confirms nothing to a child it killed at its deadline", async () => {
+  const check = expect(record()).rejects.toMatchObject({ state: "unknown" });
+  child.stdout.write(line);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+  confirmedNothing();
+  await reply("");
+  child.emit("close", 0, null);
+  await check;
+  confirmedNothing();
+});
+it.each(["stdin", "stdout", "stderr", "receipt", "child"] as const)(
+  "confirms nothing more and rejects a %s error",
+  async (source) => {
+    const check = expect(record()).rejects.toMatchObject({ state: "unknown" });
+    const failing = {
+      stdin: child.stdin,
+      stdout: child.stdout,
+      stderr: child.stderr,
+      receipt,
+      child: child as EventEmitter,
+    }[source];
+    failing.emit("error", new Error("private native diagnostic"));
+    expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+    confirmedNothing();
+    child.emit("close", 0, null);
+    await check;
+  },
+);
+it("rejects a failed confirmation write even at a zero close", async () => {
+  const check = expect(record()).rejects.toMatchObject({ state: "unknown" });
+  answers.mockImplementation(() => {
+    throw new Error("broken pipe");
+  });
+  await reply(line);
+  expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+  expect(answers).toHaveBeenCalledTimes(1);
+  child.emit("close", 0, null);
+  await check;
+});
+it("rejects a child without its confirmation pipe", async () => {
+  child.stdio[3] = undefined;
+  await expect(record()).rejects.toMatchObject({
+    code: "terminal_record_pipes_unavailable",
+  });
+});
 it.each(["stdout", "stderr"] as const)(
-  "bounds %s and refuses even a subsequent zero close",
+  "bounds %s and refuses even a subsequent reply and zero close",
   async (stream) => {
     const check = expect(record()).rejects.toMatchObject({ state: "unknown" });
     child[stream].write("x".repeat(8193));
+    confirmedNothing();
+    await reply(stream === "stdout" ? "" : line);
+    confirmedNothing();
     child.emit("close", 0, null);
     await check;
     expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");

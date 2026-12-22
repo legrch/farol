@@ -23,7 +23,9 @@ type memoryStore struct {
 	head   port.HandoffHead
 	fault  string
 	calls  int
-	inside *bool
+	// finalized counts completions of prepared steps.
+	finalized int
+	inside    *bool
 }
 
 func (m *memoryStore) Load(context.Context) (*port.HandoffHead, error) {
@@ -50,6 +52,11 @@ func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r port.Han
 	if err := ValidateTransition(m.head.Record, m.head.Digest, r); err != nil {
 		return nil, err
 	}
+	return m.commit(ctx, r)
+}
+
+// commit makes r the head and answers with the configured reply fault.
+func (m *memoryStore) commit(ctx context.Context, r port.HandoffRecord) (*port.HandoffHead, error) {
 	digest, _ := Digest(r)
 	r = Copy(r)
 	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
@@ -74,6 +81,62 @@ func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r port.Han
 		}
 	}
 	return m.Load(ctx)
+}
+
+// Prepare holds the Terminated step back until Finalize publishes it; the
+// "prepare-" faults are its own reply, the others that of Finalize.
+func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r port.HandoffRecord) (port.HandoffPreparation, error) {
+	if m.inside != nil && *m.inside {
+		panic("IO inside origin callback")
+	}
+	m.calls++
+	if expected != m.head.Digest || r.Stage != port.HandoffTerminated {
+		return nil, Refused
+	}
+	if err := ValidateTransition(m.head.Record, m.head.Digest, r); err != nil {
+		return nil, err
+	}
+	step := &memoryStep{store: m, expected: expected, record: Copy(r)}
+	switch m.fault {
+	case "prepare-error":
+		return step, errors.New("lost preparation")
+	case "prepare-nil":
+		return nil, nil
+	case "prepare-cancel":
+		if cancel, ok := ctx.Value(cancelKey{}).(context.CancelFunc); ok {
+			cancel()
+		}
+	}
+	return step, nil
+}
+
+type memoryStep struct {
+	store    *memoryStore
+	expected [32]byte
+	record   port.HandoffRecord
+}
+
+func (p *memoryStep) Finalize(ctx context.Context) (*port.HandoffHead, error) {
+	p.store.finalized++
+	if p.expected != p.store.head.Digest {
+		return nil, Refused
+	}
+	return p.store.commit(ctx, p.record)
+}
+func (p *memoryStep) Abandon(context.Context) error {
+	p.store.fenced = true
+	return nil
+}
+
+// observe records the terminal and completes it at once, as the recorder does
+// when the host confirms its reply.
+func observe(ctx context.Context, s *Service, t port.HandoffTerminal) error {
+	step, err := s.ObserveTerminal(ctx, t)
+	if err != nil {
+		return err
+	}
+	_, err = step.Finalize(ctx)
+	return err
 }
 
 type cancelKey struct{}
@@ -242,7 +305,7 @@ func terminal(p port.HandoffPublication, d [32]byte) port.HandoffTerminal {
 func terminated(t *testing.T) (*Service, *memoryStore, port.HandoffPublication) {
 	t.Helper()
 	s, m, p, d := acknowledged(t)
-	if err := s.ObserveTerminal(context.Background(), terminal(p, d)); err != nil {
+	if err := observe(context.Background(), s, terminal(p, d)); err != nil {
 		t.Fatal(err)
 	}
 	return s, m, p
@@ -298,7 +361,7 @@ func TestProofFailureCannotReplay(t *testing.T) {
 }
 func TestEachMissingEvidence(t *testing.T) {
 	s, m, p := prepared(t)
-	if err := s.ObserveTerminal(context.Background(), terminal(p, [32]byte{9})); err != Refused {
+	if err := observe(context.Background(), s, terminal(p, [32]byte{9})); err != Refused {
 		t.Fatal("omitted ACK allowed", err)
 	}
 	if _, err := s.Consume(context.Background(), p, consumption()); err != Refused {
@@ -316,7 +379,7 @@ func TestEachMissingEvidence(t *testing.T) {
 	}
 	m.head.Record.Origin = ""
 	m.head.Digest = [32]byte{8}
-	if err := s.ObserveTerminal(context.Background(), terminal(p, d)); err != Unknown {
+	if err := observe(context.Background(), s, terminal(p, d)); err != Unknown {
 		t.Fatal("omitted origin allowed", err)
 	}
 }
@@ -371,7 +434,7 @@ func TestCrossedACKAndTerminal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = s.ObserveTerminal(context.Background(), terminal(bad, d)); err != Refused || m.calls != 2 {
+			if err = observe(context.Background(), s, terminal(bad, d)); err != Refused || m.calls != 2 {
 				t.Fatal("crossed child", err)
 			}
 		})
@@ -401,7 +464,7 @@ func TestTerminalRejectsUnknownSignalForcedAndBeforeKnownACK(t *testing.T) {
 			case "crossed-ACK":
 				event.KnownACKDigest[0]++
 			}
-			if err := s.ObserveTerminal(context.Background(), event); err == nil || m.calls != 2 {
+			if err := observe(context.Background(), s, event); err == nil || m.calls != 2 {
 				t.Fatal("unclean terminal admitted", err)
 			}
 		})
@@ -455,7 +518,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 					}
 				}
 				if stage == "consume" {
-					if e := s.ObserveTerminal(ctx, terminal(p, d)); e != nil {
+					if e := observe(ctx, s, terminal(p, d)); e != nil {
 						t.Fatal(e)
 					}
 				}
@@ -467,7 +530,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				case "ACK":
 					_, err = s.Acknowledge(ctx, port.HandoffACK{Publication: p})
 				case "terminal":
-					err = s.ObserveTerminal(ctx, terminal(p, d))
+					err = observe(ctx, s, terminal(p, d))
 				case "consume":
 					var proof *Successor
 					proof, err = s.Consume(ctx, p, consumption())
@@ -617,7 +680,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Terminal and host drain are explicit fixtures, not process evidence.
-			if err := s.ObserveTerminal(ctx, terminal(*p, d)); err != nil {
+			if err := observe(ctx, s, terminal(*p, d)); err != nil {
 				t.Fatal(err)
 			}
 			next, err := s.Consume(ctx, *p, consumption())
@@ -757,7 +820,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				t.Fatal(err)
 			}
 			if name == "before-ACK" {
-				if err := s.ObserveTerminal(ctx, terminal(*p, [32]byte{1})); !errors.Is(err, Refused) || m.calls != 1 {
+				if err := observe(ctx, s, terminal(*p, [32]byte{1})); !errors.Is(err, Refused) || m.calls != 1 {
 					t.Fatal("missing host ACK accepted", err)
 				}
 				return
@@ -790,12 +853,12 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				event.StopMode = port.HandoffForcedStop
 			}
 			if name == "crossed-ACK" || name == "unknown-terminal" || name == "forced-stop" {
-				if err := s.ObserveTerminal(ctx, event); err == nil || m.calls != 2 {
+				if err := observe(ctx, s, event); err == nil || m.calls != 2 {
 					t.Fatal("unclean terminal accepted", err)
 				}
 				return
 			}
-			if err := s.ObserveTerminal(ctx, event); err != nil {
+			if err := observe(ctx, s, event); err != nil {
 				t.Fatal(err)
 			}
 			c := consumption()
@@ -931,7 +994,7 @@ func terminateReceipt(t *testing.T, s *Service, b port.HandoffBinding, id string
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ObserveTerminal(ctx, terminal(*p, ack)); err != nil {
+	if err := observe(ctx, s, terminal(*p, ack)); err != nil {
 		t.Fatal(err)
 	}
 	return *p
@@ -1043,5 +1106,82 @@ func TestCrossBuildConsumeUnknownNeverAdmitsAnotherBuild(t *testing.T) {
 func TestOpenerReturnsNewsOwnerOrError(t *testing.T) {
 	if owner, err := (Opener{}).Open(nil); err != Invalid || owner != nil {
 		t.Fatalf("Open(nil) = %v, %v", owner, err)
+	}
+}
+
+// ObserveTerminal publishes nothing by itself: the head stays Acknowledged
+// until the caller finalizes. A lost or cancelled preparation is unknown and
+// fences; a finalized step is consumable.
+func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
+	ctx := context.Background()
+	s, m, p, d := acknowledged(t)
+	step, err := s.ObserveTerminal(ctx, terminal(p, d))
+	if err != nil || step == nil || m.head.Record.Stage != port.HandoffAcknowledged || m.finalized != 0 || m.fenced {
+		t.Fatal("the terminal was completed by its observation", err)
+	}
+	head, err := step.Finalize(ctx)
+	if err != nil || head.Record.Stage != port.HandoffTerminated || head.Digest != m.head.Digest || m.finalized != 1 {
+		t.Fatal("the finalized terminal was not published", err)
+	}
+	if _, err := s.Consume(ctx, p, consumption()); err != nil {
+		t.Fatal(err)
+	}
+	for _, fault := range []string{"prepare-error", "prepare-nil", "prepare-cancel"} {
+		t.Run(fault, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
+			s, m, p, d := acknowledged(t)
+			m.fault = fault
+			step, err := s.ObserveTerminal(ctx, terminal(p, d))
+			if step != nil || err != Unknown || !m.fenced || m.head.Record.Stage != port.HandoffAcknowledged {
+				t.Fatal("a lost preparation was not unknown and fenced", err)
+			}
+		})
+	}
+}
+
+// Abandoning fences the store and leaves the owner unknown; nothing completes
+// the step afterwards.
+func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
+	ctx := context.Background()
+	s, m, p, d := acknowledged(t)
+	step, err := s.ObserveTerminal(ctx, terminal(p, d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := step.Abandon(ctx); err != nil || !m.fenced {
+		t.Fatal("abandonment did not reach the store", err)
+	}
+	if head, err := step.Finalize(ctx); head != nil || err != Unknown || m.finalized != 0 {
+		t.Fatal("an abandoned terminal was completed", err)
+	}
+	if _, err := s.Consume(ctx, p, consumption()); err != Unknown {
+		t.Fatal("an abandoned terminal did not leave the owner unknown", err)
+	}
+}
+
+// A completion whose context ends, before or during the store's work, is
+// UNKNOWN and fences, never a cancellation the caller could read as no effect.
+func TestCancelledTerminalCompletionIsUnknown(t *testing.T) {
+	for _, when := range []string{"before", "during"} {
+		t.Run(when, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
+			s, m, p, d := acknowledged(t)
+			step, err := s.ObserveTerminal(ctx, terminal(p, d))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if when == "before" {
+				cancel()
+			} else {
+				m.fault = "cancel"
+			}
+			if head, err := step.Finalize(ctx); head != nil || err != Unknown || !m.fenced {
+				t.Fatal("a cancelled completion was not unknown and fenced", err, m.fenced)
+			}
+		})
 	}
 }
