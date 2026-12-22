@@ -80,6 +80,14 @@ tasks:
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs
 
+  test:core:native:
+    desc: >-
+      The Darwin part of test:core - race tests for the Go packages that differ by platform, vet of
+      every package and the protocol test against the built core; --plan lists the selection
+    platforms: [darwin]
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core-native.mjs {{.CLI_ARGS}}
+
   test:tooling:
     desc: Check the declared toolchain and bounded planner, inventory and scheduler fixture regressions
     cmds:
