@@ -194,6 +194,7 @@
       "command",
       "gen",
       "pkg",
+      "release",
       "task",
       "transport"
     ],
@@ -357,11 +358,6 @@
       "code": "GO_APP_FORMAT",
       "file": "modules/computer/app/services/workspace/read.go",
       "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/release/app/ports/client/desktop.go",
-      "detail": "Struct tag with a json: key"
     },
     {
       "code": "GO_BOOT_TEST",
