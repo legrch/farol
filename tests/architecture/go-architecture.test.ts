@@ -2195,7 +2195,6 @@ func run(modes []string) {
         ({ file, amount }) => `${file}: ${amount}`,
       );
     const owners = {
-      serve: "NativeRuntime",
       chat: "ChatIngress",
       computer: "ComputerIngress",
       task: "TaskProfile",
@@ -2216,7 +2215,7 @@ func run(modes []string) {
         "boot/container/chat.go":
           "package container\ntype NativeRuntime struct{}\n",
         "boot/container/serve.go":
-          "package container\ntype (\n\tNativeRuntime struct{}\n\tRuntime struct{}\n)\n",
+          "package container\ntype (\n\tnativeRuntime struct{}\n\tNativeRuntime struct{}\n)\n",
         "boot/container/task.go":
           "package container\ntype TaskProfile = taskProfile\n",
       }),
@@ -2224,6 +2223,61 @@ func run(modes []string) {
       "boot/container/chat.go: 1",
       "boot/container/serve.go: 1",
       "boot/container/task.go: 1",
+    ]);
+  });
+
+  it("GO_BOOT_LOGIC keeps components in areas and areas in start", () => {
+    const found = (files: Record<string, string>) =>
+      reportsOf(
+        { ...files, "pkg/assembly/once.go": "package assembly\n" },
+        "GO_BOOT_LOGIC",
+      ).map(({ file, detail, amount }) => `${file}: ${detail}: ${amount}`);
+    const keeper = '"github.com/legrch/farol/pkg/assembly"';
+    const areas = `package container
+import ${keeper}
+type nativeRuntime struct {
+\towners
+}
+type owners struct{ store *Store }
+type storageArea struct {
+\towned *owners
+\tstages assembly.Lazy[*Owner]
+}
+type chatArea[T any] struct {
+\tstores *storageArea
+\tsessions assembly.Once[T]
+}
+func (r *nativeRuntime) start() {
+\tstores := &storageArea{}
+\tchats := &chatArea[int]{stores: stores}
+\tr.open(chats)
+}
+func (r *nativeRuntime) open(chats *chatArea[int]) { chats.openHistory() }
+func (a *chatArea[T]) other() { _ = &storageArea{} }
+func (s *ComputerIngress) other() { _ = &storageArea{} }
+`;
+    expect(found({ "boot/container/serve.go": areas })).toEqual([]);
+    const held = `package container
+import kept ${keeper}
+type (
+\tnativeRuntime struct{ storageArea }
+\towners struct{ chats *chatArea }
+\tingress struct{ once kept.Once[int] }
+\tholder struct{ nested struct{ lazy kept.Lazy[int] } }
+\tlisted[T any] struct{ all []*chatArea }
+)
+`;
+    expect(found({ "boot/container/serve.go": held })).toEqual([
+      "boot/container/serve.go: structs that keep components outside an area: 5",
+    ]);
+    const built = `package container
+func (r *nativeRuntime) Methods() { _ = (&taskArea{owned: &r.owners}).codexRead() }
+func (r nativeRuntime) Close() { _ = new(storageArea) }
+func (r *nativeRuntime) release() { newChatAreas(r).close() }
+func (r *nativeRuntime) later() { var kept computerArea; kept.ingress() }
+`;
+    expect(found({ "boot/container/task.go": built })).toEqual([
+      "boot/container/task.go: runtime methods beside start that name an area: 4",
     ]);
   });
 

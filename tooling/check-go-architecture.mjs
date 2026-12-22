@@ -272,11 +272,10 @@ const bootFiles = new Set(["boot"]);
 const containerFiles = new Set(
   "chat computer recovery release serve settings storage task".split(" "),
 );
-// ADR-0005 "Order": serve moved as a whole, so until it is divided by area its
-// four owners keep their exported names. Each is admitted as a struct in this one
-// file; every other open type is still refused.
+// ADR-0005: the three wiring structs of serve keep exported names, because
+// tests and a fixture build them. Each is admitted as a struct in this one file;
+// every other open type is still refused.
 const serveOwners = new Map([
-  ["boot/container/serve.go", "NativeRuntime"],
   ["boot/container/chat.go", "ChatIngress"],
   ["boot/container/computer.go", "ComputerIngress"],
   ["boot/container/task.go", "TaskProfile"],
@@ -1476,25 +1475,59 @@ function errorCheck(header) {
   );
 }
 
-// The type specs that are not an unexported struct. A bracket opens type
+// Where the type of the spec named at `at` begins. A bracket opens type
 // parameters only when a name follows it and then a constraint or another
 // name; anything else is the length of an array or a slice.
+function specType(tokens, at) {
+  const next = at + 1;
+  return tokens[next]?.value === "[" &&
+    tokens[next + 1]?.kind === "identifier" &&
+    (tokens[next + 2]?.kind === "identifier" ||
+      [",", "~", "["].includes(tokens[next + 2]?.value))
+    ? closing(tokens, next) + 1
+    : next;
+}
+
+// The type specs that are not an unexported struct.
 function openTypes(tokens) {
-  return typeSpecs(tokens).filter(({ name, at }) => {
-    let next = at + 1;
+  return typeSpecs(tokens).filter(
+    ({ name, at }) =>
+      tokens[specType(tokens, at)]?.value !== "struct" ||
+      !/^\p{Ll}/u.test(name),
+  );
+}
+
+// ADR-0005: only an area keeps components. An area is a struct named <x>Area;
+// no other struct declares an area or anything of pkg/assembly, and of the
+// runtime's methods only start names an area.
+function areaReports(tokens, functions, dependencies, count) {
+  const keeper = dependencies.find(
+    ({ specifier }) => specifier === `${modulePath}/pkg/assembly`,
+  )?.alias;
+  const area = ({ kind, value }) =>
+    kind === "identifier" && /Areas?$/u.test(value);
+  const kept = ({ value }, at, range) =>
+    value === keeper && range[at + 1]?.value === ".";
+  for (const { name, at } of typeSpecs(tokens)) {
+    const start = specType(tokens, at);
+    if (name.endsWith("Area") || tokens[start]?.value !== "struct") continue;
+    const fields = tokens.slice(start + 1, closing(tokens, start + 1));
+    if (fields.some(area) || fields.some(kept))
+      count("structs that keep components outside an area");
+  }
+  for (const fn of functions)
     if (
-      tokens[next]?.value === "[" &&
-      tokens[next + 1]?.kind === "identifier" &&
-      (tokens[next + 2]?.kind === "identifier" ||
-        [",", "~", "["].includes(tokens[next + 2]?.value))
+      fn.receiver &&
+      fn.body &&
+      fn.name !== "start" &&
+      receiverType(tokens, fn.receiver) === "nativeRuntime" &&
+      tokens.slice(...fn.body).some(area)
     )
-      next = closing(tokens, next) + 1;
-    return tokens[next]?.value !== "struct" || !/^\p{Ll}/u.test(name);
-  });
+      count("runtime methods beside start that name an area");
 }
 
 // Boot composes; it decides nothing. Report each kind of logic per file.
-function bootReports(file, source, tokens, report) {
+function bootReports(file, source, tokens, functions, dependencies, report) {
   const counts = new Map();
   const count = (key) => counts.set(key, (counts.get(key) ?? 0) + 1);
   for (let i = 0; i < tokens.length; i++) {
@@ -1521,6 +1554,7 @@ function bootReports(file, source, tokens, report) {
         serveOwners.get(file) !== name || tokens[at + 1]?.value !== "struct",
     ).length;
     if (open) counts.set("container types other than unexported structs", open);
+    areaReports(tokens, functions, dependencies, count);
   } else {
     const types = typeSpecs(tokens).length;
     if (types > 1)
@@ -2046,7 +2080,14 @@ export function checkGoArchitecture(root, options = {}) {
         );
       }
       if (zone.kind === "boot")
-        bootReports(file, source, parsed.tokens, report);
+        bootReports(
+          file,
+          source,
+          parsed.tokens,
+          shape.functions,
+          dependencies,
+          report,
+        );
     }
     if (
       parsed.comments.some((comment) =>
