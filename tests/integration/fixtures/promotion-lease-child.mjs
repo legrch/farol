@@ -9,10 +9,11 @@
 // - `hold`: acquires, prints ACQUIRED and never releases; the parent kills
 //   this process to prove that a dead holder's lock is gone in the kernel,
 //   not recovered by anyone.
-import {
-  acquirePromotionLease,
-  releasePromotionLease,
-} from "../../../tooling/promotion-lease.mjs";
+import "../../support/linuxlock.mjs";
+
+// Imported after the hook above so that Linux resolves its own lock.
+const { acquirePromotionLease, releasePromotionLease } =
+  await import("../../../tooling/promotion-lease.mjs");
 
 const [, , userData, mode, generation] = process.argv;
 

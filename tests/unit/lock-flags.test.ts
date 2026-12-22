@@ -20,6 +20,12 @@ vi.mock("node:fs", async (original) => {
   };
 });
 
+// The shipped macOS lock on every host, also where tests substitute it.
+vi.mock(
+  "../../src/pkg/lock/open.ts",
+  () => import("../../src/pkg/lock/darwin.ts"),
+);
+
 import {
   acquirePromotionLease,
   isPromotionLeaseHeldSync,
@@ -129,7 +135,11 @@ describe("Computer locks", () => {
   });
 
   it.each([
-    ["shared", SHARED, (life: PrivateMcpLifecycle) => life.join("a".repeat(64))],
+    [
+      "shared",
+      SHARED,
+      (life: PrivateMcpLifecycle) => life.join("a".repeat(64)),
+    ],
     [
       "exclusive",
       EXCLUSIVE,

@@ -51,9 +51,12 @@ afterEach(async () => {
   );
 });
 
+const lockHook = new URL("../support/linuxlock.mjs", import.meta.url).href;
+
 function run(script, arguments_) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, ...arguments_], {
+    const node = ["--import", lockHook, script, ...arguments_];
+    const child = spawn(process.execPath, node, {
       cwd: nextRoot,
       stdio: ["ignore", "pipe", "pipe"],
     });

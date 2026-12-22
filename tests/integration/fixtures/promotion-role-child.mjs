@@ -12,11 +12,11 @@
 //   so the test can hold this process's lease open for as long as it needs
 //   a competitor to collide with it.
 import fs from "node:fs/promises";
-import {
-  acquirePromotionLease,
-  isPromotionLeaseHeld,
-  releasePromotionLease,
-} from "../../../tooling/promotion-lease.mjs";
+import "../../support/linuxlock.mjs";
+
+// Imported after the hook above so that Linux resolves its own lock.
+const { acquirePromotionLease, isPromotionLeaseHeld, releasePromotionLease } =
+  await import("../../../tooling/promotion-lease.mjs");
 
 const [
   ,

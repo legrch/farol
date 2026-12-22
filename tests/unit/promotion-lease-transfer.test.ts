@@ -62,6 +62,12 @@ vi.mock("node:fs/promises", () => {
   };
 });
 
+// The shipped macOS lock on every host: its open call is mocked above.
+vi.mock(
+  "../../src/pkg/lock/open.ts",
+  () => import("../../src/pkg/lock/darwin.ts"),
+);
+
 import * as desktop from "../../apps/desktop/update/lease";
 // @ts-expect-error Tooling deliberately runs as plain JavaScript.
 import * as tooling from "../../tooling/promotion-lease.mjs";
