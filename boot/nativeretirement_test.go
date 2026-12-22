@@ -1264,8 +1264,8 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 				t.Fatal("history reader stayed open")
 			}
 			// No step after it ran.
-			if viewMutations(runtime.mutations).fixture().State().Frozen {
-				t.Fatal("the mutation ledger was retired")
+			if ledger := viewMutations(runtime.mutations).fixture().State(); ledger.Draining || ledger.Frozen {
+				t.Fatal("the mutation ledger was drained or retired", ledger.Draining, ledger.Frozen)
 			}
 			if runtime.browser.State().Quiesced {
 				t.Fatal("browser polling was quiesced")
