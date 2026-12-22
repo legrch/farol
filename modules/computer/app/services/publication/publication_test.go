@@ -66,7 +66,12 @@ type harness struct {
 	published    int
 	renewErr     error
 	afterRenew   func()
-	timers       fakeTimers
+	// preRefusal is the Store's classified refusal of a publication its own
+	// callback declined.
+	preRefusal error
+	onSnapshot func()
+	onOwner    func(context.Context)
+	timers     fakeTimers
 }
 
 func newHarness(t *testing.T) *harness {
@@ -119,6 +124,9 @@ func (h *harness) Now() time.Time { return h.now }
 
 func (h *harness) WithSnapshot(_ context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
 	h.participants = append(h.participants, participant)
+	if h.onSnapshot != nil {
+		h.onSnapshot()
+	}
 	return inspect(h.access)
 }
 
@@ -140,6 +148,9 @@ func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(port.Appro
 		return errUnavailable
 	}
 	status, approval := h.owner(h.ownerReads)
+	if h.onOwner != nil {
+		h.onOwner(ctx)
+	}
 	return inspect(status, approval)
 }
 
@@ -148,6 +159,9 @@ func (h *harness) Renewable() bool { return !h.notRenewable }
 func (h *harness) UpdateApprovalWithPublication(_ context.Context, _ uint64, a authority.Approval, publish func(func() error) error) error {
 	h.renewed = append(h.renewed, a)
 	if err := publish(func() error { h.published++; return nil }); err != nil {
+		if h.preRefusal != nil {
+			return h.preRefusal
+		}
 		return err
 	}
 	if h.afterRenew != nil {

@@ -166,3 +166,42 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 		})
 	}
 }
+
+// An unknown publication stays unknown: no later publication, renewal or
+// claim is accepted, even from a fresh withdrawal over a healthy Store.
+func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
+	for name, fail := range map[string]func(*harness){
+		"store":  func(h *harness) { h.updateErr = errUnknownIO },
+		"status": func(h *harness) { h.statusErr = errStatus },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, prepare := publishable(t)
+			fail(h)
+			if _, err := h.svc.Publish(context.Background(), PublishCommand{OperationID: "op", Prepare: prepare}); err == nil {
+				t.Fatal("published")
+			}
+			h.updateErr, h.statusErr = nil, nil
+			fence := h.svc.revision
+			again := edit(func(p *Prepared) { p.Fence = strconv.FormatUint(fence, 10) })(prepare)
+			out, err := h.svc.Publish(context.Background(), PublishCommand{OperationID: "again", Prepare: again})
+			if out != nil || !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
+				t.Fatal(out, err, h.svc.unknown, h.updates, h.claimed)
+			}
+			if _, err := h.svc.Refresh(context.Background(), RefreshCommand{}); err == nil || len(h.claimed) != 1 {
+				t.Fatal("refreshed an unknown root", err)
+			}
+		})
+	}
+}
+
+// The publication's own Store revision is the next one: a wrapped revision
+// confirms nothing.
+func TestPublishNeverConfirmsAWrappedRevision(t *testing.T) {
+	h, prepare := publishable(t)
+	h.status.Revision = 0
+	wrapped := edit(func(p *Prepared) { p.ExpectedRevision = "18446744073709551615" })(prepare)
+	out, err := h.svc.Publish(context.Background(), PublishCommand{OperationID: "op", Prepare: wrapped})
+	if out != nil || !errors.Is(err, errPubUnknown) || !h.svc.unknown || h.svc.known != nil {
+		t.Fatal(out, err, h.svc.unknown)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -676,5 +677,58 @@ func TestComputerRenewalRetirementWaitsForAnInflightRenewal(t *testing.T) {
 	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
 	if err := s.root.refreshCurrentApproval(ctx); err == nil || store.updates != 1 || s.root.claims().Len() != claims {
 		t.Fatal("renewal after retirement", err, store.updates)
+	}
+}
+
+// renewalDeadlineStore records how long each Store call of one renewal may
+// take, measured from the root clock.
+type renewalDeadlineStore struct {
+	*renewalStoreFixture
+	now           time.Time
+	reads, writes []time.Duration
+}
+
+func (s *renewalDeadlineStore) remaining(ctx context.Context) time.Duration {
+	if until, ok := ctx.Deadline(); ok {
+		return until.Sub(s.now)
+	}
+	return 0
+}
+
+func (s *renewalDeadlineStore) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	s.reads = append(s.reads, s.remaining(ctx))
+	return s.renewalStoreFixture.WithOwnerApproval(ctx, inspect)
+}
+
+func (s *renewalDeadlineStore) UpdateApprovalWithPublication(ctx context.Context, revision uint64, a authority.Approval, publish func(func() error) error) error {
+	s.writes = append(s.writes, s.remaining(ctx))
+	return s.renewalStoreFixture.UpdateApprovalWithPublication(ctx, revision, a, publish)
+}
+
+// P10b pin. The proactive poll bounds its whole renewal to five seconds, a
+// renewal before an operation carries only its caller's deadline, and either
+// readback has five seconds of its own.
+func TestComputerRenewalKeepsBothFiveSecondBounds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		renew func(*computerConnector, *connectorParts) error
+		poll  time.Duration
+	}{
+		"proactive poll": {func(s *computerConnector, parts *connectorParts) error { return s.Renew(context.Background(), parts) }, 5 * time.Second},
+		"before an operation": {func(s *computerConnector, _ *connectorParts) error {
+			return s.root.refreshCurrentApproval(context.Background())
+		}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, fixture, _, _ := renewalFixture(t, true)
+			fixture.clock.now = fixture.approval.ExpiresAt
+			store := &renewalDeadlineStore{renewalStoreFixture: fixture, now: s.root.publicationClock().Now()}
+			s.root.store, s.root.clock = store, &computerClockFixture{now: store.now}
+			if err := tc.renew(s, connectorSlotHandle(t, s).Attachment()); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(store.reads, []time.Duration{tc.poll, 5 * time.Second}) || !slices.Equal(store.writes, []time.Duration{tc.poll}) {
+				t.Fatal(store.reads, store.writes)
+			}
+		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -62,7 +63,7 @@ func TestRefreshRenewsTheOwnersPublication(t *testing.T) {
 	if h.ownerReads != 2 || len(h.ownerHeld) != 2 || !h.ownerHeld[0] || !h.ownerHeld[1] {
 		t.Fatal("projection not held for the owner reads", h.ownerHeld)
 	}
-	if len(h.timers.bounds) != 1 || h.timers.bounds[0] != readbackBound || h.timers.stopped != 1 || len(h.participants) != 0 {
+	if len(h.timers.bounds) != 1 || h.timers.bounds[0] != 5*time.Second || h.timers.stopped != 1 || len(h.participants) != 0 {
 		t.Fatal("readback bound", h.timers.bounds, h.timers.stopped, h.participants)
 	}
 	if !h.projection.TryLock() || mutexHeld(&h.effects) {
@@ -263,5 +264,217 @@ func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	}
 	if out, err := h.svc.DetachRenewal(context.Background(), DetachRenewalCommand{}); out != nil || !errors.Is(err, errUnavailable) {
 		t.Fatal(out, err)
+	}
+}
+
+// attached is renewable plus one attached slot renewal whose participant the
+// Store still holds under the sealed ceiling.
+func attached(t *testing.T) (*harness, *Renewal, *slot) {
+	t.Helper()
+	h := renewable(t)
+	approval := h.svc.known.Approval.Clone()
+	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main}
+	h.access = port.AccessSnapshot{Participant: &participant, Approval: &approval}
+	owner := &slot{binding: &port.TaskBinding{}, h: h}
+	renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication,
+		Host: port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
+		Seal: port.ConnectorExecutionCeiling{Participant: participant.Clone(), Approval: approval.Clone()}}
+	h.svc.renewal = renewal
+	return h, renewal, owner
+}
+
+// A slot refresh qualifies its original participant before the claim and
+// checks the slot's own currentness at planning, qualification, publication
+// and after the commit, never taking the root gates itself.
+func TestRefreshRenewsTheAttachedSlot(t *testing.T) {
+	h, renewal, owner := attached(t)
+	if _, err := h.svc.Refresh(context.Background(), RefreshCommand{Renewal: renewal}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.participants) != 1 || h.participants[0] != "participant" || owner.calls != 4 || len(h.claimed) != 1 || h.published != 1 ||
+		h.svc.known.RefreshCount != 1 || h.svc.unknown {
+		t.Fatal(h.participants, owner.calls, h.claimed, h.published, h.svc.known.RefreshCount)
+	}
+}
+
+// A slot whose participant, consent or attachment no longer matches claims
+// and writes nothing.
+func TestRefreshRefusesAnUnqualifiedSlot(t *testing.T) {
+	for name, edit := range map[string]func(*harness, *Renewal, *slot){
+		"no participant": func(h *harness, _ *Renewal, _ *slot) { h.access.Participant = nil },
+		"no approval":    func(h *harness, _ *Renewal, _ *slot) { h.access.Approval = nil },
+		"participant ceiling": func(h *harness, _ *Renewal, _ *slot) {
+			h.access.Participant.Grant.AuthorityID = "other"
+		},
+		"approval policy": func(h *harness, _ *Renewal, _ *slot) { h.access.Approval.Commands = authority.WorkspaceCommands },
+		"detached during qualification": func(h *harness, _ *Renewal, _ *slot) {
+			h.onSnapshot = func() { h.svc.renewal = nil }
+		},
+		"no connector generation": func(_ *harness, r *Renewal, _ *slot) { r.Host.ConnectorGeneration = 0 },
+		"not the attached slot":   func(h *harness, _ *Renewal, _ *slot) { h.svc.renewal = &Renewal{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, renewal, owner := attached(t)
+			edit(h, renewal, owner)
+			out, err := h.svc.Refresh(context.Background(), RefreshCommand{Renewal: renewal})
+			if out != nil || err == nil || len(h.claimed) != 0 || len(h.renewed) != 0 || h.svc.unknown || h.svc.known.RefreshCount != 0 {
+				t.Fatal(out, err, h.claimed, h.renewed, h.svc.unknown)
+			}
+		})
+	}
+}
+
+// A withdrawal, a replaced record, a lost consent or an observation that is no
+// longer fresh when the Store asks to publish refuses before the write. The
+// Store classifies that refusal, so the root stays known.
+func TestRefreshThatCrossesBeforePublicationWritesNothing(t *testing.T) {
+	refused := authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+	for name, cross := range map[string]func(*harness){
+		"withdrawn": func(h *harness) {
+			if _, err := h.svc.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+				panic(err)
+			}
+		},
+		"replaced record": func(h *harness) { copy := *h.svc.known; h.svc.known = &copy },
+		"not renewable":   func(h *harness) { h.svc.known.Renewable = false },
+		"stale": func(h *harness) {
+			h.now = renewalNow.Add(authority.ApprovalRefreshObservationAge + time.Millisecond)
+		},
+		"clock moved back": func(h *harness) { h.now = renewalNow.Add(-time.Millisecond) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			h.preRefusal = refused
+			h.afterClaim = func() { cross(h) }
+			out, err := h.svc.Refresh(context.Background(), RefreshCommand{})
+			if out != nil || !errors.Is(err, refused) || len(h.claimed) != 1 || h.published != 0 || h.svc.unknown ||
+				h.svc.known.Current != nil || h.svc.known.RefreshCount != 0 {
+				t.Fatal(out, err, h.claimed, h.published, h.svc.unknown)
+			}
+		})
+	}
+}
+
+// The observation's age is checked again before the claim: a slow participant
+// qualification spends no operation ID. The limit itself is still fresh.
+func TestRefreshExpiresItsObservationBeforeTheClaim(t *testing.T) {
+	for name, tc := range map[string]struct {
+		age   time.Duration
+		claim int
+	}{
+		"limit":   {authority.ApprovalRefreshObservationAge, 1},
+		"expired": {authority.ApprovalRefreshObservationAge + time.Millisecond, 0},
+		"back":    {-time.Millisecond, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, renewal, _ := attached(t)
+			h.onSnapshot = func() { h.now = renewalNow.Add(tc.age) }
+			_, err := h.svc.Refresh(context.Background(), RefreshCommand{Renewal: renewal})
+			if (err == nil) != (tc.claim == 1) || len(h.claimed) != tc.claim || len(h.renewed) != tc.claim || h.svc.unknown {
+				t.Fatal(err, h.claimed, h.renewed)
+			}
+		})
+	}
+}
+
+// A withdrawal after the acknowledged write keeps the known commit and
+// refuses the refresh without making the root unknown.
+func TestRefreshThatCrossesAfterTheCommitKeepsItKnown(t *testing.T) {
+	h := renewable(t)
+	h.afterRenew = func() {
+		if _, err := h.svc.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := h.svc.Refresh(context.Background(), RefreshCommand{})
+	if out != nil || !errors.Is(err, errUnavailable) || h.svc.unknown || h.svc.known.Current == nil || h.svc.known.RefreshCount != 1 {
+		t.Fatal(out, err, h.svc.unknown, h.svc.known.RefreshCount)
+	}
+}
+
+// The readback must show exactly the acknowledged effect on the same record;
+// anything else leaves the root unknown and records no renewal.
+func TestRefreshPoisonsOnAnUnconfirmedReadback(t *testing.T) {
+	type read struct {
+		status   port.ApprovalStatus
+		approval *authority.Approval
+	}
+	for name, edit := range map[string]func(*harness, *read){
+		"absent":     func(_ *harness, r *read) { r.status.ApprovalPresent = false },
+		"no value":   func(_ *harness, r *read) { r.approval = nil },
+		"revision":   func(_ *harness, r *read) { r.status.Revision = 4 },
+		"generation": func(_ *harness, r *read) { r.status.Generation = 4 },
+		"policy":     func(_ *harness, r *read) { r.approval.Commands = authority.WorkspaceCommands },
+		"expiry":     func(_ *harness, r *read) { r.approval.ExpiresAt = r.approval.ExpiresAt.Add(time.Millisecond) },
+		"count":      func(h *harness, _ *read) { h.svc.known.RefreshCount = ^uint64(0) },
+		"ended": func(h *harness, _ *read) {
+			h.onOwner = func(ctx context.Context) {
+				if h.ownerReads == 2 {
+					h.timers.expire()
+					<-ctx.Done()
+				}
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			owner := h.owner
+			h.owner = func(n int) (port.ApprovalStatus, *authority.Approval) {
+				status, approval := owner(n)
+				r := read{status, approval}
+				if n == 2 {
+					edit(h, &r)
+				}
+				return r.status, r.approval
+			}
+			count := h.svc.known.RefreshCount
+			_, err := h.svc.Refresh(context.Background(), RefreshCommand{})
+			if !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known.Current != nil ||
+				(name != "count" && h.svc.known.RefreshCount != count) {
+				t.Fatal(err, h.svc.unknown, h.svc.known.Current, h.svc.known.RefreshCount)
+			}
+		})
+	}
+}
+
+// The readback outlives the caller: an ended refresh context after the
+// acknowledged write still records it, and only then refuses the caller.
+func TestRefreshReadsBackAfterItsCallerEnds(t *testing.T) {
+	h := renewable(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.afterRenew = cancel
+	if _, err := h.svc.Refresh(ctx, RefreshCommand{}); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
+	}
+	if h.svc.known.RefreshCount != 1 || h.svc.unknown {
+		t.Fatal(h.svc.known.RefreshCount, h.svc.unknown)
+	}
+}
+
+// A bounded refresh leaves no goroutine or timer behind, whether it renews,
+// refuses or fails: both watchers are joined before Refresh returns. The
+// bubble fails the test when a goroutine outlives it.
+func TestRefreshJoinsItsWatchers(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit   func(*harness)
+		timers int
+	}{
+		"renews":  {timers: 2},
+		"refuses": {edit: func(h *harness) { h.svc.retiring = true }, timers: 1},
+		"poisons": {edit: func(h *harness) { h.renewErr = errStatus }, timers: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := renewable(t)
+				if tc.edit != nil {
+					tc.edit(h)
+				}
+				_, _ = h.svc.Refresh(context.Background(), RefreshCommand{Bound: 5 * time.Second})
+				if len(h.timers.bounds) != tc.timers || h.timers.stopped != tc.timers {
+					t.Fatal(h.timers.bounds, h.timers.stopped)
+				}
+			})
+		})
 	}
 }
