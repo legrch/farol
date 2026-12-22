@@ -50,7 +50,7 @@ func TestArchivedRefusesAnAbsentOrForeignArchive(t *testing.T) {
 		t.Fatal(files, err)
 	}
 	recoveryRoot(t, parent.Path, "chat-retired-op")
-	if files, err := (Archive{Rules: handoffpolicy.RecordValidator{}}).Archived(context.Background(), in); files != nil || err == nil {
+	if files, err := NewArchive(handoffpolicy.RecordValidator{}).Archived(context.Background(), in); files != nil || err == nil {
 		t.Fatal("foreign archive accepted", files, err)
 	}
 }

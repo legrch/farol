@@ -596,7 +596,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 	dependencies := chatInspection()
 	switch stop {
 	case "before-attempt":
-		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{Rules: chathandoff.RecordValidator{}}, Recorders: stoppingRecorders{}, Rules: chatinspection.Rules{BuildID: BuildID}, Now: time.Now})
+		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.NewStores(chathandoff.RecordValidator{}), Recorders: stoppingRecorders{}, Rules: chatinspection.Rules{BuildID: BuildID}, Now: time.Now})
 		dependencies.Record = service.Record
 	case "before-reply":
 		record := dependencies.Record

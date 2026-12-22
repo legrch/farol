@@ -66,7 +66,7 @@ func chatComputerInspection() chatport.ComputerInspection {
 // chatRecovery composes Chat's closed-profile and preserved-profile recovery
 // commands over their Chat-owned ports and the Computer inspection peer.
 func chatRecovery() recoverycommand.Dependencies {
-	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{Rules: chathandoff.RecordValidator{}}, Archive: recoverynative.Archive{Rules: chathandoff.RecordValidator{}}, Stores: recoverynative.Stores{Rules: chathandoff.RecordValidator{}}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interrupted.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
+	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewJournals(chathandoff.RecordValidator{}), Archive: recoverynative.NewArchive(chathandoff.RecordValidator{}), Stores: recoverynative.NewStores(chathandoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interrupted.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
 	preserved := chatPreservation()
 	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, Observe: preserved.Observe, Discover: preserved.Discover, Preserve: preserved.Preserve, BuildID: BuildID, Now: time.Now}
 }
@@ -77,14 +77,14 @@ func chatRecovery() recoverycommand.Dependencies {
 // codes.
 func chatInspection() inspectioncommand.Dependencies {
 	rules := chatinspection.Rules{Valid: recoverynative.Profiles{}.Valid, ValidID: desktop.ValidID, BuildID: BuildID}
-	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{Rules: chathandoff.RecordValidator{}}, Handoffs: recoverynative.TerminatedHandoffs{Rules: chathandoff.RecordValidator{}}, Stores: recoverynative.Stores{Rules: chathandoff.RecordValidator{}}, Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
+	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewJournals(chathandoff.RecordValidator{}), Handoffs: recoverynative.NewTerminatedHandoffs(chathandoff.RecordValidator{}), Stores: recoverynative.NewStores(chathandoff.RecordValidator{}), Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
 	return inspectioncommand.Dependencies{State: service.State, Terminated: service.Terminated, Record: service.Record, Admissible: rules.Terminated, BuildID: BuildID, Now: time.Now}
 }
 
 // chatPreservation composes Chat's preserved-profile recovery service over its
 // Chat-owned ports and the Computer inspection peer.
 func chatPreservation() *preservation.Service {
-	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.PreservedJournals{Rules: chathandoff.RecordValidator{}}, Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.Stores{Rules: chathandoff.RecordValidator{}}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(chathandoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
 }
 
 // composeSession builds the one close of this fresh session. Only a fresh

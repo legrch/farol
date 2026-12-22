@@ -35,15 +35,22 @@ func (f *ConsentFence) WithCurrent(ctx context.Context, b inference.Binding, ins
 	if f == nil || ctx == nil || inspect == nil || ctx.Err() != nil || b.Selection != f.selection || b.ProfileID != f.scope.ProfileID || b.BackendGeneration != f.scope.BackendGeneration || b.OwnerID != f.scope.OwnerID || b.SessionID != f.scope.SessionID {
 		return inference.Withdrawn
 	}
+	// Neither port's own success proves that consent was checked: only one
+	// completed inspection does. A repeated callback never inspects again.
+	inspected, current := false, false
 	err := f.source.WithSelected(ctx, f.selection, func(observed chatport.AccountObservation) error {
 		return f.grant.WithCurrent(ctx, f.scope, f.selection.ConsentID, observed, func(approval chatport.AccountApproval) error {
-			if approval.Revision != f.selection.ConsentRevision {
+			if inspected || approval.Revision != f.selection.ConsentRevision {
+				current = false
 				return inference.Withdrawn
 			}
-			return inspect()
+			inspected = true
+			err := inspect()
+			current = err == nil
+			return err
 		})
 	})
-	if err != nil {
+	if err != nil || !current {
 		return inference.Withdrawn
 	}
 	return nil

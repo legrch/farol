@@ -708,3 +708,11 @@ func consumeOnce(s *handoff.Service, ctx context.Context, publication port.Hando
 	}
 	return out, err
 }
+
+// The retained admission keeps its handle when the queue is full too.
+func TestContinueRetainedAuthorizedKeepsTheHandleOfARefusedQueueing(t *testing.T) {
+	f := newRetainedFixture(t)
+	fillQueue(t, f.facade, f.input)
+	h, err := f.facade.ContinueRetainedAuthorized(context.Background(), f.history, "conversation", f.input, retainedGuard)
+	assertRefusedQueueing(t, h, err)
+}

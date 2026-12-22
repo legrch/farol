@@ -15,7 +15,10 @@ var limits = lifecyclerepo.Limits{Bytes: 1048576, Records: 4096}
 // Journals acquires the Chat journal claims of a recovery from the handoff,
 // lifecycle and results stores, returning their errors unchanged. Rules are the
 // handoff store's canonical record rules.
-type Journals struct{ Rules port.HandoffRules }
+type Journals struct{ rules port.HandoffRules }
+
+// NewJournals binds the record rules, so no composition can omit them.
+func NewJournals(rules port.HandoffRules) Journals { return Journals{rules: rules} }
 
 var _ port.RecoveryJournals = Journals{}
 
@@ -43,7 +46,7 @@ func (j Journals) Handoff(ctx context.Context, p port.RecoveryProfile, chat port
 	if interrupted {
 		acquire = handoffrepo.AcquireInterruptedRetirementInspection
 	}
-	lease, err := acquire(ctx, handoffRoots(p, chat, j.Rules), scope)
+	lease, err := acquire(ctx, handoffRoots(p, chat, j.rules), scope)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +77,7 @@ func (Journals) Results(ctx context.Context, chat port.RecoveryRoot, scope port.
 
 // Acknowledged acquires the acknowledged handoff claim of handoffID.
 func (j Journals) Acknowledged(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, expected port.HandoffBinding, handoffID string) (port.RecoveryAcknowledgedClaim, error) {
-	lease, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(p, chat, j.Rules), expected, handoffID)
+	lease, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(p, chat, j.rules), expected, handoffID)
 	if err != nil {
 		return nil, err
 	}
@@ -118,13 +121,18 @@ func (c resultsClaim) Observation() (port.RecoveryResultsObservation, error) {
 // PreservedJournals acquires the preservation claims of a preserved profile's
 // original Chat journals, returning the stores' errors unchanged. Rules are the
 // handoff store's canonical record rules.
-type PreservedJournals struct{ Rules port.HandoffRules }
+type PreservedJournals struct{ rules port.HandoffRules }
+
+// NewPreservedJournals binds the record rules, so no composition can omit them.
+func NewPreservedJournals(rules port.HandoffRules) PreservedJournals {
+	return PreservedJournals{rules: rules}
+}
 
 var _ port.PreservedJournals = PreservedJournals{}
 
 // Handoff acquires the handoff preservation claim.
 func (j PreservedJournals) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope) (port.PreservedHandoffClaim, error) {
-	lease, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(p, chat, j.Rules), scope)
+	lease, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(p, chat, j.rules), scope)
 	if err != nil {
 		return nil, err
 	}

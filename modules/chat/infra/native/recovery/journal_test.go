@@ -27,20 +27,20 @@ func TestJournalsReturnNoClaimOnFailure(t *testing.T) {
 	scope := port.JournalScope{ProfileID: "p1", BackendGeneration: "g"}
 	ctx := context.Background()
 	for _, interrupted := range []bool{false, true} {
-		if c, err := (Journals{Rules: handoffpolicy.RecordValidator{}}).Handoff(ctx, profile, absent, scope, interrupted); c != nil || err == nil {
+		if c, err := NewJournals(handoffpolicy.RecordValidator{}).Handoff(ctx, profile, absent, scope, interrupted); c != nil || err == nil {
 			t.Fatalf("Handoff(%v) = %v, %v", interrupted, c, err)
 		}
-		if c, err := (Journals{Rules: handoffpolicy.RecordValidator{}}).Lifecycle(ctx, absent, scope, interrupted); c != nil || err == nil {
+		if c, err := NewJournals(handoffpolicy.RecordValidator{}).Lifecycle(ctx, absent, scope, interrupted); c != nil || err == nil {
 			t.Fatalf("Lifecycle(%v) = %v, %v", interrupted, c, err)
 		}
 	}
-	if c, err := (Journals{Rules: handoffpolicy.RecordValidator{}}).Results(ctx, absent, scope); c != nil || err == nil {
+	if c, err := NewJournals(handoffpolicy.RecordValidator{}).Results(ctx, absent, scope); c != nil || err == nil {
 		t.Fatalf("Results = %v, %v", c, err)
 	}
-	if c, err := (Journals{Rules: handoffpolicy.RecordValidator{}}).Acknowledged(ctx, profile, absent, port.HandoffBinding{}, "h"); c != nil || err == nil {
+	if c, err := NewJournals(handoffpolicy.RecordValidator{}).Acknowledged(ctx, profile, absent, port.HandoffBinding{}, "h"); c != nil || err == nil {
 		t.Fatalf("Acknowledged = %v, %v", c, err)
 	}
-	if v, err := (Journals{Rules: handoffpolicy.RecordValidator{}}).Inspect(ctx, absent); v != nil || err == nil {
+	if v, err := NewJournals(handoffpolicy.RecordValidator{}).Inspect(ctx, absent); v != nil || err == nil {
 		t.Fatalf("Inspect = %v, %v", v, err)
 	}
 }
@@ -53,20 +53,20 @@ func TestPreservedJournalsReturnNoClaimOnFailure(t *testing.T) {
 	scope := port.JournalScope{ProfileID: "p1", BackendGeneration: "g"}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
-	if c, err := (PreservedJournals{Rules: handoffpolicy.RecordValidator{}}).Handoff(ctx, profile, absent, scope); c != nil || err == nil {
+	if c, err := NewPreservedJournals(handoffpolicy.RecordValidator{}).Handoff(ctx, profile, absent, scope); c != nil || err == nil {
 		t.Fatalf("Handoff = %v, %v", c, err)
 	}
-	if c, err := (PreservedJournals{Rules: handoffpolicy.RecordValidator{}}).Lifecycle(ctx, absent, scope); c != nil || err == nil {
+	if c, err := NewPreservedJournals(handoffpolicy.RecordValidator{}).Lifecycle(ctx, absent, scope); c != nil || err == nil {
 		t.Fatalf("Lifecycle = %v, %v", c, err)
 	}
-	if c, err := (PreservedJournals{Rules: handoffpolicy.RecordValidator{}}).Results(ctx, absent, scope); c != nil || err == nil {
+	if c, err := NewPreservedJournals(handoffpolicy.RecordValidator{}).Results(ctx, absent, scope); c != nil || err == nil {
 		t.Fatalf("Results = %v, %v", c, err)
 	}
-	if v, err := (PreservedJournals{Rules: handoffpolicy.RecordValidator{}}).Inspect(ctx, absent); v != nil || err == nil {
+	if v, err := NewPreservedJournals(handoffpolicy.RecordValidator{}).Inspect(ctx, absent); v != nil || err == nil {
 		t.Fatalf("Inspect = %v, %v", v, err)
 	}
 	// Without the original absolute budget nothing is acquired either.
-	if c, err := (PreservedJournals{Rules: handoffpolicy.RecordValidator{}}).Handoff(context.Background(), profile, absent, scope); c != nil || err == nil {
+	if c, err := NewPreservedJournals(handoffpolicy.RecordValidator{}).Handoff(context.Background(), profile, absent, scope); c != nil || err == nil {
 		t.Fatalf("unbounded Handoff = %v, %v", c, err)
 	}
 }
