@@ -288,6 +288,46 @@ waits for the handlers it admitted and for every registry call, also one past it
 five seconds, for at most 30 seconds. Something left then fails the step: nothing
 is retired cleanly. Giving up the live tasks is bounded the same way.
 
+### The desktop side, not used yet
+
+The product still runs `localOwner`. What a switch needs exists beside it:
+`apps/desktop/provider/remote.ts` is a `RouteTurnOwner` over the bridge, and the
+provider adapter serves either owner without asking which one it has.
+
+The remote owner keeps only what has to be answered at once or what Go cannot
+see: the held threads, the response each turn is on, the epoch a Stop names and
+the codes the wire takes.
+
+- A lost answer is thrown, never turned into a refusal, and its call is not sent
+  again. A thread stays held unless an answer proves the hold gone, so it can
+  stay held until the app restarts. A turn whose `begin` answer was lost is left
+  to Go.
+- A Stop for a thread this process never heard of is `not_running`; one whose
+  epoch it has not heard is `outcome_unknown`; any other goes to the page with a
+  bound of 140 seconds.
+- Once the channel is lost no turn or summary is taken, a running page gets no
+  grant, its response ends unknown and its thread stays held.
+- Go's `Settle` takes only a started turn. One that no page was asked for ends
+  with `lost`, one claimed and never started with `refuse`; both release the
+  record.
+- A close sends `drain` and a `lost` for each turn before it waits. A response
+  already written is not ended by it; Go's own close ends those.
+
+A page run given a grant port (`ChatGptTaskObserver.grant`) asks before every
+press of Send, in the step that records the intent, and reports each permitted
+press once: `pressed`, `nothing`, `declined`, `withheld` when it did not press,
+`lost` or `unreadable` when the click's effect is not proven. A refused, lost or
+late answer presses nothing. The run reports nothing submitted only when the
+owner took every report. A Stop of such a turn answers `cancelled` only once
+every grant asked for it is reported, waiting at most one page call, and
+`outcome_unknown` otherwise. A run without the port makes the same page calls as
+before.
+
+The page numbers every page turn with its own epoch, which never leaves the
+desktop. An admitted turn may also carry the owner's epoch;
+`cancelActiveTask({ owner })` compares only with that one, and a plain number
+only with the page's.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
