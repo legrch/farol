@@ -12,6 +12,7 @@ import (
 // was opened by. Linux gives less than Darwin's F_GETPATH on one point: on a
 // case-folding directory the kernel may answer with the spelling it was asked
 // for. The case-sensitive filesystems Linux tests run on have no such aliases.
+// This limit has to be closed before Linux becomes a product platform.
 // An answer that does not fit the buffer may be cut short and is refused.
 func (Native) PhysicalPath(fd int) (string, error) {
 	var path [4097]byte

@@ -19,15 +19,21 @@ func profileBase(t *testing.T) string {
 	if err := os.MkdirAll(parent, 0700); err != nil {
 		t.Fatal(err)
 	}
-	base, err := os.MkdirTemp(parent, "profile-")
+	outer, err := os.MkdirTemp(parent, "profile-")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Rows rename the base and leave it under the new name; removing what
+	// encloses it takes that too.
 	t.Cleanup(func() {
-		if err := os.RemoveAll(base); err != nil {
+		if err := os.RemoveAll(outer); err != nil {
 			t.Error(err)
 		}
 	})
+	base := filepath.Join(outer, "base")
+	if err := os.Mkdir(base, 0700); err != nil {
+		t.Fatal(err)
+	}
 	return base
 }
 

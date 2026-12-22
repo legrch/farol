@@ -136,6 +136,13 @@ func TestTaskReadScratchNativeOpensAndKeepsItsDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := New(parent)
+	joins := Joined{OriginalClientExit: true, ReadHandlersDrained: true}
+	// Close is one decision, so after the one below this only repeats its result.
+	t.Cleanup(func() {
+		if _, err := q.Close(context.Background(), joins); err != nil {
+			t.Error(err)
+		}
+	})
 	root, err := q.Open(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +150,7 @@ func TestTaskReadScratchNativeOpensAndKeepsItsDirectory(t *testing.T) {
 	if filepath.Dir(root.Path) != parent || root.Mode != 0700 || root.OwnerUID != uint32(os.Geteuid()) {
 		t.Fatalf("scratch = %+v", root)
 	}
-	r, err := q.Close(context.Background(), Joined{OriginalClientExit: true, ReadHandlersDrained: true})
+	r, err := q.Close(context.Background(), joins)
 	if err != nil || !r.Released || !r.Qualified || r.Child != root {
 		t.Fatal(r, err)
 	}
