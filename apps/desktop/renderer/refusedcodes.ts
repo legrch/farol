@@ -73,6 +73,10 @@ export const refusedCodes = [
   "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID",
   "EMPTY_RECOVERY_INSPECTION_REFUSED",
   "PREPARED_EMPTY_INSPECTION_REFUSED",
+  // The fresh session claim refuses its input before it opens anything, and
+  // a platform without the claim opens nothing.
+  "FRESH_SESSION_INPUT_INVALID",
+  "FRESH_SESSION_UNSUPPORTED",
   // The native state and terminated-profile inspections only observe; invalid
   // input or a refusal changes nothing.
   "NATIVE_STATE_INSPECTION_INPUT_INVALID",
@@ -1091,6 +1095,9 @@ export const refusedCodes = [
   "TASK_NOT_RUNNING",
   "TASK_OPERATION_CONFLICT",
   "TASK_PROVIDER_REPORTED",
+  "TASK_READ_SCRATCH_CLOSED",
+  "TASK_READ_SCRATCH_INVALID",
+  "TASK_READ_SCRATCH_UNSUPPORTED",
   "TASK_REQUEST_CANCELLED",
   "TASK_RESERVATION_UNAVAILABLE",
   "TASK_ROUTE_BUSY",

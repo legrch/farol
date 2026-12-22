@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package boot
+package fresh
 
 import (
 	"context"
@@ -9,76 +9,22 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sync"
 
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/kernel/domain/id"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
-// Fresh sessions never reopen an old Chat journal. The current Computer owner
-// is already held by NewNativeRuntime; these additional permanent claims also
-// exclude standalone old Chat writers. No old bytes, claim or marker is reset.
-type freshSession struct {
-	mu         sync.RWMutex
-	root       NativeRoot
-	held       []*os.File
-	names      []string
-	identities []unix.Stat_t
-	closed     bool
-	closeErr   error
-}
-
-func (s *freshSession) verify() error {
-	if s == nil {
-		return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.verifyHeld()
-}
-func (s *freshSession) verifyHeld() error {
-	if s.closed {
-		return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
-	}
-	for n, f := range s.held {
-		canonical, err := filepath.EvalSymlinks(s.names[n])
-		if err != nil || canonical != s.names[n] {
-			return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
-		}
-		var fd, named unix.Stat_t
-		if unix.Fstat(int(f.Fd()), &fd) != nil || unix.Lstat(s.names[n], &named) != nil || fd.Dev != s.identities[n].Dev || fd.Ino != s.identities[n].Ino || named.Dev != fd.Dev || named.Ino != fd.Ino || fd.Uid != uint32(os.Geteuid()) || fd.Mode != s.identities[n].Mode || (uint32(fd.Mode)&unix.S_IFMT == unix.S_IFREG && fd.Nlink != 1) {
-			return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
-		}
-	}
-	return nil
-}
-func (s *freshSession) close() error {
-	if s == nil {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return s.closeErr
-	}
-	var failures []error
-	failures = append(failures, s.verifyHeld())
-	for n := len(s.held) - 1; n >= 0; n-- {
-		failures = append(failures, s.held[n].Close())
-	}
-	s.held = nil
-	s.closed = true
-	s.closeErr = errors.Join(failures...)
-	return s.closeErr
-}
-
-func acquireFreshSession(ctx context.Context, original NativeRoot, generation string) (*freshSession, error) {
-	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(generation) {
+// Acquire claims root for one new session and creates its Chat root. Either
+// every claim is held on return or none is. The caller holds generation to the
+// wire "id" rule; the check here is only the floor of an opaque identifier.
+func Acquire(ctx context.Context, original profile.Root, generation string) (*Session, error) {
+	if ctx == nil || ctx.Err() != nil || !id.Valid(generation) {
 		return nil, errors.New("FRESH_SESSION_INPUT_INVALID")
 	}
-	s := &freshSession{}
-	fail := func() (*freshSession, error) {
-		return nil, errors.Join(errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED"), s.close())
+	s := &Session{}
+	fail := func() (*Session, error) {
+		return nil, errors.Join(errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED"), s.Close())
 	}
 	hold := func(name string, create bool, directory bool) error {
 		flags := unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
@@ -165,11 +111,11 @@ func acquireFreshSession(ctx context.Context, original NativeRoot, generation st
 			}
 		}
 	}
-	if ctx.Err() != nil || s.verify() != nil {
+	if ctx.Err() != nil || s.Verify() != nil {
 		return fail()
 	}
-	id := sha256.Sum256([]byte(generation))
-	parent := filepath.Join(original.Path, "fresh-"+hex.EncodeToString(id[:]))
+	digest := sha256.Sum256([]byte(generation))
+	parent := filepath.Join(original.Path, "fresh-"+hex.EncodeToString(digest[:]))
 	// Exclusive append-only names: failed initialization is retained, never reused.
 	if os.Mkdir(parent, 0700) != nil {
 		return fail()
@@ -187,8 +133,8 @@ func acquireFreshSession(ctx context.Context, original NativeRoot, generation st
 		}
 	}
 	st := s.identities[len(s.identities)-3]
-	s.root = NativeRoot{Path: chat, ProfileID: original.ProfileID, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
-	if ctx.Err() != nil || s.verify() != nil {
+	s.root = profile.Root{Path: chat, ProfileID: original.ProfileID, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
+	if ctx.Err() != nil || s.Verify() != nil {
 		return fail()
 	}
 	return s, nil

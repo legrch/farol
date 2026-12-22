@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	"github.com/legrch/farol/transport/desktop"
@@ -24,6 +25,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -63,14 +65,14 @@ type NativeRuntime struct {
 	connector                *computerConnector
 	mutations                *SettingsMutationIngress
 	settingsDelivery         *SettingsDeliveryIngress
-	settingsStore            *SettingsStoreExchange
+	settingsStore            *settingsdesktop.Exchange
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
 	closed                   atomic.Bool
 	closeOnce                sync.Once
 	closeErr                 error
 	retirement               *nativeRetirement
-	fresh                    *freshSession
+	fresh                    *fresh.Session
 	freshCloseMu             sync.Mutex
 	freshCloseAttempted      bool
 	historicalProcessUnknown bool
@@ -123,11 +125,11 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		return fail(err)
 	}
 	if launch.StartupMode == "fresh" {
-		runtime.fresh, err = acquireFreshSession(ctx, chat, generation)
+		runtime.fresh, err = fresh.Acquire(ctx, chat, generation)
 		if err != nil {
 			return fail(err)
 		}
-		chat = runtime.fresh.root
+		chat = runtime.fresh.Root()
 	}
 	journalRoot := chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	limits := chatrepo.Limits{Bytes: 1048576, Records: 4096}
@@ -226,7 +228,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 			return fail(err)
 		}
 		_, _ = runtime.mutations.selftest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: stageBaseline, Owner: runtime.stageOwner, Lifetime: lifetime})
-		runtime.settingsStore, err = NewSettingsStoreExchange(lifetime, peer)
+		runtime.settingsStore, err = settingsdesktop.NewExchange(lifetime, peer)
 		if err != nil {
 			return fail(err)
 		}
@@ -272,7 +274,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		runtime.connector.codexRead = &connectorCodexRead{hostID: launch.CodexRead.HostID, reader: selectedCodexReadFunc(runtime.ReadSelectedCodex)}
 	}
 	if runtime.fresh != nil {
-		if err := runtime.fresh.verify(); err != nil {
+		if err := runtime.fresh.Verify(); err != nil {
 			return fail(err)
 		}
 	}
@@ -344,7 +346,7 @@ func (r *NativeRuntime) closeResources() error {
 		failures = append(failures, r.retirement.repo.Close())
 	}
 	if r.fresh != nil {
-		failures = append(failures, r.fresh.close())
+		failures = append(failures, r.fresh.Close())
 	}
 	if r.profile != nil {
 		failures = append(failures, r.profile.Close())
@@ -373,7 +375,7 @@ func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 	if r.fresh == nil {
 		return merged, nil
 	}
-	admitted := func() bool { return !r.closed.Load() && r.fresh.verify() == nil }
+	admitted := func() bool { return !r.closed.Load() && r.fresh.Verify() == nil }
 	return desktop.Guard(merged, admitted, freshClaimUnconfirmed), nil
 }
 
