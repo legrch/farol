@@ -121,7 +121,16 @@ func profile(t *testing.T) (userData, state, file string) {
 	return userData, state, filepath.Join(state, "promotion.lease")
 }
 
+// typescript starts the TypeScript side. Go's test cache does not see what the
+// Node child reads, so the two sources it runs are read here as well: a change
+// to either then runs these tests again.
 func typescript(t *testing.T, executable, userData string) *peer {
+	t.Helper()
+	for _, source := range []string{"peer.mjs", "../../../apps/desktop/update/lease.ts"} {
+		if _, err := os.ReadFile(source); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return start(t, nil, executable, "peer.mjs", userData, generation)
 }
 
