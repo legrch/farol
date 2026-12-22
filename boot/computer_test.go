@@ -361,3 +361,11 @@ func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
 	root.poison()
 	refused("unknown root")
 }
+
+// A runtime without a root has no publication to close and says so.
+func TestAbsentComputerRootRefusesItsRetirementFreeze(t *testing.T) {
+	var root *ComputerIngress
+	if err := root.freezeForRetirement(context.Background()); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		t.Fatal(err)
+	}
+}

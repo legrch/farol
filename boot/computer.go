@@ -209,6 +209,9 @@ func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
 // its existing effects gate. Closure is permanent even if withdrawal or later
 // capture fails.
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
+	if err := connectordesktop.Owned(s != nil); err != nil {
+		return err
+	}
 	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
 	return err
 }
