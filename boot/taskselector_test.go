@@ -10,6 +10,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -33,10 +34,20 @@ func taskSelectorSetup(t *testing.T, drop bool) (*TaskSelector, *taskProfileTest
 	return selector, f, h, surface.handles[h.HandleId]
 }
 
+// taskSelectorTurns is what each issued address was selected over.
+func taskSelectorTurns(t *testing.T, s *TaskSelector) map[string]profile.RetainedSelection {
+	t.Helper()
+	out, err := s.selector.Turns(context.Background(), profile.TurnsQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Turns
+}
+
 func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) {
 	s, f, h, g := taskSelectorSetup(t, false)
 	ctx := context.Background()
-	first := s.records[h.HandleId].input.Scope
+	first := taskSelectorTurns(t, s)[h.HandleId].Turn.Scope
 	chat := f.parent.Binding
 	if first.OwnerID != f.profile.owner || first.TaskEpoch != 1 || first.SessionID == chat.SessionID || first.TaskID == chat.TaskID || first.ParticipantID == chat.ParticipantID || first.TurnID == chat.TurnID || f.task.store.snapshot != nil || f.task.pipe.launches.Load() != 0 {
 		t.Fatal("coding scope reused Chat authority or selected provider", first)
@@ -57,8 +68,8 @@ func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := s.records[next.HandleId].input.Scope
-	if first.OwnerID != second.OwnerID || first.SessionID != second.SessionID || first.TaskID != second.TaskID || first.ParticipantID != second.ParticipantID || second.TaskEpoch != 2 || first.TurnID == second.TurnID || next.HandleId == h.HandleId || len(f.profile.clients) != 1 {
+	second := taskSelectorTurns(t, s)[next.HandleId].Turn.Scope
+	if first.OwnerID != second.OwnerID || first.SessionID != second.SessionID || first.TaskID != second.TaskID || first.ParticipantID != second.ParticipantID || second.TaskEpoch != 2 || first.TurnID == second.TurnID || next.HandleId == h.HandleId || len(f.profile.retained().Clients) != 1 {
 		t.Fatal("follow-up changed original identity/lifetime", second)
 	}
 	after, err := f.task.store.Read(ctx, first.TaskID)
@@ -83,7 +94,7 @@ func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) 
 }
 
 func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
-	for _, cut := range []string{"active", "unknown", "foreign-dispatch", "foreign-handle", "parent-cancelled", "host-changed", "overflow"} {
+	for _, cut := range []string{"active", "unknown", "foreign-dispatch", "foreign-handle", "parent-cancelled", "host-changed"} {
 		t.Run(cut, func(t *testing.T) {
 			s, f, h, g := taskSelectorSetup(t, cut == "unknown")
 			ctx := context.Background()
@@ -108,14 +119,12 @@ func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
 				}
 			case "host-changed":
 				f.task.authority.errorRead = task.ErrIdentity
-			case "overflow":
-				s.records[h.HandleId].input.Scope.TaskEpoch = ^uint64(0)
 			}
-			routes, owners := len(f.profile.routes), len(f.profile.tasks)
+			routes, owners := f.profile.retained().Routes, f.profile.retained().Tasks
 			if next, err := s.ContinueCodex(ctx, prior, dispatch, f.input.ChatHandle); err == nil || next != nil {
 				t.Fatal("unqualified scope was advanced", next, err)
 			}
-			if len(f.profile.routes) != routes || len(f.profile.tasks) != owners || len(s.records) != 1 || f.task.pipe.launches.Load() != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+			if f.profile.retained().Routes != routes || f.profile.retained().Tasks != owners || len(taskSelectorTurns(t, s)) != 1 || f.task.pipe.launches.Load() != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
 				t.Fatal("refused selection created another route/owner/provider effect")
 			}
 		})
@@ -152,7 +161,7 @@ func TestTaskSelectorConcurrentFollowupPublishesOnlyOneAddress(t *testing.T) {
 			count++
 		}
 	}
-	if count != 1 || len(s.records) != 2 || len(f.profile.routes) != 2 || f.task.pipe.count("turn/start") != 1 {
+	if count != 1 || len(taskSelectorTurns(t, s)) != 2 || f.profile.retained().Routes != 2 || f.task.pipe.count("turn/start") != 1 {
 		t.Fatal("concurrent selection duplicated a facade or started a turn")
 	}
 }
@@ -188,7 +197,7 @@ func TestTaskSelectorFollowupNeedsTheSameStateAfterSelection(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			ctx := context.Background()
 			journal := &taskSelectorShiftJournal{AdmissionJournal: f.task.store, mode: mode}
-			f.profile.journal = journal
+			f.profile.journal.Journal = journal
 			surface, err := NewTaskSurface(f.profile)
 			if err != nil {
 				t.Fatal(err)

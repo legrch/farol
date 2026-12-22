@@ -65,8 +65,8 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 		return time.Unix(0, f.clock.Load()).UTC()
 	}}
 	// Use the existing profile factory seam and original concrete CPU client.
-	factory := p.f.profile.newClient
-	p.f.profile.newClient = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	factory := p.f.profile.clients.New
+	p.f.profile.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		f.factories.Add(1)
 		f.grant, f.dispatch = grant, dispatch
 		client, err := factory(s, q, grant, dispatch)
@@ -93,7 +93,7 @@ func (f *taskReadSourceFixture) noAdmission(t *testing.T) {
 	if p.f.chat.journal.revision != f.chatRevision || len(p.f.chat.journal.entries) != f.chatEntries {
 		t.Fatal("read wrote the Chat journal")
 	}
-	if len(p.f.profile.tasks) != 0 || len(p.f.profile.routes) != 0 || p.f.task.store.snapshot != nil || len(p.f.task.store.ops) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || len(p.ingress.tasks) != 0 || len(p.ingress.turns) != 0 || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 {
+	if p.f.profile.retained().Tasks != 0 || p.f.profile.retained().Routes != 0 || p.f.task.store.snapshot != nil || len(p.f.task.store.ops) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || len(p.ingress.tasks) != 0 || len(p.ingress.turns) != 0 || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 {
 		t.Fatal("read adopted Task ownership, admission, journal or provider effects")
 	}
 }
@@ -111,9 +111,9 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication
 	// A read needs neither an accessible Chat owner nor a Task journal port.
-	p.f.profile.chat, p.f.profile.journal = nil, nil
+	p.f.profile.chat, p.f.profile.journal.Journal = nil, nil
 	r := f.selectReader(t)
-	if f.factories.Load() != 1 || f.clocks.Load() != 0 || f.verifier.calls.Load() != 0 || p.f.task.pipe.launches.Load() != 0 || len(p.f.task.pipe.methods()) != 0 || len(p.f.profile.clients) != 1 {
+	if f.factories.Load() != 1 || f.clocks.Load() != 0 || f.verifier.calls.Load() != 0 || p.f.task.pipe.launches.Load() != 0 || len(p.f.task.pipe.methods()) != 0 || len(p.f.profile.retained().Clients) != 1 {
 		t.Fatal("construction performed clock, qualification, provider or extra-client work")
 	}
 	if !errors.Is(f.dispatch(context.Background(), task.Intent{}), task.ErrUnsupported) {
@@ -121,16 +121,16 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 	}
 	// The original fixed grant still uses fresh authority outside the mutex.
 	f.verifier.hook = func(context.Context) error {
-		if !p.f.profile.mu.TryLock() {
+		if !p.f.profile.gate.TryLock() {
 			t.Error("authority awaited under profile mutex")
 			return task.ErrUnavailable
 		}
-		p.f.profile.mu.Unlock()
+		p.f.profile.gate.Unlock()
 		return nil
 	}
 	for _, include := range []bool{false, true, false} {
 		out, err := r.Read(context.Background(), selectedthread.Request{IncludeResult: include})
-		if err != nil || out == nil || out.Lifecycle != controlct.Completed || out.Retained || out.Source != "stored" || out.Snapshot != "non_atomic" || out.ResultEvidence != "provider_history" || out.Selection != p.f.profile.read.selected {
+		if err != nil || out == nil || out.Lifecycle != controlct.Completed || out.Retained || out.Source != "stored" || out.Snapshot != "non_atomic" || out.ResultEvidence != "provider_history" || out.Selection != p.f.profile.retained().Read.Selected.(selectedthread.Selection) {
 			t.Fatal("original stored read failed", out, err)
 		}
 		want := ""
@@ -185,7 +185,7 @@ func TestTaskReadSourceMissingPrerequisitesHaveNoClient(t *testing.T) {
 			if r, err := p.SelectPublishedCodexRead(ctx, input); err == nil || r != nil {
 				t.Fatal("missing prerequisite selected a client", mode, err)
 			}
-			if f.factories.Load() != 0 || len(f.publication.f.profile.clients) != 0 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 || f.publication.f.task.pipe.launches.Load() != 0 {
+			if f.factories.Load() != 0 || len(f.publication.f.profile.retained().Clients) != 0 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 || f.publication.f.task.pipe.launches.Load() != 0 {
 				t.Fatal("rejected selection performed construction or IO")
 			}
 			f.noAdmission(t)
@@ -224,7 +224,7 @@ func TestTaskReadSourceConcurrentSelectionAndReadsShareOriginal(t *testing.T) {
 		}
 		original = r
 	}
-	if original == nil || f.factories.Load() != 1 || len(f.publication.f.profile.clients) != 1 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 {
+	if original == nil || f.factories.Load() != 1 || len(f.publication.f.profile.retained().Clients) != 1 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 {
 		t.Fatal("concurrent inert claim did not preserve one original")
 	}
 	readErrors := make(chan error, count)
@@ -456,9 +456,9 @@ func TestTaskReadSourceLostClientStaysSticky(t *testing.T) {
 func TestTaskReadSourceCloseOwnsClaimAndFencesReader(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication.f.profile
-	factory := p.newClient
+	factory := p.clients.New
 	claimed, release := make(chan struct{}), make(chan struct{})
-	p.newClient = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	p.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		client, err := factory(s, q, grant, dispatch)
 		close(claimed)
 		<-release // Test-only hold inside the otherwise inert production factory.
@@ -485,7 +485,7 @@ func TestTaskReadSourceCloseOwnsClaimAndFencesReader(t *testing.T) {
 	if err := <-closed; err != nil {
 		t.Fatal(err)
 	}
-	if len(p.clients) != 1 || p.clients[f.client] == "" || f.publication.f.closed.Load() != 1 {
+	if len(p.retained().Clients) != 1 || p.retained().Clients[f.client] == "" || f.publication.f.closed.Load() != 1 {
 		t.Fatal("Close lost an original client or journal lifetime")
 	}
 	requireTaskReadRefusal(t, result.reader)
@@ -504,8 +504,8 @@ func TestTaskReadSourceCloseOwnsClaimAndFencesReader(t *testing.T) {
 func TestTaskReadSourceFailedFactoryRetainsAndClosesOriginal(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication.f.profile
-	factory := p.newClient
-	p.newClient = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	factory := p.clients.New
+	p.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		client, _ := factory(s, q, grant, dispatch)
 		return client, task.ErrUnknown
 	}
@@ -514,7 +514,7 @@ func TestTaskReadSourceFailedFactoryRetainsAndClosesOriginal(t *testing.T) {
 			t.Fatal("failed original factory was adopted", r, err)
 		}
 	}
-	if f.factories.Load() != 1 || len(p.clients) != 1 || p.clients[f.client] == "" {
+	if f.factories.Load() != 1 || len(p.retained().Clients) != 1 || p.retained().Clients[f.client] == "" {
 		t.Fatal("failed claim lost ownership or reconstructed original")
 	}
 	if err := p.Close(context.Background()); err != nil {
@@ -529,8 +529,8 @@ func TestTaskReadSourceFailedFactoryRetainsAndClosesOriginal(t *testing.T) {
 func TestTaskReadSourceReaderCompositionFailureKeepsClaimOwned(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication.f.profile
-	factory := p.newClient
-	p.newClient = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	factory := p.clients.New
+	p.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		// An invalid factory result must not escape or get orphaned when the
 		// existing reader constructor rejects its crossed immutable binding.
 		s.Binding.Effort = "low"
@@ -542,7 +542,7 @@ func TestTaskReadSourceReaderCompositionFailureKeepsClaimOwned(t *testing.T) {
 			t.Fatal("crossed original client escaped failed reader composition", r, err)
 		}
 	}
-	if f.factories.Load() != 1 || len(p.clients) != 1 || p.clients[f.client] == "" || p.read.reader != nil {
+	if f.factories.Load() != 1 || len(p.retained().Clients) != 1 || p.retained().Clients[f.client] == "" || p.retained().Read.Reader != nil {
 		t.Fatal("reader composition failure lost ownership or reconstructed client")
 	}
 	if err := p.Close(context.Background()); err != nil {
@@ -593,7 +593,7 @@ func TestTaskReadSourceProfileCloseRetainsLateOriginalLaunchUncertainty(t *testi
 	b := &taskReadClosingBoundary{pipe: f.publication.f.task.pipe, started: make(chan struct{}), cancelled: make(chan struct{}), released: make(chan struct{}), process: &taskReadClosingProcess{}}
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(b.released) }) })
-	p.newClient = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	p.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		f.factories.Add(1)
 		return codexclient.New(codexclient.Options{Selection: s, Followup: q, Boundary: b, Now: f.input.Now, Recheck: grant, RecheckDispatch: dispatch})
 	}

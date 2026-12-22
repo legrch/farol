@@ -88,15 +88,19 @@ type PublishedCodexTaskSource struct {
 // BeginPublishedCodex feeds the existing current-source selector from the exact
 // live publication owner. It introduces no engine, reverse RPC or disk cache.
 func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
-	if err := s.ready(ctx); err != nil {
+	selector, err := s.constructed()
+	if err != nil {
+		return nil, err
+	}
+	if err := selector.Ready(ctx); err != nil {
 		return nil, err
 	}
 	p := s.surface.profile
-	if input.Current == nil || input.Current.peer != p.peer || input.Current.ownerID != p.owner {
+	if !p.publishes(input.Current) {
 		return nil, taskRuntimeError(task.ErrIdentity)
 	}
 	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
-		if err := p.available(ctx); err != nil {
+		if err := p.Available(ctx); err != nil {
 			return codexclient.AuthoritySnapshot{}, err
 		}
 		return input.Current.currentCodexAuthority(ctx, input.HostID, input.ScratchRoot)
