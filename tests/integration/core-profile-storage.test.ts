@@ -7,7 +7,7 @@ import {
   openNativeProfileStorage,
   openExistingNativeProfileStorage,
   refuseProfileNewerThanBuild,
-} from "../../apps/desktop/bridge/profile-storage.ts";
+} from "../../apps/desktop/bridge/storage.ts";
 
 // Real disposable private filesystem only. These tests launch no Go backend,
 // browser or provider and do not establish journal retirement/reopen permission.
@@ -249,7 +249,7 @@ describe("early newer-profile probe on a real filesystem", () => {
     execFileSync(
       path.resolve("node_modules/.bin/esbuild"),
       [
-        path.resolve("apps/desktop/bridge/profile-storage.ts"),
+        path.resolve("apps/desktop/bridge/storage.ts"),
         "--bundle",
         "--platform=node",
         "--format=cjs",

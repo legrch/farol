@@ -8,7 +8,7 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
   type OriginalStopSettingsPlan,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 
 // Actual sole-writer conditional-save/readback integration with disposable
 // ProductSettings bytes; Go and native Stop are separate, unexecuted owners.

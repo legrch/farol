@@ -5,20 +5,20 @@ import type {
   MessageBoxOptions,
   OpenDialogOptions,
 } from "electron";
-import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import type { AuthorityTransitionReservation } from "../host/transition";
 import type {
   DiscoveryCandidate,
   DiscoveryResult,
   ExecutableKind,
-} from "../../../src/apps/desktop/executable-discovery";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+} from "../host/discovery";
+import type { ProductConfigurationService } from "./product";
 import {
   UNTRUSTED_CANDIDATE_DIALOG,
   reverifyDiscoveredCandidate as reverifyDiscoveredCandidateImpl,
   untrustedCandidateDialogDecision,
   type ConfirmUntrustedCandidate,
 } from "../../../src/apps/desktop/reverify-discovered-candidate";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type {
   ProductSettings,
   WorkspaceRootIdentity,

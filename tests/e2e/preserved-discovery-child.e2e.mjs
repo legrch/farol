@@ -19,9 +19,7 @@ async function run() {
   const output = path.join(root, "_output/tests/preserved-discovery-child.cjs");
   await fs.mkdir(path.dirname(output), { recursive: true });
   buildSync({
-    entryPoints: [
-      path.join(root, "apps/desktop/bridge/preserved-inspection-child.ts"),
-    ],
+    entryPoints: [path.join(root, "apps/desktop/bridge/inspection.ts")],
     outfile: output,
     bundle: true,
     platform: "node",

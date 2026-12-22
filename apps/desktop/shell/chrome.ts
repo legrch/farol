@@ -5,12 +5,9 @@ import type {
   NativeImage,
   Rectangle,
 } from "electron";
-import type { WindowOpenOutcome } from "../../../src/apps/desktop/lifecycle-policy";
-import type {
-  StartupSplash,
-  StartupSplashOptions,
-} from "../../../src/apps/desktop/startup-splash";
-import type { NavigationShortcuts } from "../../../src/pkg/ipc/navigation-shortcuts";
+import type { WindowOpenOutcome } from "../window/policy";
+import type { StartupSplash, StartupSplashOptions } from "../window/splash";
+import type { NavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 import { ABOUT_PANEL_SIZE, DesktopAboutPanel } from "../about-panel";
 import { DesktopUpdatesPanel } from "../updates-panel";
 import { aboutCommand, applicationMenu } from "./menu";

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resumeComputerConnector } from "../../../src/apps/desktop/connector-resume-policy";
+import { resumeComputerConnector } from "./resumption";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
 import { startConnectorResume, type ConnectorResumePorts } from "./resume";

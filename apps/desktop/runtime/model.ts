@@ -6,7 +6,7 @@ import type {
   desktopCodexConfigPath,
   DesktopEnvironment,
   DesktopIdentity,
-} from "../../../src/apps/desktop/desktop-environment";
+} from "../host/settings";
 import type { FarolModelProviderSpec } from "../../../src/apps/desktop/farol-model-config-block";
 import type { detectCodexHostPresence } from "../../../src/apps/desktop/farol-model-host-presence";
 import type {
@@ -14,7 +14,7 @@ import type {
   FarolModelLifecycleStatus,
 } from "../../../src/apps/desktop/farol-model-lifecycle";
 import type { FarolModelRuntimeState } from "../../../src/apps/desktop/farol-model-runtime-state";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 
 // The model route's small readers and the Codex host path helpers. Main keeps
 // every owner: each `let` there is a late getter here, the identity and the

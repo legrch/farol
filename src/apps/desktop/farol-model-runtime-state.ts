@@ -8,7 +8,7 @@ import path from "node:path";
 // across launches, and a liveness marker the shipped token helper reads to
 // tell "Farol is running" from "Farol is not running" without a network
 // round trip. Every file here is 0600, inside a 0700 root this process owns
-// — the same shape `connector-key-store.ts` uses for the tunnel credential.
+// — the same shape `connector/key.ts` uses for the tunnel credential.
 
 const TOKEN_FILE = "model-endpoint-token";
 const PORT_FILE = "model-endpoint-port";

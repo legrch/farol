@@ -14,7 +14,7 @@ import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
 import {
   ConnectorProcessBridge,
   connectorProcessMethods,
-} from "../../apps/desktop/bridge/connector-process.ts";
+} from "../../apps/desktop/bridge/process.ts";
 import {
   SocketConnectorClient,
   type ConnectorSocket,

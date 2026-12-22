@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
-import { confirmSeparateAppVerificationAttempt } from "../../../src/apps/desktop/connector-app-verification-attempt";
-import { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";
+import { confirmSeparateAppVerificationAttempt } from "./attempt";
+import { connectorVerificationProof } from "./proof";
 import { channels } from "../../../src/pkg/ipc/channels";
 import {
   fixtureBuildId,

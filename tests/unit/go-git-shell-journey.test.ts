@@ -9,7 +9,7 @@ import {
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration.ts";
+} from "../../apps/desktop/configuration/product.ts";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval.ts";
 
 describe("package Git witness original admission evidence", () => {

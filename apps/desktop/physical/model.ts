@@ -1,4 +1,4 @@
-import type { ChatGptAccountObservation } from "../chatgpt-account-probe";
+import type { ChatGptAccountObservation } from "../chat/account";
 import type {
   ChatGptPhysicalApi,
   PhysicalBinding,
@@ -8,7 +8,7 @@ import type {
   PhysicalPrevious,
   PhysicalObservedSelection,
   PhysicalSelection,
-} from "../chatgpt-physical-api";
+} from "./api";
 
 export type PhysicalPageRequiredControls =
   PhysicalSelection["requiredControls"];

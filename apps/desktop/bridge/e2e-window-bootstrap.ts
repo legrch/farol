@@ -1,10 +1,7 @@
 import { app, BrowserWindow } from "electron";
 import { writeSync } from "node:fs";
-import {
-  desktopAppDataPath,
-  desktopEnvironment,
-} from "../../../src/apps/desktop/desktop-environment.ts";
-import { parsePreviewWindowMode } from "../../../src/apps/desktop/window-placement.ts";
+import { desktopAppDataPath, desktopEnvironment } from "../host/settings.ts";
+import { parsePreviewWindowMode } from "../window/placement.ts";
 import {
   createE2EWindowObserver,
   E2E_WINDOW_LIFETIME_PREFIX,

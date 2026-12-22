@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { FAROL_BACKED_PRODUCT_AGENT_ENABLED } from "../../../src/apps/desktop/foundation-feature-gates";
+import { FAROL_BACKED_PRODUCT_AGENT_ENABLED } from "../host/features";
 import {
   ProductTaskCommandSchema,
   type ProductTaskCommandResult,

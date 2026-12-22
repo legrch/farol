@@ -1,11 +1,11 @@
 import {
   shouldAdoptConfigurationSnapshot,
   type ConfigurationRequestOrder,
-} from "../../../src/ui/configuration-request-order";
+} from "../../../src/ui/order";
 import {
   workspaceReadbackConfirms,
   type WorkspaceReadbackBinding,
-} from "../../../src/ui/guided-workspace-access";
+} from "../../../src/ui/workspace";
 import type {
   ConnectionStatusBootstrap,
   ConnectionStatusRead,

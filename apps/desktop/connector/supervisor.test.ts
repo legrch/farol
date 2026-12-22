@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../host/transition";
 import { channels } from "../../../src/pkg/ipc/channels";
 import {
   connectorSupervisor,

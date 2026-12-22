@@ -128,7 +128,7 @@ account/profile qualification remains open.
 | M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatStartRevokeAnyHandleHasNoBrowserIOAndPreventsSend`, `TestChatStartOutlivesFormerLifetimeAdmissionBudget` in `modules/chat/desktop/turn/{start,revoke}_test.go` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
 | M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `modules/chat/desktop/turn/start_test.go`                                                                                                                              | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
 | M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `modules/chat/desktop/turn/start_test.go`; authorized-start cases in `tests/unit/read-conversation.test.ts`                                           | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
-| Explicit confirmation                  | `tests/unit/account-observation-confirmation.test.ts` and `tests/unit/read-account-confirmation.test.ts`                                                                                                                                     | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
+| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `tests/unit/read-account-confirmation.test.ts`                                                                                                                                                  | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The assembled M07 and known-command-repeat M09 subsets use
 `go-core-startup.e2e.mjs --chat-two-turn --chat-typed --chat-history-reopen --run-native`
@@ -587,7 +587,7 @@ more names and could write the `chat-handoff.unknown` fence for that reason
 alone. The fence does not record its cause, so an existing one stays: only a
 store that is not fenced yet benefits.
 
-The host (`apps/desktop/bridge/terminal-recorder.ts`) adds a fourth stdio pipe.
+The host (`apps/desktop/bridge/recorder.ts`) adds a fourth stdio pipe.
 When the child's standard output ends, it requires exactly one LF-terminated
 strict UTF-8 line carrying the expected acknowledgement. Only for such a line
 from a child that has neither failed nor been killed does it write the received

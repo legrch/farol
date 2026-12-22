@@ -5,7 +5,7 @@ import {
   ChatGptContextSummaryDriver,
   type ChatGptContextSummaryRoutes,
   type SummaryExecutionFence,
-} from "./chatgpt-context-summary";
+} from "./chatgpt/summary";
 import {
   startCodexChatGptProvider,
   type CodexChatGptConversation,

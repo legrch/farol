@@ -1,5 +1,5 @@
-import type { ConnectionStatusView } from "../renderer/connection-status";
-import { menuBarIconState } from "../../../src/apps/desktop/menu-bar";
+import type { ConnectionStatusView } from "../renderer/status";
+import { menuBarIconState } from "./tray";
 
 // The native menu bar item at startup. Hidden tests own no visible status
 // item, so nothing is created unless `enabled`. Creation runs inside the

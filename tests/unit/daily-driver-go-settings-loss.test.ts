@@ -2,18 +2,18 @@ import { admissionFixture } from "../support/desktop-admission";
 import fs from "node:fs";
 import { parse } from "@babel/parser";
 import { expect, it, vi, type MockInstance } from "vitest";
-import { DesktopGoCore } from "../../apps/desktop/go-core-host.ts";
+import { DesktopGoCore } from "../../apps/desktop/core/host.ts";
 import { connectGoSettings } from "../../apps/desktop/core/settings.ts";
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
 import type { ConnectorHostBridge } from "../../apps/desktop/bridge/connector-host.ts";
 import type {
   SettingsStoreDriver,
   SettingsStorePump,
-} from "../../apps/desktop/bridge/settings-store.ts";
+} from "../../apps/desktop/bridge/settings.ts";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration.ts";
+} from "../../apps/desktop/configuration/product.ts";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 
 // Actual desktop composition, service, pump and connector bridge; only persistence,

@@ -3,7 +3,7 @@ import { desktopIdentity as harnessDesktopIdentity } from "../../../tooling/harn
 import { createHash, webcrypto } from "node:crypto";
 import vm from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChatGptPublicTurn } from "../../../src/apps/desktop/chatgpt-public-turn";
+import { ChatGptPublicTurn } from "../../../src/apps/desktop/chatgpt/turn";
 import {
   savedChatFollowUpScript,
   SavedChatFollowUpResultSchema,

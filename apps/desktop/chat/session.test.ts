@@ -1,7 +1,7 @@
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatGptConversationRecord } from "../../../src/apps/desktop/chatgpt-conversation-store";
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt-task-journal";
+import type { ChatGptConversationRecord } from "../../../src/apps/desktop/chatgpt/conversations";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/journal";
 import {
   createChatGptSession,
   type ChatGptSessionFailureCode,

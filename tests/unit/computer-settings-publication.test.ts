@@ -3,7 +3,7 @@ import { fixtureTaskSettingsCompare } from "../fixtures/task-settings-projection
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {
   ProductConfigurationCommandSchema,

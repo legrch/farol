@@ -1,13 +1,13 @@
-import { runAdmittedConnectorSetup } from "../connector-setup-host";
-import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { runAdmittedConnectorSetup } from "../connector/setup";
+import type { AuthorityTransitionReservation } from "../host/transition";
 import path from "node:path";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { ProductConfigurationService } from "./product";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import {
   ConnectorKeyNotReplacedError,
   connectorKeyDigest,
   type PrivateConnectorKeyStore,
-} from "../../../src/apps/desktop/connector-key-store";
+} from "../connector/key";
 import { secureMcpCredentialChangeCompletable } from "./tunnel";
 import {
   connectorRuntimeUncertain,
@@ -20,7 +20,7 @@ import {
   type SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
 import type { DesktopAdmission } from "../host/admission";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import { PollingObservationExpiredError } from "../bridge/client";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
 import type {

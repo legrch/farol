@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
-import { resolveOwnerTaskModel } from "../../src/apps/desktop/owner-config";
+} from "../../apps/desktop/configuration/product";
+import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner";
 import {
   PersistentCodexHandoff,
   type HandoffHost,

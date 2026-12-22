@@ -1,21 +1,21 @@
 import type { DesktopReservation } from "../host/admission";
 import { computerConnectorAdmission } from "../../../src/apps/desktop/summary-fence-recovery";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { SecureMcpConnectorRuntime } from "./runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { ConnectionStatusTracker } from "../connection-status";
-import { ConnectorTransportWatch } from "../connector-transport-watch";
+import { ConnectionStatusTracker } from "./status";
+import { ConnectorTransportWatch } from "./watch";
 import { observeOperation } from "../operations/observe";
-import { passiveHealthObserver } from "../operations/passive-health";
+import { passiveHealthObserver } from "../operations/health";
 import { ownerStopPresentationCurrent } from "../owner-stop-presentation";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
-} from "../renderer/connection-status";
+} from "../renderer/status";
 import {
   bindingMatches,
   transportKey,

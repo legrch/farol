@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import { TaskExecutionSettingsSchema } from "../../src/pkg/owner-config/contract";
 import {
   ProductSettingsSchema,
@@ -13,7 +13,7 @@ import {
 } from "../../src/pkg/product-settings/contract";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval";
 import { taskPolicy } from "../fixtures/task-policy";
-import type { TaskSettingsComparator } from "../../apps/desktop/bridge/task-current-settings.ts";
+import type { TaskSettingsComparator } from "../../apps/desktop/bridge/current.ts";
 
 // Application-port ordering only: memory persistence and the existing trusted
 // withdrawal/publication callback. No Go ACK, serving grant, account capability,

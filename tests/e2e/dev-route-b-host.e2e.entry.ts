@@ -7,7 +7,7 @@ export { launchCodexAppServer } from "../../src/apps/desktop/codex-app-server-pr
 export { startCodexCallerRelay } from "../../src/apps/desktop/codex-caller-relay";
 export { runCodexChatGptHostRoute } from "../../src/apps/desktop/codex-chatgpt-host-route";
 export { probeCodexHost } from "../../src/apps/desktop/codex-host-probe";
-export { discoverExecutables } from "../../src/apps/desktop/executable-discovery";
+export { discoverExecutables } from "../../apps/desktop/host/discovery";
 export {
   ROUTE_B_CHECK_PROMPT,
   runRouteBHostCheck,

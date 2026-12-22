@@ -5,13 +5,13 @@ import { connectionPresentation } from "../../../apps/desktop/renderer/connectio
 import { setupChecklist } from "./setup-navigation";
 import { connectorVerificationInFlight, setupStepCheck } from "./setup-gate";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
-import { unresolvedActions } from "../../../apps/desktop/renderer/unresolved-actions";
+import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import {
   activityCategory,
   activityGroups,
   activityGroupResult,
 } from "../../../apps/desktop/renderer/activity-presentation";
-import { connectorWorkspaceSelection } from "../../pkg/product-settings/connector-workspace-selection";
+import { connectorWorkspaceSelection } from "../../pkg/product-settings/choice";
 import { selectedConnectorApp } from "../../pkg/product-settings/connector-app-selection";
 import type { RendererFacade, WindowSnapshot } from "./contract";
 

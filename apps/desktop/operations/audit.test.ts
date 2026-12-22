@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startProcessAudit, type ProcessAuditPorts } from "./audit";
-import type {
-  ProcessAuditCollector,
-  ProcessAuditObserver,
-} from "./process-audit-collector";
+import type { ProcessAuditCollector, ProcessAuditObserver } from "./collector";
 import {
   OperationEntrySchema,
   type OperationsSnapshot,

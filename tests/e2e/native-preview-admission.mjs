@@ -20,8 +20,8 @@ import {
 import {
   FAROL_MODEL_ENABLED,
   FAROL_BACKED_PRODUCT_AGENT_ENABLED,
-} from "../../src/apps/desktop/foundation-feature-gates.ts";
-import { parsePreviewWindowMode } from "../../src/apps/desktop/window-placement.ts";
+} from "../../apps/desktop/host/features.ts";
+import { parsePreviewWindowMode } from "../../apps/desktop/window/placement.ts";
 import {
   packagedNativePaths,
   firstNativePreviewPair,

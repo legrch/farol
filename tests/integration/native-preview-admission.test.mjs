@@ -1,4 +1,4 @@
-import { desktopIdentity } from "../../src/apps/desktop/desktop-environment.ts";
+import { desktopIdentity } from "../../apps/desktop/host/settings.ts";
 import fs from "node:fs/promises";
 import { ChildProcess, execFile, fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -1116,7 +1116,7 @@ describe("hidden disposable Setup admission", () => {
     async (gate) => {
       const selected = await selection();
       vi.resetModules();
-      vi.doMock("../../src/apps/desktop/foundation-feature-gates.ts", () => ({
+      vi.doMock("../../apps/desktop/host/features.ts", () => ({
         FAROL_MODEL_ENABLED: gate === "FAROL_MODEL_ENABLED",
         FAROL_BACKED_PRODUCT_AGENT_ENABLED:
           gate === "FAROL_BACKED_PRODUCT_AGENT_ENABLED",
@@ -1132,7 +1132,7 @@ describe("hidden disposable Setup admission", () => {
           cause: { message: "NATIVE_ISOLATION_MODEL_GATE_CHANGED" },
         });
       } finally {
-        vi.doUnmock("../../src/apps/desktop/foundation-feature-gates.ts");
+        vi.doUnmock("../../apps/desktop/host/features.ts");
         vi.resetModules();
       }
     },

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { recordTerminal } from "../../apps/desktop/bridge/terminal-recorder";
+import { recordTerminal } from "../../apps/desktop/bridge/recorder";
 
 // The real host half against a real child process with real pipes. The child is
 // a stand-in for the Go command and proves nothing about its store.

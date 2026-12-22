@@ -1,4 +1,4 @@
-import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/route";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 
 // The three ChatGPT route builders: the managed route every ChatGPT surface

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PhysicalBinding } from "../chatgpt-physical-api.ts";
+import type { PhysicalBinding } from "../physical/api.ts";
 import { prepareGuard, sessionGuard, type GuardView } from "./guard.ts";
 
 const partition = "persist:farol-dev-chatgpt" as const;

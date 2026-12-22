@@ -10,7 +10,7 @@ import {
 import {
   desktopAppDataPath,
   desktopIdentity,
-} from "../../src/apps/desktop/desktop-environment";
+} from "../../apps/desktop/host/settings";
 import { selectBootIdentity } from "../../apps/desktop/host/identity";
 
 // Disposable filesystem fixtures only. Never resolves the real owner appData,

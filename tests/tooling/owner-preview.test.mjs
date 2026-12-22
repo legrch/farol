@@ -6,7 +6,7 @@ import {
   desktopEnvironment,
   desktopIdentity,
   ownerPreviewIdentity,
-} from "../../src/apps/desktop/desktop-environment.ts";
+} from "../../apps/desktop/host/settings.ts";
 import {
   assertOwnerPreviewSource,
   ownerPreviewArguments,

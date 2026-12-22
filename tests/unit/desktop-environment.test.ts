@@ -16,7 +16,7 @@ import {
   desktopIdentity,
   desktopProfileEnvironment,
   isolatedDevMcpProofAllowed,
-} from "../../src/apps/desktop/desktop-environment";
+} from "../../apps/desktop/host/settings";
 
 import { selectBootIdentity } from "../../apps/desktop/host/identity";
 

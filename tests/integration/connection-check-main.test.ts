@@ -10,8 +10,8 @@ import {
   connectionCheckDigest,
   connectionCheckRuntimeReady,
   type ExplicitConnectionCheck,
-} from "../../apps/desktop/connection-check-command.ts";
-import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/connector-check-readiness.ts";
+} from "../../apps/desktop/connector/connection.ts";
+import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness.ts";
 import {
   connectorAppBindingCurrent,
   createConnectorCheck,
@@ -19,17 +19,17 @@ import {
 import { createConnectorVerify } from "../../apps/desktop/connector/verify.ts";
 import { connectorCheckHost } from "../support/connector-check-ports.ts";
 import { connectorVerifyHost } from "../support/connector-verify-ports.ts";
-import { connectorVerificationProof } from "../../src/apps/desktop/connector-verification-proof.ts";
-import { currentConnectorAttachment } from "../../src/apps/desktop/connector-app-receipt-wait.ts";
+import { connectorVerificationProof } from "../../apps/desktop/connector/proof.ts";
+import { currentConnectorAttachment } from "../../apps/desktop/connector/wait.ts";
 import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
-import { createGoComputerMcpServer } from "../../apps/desktop/bridge/computer-mcp.ts";
+import { createGoComputerMcpServer } from "../../apps/desktop/bridge/mcp.ts";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection.ts";
-import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/connector-workspace-selection.ts";
+import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice.ts";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../src/pkg/product-settings/contract.ts";
-import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt-route.ts";
+import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/route.ts";
 import type {
   ComputerCheckPrepareRequest,
   ComputerCheckAdvanceRequest,
@@ -44,10 +44,10 @@ import {
 // These cases end when the page's wait does: the window that keeps reading the
 // receipt after it is covered by the runner's own tests, and here would only
 // make every unconfirmed case wait it out.
-vi.mock("../../apps/desktop/connection-check-command.ts", async (original) => {
+vi.mock("../../apps/desktop/connector/connection.ts", async (original) => {
   const actual =
     await original<
-      typeof import("../../apps/desktop/connection-check-command.ts")
+      typeof import("../../apps/desktop/connector/connection.ts")
     >();
   return {
     ...actual,

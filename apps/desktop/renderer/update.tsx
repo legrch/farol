@@ -19,7 +19,7 @@ import {
   updateResultMessage,
 } from "../../../src/ui/update-block-message";
 import { retainedSetupIntents } from "./intents";
-import { unresolvedActions } from "./unresolved-actions";
+import { unresolvedActions } from "./actions";
 import { Overlay } from "./overlay";
 
 const updateSheetTitles: Record<WindowSnapshot["update"]["phase"], string> = {

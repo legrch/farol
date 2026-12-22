@@ -8,7 +8,7 @@ import { Sha256HandoffRequestDigester } from "../../modules/chat/infra/native/sh
 import { PrivateWorkspaceMutationStore } from "../../modules/computer/infra/repo/private-workspace-mutation-store";
 import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/execution-fence";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
-import { selectedCodexTaskRouteLaunch } from "./secure-mcp-launch-contract";
+import { selectedCodexTaskRouteLaunch } from "../../../apps/desktop/connector/contract";
 
 export type ComputerUpdateDrainResult =
   Readonly<{ ok: true }> | Readonly<{ ok: false; code: string }>;

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ReadAccountConfirmation } from "../../apps/desktop/read-account-confirmation.ts";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import type { ChatReadIntentAccountApprove } from "../../apps/desktop/bridge/wire.ts";
-import type { BoundChatGptAccountObservation } from "../../apps/desktop/chatgpt-account-observation.ts";
+import type { BoundChatGptAccountObservation } from "../../apps/desktop/chat/observation.ts";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,

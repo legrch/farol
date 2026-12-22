@@ -1,7 +1,7 @@
 import {
   workspaceReadbackBinding,
   workspaceReadbackConfirms,
-} from "../../src/ui/guided-workspace-access";
+} from "../../src/ui/workspace";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,11 +9,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
-import {
-  allFoldersChecked,
-  folderAccessChecked,
-} from "../../src/ui/folder-access-state";
+} from "../../apps/desktop/configuration/product";
+import { allFoldersChecked, folderAccessChecked } from "../../src/ui/access";
 import {
   fixtureBuildId,
   guidedSettingsFixture,
