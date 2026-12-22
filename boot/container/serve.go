@@ -10,7 +10,6 @@ import (
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	chatroute "github.com/legrch/farol/modules/chat/app/services/route"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
@@ -19,7 +18,6 @@ import (
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	"github.com/legrch/farol/modules/chat/domain/journal"
-	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
@@ -82,8 +80,7 @@ type owners struct {
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
 	liveTasks                *registry.Service
-	turns                    *chatroute.Service
-	turnQueue                *routedesktop.Queue
+	turns                    *routedesktop.Turns
 }
 
 // NewNativeRuntime composes the native application of one checked launch over
@@ -213,13 +210,8 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
 	})
 	// wire: the owner of the live tasks. Nothing is opened until the host asks.
-	r.liveTasks, err = tasks.liveTasks(launch.State, r.buildID)
-	if err != nil {
-		return err
-	}
-	// wire: the Route B turns over those tasks. Nothing is written before a
-	// turn is admitted.
-	r.turns, r.turnQueue, err = Turns(launch.State, r.liveTasks, turnclock.System{})
+	// wire: with the Route B turns, which write nothing before an admission.
+	r.liveTasks, r.turns, err = liveTurns(tasks, launch.State, r.buildID)
 	if err != nil {
 		return err
 	}
@@ -342,9 +334,8 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 	if err := r.mutations.Retire(); err != nil {
 		return nil, err
 	}
-	// No turn is decided after this: the close ends the open host sides and joins
-	// the Stops and task writes that are out.
-	if err := routedesktop.Seal(ctx, r.turns); err != nil {
+	// No turn writes after this, or nothing is retired.
+	if err := r.turns.Seal(ctx); err != nil {
 		return nil, err
 	}
 	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
@@ -382,7 +373,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), routedesktop.Methods(r.turns, r.turnQueue), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),

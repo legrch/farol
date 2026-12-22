@@ -6,6 +6,9 @@
 // window, provider or installed profile is opened.
 //
 // ROUTE_TURN_EXPIRY_MS makes every turn's lifetime pass after that long.
+// ROUTE_TURN_FAULTS names a folder that fails the saves of the live tasks: while
+// it has a file "hold" a save waits, and with a file "unconfirmed" a save is made
+// and cannot be confirmed.
 package main
 
 import (
@@ -22,10 +25,11 @@ import (
 
 	"github.com/legrch/farol/boot/container"
 	chatclient "github.com/legrch/farol/modules/chat/app/ports/client"
-	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	chatclock "github.com/legrch/farol/modules/chat/infra/clock"
+	taskrepo "github.com/legrch/farol/modules/task/app/ports/repo"
 	owner "github.com/legrch/farol/modules/task/app/services/registry"
 	desktopadapter "github.com/legrch/farol/modules/task/desktop/registry"
+	stored "github.com/legrch/farol/modules/task/domain/registry"
 	"github.com/legrch/farol/modules/task/infra/id"
 	"github.com/legrch/farol/modules/task/infra/lease"
 	repository "github.com/legrch/farol/modules/task/infra/repos/registry"
@@ -67,9 +71,51 @@ func turnClock(expiry string) chatclient.Clock {
 	return &hurried{delay: time.Duration(millis) * time.Millisecond}
 }
 
+// faults is the live tasks' repository whose saves the folder can fail.
+type faults struct {
+	taskrepo.Registry
+	folder string
+}
+
+func (f faults) Own(ctx context.Context) (taskrepo.Owned, bool, error) {
+	owned, busy, err := f.Registry.Own(ctx)
+	if owned == nil {
+		return owned, busy, err
+	}
+	return faulty{owned, f.folder}, busy, err
+}
+
+type faulty struct {
+	taskrepo.Owned
+	folder string
+}
+
+func (f faulty) has(name string) bool {
+	_, err := os.Stat(filepath.Join(f.folder, name))
+	return f.folder != "" && err == nil
+}
+
+func (f faulty) Save(ctx context.Context, state stored.Stored, at time.Time, hold taskrepo.Hold) error {
+	for f.has("hold") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	err := f.Owned.Save(ctx, state, at, hold)
+	if err == nil && f.has("unconfirmed") {
+		return taskrepo.ErrRegistryUnknown
+	}
+	return err
+}
+
+func (f faulty) Confirm(ctx context.Context, next stored.Stored, previous *stored.Stored) error {
+	if f.has("unconfirmed") {
+		return taskrepo.ErrRegistryUnknown
+	}
+	return f.Owned.Confirm(ctx, next, previous)
+}
+
 // compose is the server and the one step that closes what it serves. Without a
 // state directory nothing has a file, as in `farol serve`.
-func compose(profile, directory, expiry string, diagnostic io.Writer) (*desktop.Server, desktop.Step, error) {
+func compose(profile, directory string, set settings, diagnostic io.Writer) (*desktop.Server, desktop.Step, error) {
 	parts := owner.Dependencies{Clock: clock.System{}, IDs: id.Random{}, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
 	state := func(build func(string) error) error {
 		if directory == "" {
@@ -78,10 +124,11 @@ func compose(profile, directory, expiry string, diagnostic io.Writer) (*desktop.
 		return build(directory)
 	}
 	err := state(func(directory string) (err error) {
-		parts.Repository, err = repository.New(filepath.Join(directory, "live-tasks"))
+		files, err := repository.New(filepath.Join(directory, "live-tasks"))
 		if err != nil {
 			return err
 		}
+		parts.Repository = faults{files, set.faults}
 		parts.Lease, err = lease.NewAdmission(directory, fixtureBuild)
 		return err
 	})
@@ -89,11 +136,11 @@ func compose(profile, directory, expiry string, diagnostic io.Writer) (*desktop.
 		return nil, nil, err
 	}
 	tasks := owner.New(parts)
-	turns, queue, err := container.Turns(state, tasks, turnClock(expiry))
+	turns, err := container.Turns(state, tasks, turnClock(set.expiry))
 	if err != nil {
 		return nil, nil, err
 	}
-	methods, err := desktop.Merge(desktopadapter.Methods(tasks), routedesktop.Methods(turns, queue))
+	methods, err := desktop.Merge(desktopadapter.Methods(tasks), turns.Methods())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -114,10 +161,13 @@ func option(args []string, name string) string {
 	return args[i+1]
 }
 
-func run(args []string, expiry string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {
+// settings are what a test asks of the fixture.
+type settings struct{ expiry, faults string }
+
+func run(args []string, set settings, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	server, closing, err := compose(option(args, "--profile"), option(args, "--state-directory"), expiry, diagnostic)
+	server, closing, err := compose(option(args, "--profile"), option(args, "--state-directory"), set, diagnostic)
 	if err != nil {
 		fmt.Fprintln(diagnostic, "fixture_composition_failed")
 		return 2
@@ -131,5 +181,6 @@ func run(args []string, expiry string, in io.ReadCloser, out io.WriteCloser, dia
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Getenv("ROUTE_TURN_EXPIRY_MS"), os.Stdin, os.Stdout, os.Stderr))
+	set := settings{expiry: os.Getenv("ROUTE_TURN_EXPIRY_MS"), faults: os.Getenv("ROUTE_TURN_FAULTS")}
+	os.Exit(run(os.Args[1:], set, os.Stdin, os.Stdout, os.Stderr))
 }

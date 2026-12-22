@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ type scripted struct {
 	errs      map[string]error
 	held      map[string]chan struct{}
 	seen      []string
+	changes   atomic.Int32
 }
 
 func (s *scripted) note(name string, detail ...any) error {
@@ -71,7 +73,7 @@ func adapted(s *scripted) *Tasks {
 	if s.errs == nil {
 		s.errs = map[string]error{}
 	}
-	return New(s)
+	return New(s, func() { s.changes.Add(1) })
 }
 
 var done = peer.TaskAnswer{Outcome: peer.TaskDone}
@@ -214,5 +216,142 @@ func TestACancelledCallerDoesNotStopTheWrite(t *testing.T) {
 	s := &scripted{}
 	if got := adapted(s).Settle(gone, peer.TaskTurn{Thread: "t"}, turn.TaskIdle); got != done {
 		t.Fatal(got)
+	}
+}
+
+// short is an adapter whose bound passes at once for a held call.
+func short(s *scripted) *Tasks {
+	a := adapted(s)
+	a.bound = 20 * time.Millisecond
+	return a
+}
+
+// settled waits for every call, also those past their bound.
+func settled(t *testing.T, a *Tasks) {
+	t.Helper()
+	deadline, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := a.Wait(deadline); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// open: Wait does not end while a call is held.
+func open(t *testing.T, a *Tasks) {
+	t.Helper()
+	deadline, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if err := a.Wait(deadline); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+}
+
+// Given up before its write, a Begin is refused and never writes: in its read,
+// whether or not the thread has a task.
+func TestABeginGivenUpInItsReadNeverWrites(t *testing.T) {
+	for _, admission := range []string{"", "old"} {
+		release := make(chan struct{})
+		s := &scripted{admission: admission, held: map[string]chan struct{}{"find": release}}
+		a := short(s)
+		if got := a.Begin(ctx, "t", 1); got != (peer.TaskBegun{Answer: unwritten}) {
+			t.Fatal(got)
+		}
+		open(t, a)
+		close(release)
+		settled(t, a)
+		if calls := s.calls(); !slices.Equal(calls, []string{"find t"}) || s.changes.Load() != 0 {
+			t.Fatal(admission, calls, s.changes.Load())
+		}
+	}
+}
+
+// Behind an earlier call of its thread, a Begin given up is not even started.
+func TestABeginGivenUpBehindAnEarlierCallNeverStarts(t *testing.T) {
+	release := make(chan struct{})
+	s := &scripted{admission: "a", held: map[string]chan struct{}{"settle": release}}
+	a := short(s)
+	if got := a.Settle(ctx, peer.TaskTurn{Thread: "t", Admission: "a", Epoch: 1}, turn.TaskIdle); got != unreadable {
+		t.Fatal(got)
+	}
+	if got := a.Begin(ctx, "t", 2); got != (peer.TaskBegun{Answer: unwritten}) {
+		t.Fatal(got)
+	}
+	close(release)
+	settled(t, a)
+	// The settlement ended after its answer, so it is announced.
+	if calls := s.calls(); !slices.Equal(calls, []string{"settle {t a 1} completed"}) || s.changes.Load() != 1 {
+		t.Fatal(calls, s.changes.Load())
+	}
+}
+
+// Past its bound inside its write, a Begin is unreadable. A thread with a task
+// names it at once; the write ends on its own and is announced.
+func TestABlockedBeginIsUnreadableAndNamed(t *testing.T) {
+	release := make(chan struct{})
+	s := &scripted{admission: "a", held: map[string]chan struct{}{"begin": release}}
+	a := short(s)
+	if got := a.Begin(ctx, "t", 1); got != (peer.TaskBegun{Answer: unreadable, Admission: "a"}) {
+		t.Fatal(got)
+	}
+	open(t, a)
+	if s.changes.Load() != 0 {
+		t.Fatal("announced before the write ended")
+	}
+	close(release)
+	settled(t, a)
+	if s.changes.Load() != 1 {
+		t.Fatal(s.changes.Load())
+	}
+}
+
+// A blocked admission names none yet: Late yields it once the write ends, and
+// nothing when the write made none.
+func TestABlockedAdmitNamesItsAdmissionLate(t *testing.T) {
+	for made, failure := range map[string]error{"new": nil, "": &contract.Failure{Unproven: true}} {
+		release := make(chan struct{})
+		s := &scripted{held: map[string]chan struct{}{"admit": release}, errs: map[string]error{"admit": failure}}
+		a := short(s)
+		got := a.Begin(ctx, "t", 1)
+		if got.Answer != unreadable || got.Admission != "" || got.Late == nil {
+			t.Fatal(got)
+		}
+		select {
+		case early := <-got.Late:
+			t.Fatal("named before the write ended", early)
+		default:
+		}
+		close(release)
+		select {
+		case admission := <-got.Late:
+			if admission != made {
+				t.Fatal(admission, made)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("never named")
+		}
+		settled(t, a)
+		if s.changes.Load() != 1 {
+			t.Fatal(s.changes.Load())
+		}
+	}
+}
+
+// Only a write that outlasted its bound is announced: none in time, and no
+// ticket, which writes nothing.
+func TestOnlyALateWriteIsAnnounced(t *testing.T) {
+	release := make(chan struct{})
+	s := &scripted{admission: "a", held: map[string]chan struct{}{"cancel": release}}
+	a := short(s)
+	task := peer.TaskTurn{Thread: "t", Admission: "a", Epoch: 1}
+	if got := a.Launch(ctx, task); got != done {
+		t.Fatal(got)
+	}
+	if got := a.StartCancel(ctx, task); got.Answer != unreadable {
+		t.Fatal(got)
+	}
+	close(release)
+	settled(t, a)
+	if s.changes.Load() != 0 {
+		t.Fatal(s.changes.Load())
 	}
 }

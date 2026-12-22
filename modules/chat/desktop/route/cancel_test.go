@@ -39,18 +39,18 @@ func TestCancelAsksTheDesktopAndAnswersWhatTheServiceDecides(t *testing.T) {
 	h.expect("stopped", stopped(asked.Request, "cancelled"), "refused route_stop_unknown")
 }
 
-// A cancel does not outlast its wait; the Stop goes on and its answer is still
-// written to the task.
+// A cancel does not outlast its wait; the Stop goes on, its answer is still
+// written to the task and that write is announced.
 func TestACancelThatOutwaitsItsStopIsUnknownAndTheStopGoesOn(t *testing.T) {
 	h := newHarness(t)
 	_, epoch := h.sent("t", "a")
-	h.adapter.cancelWait = 20 * time.Millisecond
-	h.methods = methods(h.adapter)
+	h.turns.cancelWait = 20 * time.Millisecond
 	h.expect("cancel", fmt.Sprintf(`{"thread":"t","epoch":%q}`, epoch), `{"stop":"outcome_unknown"}`)
 	h.ran("begin t,launch t,cancel t")
 	asked := h.stop()
 	h.expect("stopped", stopped(asked.Request, "cancelled"), `{}`)
 	h.ran("begin t,launch t,cancel t,cancelled t 3")
+	h.expect("next", `{}`, `{"changed":true}`)
 }
 
 func TestCancelOfNothingRunningAsksNobody(t *testing.T) {

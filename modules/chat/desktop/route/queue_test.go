@@ -137,6 +137,31 @@ func TestOnePollAtATimeTakesEachItemOnce(t *testing.T) {
 	h.expect("next", `{}`, `{}`)
 }
 
+// However many writes are announced, one changed item waits; once it is taken,
+// the next write queues another.
+func TestChangesAreOneItemUntilItIsTaken(t *testing.T) {
+	q := NewQueue()
+	q.pollWait = 20 * time.Millisecond
+	for range 100 {
+		q.Changed()
+	}
+	q.Ended(turn.Ending{Turn: 1, Round: 2, Code: turn.TurnExpired})
+	q.Changed()
+	if len(q.items) != 2 {
+		t.Fatal(q.items)
+	}
+	if item := taken(t, q); item.Changed == nil || !*item.Changed {
+		t.Fatal(item)
+	}
+	q.Changed()
+	if first, second := taken(t, q), taken(t, q); first.Ended == nil || second.Changed == nil {
+		t.Fatal(first, second)
+	}
+	if item := taken(t, q); item != (wire.ChatRouteNext{}) {
+		t.Fatal(item)
+	}
+}
+
 // A poll whose transport ended takes nothing.
 func TestAnEndedPollTakesNothing(t *testing.T) {
 	q := NewQueue()

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"os"
@@ -33,7 +34,7 @@ func served(t *testing.T, args ...string) (func(method, body string) wire.Outcom
 	input, send := io.Pipe()
 	receive, output := io.Pipe()
 	done := make(chan int, 1)
-	go func() { done <- run(args, "", input, output, io.Discard) }()
+	go func() { done <- run(args, settings{}, input, output, io.Discard) }()
 	sequence := 0
 	context := &wire.Context{ProfileId: "profile", BackendGeneration: "route-turn-generation"}
 	call := func(method, body string) wire.Outcome {
@@ -110,77 +111,144 @@ func TestFixtureServesATurnAndItsTask(t *testing.T) {
 	}
 }
 
+// direct is what boot composes, without the server: the live tasks with the
+// fixture's faults and the turns over them.
+type direct struct {
+	t         *testing.T
+	directory string
+	faults    string
+	tasks     *owner.Service
+	turns     *routedesktop.Turns
+	methods   map[string]desktop.Method
+}
+
+func composed(t *testing.T) *direct {
+	t.Helper()
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &direct{t: t, directory: filepath.Join(directory, "state"), faults: t.TempDir()}
+	files, err := repository.New(filepath.Join(d.directory, "live-tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	admission, err := lease.NewAdmission(d.directory, fixtureBuild)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.tasks = owner.New(owner.Dependencies{Repository: faults{files, d.faults}, Lease: admission, Clock: clock.System{},
+		IDs: id.Random{}, Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}})
+	d.turns, err = container.Turns(func(compose func(string) error) error { return compose(d.directory) }, d.tasks, chatclock.System{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.methods, err = desktop.Merge(desktopadapter.Methods(d.tasks), d.turns.Methods())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.call("task.registry.open", `{}`)
+	return d
+}
+
+// call sends one request and answers its data when ok, else status and code.
+func (d *direct) call(method, body string) string {
+	request := desktop.Request{Body: json.RawMessage(body)}
+	if wire.RequiresOperationID(method) {
+		request.OperationID = "operation"
+	}
+	outcome, err := d.methods[method].Handle(context.Background(), request)
+	if err != nil {
+		d.t.Error(method, err)
+		return ""
+	}
+	if outcome.Status == "ok" {
+		return string(outcome.Data)
+	}
+	return outcome.Status + " " + outcome.Code
+}
+
+const admit = `{"turn":"1","intent":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`
+
+// stored is the live tasks' files as they are.
+func (d *direct) stored() string {
+	d.t.Helper()
+	var all strings.Builder
+	entries, err := os.ReadDir(filepath.Join(d.directory, "live-tasks"))
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	for _, entry := range entries {
+		raw, err := os.ReadFile(filepath.Join(d.directory, "live-tasks", entry.Name()))
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		all.Write(raw)
+	}
+	return all.String()
+}
+
 // The close boot composes: the turn service writes the end of a turn that is in
 // flight, here a Cancel whose Stop is out, before the live tasks are given up.
 // The file is read as the close left it; the next open would call a task left
 // running unknown too.
 func TestTheTurnsCloseBeforeTheLiveTasksAreGivenUp(t *testing.T) {
-	directory, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	directory = filepath.Join(directory, "state")
-	files, err := repository.New(filepath.Join(directory, "live-tasks"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	admission, err := lease.NewAdmission(directory, fixtureBuild)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tasks := owner.New(owner.Dependencies{Repository: files, Lease: admission, Clock: clock.System{}, IDs: id.Random{},
-		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}})
-	turns, queue, err := container.Turns(func(compose func(string) error) error { return compose(directory) }, tasks, chatclock.System{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	methods, err := desktop.Merge(desktopadapter.Methods(tasks), routedesktop.Methods(turns, queue))
-	if err != nil {
-		t.Fatal(err)
-	}
-	call := func(method, body string) string {
-		request := desktop.Request{Body: json.RawMessage(body)}
-		if wire.RequiresOperationID(method) {
-			request.OperationID = "operation"
-		}
-		outcome, err := methods[method].Handle(context.Background(), request)
-		if err != nil || outcome.Status != "ok" {
-			t.Error(method, outcome, err)
-			return ""
-		}
-		return string(outcome.Data)
-	}
-	call("task.registry.open", `{}`)
-	call("chat.route.receive", turn)
-	call("chat.route.admit", `{"turn":"1","intent":"`+strings.Repeat("b", 64)+`"}`)
-	call("chat.route.begin", `{"turn":"1"}`)
-	call("chat.route.start", `{"turn":"1"}`)
-	call("chat.route.grant", `{"turn":"1","epoch":"1"}`)
+	d := composed(t)
+	d.call("chat.route.receive", turn)
+	d.call("chat.route.admit", admit)
+	d.call("chat.route.begin", `{"turn":"1"}`)
+	d.call("chat.route.start", `{"turn":"1"}`)
+	d.call("chat.route.grant", `{"turn":"1","epoch":"1"}`)
 	cancelled := make(chan string, 1)
-	go func() { cancelled <- call("chat.route.cancel", `{"thread":"t","epoch":"1"}`) }()
-	if got := call("chat.route.next", `{}`); !strings.Contains(got, `"stop"`) {
+	go func() { cancelled <- d.call("chat.route.cancel", `{"thread":"t","epoch":"1"}`) }()
+	if got := d.call("chat.route.next", `{}`); !strings.Contains(got, `"stop"`) {
 		t.Fatal(got)
 	}
-	if err := container.CloseTasks(turns, tasks)(); err != nil {
+	if err := container.CloseTasks(d.turns, d.tasks)(); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-cancelled; got != `{"stop":"outcome_unknown"}` {
 		t.Fatal(got)
 	}
-	var stored strings.Builder
-	entries, err := os.ReadDir(filepath.Join(directory, "live-tasks"))
-	if err != nil {
+	if stored := d.stored(); !strings.Contains(stored, `"outcome_unknown"`) {
+		t.Fatal(stored)
+	}
+}
+
+// A registry write that outlasts the call's bound may still be made, so the
+// turns are not closed, at retirement or at release, until it has ended.
+func TestAWriteBlockedPastItsBoundKeepsTheTurnsOpen(t *testing.T) {
+	d := composed(t)
+	d.call("chat.route.receive", turn)
+	d.call("chat.route.admit", admit)
+	held := filepath.Join(d.faults, "hold")
+	if err := os.WriteFile(held, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, entry := range entries {
-		raw, err := os.ReadFile(filepath.Join(directory, "live-tasks", entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		stored.Write(raw)
+	defer os.Remove(held)
+	if got := d.call("chat.route.begin", `{"turn":"1"}`); got != "unknown FAROL_TURN_STATE_UNKNOWN" {
+		t.Fatal(got)
 	}
-	if !strings.Contains(stored.String(), `"outcome_unknown"`) {
-		t.Fatal(stored.String())
+	short, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := d.turns.Seal(short); !errors.Is(err, routedesktop.ErrOpen) {
+		t.Fatal(err)
+	}
+	if strings.Contains(d.stored(), `"t"`) {
+		t.Fatal("the held write was made")
+	}
+	if err := os.Remove(held); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.turns.Seal(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// The late admission was left idle before the close was confirmed.
+	if stored := d.stored(); !strings.Contains(stored, `"idle"`) || strings.Contains(stored, `"running"`) {
+		t.Fatal(stored)
+	}
+	if err := container.CloseTasks(d.turns, d.tasks)(); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -198,7 +266,7 @@ func TestFixtureWithoutAStateDirectoryRefusesEveryTurn(t *testing.T) {
 func TestFixtureRefusesARelativeStateDirectory(t *testing.T) {
 	input, _ := io.Pipe()
 	_, output := io.Pipe()
-	if code := run([]string{"--state-directory", "relative"}, "", input, output, io.Discard); code != 2 {
+	if code := run([]string{"--state-directory", "relative"}, settings{}, input, output, io.Discard); code != 2 {
 		t.Fatal(code)
 	}
 }

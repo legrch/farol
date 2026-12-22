@@ -25,8 +25,8 @@ const (
 
 // Queue is what the turn service asks the desktop through: one polled queue with
 // one consumer. It is the service's page and its host. A queued item belongs to
-// a turn that has or had a slot, each at most one Stop at a time and one end, and
-// an item handed out is never handed out again.
+// a turn that has or had a slot, each at most one Stop at a time and one end, or
+// is the one changed item, and an item handed out is never handed out again.
 type Queue struct {
 	mu    sync.Mutex
 	items []wire.ChatRouteNext
@@ -35,6 +35,8 @@ type Queue struct {
 	last    uint64
 	arrived chan struct{}
 	polling bool
+	// changed: one changed item is queued.
+	changed bool
 
 	stopWait, pollWait time.Duration
 }
@@ -105,6 +107,19 @@ func (q *Queue) Ended(ending turn.Ending) {
 	q.add(wire.ChatRouteNext{Ended: &wire.ChatRouteEnded{Turn: decimal(ending.Turn), Round: decimal(ending.Round), Code: string(ending.Code)}})
 }
 
+// Changed queues that the task registry may hold a change no answer announced,
+// once until it is taken.
+func (q *Queue) Changed() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.changed {
+		return
+	}
+	q.changed = true
+	yes := true
+	q.add(wire.ChatRouteNext{Changed: &yes})
+}
+
 // take hands out the oldest item, waiting for one no longer than pollWait. busy
 // says that another poll is waiting.
 func (q *Queue) take(ctx context.Context) (item wire.ChatRouteNext, busy bool) {
@@ -123,6 +138,9 @@ func (q *Queue) take(ctx context.Context) (item wire.ChatRouteNext, busy bool) {
 			item, q.items = q.items[0], q.items[1:]
 			if item.Stop != nil {
 				q.stops[item.Stop.Request].handed = true
+			}
+			if item.Changed != nil {
+				q.changed = false
 			}
 			return item, false
 		}
@@ -157,8 +175,8 @@ func (q *Queue) reply(request string, evidence turn.Stop) bool {
 	return true
 }
 
-func (a adapter) next(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
-	item, busy := a.queue.take(ctx)
+func (t *Turns) next(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
+	item, busy := t.queue.take(ctx)
 	if busy {
 		return &desktop.Outcome{Status: "refused", Code: "route_next_busy"}, nil
 	}
@@ -166,8 +184,8 @@ func (a adapter) next(ctx context.Context, _ wire.Empty) (*desktop.Outcome, erro
 }
 
 // stopped passes the desktop's answer on as evidence; the turn service decides.
-func (a adapter) stopped(_ context.Context, body wire.ChatRouteStopped) (*desktop.Outcome, error) {
-	if !a.queue.reply(body.Request, turn.Stop(body.Evidence)) {
+func (t *Turns) stopped(_ context.Context, body wire.ChatRouteStopped) (*desktop.Outcome, error) {
+	if !t.queue.reply(body.Request, turn.Stop(body.Evidence)) {
 		return &desktop.Outcome{Status: "refused", Code: "route_stop_unknown"}, nil
 	}
 	return answer("Empty", wire.Empty{})

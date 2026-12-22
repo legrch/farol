@@ -11,15 +11,15 @@ import (
 
 // A context summary takes a thread as a turn does.
 
-func (a adapter) summarize(ctx context.Context, body wire.ChatRouteThread) (*desktop.Outcome, error) {
-	result, err := a.service.Summarize(ctx, owner.SummarizeCommand{Thread: body.Thread})
+func (t *Turns) summarize(ctx context.Context, body wire.ChatRouteThread) (*desktop.Outcome, error) {
+	result, err := t.service.Summarize(ctx, owner.SummarizeCommand{Thread: body.Thread})
 	if err != nil {
 		return refusal(err)
 	}
 	return answer("ChatRouteSummary", wire.ChatRouteSummary{Summary: decimal(result.Summary)})
 }
 
-func (a adapter) summarized(ctx context.Context, body wire.ChatRouteSummarized) (*desktop.Outcome, error) {
-	_, err := a.service.Summarized(ctx, owner.SummarizedCommand{Thread: body.Thread, Summary: number[turn.SummaryID](body.Summary)})
+func (t *Turns) summarized(ctx context.Context, body wire.ChatRouteSummarized) (*desktop.Outcome, error) {
+	_, err := t.service.Summarized(ctx, owner.SummarizedCommand{Thread: body.Thread, Summary: number[turn.SummaryID](body.Summary)})
 	return done(err)
 }

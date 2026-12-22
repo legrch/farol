@@ -19,7 +19,9 @@ type BeginResult struct {
 // Begin makes the turn the current one of its thread, numbers it and marks its
 // task running, all before the first effect of the turn on a page. A registry
 // that refuses, or does not prove the begin, refuses the turn; an unproven one
-// is also asked to settle that epoch, since the task may be marked running.
+// is also asked to settle that epoch, since the task may be marked running. One
+// that names no admission yet is asked once it does, and the thread takes no
+// turn until then.
 func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, error) {
 	s.parts.Gate.Lock()
 	kept := s.at(cmd.Turn, admitted)
@@ -33,21 +35,20 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 		alarm := s.drop(cmd.Turn)
 		s.parts.Gate.Unlock()
 		s.stop(alarm)
-		if step.Release {
-			s.release(ctx, kept.key)
-		}
-		return nil, step.Code
+		unproven := step.Release && !s.release(ctx, kept.key)
+		return nil, declined(step.Code, unproven)
 	}
-	next, step = s.route.Advance(cmd.Turn)
-	s.route = next
-	if step.Code != "" {
-		settlement, alarm := s.refuse(cmd.Turn, step.Code)
+	code := turn.ThreadBusy
+	if !s.unsettled[kept.thread] {
+		next, step = s.route.Advance(cmd.Turn)
+		s.route, code = next, step.Code
+	}
+	if code != "" {
+		settlement, alarm := s.refuse(cmd.Turn, code)
 		s.parts.Gate.Unlock()
 		s.stop(alarm)
-		if settlement.Release {
-			s.release(ctx, kept.key)
-		}
-		return nil, step.Code
+		unproven := settlement.Release && !s.release(ctx, kept.key)
+		return nil, declined(code, unproven)
 	}
 	kept.stage, kept.epoch = beginning, step.Epoch
 	thread, epoch := kept.thread, step.Epoch
@@ -68,15 +69,19 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 	code, unproven := refusal(answer.Answer)
 	settlement, alarm := s.refuse(cmd.Turn, code)
 	var settle *slot
-	if unproven && answer.Admission != "" {
+	switch {
+	case unproven && answer.Admission != "":
 		settle = s.slot(thread)
+	case answer.Late != nil:
+		// Counted also in a closing Service: its Close waits for this one too.
+		s.unsettled[thread] = true
+		s.running++
+		go s.reconcile(context.WithoutCancel(ctx), thread, epoch, answer.Late)
 	}
 	s.parts.Gate.Unlock()
 
 	s.stop(alarm)
-	if settlement.Release {
-		s.release(ctx, kept.key)
-	}
+	removed := !settlement.Release || s.release(ctx, kept.key)
 	if unproven {
 		s.parts.Log.Println("route task begin was not proven")
 	}
@@ -86,7 +91,28 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 			s.settleTask(ctx, peer.TaskTurn{Thread: thread, Admission: answer.Admission, Epoch: epoch}, turn.TaskIdle)
 		})
 	}
-	return nil, code
+	return nil, declined(code, unproven || !removed)
+}
+
+// reconcile leaves idle the task that a begin admitted after its answer. It
+// takes the thread's next place, so no later turn's write comes before it.
+func (s *Service) reconcile(ctx context.Context, thread string, epoch uint64, late <-chan string) {
+	defer s.leave()
+	admission := <-late
+	s.parts.Gate.Lock()
+	var settle *slot
+	if admission != "" {
+		settle = s.slot(thread)
+	}
+	delete(s.unsettled, thread)
+	s.parts.Gate.Unlock()
+	if settle == nil {
+		return
+	}
+	settle.run(func() {
+		s.settleTask(ctx, peer.TaskTurn{Thread: thread, Admission: admission, Epoch: epoch}, turn.TaskIdle)
+	})
+	s.parts.Host.Changed()
 }
 
 // refusal is the word the host reads for an answer that is not done, and whether

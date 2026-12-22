@@ -18,6 +18,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	owner "github.com/legrch/farol/modules/chat/app/services/route"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/clock"
@@ -33,12 +34,17 @@ var ctx = context.Background()
 type registry struct {
 	mu   sync.Mutex
 	seen []string
+	// outcomes forces the answer of a call by its name.
+	outcomes map[string]peer.TaskOutcome
 }
 
 func (r *registry) note(call string) peer.TaskAnswer {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.seen = append(r.seen, call)
+	if outcome, forced := r.outcomes[strings.Fields(call)[0]]; forced {
+		return peer.TaskAnswer{Outcome: outcome}
+	}
 	return peer.TaskAnswer{Outcome: peer.TaskDone}
 }
 
@@ -64,12 +70,63 @@ func (r *registry) FinishCancel(_ context.Context, cancel peer.TaskCancel) peer.
 	return r.note(fmt.Sprintf("cancelled %s %d", cancel.Turn.Thread, cancel.Result))
 }
 
+// store is the real records, except where a test forces an answer or holds one
+// back.
+type store struct {
+	repo.TurnAdmissionStore
+	mu      sync.Mutex
+	admit   repo.TurnAdmission
+	release repo.TurnRelease
+	held    chan struct{}
+}
+
+func (s *store) Admit(ctx context.Context, key, intent string) repo.TurnAdmission {
+	s.mu.Lock()
+	forced, held := s.admit, s.held
+	s.mu.Unlock()
+	if held != nil {
+		<-held
+	}
+	got := s.TurnAdmissionStore.Admit(ctx, key, intent)
+	if forced != "" {
+		return forced
+	}
+	return got
+}
+
+func (s *store) Release(ctx context.Context, key string) repo.TurnRelease {
+	s.mu.Lock()
+	forced := s.release
+	s.mu.Unlock()
+	if forced != "" {
+		return forced
+	}
+	return s.TurnAdmissionStore.Release(ctx, key)
+}
+
+// idle stands for the task calls: none runs unless a test holds one.
+type idle struct{ held chan struct{} }
+
+func (i *idle) Wait(ctx context.Context) error {
+	if i.held == nil {
+		return nil
+	}
+	select {
+	case <-i.held:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 type harness struct {
 	t       *testing.T
-	adapter adapter
+	turns   *Turns
 	methods map[string]desktop.Method
 	queue   *Queue
 	tasks   *registry
+	records *store
+	calls   *idle
 }
 
 // newHarness is the adapter over the real service, with real records, clock and
@@ -80,19 +137,19 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	queue, tasks := NewQueue(), &registry{}
-	service, err := owner.New(owner.Dependencies{Gate: gate.New(), Records: records, Tasks: tasks, Page: queue, Host: queue,
-		Clock: clock.System{}, Entropy: id.Random{}, Log: log.New(io.Discard, "", 0)})
+	h := &harness{t: t, queue: NewQueue(), tasks: &registry{}, records: &store{TurnAdmissionStore: records}, calls: &idle{}}
+	service, err := owner.New(owner.Dependencies{Gate: gate.New(), Records: h.records, Tasks: h.tasks, Page: h.queue,
+		Host: h.queue, Clock: clock.System{}, Entropy: id.Random{}, Log: log.New(io.Discard, "", 0)})
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.turns = New(service, h.queue, h.calls)
+	h.methods = h.turns.Methods()
 	t.Cleanup(func() {
-		if err := Seal(ctx, service); err != nil {
+		if err := h.turns.Seal(ctx); err != nil {
 			t.Error(err)
 		}
 	})
-	h := &harness{t: t, queue: queue, tasks: tasks, adapter: adapter{service: service, queue: queue, cancelWait: cancelWait}}
-	h.methods = methods(h.adapter)
 	return h
 }
 
@@ -196,7 +253,7 @@ func (h *harness) ran(want string) {
 // the disk or wait for the desktop leave the pipe reader.
 func TestEveryMethodOfTheSchemaIsServed(t *testing.T) {
 	var served, declared, beside []string
-	for name, method := range Methods(nil, nil) {
+	for name, method := range (*Turns)(nil).Methods() {
 		served = append(served, name)
 		if method.Concurrent {
 			beside = append(beside, strings.TrimPrefix(name, "chat.route."))
@@ -218,7 +275,7 @@ func TestEveryMethodOfTheSchemaIsServed(t *testing.T) {
 }
 
 func TestWithoutAStateDirectoryEveryMethodIsUnavailable(t *testing.T) {
-	set := Methods(nil, NewQueue())
+	set := New(nil, NewQueue(), nil).Methods()
 	for name, body := range bodies {
 		outcome, err := invoke(t, set, name, body)
 		if err != nil || outcome.Status != "unavailable" || outcome.Code != "route_turn_unavailable" {
@@ -229,7 +286,7 @@ func TestWithoutAStateDirectoryEveryMethodIsUnavailable(t *testing.T) {
 
 // A body that is not exactly the method's shape never reaches the service.
 func TestAMalformedRequestIsRefusedBeforeTheService(t *testing.T) {
-	set := Methods(nil, nil)
+	set := New(nil, nil, nil).Methods()
 	for name, body := range bodies {
 		var fields map[string]any
 		if err := json.Unmarshal([]byte(body), &fields); err != nil {
@@ -300,6 +357,60 @@ var bodies = func() map[string]string {
 	}
 	return named
 }()
+
+// A refusal of something that may have been stored is unknown under its code;
+// a proven one is refused.
+func TestAnUnprovenRefusalIsUnknownUnderItsCode(t *testing.T) {
+	admit := func(id string) string { return fmt.Sprintf(`{"turn":%q,"intent":%q}`, id, digest("intent")) }
+	for _, row := range []struct {
+		name string
+		step func(h *harness, id string) string
+		want string
+	}{
+		{"a record not proven durable", func(h *harness, id string) string {
+			h.records.admit = repo.TurnUnknown
+			return h.call("admit", admit(id))
+		}, "unknown FAROL_TURN_STATE_UNKNOWN"},
+		{"a record not created", func(h *harness, id string) string {
+			h.records.admit = repo.TurnUnavailable
+			return h.call("admit", admit(id))
+		}, "refused FAROL_TURN_JOURNAL_UNAVAILABLE"},
+		{"a recorded turn", func(h *harness, id string) string {
+			h.records.admit = repo.TurnReplayed
+			return h.call("admit", admit(id))
+		}, "refused FAROL_TURN_ALREADY_SUBMITTED"},
+		{"an unproven begin", func(h *harness, id string) string {
+			h.tasks.outcomes = map[string]peer.TaskOutcome{"begin": peer.TaskUnreadable}
+			h.call("admit", admit(id))
+			return h.call("begin", only(id))
+		}, "unknown FAROL_TURN_STATE_UNKNOWN"},
+		{"a refused begin", func(h *harness, id string) string {
+			h.tasks.outcomes = map[string]peer.TaskOutcome{"begin": peer.TaskRefused}
+			h.call("admit", admit(id))
+			return h.call("begin", only(id))
+		}, "refused FAROL_TURN_STATE_INVALID"},
+		{"a refused begin whose record may stay", func(h *harness, id string) string {
+			h.tasks.outcomes = map[string]peer.TaskOutcome{"begin": peer.TaskRefused}
+			h.records.release = repo.ReleaseUnknown
+			h.call("admit", admit(id))
+			return h.call("begin", only(id))
+		}, "unknown FAROL_TURN_STATE_INVALID"},
+		{"an unproven launch", func(h *harness, id string) string {
+			h.tasks.outcomes = map[string]peer.TaskOutcome{"launch": peer.TaskUnreadable}
+			h.call("admit", admit(id))
+			h.call("begin", only(id))
+			return h.call("start", only(id))
+		}, "unknown FAROL_TURN_STATE_UNKNOWN"},
+	} {
+		h := newHarness(t)
+		got := decode[wire.ChatRouteReceived](h, "receive", receive("t", "a"))
+		if answered := row.step(h, got.Turn); answered != row.want {
+			t.Fatal(row.name, answered)
+		}
+		// The turn is refused either way.
+		h.expect("inspect", `{"thread":"t"}`, `{"held":false,"epoch":"`+map[bool]string{false: "0", true: "1"}[strings.Contains(row.name, "begin") || strings.Contains(row.name, "launch")]+`","active":0}`)
+	}
+}
 
 // A turn code is a refusal under that code; anything else stays unknown.
 func TestOnlyATurnCodeIsARefusal(t *testing.T) {

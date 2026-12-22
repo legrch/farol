@@ -8,15 +8,15 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-func (a adapter) inspect(ctx context.Context, body wire.ChatRouteThread) (*desktop.Outcome, error) {
-	result, err := a.service.Inspect(ctx, owner.InspectQuery{Thread: body.Thread})
+func (t *Turns) inspect(ctx context.Context, body wire.ChatRouteThread) (*desktop.Outcome, error) {
+	result, err := t.service.Inspect(ctx, owner.InspectQuery{Thread: body.Thread})
 	if err != nil {
 		return refusal(err)
 	}
 	return answer("ChatRouteInspected", wire.ChatRouteInspected{Held: result.Held, Epoch: decimal(result.Epoch), Active: uint32(result.Active)})
 }
 
-func (a adapter) drain(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
-	_, err := a.service.Drain(ctx, owner.DrainCommand{})
+func (t *Turns) drain(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
+	_, err := t.service.Drain(ctx, owner.DrainCommand{})
 	return done(err)
 }

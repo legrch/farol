@@ -12,8 +12,8 @@ import (
 
 // The tool calls of a turn and the responses that carry it to the host.
 
-func (a adapter) call(ctx context.Context, body wire.ChatRouteCall) (*desktop.Outcome, error) {
-	result, err := a.service.Call(ctx, owner.CallCommand{Turn: number[turn.ID](body.Turn), Request: body.Request, Digest: body.Digest})
+func (t *Turns) call(ctx context.Context, body wire.ChatRouteCall) (*desktop.Outcome, error) {
+	result, err := t.service.Call(ctx, owner.CallCommand{Turn: number[turn.ID](body.Turn), Request: body.Request, Digest: body.Digest})
 	if err != nil {
 		return refusal(err)
 	}
@@ -32,8 +32,8 @@ func echoes(items []wire.ChatRouteEcho) []turn.Echo {
 }
 
 // output answers a refused continuation with its code and, as data, why.
-func (a adapter) output(ctx context.Context, body wire.ChatRouteReplay) (*desktop.Outcome, error) {
-	result, err := a.service.Output(ctx, owner.OutputCommand{Turn: number[turn.ID](body.Turn), Replay: turn.Replay{
+func (t *Turns) output(ctx context.Context, body wire.ChatRouteReplay) (*desktop.Outcome, error) {
+	result, err := t.service.Output(ctx, owner.OutputCommand{Turn: number[turn.ID](body.Turn), Replay: turn.Replay{
 		Key: body.Key, Binding: body.Binding, Unreadable: body.Unreadable,
 		Calls: echoes(body.Calls), Outputs: echoes(body.Outputs)}})
 	if err != nil {
@@ -51,17 +51,17 @@ func (a adapter) output(ctx context.Context, body wire.ChatRouteReplay) (*deskto
 	return answer("ChatRouteOutput", value)
 }
 
-func (a adapter) finish(ctx context.Context, body wire.ChatRouteRound) (*desktop.Outcome, error) {
-	_, err := a.service.Finish(ctx, owner.FinishCommand{Turn: number[turn.ID](body.Turn), Round: number[turn.RoundID](body.Round)})
+func (t *Turns) finish(ctx context.Context, body wire.ChatRouteRound) (*desktop.Outcome, error) {
+	_, err := t.service.Finish(ctx, owner.FinishCommand{Turn: number[turn.ID](body.Turn), Round: number[turn.RoundID](body.Round)})
 	return done(err)
 }
 
-func (a adapter) deliver(ctx context.Context, body wire.ChatRouteDeliver) (*desktop.Outcome, error) {
-	_, err := a.service.Deliver(ctx, owner.DeliverCommand{Turn: number[turn.ID](body.Turn), Answer: body.Answer})
+func (t *Turns) deliver(ctx context.Context, body wire.ChatRouteDeliver) (*desktop.Outcome, error) {
+	_, err := t.service.Deliver(ctx, owner.DeliverCommand{Turn: number[turn.ID](body.Turn), Answer: body.Answer})
 	return done(err)
 }
 
-func (a adapter) breakStream(ctx context.Context, body wire.ChatRouteTurn) (*desktop.Outcome, error) {
-	_, err := a.service.Break(ctx, owner.BreakCommand{Turn: number[turn.ID](body.Turn)})
+func (t *Turns) breakStream(ctx context.Context, body wire.ChatRouteTurn) (*desktop.Outcome, error) {
+	_, err := t.service.Break(ctx, owner.BreakCommand{Turn: number[turn.ID](body.Turn)})
 	return done(err)
 }

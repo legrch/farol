@@ -64,11 +64,11 @@ func (s *Service) settle(id turn.ID, page turn.Page) settlement {
 	return ending
 }
 
-func (s *Service) finish(ctx context.Context, ending settlement) {
+// finish does what a settlement left to do, and says whether the record and the
+// registry are both proven: nothing written stays and nothing is in doubt.
+func (s *Service) finish(ctx context.Context, ending settlement) (proven bool) {
 	s.stop(ending.alarm)
-	if ending.settlement.Release {
-		s.release(ctx, ending.key)
-	}
+	proven = !ending.settlement.Release || s.release(ctx, ending.key)
 	// The registry gets every settled turn. It is left untouched only where a
 	// proven Stop already decided the task, which the registry keeps; if it did
 	// not record that Stop, unknown is the safe word.
@@ -76,5 +76,11 @@ func (s *Service) finish(ctx context.Context, ending settlement) {
 	if ending.settlement.Task == turn.TaskIdle {
 		result = turn.TaskIdle
 	}
-	ending.write.run(func() { s.settleTask(ctx, ending.task, result) })
+	ending.write.run(func() {
+		// A settlement that may have been written is as unproven as the turn's
+		// other writes.
+		outcome := s.settleTask(ctx, ending.task, result)
+		proven = proven && (outcome == peer.TaskDone || outcome == peer.TaskRefused)
+	})
+	return proven
 }

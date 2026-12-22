@@ -16,8 +16,8 @@ func TestCancelBeforeAnySendTouchesNoPage(t *testing.T) {
 	if stop := w.cancel("t", r.epoch); stop != turn.StopCancelled || w.page.asked() != 0 {
 		t.Fatal(stop)
 	}
-	if w.tasks.wrote("t") != "cancelled" || w.grant(r).Permit != turn.DeniedCancelled {
-		t.Fatal(w.tasks.wrote("t"))
+	if w.tasks.wrote("t") != "cancelled" || w.grant(r).Permit != turn.DeniedCancelled || w.host.changed() != 1 {
+		t.Fatal(w.tasks.wrote("t"), w.host.changed())
 	}
 	if stop := w.cancel("t", r.epoch); stop != turn.StopIdle {
 		t.Fatal(stop)
@@ -60,6 +60,10 @@ func TestCancelAsksThePageBetweenTheTwoRegistryCalls(t *testing.T) {
 		w.close()
 		if len(w.service.stops) != 0 {
 			t.Fatal("a Stop was left out")
+		}
+		// Every write of a Cancel is announced, and nothing else.
+		if wrote := want.task != ""; w.host.changed() != map[bool]int{true: 1}[wrote] {
+			t.Fatal(evidence, w.host.changed())
 		}
 	}
 }

@@ -162,6 +162,8 @@ type registry struct {
 	answers map[string]peer.TaskAnswer
 	// nameless: Begin answers without an admission.
 	nameless bool
+	// late is what a nameless Begin yields later.
+	late chan string
 	// busy and faults check that the calls of a thread come one at a time and
 	// in the order of their turns.
 	busy   map[string]bool
@@ -205,7 +207,11 @@ func (r *registry) Begin(_ context.Context, thread string, epoch uint64) peer.Ta
 	if r.nameless {
 		admission = ""
 	}
-	return peer.TaskBegun{Answer: answer, Admission: admission}
+	var late <-chan string
+	if r.late != nil {
+		late = r.late
+	}
+	return peer.TaskBegun{Answer: answer, Admission: admission, Late: late}
 }
 
 func (r *registry) named(t peer.TaskTurn) *task {
@@ -342,6 +348,8 @@ type host struct {
 	w    *world
 	mu   sync.Mutex
 	ends []turn.Ending
+	// changes counts the Changed calls.
+	changes int
 	// told runs for each ending.
 	told func(turn.Ending)
 }
@@ -355,6 +363,19 @@ func (h *host) Ended(ending turn.Ending) {
 	if told != nil {
 		told(ending)
 	}
+}
+
+func (h *host) Changed() {
+	h.w.probe("host.changed")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.changes++
+}
+
+func (h *host) changed() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.changes
 }
 
 func (h *host) endings() []turn.Ending {

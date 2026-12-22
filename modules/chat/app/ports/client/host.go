@@ -10,4 +10,7 @@ type Host interface {
 	// if the host still listens, fails with the code, and the pending call, if
 	// there is one, is rejected.
 	Ended(turn.Ending)
+	// Changed: the task registry may hold a change that no call's answer
+	// announced.
+	Changed()
 }

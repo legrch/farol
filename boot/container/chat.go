@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"errors"
 	"log"
 	"maps"
 	"path/filepath"
@@ -32,6 +31,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
+	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
 	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	turnid "github.com/legrch/farol/modules/chat/infra/id"
@@ -262,11 +262,13 @@ func newChatComputerIngress(chat *ChatIngress, computer *ComputerIngress, mutati
 }
 
 // Turns is the Route B turn service of one launch over the live tasks it writes
-// to, and the queue it asks the desktop through. A launch without a state
-// directory has no records and no service, and every chat.route call is then
-// refused as unavailable.
-func Turns(state func(func(string) error) error, tasks *registry.Service, clock turnport.Clock) (*chatroute.Service, *routedesktop.Queue, error) {
+// to, as the desktop app reaches it. A launch without a state directory has no
+// records and no service, and every chat.route call is then refused as
+// unavailable.
+func Turns(state func(func(string) error) error, tasks *registry.Service, clock turnport.Clock) (*routedesktop.Turns, error) {
 	queue := routedesktop.NewQueue()
+	// wire: the task calls, which the close waits for also past their bound.
+	calls := turntasks.New(turncontract.New(tasks), queue.Changed)
 	var turns *chatroute.Service
 	err := state(func(directory string) error {
 		// The name the desktop app's provider has: either reads the other's records.
@@ -274,25 +276,32 @@ func Turns(state func(func(string) error) error, tasks *registry.Service, clock 
 		if err != nil {
 			return err
 		}
-		turns, err = chatroute.New(chatroute.Dependencies{Gate: gate.New(), Records: records,
-			Tasks: turntasks.New(turncontract.New(tasks)), Page: queue, Host: queue, Clock: clock,
-			Entropy: turnid.Random{}, Log: log.Default()})
+		turns, err = chatroute.New(chatroute.Dependencies{Gate: gate.New(), Records: records, Tasks: calls,
+			Page: queue, Host: queue, Clock: clock, Entropy: turnid.Random{}, Log: log.Default()})
 		return err
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return turns, queue, nil
+	return routedesktop.New(turns, queue, calls), nil
 }
 
-// CloseTasks closes the turn service and then gives up the live tasks, in that
-// order: a turn still in flight writes its end first.
-func CloseTasks(turns *chatroute.Service, tasks *registry.Service) desktop.Step {
-	release := desktop.Owned(tasks, func(s *registry.Service) error {
+// liveTurns is the live tasks of a run and the Route B turns over them. The
+// tasks are answered also when the turns cannot be built, for the close.
+func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, error) {
+	live, err := tasks.liveTasks(state, buildID)
+	if err != nil {
+		return nil, nil, err
+	}
+	turns, err := Turns(state, live, turnclock.System{})
+	return live, turns, err
+}
+
+// CloseTasks closes the turns and then gives up the live tasks, in that order: a
+// turn still in flight writes its end first. Neither can hang the close.
+func CloseTasks(turns *routedesktop.Turns, tasks *registry.Service) desktop.Step {
+	return turns.Closing(desktop.Owned(tasks, func(s *registry.Service) error {
 		_, err := s.Close(context.Background(), registry.CloseCommand{})
 		return err
-	})
-	return func() error {
-		return errors.Join(routedesktop.Seal(context.Background(), turns), release())
-	}
+	}))
 }

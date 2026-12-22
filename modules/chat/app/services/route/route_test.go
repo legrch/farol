@@ -228,7 +228,12 @@ func newReplayed(t *testing.T) *replayed {
 	return r
 }
 
-func refused(code error) map[string]any {
+func refused(failed error) map[string]any {
+	// The host reads the turn code, also of a refusal that proves nothing.
+	var code turn.Code
+	if !errors.As(failed, &code) {
+		panic(failed)
+	}
 	http := 409
 	if code == turn.ProviderBusy || code == turn.JournalUnavailable {
 		http = 503

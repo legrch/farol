@@ -2,10 +2,12 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,12 +76,17 @@ async function until(condition: () => boolean | Promise<boolean>) {
 type Options = Readonly<{
   // Every turn's lifetime passes after this long.
   expiryMs?: number;
+  // The folder whose files fail the saves of the live tasks.
+  faults?: string;
   stop?: () => Promise<RouteStopEvidence>;
 }>;
 
 async function launch(stateDirectory: string, options: Options = {}) {
   if (options.expiryMs !== undefined) {
     process.env.ROUTE_TURN_EXPIRY_MS = String(options.expiryMs);
+  }
+  if (options.faults !== undefined) {
+    process.env.ROUTE_TURN_FAULTS = options.faults;
   }
   let client: Client;
   try {
@@ -104,6 +111,7 @@ async function launch(stateDirectory: string, options: Options = {}) {
     });
   } finally {
     delete process.env.ROUTE_TURN_EXPIRY_MS;
+    delete process.env.ROUTE_TURN_FAULTS;
   }
   open.push(client);
   const registry = new TaskRegistryBridge(client);
@@ -112,6 +120,7 @@ async function launch(stateDirectory: string, options: Options = {}) {
   // The methods whose next answer is dropped after Go acted on the request.
   const lose = new Set<string>();
   const seen: string[] = [];
+  let changes = 0;
   const bridge = new RouteTurnBridge(
     {
       get verifiedContext() {
@@ -129,7 +138,7 @@ async function launch(stateDirectory: string, options: Options = {}) {
         return (await options.stop?.()) ?? "cancelled";
       },
       ended: (turn, round, code) => seen.push(`ended ${turn} ${round} ${code}`),
-      tasksChanged: () => {},
+      tasksChanged: () => changes++,
       lost: () => seen.push("lost"),
     },
   );
@@ -184,6 +193,7 @@ async function launch(stateDirectory: string, options: Options = {}) {
     bridge,
     lose,
     seen,
+    changes: () => changes,
     task,
     held,
     inFlight,
@@ -499,6 +509,8 @@ describe("a lost answer of the Go turn service", () => {
     answer();
     expect((await cancelled).status).toBe("lost");
     expect(await go.task("t")).toMatchObject({ lifecycle: "cancelled" });
+    // Once for the lost answer and once for the write Go announces.
+    await until(() => go.changes() >= 2);
     go.bridge.close();
     await end(open.pop()!, true);
     await polling;
@@ -525,5 +537,68 @@ describe("a lost answer of the Go turn service", () => {
       status: "ok",
       data: {},
     });
+  }, 30_000);
+});
+
+// A refusal whose cause may have left something stored is lost, under its turn
+// code, never refused. The turn is over all the same.
+describe("an unproven refusal of the Go turn service", () => {
+  const faults = () => mkdtempSync(join(directory, "faults-"));
+
+  // What the store answers when a record's own sync fails, met here with a
+  // record that cannot be read back: a real sync cannot be made to fail.
+  it("a record not proven durable", async () => {
+    const root = state();
+    const go = await launch(root);
+    const turn = await go.received("t");
+    mkdirSync(join(root, "provider-turns"), { mode: 0o700 });
+    writeFileSync(go.record(turn.key), "{", { mode: 0o600 });
+    expect(await go.bridge.admit(turn.turn, sha256("intent"))).toEqual({
+      status: "lost",
+      code: "FAROL_TURN_STATE_UNKNOWN",
+    });
+    expect(await go.held("t")).toBe(false);
+  });
+
+  it("a task save that is not confirmed", async () => {
+    const folder = faults();
+    const go = await launch(state(), { faults: folder });
+    const turn = await go.admitted("t");
+    writeFileSync(join(folder, "unconfirmed"), "");
+    expect(await go.bridge.begin(turn.turn)).toEqual({
+      status: "lost",
+      code: "TASK_STATE_UNCONFIRMED",
+    });
+    expect(await go.held("t")).toBe(false);
+    expect(go.changes()).toBe(1);
+  });
+
+  it("a task write past its bound, which Go then leaves idle and announces", async () => {
+    const folder = faults();
+    const go = await launch(state(), { faults: folder });
+    const polling = go.bridge.poll();
+    const turn = await go.admitted("t");
+    writeFileSync(join(folder, "hold"), "");
+    expect(await go.bridge.begin(turn.turn)).toEqual({
+      status: "lost",
+      code: "FAROL_TURN_STATE_UNKNOWN",
+    });
+    expect(await go.held("t")).toBe(false);
+    // The thread takes no turn while that write is out.
+    const next = await go.admitted("t", "second");
+    expect(await go.bridge.begin(next.turn)).toEqual({
+      status: "refused",
+      code: "ROUTE_B_THREAD_BUSY",
+    });
+    const before = go.changes();
+    rmSync(join(folder, "hold"));
+    await until(() => go.changes() > before);
+    await until(async () => {
+      const task = await go.task("t");
+      return task?.lifecycle === "idle" && task.turnInFlight !== true;
+    });
+    go.bridge.close();
+    await end(open.pop()!, true);
+    await polling;
   }, 30_000);
 });

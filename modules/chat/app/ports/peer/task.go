@@ -40,6 +40,10 @@ type TaskTurn struct {
 type TaskBegun struct {
 	Answer    TaskAnswer
 	Admission string
+	// Late is set on an unproven answer that names no admission while the write
+	// is still out. It then yields, once, the admission that write made, empty
+	// when it made none or cannot say.
+	Late <-chan string
 }
 
 // TaskTicket answers StartCancel. Ticket is opaque to Chat.
@@ -59,7 +63,8 @@ type TaskCancel struct {
 
 // Tasks is what Chat asks of the registry of live tasks for one Route B turn.
 // The calls of one thread arrive one at a time, in the order Chat decided them.
-// Every call is bounded: it answers in finite time, as unreadable if it must.
+// Every call is bounded: it answers in finite time, as unreadable if it must,
+// and as refused only when it will write nothing, also later.
 // Chat does not cancel a call and makes no later one of the thread before it
 // has answered.
 type Tasks interface {

@@ -15,10 +15,10 @@ import (
 // another cancel of the turn joins it.
 const cancelWait = 25 * time.Second
 
-func (a adapter) cancel(ctx context.Context, body wire.ChatRouteCancel) (*desktop.Outcome, error) {
-	ctx, stop := context.WithTimeout(ctx, a.cancelWait)
+func (t *Turns) cancel(ctx context.Context, body wire.ChatRouteCancel) (*desktop.Outcome, error) {
+	ctx, stop := context.WithTimeout(ctx, t.cancelWait)
 	defer stop()
-	result, err := a.service.Cancel(ctx, owner.CancelCommand{Thread: body.Thread, Epoch: desktop.Uint(body.Epoch)})
+	result, err := t.service.Cancel(ctx, owner.CancelCommand{Thread: body.Thread, Epoch: desktop.Uint(body.Epoch)})
 	if err != nil {
 		return refusal(err)
 	}
