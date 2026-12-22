@@ -35,14 +35,18 @@ allowlist.
 - `portable_core` runs on Ubuntu and executes `task test:core`: generated
   bindings, Go import enforcement, root and nested Go race/vet, protocol tests
   and strict desktop bridge compilation.
-- `native` runs on `macos-26`. It selects the complement of the
-  `cloudDeferredFiles` and `cloudMixedFiles` inventories with the
-  native-selection runner in `tooling/ci-native.mjs` and runs that selection,
-  then `task test:core:native` and `task test:witness-inputs` in the same step,
+- `native` runs on `macos-26`. The native-selection runner in
+  `tooling/ci-native.mjs` runs the union of three lists from
+  `tooling/cloud-test-prerequisites.mjs`, each file once:
+  `cloudDeferredFiles`, `cloudMixedFiles` and `nativeLockFiles`. The job then
+  runs `task test:core:native` and `task test:witness-inputs` in the same step,
   then the two hidden Electron lanes below. Mixed files run in full on macOS, so
   a small portable overlap avoids brittle inverse test-name filters. This
   preserves native coverage for the files excluded or partially selected by the
-  Cloud profile.
+  Cloud profile. The lock suites run in the Cloud profile too, but there they
+  run over the Linux stand-in of the macOS `open(2)` lock
+  ([Kernel locks on Linux](cloud-source-integration.md#kernel-locks-on-linux)),
+  so only this job exercises the lock the application ships.
 
 ### Go on the Mac
 
