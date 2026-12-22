@@ -2,7 +2,6 @@ package task
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/legrch/farol/modules/task/app/ports/client"
@@ -73,27 +72,6 @@ type mutationResult struct {
 func response(op task.Intent, receipt task.Receipt) *mutationResult {
 	return &mutationResult{op.OperationID, op.TaskID, receipt}
 }
-func (s *Service) digest(intent task.Intent, message string) string {
-	// Fixed structs, no maps: deterministic and content-free persistent intention.
-	bytes, _ := json.Marshal(struct {
-		Intent  task.Intent
-		Message string
-	}{intent, message})
-	return s.fingerprint(bytes)
-}
-
-// digestWithDispatch preserves legacy digest bytes unless an exact parent is
-// requested. The guard is durable through the existing operation fingerprint.
-func (s *Service) digestWithDispatch(intent task.Intent, message, expectedDispatchID string) string {
-	if expectedDispatchID == "" {
-		return s.digest(intent, message)
-	}
-	bytes, _ := json.Marshal(struct {
-		Intent                      task.Intent
-		Message, ExpectedDispatchID string
-	}{intent, message, expectedDispatchID})
-	return s.fingerprint(bytes)
-}
 func validRequest(req mutationCommand) bool {
 	return task.ID(req.OperationID) && task.ID(req.TaskID) && ((req.Action == task.Cancel && req.Message == "") || (req.Action != task.Cancel && task.Text(req.Message, 32768)))
 }
@@ -139,7 +117,7 @@ func (s *Service) replayWithTarget(ctx context.Context, req mutationCommand, bin
 	intent := op.Intent
 	original := intent.Digest
 	intent.Digest = ""
-	if intent.TaskID != req.TaskID || intent.Action != req.Action || !exactTargetMatches(intent, expectedDispatchID, expectedReference) || s.digestWithDispatch(intent, req.Message, expectedDispatchID) != original || (binding != nil && intent.Binding != *binding) || (parent != nil && intent.Parent != *parent) {
+	if intent.TaskID != req.TaskID || intent.Action != req.Action || !exactTargetMatches(intent, expectedDispatchID, expectedReference) || s.fingerprint(intent, req.Message, expectedDispatchID) != original || (binding != nil && intent.Binding != *binding) || (parent != nil && intent.Parent != *parent) {
 		return nil, true, task.ErrConflict
 	}
 	if err := s.recheck(ctx, op.Intent.Binding); err != nil {
@@ -170,7 +148,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	if err != nil {
 		return nil, err
 	}
-	intent.Digest = s.digestWithDispatch(intent, req.Message, expectedDispatchID)
+	intent.Digest = s.fingerprint(intent, req.Message, expectedDispatchID)
 	admitted, err := s.journal.Admit(ctx, intent, before.Revision, prepared)
 	if err != nil {
 		return nil, s.admissionFailure(ctx, intent, err)
