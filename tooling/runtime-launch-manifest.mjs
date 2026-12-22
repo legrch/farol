@@ -120,7 +120,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.codesign",
-      desktop + "executable-discovery.ts",
+      "apps/desktop/host/discovery.ts",
       "runCodesign",
       "execFile",
       "CODESIGN_PATH",

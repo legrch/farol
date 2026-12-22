@@ -10,9 +10,9 @@ import {
 } from "../../../src/apps/desktop/chatgpt/journal";
 import type { PrivateConnectorKeyStore } from "../connector/key";
 import { recoverDeepTestAttempts } from "../../../src/apps/desktop/deep-test-recovery";
-import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";
+import { runDesktopStartupBoundary } from "../host/reason";
 import { journalUnderPromotionLease } from "../../../src/apps/desktop/chatgpt-journal-lease";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import {
   publishDeepTests,
   recoverChatGptConversation,

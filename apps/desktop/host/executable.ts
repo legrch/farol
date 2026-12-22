@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { probeTunnelClient } from "../connector/executable";
 import {

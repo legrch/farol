@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConnectorSetupReplies, runAdmittedConnectorSetup } from "./setup";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../host/transition";
 import { settings } from "../../../tests/renderer/fixture";
 import type {
   ProductConfigurationResult,

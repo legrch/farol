@@ -10,7 +10,7 @@ import {
 import { ConnectionStatusTracker } from "./status";
 import { ConnectorTransportWatch } from "./watch";
 import { observeOperation } from "../operations/observe";
-import { passiveHealthObserver } from "../operations/passive-health";
+import { passiveHealthObserver } from "../operations/health";
 import { ownerStopPresentationCurrent } from "../owner-stop-presentation";
 import {
   unavailableConnectionStatus,

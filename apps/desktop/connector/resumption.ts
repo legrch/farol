@@ -3,7 +3,7 @@ import type {
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
-import { identityBoundWorkspaces } from "../../../src/apps/desktop/identity-bound-workspaces";
+import { identityBoundWorkspaces } from "../host/workspaces";
 
 /** Restore a confirmed, same-session update drain only after admission releases.
  * This never retries a task, a refused start, or an unknown stop/helper effect.

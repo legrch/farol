@@ -8,7 +8,7 @@ import {
   desktopIdentity,
   desktopUserDataPath,
   isolatedDevMcpProofAllowed,
-} from "../../src/apps/desktop/desktop-environment";
+} from "../../apps/desktop/host/settings";
 
 // Source/contract witnesses only: no Electron, filesystem ownership, account,
 // installed profile, provider, process or packaged launch is exercised here.

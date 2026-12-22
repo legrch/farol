@@ -4,13 +4,13 @@ import {
   type ProductConfigurationResult,
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
-import type { configurationAdmission } from "../../../src/apps/desktop/configuration-admission";
+import type { configurationAdmission } from "../configuration/admission";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
   DesktopEnvironment,
   isolatedDevMcpProofAllowed,
-} from "../../../src/apps/desktop/desktop-environment";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+} from "../host/settings";
+import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { DesktopAdmission } from "../host/admission";

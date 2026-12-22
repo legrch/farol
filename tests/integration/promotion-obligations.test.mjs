@@ -40,7 +40,7 @@ async function userData() {
 }
 
 // Every real writer of this state (live-task-store.ts, the quit receipt,
-// product-configuration.ts) creates its file owner-only; F3-3's reader now
+// configuration/product.ts) creates its file owner-only; F3-3's reader now
 // insists on that too, so fixtures must earn the same mode a default
 // `fs.writeFile` under this machine's umask would not reliably give them.
 async function writeFile(file, content) {

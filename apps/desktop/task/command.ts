@@ -11,7 +11,7 @@ import type {
   PrivateProductAgentStore,
   ProductAgentInput,
 } from "../../../src/apps/desktop/product-agent-store";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import type { RouteBTaskLifecycle } from "../../../src/apps/desktop/route-b-task-lifecycle";
 import type { TurnLifecycle } from "./turns";
 import type {

@@ -601,12 +601,12 @@ async function attest(selected) {
     editSnapshotInputs = [
       "src/apps/desktop/main.ts",
       "src/apps/desktop/workspace-edit.ts",
-      "apps/desktop/go-workspace-snapshot.ts",
-      "apps/desktop/go-core-host.ts",
-      "apps/desktop/go-computer-authority.ts",
+      "apps/desktop/core/workspace.ts",
+      "apps/desktop/core/host.ts",
+      "apps/desktop/core/authority.ts",
       "apps/desktop/bridge/delivery.ts",
       "apps/desktop/bridge/settings.ts",
-      "apps/desktop/settings-store-document.ts",
+      "apps/desktop/configuration/document.ts",
       "src/modules/computer/infra/repo/owner-settings-computer-approval.ts",
     ].map((inputPath) => {
       const input = ledger.find(
@@ -632,14 +632,14 @@ async function attest(selected) {
     );
     mutationInputs = [
       "src/apps/desktop/main.ts",
-      "src/apps/desktop/product-configuration.ts",
+      "apps/desktop/configuration/product.ts",
       "src/apps/desktop/settings/rules.ts",
       "src/ui/renderer/settings.tsx",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "src/ui/renderer/shell.tsx",
-      "apps/desktop/go-core-host.ts",
-      "apps/desktop/go-computer-authority.ts",
+      "apps/desktop/core/host.ts",
+      "apps/desktop/core/authority.ts",
       "apps/desktop/bridge/storage.ts",
     ].map((inputPath) => {
       const input = ledger.find(
@@ -692,7 +692,7 @@ async function attest(selected) {
             "src/pkg/ipc/chat-history.ts",
             "apps/desktop/chat/history.ts",
             "apps/desktop/bridge/chat-history.ts",
-            "apps/desktop/go-core-host.ts",
+            "apps/desktop/core/host.ts",
             "src/apps/desktop/preload.ts",
           ]
         : []),

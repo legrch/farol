@@ -7,7 +7,7 @@ import type {
   CodexCallerRelayRuntime,
   startCodexCallerRelay,
 } from "../../../src/apps/desktop/codex-caller-relay";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import {
   SavedChatBrowser,
   type SavedChatRouteFactory,

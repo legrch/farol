@@ -9,7 +9,7 @@ import {
 } from "../bridge/wire.ts";
 import type { ChatGptPhysicalApi, PhysicalPartition } from "../physical/api.ts";
 import type { AssignedChatBrowser } from "../browser/chat.ts";
-import type { DesktopBrowserConnection } from "../go-core-host.ts";
+import type { DesktopBrowserConnection } from "../core/host.ts";
 
 type Slot = {
   lease: BrowserLease;

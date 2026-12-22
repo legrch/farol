@@ -1,6 +1,6 @@
 // Test-only exact production oracle from a0d9b4bbc74919470166d14766726175d2177ddb.
 // Only the relative bridge import is adjusted; retire no behavior here.
-import { resolveOwnerTaskModel } from "../../src/apps/desktop/owner-config.ts";
+import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,

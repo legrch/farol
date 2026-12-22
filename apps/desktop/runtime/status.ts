@@ -6,16 +6,16 @@ import type {
   ChatGptSignInOutcomeDiagnostic,
 } from "../../../src/apps/desktop/chatgpt/route";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/journal";
-import type { readRuntimeBuildIdentity } from "../../../src/apps/desktop/build-identity";
-import type { e2eBudget } from "../../../src/apps/desktop/configuration-reply-fault";
-import type { DesktopIdentity } from "../../../src/apps/desktop/desktop-environment";
+import type { readRuntimeBuildIdentity } from "../host/build";
+import type { e2eBudget } from "../configuration/fault";
+import type { DesktopIdentity } from "../host/settings";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { RuntimeStatus } from "../../../src/pkg/ipc/runtime";
 import type { CredentialRecovery } from "../../../src/pkg/product-settings/connector-uncertainty";
 import type { WindowState } from "../../../src/pkg/ipc/shell";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 
 // The renderer's runtime status: the base address of the local runtime, the
 // bootstrap payload the renderer reads once at load, the status event, the
@@ -182,7 +182,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       // the one number that seam needs, under the same double gate as the
       // reply fault, and it is null in every production build because the
       // lane variable is unset. It carries no authority and names nothing
-      // else. See configuration-reply-fault.ts for the family.
+      // else. See configuration/fault.ts for the family.
       e2eWorkspaceEditAckHold: e2eBudget(
         env,
         WORKSPACE_EDIT_ACK_HOLD_ENV,

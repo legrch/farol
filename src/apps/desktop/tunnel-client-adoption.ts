@@ -7,7 +7,7 @@ import path from "node:path";
 import {
   reviewedTunnelClientPath,
   type ReviewedTunnelClientDigests,
-} from "./executable-discovery";
+} from "../../../apps/desktop/host/discovery";
 
 /**
  * Adopts a reviewed tunnel-client build that discovery found but had to refuse

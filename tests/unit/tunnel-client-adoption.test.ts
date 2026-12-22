@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { reviewedTunnelClientPath } from "../../src/apps/desktop/executable-discovery";
+import { reviewedTunnelClientPath } from "../../apps/desktop/host/discovery";
 import { adoptReviewedTunnelClient } from "../../src/apps/desktop/tunnel-client-adoption";
 
 const REVIEWED = Buffer.from(

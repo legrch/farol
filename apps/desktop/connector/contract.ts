@@ -13,12 +13,12 @@ import {
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import type { CodexCallerRelayEndpoint } from "../../../src/pkg/caller-relay/protocol";
 import type { SavedChatBridgeEndpoint } from "../../../src/pkg/saved-chat-bridge/protocol";
-import { identityBoundWorkspaces } from "../../../src/apps/desktop/identity-bound-workspaces";
+import { identityBoundWorkspaces } from "../host/workspaces";
 import {
   ownerSettingsComputerApproval,
   COMPUTER_TASK_GRANT_LIFETIME_MS,
 } from "../../../src/modules/computer/infra/repo/owner-settings-computer-approval";
-import { resolveOwnerTaskModel } from "../../../src/apps/desktop/owner-config";
+import { resolveOwnerTaskModel } from "../configuration/owner";
 import type { DevMcpProofPreparation } from "../../../src/modules/computer/infra/mcp/dev-mcp-proof";
 
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;

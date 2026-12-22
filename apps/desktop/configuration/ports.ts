@@ -26,7 +26,7 @@ import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/journal";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
 import type {
@@ -34,7 +34,7 @@ import type {
   ReadConversationProjection,
 } from "../bridge/read-conversation";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
 import type { DesktopAdmission } from "../host/admission";
 import type { ReadAccountConfirmation } from "../read-account-confirmation";

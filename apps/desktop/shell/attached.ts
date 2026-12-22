@@ -2,7 +2,7 @@ import type { ConnectionStatusView } from "../renderer/status";
 import type { ConnectionStatusCapture } from "../connector/capture";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
 import { currentConnectorAttachment } from "../connector/wait";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 
 // Whether the menu bar may show the connector as attached: only while a recent
 // transport is live, the captured connection is still current, and settings

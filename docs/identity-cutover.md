@@ -26,7 +26,7 @@ Production must never select the retired bundle `local.farol.app`, the V0 home
 `~/.farol`, or `persist:farol-chatgpt`. Keep those exclusions in
 [resources.json](../resources.json) and the resource contract. The display name
 must not determine the data directory. See
-[desktop environment](../src/apps/desktop/desktop-environment.ts) for executable
+[desktop environment](../apps/desktop/host/settings.ts) for executable
 selection policy.
 
 ## Naming contracts

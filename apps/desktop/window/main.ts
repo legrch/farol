@@ -11,13 +11,13 @@ import {
   containWindowOpenFailure,
   presentationAction,
   type WindowOpenCoordinator,
-} from "../../../src/apps/desktop/lifecycle-policy";
+} from "./policy";
 import {
   selectDevWindowPlacement,
   selectPreviewWindowPlacement,
-} from "../../../src/apps/desktop/window-placement";
-import type { DesktopEnvironment } from "../../../src/apps/desktop/desktop-environment";
-import type { observeRendererLifecycle } from "../renderer-lifecycle-observation";
+} from "./placement";
+import type { DesktopEnvironment } from "../host/settings";
+import type { observeRendererLifecycle } from "./lifecycle";
 import type { SurfaceRuntime, TaskSurfaceActions } from "./surface";
 
 export type WindowAdmissionState = {

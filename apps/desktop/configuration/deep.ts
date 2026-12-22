@@ -25,13 +25,13 @@ import type { connectorWorkspaceSelection } from "../../../src/pkg/product-setti
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { currentConnectorAttachment } from "../connector/wait";
 import { readFlatDeepTestRecords } from "../../../src/apps/desktop/legacy-activation-obligations";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type {
   computerConnectorAdmission,
   SummaryFenceRecovery,
 } from "../../../src/apps/desktop/summary-fence-recovery";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 
 type DeepRoute = Pick<

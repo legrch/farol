@@ -42,7 +42,7 @@ it("keeps a healthy observation through manual admission but invalidates real lo
   const host = connectorStatus(connectorHost(context), context);
   const icon = vm.runInNewContext(
     stripTypeScriptTypes(
-      `${functions("src/apps/desktop/menu-bar.ts", ["menuBarIconState"])}; menuBarIconState`,
+      `${functions("apps/desktop/shell/tray.ts", ["menuBarIconState"])}; menuBarIconState`,
     ),
   );
   let now = 200000;

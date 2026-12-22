@@ -15,7 +15,7 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
   workspaceCheckEvidence,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import { PrivateConnectorKeyStore } from "../../apps/desktop/connector/key";
 import {
   ProductConfigurationCommandSchema,

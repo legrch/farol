@@ -3,13 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PrivateConnectorKeyStore } from "../connector/key";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../../src/apps/desktop/product-configuration";
+import { ProductConfigurationService, ProductSettingsStore } from "./product";
 import { fixtureTaskSettingsCompare } from "../../../tests/fixtures/task-settings-projection";
 import { fixtureTaskModelPolicy } from "../../../tests/fixtures/task-policy";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../host/transition";
 import { admissionFixture } from "../../../tests/support/desktop-admission";
 import {
   fixtureBuildId,

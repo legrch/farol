@@ -6,7 +6,7 @@ import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journa
 import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "../../src/apps/desktop/chatgpt-task-journal-record.ts";
 import { MAX_LIVE_TASK_BYTES } from "../../src/apps/desktop/live-task-record.ts";
 import { PrivateLiveTaskStore } from "../../src/apps/desktop/live-task-store.ts";
-import { ProductSettingsStore } from "../../src/apps/desktop/product-configuration.ts";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import {
   PRODUCT_SETTINGS_MAX_BYTES,
   activationObligations,

@@ -4,8 +4,8 @@ import { AccountObservationConfirmation } from "../chat/confirmation";
 import { ReadAccountConfirmation } from "../read-account-confirmation";
 import type { BrowserWindow } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { DesktopGoCore } from "../go-core-host";
+import type { ProductConfigurationService } from "./product";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
@@ -28,11 +28,11 @@ import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-workspace-probe";
 import { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
-import { configurationAdmission } from "../../../src/apps/desktop/configuration-admission";
-import { createConfigurationReplyFault } from "../../../src/apps/desktop/configuration-reply-fault";
+import { configurationAdmission } from "./admission";
+import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
-import { isolatedDevMcpProofAllowed } from "../../../src/apps/desktop/desktop-environment";
-import { discoverExecutables } from "../../../src/apps/desktop/executable-discovery";
+import { isolatedDevMcpProofAllowed } from "../host/settings";
+import { discoverExecutables } from "../host/discovery";
 import {
   applyFarolModelConfigBlock,
   applyFarolModelProviderSelection,
@@ -51,7 +51,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import type { WorkspaceConfigurationCommand } from "../../../src/apps/desktop/workspace-configuration-drain";
+import type { WorkspaceConfigurationCommand } from "./quiesce";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";

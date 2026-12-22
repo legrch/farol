@@ -1,5 +1,5 @@
 import type { Screen } from "electron";
-import { windowAllClosedAction } from "../../../src/apps/desktop/lifecycle-policy";
+import { windowAllClosedAction } from "./policy";
 
 /**
  * After the main window exists: warm the retained browser and follow the

@@ -7,7 +7,7 @@ import {
   chatWorkerInitialUrl,
   type captureChatStartupProfile,
 } from "../chat/startup";
-import type { DesktopBrowserConnection } from "../go-core-host";
+import type { DesktopBrowserConnection } from "./host";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import type {
   ChatGptRoute,

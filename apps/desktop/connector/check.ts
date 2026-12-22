@@ -3,7 +3,7 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { currentConnectorAttachment } from "./wait";
 import type { connectorAppVerificationAttemptExists } from "./attempt";
 import type { connectorVerificationProof as connectorVerificationProofReader } from "./proof";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./runtime";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
@@ -22,7 +22,7 @@ import {
   type ConnectionCheckCommandResult,
   type ExplicitConnectionCheck,
 } from "./connection";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { connectorSupervisor } from "./supervisor";
 

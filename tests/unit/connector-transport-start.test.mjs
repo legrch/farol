@@ -2,7 +2,7 @@ import { admissionFixture } from "../support/desktop-admission";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition.ts";
+import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition.ts";
 import { ConnectorTransportWatch } from "../../apps/desktop/connector/watch.ts";
 import { ConnectorHostError } from "../../apps/desktop/bridge/connector-host.ts";
 import { TUNNEL_CLIENT } from "../../apps/desktop/tunnel-client-contract.ts";

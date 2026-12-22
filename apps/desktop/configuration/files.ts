@@ -1,14 +1,14 @@
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { SettingsDeliveryResult } from "../bridge/wire";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-workspace-probe";
 import {
   reportComputerCheckDiagnostic,
   refuseComputerSettingsList,
 } from "../connector/diagnostic";
 import { GoSettingsListWorkspace } from "../../../src/apps/desktop/go-settings-workspace";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "./product";
 import {
   verifiedProductWorkspace as verifiedWorkspaceOf,
   type VerifiedProductWorkspaceResult,

@@ -111,7 +111,7 @@ vi.mock("../../src/apps/desktop/chatgpt/staging", async (original) => ({
 }));
 // Admission after an unclean run reads the saved settings and moves the old
 // history aside; neither is what these cases are about.
-vi.mock("../../src/apps/desktop/product-configuration", async (original) => ({
+vi.mock("../../apps/desktop/configuration/product", async (original) => ({
   ...(await original<object>()),
   ProductSettingsStore: class {
     loadExisting = async () => ({});
@@ -140,7 +140,7 @@ vi.mock("../../apps/desktop/connector/runtime", () => ({
     }
   },
 }));
-vi.mock("../../src/apps/desktop/menu-bar", () => ({
+vi.mock("../../apps/desktop/shell/tray", () => ({
   menuBarIconState: () => "idle",
   createMenuBar: (actions: { quit: () => void }) => {
     host.state.menuQuit = actions.quit;

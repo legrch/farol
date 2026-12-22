@@ -7,7 +7,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readProcessStart } from "../../../src/apps/desktop/run-marker.ts";
 import { readOwnedChildProcesses } from "../runtime-process.mjs";
-import { desktopIdentity } from "../../../src/apps/desktop/desktop-environment.ts";
+import { desktopIdentity } from "../../../apps/desktop/host/settings.ts";
 import {
   nativeExecutableWitness,
   qualifyDesktopMain,

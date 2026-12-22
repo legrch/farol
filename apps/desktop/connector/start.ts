@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import type { AuthorityTransitionReservation } from "../host/transition";
 import type { PrivateConnectorKeyStore } from "./key";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import {
   ConnectorRuntimeEffectUnknown,
   type SecureMcpConnectorRuntime,
@@ -23,7 +23,7 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { ConnectorHostError } from "../bridge/connector-host";
 import type { ComputerConnectorBinding } from "../bridge/wire";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";

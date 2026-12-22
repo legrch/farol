@@ -6,7 +6,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ProductSettingsStore } from "../../src/apps/desktop/product-configuration";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { createSecureMcpLaunchContract } from "../../apps/desktop/connector/contract";
 import {
   ProductSettingsSchema,

@@ -1,5 +1,5 @@
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "./transition";
 import type { PrivateConnectorKeyStore } from "../connector/key";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
@@ -25,7 +25,7 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import type { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
 import type { LocalRuntimeLifetime } from "../../../src/apps/desktop/local-runtime-lifetime";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
 import type { PendingWorkspaceEdit } from "../../../src/apps/desktop/workspace-edit";
 import type { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
@@ -46,12 +46,12 @@ import type {
   GoReadonlyConversation,
 } from "../configuration/chatgpt";
 import type { PendingWorkspacePickValue } from "../configuration/computer";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
 import type {
   ProcessAuditCollector,
   ProcessAuditObserver,
-} from "../operations/process-audit-collector";
+} from "../operations/collector";
 import type { RuntimeReady } from "../runtime/ready";
 import { createCell, type Cell } from "./cell";
 import { createCleanups } from "./cleanups";

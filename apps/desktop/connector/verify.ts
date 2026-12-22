@@ -11,7 +11,7 @@ import type {
   SeparateAppVerification,
 } from "./attempt";
 import type { connectorVerificationProof } from "./proof";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
@@ -22,7 +22,7 @@ import type {
 } from "../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
 import type { prepareConnectorCheckDocument } from "../bridge/readiness";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import {
   connectorAppBindingCurrent,

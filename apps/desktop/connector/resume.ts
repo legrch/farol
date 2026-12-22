@@ -1,6 +1,6 @@
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { resumeComputerConnector } from "./resumption";
-import type { StartupStage } from "../../../src/apps/desktop/primary-startup";
+import type { StartupStage } from "../host/single";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
 import type { DesktopAdmission } from "../host/admission";
 

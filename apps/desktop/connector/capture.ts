@@ -1,7 +1,7 @@
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./runtime";
 import type { ComputerConnectorBinding } from "../bridge/wire";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { OwnerStopPresentation } from "../owner-stop-presentation";
 
 export type ConnectorTransportCapture = Readonly<{
