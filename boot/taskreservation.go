@@ -10,8 +10,9 @@ import (
 )
 
 // taskProcessReservation maps immutable correlation between Computer's port and
-// Task's peer of the selected route, which owns every publication decision.
-type taskProcessReservation struct{ selected *processpeer.Reservation }
+// Task's peer of the selected route, which owns every publication decision and
+// refuses an absent selection itself.
+type taskProcessReservation processpeer.Reservation
 
 var _ processsvc.Reservation = (*taskProcessReservation)(nil)
 
@@ -20,15 +21,12 @@ func newTaskProcessReservation(route *taskrepo.Route) (*taskProcessReservation, 
 	if err != nil {
 		return nil, taskRuntimeUnavailable("TASK_RUNTIME_RESERVATION_UNAVAILABLE")
 	}
-	return &taskProcessReservation{selected: selected}, nil
+	return (*taskProcessReservation)(selected), nil
 }
 
 func (r *taskProcessReservation) Reserve(ctx context.Context, in processsvc.Intent) (*processsvc.ReservationReceipt, error) {
-	if r == nil {
-		return nil, taskRuntimeUnavailable("TASK_RUNTIME_RESERVATION_UNKNOWN")
-	}
 	b, s := in.Binding, in.Seal
-	status, err := r.selected.Reserve(ctx, reservationct.Intent{OperationID: in.OperationID,
+	status, err := (*processpeer.Reservation)(r).Reserve(ctx, reservationct.Intent{OperationID: in.OperationID,
 		Binding: reservationct.Binding{OwnerID: b.Identity.OwnerID, SessionID: b.Identity.SessionID, TaskID: b.Identity.TaskID, TaskEpoch: b.Identity.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
 		Seal:    reservationct.Seal{Digest: s.Digest, WorkspaceID: s.WorkspaceID, Root: s.Root, Cwd: s.Cwd, RootIdentity: reservationct.RootIdentity{Device: s.RootIdentity.Device, Inode: s.RootIdentity.Inode}, Write: s.Write},
 	}, in.Deadline)
