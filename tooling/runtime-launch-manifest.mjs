@@ -380,7 +380,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.go-proxy",
-      "modules/task/infra/clients/codex/process_darwin.go",
+      "modules/task/infra/clients/codex/process.go",
       "nativeBoundary.Launch",
       "go.Command",
       "s.ExecutablePath",
@@ -401,6 +401,16 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "go.Command",
       "selection.Executable.Path",
       "app-bundled-electron",
+    ),
+    // `/usr/bin/flock` for the Linux stand-in of the macOS lock. Tests and a
+    // development build only: the application bundle refuses its marker.
+    launch(
+      "development.linux-lock",
+      "src/pkg/lock/linux.ts",
+      "flockLock.take",
+      "spawnSync",
+      "options.tool",
+      "legacy-system-tool",
     ),
   ],
   embedded: [

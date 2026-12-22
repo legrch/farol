@@ -242,21 +242,36 @@ describe("private execution fence", () => {
       EXECUTION_FENCE_DIRECTORY,
       "admission.lock",
     );
-    const child = spawn(
-      process.execPath,
-      [
-        "-e",
-        [
-          "const fs = require('node:fs');",
-          "const fd = fs.openSync(process.argv[1], fs.constants.O_RDWR | fs.constants.O_NONBLOCK | 0x10);",
-          "process.stdout.write('held\\n');",
-          "process.stdin.resume();",
-          "process.stdin.once('end', () => { fs.closeSync(fd); process.exit(0); });",
-        ].join("\n"),
-        lockFile,
-      ],
-      { stdio: ["pipe", "pipe", "pipe"] },
-    );
+    // An independent shared holder that goes to the kernel directly: with the
+    // open flag on macOS, with `flock(2)` on Linux, which Node cannot call.
+    const [holder, ...program] =
+      process.platform === "linux"
+        ? [
+            "/usr/bin/python3",
+            "-I",
+            "-c",
+            [
+              "import fcntl, os, sys",
+              "fd = os.open(sys.argv[1], os.O_RDWR | os.O_NONBLOCK)",
+              "fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)",
+              "print('held', flush=True)",
+              "sys.stdin.read()",
+            ].join("\n"),
+          ]
+        : [
+            process.execPath,
+            "-e",
+            [
+              "const fs = require('node:fs');",
+              "const fd = fs.openSync(process.argv[1], fs.constants.O_RDWR | fs.constants.O_NONBLOCK | 0x10);",
+              "process.stdout.write('held\\n');",
+              "process.stdin.resume();",
+              "process.stdin.once('end', () => { fs.closeSync(fd); process.exit(0); });",
+            ].join("\n"),
+          ];
+    const child = spawn(holder!, [...program, lockFile], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     const exited = new Promise<number | null>((resolve) =>
       child.once("close", (code) => resolve(code)),
     );

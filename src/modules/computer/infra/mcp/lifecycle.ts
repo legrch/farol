@@ -4,10 +4,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { z } from "zod";
+import { lockSupported, openLock } from "../../../../pkg/lock/open.ts";
 import { PrivateExecutionFence } from "./fence";
 
-const SHARED_LOCK = 0x10;
-const EXCLUSIVE_LOCK = 0x20;
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 const CLOSE_ON_EXEC =
   (fsConstants as typeof fsConstants & { O_CLOEXEC?: number }).O_CLOEXEC ?? 0;
@@ -61,8 +60,7 @@ export class PrivateMcpLifecycle {
   }
 
   private async ensure(): Promise<void> {
-    if (process.platform !== "darwin")
-      throw new Error("COMPUTER_MCP_LIFECYCLE_UNSUPPORTED");
+    if (!lockSupported()) throw new Error("COMPUTER_MCP_LIFECYCLE_UNSUPPORTED");
     await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
     for (const name of [this.root, this.directory]) {
       const info = await fs.lstat(name);
@@ -82,14 +80,10 @@ export class PrivateMcpLifecycle {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       try {
-        const handle = await fs.open(
+        const handle = await openLock(
           path.join(this.directory, "lifetime.lock"),
-          fsConstants.O_RDWR |
-            fsConstants.O_CREAT |
-            fsConstants.O_NONBLOCK |
-            NO_FOLLOW |
-            CLOSE_ON_EXEC |
-            (exclusive ? EXCLUSIVE_LOCK : SHARED_LOCK),
+          fsConstants.O_RDWR | fsConstants.O_CREAT,
+          exclusive ? "exclusive" : "shared",
           0o600,
         );
         try {

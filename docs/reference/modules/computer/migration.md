@@ -107,8 +107,10 @@ system root. Authority admission alone does not establish native capability.
 
 ## Evidence and remaining gates
 
-Go native tests are intended for Darwin/arm64 disposable trees. Linux compilation
-is a portability check only. A repository terminal call is not shell/Git product
+Go native tests are intended for Darwin/arm64 disposable trees. The file producer
+and mutation repository tests also run on Linux as a test target (see
+[mutation platforms](mutation.md#native-publication-and-ownership-limits)); that
+run is no Darwin evidence. A repository terminal call is not shell/Git product
 proof. K1 requires the accepted real TS bridge -> Go backend -> Computer service
 with missing/stale backend, malformed frame, denied/revoked authority and lost
 response cases. Shared protocol must come from Core's canonical schema.

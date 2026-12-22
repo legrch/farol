@@ -14,6 +14,7 @@ import { verifyReleaseAssets } from "../../tooling/verify-release-assets.mjs";
 import {
   cloudDeferredFiles,
   cloudMixedFiles,
+  nativeLockFiles,
 } from "../../tooling/cloud-test-prerequisites.mjs";
 import { discoverTests } from "../../tooling/test-scopes.mjs";
 import { planTests } from "../../tooling/test-scope-plan.mjs";
@@ -78,13 +79,18 @@ describe("CI safety and selection", () => {
     ])
       expect(docsOnly(paths)).toBe(false);
   });
-  it("covers all Cloud-deferred files and whole mixed files on one native scope", () => {
+  it("covers all Cloud-deferred, whole mixed and lock files on one native scope", () => {
     const plan = planTests("native", discoverTests());
     const selected = plan.suites.flatMap((suite) => suite.files);
     expect(selected.sort()).toEqual(
-      [...cloudDeferredFiles, ...cloudMixedFiles]
-        .map((entry) => entry.file)
-        .sort(),
+      [
+        ...new Set([
+          ...[...cloudDeferredFiles, ...cloudMixedFiles].map(
+            (entry) => entry.file,
+          ),
+          ...nativeLockFiles,
+        ]),
+      ].sort(),
     );
     expect(new Set(selected).size).toBe(selected.length);
     for (const suite of plan.suites) {
