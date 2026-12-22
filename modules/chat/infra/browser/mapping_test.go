@@ -7,11 +7,12 @@ import (
 )
 
 // fill gives every leaf a distinct value, so a dropped or crossed field shows.
-func fill(v reflect.Value, n *int) {
+// Of the booleans only the one numbered on is true; it returns how many it met.
+func fill(v reflect.Value, n *int, on int) (bools int) {
 	switch v.Kind() {
 	case reflect.Struct:
 		for i := range v.NumField() {
-			fill(v.Field(i), n)
+			bools += fill(v.Field(i), n, on-bools)
 		}
 	case reflect.String:
 		*n++
@@ -23,10 +24,12 @@ func fill(v reflect.Value, n *int) {
 		*n++
 		v.SetInt(int64(*n))
 	case reflect.Bool:
-		v.SetBool(true)
+		v.SetBool(on == 0)
+		return 1
 	default:
 		panic("unmapped kind " + v.Kind().String())
 	}
+	return bools
 }
 
 // same compares two parallel types by field name and leaf value.
@@ -55,10 +58,12 @@ func same(t *testing.T, path string, from, to reflect.Value) {
 
 func mapped[A, B any](t *testing.T, convert func(A) B) {
 	t.Helper()
-	var input A
-	n := 0
-	fill(reflect.ValueOf(&input).Elem(), &n)
-	same(t, reflect.TypeFor[A]().String(), reflect.ValueOf(input), reflect.ValueOf(convert(input)))
+	for on, bools := -1, 0; on < bools; on++ {
+		var input A
+		n := 0
+		bools = fill(reflect.ValueOf(&input).Elem(), &n, on)
+		same(t, reflect.TypeFor[A]().String(), reflect.ValueOf(input), reflect.ValueOf(convert(input)))
+	}
 }
 
 func TestEveryBrowserValueMapsFieldForField(t *testing.T) {
