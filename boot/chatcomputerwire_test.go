@@ -11,6 +11,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 	"io"
@@ -31,7 +32,7 @@ func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *Com
 func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, relay *ChatComputerIngress) *taskWireTestPeer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	browser, err := browserdesktop.New(ctx, f.ingress.peer)
+	browser, err := browserdesktop.New(ctx, f.ingress.Peer())
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -61,15 +62,15 @@ func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer
 			t.Error("CPU chat/computer server did not close")
 		}
 	})
-	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: f.ingress.peer}
+	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: f.ingress.Peer()}
 	r := p.call("core.handshake", "", `{"protocolMajor":2,"protocolMinor":0,"buildId":"chat-computer","profileId":"profile"}`)
 	if r.Result == nil || r.Result.Status != "ok" {
 		t.Fatal(r)
 	}
 	return p
 }
-func chatComputerWireInput(h chatHandle) wire.ChatComputerRead {
-	return wire.ChatComputerRead{HandleId: h.id, CallId: "relay-call", RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), WorkspaceId: "work", RelativePath: "note.md"}
+func chatComputerWireInput(h turndesktop.Handle) wire.ChatComputerRead {
+	return wire.ChatComputerRead{HandleId: h.ID, CallId: "relay-call", RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), WorkspaceId: "work", RelativePath: "note.md"}
 }
 func chatComputerWireJSON(t *testing.T, v any) string {
 	t.Helper()
@@ -94,11 +95,11 @@ func TestChatComputerWireReadReceiptAndRetainedContinuation(t *testing.T) {
 	in := chatComputerWireInput(h)
 	result := taskWireTestData[wire.ChatComputerOutput](t, p.call("chat.computer.read", "read-1", chatComputerWireJSON(t, in)), "ChatComputerOutput")
 	digest := sha256.Sum256([]byte(result.Output))
-	if result.Receipt.HandleId != h.id || result.Receipt.CallId != in.CallId || result.Receipt.RelayBinding != in.RelayBinding || result.Receipt.RequestSHA256 != in.RequestSHA256 || result.Receipt.OutputSHA256 != hex.EncodeToString(digest[:]) || result.Receipt.OutputBytes != fmt.Sprint(len(result.Output)) || result.Receipt.ReceiptId == "" {
+	if result.Receipt.HandleId != h.ID || result.Receipt.CallId != in.CallId || result.Receipt.RelayBinding != in.RelayBinding || result.Receipt.RequestSHA256 != in.RequestSHA256 || result.Receipt.OutputSHA256 != hex.EncodeToString(digest[:]) || result.Receipt.OutputBytes != fmt.Sprint(len(result.Output)) || result.Receipt.ReceiptId == "" {
 		t.Fatal("wrong result identity", result)
 	}
 	var output wire.ComputerReadResponse
-	if json.Unmarshal([]byte(result.Output), &output) != nil || wire.Validate("ComputerReadResponse", []byte(result.Output)) != nil || output.Text != "test" || output.TaskId != h.binding.TaskID || output.ParticipantId != h.binding.ParticipantID || output.CallId != in.CallId {
+	if json.Unmarshal([]byte(result.Output), &output) != nil || wire.Validate("ComputerReadResponse", []byte(result.Output)) != nil || output.Text != "test" || output.TaskId != h.Binding.TaskID || output.ParticipantId != h.Binding.ParticipantID || output.CallId != in.CallId {
 		t.Fatal("wrong Computer result", output)
 	}
 	if store.admits != 1 || native.calls != 1 || f.physical.sends != 1 || f.count("resolve-computer") != 0 {
@@ -139,7 +140,7 @@ func TestChatComputerWireCrossedReceiptNeverSettles(t *testing.T) {
 			if f.count("resolve-computer") != 0 || store.admits != 1 || native.calls != 1 || f.physical.sends != 1 {
 				t.Fatal("crossed receipt acted")
 			}
-			if _, e := h.handle.ComputerContext(context.Background()); e == nil {
+			if _, e := h.Conversation.ComputerContext(context.Background()); e == nil {
 				t.Fatal("call no longer outstanding")
 			}
 		})
@@ -174,7 +175,7 @@ func TestChatComputerWireMembershipUnknownPreventsReturnedReceipt(t *testing.T) 
 	for _, operation := range []string{"read", "new-read"} {
 		chatComputerWireNotOK(t, p.call("chat.computer.read", operation, chatComputerWireJSON(t, in)))
 	}
-	fake := wire.ChatComputerReceipt{ReceiptId: "invented", HandleId: h.id, CallId: in.CallId, RelayBinding: in.RelayBinding, RequestSHA256: in.RequestSHA256, OutputSHA256: strings.Repeat("c", 64), OutputBytes: "0"}
+	fake := wire.ChatComputerReceipt{ReceiptId: "invented", HandleId: h.ID, CallId: in.CallId, RelayBinding: in.RelayBinding, RequestSHA256: in.RequestSHA256, OutputSHA256: strings.Repeat("c", 64), OutputBytes: "0"}
 	chatComputerWireNotOK(t, p.call("chat.computer.return", "fake-return", chatComputerWireJSON(t, fake)))
 	if store.admits != 1 || native.calls != 0 || f.count("request-computer") != 1 || f.count("resolve-computer") != 0 || f.physical.sends != 1 {
 		t.Fatal("unknown membership replayed")
@@ -204,7 +205,7 @@ func TestChatComputerWireCancelledOwnerCannotAcknowledge(t *testing.T) {
 	computer, _, native, _ := f.computer(t)
 	p := chatComputerWireConnect(t, f, computer)
 	result := taskWireTestData[wire.ChatComputerOutput](t, p.call("chat.computer.read", "read", chatComputerWireJSON(t, chatComputerWireInput(h))), "ChatComputerOutput")
-	if err := h.handle.Cancel(context.Background()); err != nil {
+	if err := h.Conversation.Cancel(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	chatComputerWireNotOK(t, p.call("chat.computer.return", "late-return", chatComputerWireJSON(t, result.Receipt)))
@@ -258,7 +259,7 @@ func TestChatComputerWireReusedRouteRechecksOwnersWithoutReadmission(t *testing.
 			case "fence":
 				_, _ = computer.rootState().Withdraw()
 			case "revoke":
-				store.RevokeParticipant(h.binding.ParticipantID)
+				store.RevokeParticipant(h.Binding.ParticipantID)
 			case "approval-expired":
 				approval := store.approval.Clone()
 				approval.ExpiresAt = clock.now.Add(-time.Second)
@@ -266,7 +267,7 @@ func TestChatComputerWireReusedRouteRechecksOwnersWithoutReadmission(t *testing.
 			case "workspace":
 				in.WorkspaceId = "outside"
 			case "cancel":
-				if e := h.handle.Cancel(context.Background()); e != nil {
+				if e := h.Conversation.Cancel(context.Background()); e != nil {
 					t.Fatal(e)
 				}
 			case "late-deadline":
@@ -330,7 +331,7 @@ func TestChatComputerWireReadOutlivesFormerLifetimeCallBudgetAndDropsSettledPayl
 	result := taskWireTestData[wire.ChatComputerOutput](t, p.call("chat.computer.read", "read-1", chatComputerWireJSON(t, in)), "ChatComputerOutput")
 	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "returned-1", chatComputerWireJSON(t, result.Receipt)), "Empty")
 	record := relay.calls[chatComputerKey{in.HandleId, in.CallId}]
-	if record == nil || !record.settled || record.call != nil || record.receipt != (wire.ChatComputerReceipt{}) || record.correlation.Binding != h.binding {
+	if record == nil || !record.settled || record.call != nil || record.receipt != (wire.ChatComputerReceipt{}) || record.correlation.Binding != h.Binding {
 		t.Fatal("settled call kept its payload or lost its key", record)
 	}
 	chatComputerWireNotOK(t, p.call("chat.computer.return", "returned-again", chatComputerWireJSON(t, result.Receipt)))

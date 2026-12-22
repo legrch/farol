@@ -9,6 +9,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/modelselection"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -85,7 +86,7 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 }
 
 func readModelPolicy(in wire.ChatReadIntentResolve) (chatport.ModelPolicy, []chatport.BrowserModelProfile, error) {
-	policy, profiles, err := chatModelPolicy(in.Policy, in.Profiles)
+	policy, profiles, err := turndesktop.ModelPolicy(in.Policy, in.Profiles)
 	if err != nil {
 		return policy, nil, readAccountRefusal("read_intent_selection_invalid")
 	}

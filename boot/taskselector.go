@@ -86,7 +86,7 @@ func (s *TaskSelector) BeginCodex(ctx context.Context, source CodexTaskSource) (
 }
 
 func (s *TaskSelector) selectTurn(ctx context.Context, input CodexTaskTurn) (*wire.TaskHandle, error) {
-	chat, err := s.surface.profile.chat.get(input.ChatHandle)
+	chat, err := s.surface.profile.chat.Get(input.ChatHandle)
 	if err != nil {
 		return nil, taskRuntimeError(task.ErrIdentity)
 	}
@@ -110,7 +110,7 @@ func (s *TaskSelector) selectTurn(ctx context.Context, input CodexTaskTurn) (*wi
 	if len(s.records) >= 4096 || s.records[handle.HandleId] != nil || p.available(ctx) != nil {
 		return nil, taskRuntimeUnavailable("TASK_RUNTIME_UNAVAILABLE")
 	}
-	s.records[handle.HandleId] = &taskSelectorRecord{input: input, chat: chat.binding, route: route}
+	s.records[handle.HandleId] = &taskSelectorRecord{input: input, chat: chat.Binding, route: route}
 	return handle, nil
 }
 
@@ -135,8 +135,8 @@ func (s *TaskSelector) ContinueCodex(ctx context.Context, prior wire.TaskHandle,
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); record.selecting = false; s.mu.Unlock() }()
 	input := record.input
-	parent, err := s.surface.profile.chat.get(chatHandle)
-	if err != nil || !taskSelectorSameChatTask(record.chat, parent.binding) {
+	parent, err := s.surface.profile.chat.Get(chatHandle)
+	if err != nil || !taskSelectorSameChatTask(record.chat, parent.Binding) {
 		return nil, taskRuntimeError(task.ErrIdentity)
 	}
 	if input.Scope.TaskEpoch == ^uint64(0) {

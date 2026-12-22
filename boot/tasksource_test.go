@@ -79,9 +79,9 @@ func TestCurrentCodexSourceRetainsAuthorityAcrossSameChatFollowup(t *testing.T) 
 	}
 	f.chat.finish(t, f.parent)
 	nextChat := chatComputerInput(true)
-	nextChat.PreviousHandle = &f.parent.id
+	nextChat.PreviousHandle = &f.parent.ID
 	parent := f.chat.start(t, "next-parent", nextChat)
-	next, err := s.ContinueCodex(ctx, *h, "create", parent.id)
+	next, err := s.ContinueCodex(ctx, *h, "create", parent.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestCurrentCodexSourceRechecksGrantAndParentAfterProviderWait(t *testing.T)
 				if req.Method == "model/list" && catalogues.Add(1) == 2 {
 					if cut == "settings" {
 						current.withdraw()
-					} else if err := f.parent.handle.Cancel(ctx); err != nil {
+					} else if err := f.parent.Conversation.Cancel(ctx); err != nil {
 						t.Error(err)
 					}
 					cutReached.Store(true)

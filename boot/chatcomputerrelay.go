@@ -45,7 +45,7 @@ type ChatComputerIngress struct {
 }
 
 func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*ChatComputerIngress, error) {
-	if chat == nil || computer == nil || chat.facade == nil || chat.peer != computer.peer || chat.owner != computer.ownerID {
+	if chat == nil || computer == nil || chat.Facade() == nil || chat.Peer() != computer.peer || chat.Owner() != computer.ownerID {
 		return nil, workspacect.StoreUnavailable()
 	}
 	// Trusted composition shares the same facade before the first read admission.
@@ -55,7 +55,7 @@ func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*Chat
 	if len(computer.readIntents) != 0 || computer.conversations != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	computer.readFacade, computer.conversations = chat.facade, chat
+	computer.readFacade, computer.conversations = chat.Facade(), chat
 	return &ChatComputerIngress{chat: chat, computer: computer, calls: make(map[chatComputerKey]*chatComputerReturn), turns: make(map[*conversation.Handle]*chatComputerTurn)}, nil
 }
 
@@ -63,11 +63,11 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatComputerRead", input) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	h, err := s.chat.get(input.HandleId)
+	h, err := s.chat.Get(input.HandleId)
 	if err != nil {
 		return nil, err
 	}
-	correlation, err := h.handle.ComputerContext(ctx)
+	correlation, err := h.Conversation.ComputerContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -82,14 +82,14 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 		s.mu.Unlock()
 		return nil, workspacect.StoreUnavailable()
 	}
-	turn := s.turns[h.handle]
-	if turn != nil && (turn.binding != h.binding || turn.last == nil || !turn.last.settled) {
+	turn := s.turns[h.Conversation]
+	if turn != nil && (turn.binding != h.Binding || turn.last == nil || !turn.last.settled) {
 		s.mu.Unlock()
 		return nil, workspacect.StoreUnavailable()
 	}
 	if turn == nil {
-		turn = &chatComputerTurn{binding: h.binding}
-		s.turns[h.handle] = turn
+		turn = &chatComputerTurn{binding: h.Binding}
+		s.turns[h.Conversation] = turn
 	}
 	// Reserve both identities before any effect. An attempted return or an
 	// observed cleared owner is not the original known Root receipt. Failed or
@@ -98,7 +98,7 @@ func (s *ChatComputerIngress) read(ctx context.Context, operation string, input 
 	turn.last = record
 	selected := turn.route
 	s.mu.Unlock()
-	output, call, selected, err := s.computer.readConversationOnRoute(ctx, h.handle, *correlation, operation, input.CallId, input.WorkspaceId, input.RelativePath, selected)
+	output, call, selected, err := s.computer.readConversationOnRoute(ctx, h.Conversation, *correlation, operation, input.CallId, input.WorkspaceId, input.RelativePath, selected)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +175,7 @@ func (s *ChatComputerIngress) Methods() map[string]desktop.Method {
 			// Nested JSON escaping and the exact common envelope are bounded
 			// before the transport writes. A failed bound never creates an ACK.
 			operation := r.OperationID
-			raw, e := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.peer, OperationId: &operation, Data: result.Data}})
+			raw, e := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.Peer(), OperationId: &operation, Data: result.Data}})
 			if e != nil || len(raw) > ipc.MaxFrameBytes {
 				return nil, errors.New("chat_computer_frame_bound")
 			}

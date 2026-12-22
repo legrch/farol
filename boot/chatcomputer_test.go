@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -153,50 +155,30 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 	}
 	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}}
 }
-func TestChatComputerIndependentConversationsDoNotReuseParticipant(t *testing.T) {
-	f := newChatComputerFixture(t)
-	participants := map[string]bool{}
-	tasks := map[string]bool{}
-	for n := 0; n < 5; n++ {
-		h, err := f.ingress.create(context.Background(), fmt.Sprintf("create-%d", n), chatComputerInput(true))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if participants[h.Binding.ParticipantId] || h.Binding.ParticipantId == h.Binding.OwnerId || tasks[h.Binding.TaskId] {
-			t.Fatal("independent conversation reused a Computer participant", h.Binding)
-		}
-		participants[h.Binding.ParticipantId] = true
-		tasks[h.Binding.TaskId] = true
-	}
-	if f.physical.sends != 0 || len(f.journal.entries) != 10 {
-		t.Fatal("admission dispatched browser or lost journal")
-	}
-}
-
-func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) chatHandle {
+func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) turndesktop.Handle {
 	t.Helper()
 	ctx := context.Background()
-	h, err := f.ingress.create(ctx, operation, input)
+	h, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, operation, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.ingress.facade.PrepareNext(ctx, 10000)
+	p, err := f.ingress.Facade().PrepareNext(ctx, 10000)
 	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
 		t.Fatal("prepare", p, err)
 	}
-	actual, err := f.ingress.get(h.HandleId)
+	actual, err := f.ingress.Get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = actual.handle.Send(ctx, 10000); err != nil {
+	if err = actual.Conversation.Send(ctx, 10000); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
-		if err = actual.handle.Observe(ctx, 10000); err != nil {
+		if err = actual.Conversation.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe before tool", err)
 		}
 	}
-	frames, err := actual.handle.Events(ctx, 0)
+	frames, err := actual.Conversation.Events(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,42 +196,25 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 	}
 	return actual
 }
-func (f *chatComputerFixture) finish(t *testing.T, h chatHandle) *conversation.Result {
+func (f *chatComputerFixture) finish(t *testing.T, h turndesktop.Handle) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for n := 0; n < 2; n++ {
-		if err := h.handle.Observe(ctx, 10000); err != nil {
+		if err := h.Conversation.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe after tool", err)
 		}
 	}
-	result, err := h.handle.Result(ctx)
+	result, err := h.Conversation.Result(ctx)
 	if err != nil || !result.Complete || result.Acknowledged {
 		t.Fatal("result", result, err)
 	}
-	if err = h.handle.Acknowledge(ctx, result.ResultID); err != nil {
+	if err = h.Conversation.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal("result ACK", err)
 	}
-	if err = h.handle.Observe(ctx, 10000); err != nil {
+	if err = h.Conversation.Observe(ctx, 10000); err != nil {
 		t.Fatal("quiescence", err)
 	}
 	return result
-}
-func TestChatComputerFollowupPreservesTaskParticipant(t *testing.T) {
-	f := newChatComputerFixture(t)
-	first := f.start(t, "create-first", chatComputerInput(true))
-	result := f.finish(t, first)
-	next := chatComputerInput(true)
-	next.PreviousHandle = &first.id
-	next.Prompt = "Same conversation follow-up"
-	second := f.start(t, "create-follow", next)
-	again := f.finish(t, second)
-	if first.binding.TaskID != second.binding.TaskID || first.binding.ParticipantID != second.binding.ParticipantID || first.binding.TurnID == second.binding.TurnID || second.binding.TurnGeneration != 2 || result.ConversationID != again.ConversationID || f.physical.sends != 2 {
-		t.Fatal("follow-up lost owned identity", first.binding, second.binding)
-	}
-	retained, err := first.handle.Result(context.Background())
-	if err != nil || retained.Text != result.Text || f.physical.sends != 2 {
-		t.Fatal("historical result changed or sent again", err)
-	}
 }
 
 // Only native publication/Store persistence is doubled. Derive/Create, the
@@ -348,7 +313,7 @@ func TestChatComputerRunningTurnReadThenExactReturnAndObservedContinuation(t *te
 	h := f.start(t, "chat-read", chatComputerInput(true))
 	ingress, store, native, _ := f.computer(t)
 	ctx := context.Background()
-	correlation, err := h.handle.ComputerContext(ctx)
+	correlation, err := h.Conversation.ComputerContext(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,14 +322,14 @@ func TestChatComputerRunningTurnReadThenExactReturnAndObservedContinuation(t *te
 			t.Error("read preceded durable request/membership")
 		}
 	}
-	result, call, err := ingress.readConversation(ctx, h.handle, *correlation, "attach-read", "relay-call", "work", "note.md")
+	result, call, err := ingress.readConversation(ctx, h.Conversation, *correlation, "attach-read", "relay-call", "work", "note.md")
 	if err != nil || result == nil || call == nil || result.Text != "test" {
 		t.Fatal("joined read", result, err)
 	}
-	if result.CallID != "relay-call" || result.TaskID != h.binding.TaskID || result.ParticipantID != h.binding.ParticipantID || result.TurnID != h.binding.TurnID || f.count("admit") != 1 || f.count("request-computer") != 1 || f.count("resolve-computer") != 0 || store.admits != 1 || native.calls != 1 || f.physical.sends != 1 {
+	if result.CallID != "relay-call" || result.TaskID != h.Binding.TaskID || result.ParticipantID != h.Binding.ParticipantID || result.TurnID != h.Binding.TurnID || f.count("admit") != 1 || f.count("request-computer") != 1 || f.count("resolve-computer") != 0 || store.admits != 1 || native.calls != 1 || f.physical.sends != 1 {
 		t.Fatal("correlation or effect counts changed", result)
 	}
-	if _, _, err = ingress.readConversation(ctx, h.handle, *correlation, "attach-again", "relay-call", "work", "note.md"); err == nil || native.calls != 1 || store.admits != 1 {
+	if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-again", "relay-call", "work", "note.md"); err == nil || native.calls != 1 || store.admits != 1 {
 		t.Fatal("duplicate dispatched", err)
 	}
 	ack := &conversation.ComputerReturn{Context: *correlation, CallID: "relay-call", Returned: true}
@@ -378,7 +343,7 @@ func TestChatComputerRunningTurnReadThenExactReturnAndObservedContinuation(t *te
 	if retained.Text != "Useful before tool. Continued after read." || native.calls != 1 || f.physical.sends != 1 {
 		t.Fatal("continuation", retained)
 	}
-	current, err := h.handle.Admission()
+	current, err := h.Conversation.Admission()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,11 +361,11 @@ func TestChatComputerLostReturnACKKeepsCallOutstandingWithoutRepeat(t *testing.T
 	h := f.start(t, "chat-lost", chatComputerInput(true))
 	ingress, store, native, _ := f.computer(t)
 	ctx := context.Background()
-	correlation, err := h.handle.ComputerContext(ctx)
+	correlation, err := h.Conversation.ComputerContext(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, call, err := ingress.readConversation(ctx, h.handle, *correlation, "attach-lost", "relay-lost", "work", "note.md")
+	_, call, err := ingress.readConversation(ctx, h.Conversation, *correlation, "attach-lost", "relay-lost", "work", "note.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,11 +378,11 @@ func TestChatComputerLostReturnACKKeepsCallOutstandingWithoutRepeat(t *testing.T
 		t.Fatal("foreign physical ACK settled")
 	}
 	for _, id := range []string{"relay-lost", "fresh-key"} {
-		if _, _, err = ingress.readConversation(ctx, h.handle, *correlation, "attach-"+id, id, "work", "note.md"); err == nil {
+		if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-"+id, id, "work", "note.md"); err == nil {
 			t.Fatal("unsettled read repeated")
 		}
 	}
-	if err = h.handle.Send(ctx, 10000); err == nil {
+	if err = h.Conversation.Send(ctx, 10000); err == nil {
 		t.Fatal("second Send permitted")
 	}
 	if f.count("resolve-computer") != 0 || f.count("request-computer") != 1 || store.admits != 1 || native.calls != 1 || f.physical.sends != 1 {
@@ -431,7 +396,7 @@ func TestChatComputerForeignContextAndDisabledToolsReachNoComputer(t *testing.T)
 			h := f.start(t, "chat-foreign", chatComputerInput(reason != "disabled"))
 			ingress, store, native, _ := f.computer(t)
 			ctx := context.Background()
-			correlation, err := h.handle.ComputerContext(ctx)
+			correlation, err := h.Conversation.ComputerContext(ctx)
 			if reason == "disabled" {
 				if err == nil {
 					t.Fatal("tool-disabled owner exposed context")
@@ -452,7 +417,7 @@ func TestChatComputerForeignContextAndDisabledToolsReachNoComputer(t *testing.T)
 			case "call":
 				callID = ""
 			}
-			if _, _, err = ingress.readConversation(ctx, h.handle, *correlation, "attach", callID, "work", "note.md"); err == nil || store.admits != 0 || native.calls != 0 || f.count("request-computer") != 0 {
+			if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach", callID, "work", "note.md"); err == nil || store.admits != 0 || native.calls != 0 || f.count("request-computer") != 0 {
 				t.Fatal("foreign input reached Computer", err)
 			}
 		})
@@ -465,7 +430,7 @@ func TestChatComputerAdmissionUncertaintyNeverReadsOrReattaches(t *testing.T) {
 			h := f.start(t, "chat-uncertain", chatComputerInput(true))
 			ingress, store, native, _ := f.computer(t)
 			ctx := context.Background()
-			correlation, err := h.handle.ComputerContext(ctx)
+			correlation, err := h.Conversation.ComputerContext(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -473,7 +438,7 @@ func TestChatComputerAdmissionUncertaintyNeverReadsOrReattaches(t *testing.T) {
 			switch reason {
 			case "cancel-after":
 				store.afterAdmit = func() {
-					if e := h.handle.Cancel(ctx); e != nil {
+					if e := h.Conversation.Cancel(ctx); e != nil {
 						t.Error(e)
 					}
 				}
@@ -482,7 +447,7 @@ func TestChatComputerAdmissionUncertaintyNeverReadsOrReattaches(t *testing.T) {
 			case "journal-unknown":
 				f.journal.fail = "request-computer"
 			}
-			if _, _, err = ingress.readConversation(ctx, h.handle, *correlation, "attach-uncertain", "call", "work", "note.md"); err == nil || native.calls != 0 {
+			if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-uncertain", "call", "work", "note.md"); err == nil || native.calls != 0 {
 				t.Fatal("unknown admission read", err)
 			}
 			expected := 1
@@ -490,7 +455,7 @@ func TestChatComputerAdmissionUncertaintyNeverReadsOrReattaches(t *testing.T) {
 				expected = 0
 			}
 			for _, id := range []string{"call", "replacement"} {
-				if _, _, err = ingress.readConversation(ctx, h.handle, *correlation, "attach-"+id, id, "work", "note.md"); err == nil {
+				if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-"+id, id, "work", "note.md"); err == nil {
 					t.Fatal("unknown reattachment")
 				}
 			}
@@ -507,28 +472,61 @@ func TestChatComputerLeaseRechecksCancellationRevocationAndOriginalDeadline(t *t
 			h := f.start(t, "chat-disclosure", chatComputerInput(true))
 			ingress, store, native, clock := f.computer(t)
 			ctx := context.Background()
-			correlation, err := h.handle.ComputerContext(ctx)
+			correlation, err := h.Conversation.ComputerContext(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
 			native.after = func() {
 				switch reason {
 				case "cancel":
-					if e := h.handle.Cancel(ctx); e != nil {
+					if e := h.Conversation.Cancel(ctx); e != nil {
 						t.Error(e)
 					}
 				case "revoke":
-					store.RevokeParticipant(h.binding.ParticipantID)
+					store.RevokeParticipant(h.Binding.ParticipantID)
 				case "deadline":
 					clock.now = clock.now.Add(authority.OrdinaryExecutionLifetime)
 				case "fence":
 					_, _ = ingress.rootState().Withdraw()
 				}
 			}
-			result, _, err := ingress.readConversation(ctx, h.handle, *correlation, "attach-disclosure", "call", "work", "note.md")
+			result, _, err := ingress.readConversation(ctx, h.Conversation, *correlation, "attach-disclosure", "call", "work", "note.md")
 			if err == nil || result != nil || native.calls != 1 || store.admits != 1 || f.count("resolve-computer") != 0 {
 				t.Fatal("late data disclosed or lease reminted", result, err)
 			}
 		})
+	}
+}
+
+func TestChatIngressMethodSetAndConcurrency(t *testing.T) {
+	f := newChatComputerFixture(t)
+	var got []string
+	for name, method := range f.ingress.Methods() {
+		if method.Handle == nil || method.AfterReply != nil {
+			t.Fatal("method shape changed", name)
+		}
+		got = append(got, fmt.Sprintf("%s %t", name, method.Concurrent))
+	}
+	slices.Sort(got)
+	want := []string{
+		"chat.caller.begin false", "chat.caller.check false", "chat.caller.claim false", "chat.caller.issue false", "chat.caller.output false", "chat.caller.return false",
+		"chat.conversation.account.revoke false", "chat.conversation.cancel true", "chat.conversation.create false", "chat.conversation.events false",
+		"chat.conversation.frame.ack false", "chat.conversation.observe true", "chat.conversation.prepare true", "chat.conversation.result false",
+		"chat.conversation.result.ack false", "chat.conversation.resume true", "chat.conversation.send true", "chat.conversation.start false",
+		"chat.conversation.state false", "chat.conversation.submission false",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+}
+
+func TestCompositionRefusesAnUninitializedChatIngress(t *testing.T) {
+	f := newChatComputerFixture(t)
+	empty := &ChatIngress{}
+	if out, err := NewChatComputerIngress(empty, &ComputerIngress{peer: f.ingress.Peer(), ownerID: f.ingress.Owner()}); out != nil || err == nil {
+		t.Fatal("empty Chat ingress accepted", out, err)
+	}
+	if taskProfileIdentity(f.ingress.Peer(), f.ingress.Owner(), empty) {
+		t.Fatal("empty Chat ingress named the profile identity")
 	}
 }

@@ -68,7 +68,7 @@ func (r *NativeRuntime) selectNativeCodexRead(ctx context.Context, input NativeC
 	r.codexRead = newCodexRead(ctx, scratch.Selected{Resource: scratch.New(input.TrustedTemp)}, &codexReadProfiles{
 		source: PublishedCodexReadSource{Current: r.ingress, HostID: input.HostID, Verifier: codexclient.NativeBoundary(), Now: time.Now},
 		open: func() (*TaskProfile, error) {
-			return OpenTaskProfile(r.profile, r.conversations.peer, r.conversations.owner, r.conversations)
+			return OpenTaskProfile(r.profile, r.conversations.Peer(), r.conversations.Owner(), r.conversations)
 		},
 	})
 }

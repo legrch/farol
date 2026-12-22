@@ -1,14 +1,16 @@
-package boot
+package turn
 
 import (
 	"errors"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 )
 
-// Wire arrays keep generated boundaries closed. Reject duplicate names before
-// mapping into the existing policy's maps; never let last-wins change meaning.
-func chatModelPolicy(policy wire.ChatModelPolicy, sourceProfiles []wire.ChatBrowserModelProfile) (chatport.ModelPolicy, []chatport.BrowserModelProfile, error) {
+// ModelPolicy maps the wire arrays into the existing policy's maps. Wire arrays
+// keep generated boundaries closed; duplicate names are refused here so that
+// last-wins can never change their meaning.
+func ModelPolicy(policy wire.ChatModelPolicy, sourceProfiles []wire.ChatBrowserModelProfile) (chatport.ModelPolicy, []chatport.BrowserModelProfile, error) {
 	invalid := errors.New("chat_model_selection_invalid")
 	p := chatport.ModelPolicy{DefaultHarness: policy.DefaultHarness, Harnesses: make(map[string]chatport.ModelHarnessPolicy)}
 	if len(policy.Harnesses) < 1 || len(policy.Harnesses) > 16 || len(sourceProfiles) < 1 || len(sourceProfiles) > 128 {

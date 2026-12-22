@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -19,7 +20,7 @@ import (
 type taskProfileTestFixture struct {
 	profile *TaskProfile
 	chat    *chatComputerFixture
-	parent  chatHandle
+	parent  turndesktop.Handle
 	task    *taskIngressTestFixture
 	input   CodexTaskTurn
 	closed  atomic.Int32
@@ -29,14 +30,14 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	t.Helper()
 	chat := newChatComputerFixture(t)
 	parent := chat.start(t, "parent", chatComputerInput(true))
-	f := taskIngressTestSetupProfile(t, drop, chat.ingress.peer.ProfileId)
+	f := taskIngressTestSetupProfile(t, drop, chat.ingress.Peer().ProfileId)
 	x := &taskProfileTestFixture{chat: chat, parent: parent, task: f}
-	x.profile = newTaskProfile(chat.ingress.peer, "owner", chat.ingress, f.store, func() error { x.closed.Add(1); return nil })
+	x.profile = newTaskProfile(chat.ingress.Peer(), "owner", chat.ingress, f.store, func() error { x.closed.Add(1); return nil })
 	followup := codexclient.FollowupQualification{Selection: f.pipe.selection, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: f.pipe.selection.Protocol, BaseSchemaSHA256: f.pipe.selection.SchemaSHA256, SchemaSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
 	x.profile.newClient = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		return codexclient.New(codexclient.Options{Selection: selection, Followup: q, Boundary: f.pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
-	x.input = CodexTaskTurn{Scope: f.route.Selection(), Selection: f.pipe.selection, Followup: followup, Authority: f.authority, ChatHandle: parent.id, Parent: controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
+	x.input = CodexTaskTurn{Scope: f.route.Selection(), Selection: f.pipe.selection, Followup: followup, Authority: f.authority, ChatHandle: parent.ID, Parent: controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
@@ -142,7 +143,7 @@ func TestTaskProfileCurrentChatCancellationAndHostRecheckRemainIndependent(t *te
 			f := taskProfileTestSetup(t, false)
 			ctx := context.Background()
 			if cut == "parent-before-selection" {
-				if err := f.parent.handle.Cancel(ctx); err != nil {
+				if err := f.parent.Conversation.Cancel(ctx); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := f.profile.SelectCodex(ctx, f.input); err == nil {
@@ -153,7 +154,7 @@ func TestTaskProfileCurrentChatCancellationAndHostRecheckRemainIndependent(t *te
 			g := f.selectTurn(t, 1)
 			if cut == "host-after-selection" {
 				f.task.authority.errorRead = task.ErrIdentity
-			} else if err := f.parent.handle.Cancel(ctx); err != nil {
+			} else if err := f.parent.Conversation.Cancel(ctx); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := g.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "must not send"}); err == nil {
@@ -283,7 +284,7 @@ func TestTaskProfileParentWithdrawalDuringProviderQualificationPreventsSend(t *t
 		// First catalogue is Service.Resolve/Supports. The second is inside
 		// concrete Client.Create after Task's durable admission and final check.
 		if q.Method == "model/list" && catalogues.Add(1) == 2 {
-			if err := f.parent.handle.Cancel(context.Background()); err != nil {
+			if err := f.parent.Conversation.Cancel(context.Background()); err != nil {
 				t.Errorf("controlled parent cancellation: %v", err)
 			}
 		}
@@ -303,7 +304,7 @@ func TestTaskProfileParentWithdrawalBetweenCreateWritesRetainsOriginalThread(t *
 	g := f.selectTurn(t, 1)
 	f.task.pipe.notifications = func(q taskIngressTestRPC) [][]byte {
 		if q.Method == "thread/start" {
-			if err := f.parent.handle.Cancel(context.Background()); err != nil {
+			if err := f.parent.Conversation.Cancel(context.Background()); err != nil {
 				t.Errorf("controlled parent cancellation: %v", err)
 			}
 		}
@@ -337,7 +338,7 @@ func TestTaskProfileParentWithdrawalDuringContinueHistoryPreventsNewTurn(t *test
 	second := f.selectTurn(t, 2)
 	f.task.pipe.notifications = func(q taskIngressTestRPC) [][]byte {
 		if q.Method == "thread/turns/list" {
-			if err := f.parent.handle.Cancel(ctx); err != nil {
+			if err := f.parent.Conversation.Cancel(ctx); err != nil {
 				t.Errorf("controlled parent cancellation: %v", err)
 			}
 		}
