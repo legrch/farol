@@ -167,3 +167,64 @@ func TestDeliveryIdentityCoversTheDeliveredResult(t *testing.T) {
 		t.Fatal("delivery identity changed", err)
 	}
 }
+
+// parentWaitAuthority lets a test change the world while the parent is asked.
+type parentWaitAuthority struct {
+	*parentWindowAuthority
+	during func()
+}
+
+func (a *parentWaitAuthority) RecheckParent(ctx context.Context, parent task.Parent) error {
+	if a.during != nil {
+		a.during()
+	}
+	return a.parentWindowAuthority.RecheckParent(ctx, parent)
+}
+
+type breakableJournal struct {
+	*parentWindowJournal
+	broken bool
+}
+
+func (j *breakableJournal) Fenced() bool { return j.broken }
+
+// The last parent check before the delivery may wait. Nothing is sent after it
+// for a journal that can no longer keep the outcome, nor for a caller that left.
+func TestNoDeliveryAfterAParentWaitThatOutlivedIt(t *testing.T) {
+	for _, window := range []string{"journal-broken", "caller-cancelled"} {
+		t.Run(window, func(t *testing.T) {
+			_, base, baseAuthority, provider, delivery := setup(task.Codex)
+			j := &breakableJournal{parentWindowJournal: &parentWindowJournal{fakeJournal: base}}
+			a := &parentWaitAuthority{parentWindowAuthority: &parentWindowAuthority{fakeAuthority: baseAuthority, parent: request(task.Codex).Parent}}
+			_, route := ownerRoute(t, j)
+			s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
+			if err != nil {
+				t.Fatal(err)
+			}
+			create(t, s, task.Codex)
+			complete(t, s)
+			call, cancel := context.WithCancel(ctx)
+			defer cancel()
+			fault := cancel
+			if window == "journal-broken" {
+				fault = func() { j.broken = true }
+			}
+			// Only the check between the durable intention and the send follows Admit.
+			j.afterAdmit = func() { a.during = fault }
+			out, err := s.Deliver(call, DeliverCommand{"delivery", "task-1"})
+			if delivery.calls != 0 {
+				t.Fatal("the parent was sent the result", delivery.calls)
+			}
+			if window == "journal-broken" {
+				if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) {
+					t.Fatalf("broken journal: out=%+v err=%v", out, err)
+				}
+			} else if out != nil || !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancelled caller: out=%+v err=%v", out, err)
+			}
+			if op, err := j.Lookup(ctx, "delivery"); err != nil || op == nil || op.Settled {
+				t.Fatal("the unsent intention was settled", op, err)
+			}
+		})
+	}
+}

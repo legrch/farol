@@ -311,15 +311,18 @@ The parent recheck before a provider effect may wait, so the owned route is aske
 once more after the parent wait (`SelectedJournal.Sendable`), from memory and
 without waiting for a lock, immediately before the provider call and again at the
 Codex write boundary. The check refuses once the journal can no longer publish or
-another turn took the binding and, for every action but an admitted cancellation,
-once the route was fenced or admission was withdrawn. A cancellation withheld for
-those would stay pending while the provider runs. The intention is already durable
-at that point, so the outcome stays unknown. Damage that no operation has met yet
-is not detected: this check does no IO.
+another turn took the binding and, for every action but a delivery or an admitted
+cancellation, once the route was fenced or admission was withdrawn. A
+cancellation withheld for those would stay pending while the provider runs. The
+intention is already durable at that point, so the outcome stays unknown. Damage
+that no operation has met yet is not detected: this check does no IO.
 
 Claude waits again after this check (lease and preparation) and is covered there
 by its native reservation on the route. Delivery to the parent
-(`app/services/task/deliver.go`) does not ask the route.
+(`app/services/task/deliver.go`) asks the route the same way after its own parent
+wait: the admission of a finished turn is already closed, which does not withhold
+its result. A caller that cancelled before the delivery started is refused and
+nothing is sent; the recorded intention is not settled and replays as unknown.
 
 A journal that failed a read also refuses every further profile selection of a
 turn (`app/services/profile` `Select`, and a `Selector` follow-up) with

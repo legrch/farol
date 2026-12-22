@@ -124,10 +124,14 @@ func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispa
 		}
 		return &DeliverResult{req.OperationID, req.TaskID, receipt}, nil
 	}
-	if err := s.recheck(ctx, current.Binding); err != nil {
-		return unknown, nil
+	held := s.recheck(ctx, current.Binding) == nil && s.authority.RecheckParent(ctx, current.Parent) == nil
+	// Both checks may wait and nothing has been sent yet. A caller that left
+	// meanwhile is refused. The intention is already durable, so a withdrawn
+	// authority, or a route that can no longer keep the outcome, leaves it unknown.
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	if err := s.authority.RecheckParent(ctx, current.Parent); err != nil {
+	if !held || s.sendable(intent.Action) != nil {
 		return unknown, nil
 	}
 	receipt, err := s.delivery.Send(ctx, current.Parent, req.OperationID, current.Reference, current.Result)

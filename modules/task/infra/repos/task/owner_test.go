@@ -248,8 +248,11 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		if got := r.Sendable(task.Create); got != create {
 			t.Fatal("create", got, "want", create)
 		}
-		if got := r.Sendable(task.Cancel); got != cancel {
-			t.Fatal("cancel", got, "want", cancel)
+		// A delivery outlives the closed admission exactly as a cancellation does.
+		for _, action := range []task.Action{task.Cancel, task.Deliver} {
+			if got := r.Sendable(action); got != cancel {
+				t.Fatal(action, got, "want", cancel)
+			}
 		}
 	}
 	t.Run("admitted", func(t *testing.T) {

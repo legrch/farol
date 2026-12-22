@@ -143,8 +143,9 @@ func (r *Route) Sendable(action task.Action) error {
 		return task.ErrUnavailable
 	}
 	// An admitted cancellation is sent over its own fenced or revoked turn:
-	// withheld, it stays pending while the provider keeps running.
-	if action != task.Cancel && r.binding.TaskEpoch <= seen.closedEpoch {
+	// withheld, it stays pending while the provider keeps running. A delivery
+	// hands on the result of a turn that ending already closed.
+	if action != task.Cancel && action != task.Deliver && r.binding.TaskEpoch <= seen.closedEpoch {
 		return task.ErrState
 	}
 	if r.owner.store.Fenced() {
