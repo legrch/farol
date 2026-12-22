@@ -488,7 +488,7 @@ func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournal
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	deps, _, _ := chatMutationDependencies()
 	var err error
 	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {

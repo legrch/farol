@@ -660,7 +660,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 47
+      "amount": 39
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -690,7 +690,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerrenewal.go",
       "detail": "conditions other than err != nil",
-      "amount": 23
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -702,7 +702,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computersettings.go",
       "detail": "conditions other than err != nil",
-      "amount": 27
+      "amount": 26
     },
     {
       "code": "GO_BOOT_LOGIC",

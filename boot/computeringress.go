@@ -21,6 +21,7 @@ import (
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -36,10 +37,10 @@ import (
 // ordinary list/read intents; it performs no browser/provider dispatch.
 //
 // The root's four locks are constructed once here and injected into the
-// publication service, which owns the fence, the uncertainty and the
-// retirement they guard (see its lock order). Boot borrows the same
-// instances for the state it still keeps: the publication record, the
-// renewal scope, the route and the read intents.
+// publication service, which owns the fence, the uncertainty, the retirement,
+// the publication record and the attached renewal they guard (see its lock
+// order). Boot borrows the same instances for the state it still keeps: the
+// consumed Task and Turn IDs, the route and the read intents.
 type ComputerIngress struct {
 	effects            sync.Mutex   // serializes publication/admission IO, never current guards
 	approvalProjection sync.RWMutex // joins acknowledged time-only Store changes with Settings
@@ -64,21 +65,29 @@ type ComputerIngress struct {
 	operations          *operationsvc.Service // claim set of this lifetime over mu
 	tasks               map[string]bool
 	turns               map[string]bool
-	publication         *knownComputerPublication
-	renewal             *connectorRenewalScope
 	route               *ComputerRoute
 	taskCurrentSource   taskCurrentSourceResolver
 }
-type knownComputerPublication struct {
-	receipt       wire.ComputerAuthorityPublication
-	approval      authority.Approval
-	taskCodex     *codexclient.AuthoritySnapshot
-	taskCodexRead *wire.TaskCodexReadSelection
-	// Constructor-selected standing consent, valid only while the original
-	// Settings publication/withdrawal and exact host guards remain current.
-	renewable       bool
-	currentApproval *authority.Approval
-	refreshCount    uint64
+
+// taskSelection is the Task selection a publication carries: the Codex
+// authority and the optional read pair. The publication service keeps it
+// opaque (until the Task peer replaces it, P10e); the Computer active bit
+// and the journal and publication revisions are not its identity.
+type taskSelection struct {
+	codex *codexclient.AuthoritySnapshot
+	read  *wire.TaskCodexReadSelection
+}
+
+// selectionOf is the Task selection a publication record carries, empty
+// without a record. The selection is never mutated after Publish.
+func selectionOf(known *publication.Known) taskSelection {
+	if known == nil {
+		return taskSelection{}
+	}
+	if selection, ok := known.Task.(*taskSelection); ok && selection != nil {
+		return *selection
+	}
+	return taskSelection{}
 }
 
 func NewComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native *filesystem.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
@@ -118,20 +127,6 @@ func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, pee
 	return owner, nil
 }
 
-// continuitySnapshot is the exact-original-intent read of a continuity
-// withdrawal. Ordinary Deactivate is unusable with a pending WAL: its
-// Store.Status refuses. A Store without the protected read refuses.
-func (s *ComputerIngress) continuitySnapshot(ctx context.Context, original string, phase journal.Phase, planned journal.Receipt) (computerport.ApprovalStatus, error) {
-	store, ok := s.store.(interface {
-		TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (accessrepo.Status, error)
-	})
-	if !ok {
-		return computerport.ApprovalStatus{}, workspacect.StoreUnavailable()
-	}
-	status, err := store.TransitionEffectSnapshot(ctx, original, phase, planned)
-	return computerport.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}, err
-}
-
 func (s *ComputerIngress) poison() {
 	_, _ = s.root.Poison(context.Background(), publication.PoisonCommand{})
 }
@@ -168,9 +163,21 @@ func (s *ComputerIngress) withdrawForContinuity(ctx context.Context, original st
 	return out.Receipt, nil
 }
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
-	s.effects.Lock()
-	defer s.effects.Unlock()
-	if s.retiring() || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerAuthorityPublishRequest", in) != nil {
+	out, e := s.root.Publish(ctx, publication.PublishCommand{OperationID: operation, Prepare: func(ctx context.Context) (*publication.Prepared, error) {
+		return s.preparePublication(ctx, in)
+	}})
+	if e != nil {
+		return nil, e
+	}
+	receipt := connectordesktop.PublicationToWire(out.Publication)
+	return &receipt, nil
+}
+
+// preparePublication validates and parses one publication request under the
+// effects gate, in its original order: the wire value, the approval, the
+// Task source and its read pair.
+func (s *ComputerIngress) preparePublication(ctx context.Context, in wire.ComputerAuthorityPublishRequest) (*publication.Prepared, error) {
+	if desktop.ValidateValue("ComputerAuthorityPublishRequest", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	approval, e := parseDesktopApproval(in.Approval, s.ownerID, s.computerID)
@@ -189,51 +196,14 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire
 	if e != nil {
 		return nil, e
 	}
-	fence, e := strconv.ParseUint(in.Fence, 10, 64)
-	if e != nil {
-		return nil, e
-	}
-	revision, e := strconv.ParseUint(in.ExpectedStoreRevision, 10, 64)
-	if e != nil {
-		return nil, e
-	}
-	if !s.inactive(fence) {
-		return nil, workspacect.StoreUnavailable()
-	}
-	s.mu.Lock()
-	republished := s.publication != nil && s.publication.receipt.Fence == in.Fence
-	s.mu.Unlock()
-	if republished {
-		return nil, workspacect.StoreUnavailable()
-	}
-	if e := s.claim(operation); e != nil {
-		return nil, e
-	}
-	if e := s.store.UpdateApproval(ctx, revision, approval); e != nil {
-		if accessrepo.OutcomeUnknown(e) {
-			s.poison()
-		}
-		return nil, e
-	}
-	status, e := s.store.Status(ctx)
-	if e != nil || revision == math.MaxUint64 || status.Revision != revision+1 || status.Generation != approval.Generation || !status.ApprovalPresent || ctx.Err() != nil {
-		s.poison()
-		return nil, fmt.Errorf("COMPUTER_PUBLICATION_UNKNOWN")
-	}
-	digest, e := json.Marshal(approval)
-	if e != nil {
-		s.poison()
-		return nil, e
-	}
-	h := sha256.Sum256(digest)
-	receipt := wire.ComputerAuthorityPublication{Fence: in.Fence, StoreRevision: strconv.FormatUint(status.Revision, 10), SettingsRevision: in.SettingsRevision, Generation: strconv.FormatUint(approval.Generation, 10), ApprovalDigest: hex.EncodeToString(h[:]), PublishOperationId: operation}
-	known := &knownComputerPublication{receipt: receipt, approval: approval.Clone(), taskCodex: currentTask, taskCodexRead: currentTaskRead, renewable: in.RenewableOwnerConsent != nil && *in.RenewableOwnerConsent}
-	e = s.commit(fence, false, func() { s.publication = known })
-	if e != nil {
-		return nil, fmt.Errorf("COMPUTER_PUBLICATION_UNKNOWN")
-	}
-	return &receipt, nil
+	return &publication.Prepared{Approval: approval, Task: &taskSelection{codex: currentTask, read: currentTaskRead}, Fence: in.Fence,
+		ExpectedRevision: in.ExpectedStoreRevision, SettingsRevision: in.SettingsRevision,
+		Renewable: in.RenewableOwnerConsent != nil && *in.RenewableOwnerConsent}, nil
 }
+
+// publicationUnknown is the outcome of a publication whose Store effect may
+// have happened.
+func publicationUnknown() error { return fmt.Errorf("COMPUTER_PUBLICATION_UNKNOWN") }
 func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.ChatComputerAdmissionRequest) (*wire.ChatComputerAdmissionResponse, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
@@ -241,10 +211,10 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 		return nil, workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
-	publication := s.publication
+	known := s.held(publication.HeldQuery{State: true, Known: true}).Known
 	duplicate := s.tasks[in.TaskId] || s.turns[in.TurnId]
 	s.mu.Unlock()
-	if publication == nil || publication.receipt != in.Publication || duplicate {
+	if known == nil || connectordesktop.PublicationToWire(known.Publication) != in.Publication || duplicate {
 		return nil, workspacect.StoreUnavailable()
 	}
 	fence, _ := strconv.ParseUint(in.Publication.Fence, 10, 64)
@@ -252,7 +222,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 	if !s.inactive(fence) {
 		return nil, workspacect.StoreUnavailable()
 	}
-	policy, e := readIntentPolicy(publication.approval, in.WorkspaceIds)
+	policy, e := readIntentPolicy(known.Approval, in.WorkspaceIds)
 	if e != nil {
 		return nil, e
 	}
@@ -268,11 +238,11 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 	// before the first Chat journal effect. A stale/expired proposal must not
 	// create a stranded live Chat membership. Store.Admit rechecks at commit.
 	statusBefore, e := s.store.Status(ctx)
-	if e != nil || !statusBefore.ApprovalPresent || statusBefore.Revision != revision || statusBefore.Generation != publication.approval.Generation {
+	if e != nil || !statusBefore.ApprovalPresent || statusBefore.Revision != revision || statusBefore.Generation != known.Approval.Generation {
 		return nil, workspacect.StoreUnavailable()
 	}
-	admission := authority.Admission{Identity: authority.Identity{OwnerID: s.ownerID, SessionID: in.SessionId, TaskID: in.TaskId, TaskEpoch: 1}, AuthorityID: authorityID, ComputerID: s.computerID, ComputerGeneration: publication.approval.Generation, Policy: policy}
-	if _, e := authority.Derive(publication.approval, admission, (accessrepo.Clock{}).Now()); e != nil {
+	admission := authority.Admission{Identity: authority.Identity{OwnerID: s.ownerID, SessionID: in.SessionId, TaskID: in.TaskId, TaskEpoch: 1}, AuthorityID: authorityID, ComputerID: s.computerID, ComputerGeneration: known.Approval.Generation, Policy: policy}
+	if _, e := authority.Derive(known.Approval, admission, (accessrepo.Clock{}).Now()); e != nil {
 		return nil, e
 	}
 	if e := s.claim(operation); e != nil {
@@ -322,7 +292,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 		return nil, e
 	}
 	guarded := s.admission(fence, current)
-	route, e := computerRoute(s.store, guarded, execution.Ceiling{Participant: *participant, Approval: publication.approval}, s.native, accessrepo.Clock{})
+	route, e := computerRoute(s.store, guarded, execution.Ceiling{Participant: *participant, Approval: known.Approval}, s.native, accessrepo.Clock{})
 	if e != nil {
 		s.poison()
 		return nil, e
@@ -341,7 +311,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 		captured.admission = &retained
 		captured.route = route
 		captured.access, captured.activation = s.store, s
-		captured.seal = execution.Ceiling{Participant: participant.Clone(), Approval: publication.approval.Clone()}
+		captured.seal = execution.Ceiling{Participant: participant.Clone(), Approval: known.Approval.Clone()}
 	})
 	if e != nil {
 		return nil, fmt.Errorf("COMPUTER_ADMISSION_UNKNOWN")

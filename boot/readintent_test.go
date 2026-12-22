@@ -21,15 +21,15 @@ func readIntentUnapprovedWireFixture(t *testing.T) (*chatComputerFixture, *Compu
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, native, _ := f.computer(t)
-	computer.publication.receipt.SettingsRevision = "1"
-	computer.publication.receipt.PublishOperationId = "publication"
-	computer.publication.receipt.ApprovalDigest = strings.Repeat("a", 64)
+	computer.known().Publication.SettingsRevision = "1"
+	computer.known().Publication.PublishOperationID = "publication"
+	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	relay, err := NewChatComputerIngress(f.ingress, computer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(context.Background(), "original-read-admission", wire.ChatComputerAdmissionRequest{
-		Publication: computer.publication.receipt, SessionId: "session", TaskId: "original-read-task", TurnId: "original-read-turn", WorkspaceIds: []string{"work"},
+		Publication: computer.receipt(), SessionId: "session", TaskId: "original-read-task", TurnId: "original-read-turn", WorkspaceIds: []string{"work"},
 	})
 	if err != nil || a == nil {
 		t.Fatal("read admission", a, err)
@@ -350,12 +350,12 @@ func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
 		t.Run(map[bool]string{false: "withdraw", true: "promote"}[promote], func(t *testing.T) {
 			f := newChatComputerFixture(t)
 			computer, _, native, _ := f.computer(t)
-			computer.publication.receipt.SettingsRevision = "1"
-			computer.publication.receipt.PublishOperationId = "publication"
-			computer.publication.receipt.ApprovalDigest = strings.Repeat("a", 64)
+			computer.known().Publication.SettingsRevision = "1"
+			computer.known().Publication.PublishOperationID = "publication"
+			computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 			peer := chatComputerWireConnect(t, f, computer)
 			a := taskWireTestData[wire.ChatComputerAdmissionResponse](t, peer.call("chat.turn", "wire-read-admission", chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{
-				Publication: computer.publication.receipt, SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"},
+				Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"},
 			})), "ChatComputerAdmissionResponse")
 			read := taskWireTestData[wire.ComputerReadResponse](t, peer.call("computer.workspace.read", "", chatComputerWireJSON(t, wire.ComputerReadRequest{
 				OwnerId: a.OwnerId, SessionId: a.SessionId, TaskId: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantId: a.ParticipantId,

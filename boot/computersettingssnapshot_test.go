@@ -42,7 +42,7 @@ func snapshotFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *se
 	t.Helper()
 	root, store, _, list := settingsFixture(t)
 	store.approval.Capabilities = []authority.Capability{authority.Read}
-	root.publication.approval = store.approval.Clone()
+	root.known().Approval = store.approval.Clone()
 	native := &settingsSnapshotNative{}
 	root.native = native
 	return root, store, native, wire.ComputerSettingsSnapshotRequest{Publication: list.Publication, WorkspaceId: list.WorkspaceId, RelativePath: "note.md"}
@@ -106,7 +106,7 @@ func TestSettingsSnapshotFinalCurrentGuard(t *testing.T) {
 				case "unknown":
 					root.rootState().SetUnknown(true)
 				case "publication":
-					root.publication = nil
+					root.setKnown(nil)
 				}
 			}
 			out, err := root.settingsSnapshot(context.Background(), in)
@@ -139,7 +139,7 @@ func TestSettingsSnapshotWireWithdrawalWhileNativeWaits(t *testing.T) {
 	now := time.Now().Truncate(time.Millisecond)
 	root.clock.(*computerClockFixture).now = now
 	store.approval.ExpiresAt = now.Add(time.Hour)
-	root.publication.approval.ExpiresAt = store.approval.ExpiresAt
+	root.known().Approval.ExpiresAt = store.approval.ExpiresAt
 	entered, release := make(chan struct{}), make(chan struct{})
 	defer func() {
 		select {

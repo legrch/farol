@@ -637,7 +637,7 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 			p := f.source.publication
 			p.ingress.guard.mu.Lock()
 			p.ingress.mu.Lock()
-			p.ingress.publication.taskCodexRead = nil
+			p.ingress.task().read = nil
 			p.ingress.mu.Unlock()
 			p.ingress.guard.mu.Unlock()
 			out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
@@ -701,7 +701,7 @@ func TestNativeCodexReadKnownRefusalNeverErasesOpeningClaimOrReleaseFailure(t *t
 				p := f.source.publication.ingress
 				p.guard.mu.Lock()
 				p.mu.Lock()
-				p.publication.taskCodexRead = nil
+				p.task().read = nil
 				p.mu.Unlock()
 				p.guard.mu.Unlock()
 				f.dirs.closeErrors[3] = true
