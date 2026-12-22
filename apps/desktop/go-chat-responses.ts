@@ -472,19 +472,25 @@ export function createGoChatResponses(
       return {
         status: "known",
         output: accepted.output,
+        // No receipt means nothing else ends the waiting response. The ticket
+        // stays spent and unsettled: no return, reissue or second Send.
+        onImpossible: (reason) => {
+          if (current(c)) void withdraw(c, new Error(reason));
+        },
         onReceived: async (receipt) => {
-          if (
-            !current(c) ||
-            returned ||
-            receipt.operationId !== invocation.operationId ||
-            receipt.binding !== invocation.binding ||
-            receipt.requestSHA256 !== invocation.requestSHA256 ||
-            receipt.outputSHA256 !== accepted.receipt.outputSHA256 ||
-            String(receipt.outputBytes) !== accepted.receipt.outputBytes
-          )
-            fail("FAROL_CALLER_RECEIPT_CROSSED");
+          if (!current(c) || returned) fail("FAROL_CALLER_RECEIPT_CROSSED");
           returned = true;
           try {
+            // An arrived receipt never signals onImpossible, so a crossed one
+            // has to withdraw here.
+            if (
+              receipt.operationId !== invocation.operationId ||
+              receipt.binding !== invocation.binding ||
+              receipt.requestSHA256 !== invocation.requestSHA256 ||
+              receipt.outputSHA256 !== accepted.receipt.outputSHA256 ||
+              String(receipt.outputBytes) !== accepted.receipt.outputBytes
+            )
+              fail("FAROL_CALLER_RECEIPT_CROSSED");
             await options.caller.returned(accepted.receipt);
             if (!current(c)) fail("FAROL_HOST_DELIVERY_LOST");
             // Keep the barrier raised while the old pump unwinds. Otherwise

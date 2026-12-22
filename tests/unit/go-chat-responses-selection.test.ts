@@ -531,3 +531,59 @@ describe("external immutable intent digest", () => {
     ]);
   });
 });
+
+describe("impossible caller receipt", () => {
+  async function round() {
+    const f = fixture(true);
+    const initial = f.serve(f.request());
+    await f.created;
+    const invoked = f.invoke();
+    await f.issued;
+    await initial.done;
+    const continuation = f.serve(f.continuation());
+    const owned = await invoked;
+    const receipt = {
+      operationId: "producer",
+      binding: "b".repeat(64),
+      requestSHA256: "c".repeat(64),
+      receiptId: "d".repeat(64),
+      outputSHA256: "a".repeat(64),
+      outputBytes: 8,
+    };
+    const unsettled = () => {
+      expect(f.caller.returned).not.toHaveBeenCalled();
+      expect(f.caller.output).toHaveBeenCalledTimes(1);
+      expect(f.caller.issue).toHaveBeenCalledTimes(1);
+      expect(f.chat.send).not.toHaveBeenCalled();
+    };
+    return { ...f, continuationRound: continuation, owned, receipt, unsettled };
+  }
+
+  it("withdraws the waiting response once and refuses a later receipt", async () => {
+    const f = await round();
+    f.owned.onImpossible!("CALLER_RELAY_OUTPUT_TOO_LARGE");
+    f.owned.onImpossible!("CALLER_RELAY_CLOSED");
+    expect(await f.continuationRound.done).toEqual(
+      new Error("CALLER_RELAY_OUTPUT_TOO_LARGE"),
+    );
+    await expect(f.owned.onReceived(f.receipt)).rejects.toThrow(
+      "FAROL_CALLER_RECEIPT_CROSSED",
+    );
+    expect(f.chat.cancel).toHaveBeenCalledTimes(1);
+    f.unsettled();
+    await f.transport.close();
+  });
+
+  it("withdraws the waiting response on a crossed receipt", async () => {
+    const f = await round();
+    await expect(
+      f.owned.onReceived({ ...f.receipt, outputBytes: 9 }),
+    ).rejects.toThrow("FAROL_CALLER_RECEIPT_CROSSED");
+    expect(await f.continuationRound.done).toEqual(
+      new Error("FAROL_CALLER_RECEIPT_CROSSED"),
+    );
+    expect(f.chat.cancel).toHaveBeenCalledTimes(1);
+    f.unsettled();
+    await f.transport.close();
+  });
+});

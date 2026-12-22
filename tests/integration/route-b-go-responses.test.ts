@@ -757,6 +757,63 @@ describe("startup-selected Go Responses transport with controlled peers", () => 
     expect(a.release).not.toHaveBeenCalled();
     expect(a.legacy).not.toHaveBeenCalled();
   });
+  it("ends the waiting response when the relay must refuse an accepted output", async () => {
+    const p = peer("tool");
+    const a = await compose(p, { relay: true });
+    const initial = await a.post(body("thread", "turn", "Use a tool.", [tool]));
+    const prompt = () => p.chat.create.mock.calls[0]![0].prompt;
+    await vi.waitFor(() => expect(p.chat.create).toHaveBeenCalledTimes(1));
+    const ticket = /with ticket (\S+) and binding (\S+)\./u.exec(prompt())!;
+    const invocation = new CodexCallerRelayClient(
+      a.relay!.endpoint,
+      15000,
+    ).request({
+      operation: "invoke",
+      ticket: ticket[1]!,
+      binding: ticket[2]!,
+      operationId: "tool-operation",
+      name: "shell",
+      namespace: null,
+      arguments: { command: "fixture" },
+    });
+    const call = parse(await initial.text()).find(
+      (event) =>
+        event.type === "response.output_item.done" &&
+        (event.item as { type: string }).type === "function_call",
+    )!.item as Record<string, unknown>;
+    // Under Go's and the desktop's limits as characters; JSON escaping doubles
+    // it past the relay frame.
+    const continuation = body(
+      "thread",
+      "turn",
+      [
+        { ...call },
+        {
+          type: "function_call_output",
+          call_id: call.call_id,
+          output: "\\".repeat(400_000),
+        },
+      ],
+      [tool],
+    );
+    const ended = await a.post(continuation, AbortSignal.timeout(3000));
+    await ended.text();
+    await expect(invocation).resolves.toEqual({
+      ok: false,
+      error: { code: "CALLER_RELAY_OUTPUT_TOO_LARGE", retry: "never" },
+    });
+    await vi.waitFor(() => expect(p.chat.cancel).toHaveBeenCalledTimes(1));
+    expect(ended.status).toBeGreaterThanOrEqual(400);
+    await (await a.post(continuation)).text();
+    expect(p.caller.output).toHaveBeenCalledTimes(1);
+    expect(p.caller.returned).not.toHaveBeenCalled();
+    expect(p.caller.begin).toHaveBeenCalledTimes(1);
+    expect(p.caller.claim).toHaveBeenCalledTimes(1);
+    expect(p.caller.issue).toHaveBeenCalledTimes(1);
+    expect(p.chat.send).toHaveBeenCalledTimes(1);
+    expect(p.chat.cancel).toHaveBeenCalledTimes(1);
+    expect(a.release).not.toHaveBeenCalled();
+  });
   it("withdraws locally before cancellation when an original response disappears during Go Create", async () => {
     const p = peer("tool");
     const created = deferred<ChatHandle>();

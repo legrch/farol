@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { createConnection } from "node:net";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -256,6 +257,61 @@ describe("Farol Codex caller relay", () => {
       ok: false,
       error: { code: "CALLER_RELAY_TICKET_NOT_FOUND", retry: "never" },
     });
+  });
+
+  it("tells the owner when the caller is gone before its receipt is sent", async () => {
+    const relay = await start();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const onImpossible = vi.fn();
+    const onReceived = vi.fn(async () => "acknowledged" as const);
+    const invokeOwned = vi.fn(async () => {
+      await gate;
+      return {
+        status: "known" as const,
+        output: "late",
+        onReceived,
+        onImpossible,
+      };
+    });
+    const turn = relay.openTurn({
+      identity: {
+        sessionId: "session-gone",
+        threadId: "thread-gone",
+        turnId: "turn-gone",
+        rootTurnId: "turn-gone",
+      },
+      tools: [command],
+      invoke: async () => "unused",
+      invokeOwned,
+    });
+    const socket = createConnection({ path: relay.endpoint.socketPath });
+    socket.write(
+      `${JSON.stringify({
+        operation: "invoke",
+        ticket: turn.ticket,
+        binding: turn.binding,
+        operationId: "gone",
+        name: "get_goal",
+        namespace: null,
+        arguments: {},
+        token: relay.endpoint.token,
+      })}\n`,
+    );
+    await vi.waitFor(() => expect(invokeOwned).toHaveBeenCalledTimes(1));
+    await new Promise<void>((resolve) => {
+      socket.once("close", () => resolve());
+      socket.destroy();
+    });
+    release();
+    await vi.waitFor(() =>
+      expect(onImpossible.mock.calls).toEqual([
+        ["CALLER_RELAY_RECEIPT_UNKNOWN"],
+      ]),
+    );
+    expect(onReceived).not.toHaveBeenCalled();
   });
 
   it("rejects a client without the private launch credential", async () => {

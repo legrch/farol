@@ -45,6 +45,10 @@ type OperationRecord = {
   receipt: CodexCallerRelayReceipt | null;
   receiptState: "none" | "pending" | "receiving" | "acknowledged" | "unknown";
   onReceived: CodexCallerRelayOwnedResult["onReceived"] | null;
+  // Taken at most once: by the parsed receipt, or by the first failure that
+  // makes one impossible.
+  onImpossible: CodexCallerRelayOwnedResult["onImpossible"] | null;
+  expiry: NodeJS.Timeout | null;
 };
 export type CodexCallerRelayInvocation = Readonly<
   Pick<CodexCallerRelayReceipt, "operationId" | "binding" | "requestSHA256">
@@ -57,7 +61,18 @@ export type CodexCallerRelayOwnedResult = Readonly<{
   onReceived(
     receipt: Readonly<CodexCallerRelayReceipt>,
   ): Promise<"acknowledged">;
+  // The receipt can no longer arrive, so onReceived will never run. Called at
+  // most once, with a content-free code; it settles and authorizes nothing.
+  onImpossible?(reason: CodexCallerRelayImpossibleReason): void;
 }>;
+export type CodexCallerRelayImpossibleReason =
+  | "CALLER_RELAY_CLOSED"
+  | "CALLER_RELAY_NATIVE_TOOL_FAILED"
+  | "CALLER_RELAY_OUTPUT_INVALID"
+  | "CALLER_RELAY_OUTPUT_TOO_LARGE"
+  | "CALLER_RELAY_RECEIPT_INVALID"
+  | "CALLER_RELAY_RECEIPT_UNKNOWN"
+  | "CALLER_RELAY_TICKET_EXPIRED";
 type OwnedInvoke = (
   request: ResolvedCodexNativeToolCall,
   context: CodexCallerRelayInvocation,
@@ -267,6 +282,44 @@ export async function startCodexCallerRelay(
     return failed(code);
   };
 
+  // Consumes the callback, so neither the receipt nor a later failure can
+  // signal the same operation again.
+  const takeImpossible = (record: OperationRecord) => {
+    if (record.expiry) clearTimeout(record.expiry);
+    record.expiry = null;
+    const notify = record.onImpossible;
+    record.onImpossible = null;
+    return notify;
+  };
+  const abandon = (
+    record: OperationRecord,
+    reason: CodexCallerRelayImpossibleReason,
+  ) => {
+    if (!record.owned) return;
+    record.receiptState = "unknown";
+    try {
+      takeImpossible(record)?.(reason);
+    } catch {
+      // The owner's failure cannot change what this relay reports.
+    }
+  };
+  const retire = (
+    key: string,
+    turn: ActiveTurn,
+    reason: CodexCallerRelayImpossibleReason,
+  ) => {
+    if (turns.get(key) === turn) turns.delete(key);
+    for (const record of turn.operations.values()) abandon(record, reason);
+  };
+  // A lost receipt sends no further request, so the lazy expiry check alone
+  // would never reach its owner.
+  const watchExpiry = (record: OperationRecord, expiresAt: number) => {
+    const left = expiresAt - now();
+    if (left < 0) return abandon(record, "CALLER_RELAY_TICKET_EXPIRED");
+    record.expiry = setTimeout(() => watchExpiry(record, expiresAt), left + 1);
+    record.expiry.unref();
+  };
+
   const dispatch = async (
     request: CodexCallerRelayRequest,
   ): Promise<CodexCallerRelayWireResponse> => {
@@ -280,7 +333,7 @@ export async function startCodexCallerRelay(
       return refuse("CALLER_RELAY_BINDING_INVALID");
     }
     if (now() > turn.expiresAt) {
-      turns.delete(key);
+      retire(key, turn, "CALLER_RELAY_TICKET_EXPIRED");
       return refuse("CALLER_RELAY_TICKET_EXPIRED");
     }
     if (request.operation === "describe") {
@@ -307,12 +360,14 @@ export async function startCodexCallerRelay(
         request.outputSHA256 !== expected.outputSHA256 ||
         request.outputBytes !== expected.outputBytes
       ) {
-        record.receiptState = "unknown";
+        abandon(record, "CALLER_RELAY_RECEIPT_INVALID");
         return refuse("CALLER_RELAY_RECEIPT_INVALID");
       }
       // Consume before unlocked callback IO. Duplicate, cancel/close or lost Go
       // acknowledgement can never repeat this original callback or tool effect.
       record.receiptState = "receiving";
+      // A receipt that arrived wins over any later failure, its own included.
+      takeImpossible(record);
       try {
         const outcome = await record.onReceived?.({ ...expected });
         if (
@@ -407,6 +462,12 @@ export async function startCodexCallerRelay(
         const owned = turn.invokeOwned
           ? await turn.invokeOwned(resolved, context)
           : null;
+        // Held before the result is examined: every refusal below must reach it.
+        record.onImpossible = owned?.onImpossible ?? null;
+        const reject = (code: CodexCallerRelayImpossibleReason) => {
+          abandon(record, code);
+          return refuse(code);
+        };
         // An owned callback is explicitly selected, never followed by legacy execution.
         const output = turn.invokeOwned
           ? owned?.output
@@ -415,8 +476,7 @@ export async function startCodexCallerRelay(
           typeof output !== "string" ||
           output.length > MAX_OUTPUT_CHARACTERS
         ) {
-          if (record.owned) record.receiptState = "unknown";
-          return refuse("CALLER_RELAY_OUTPUT_INVALID");
+          return reject("CALLER_RELAY_OUTPUT_INVALID");
         }
         let receipt: CodexCallerRelayReceipt | null = null;
         if (record.owned) {
@@ -429,8 +489,7 @@ export async function startCodexCallerRelay(
             now() > turn.expiresAt ||
             Buffer.from(output, "utf8").toString("utf8") !== output
           ) {
-            record.receiptState = "unknown";
-            return refuse("CALLER_RELAY_RECEIPT_UNKNOWN");
+            return reject("CALLER_RELAY_RECEIPT_UNKNOWN");
           }
           receipt = {
             ...context,
@@ -450,17 +509,17 @@ export async function startCodexCallerRelay(
           Buffer.byteLength(`${JSON.stringify(response)}\n`, "utf8") >
           CALLER_RELAY_MAX_FRAME_BYTES
         ) {
-          if (record.owned) record.receiptState = "unknown";
-          return refuse("CALLER_RELAY_OUTPUT_TOO_LARGE");
+          return reject("CALLER_RELAY_OUTPUT_TOO_LARGE");
         }
         if (receipt && owned) {
           record.receipt = receipt;
           record.onReceived = owned.onReceived;
+          watchExpiry(record, turn.expiresAt);
         }
         return response;
       })
       .catch(() => {
-        if (record.owned) record.receiptState = "unknown";
+        abandon(record, "CALLER_RELAY_NATIVE_TOOL_FAILED");
         return refuse("CALLER_RELAY_NATIVE_TOOL_FAILED");
       })
       .finally(() => {
@@ -476,6 +535,8 @@ export async function startCodexCallerRelay(
       receipt: null,
       receiptState: turn.invokeOwned ? "pending" : "none",
       onReceived: null,
+      onImpossible: null,
+      expiry: null,
     };
     turn.operations.set(request.operationId, record);
     return result;
@@ -485,8 +546,14 @@ export async function startCodexCallerRelay(
     sockets.add(socket);
     let buffer = Buffer.alloc(0);
     let handled = false;
-    const reply = (response: CodexCallerRelayWireResponse) => {
-      if (socket.destroyed) return;
+    const reply = (
+      response: CodexCallerRelayWireResponse,
+      undelivered?: () => void,
+    ) => {
+      if (socket.destroyed) {
+        undelivered?.();
+        return;
+      }
       const parsed = CodexCallerRelayWireResponseSchema.parse(response);
       const encoded = `${JSON.stringify(parsed)}\n`;
       if (Buffer.byteLength(encoded, "utf8") > CALLER_RELAY_MAX_FRAME_BYTES) {
@@ -499,7 +566,9 @@ export async function startCodexCallerRelay(
         );
         return;
       }
-      socket.end(encoded);
+      socket.end(encoded, (error?: Error | null) => {
+        if (error) undelivered?.();
+      });
     };
     socket.on("data", (chunk: Buffer) => {
       if (handled) return;
@@ -534,8 +603,19 @@ export async function startCodexCallerRelay(
         reply(refuse("CALLER_RELAY_REQUEST_INVALID"));
         return;
       }
-      void dispatch(parsed.data).then(reply, () =>
-        reply(refuse("CALLER_RELAY_FAILED")),
+      const request = parsed.data;
+      void dispatch(request).then(
+        (response) =>
+          reply(response, () => {
+            // The receipt id exists only in this reply: unsent, no receipt.
+            if (request.operation !== "invoke" || !("receipt" in response))
+              return;
+            const record = turns
+              .get(digest(request.ticket))
+              ?.operations.get(request.operationId);
+            if (record) abandon(record, "CALLER_RELAY_RECEIPT_UNKNOWN");
+          }),
+        () => reply(refuse("CALLER_RELAY_FAILED")),
       );
     });
     socket.once("close", () => sockets.delete(socket));
@@ -604,7 +684,7 @@ export async function startCodexCallerRelay(
         close: () => {
           if (turnClosed) return;
           turnClosed = true;
-          if (turns.get(key) === turn) turns.delete(key);
+          retire(key, turn, "CALLER_RELAY_CLOSED");
         },
       };
     },
@@ -620,7 +700,7 @@ export async function startCodexCallerRelay(
     close: async () => {
       if (closed) return;
       closed = true;
-      turns.clear();
+      for (const [key, turn] of turns) retire(key, turn, "CALLER_RELAY_CLOSED");
       for (const socket of sockets) socket.destroy();
       sockets.clear();
       if (server.listening) {
