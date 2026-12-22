@@ -339,7 +339,7 @@
     },
     {
       "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/port/task.go",
+      "file": "modules/task/app/ports/repo/task.go",
       "detail": "Struct tag with a json: key"
     },
     {
@@ -1419,16 +1419,6 @@
     },
     {
       "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/admission/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/control/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/control/contract.go",
       "detail": "github.com/legrch/farol/modules/task/app/services/task"
     },
@@ -1440,7 +1430,7 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/policy/catalogue.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
+      "detail": "github.com/legrch/farol/modules/task/app/ports/client"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1455,7 +1445,7 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/reservation/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
+      "detail": "github.com/legrch/farol/modules/task/app/ports/repo"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1470,7 +1460,7 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/thread/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
+      "detail": "github.com/legrch/farol/modules/task/app/ports/client"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -2695,31 +2685,6 @@
     {
       "code": "GO_PORT_SHAPE",
       "file": "modules/release/app/port/updater_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/claude.go",
-      "detail": "Function ClaudeProcessFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/claude.go",
-      "detail": "Function ClaudeProcessFailure.Unwrap"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/claude_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/settings.go",
-      "detail": "Function TaskSettingsNumber.MarshalJSON"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/settings_test.go",
       "detail": "Test file in a port package"
     },
     {
