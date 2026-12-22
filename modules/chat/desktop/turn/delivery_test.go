@@ -151,6 +151,7 @@ func TestCallerGroupAcceptsOnlyTheWholeOriginalGroup(t *testing.T) {
 	}
 	for name, at := range map[string]int{"first": 0, "last": 1} {
 		group := issued(7, 2)
+		group.Frames[0].JSON, group.Frames[1].JSON = []byte("a"), []byte("b")
 		group.Frames[at].Sequence++
 		_, err = s.group(correlation, token, group)
 		chatCallerRefused(t, name, err, "chat_caller_issue_gap")
