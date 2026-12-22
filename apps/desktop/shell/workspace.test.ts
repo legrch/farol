@@ -12,7 +12,13 @@ import { createShellWorkspace, type ShellWorkspacePorts } from "./workspace";
 // commands and folder rules are tested in apps/desktop/configuration.
 
 const roots: string[] = [];
-afterEach(() => {
+const logs: { shutdown: () => Promise<boolean> }[] = [];
+afterEach(async () => {
+  // A live writer could recreate its directory after the removal.
+  const settled = await Promise.all(
+    logs.splice(0).map((log) => log.shutdown()),
+  );
+  expect(settled).not.toContain(false);
   for (const root of roots.splice(0))
     fs.rmSync(root, { recursive: true, force: true });
 });
@@ -171,6 +177,7 @@ describe("operations log", () => {
     expect(shell.openedOperationsStore()).toBeUndefined();
     expect(asked).not.toHaveBeenCalled();
     const log = shell.operationsStore();
+    logs.push(log);
     expect(log.directory).toBe(directory);
     expect(shell.operationsStore()).toBe(log);
     expect(shell.openedOperationsStore()).toBe(log);
@@ -187,6 +194,8 @@ describe("operations log", () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "farol-ops-"));
     roots.push(directory);
     state.directory = () => directory;
-    expect(shell.operationsStore().directory).toBe(directory);
+    const log = shell.operationsStore();
+    logs.push(log);
+    expect(log.directory).toBe(directory);
   });
 });
