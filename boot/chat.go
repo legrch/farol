@@ -106,7 +106,7 @@ func (r *NativeRuntime) composeHandoff(ctx context.Context, launch launchcommand
 	if err != nil {
 		return err
 	}
-	binding := handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: generation, BuildID: BuildID, HostLifetimeID: launch.HostLifetimeID, ChildLaunchID: launch.ChildLaunchID, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
+	binding := handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: generation, BuildID: r.buildID, HostLifetimeID: launch.HostLifetimeID, ChildLaunchID: launch.ChildLaunchID, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
 	r.composeRetirement(owner, binding)
 	journal := &chatrepo.Opening{Root: root, Limits: limits}
 	opened, err := owner.Open(ctx, chathandoff.OpenCommand{Mode: repo.StoreMode(launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: launch.PreviousHostDrainConfirmed, NewAttempt: desktop.NewID, Journal: journal})

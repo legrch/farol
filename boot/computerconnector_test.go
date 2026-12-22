@@ -44,7 +44,7 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := newComputerConnector(ctx, root, journal, clock, start, originalStop, restriction)
+	connector, err := newComputerConnector(ctx, root, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
 	}

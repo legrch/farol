@@ -1019,7 +1019,7 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 			t.Fatal(err)
 		}
 		launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "host-2", "child-2", drained
-		state := &NativeRuntime{}
+		state := &NativeRuntime{buildID: BuildID}
 		launch.StoreMode = mode
 		err = state.composeHandoff(context.Background(), launch, generation, chat, chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}, limits)
 		opened := state.journal != nil

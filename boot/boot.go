@@ -136,6 +136,7 @@ func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*delegation.ReadL
 }
 
 type NativeRuntime struct {
+	buildID                  string
 	lifetime                 desktop.Lifetime
 	browser                  *browserdesktop.Exchange
 	conversations            *ChatIngress
@@ -164,9 +165,15 @@ type NativeRuntime struct {
 	codexRead                *selection.Service
 }
 
-// NewNativeRuntime composes the native application of one checked launch over
-// its qualified profile. A failed composition closes everything it built.
+// NewNativeRuntime composes the native application of one checked launch under
+// this build.
 func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (*NativeRuntime, error) {
+	return composeNativeRuntime(ctx, launch, generation, BuildID)
+}
+
+// composeNativeRuntime composes over the launch's qualified profile. A failed
+// composition closes everything it built.
+func composeNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation, buildID string) (*NativeRuntime, error) {
 	if err := launch.Check(ctx, generation, desktop.ValidID); err != nil {
 		return nil, err
 	}
@@ -177,7 +184,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegati
 	if err != nil {
 		return nil, err
 	}
-	runtime := &NativeRuntime{profile: qualified, lifetime: desktop.NewLifetime(ctx)}
+	runtime := &NativeRuntime{buildID: buildID, profile: qualified, lifetime: desktop.NewLifetime(ctx)}
 	if err := runtime.compose(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
@@ -245,7 +252,7 @@ func (r *NativeRuntime) composeComputer(lifetime context.Context, launch launchc
 	if err != nil {
 		return nil, err
 	}
-	r.connector, err = newComputerConnector(lifetime, r.ingress, journal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
+	r.connector, err = newComputerConnector(lifetime, r.ingress, r.buildID, journal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
 		listener, err := desktop.StartConnector(ctx, binding, methods)
 		return connectordesktop.NewListener(listener), err
 	}, r.store, r.store)

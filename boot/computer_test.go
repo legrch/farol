@@ -323,7 +323,7 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 		}
 	}
 	routes["connector root"] = func() (bool, error) {
-		out, err := newComputerConnector(context.Background(), nil, nil, nil, nil, nil, nil)
+		out, err := newComputerConnector(context.Background(), nil, "", nil, nil, nil, nil, nil)
 		return out != nil, err
 	}
 	for name, compose := range routes {

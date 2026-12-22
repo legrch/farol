@@ -299,13 +299,13 @@ func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selfte
 // newComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime, and the late parts are read from
 // the root when called.
-func newComputerConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
+func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
 		return nil, err
 	}
 	connector, err = connectordesktop.New(ctx, connectordesktop.Dependencies{
 		Publications: root.root, Claims: root.claim,
-		Identify: connectordesktop.IdentityOf(func() string { return BuildID }, root.publicationIdentity),
+		Identify: connectordesktop.IdentityOf(func() string { return buildID }, root.publicationIdentity),
 		Native:   func() computerstore.Workspace { return root.native },
 		Status: func(ctx context.Context) (uint64, bool, error) {
 			status, err := root.store.Status(ctx)
