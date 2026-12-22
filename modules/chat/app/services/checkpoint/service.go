@@ -7,29 +7,17 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
-type Code string
-
-func (c Code) Error() string { return string(c) }
-
-const (
-	Invalid            Code = "CHAT_CHECKPOINT_INVALID"
-	Unavailable        Code = "CHAT_CHECKPOINT_UNAVAILABLE"
-	Conflict           Code = "CHAT_CHECKPOINT_CONFLICT"
-	Capacity           Code = "CHAT_CHECKPOINT_CAPACITY"
-	PublicationUnknown Code = "CHAT_CHECKPOINT_PUBLICATION_UNKNOWN"
-	SummaryFailed      Code = "CHAT_CHECKPOINT_SUMMARY_FAILED"
-	PublishRefused     Code = "CHAT_CHECKPOINT_PUBLISH_REFUSED"
-)
 const MaxOperations = 1024
 const MaxPreparedBytes = 16 * 1024 * 1024
 
 type Dependencies struct {
 	Gate      port.Gate
-	Source    Source
-	Digests   Digester
+	Source    port.CheckpointSource
+	Digests   port.IntentDigester
 	Estimator budget.Estimator
 	Store     CheckpointStore // optional; nil permits portable selection only
 	Summary   Summarizer      // optional; never selected automatically
@@ -52,7 +40,7 @@ type Prepared struct {
 
 func New(d Dependencies) (*Service, error) {
 	if d.Gate == nil || d.Source == nil || d.Digests == nil || d.Estimator == nil {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	return &Service{deps: d, operations: map[string]*Prepared{}, ids: map[string]bool{}}, nil
 }
@@ -65,7 +53,7 @@ func cloneWindow(w budget.Window) budget.Window {
 	}
 	return w
 }
-func reference(source budget.Source, d Digester) (budget.SourceRef, error) {
+func reference(source budget.Source, d port.IntentDigester) (budget.SourceRef, error) {
 	raw, err := budget.CanonicalSource(source)
 	if err != nil {
 		return budget.SourceRef{}, err
@@ -75,7 +63,7 @@ func reference(source budget.Source, d Digester) (budget.SourceRef, error) {
 	}
 	digest, err := d.Digest(raw)
 	if err != nil || !budget.Digest(digest) {
-		return budget.SourceRef{}, Invalid
+		return budget.SourceRef{}, domaincheckpoint.Invalid
 	}
 	first, last := source.Events[0], source.Events[len(source.Events)-1]
 	return budget.SourceRef{Binding: source.Binding, Revision: source.Revision, FirstSequence: first.Sequence, LastSequence: last.Sequence, FirstEventID: first.ID, LastEventID: last.ID, SHA256: digest}, nil
@@ -96,18 +84,18 @@ type PrepareResult struct{ Prepared *Prepared }
 func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
 	b, id, operation, p := cmd.Binding, cmd.CheckpointID, cmd.OperationID, cmd.Policy
 	if s == nil || ctx == nil || ctx.Err() != nil || !b.Valid() || !opaque.Valid(id) || !opaque.Valid(operation) || !p.Valid() {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	// Reserve bounded operation identity before external IO. A failed preparation
 	// keeps its identity reserved; it cannot be reused with changed intent.
 	s.deps.Gate.Lock()
 	if _, exists := s.operations[operation]; exists || s.ids[id] {
 		s.deps.Gate.Unlock()
-		return nil, Conflict
+		return nil, domaincheckpoint.Conflict
 	}
 	if len(s.operations) >= MaxOperations {
 		s.deps.Gate.Unlock()
-		return nil, Capacity
+		return nil, domaincheckpoint.Capacity
 	}
 	s.operations[operation] = nil
 	s.ids[id] = true
@@ -117,15 +105,15 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if s.deps.Store != nil {
 		existing, err := s.deps.Store.Observe(ctx, id, operation)
 		if err != nil || ctx.Err() != nil {
-			return nil, Unavailable
+			return nil, domaincheckpoint.Unavailable
 		}
 		if existing != nil {
-			return nil, Conflict
+			return nil, domaincheckpoint.Conflict
 		}
 	}
 	source, err := s.deps.Source.Read(ctx, b)
 	if err != nil {
-		return nil, Unavailable
+		return nil, domaincheckpoint.Unavailable
 	}
 	if ctx.Err() != nil || source.Binding != b {
 		return nil, budget.Stale
@@ -153,7 +141,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	s.deps.Gate.Lock()
 	if len(encoded) > MaxCheckpointBytes || len(encoded) > MaxPreparedBytes-s.preparedBytes {
 		s.deps.Gate.Unlock()
-		return nil, Capacity
+		return nil, domaincheckpoint.Capacity
 	}
 	s.preparedBytes += len(encoded)
 	s.operations[operation] = prepared
@@ -162,7 +150,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 }
 func (s *Service) capture(p *Prepared) (budget.Window, error) {
 	if p == nil || p.owner != s || s.operations[p.operation] != p {
-		return budget.Window{}, Invalid
+		return budget.Window{}, domaincheckpoint.Invalid
 	}
 	return cloneWindow(p.window), nil
 }
@@ -176,7 +164,7 @@ type WindowResult struct{ Window budget.Window }
 func (s *Service) Window(ctx context.Context, query WindowQuery) (*WindowResult, error) {
 	p := query.Prepared
 	if s == nil || ctx == nil || ctx.Err() != nil {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	s.deps.Gate.Lock()
 	w, err := s.capture(p)
@@ -203,12 +191,12 @@ type AddSummaryResult struct{}
 func (s *Service) AddSummary(ctx context.Context, cmd AddSummaryCommand) (*AddSummaryResult, error) {
 	p, version := cmd.Prepared, cmd.PromptVersion
 	if s == nil || ctx == nil || ctx.Err() != nil || !opaque.Valid(version) || s.deps.Summary == nil {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	s.deps.Gate.Lock()
 	w, err := s.capture(p)
 	if err == nil && (p.summaryStarted || p.publishing || p.unknown || p.publication != nil || p.publishFailure != nil) {
-		err = Conflict
+		err = domaincheckpoint.Conflict
 	}
 	if err == nil {
 		p.summaryStarted = true
@@ -222,14 +210,14 @@ func (s *Service) AddSummary(ctx context.Context, cmd AddSummaryCommand) (*AddSu
 	}
 	summary, err := s.deps.Summary.Summarize(ctx, SummaryInput{p.id, p.operation, w.Source, version, append([]budget.Event{}, w.Events...)})
 	if err != nil || summary == nil {
-		return nil, SummaryFailed
+		return nil, domaincheckpoint.SummaryFailed
 	}
 	returnedSummary := *summary
 	if ctx.Err() != nil || s.deps.Source.Check(ctx, w.Source) != nil {
 		return nil, budget.Stale
 	}
 	if returnedSummary.PromptVersion != version {
-		return nil, SummaryFailed
+		return nil, domaincheckpoint.SummaryFailed
 	}
 	next, err := budget.WithSummary(w, returnedSummary, p.policy, s.deps.Estimator)
 	if err != nil {
@@ -238,13 +226,13 @@ func (s *Service) AddSummary(ctx context.Context, cmd AddSummaryCommand) (*AddSu
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if p.publishing || p.unknown || p.publication != nil || p.publishFailure != nil {
-		return nil, Conflict
+		return nil, domaincheckpoint.Conflict
 	}
 	before, _ := json.Marshal(p.window)
 	after, _ := json.Marshal(next)
 	delta := len(after) - len(before)
 	if len(after) > MaxCheckpointBytes || delta > MaxPreparedBytes-s.preparedBytes {
-		return nil, Capacity
+		return nil, domaincheckpoint.Capacity
 	}
 	s.preparedBytes += delta
 	p.window = next
@@ -261,18 +249,18 @@ type PublishResult struct{ Publication Publication }
 func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResult, error) {
 	p := cmd.Prepared
 	if s == nil || ctx == nil || ctx.Err() != nil || s.deps.Store == nil {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	s.deps.Gate.Lock()
 	w, err := s.capture(p)
 	if err == nil && p.unknown {
-		err = PublicationUnknown
+		err = domaincheckpoint.PublicationUnknown
 	}
 	if err == nil && p.publishFailure != nil {
 		err = p.publishFailure
 	}
 	if err == nil && p.publishing {
-		err = Conflict
+		err = domaincheckpoint.Conflict
 	}
 	if err == nil && p.publication != nil {
 		copy := *p.publication
@@ -298,15 +286,15 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 	checkpoint := budget.Checkpoint{Version: 1, ID: p.id, OperationID: p.operation, Window: w}
 	raw, err := json.Marshal(checkpoint)
 	if err != nil || len(raw) > MaxCheckpointBytes {
-		return nil, s.notPublished(p, Invalid)
+		return nil, s.notPublished(p, domaincheckpoint.Invalid)
 	}
 	digest, err := s.deps.Digests.Digest(raw)
 	if err != nil || !budget.Digest(digest) {
-		return nil, s.notPublished(p, Invalid)
+		return nil, s.notPublished(p, domaincheckpoint.Invalid)
 	}
 	receipt, err := s.deps.Store.Publish(ctx, Intent{checkpoint, w.Source, digest})
-	if errors.Is(err, PublishRefused) && receipt == nil {
-		return nil, s.notPublished(p, PublishRefused)
+	if errors.Is(err, domaincheckpoint.PublishRefused) && receipt == nil {
+		return nil, s.notPublished(p, domaincheckpoint.PublishRefused)
 	}
 	if err != nil || receipt == nil {
 		return nil, s.uncertain(p)
@@ -334,7 +322,7 @@ func (s *Service) uncertain(p *Prepared) error {
 	defer s.deps.Gate.Unlock()
 	p.unknown = true
 	p.publishing = false
-	return PublicationUnknown
+	return domaincheckpoint.PublicationUnknown
 }
 
 // RecoverQuery names one published operation and the policy to recompute with.
@@ -351,14 +339,14 @@ type RecoverResult struct{ Window budget.Window }
 func (s *Service) Recover(ctx context.Context, query RecoverQuery) (*RecoverResult, error) {
 	b, id, operation, p := query.Binding, query.CheckpointID, query.OperationID, query.Policy
 	if s == nil || ctx == nil || ctx.Err() != nil || s.deps.Store == nil || !b.Valid() || !opaque.Valid(id) || !opaque.Valid(operation) || !p.Valid() {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	saved, err := s.deps.Store.Observe(ctx, id, operation)
 	if err != nil || saved == nil {
-		return nil, Unavailable
+		return nil, domaincheckpoint.Unavailable
 	}
 	if !opaque.Valid(saved.Checkpoint.ID) || !opaque.Valid(saved.Checkpoint.OperationID) || !budget.Digest(saved.SHA256) || !saved.Expected.Valid() || !boundedWindow(saved.Checkpoint.Window) {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	// Take independent bytes before further external calls.
 	copy := *saved
@@ -368,15 +356,15 @@ func (s *Service) Recover(ctx context.Context, query RecoverQuery) (*RecoverResu
 	}
 	raw, err := json.Marshal(copy.Checkpoint)
 	if err != nil || len(raw) > MaxCheckpointBytes {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	digest, err := s.deps.Digests.Digest(raw)
 	if err != nil || !budget.Digest(digest) || digest != copy.SHA256 {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	source, err := s.deps.Source.Read(ctx, b)
 	if err != nil {
-		return nil, Unavailable
+		return nil, domaincheckpoint.Unavailable
 	}
 	ref, err := reference(source, s.deps.Digests)
 	if err != nil {

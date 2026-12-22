@@ -2,8 +2,10 @@ package checkpoint
 
 import (
 	"context"
+
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -32,11 +34,11 @@ type ResultsSource struct {
 
 func (a ResultsSource) Read(ctx context.Context, b budget.Binding) (budget.Source, error) {
 	if ctx == nil || ctx.Err() != nil || a.Originals == nil || a.Results == nil || !b.Valid() {
-		return budget.Source{}, Invalid
+		return budget.Source{}, domaincheckpoint.Invalid
 	}
 	snap, err := a.Originals.Original(ctx, b)
 	if err != nil {
-		return budget.Source{}, Unavailable
+		return budget.Source{}, domaincheckpoint.Unavailable
 	}
 	s := snap.Source
 	s.Events = append([]budget.Event{}, s.Events...)
@@ -46,7 +48,7 @@ func (a ResultsSource) Read(ctx context.Context, b budget.Binding) (budget.Sourc
 	index := map[string]int{}
 	for i, e := range s.Events {
 		if _, ok := index[e.ID]; ok {
-			return budget.Source{}, Invalid
+			return budget.Source{}, domaincheckpoint.Invalid
 		}
 		index[e.ID] = i
 	}
@@ -54,21 +56,21 @@ func (a ResultsSource) Read(ctx context.Context, b budget.Binding) (budget.Sourc
 	for _, reply := range snap.Replies {
 		i, ok := index[reply.EventID]
 		if !ok || seen[reply.EventID] {
-			return budget.Source{}, Invalid
+			return budget.Source{}, domaincheckpoint.Invalid
 		}
 		seen[reply.EventID] = true
 		e := s.Events[i]
 		read := reply.Read
 		binding := read.Binding
 		if e.Kind != budget.Assistant || e.Text != "" || binding.ProfileID != b.ProfileID || binding.BackendGeneration != b.BackendGeneration || binding.OwnerID != b.OwnerID || e.Turn != (budget.Turn{SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, OperationID: binding.OperationID, TurnGeneration: binding.TurnGeneration}) || read.Result.Outcome != turn.Completed {
-			return budget.Source{}, Invalid
+			return budget.Source{}, domaincheckpoint.Invalid
 		}
 		retained, err := a.Results.Read(ctx, read)
 		if err != nil || retained == nil || ctx.Err() != nil || a.Originals.CheckOriginal(ctx, b, s.Revision) != nil {
-			return budget.Source{}, Unavailable
+			return budget.Source{}, domaincheckpoint.Unavailable
 		}
 		if retained.Binding != read.Binding || retained.Result != read.Result || len(retained.Payload) > budget.MaxEventBytes || !retained.Conversation.Valid(retained.Result, retained.Payload) || !retained.Conversation.Complete {
-			return budget.Source{}, Invalid
+			return budget.Source{}, domaincheckpoint.Invalid
 		}
 		selection := retained.Conversation.Requested
 		if selection.AccountID != b.AccountID || selection.Provider != b.Provider || selection.ModelID != b.ModelID || selection.Effort != b.Effort {
@@ -83,7 +85,7 @@ func (a ResultsSource) Read(ctx context.Context, b budget.Binding) (budget.Sourc
 }
 func (a ResultsSource) Check(ctx context.Context, r budget.SourceRef) error {
 	if a.Originals == nil || ctx == nil || ctx.Err() != nil || !r.Valid() {
-		return Invalid
+		return domaincheckpoint.Invalid
 	}
 	return a.Originals.CheckOriginal(ctx, r.Binding, r.Revision)
 }

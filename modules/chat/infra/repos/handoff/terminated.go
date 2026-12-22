@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -35,7 +34,7 @@ func terminatedRetirementInspectionValue(roots Roots, scope port.JournalScope, c
 	}
 	r := h.Record
 	b := r.Publication.Binding
-	if policy.ValidateRecord(*r) != nil || r.Stage != port.HandoffTerminated || r.Consumption != nil ||
+	if roots.Rules.Validate(*r) != nil || r.Stage != port.HandoffTerminated || r.Consumption != nil ||
 		(port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) != scope ||
 		scope.ProfileID != roots.ProfileID || b.ParentRoot != roots.Parent.Identity || b.ChatRoot != roots.Chat.Identity {
 		return ClosedInspection{}, fail(Refused, false)

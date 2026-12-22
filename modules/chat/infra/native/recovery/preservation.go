@@ -41,8 +41,12 @@ type File struct {
 }
 
 // Archive lends the preservation, its recheck and the prepared evidence reads
-// to the recovery service as its port.
-type Archive struct{}
+// to the recovery service as its port. Rules are the handoff store's canonical
+// record rules, which the archived chain is judged by.
+type Archive struct{ rules port.HandoffRules }
+
+// NewArchive binds the record rules, so no composition can omit them.
+func NewArchive(rules port.HandoffRules) Archive { return Archive{rules: rules} }
 
 var _ port.RecoveryArchive = Archive{}
 
@@ -83,8 +87,8 @@ func (Archive) Pending(in port.PreparedEmptyInput) (port.RecoveryFile, error) {
 }
 
 // Archived reads the original Chat archive of a prepared recovery.
-func (Archive) Archived(ctx context.Context, in port.PreparedEmptyInput) (map[string]port.RecoveryFile, error) {
-	files, err := archived(ctx, in)
+func (a Archive) Archived(ctx context.Context, in port.PreparedEmptyInput) (map[string]port.RecoveryFile, error) {
+	files, err := archived(ctx, in, a.rules)
 	if err != nil {
 		return nil, err
 	}

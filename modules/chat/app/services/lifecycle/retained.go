@@ -56,10 +56,23 @@ func sameRetained(a, b *retainedContinuation) bool {
 	return a.view == b.view
 }
 
+// ContinueConversationCommand continues a retained predecessor. The witness and
+// the authorization of the one send are both required.
+type ContinueConversationCommand struct {
+	Witness       port.HistoryPredecessor
+	Input         port.ConversationInput
+	Authorization port.SendAuthorization
+}
+
+// ContinueConversationResult accompanies an error too: a turn that was admitted
+// but not queued stays owned by its caller.
+type ContinueConversationResult struct{ Conversation *Conversation }
+
 // ContinueConversation creates a new turn for one verified retained provider
 // conversation. A caller-supplied view or provider ID cannot replace the witness.
 // Existing CID ownership and uncertain journal writes remain owned by admit.
-func (s *Service) ContinueConversation(ctx context.Context, witness port.HistoryPredecessor, input port.ConversationInput, authorization port.SendAuthorization) (*Conversation, error) {
+func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversationCommand) (*ContinueConversationResult, error) {
+	witness, input, authorization := cmd.Witness, cmd.Input, cmd.Authorization
 	if s == nil || authorization == nil {
 		return nil, Invalid
 	}
@@ -97,7 +110,11 @@ func (s *Service) ContinueConversation(ctx context.Context, witness port.History
 		// withdrawal observed before it returns to the dispatch owner.
 		return r.current(ctx)
 	}
-	return s.createConversationFrom(ctx, input, target, nil, guard, r)
+	c, err := s.createConversationFrom(ctx, input, target, nil, guard, r)
+	if c == nil {
+		return nil, err
+	}
+	return &ContinueConversationResult{Conversation: c}, err
 }
 
 // Ordinary new/follow intent digests retain their existing representation.

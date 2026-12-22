@@ -52,7 +52,7 @@ func closedInspectionNativeFixture(t *testing.T) (Roots, port.JournalScope) {
 		}
 		return Root{Path: path, Identity: port.JournalRoot{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
 	}
-	roots := Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	roots := Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 	r := historyRecord(nativeBinding(roots), "empty-origin")
 	d := &memoryDisk{}
 	a := historyCycle(t, d, r, historyNextBinding(r.Publication.Binding, 2))
@@ -640,7 +640,7 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 		}
 		return Root{Path: path, Identity: port.JournalRoot{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
 	}
-	roots := Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	roots := Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 	b := nativeBinding(roots)
 	scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	chatRoot := lifecyclerepo.Root{Path: chat, ProfileID: b.ProfileID, Device: b.ChatRoot.Device, Inode: b.ChatRoot.Inode, OwnerUID: b.ChatRoot.OwnerUID}
@@ -667,7 +667,7 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 		if err != nil {
 			t.Fatal(err)
 		}
-		origin, err := actual.Retire(ctx)
+		origin, err := retired(actual, ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -676,11 +676,11 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, err := service.Capture(ctx, b, fmt.Sprintf("terminated-%d", cycle), origin)
+		p, err := captured(service, ctx, b, fmt.Sprintf("terminated-%d", cycle), origin)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ack, err := service.Acknowledge(ctx, port.HandoffACK{Publication: *p})
+		ack, err := acked(service, ctx, port.HandoffACK{Publication: *p})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -697,7 +697,7 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 			t.Fatal(err)
 		}
 		zero := 0
-		step, err := service.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
+		step, err := observed(service, ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -719,7 +719,7 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 		}
 		b = historyNextBinding(b, cycle+1)
 		scope = port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
-		successor, err := service.Consume(ctx, *p, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: b, AttemptID: "fixture-successor"})
+		successor, err := consumeOnce(service, ctx, *p, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: b, AttemptID: "fixture-successor"})
 		if err != nil {
 			t.Fatal(err)
 		}

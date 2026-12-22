@@ -551,12 +551,12 @@ func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T)
 		t.Fatal(err)
 	}
 	b.observeHook = func(port.ObserveRequest) {
-		if _, err := s.Retire(context.Background()); err != Busy {
+		if _, err := retired(s, context.Background()); err != Busy {
 			t.Fatalf("retirement during Observe=%v", err)
 		}
 	}
 	observeOK(t, c)
-	if _, err := s.Retire(context.Background()); err != nil {
+	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1416,11 +1416,15 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 // A full queue leaves the turn admitted and unqueued. Nothing will start it, so
 // its exact replay answers like the first call until an explicit queueing does.
 func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
-	for _, kind := range []string{"first", "followup"} {
+	for _, kind := range []string{"first", "followup", "authorized"} {
 		t.Run(kind, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			ctx := context.Background()
 			create := func() (*Conversation, error) { return createOn(s, ctx, input("1")) }
+			if kind == "authorized" {
+				guard := sendAuthorizationFunc(func(context.Context, port.SendCurrent) error { return Unavailable })
+				create = func() (*Conversation, error) { return createAuthorized(s, ctx, input("1"), guard) }
+			}
 			if kind == "followup" {
 				previous, next := completedFirst(t, s, b)
 				create = func() (*Conversation, error) { return followOn(s, ctx, previous, next) }

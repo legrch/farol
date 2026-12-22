@@ -1,3 +1,5 @@
+// Package inference owns bounded, explicitly selected no-tools plan inference.
+// It does not admit Browser turns, grant Computer access or create provider history.
 package inference
 
 import (
@@ -6,32 +8,23 @@ import (
 	"errors"
 	"unicode/utf8"
 
+	chatport "github.com/legrch/farol/modules/chat/app/port"
+	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
-type Options struct {
-	Clock       Clock
-	Deadline    Deadline
-	Digester    Digester
-	Credentials Credentials
-	Transport   Transport
-	Authority   Authority
-	Ledger      Ledger
-	Publication Publication
-}
-
 // Service depends on the owning lifecycle, journal and account capabilities.
 // It supplies no persistence, scheduler, OAuth UI, grants or automatic retries.
-type Service struct{ options Options }
+type Service struct{ options chatport.InferenceOptions }
 
-func New(o Options) (*Service, error) {
+func New(o chatport.InferenceOptions) (*Service, error) {
 	if o.Clock == nil || o.Deadline == nil || o.Digester == nil || o.Credentials == nil || o.Transport == nil || o.Authority == nil || o.Ledger == nil || o.Publication == nil {
-		return nil, Invalid
+		return nil, domaininference.Invalid
 	}
 	return &Service{options: o}, nil
 }
 
-func (s *Service) currentTime(b Binding, last *uint64) bool {
+func (s *Service) currentTime(b domaininference.Binding, last *uint64) bool {
 	now := s.options.Clock.NowMillis()
 	if now == 0 || now < *last || now >= b.DeadlineMillis {
 		return false
@@ -40,21 +33,21 @@ func (s *Service) currentTime(b Binding, last *uint64) bool {
 	return true
 }
 
-func (s *Service) usable(ctx context.Context, b Binding, last *uint64) error {
+func (s *Service) usable(ctx context.Context, b domaininference.Binding, last *uint64) error {
 	if ctx == nil || ctx.Err() != nil {
-		return Cancelled
+		return domaininference.Cancelled
 	}
 	if !s.currentTime(b, last) {
-		return Cancelled
+		return domaininference.Cancelled
 	}
 	return s.options.Authority.WithCurrent(ctx, b, func() error { return nil })
 }
 
-func validBinding(b Binding) bool {
-	return opaque.Valid(b.OperationID) && opaque.Valid(b.ProfileID) && opaque.Valid(b.BackendGeneration) && opaque.Valid(b.OwnerID) && opaque.Valid(b.SessionID) && ValidSelection(b.Selection) && opaque.Valid(b.Context.CheckpointID) && digestValue(b.Context.InputHash) && b.Context.TokenLimit > 0 && b.Context.EstimatedTokens <= b.Context.TokenLimit && b.DeadlineMillis > 0
+func validBinding(b domaininference.Binding) bool {
+	return opaque.Valid(b.OperationID) && opaque.Valid(b.ProfileID) && opaque.Valid(b.BackendGeneration) && opaque.Valid(b.OwnerID) && opaque.Valid(b.SessionID) && domaininference.ValidSelection(b.Selection) && opaque.Valid(b.Context.CheckpointID) && domaininference.ValidDigest(b.Context.InputHash) && b.Context.TokenLimit > 0 && b.Context.EstimatedTokens <= b.Context.TokenLimit && b.DeadlineMillis > 0
 }
 
-func HasInferenceScopes(c Credential) bool {
+func HasInferenceScopes(c domaininference.Credential) bool {
 	if len(c.RequestedScopes) > 64 || len(c.GrantedScopes) > 64 {
 		return false
 	}
@@ -75,7 +68,7 @@ func HasInferenceScopes(c Credential) bool {
 	return granted["resource.invoke"] && granted["chatgpt.tokens.use.direct"] && requested["resource.invoke"] && requested["chatgpt.tokens.use.direct"]
 }
 
-func safeCredential(c Credential, b Binding, now uint64) bool {
+func safeCredential(c domaininference.Credential, b domaininference.Binding, now uint64) bool {
 	if c.Account != b.Selection.Account || c.Generation == 0 || c.ExpiresAtMillis <= now || len(c.AccessToken) == 0 || len(c.AccessToken) > 16<<10 || !HasInferenceScopes(c) {
 		return false
 	}
@@ -87,23 +80,23 @@ func safeCredential(c Credential, b Binding, now uint64) bool {
 	return true
 }
 
-func metadata(o Outcome) Outcome { o.Text = ""; return o }
+func metadata(o domaininference.Outcome) domaininference.Outcome { o.Text = ""; return o }
 
-func (s *Service) settle(ctx context.Context, b Binding, o Outcome) Outcome {
+func (s *Service) settle(ctx context.Context, b domaininference.Binding, o domaininference.Outcome) domaininference.Outcome {
 	if err := s.options.Ledger.Settle(ctx, b, metadata(o)); err != nil {
-		return Outcome{State: Unknown, RemoteState: o.State, ResponseID: o.ResponseID, Code: PersistenceUnknown}
+		return domaininference.Outcome{State: domaininference.Unknown, RemoteState: o.State, ResponseID: o.ResponseID, Code: domaininference.PersistenceUnknown}
 	}
 	return o
 }
 
 // InferCommand is one original operation and its ordered history.
 type InferCommand struct {
-	Binding Binding
-	Input   []InputItem
+	Binding domaininference.Binding
+	Input   []domaininference.InputItem
 }
 
 // InferResult carries every outcome, refused and UNKNOWN included.
-type InferResult struct{ Outcome Outcome }
+type InferResult struct{ Outcome domaininference.Outcome }
 
 // Infer reserves exactly the original operation before any outbound inference.
 // Lost reservation, transport or settlement never produces a second request.
@@ -113,142 +106,142 @@ func (s *Service) Infer(ctx context.Context, cmd InferCommand) (*InferResult, er
 	return &InferResult{Outcome: s.infer(ctx, cmd.Binding, cmd.Input)}, nil
 }
 
-func (s *Service) infer(ctx context.Context, b Binding, input []InputItem) Outcome {
+func (s *Service) infer(ctx context.Context, b domaininference.Binding, input []domaininference.InputItem) domaininference.Outcome {
 	if s == nil || !validBinding(b) {
-		return Outcome{State: NotSent, Code: Invalid}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Invalid}
 	}
 	if ctx == nil {
-		return Outcome{State: NotSent, Code: Cancelled}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Cancelled}
 	}
 	bounded, cancel, err := s.options.Deadline.Limit(ctx, b.DeadlineMillis)
 	if err != nil || bounded == nil || cancel == nil {
 		if cancel != nil {
 			cancel()
 		}
-		return Outcome{State: NotSent, Code: Cancelled}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Cancelled}
 	}
 	defer cancel()
 	ctx = bounded
 	var last uint64
-	r := Dispatch{Model: b.Selection.Model, Input: append([]InputItem(nil), input...), DeadlineMillis: b.DeadlineMillis}
-	if ValidateRequest(r) != nil {
-		return Outcome{State: NotSent, Code: Invalid}
+	r := domaininference.Dispatch{Model: b.Selection.Model, Input: append([]domaininference.InputItem(nil), input...), DeadlineMillis: b.DeadlineMillis}
+	if domaininference.ValidateRequest(r) != nil {
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Invalid}
 	}
-	hash, err := InputHash(s.options.Digester, r.Input)
+	hash, err := domaininference.InputHash(s.options.Digester, r.Input)
 	if err != nil || hash != b.Context.InputHash {
-		return Outcome{State: NotSent, Code: Invalid}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Invalid}
 	}
 	if err := s.usable(ctx, b, &last); err != nil {
-		return Outcome{State: NotSent, Code: Withdrawn}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Withdrawn}
 	}
 	preflight := r
-	preflight.Input = append([]InputItem(nil), r.Input...)
+	preflight.Input = append([]domaininference.InputItem(nil), r.Input...)
 	if s.options.Transport.Preflight(preflight) != nil {
-		return Outcome{State: NotSent, Code: Invalid}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Invalid}
 	}
 	raw, err := json.Marshal(struct {
-		Binding Binding
-		Request Dispatch
+		Binding domaininference.Binding
+		Request domaininference.Dispatch
 	}{b, r})
 	if err != nil {
-		return Outcome{State: NotSent, Code: Invalid}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Invalid}
 	}
 	intent, err := s.options.Digester.Digest(raw)
-	if err != nil || !digestValue(intent) {
-		return Outcome{State: NotSent, Code: Invalid}
+	if err != nil || !domaininference.ValidDigest(intent) {
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Invalid}
 	}
 	// Validation and digest ports cannot extend the original lifetime or replace
 	// its authority. Recheck immediately before the first journal/secret IO.
 	if s.usable(ctx, b, &last) != nil {
-		return Outcome{State: NotSent, Code: Withdrawn}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Withdrawn}
 	}
 	reserved, err := s.options.Ledger.Reserve(ctx, b, intent)
 	if err != nil {
-		return Outcome{State: Unknown, RemoteState: NotSent, Code: PersistenceUnknown}
+		return domaininference.Outcome{State: domaininference.Unknown, RemoteState: domaininference.NotSent, Code: domaininference.PersistenceUnknown}
 	}
 	if !reserved {
-		return Outcome{State: NotSent, Code: AlreadyReserved}
+		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.AlreadyReserved}
 	}
 	if s.usable(ctx, b, &last) != nil {
-		return s.settle(ctx, b, Outcome{State: NotSent, Code: Withdrawn})
+		return s.settle(ctx, b, domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Withdrawn})
 	}
 	c, err := s.options.Credentials.Acquire(ctx, b.Selection)
 	if err != nil {
-		code := CredentialUnavailable
-		for _, known := range []Code{CredentialRefreshUnknown, ScopeMissing, Withdrawn, Cancelled} {
+		code := domaininference.CredentialUnavailable
+		for _, known := range []domaininference.Code{domaininference.CredentialRefreshUnknown, domaininference.ScopeMissing, domaininference.Withdrawn, domaininference.Cancelled} {
 			if errors.Is(err, known) {
 				code = known
 				break
 			}
 		}
-		return s.settle(ctx, b, Outcome{State: NotSent, Code: code})
+		return s.settle(ctx, b, domaininference.Outcome{State: domaininference.NotSent, Code: code})
 	}
 	if !HasInferenceScopes(c) {
-		return s.settle(ctx, b, Outcome{State: NotSent, Code: ScopeMissing})
+		return s.settle(ctx, b, domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.ScopeMissing})
 	}
 	if !s.currentTime(b, &last) || !safeCredential(c, b, last) {
-		return s.settle(ctx, b, Outcome{State: NotSent, Code: CredentialUnavailable})
+		return s.settle(ctx, b, domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.CredentialUnavailable})
 	}
 	if s.usable(ctx, b, &last) != nil {
-		return s.settle(ctx, b, Outcome{State: NotSent, Code: Withdrawn})
+		return s.settle(ctx, b, domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Withdrawn})
 	}
 	o := s.options.Transport.Infer(ctx, c, r)
 	if !validOutcome(o) {
-		o = Outcome{State: Unknown, Code: "INFERENCE_PROVIDER_PROTOCOL"}
+		o = domaininference.Outcome{State: domaininference.Unknown, Code: "INFERENCE_PROVIDER_PROTOCOL"}
 	}
-	if o.State != Completed {
+	if o.State != domaininference.Completed {
 		o.Text = ""
 		return metadata(s.settle(ctx, b, o))
 	}
 	// Record the original remote completion even when delivery is withdrawn.
 	if s.usable(ctx, b, &last) != nil {
 		settled := s.settle(ctx, b, metadata(o))
-		if settled.State == Unknown {
+		if settled.State == domaininference.Unknown {
 			return settled
 		}
-		return Outcome{State: Suppressed, RemoteState: Completed, ResponseID: o.ResponseID, Code: Withdrawn}
+		return domaininference.Outcome{State: domaininference.Suppressed, RemoteState: domaininference.Completed, ResponseID: o.ResponseID, Code: domaininference.Withdrawn}
 	}
 	settled := s.settle(ctx, b, o)
-	if settled.State != Completed {
+	if settled.State != domaininference.Completed {
 		return metadata(settled)
 	}
 	if s.usable(ctx, b, &last) != nil {
-		return Outcome{State: Suppressed, RemoteState: Completed, ResponseID: o.ResponseID, Code: Withdrawn}
+		return domaininference.Outcome{State: domaininference.Suppressed, RemoteState: domaininference.Completed, ResponseID: o.ResponseID, Code: domaininference.Withdrawn}
 	}
 	publicationEntered := false
 	err = s.options.Authority.WithCurrent(ctx, b, func() error {
 		if ctx.Err() != nil || !s.currentTime(b, &last) {
-			return Cancelled
+			return domaininference.Cancelled
 		}
 		publicationEntered = true
 		return s.options.Publication.Publish(b, o)
 	})
 	if err != nil {
 		if publicationEntered {
-			return Outcome{State: Unknown, RemoteState: Completed, ResponseID: o.ResponseID, Code: PublicationUnknown}
+			return domaininference.Outcome{State: domaininference.Unknown, RemoteState: domaininference.Completed, ResponseID: o.ResponseID, Code: domaininference.PublicationUnknown}
 		}
-		return Outcome{State: Suppressed, RemoteState: Completed, ResponseID: o.ResponseID, Code: Withdrawn}
+		return domaininference.Outcome{State: domaininference.Suppressed, RemoteState: domaininference.Completed, ResponseID: o.ResponseID, Code: domaininference.Withdrawn}
 	}
 	return o
 }
 
-func validOutcome(o Outcome) bool {
+func validOutcome(o domaininference.Outcome) bool {
 	if o.RemoteState != "" {
 		return false
 	}
 	switch o.State {
-	case NotSent, Unknown, Failed:
+	case domaininference.NotSent, domaininference.Unknown, domaininference.Failed:
 		return len(o.Text) == 0 && safeOutcomeCode(o.Code) && (o.ResponseID == "" || opaque.Valid(o.ResponseID))
-	case Completed:
-		return opaque.Valid(o.ResponseID) && o.Code == "" && len(o.Text) <= MaxOutputBytes && utf8.ValidString(o.Text)
+	case domaininference.Completed:
+		return opaque.Valid(o.ResponseID) && o.Code == "" && len(o.Text) <= domaininference.MaxOutputBytes && utf8.ValidString(o.Text)
 	default:
 		return false
 	}
 }
 
-func safeOutcomeCode(c Code) bool {
+func safeOutcomeCode(c domaininference.Code) bool {
 	switch c {
-	case Invalid, Withdrawn, CredentialUnavailable, ScopeMissing, Cancelled,
+	case domaininference.Invalid, domaininference.Withdrawn, domaininference.CredentialUnavailable, domaininference.ScopeMissing, domaininference.Cancelled,
 		"INFERENCE_HTTP_REJECTED", "INFERENCE_MODEL_DENIED", "INFERENCE_USAGE_LIMITED",
 		"INFERENCE_CREDENTIAL_REJECTED", "INFERENCE_TRANSPORT_UNKNOWN", "INFERENCE_STREAM_INVALID",
 		"INFERENCE_STREAM_LIMIT", "INFERENCE_STREAM_INCOMPLETE", "INFERENCE_PROVIDER_FAILED", "INFERENCE_PROVIDER_REFUSED":

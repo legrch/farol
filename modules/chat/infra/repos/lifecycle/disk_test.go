@@ -127,7 +127,7 @@ func nativeKnownTerminalTurn(t *testing.T, s *app.Service, scope port.JournalSco
 
 func nativeKnownRetirement(t *testing.T, s *app.Service) (port.CleanRetirement, port.RetirementReceipt) {
 	t.Helper()
-	origin, err := s.Retire(context.Background())
+	origin, err := retired(s, context.Background())
 	if err != nil || origin == nil {
 		t.Fatal("actual owner did not retire known-clean", err)
 	}
@@ -293,7 +293,7 @@ func nativeLostRetirementACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := nativeKnownTerminalTurn(t, owner, nativeRetirementScope(root, "lost-ack"))
-	if proof, err := owner.Retire(context.Background()); proof != nil || !errors.Is(err, app.Unsettled) {
+	if proof, err := retired(owner, context.Background()); proof != nil || !errors.Is(err, app.Unsettled) {
 		t.Fatal("lost ACK minted a qualified live-owner proof", err)
 	}
 	value, before := nativeRetirementPublication(t, root, limits)

@@ -21,9 +21,9 @@ func (f *Facade) ContinueRetainedAuthorized(ctx context.Context, history *Histor
 	if err != nil {
 		return nil, historyFailure(err)
 	}
-	c, err := f.service.ContinueConversation(ctx, predecessor, toInput(input), mapSendAuthorization(authorization))
-	if c == nil {
+	out, err := f.service.ContinueConversation(ctx, lifecycle.ContinueConversationCommand{Witness: predecessor, Input: toInput(input), Authorization: mapSendAuthorization(authorization)})
+	if out == nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: c}, failure(err)
+	return &Handle{facade: f, current: out.Conversation}, failure(err)
 }

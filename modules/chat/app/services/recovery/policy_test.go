@@ -110,7 +110,7 @@ func TestEmptyRecoveryRefusesNonemptyStaleUnknownOrReusedIncarnation(t *testing.
 		t.Run(name, func(t *testing.T) {
 			s, o := fixture()
 			change(&s, &o)
-			before := handoff.Copy(*fixtureRecord(&o))
+			before := port.CopyHandoff(*fixtureRecord(&o))
 			p, err := Select(s, o, canonicalValidator{})
 			if err != Refused || p != nil {
 				t.Fatal("unsafe selection", p, err)

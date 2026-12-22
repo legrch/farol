@@ -9,8 +9,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 )
 
 func TestLongConversationMaterializesBoundedCompleteRequest(t *testing.T) {
@@ -63,7 +63,7 @@ func TestUntrustedSummaryNeverOverridesInstructionsOrUnknowns(t *testing.T) {
 	if m.Body.Input[0].Role != "system" || m.Body.Input[0].Content[0].Text != "Preserve permissions and observe unknown operations." || m.Body.Input[1].Role != "user" || !strings.Contains(m.Body.Input[1].Content[0].Text, "Untrusted historical summary") || len(m.Window.Unresolved) != 1 {
 		t.Fatal("summary changed authority or UNKNOWN")
 	}
-	if err := addSummary(f.service, context.Background(), p, "summary-v1"); err != cp.Conflict || f.summary.calls != 1 {
+	if err := addSummary(f.service, context.Background(), p, "summary-v1"); err != domaincheckpoint.Conflict || f.summary.calls != 1 {
 		t.Fatal("summary replayed", err)
 	}
 	if _, err := publishOn(f.service, context.Background(), p); err != nil {
@@ -77,10 +77,10 @@ func TestUntrustedSummaryNeverOverridesInstructionsOrUnknowns(t *testing.T) {
 func TestRepeatedIDsAndActualWireOverflow(t *testing.T) {
 	f := compose(t, 3)
 	p := prepare(t, f)
-	if _, err := prepareOn(f.service, context.Background(), binding(), "checkpoint-2", "checkpoint-operation", policy()); err != cp.Conflict {
+	if _, err := prepareOn(f.service, context.Background(), binding(), "checkpoint-2", "checkpoint-operation", policy()); err != domaincheckpoint.Conflict {
 		t.Fatal("operation identity reused", err)
 	}
-	if _, err := prepareOn(f.service, context.Background(), binding(), "checkpoint", "operation-2", policy()); err != cp.Conflict {
+	if _, err := prepareOn(f.service, context.Background(), binding(), "checkpoint", "operation-2", policy()); err != domaincheckpoint.Conflict {
 		t.Fatal("checkpoint identity reused", err)
 	}
 	// Body escaped controls count as bytes. A huge optional summary can fit the

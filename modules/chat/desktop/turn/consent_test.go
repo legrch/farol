@@ -12,6 +12,7 @@ import (
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 )
 
 // orderedGate records every acquisition of one of the two owner gates.
@@ -252,7 +253,7 @@ func TestChatAccountAuthorizationRejectsCrossedStableLineage(t *testing.T) {
 			if err := h.Send(context.Background(), 10000); err != nil {
 				t.Fatal("known crossed-lineage settlement", err)
 			}
-			if calls != 1 || !errors.Is(refused, approval.Unavailable) {
+			if calls != 1 || !errors.Is(refused, domainapproval.Unavailable) {
 				t.Fatal("crossed live Chat callback did not refuse", calls, refused)
 			}
 			assertRefusedSend(t, f, h, input.Binding, 0)

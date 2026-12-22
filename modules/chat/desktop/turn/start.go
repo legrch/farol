@@ -6,8 +6,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/approval"
 	"github.com/legrch/farol/modules/chat/app/services/start"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -87,7 +87,7 @@ func startFailure(err error) error {
 	case start.Resolving:
 		return refusal(failure.Err.Error())
 	case start.Approving:
-		var code approval.Code
+		var code domainapproval.Code
 		if errors.As(failure.Err, &code) {
 			return refusal(code)
 		}

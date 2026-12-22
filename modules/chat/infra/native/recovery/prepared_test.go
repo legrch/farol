@@ -14,7 +14,7 @@ func TestPreparedEvidenceIsRefusedOffDarwin(t *testing.T) {
 	if _, err := pending(port.PreparedEmptyInput{}); err != handoff.Refused {
 		t.Fatal(err)
 	}
-	if files, err := archived(context.Background(), port.PreparedEmptyInput{}); files != nil || err != handoff.Refused {
+	if files, err := archived(context.Background(), port.PreparedEmptyInput{}, nil); files != nil || err != handoff.Refused {
 		t.Fatal(files, err)
 	}
 }

@@ -10,7 +10,7 @@ import (
 // CPU canonical chain fixtures only, without native files or custody proofs.
 func TestPreservationChainUsesCanonicalNonemptyTransitionAndReplayPolicy(t *testing.T) {
 	r := historyRecord(recordFixture().Publication.Binding, "preservation", historyTurnSpec{"operation", "owner", false})
-	roots := Roots{ProfileID: r.Publication.Binding.ProfileID, Parent: Root{Identity: r.Publication.Binding.ParentRoot}, Chat: Root{Identity: r.Publication.Binding.ChatRoot}}
+	roots := Roots{Rules: canonicalRules, ProfileID: r.Publication.Binding.ProfileID, Parent: Root{Identity: r.Publication.Binding.ParentRoot}, Chat: Root{Identity: r.Publication.Binding.ChatRoot}}
 	d := &memoryDisk{}
 	a := historyCycle(t, d, r, historyNextBinding(r.Publication.Binding, 2))
 	for _, count := range []int{0, 1, 2, 3, 4} {

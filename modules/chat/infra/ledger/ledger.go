@@ -9,7 +9,8 @@ import (
 	"encoding/json"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 	"github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -38,7 +39,7 @@ type original struct {
 	reservation lifecycle.PlanReservation
 }
 
-var _ inference.Ledger = (*Ledger)(nil)
+var _ port.InferenceLedger = (*Ledger)(nil)
 
 // New binds a ledger to one original operation on the existing owner. The small
 // in-memory receipt carries no prompts, text or credentials and cannot resume IO.

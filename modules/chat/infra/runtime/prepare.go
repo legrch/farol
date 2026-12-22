@@ -9,9 +9,9 @@ import (
 	"math"
 	"unicode/utf8"
 
-	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/app/port"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/clients/openai"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -20,7 +20,7 @@ import (
 // Capture contains actual producer values. The estimate must have been captured
 // for this exact input by its qualified estimator owner, not inferred from text.
 type Capture struct {
-	Plan                              *cp.PlanMaterialization
+	Plan                              port.PlanMaterialization
 	Binding                           inference.Binding
 	Resolved                          ms.Resolved
 	Estimate                          ms.CapturedEstimate
@@ -33,7 +33,7 @@ type Capture struct {
 // identities independently of provider text and all reservations stay explicit.
 type Reference struct {
 	Binding                           inference.Binding
-	Receipt                           cp.PlanReceipt
+	Receipt                           port.PlanReceipt
 	Window                            cb.Window
 	Model                             ms.Pin
 	Estimate                          ms.EstimateSnapshot
@@ -69,8 +69,8 @@ func (p *Prepared) Reference() Reference {
 // Prepare validates exact original producer identity, wire bytes and budgets
 // before any inference ledger reservation, credentials or HTTP. The concrete
 // transport's one builder proves byte equality; no duplicate wire builder exists.
-func Prepare(ctx context.Context, c Capture, digester inference.Digester) (*Prepared, error) {
-	if ctx == nil || ctx.Err() != nil || c.Plan == nil || digester == nil {
+func Prepare(ctx context.Context, c Capture, digester port.IntentDigester) (*Prepared, error) {
+	if ctx == nil || ctx.Err() != nil || c.Plan == nil || !c.Plan.Present() || digester == nil {
 		return nil, inference.Invalid
 	}
 	view, err := c.Plan.View(ctx)

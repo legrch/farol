@@ -166,7 +166,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 	changedFollow.Writes[len(changedFollow.Writes)-1].Entry.After.Binding.Document.ConversationID = "other-provider-cid"
 	assertInvalidProviderRecord(t, changedFollow, r.owner.limits)
 	completeCodecConversation(t, second)
-	proof, err := s.Retire(ctx)
+	proof, err := retired(s, ctx)
 	if err != nil || proof == nil {
 		t.Fatal("CPU retirement validation", err)
 	}
@@ -423,7 +423,7 @@ func TestReadIntentCodecWithdrawalAndOldRecordsKeepMeaning(t *testing.T) {
 
 func TestResultPublicationCodecJoinsOnlyOriginalTerminalAndRetirement(t *testing.T) {
 	r, p, s, _ := liveFixture(t, true)
-	if _, err := s.Retire(context.Background()); err != nil {
+	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	original, err := decode(p.raw, r.owner.limits)
