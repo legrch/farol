@@ -1,0 +1,143 @@
+package registry
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// owned is the task the owner's admission makes of candidate i.
+func owned(i int) Task {
+	return Task{
+		ID: fmt.Sprintf("task-%d", i), SessionID: fmt.Sprintf("session-%d", i), TurnID: fmt.Sprintf("turn-%d", i),
+		Label: fmt.Sprintf("ChatGPT task %d", i), RequestedModel: "Account default", RequestedMode: "Account default",
+		Lifecycle: Idle,
+	}
+}
+
+func summary(phase AgentPhase, delivery Delivery) AgentSummary {
+	return AgentSummary{
+		Presence: Reported, Binding: strings.Repeat("a", 64), Phase: phase, WorkspaceID: "workspace-a",
+		Delivery: delivery, Enforcement: EnforcementVerified,
+	}
+}
+
+var lifecycles = []Lifecycle{Idle, Running, Cancelled, Completed, Failed, Unknown}
+
+func TestNormalizedRefusesAValueOutsideItsRule(t *testing.T) {
+	agent := func(edit func(*AgentSummary)) func(*Task) {
+		return func(task *Task) {
+			task.Agent = summary(AgentRunning, DeliveryNone)
+			edit(&task.Agent)
+		}
+	}
+	context := func(edit func(*ContextSummary)) func(*Task) {
+		return func(task *Task) {
+			task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextActive}
+			edit(&task.Context)
+		}
+	}
+	long := strings.Repeat("x", 161)
+	for name, edit := range map[string]func(*Task){
+		"lifecycle":           func(task *Task) { task.Lifecycle = "event_driven" },
+		"no lifecycle":        func(task *Task) { task.Lifecycle = "" },
+		"label":               func(task *Task) { task.Label = long[:81] },
+		"model":               func(task *Task) { task.RequestedModel = long[:121] },
+		"mode":                func(task *Task) { task.ObservedMode = " " },
+		"url":                 func(task *Task) { task.ConversationURL = "chatgpt.com" },
+		"agent presence":      func(task *Task) { task.Agent.Presence = 3 },
+		"absent agent fields": func(task *Task) { task.Agent.WorkspaceID = "w" },
+		"agent phase":         agent(func(a *AgentSummary) { a.Phase = "idle" }),
+		"agent workspace":     agent(func(a *AgentSummary) { a.WorkspaceID = long[:121] }),
+		"agent delivery":      agent(func(a *AgentSummary) { a.Delivery = "" }),
+		"agent enforcement":   agent(func(a *AgentSummary) { a.Enforcement = "" }),
+		"agent observation":   agent(func(a *AgentSummary) { a.Observation = "stale" }),
+		"agent binding":       agent(func(a *AgentSummary) { a.Binding = strings.Repeat("g", 64) }),
+		"context presence":    func(task *Task) { task.Context.Presence = 3 },
+		"absent context":      func(task *Task) { task.Context.Epoch = 1 },
+		"context epoch":       context(func(c *ContextSummary) { c.Epoch = maxInteger + 1 }),
+		"context phase":       context(func(c *ContextSummary) { c.Phase = "" }),
+		"context source":      context(func(c *ContextSummary) { c.Source = "other" }),
+		"context code":        context(func(c *ContextSummary) { c.Code = long }),
+	} {
+		task := owned(1)
+		edit(&task)
+		if _, err := task.normalized(); err != ErrValue {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestNormalizedKeepsEveryLegalWord(t *testing.T) {
+	task := owned(1)
+	task.RequestedModel, task.ObservedModel, task.RequestedMode, task.ObservedMode = " a ", " b ", " c ", " d "
+	for _, lifecycle := range lifecycles {
+		task.Lifecycle = lifecycle
+		for _, phase := range []AgentPhase{AgentRunning, AgentCompleted, AgentCancelled, AgentFailed, AgentUnknown} {
+			task.Agent = summary(phase, DeliveryAcknowledged)
+			task.Agent.Binding, task.Agent.Observation = "", ObservationUnavailable
+			if got, err := task.normalized(); err != nil || got.Agent != task.Agent {
+				t.Fatal(lifecycle, phase, err)
+			}
+		}
+	}
+	for _, phase := range []ContextStage{
+		ContextActive, ContextQuiescing, ContextRequested, ContextValidated, ContextStored,
+		ContextOffered, ContextConfirmed, ContextRetired, ContextBlocked, ContextUnconfirmed,
+	} {
+		task.Context = ContextSummary{Presence: Reported, Epoch: maxInteger, Phase: phase, Source: SourceAgent, Code: " kept "}
+		got, err := task.normalized()
+		if err != nil || got.Context != task.Context {
+			t.Fatal(phase, err)
+		}
+		if got.RequestedModel != "a" || got.ObservedModel != "b" || got.RequestedMode != "c" || got.ObservedMode != "d" {
+			t.Fatalf("%+v", got)
+		}
+	}
+}
+
+func TestAddressKeepsTheTextAndRefusesWhatNoBrowserParses(t *testing.T) {
+	for value, want := range map[string]string{
+		"":                             "",
+		" https://chatgpt.com/c/a ":    "https://chatgpt.com/c/a",
+		"https://chat\tgpt.com/\r\n":   "https://chatgpt.com/",
+		"HTTPS://CHATGPT.COM:443/c/..": "HTTPS://CHATGPT.COM:443/c/..",
+		"https://a.com/ b":             "https://a.com/ b",
+		"http://a b@c.com":             "http://a b@c.com",
+		"https:a.com":                  "https:a.com",
+		"mailto:someone@example.com":   "mailto:someone@example.com",
+		"about:blank":                  "about:blank",
+		"a+b-c.1:":                     "a+b-c.1:",
+		"file://":                      "file://",
+		"\x01https://a.com":            "\x01https://a.com",
+		"https:////x?y#z":              "https:////x?y#z",
+		"https://user:pass@a.com:8/":   "https://user:pass@a.com:8/",
+		"http://a.com:":                "http://a.com:",
+		"http://a.com:000080":          "http://a.com:000080",
+		"wss://a.com:65535":            "wss://a.com:65535",
+		"http://[::1]":                 "http://[::1]",
+		"http://[1:2::3]:80/x":         "http://[1:2::3]:80/x",
+		"http://[::ffff:1.2.3.4]:":     "http://[::ffff:1.2.3.4]:",
+		"http://%41.com":               "http://%41.com",
+		"http://a_b-c~!$&'()*+,;=.com": "http://a_b-c~!$&'()*+,;=.com",
+		"foo://a b:x[":                 "foo://a b:x[",
+	} {
+		if got, ok := address(value); !ok || got != want {
+			t.Errorf("%q: %q %v", value, got, ok)
+		}
+	}
+	for _, value := range []string{
+		" ", "/c/0123", "chatgpt.com", "1a:x", ":x", "a b:x", "https:", "http://", "https://:80", "https://user@",
+		"https://chat gpt.com/", `ws:\\a b\c`, "ftp://?a", "https://\xff",
+		"http://a.com:x", "http://a.com:8a", "http://a.com:-1", "HTTP://a.com:65536",
+		"http://a.com:0000000000000000000065536", "http://a:1:2", "http://a<b", "http://a>b", "http://a^b",
+		"http://a|b", "http://a[b", "http://a]b", "http://a%b", "http://a%2", "http://a%zz", "http://a%20b",
+		"http://a%2fb", "http://a\x01b", "http://a\x7fb", "http://[::1", "http://[]", "http://[g::]",
+		"http://[1.2.3.4]", "http://[1::2::3]", "http://[00001::]", "http://[::1.02.3.4]", "http://[fe80::1%eth0]",
+		"http://[::1]x", "http://[::1]:x", "http://[::1]:65536",
+	} {
+		if got, ok := address(value); ok {
+			t.Errorf("%q accepted as %q", value, got)
+		}
+	}
+}
