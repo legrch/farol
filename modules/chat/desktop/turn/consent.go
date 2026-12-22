@@ -21,6 +21,10 @@ func authorization(consent capability.ConversationConsent, account *chatport.App
 	if err != nil {
 		return nil, err
 	}
+	// Admitting without a guard would leave the conversation's Send unchecked.
+	if captured == nil {
+		return nil, errors.New("chat_account_authorization_invalid")
+	}
 	return func(ctx context.Context, current *conversation.SendCurrent) error {
 		if current == nil {
 			return captured.Authorize(ctx, nil)

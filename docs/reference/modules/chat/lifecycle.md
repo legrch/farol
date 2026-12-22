@@ -64,9 +64,17 @@ for ordinary typed Chat. The start scenario and the conversation adapter name it
 only through `modules/chat/app/ports/capability`: `ModelConsent.Capture` records
 the account-scoped model before admission and `ConversationConsent.Bind` builds
 the guard of one conversation. Trusted composition makes the one implementation
-with `consent.New`; it keeps no conversation, grant or capture. A captured model
-is opaque, and `Bind` refuses one that the capability did not make; only the
-absence of a capture skips the model recheck.
+with `consent.New`; it keeps no conversation, grant or capture.
+
+A captured model is opaque. `Bind` accepts only a capture made by the same
+instance that binds it, and a nil capability binds nothing. To `Bind`, the absence
+of a capture means no model recheck. The adapter's admission of an approved
+account refuses that absence, and refuses a `Bind` that answers neither a guard
+nor an error, both with `chat_account_authorization_invalid`. A follow-up turn
+keeps the guard of its conversation. A start composed without consent fails at the
+capture with `chat_model_capture_invalid`, which the desktop reports as
+`chat_start_model_capture_invalid`, and admits nothing. The adapter is not
+constructed without consent.
 
 Composition supplies an existing private explicit account grant, the original
 conversation binding and its selected account ID. The guard checks a fresh

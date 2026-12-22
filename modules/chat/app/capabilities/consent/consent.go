@@ -40,14 +40,18 @@ type Conversation struct {
 // Bind copies the selected ID and original binding; later caller mutations
 // cannot substitute another account or conversation. The private grant remains
 // live and its owning service can revoke or replace it before either turn's
-// Send. A command without a captured model skips the model recheck; a value this
-// package did not capture, a nil pointer included, is refused and never read as
-// no model.
-func (*Capability) Bind(cmd capability.BindConversationCommand) (capability.SendGuard, error) {
+// Send. A command without a captured model skips the model recheck. Any other
+// value than a capture this instance made, a nil pointer and another instance's
+// capture included, is refused and never read as no model, and a nil Capability
+// binds nothing.
+func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.SendGuard, error) {
+	if c == nil {
+		return nil, errAuthorizationInvalid
+	}
 	var model *Model
 	if cmd.Model != nil {
 		captured, ok := cmd.Model.(*Model)
-		if !ok || captured == nil {
+		if !ok || captured == nil || captured.owner != c {
 			return nil, errAuthorizationInvalid
 		}
 		model = captured

@@ -175,3 +175,13 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 		t.Fatal("capture left the approved admission", asked)
 	}
 }
+
+func TestStartWithoutConsentFailsAtTheCapture(t *testing.T) {
+	s := &steps{}
+	service := start.New(start.Dependencies{Resolver: s, Owners: s, NewID: func() (string, error) { return "approval", nil }})
+	out, err := service.Start(context.Background(), start.StartCommand{Clock: s, Admission: s})
+	var failure *start.Failure
+	if out != nil || !errors.As(err, &failure) || failure.Stage != start.Capturing || err.Error() != "chat_model_capture_invalid" || strings.Join(s.trace, " ") != "resolve open approve" {
+		t.Fatal(out, err, s.trace)
+	}
+}

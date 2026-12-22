@@ -18,7 +18,7 @@ var (
 // discovery result or SIWC entitlement. The private account grant remains the
 // authority; no model value can reconstruct it.
 type Model struct {
-	models      port.BrowserModels
+	owner       *Capability
 	clock       port.AccountClock
 	capture     port.ModelSelectionCapture
 	approval    port.AccountApproval
@@ -34,7 +34,7 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 	if ctx == nil || c == nil || c.models == nil || account == nil || account.Grant == nil || cmd.Clock == nil {
 		return nil, errCaptureInvalid
 	}
-	model := &Model{models: c.models, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
+	model := &Model{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
 	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval port.AccountApproval) error {
 		var err error
 		model.approval = approval
@@ -65,7 +65,7 @@ func (m *Model) Dispatch(approval port.AccountApproval, observation port.Account
 	if m == nil || m.clock == nil || approval != m.approval {
 		return nil, errApprovalCrossed
 	}
-	dispatch, err := m.models.Correlate(m.capture, approval, observation, m.clock.NowMillis())
+	dispatch, err := m.owner.models.Correlate(m.capture, approval, observation, m.clock.NowMillis())
 	if err != nil || dispatch == nil || dispatch.Resolved().Pin() != m.original.Resolved().Pin() || dispatch.Resolved().Capabilities() != m.original.Resolved().Capabilities() {
 		return nil, errModelCrossed
 	}

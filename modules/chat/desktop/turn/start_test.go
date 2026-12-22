@@ -638,3 +638,29 @@ func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
 		}
 	}
 }
+
+// silentConsent answers a binding with neither a guard nor an error, which the
+// consent capability never does.
+type silentConsent struct{}
+
+func (silentConsent) Bind(capability.BindConversationCommand) (capability.SendGuard, error) {
+	return nil, nil
+}
+
+func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
+	f := newChatStartFixture(t)
+	f.ingress.consent = silentConsent{}
+	out, err := f.ingress.start(context.Background(), "silent-binder", chatStartInput())
+	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+		t.Fatal("a conversation was admitted without a guard", out, err, len(f.journal.entries))
+	}
+}
+
+func TestChatStartWithoutConsentIsRefusedBeforeAdmission(t *testing.T) {
+	f := newChatStartFixture(t)
+	f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() chatport.Gate { return gate.New() }}, NewID: desktop.NewID})
+	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "no-consent", chatStartInput())
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+		t.Fatal(out, err)
+	}
+}

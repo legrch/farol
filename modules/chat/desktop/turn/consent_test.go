@@ -529,10 +529,12 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	account, chat := &heldGate{}, &waitingGate{}
 	f := &chatStartFixture{chatFixture: newChatFixtureGate(t, ctx, chat), clock: &accountClock{now: 1}}
 	f.ingress.clock = f.clock
+	consents := consent.New(model.Browser{})
+	f.ingress.consent = consents
 	f.ingress.starts = start.New(start.Dependencies{
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() chatport.Gate { return account }},
-		Consent:  consent.New(model.Browser{}),
+		Consent:  consents,
 		NewID:    desktop.NewID,
 	})
 	f.physical.account = accountSnapshot()
