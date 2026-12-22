@@ -85,15 +85,17 @@ func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "approval", GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "1", ComputerGeneration: "2", GrantHostGeneration: "3", GrantComputerGeneration: "4", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "5", Access: "access", ProjectBoundCreateStatus: true,
 	}
 	out := mapSource(in)
-	want, _ := json.Marshal(in)
-	got, _ := json.Marshal(out)
-	if string(want) != string(got) {
-		t.Fatalf("mapper omitted/changed fields\n%s\n%s", want, got)
+	want, _ := json.Marshal(out)
+	// The published names match the source fields but for letter case, which
+	// decoding ignores, so every field has to arrive in its own place.
+	var arrived app.CodexSource
+	if err := json.Unmarshal(want, &arrived); err != nil || !reflect.DeepEqual(&arrived, in) {
+		t.Fatalf("mapper omitted/changed fields\n%+v\n%s", in, want)
 	}
 	effort = "changed"
 	in.Project.Path = "/changed"
 	in.Followup.SchemaSHA256 = "changed"
-	got, _ = json.Marshal(out)
+	got, _ := json.Marshal(out)
 	if string(got) != string(want) {
 		t.Fatal("mutable mapper alias")
 	}
