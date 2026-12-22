@@ -25,7 +25,7 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"golang.org/x/sys/unix"

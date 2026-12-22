@@ -19,7 +19,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"

@@ -30,7 +30,7 @@ import (
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"

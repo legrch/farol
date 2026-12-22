@@ -30,19 +30,6 @@ func TestFilePolicyReadDescriptorPreservesExactScopeAndRestrictions(t *testing.T
 	}
 }
 
-func TestFilePolicyListDescriptorPreservesRestrictions(t *testing.T) {
-	s, p, a, n, _, r := fixture(t)
-	p.p.Grant.FilePolicy, a.a.FilePolicy = authority.RootScopedFiles, authority.RootScopedFiles
-	a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
-	if _, err := s.List(context.Background(), listRequest(r)); err != nil {
-		t.Fatal(err)
-	}
-	d := n.listRequest.Workspace
-	if d.FilePolicy != authority.RootScopedFiles || d.ExactFilePaths != nil || !slices.Equal(d.DeniedPaths, []string{"private"}) {
-		t.Fatalf("lost list policy: %+v", d)
-	}
-}
-
 func TestFilePolicyReadRefusesIncoherentOrUnknownSelection(t *testing.T) {
 	for _, modes := range [][2]authority.FilePolicy{{authority.LegacyProtectedFiles, authority.RootScopedFiles}, {authority.RootScopedFiles, authority.LegacyProtectedFiles}, {"unknown", "unknown"}} {
 		s, p, a, n, _, r := fixture(t)

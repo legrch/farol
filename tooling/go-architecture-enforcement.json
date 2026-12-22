@@ -2,10 +2,10 @@
   "version": 3,
   "source": "bb8381d7682318524963506a3ae091a17d6560e0",
   "migrated": {
-    "GO_PACKAGE_NAME": ["command", "task"],
-    "GO_PACKAGE_DIR": ["command", "task"],
-    "GO_FILE_WORD": ["boot", "command", "task"],
-    "GO_CATCH_ALL_NAME": ["command", "task"],
+    "GO_PACKAGE_NAME": ["command", "computer", "task"],
+    "GO_PACKAGE_DIR": ["command", "computer", "task"],
+    "GO_FILE_WORD": ["boot", "command", "computer", "task"],
+    "GO_CATCH_ALL_NAME": ["command", "computer", "task"],
     "GO_TEST_ORPHAN": ["command", "task"],
     "GO_TEST_MISSING": ["command", "task"],
     "GO_BOOT_TEST": [],
@@ -14,7 +14,7 @@
     "GO_OPERATION_SHAPE": ["task"],
     "GO_CAPABILITY_DIRECTION": [],
     "GO_INFRA_SERVICE": [],
-    "GO_DTO_ALIAS": ["command"]
+    "GO_DTO_ALIAS": ["command", "computer", "task"]
   },
   "exceptions": [],
   "baseline": [
@@ -759,21 +759,6 @@
       "detail": "Catch-all production file name: types"
     },
     {
-      "code": "GO_DTO_ALIAS",
-      "file": "modules/computer/contracts/mutation/execute.go",
-      "detail": "DTO alias ExecuteRequest = CheckRequest"
-    },
-    {
-      "code": "GO_DTO_ALIAS",
-      "file": "modules/computer/contracts/mutation/read.go",
-      "detail": "DTO alias ReadRequest = CheckRequest"
-    },
-    {
-      "code": "GO_DTO_ALIAS",
-      "file": "modules/computer/contracts/mutation/read.go",
-      "detail": "DTO alias ReadResponse = ExecuteResponse"
-    },
-    {
       "code": "GO_FILE_WORD",
       "file": "modules/chat/app/services/inference/credentials.go",
       "detail": "File name outside the admitted vocabulary: credentials"
@@ -847,51 +832,6 @@
       "code": "GO_FILE_WORD",
       "file": "modules/chat/infra/repos/lifecycle/preservationunsupported.go",
       "detail": "File name outside the admitted vocabulary: preservationunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/port/ownerapproval.go",
-      "detail": "File name outside the admitted vocabulary: ownerapproval"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/services/connector/connectioncheck.go",
-      "detail": "File name outside the admitted vocabulary: connectioncheck"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/services/connector/prerequisite.go",
-      "detail": "File name outside the admitted vocabulary: prerequisite"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/services/mutation/ownerauthority.go",
-      "detail": "File name outside the admitted vocabulary: ownerauthority"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/services/mutation/scratchcleanup.go",
-      "detail": "File name outside the admitted vocabulary: scratchcleanup"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/services/mutation/scratchfilecleanup.go",
-      "detail": "File name outside the admitted vocabulary: scratchfilecleanup"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/services/process/auditdetails.go",
-      "detail": "File name outside the admitted vocabulary: auditdetails"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/services/process/auditfilter.go",
-      "detail": "File name outside the admitted vocabulary: auditfilter"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/computer/app/services/process/ownedterminal.go",
-      "detail": "File name outside the admitted vocabulary: ownedterminal"
     },
     {
       "code": "GO_INFRA_SERVICE",
@@ -1224,11 +1164,6 @@
       "detail": "Package name outside the admitted vocabulary: results"
     },
     {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/computer/app/services/settingsdelivery",
-      "detail": "Package name outside the admitted vocabulary: settingsdelivery"
-    },
-    {
       "code": "GO_TEST_MISSING",
       "file": "modules/chat/app/services/lifecycle/browser.go",
       "detail": "Behavior without browser_test.go"
@@ -1305,91 +1240,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/port/lease/anchor.go",
-      "detail": "Behavior without anchor_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/port/observation/probe.go",
-      "detail": "Behavior without probe_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/connector/connectioncheck.go",
-      "detail": "Behavior without connectioncheck_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/execution/lease.go",
-      "detail": "Behavior without lease_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/mutation/check.go",
-      "detail": "Behavior without check_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/mutation/ownerauthority.go",
-      "detail": "Behavior without ownerauthority_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/mutation/scratch.go",
-      "detail": "Behavior without scratch_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/mutation/service.go",
-      "detail": "Behavior without service_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/process/cancel.go",
-      "detail": "Behavior without cancel_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/process/connector.go",
-      "detail": "Behavior without connector_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/process/read.go",
-      "detail": "Behavior without read_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/process/result.go",
-      "detail": "Behavior without result_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/process/start.go",
-      "detail": "Behavior without start_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/workspace/list.go",
-      "detail": "Behavior without list_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/app/services/workspace/read.go",
-      "detail": "Behavior without read_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/infra/boot/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/computer/infra/lease/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/computer/infra/process/unsupported.go",
       "detail": "Behavior without unsupported_test.go"
     },
@@ -1422,86 +1272,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/chat/infra/repos/lifecycle/resultpublication_test.go",
       "detail": "No resultpublication.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/browse/filepolicy_test.go",
-      "detail": "No filepolicy.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/connector/ownerstop_test.go",
-      "detail": "No ownerstop.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/connector/verificationcatalogue_test.go",
-      "detail": "No verificationcatalogue.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/connector/verificationrefresh_test.go",
-      "detail": "No verificationrefresh.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/execution/catalogue_test.go",
-      "detail": "No catalogue.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/execution/processbudget_test.go",
-      "detail": "No processbudget.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/mutation/filepolicy_test.go",
-      "detail": "No filepolicy.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/mutation/scratchowner_test.go",
-      "detail": "No scratchowner.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/mutation/scratchreceipt_test.go",
-      "detail": "No scratchreceipt.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/process/connectorobserve_test.go",
-      "detail": "No connectorobserve.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/process/inlinebody_test.go",
-      "detail": "No inlinebody.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/process/policy_test.go",
-      "detail": "No policy.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/process/startdisclosure_test.go",
-      "detail": "No startdisclosure.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/process/supervision_test.go",
-      "detail": "No supervision.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/app/services/workspace/filepolicy_test.go",
-      "detail": "No filepolicy.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/observation/linux_test.go",
-      "detail": "No linux.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
@@ -1567,11 +1337,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/computer/infra/process/watchdogownedtreenative_test.go",
       "detail": "No watchdogownedtreenative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/repos/access/publicationnative_test.go",
-      "detail": "No publicationnative.go beside this test"
     }
   ]
 }

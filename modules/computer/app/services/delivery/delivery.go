@@ -1,4 +1,4 @@
-package settingsdelivery
+package delivery
 
 import (
 	"context"

@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
