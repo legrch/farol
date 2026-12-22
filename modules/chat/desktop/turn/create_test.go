@@ -58,3 +58,19 @@ func TestChatFollowRefusesATurnGenerationThatCannotAdvance(t *testing.T) {
 		t.Fatal("generation overflow was admitted", out, err)
 	}
 }
+
+func TestChatFollowRefusesAnotherSession(t *testing.T) {
+	f := newChatFixture(t)
+	first, err := f.ingress.create(context.Background(), "other-session-first", chatInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := chatInput(false)
+	next.PreviousHandle = &first.HandleId
+	next.SessionId = "another-session"
+	writes := len(f.journal.entries)
+	out, err := f.ingress.create(context.Background(), "other-session-follow", next)
+	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.journal.entries) != writes || len(f.ingress.handles) != 1 {
+		t.Fatal(out, err)
+	}
+}
