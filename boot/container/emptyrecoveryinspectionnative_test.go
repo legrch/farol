@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -225,6 +225,12 @@ func TestNativeEmptyRecoveryInspectionRefusesWholeNamespaceAndLateTaskChange(t *
 				if err := os.WriteFile(path, []byte("retained"), 0600); err != nil {
 					t.Fatal(err)
 				}
+			}
+			// An entry added and removed again shows only in its directory's times.
+			// Linux stamps them coarsely, so they start in the past.
+			past := time.Now().Add(-time.Hour)
+			if err := os.Chtimes(filepath.Join(in.Profile.Root, "task"), past, past); err != nil {
+				t.Fatal(err)
 			}
 			visits := 0
 			err := inspectEmptyRecovery(context.Background(), in, func(v emptyRecoveryInspection) error {

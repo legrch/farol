@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
@@ -87,6 +88,12 @@ func TestNativeInstalledEmptyRecoveryRefusesScopeStateAndLateChanges(t *testing.
 				in.Selection.LifecycleDigest[0]++
 			case "reused-generation":
 				in.Selection.Next.BackendGeneration = "generation-1"
+			}
+			// An entry added and removed again shows only in its directory's times.
+			// Linux stamps them coarsely, so they start in the past.
+			past := time.Now().Add(-time.Hour)
+			if err := os.Chtimes(filepath.Join(in.Profile.Root, "computer", "mutations"), past, past); err != nil {
+				t.Fatal(err)
 			}
 			calls := 0
 			err := inspectEmptyRecovery(context.Background(), in, func(v emptyRecoveryInspection) error {

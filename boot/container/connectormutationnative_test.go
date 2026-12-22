@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -43,7 +43,7 @@ func openNativeMutationPeer(t *testing.T, runtime *nativeRuntime, publication wi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Dir(root) != "/private/tmp" || !strings.HasPrefix(filepath.Base(root), "farol-mcp-") {
+	if filepath.Dir(root) != temporaryParent() || !strings.HasPrefix(filepath.Base(root), "farol-mcp-") {
 		t.Fatal("unexpected owned socket root")
 	}
 	t.Cleanup(func() {

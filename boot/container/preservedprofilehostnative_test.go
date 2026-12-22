@@ -1,5 +1,8 @@
 //go:build darwin
 
+// macOS only: it holds the MCP lifetime lock with the BSD O_SHLOCK open flag
+// and drives the built macOS core.
+
 package container
 
 import (

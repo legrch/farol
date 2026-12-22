@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strconv"
 	"testing"
 
@@ -19,10 +20,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// temporaryParent is the system's shared temporary directory, whatever TMPDIR
+// says; the connector makes its roots there.
+func temporaryParent() string {
+	if goruntime.GOOS == "darwin" {
+		return "/private/tmp"
+	}
+	return "/tmp"
+}
+
 // Real filesystem producer with an injected native lease. This does not prove
 // a real profile qualification, journal, Shell, Electron or provider flow.
 func TestNativeStagedWorkspaceRetainsGateUntilRelease(t *testing.T) {
-	base, err := os.MkdirTemp("/private/tmp", "farol-stage-workspace-")
+	base, err := os.MkdirTemp(temporaryParent(), "farol-stage-workspace-")
 	if err != nil {
 		t.Fatal(err)
 	}
