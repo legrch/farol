@@ -56,7 +56,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
 	id := "0311add3-b03c-4f89-b916-aea6a0a39242"
 	if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
 		t.Fatal("claim", first, err)
@@ -326,7 +326,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("existing proof", err)
@@ -428,7 +428,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("existing proof", err)
@@ -540,7 +540,7 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("reopened proof", err)
@@ -1201,7 +1201,7 @@ func TestConfirmRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = store.Close() })
 		probe := &verifiedProbeStore{ConnectionCheckStore: store}
-		owner := connectorsvc.NewConnectionCheckOwner(probe, f.s, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+		owner := connectorsvc.NewConnectionCheckOwner(probe, f.s, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
 		ctx := context.Background()
 		id := "0311add3-b03c-4f89-b916-aea6a0a39245"
 		if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {

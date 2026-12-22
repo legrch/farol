@@ -264,7 +264,7 @@ func (r *NativeRuntime) composeComputer(lifetime context.Context, launch launchc
 	// the existing Access Store lifetime lock and native connector instance;
 	// no startup/browser Send is performed by composition.
 	r.ingress.checkOwner = connectorsvc.NewConnectionCheckOwner(
-		r.store, r.connector, connectorsvc.ConnectionCheckScope{
+		r.store, r.connector, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{
 			ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID,
 			ComputerID: launch.ComputerID,
 		},

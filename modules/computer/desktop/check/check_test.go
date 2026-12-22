@@ -223,7 +223,7 @@ func TestForOwnerKeepsANilConcreteOwnerAbsent(t *testing.T) {
 }
 
 func TestForOwnerServesAnAssignedConcreteOwner(t *testing.T) {
-	owner := connectorsvc.NewConnectionCheckOwner(nil, nil, connectorsvc.ConnectionCheckScope{})
+	owner := connectorsvc.NewConnectionCheckOwner(nil, nil, nil, connectorsvc.ConnectionCheckScope{})
 	if ForOwner(owner).owner == nil {
 		t.Fatal("an assigned owner was dropped")
 	}
