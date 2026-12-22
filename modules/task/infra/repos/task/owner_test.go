@@ -351,9 +351,22 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			defer x.r.owner.gate.Unlock()
 			return x.r.owner.version
 		}
-		done := make(chan struct{})
-		t.Cleanup(func() { <-done })
+		ran := false
+		t.Cleanup(func() {
+			if !ran {
+				t.Error("the cancellation was never published")
+			}
+		})
 		x.m.publishing = func() {
+			ran = true
+			done := make(chan struct{})
+			t.Cleanup(func() {
+				select {
+				case <-done:
+				case <-time.After(10 * time.Second):
+					t.Error("revocation did not end")
+				}
+			})
 			before := version()
 			go func() {
 				defer close(done)
