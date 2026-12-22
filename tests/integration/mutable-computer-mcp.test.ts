@@ -25,6 +25,7 @@ import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/re
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
 import { InMemoryWorkspaceMutationRepository } from "../../src/modules/computer/infra/repo/in-memory-workspace-mutations";
 import { rootIdentityOf } from "../fixtures/root-identity";
+import { helperInterpreter } from "../support/interpreter";
 
 const nextRoot = path.resolve(import.meta.dirname, "../..");
 const sourceHelper = path.join(nextRoot, "resources/native/safe_open.py");
@@ -120,7 +121,7 @@ describe("mutable Computer MCP adapter", () => {
     const native = new NativeReadonlyWorkspace({
       helperPath: sourceHelper,
       helper: SAFE_OPEN_HELPER,
-      attestInterpreter: async () => "/usr/bin/python3",
+      attestInterpreter: async () => helperInterpreter,
     });
     const mutable = new MutableComputerContractHandler(
       new RunMutableComputerAction(

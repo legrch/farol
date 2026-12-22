@@ -32,6 +32,7 @@ import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infr
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
 import { rootIdentityOf } from "../fixtures/root-identity";
+import { helperInterpreter } from "../support/interpreter";
 
 const roots: string[] = [];
 
@@ -145,7 +146,7 @@ describe("Farol DEV production MCP proof", () => {
         "../../resources/native/safe_open.py",
       ),
       helper: SAFE_OPEN_HELPER,
-      attestInterpreter: async () => "/usr/bin/python3",
+      attestInterpreter: async () => helperInterpreter,
     });
     const contract = new ReadonlyComputerContractHandler(
       new RunReadonlyComputerAction(

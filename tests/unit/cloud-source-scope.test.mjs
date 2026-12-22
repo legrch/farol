@@ -5,6 +5,7 @@ import {
   cloudMixedFiles,
   cloudSelection,
   cloudPattern,
+  nativeHelperFiles,
   nativeLockFiles,
 } from "../../tooling/cloud-test-prerequisites.mjs";
 import { planTests } from "../../tooling/test-scope-plan.mjs";
@@ -57,6 +58,26 @@ describe("Cloud source scope", () => {
         files.filter((file) => file !== "tests/unit/lock-flags.test.ts"),
       ),
     ).toThrow("NATIVE_LOCK_DECLARATION_INVALID:tests/unit/lock-flags.test.ts");
+  });
+  it("runs every helper suite in Cloud and keeps each one on the native host", () => {
+    const cloud = planTests("cloud", files).suites.flatMap(
+      (suite) => suite.files ?? [],
+    );
+    const native = planTests("native", files).suites.flatMap(
+      (suite) => suite.files,
+    );
+    expect(nativeHelperFiles).toHaveLength(10);
+    for (const file of nativeHelperFiles) {
+      expect(cloud).toContain(file);
+      expect(native).toContain(file);
+    }
+    const missing = "tests/integration/dev-mcp-proof.test.ts";
+    expect(() =>
+      planTests(
+        "native",
+        files.filter((file) => file !== missing),
+      ),
+    ).toThrow("NATIVE_HELPER_DECLARATION_INVALID:" + missing);
   });
   it("keeps source Hunt properties in Cloud and build-bound reporting in full CI", () => {
     const plan = planTests("cloud", files);
