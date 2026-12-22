@@ -421,19 +421,24 @@ func TestPublishedRefusesAWithdrawnLifetimeThenAForeignPublication(t *testing.T)
 }
 
 func TestSelectorThatWasNeverBuiltRefusesEverySelection(t *testing.T) {
-	var absent *Selector
 	ctx := context.Background()
-	if err := absent.Ready(ctx); err != task.ErrInvalid {
-		t.Fatal(err)
-	}
-	for _, call := range []func() error{
-		func() error { _, err := absent.Begin(ctx, BeginCommand{}); return err },
-		func() error { _, err := absent.Current(ctx, CurrentCommand{}); return err },
-		func() error { _, err := absent.Published(ctx, PublishedCommand{}); return err },
-		func() error { _, err := absent.Continue(ctx, ContinueCommand{}); return err },
-	} {
-		if err := call(); err != task.ErrInvalid {
+	for _, absent := range []*Selector{nil, {}} {
+		//nolint:staticcheck // A nil context is one of the refused inputs.
+		if err := absent.Ready(nil); err != task.ErrInvalid {
 			t.Fatal(err)
+		}
+		if err := absent.Ready(ctx); err != task.ErrInvalid {
+			t.Fatal(err)
+		}
+		for _, call := range []func() error{
+			func() error { _, err := absent.Begin(ctx, BeginCommand{}); return err },
+			func() error { _, err := absent.Current(ctx, CurrentCommand{}); return err },
+			func() error { _, err := absent.Published(ctx, PublishedCommand{}); return err },
+			func() error { _, err := absent.Continue(ctx, ContinueCommand{}); return err },
+		} {
+			if err := call(); err != task.ErrInvalid {
+				t.Fatal(err)
+			}
 		}
 	}
 }

@@ -50,9 +50,10 @@ func NewSelector(profile *Service, d SelectorDependencies) (*Selector, error) {
 }
 
 // Ready refuses a selection over a withdrawn lifetime, and one through a
-// selector that was never built.
+// selector that was never built. Such a selector has no lifetime to name a code
+// with, so it refuses with the bare domain error.
 func (s *Selector) Ready(ctx context.Context) error {
-	if s == nil {
+	if s == nil || s.profile == nil {
 		return task.ErrInvalid
 	}
 	if ctx == nil {
@@ -134,7 +135,8 @@ func (s *Selector) Current(ctx context.Context, c CurrentCommand) (*BeginResult,
 }
 
 // PublishedCommand joins a live publication to its initiating Chat turn.
-// Published says the publication belongs to this backend and owner.
+// Published says the publication belongs to this backend and owner; composition
+// derives it from the lifetime's own peer and owner, never from a request.
 type PublishedCommand struct {
 	Published  bool
 	Source     port.ProfilePublication

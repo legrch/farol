@@ -30,7 +30,6 @@ import (
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	taskport "github.com/legrch/farol/modules/task/app/port"
-	"github.com/legrch/farol/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
@@ -1259,8 +1258,7 @@ type PublishedCodexTaskSource struct {
 }
 
 func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
-	return taskSelectorHandle(s.selector.Published(ctx, profile.PublishedCommand{Published: s.surface.profile.publishes(input.Current),
-		Source: codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Current: input.Current.currentCodexAuthority,
-			Verifier: input.Verifier, Now: input.Now},
-		Delivery: input.Delivery, ChatHandle: input.ChatHandle, Parent: task.Parent(input.Parent)}))
+	c := s.surface.profile.PublishedCodexTurn(PublishedCodexReadSource{Current: input.Current, HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
+	c.Delivery, c.ChatHandle, c.Parent = input.Delivery, input.ChatHandle, task.Parent(input.Parent)
+	return taskSelectorHandle(s.selector.Published(ctx, c))
 }

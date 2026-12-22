@@ -882,15 +882,24 @@ func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			ast.Inspect(file, func(node ast.Node) bool {
-				if call, ok := node.(*ast.CallExpr); ok {
-					if selector, ok := call.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name == "NewWorkflow" {
-						constructed = append(constructed, path)
-					} else if ok && selector.Sel.Name == "CaptureWorkflow" {
-						captured = append(captured, path)
-					}
+			use := func(node ast.Node) bool {
+				if name, ok := node.(*ast.Ident); ok && name.Name == "NewWorkflow" {
+					constructed = append(constructed, path)
+				} else if ok && name.Name == "CaptureWorkflow" {
+					captured = append(captured, path)
 				}
 				return true
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				// Any use of the name counts, so a method value is caught too; a
+				// declaration is not a use.
+				if decl, ok := node.(*ast.FuncDecl); ok {
+					if decl.Body != nil {
+						ast.Inspect(decl.Body, use)
+					}
+					return false
+				}
+				return use(node)
 			})
 			return nil
 		}); err != nil {
