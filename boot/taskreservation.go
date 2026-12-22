@@ -24,6 +24,9 @@ func newTaskProcessReservation(route *taskrepo.Route) (*taskProcessReservation, 
 }
 
 func (r *taskProcessReservation) Reserve(ctx context.Context, in processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+	if r == nil {
+		return nil, taskRuntimeUnavailable("TASK_RUNTIME_RESERVATION_UNKNOWN")
+	}
 	b, s := in.Binding, in.Seal
 	status, err := r.selected.Reserve(ctx, reservationct.Intent{OperationID: in.OperationID,
 		Binding: reservationct.Binding{OwnerID: b.Identity.OwnerID, SessionID: b.Identity.SessionID, TaskID: b.Identity.TaskID, TaskEpoch: b.Identity.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
