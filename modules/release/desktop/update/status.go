@@ -5,6 +5,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	owner "github.com/legrch/farol/modules/release/app/services/update"
+	rules "github.com/legrch/farol/modules/release/domain/update"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -37,8 +38,24 @@ func (a *Adapter) state(service *owner.Service) (*desktop.Outcome, error) {
 	if err != nil {
 		return failed(err)
 	}
+	a.mu.Lock()
+	ports := a.ports
+	a.mu.Unlock()
 	return desktop.ShapedResult("ReleaseUpdateState", wire.ReleaseUpdateState{
 		Initializing: initializing, View: view(result.View), Quit: quitState(result.Quit),
 		HandoffSafe: result.HandoffSafe, Pending: uint32(result.Pending), Lost: result.Lost,
+		HeldAutomaticUpdatePreference: held(ports.WriteAutomatic, result.Automatic),
+		HeldInstallOnQuitPreference:   held(ports.WriteOnQuit, result.OnQuit),
 	}, nil)
+}
+
+// held is the choice of a lifetime that can write it, nil otherwise. It is how a
+// write that ended late is seen when no port reads the choice: the view leaves
+// it out then.
+func held(writable bool, choice rules.Preference) *wire.ReleaseUpdatePreference {
+	if !writable || choice.Status == "" {
+		return nil
+	}
+	out := preference(choice)
+	return &out
 }

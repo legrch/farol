@@ -1,6 +1,7 @@
 package update
 
 import (
+	"context"
 	"testing"
 
 	rules "github.com/legrch/farol/modules/release/domain/update"
@@ -19,5 +20,24 @@ func TestStatusIsOneObservation(t *testing.T) {
 	p.succeeds()
 	if got := f.status(); got.Pending != 0 || !got.HandoffSafe {
 		t.Fatalf("settled %+v", got)
+	}
+}
+
+// The held choices are observed also when no port reads them, which the view
+// leaves out.
+func TestStatusHoldsAChoiceNoPortReads(t *testing.T) {
+	f := setup(t, rules.Ports{WriteOnQuit: true})
+	f.started(rules.Restored{})
+	written := f.call(func(ctx context.Context) error {
+		_, err := f.service.SetOnQuit(ctx, SetOnQuitCommand{Enabled: true})
+		return err
+	})
+	f.reply(rules.WriteQuitPreference, rules.Preference{Status: rules.Confirmed, Enabled: true, Scope: rules.OnNormalQuit})
+	written.succeeds()
+	got := f.status()
+	// What the rules hold of the other, which nothing can read or write, is off.
+	if got.View.OnQuit.Status != "" || got.OnQuit.Status != rules.Confirmed || !got.OnQuit.Enabled ||
+		got.View.Automatic.Status != "" || got.Automatic != (rules.Preference{Status: rules.Confirmed}) {
+		t.Fatalf("%+v", got)
 	}
 }

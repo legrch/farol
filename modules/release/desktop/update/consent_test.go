@@ -2,10 +2,49 @@ package update
 
 import (
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	rules "github.com/legrch/farol/modules/release/domain/update"
 )
+
+// A write that outlasts its caller is seen in the state also when no port reads
+// the choice, and an unknown one never shows the asked value.
+func TestAWriteThatEndsLateIsSeenInTheState(t *testing.T) {
+	for _, row := range []struct {
+		name         string
+		body         map[string]any
+		status, code string
+		enabled      bool
+	}{
+		{"confirmed", map[string]any{"result": "confirmed", "enabled": true, "scope": "install-on-normal-quit"}, "confirmed", "", true},
+		{"lost", map[string]any{"result": "lost"}, "unknown", "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN", false},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			bubble(t, func(f *fixture) {
+				f.opened(ported("writeOnQuit"))
+				written := f.start("release.update.onquit", map[string]any{"deadlineMillis": within(time.Second), "enabled": true})
+				write := f.take(rules.WriteQuitPreference)
+				time.Sleep(time.Second)
+				is(t, result(t, written), "unknown", "update_command_pending")
+				if held := f.state().HeldInstallOnQuitPreference; held == nil || held.Enabled || held.Status == "confirmed" {
+					t.Fatalf("while writing %+v", held)
+				}
+				is(t, f.reply(write, row.body), "ok", "")
+				state := f.state()
+				held := state.HeldInstallOnQuitPreference
+				if held == nil || held.Status != row.status || held.Enabled != row.enabled || value(held.Code) != row.code {
+					t.Fatalf("%+v", held)
+				}
+				// No port reads either choice, so the view shows none, and one that
+				// cannot be written is not known.
+				if state.View.InstallOnQuitPreference != nil || state.HeldAutomaticUpdatePreference != nil {
+					t.Fatalf("%+v", state)
+				}
+			})
+		})
+	}
+}
 
 // A write answers what was written, which may be no confirmation.
 func TestAPreferenceCommandAnswersWhatWasWritten(t *testing.T) {

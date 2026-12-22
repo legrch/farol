@@ -7039,6 +7039,16 @@
           "description": "True until the one initialize of this lifetime ended."
         },
         "view": { "type": "ReleaseUpdateView" },
+        "heldAutomaticUpdatePreference": {
+          "type": "ReleaseUpdatePreference",
+          "optional": true,
+          "description": "The held choice of a lifetime that can write it, also when no port reads it: then it is off until a write says otherwise. Null (absent) means not known."
+        },
+        "heldInstallOnQuitPreference": {
+          "type": "ReleaseUpdatePreference",
+          "optional": true,
+          "description": "The held choice of a lifetime that can write it, also when no port reads it: then it is off until a write says otherwise. Null (absent) means not known."
+        },
         "quit": { "type": "ReleaseUpdateQuitState" },
         "handoffSafe": { "type": "boolean" },
         "pending": { "type": "uint32" },
