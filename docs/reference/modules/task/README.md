@@ -146,10 +146,10 @@ own save was unknown, and may then be tried again unless it fenced the service. 
 second open answers the current state, and every other method is refused until an
 open succeeded.
 
-The runtime teardown closes the service after everything that works in the run is
-joined and its stores are closed, and before the profile claim and the profile
-are given up, so that the next owner of the profile finds the tasks free. `Close`
-waits for a running change and its save, and may be called again.
+The runtime teardown closes the service once everything that works in the run is
+joined, Chat's admissions last, and before the stores, the profile claim and the
+profile are given up, so that the next owner of the profile finds the tasks free.
+`Close` waits for a running change and its save, and may be called again.
 
 `admit` with `origin: thread` also opens the turn that admission starts, at the
 `epoch` it is given, so that `launch` follows it directly; a later turn of a task
