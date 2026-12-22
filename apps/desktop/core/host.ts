@@ -29,7 +29,7 @@ import { SettingsDeliveryBridge } from "../bridge/delivery.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { TaskCurrentSettingsBridge } from "../bridge/current.ts";
-import { TaskRegistryBridge } from "../bridge/registry";
+import { TaskRegistryBridge } from "../bridge/registry.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import {
   SettingsStorePump,
