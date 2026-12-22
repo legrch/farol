@@ -42,6 +42,7 @@ func TestMutateEncodesWhatItVerifiedAndBindsItsReceipt(t *testing.T) {
 		if edit, ok := seen.(mutationct.Edit); ok {
 			answered.Response.Receipt.Operation, answered.Response.Receipt.Replacements = "edit", 1
 			answered.Response.Receipt.BeforeSHA256 = &edit.ExpectedSHA256
+			answered.Response.Receipt.Bytes, answered.Response.Receipt.AfterSHA256 = 3, strings.Repeat("d", 64)
 		}
 		if err := c.Verify(attempted, answered); err != nil {
 			return err

@@ -226,9 +226,10 @@ Prepare or Send, not only for a journal write, so the wait can end first:
 The browser reply that ends such a Prepare or Send arrives on the desktop pipe,
 so `chat.readintent.promote` runs off the pipe reader; the effects gate still
 serializes it. `chat.readintent.resolve` and the account `approve` and `revoke`
-wait for that gate off the reader too. Their order comes from their data and the
-gate, not from the pipe: each needs the receipt or approval ID of an answered
-call, and a withdrawal that overtakes an unanswered one makes it refuse.
+wait for that gate off the reader too. The gate runs overlapping calls one at a
+time, in no promised order; each needs the receipt or approval ID of an answered
+call. A withdrawn preview refuses approval and resolution, while an owned approval
+can still be revoked.
 
 `chat.turn` and `chat.readintent.withdraw` write Chat's journal and stay on the
 reader, so no browser reply is read during that write. One that needs the effects

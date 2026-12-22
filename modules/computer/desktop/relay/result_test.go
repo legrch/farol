@@ -15,8 +15,11 @@ func TestMutationResultRefusesAnAnswerOfAnotherAttempt(t *testing.T) {
 	write := mutationct.Write{RelativePath: "note.md", Content: "test"}
 	guarded := mutationct.Write{RelativePath: "note.md", Content: "test", ExpectedSHA256: &before}
 	edit := mutationct.Edit{RelativePath: "note.md", ExpectedSHA256: before, Edits: []mutationct.TextEdit{{OldText: "a", NewText: "b"}}}
+	removal := mutationct.Edit{RelativePath: "note.md", ExpectedSHA256: before, Edits: []mutationct.TextEdit{{OldText: "a"}}}
+	const emptied = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	editReceipt := func(r *mutationct.ExecuteResponse) {
 		r.Receipt.Operation, r.Receipt.Replacements = "edit", 1
+		r.Receipt.Bytes, r.Receipt.AfterSHA256 = 3, strings.Repeat("e", 64)
 		value := before
 		r.Receipt.BeforeSHA256 = &value
 	}
@@ -33,11 +36,12 @@ func TestMutationResultRefusesAnAnswerOfAnotherAttempt(t *testing.T) {
 		action mutationct.Operation
 		change func(*mutationct.ExecuteResponse)
 	}{
-		"write":   {write, func(*mutationct.ExecuteResponse) {}},
-		"edit":    {edit, editReceipt},
-		"guarded": {guarded, func(r *mutationct.ExecuteResponse) { value := before; r.Receipt.BeforeSHA256 = &value }},
-		"failed":  {write, failed("WORKSPACE_MUTATION_CONFLICT")},
-		"unknown": {write, then(failed("WORKSPACE_MUTATION_OUTCOME_UNKNOWN"), func(r *mutationct.ExecuteResponse) { r.Phase = "outcome_unknown" })},
+		"write":             {write, func(*mutationct.ExecuteResponse) {}},
+		"edit":              {edit, editReceipt},
+		"edited to nothing": {removal, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Bytes, r.Receipt.AfterSHA256 = 0, emptied })},
+		"guarded":           {guarded, func(r *mutationct.ExecuteResponse) { value := before; r.Receipt.BeforeSHA256 = &value }},
+		"failed":            {write, failed("WORKSPACE_MUTATION_CONFLICT")},
+		"unknown":           {write, then(failed("WORKSPACE_MUTATION_OUTCOME_UNKNOWN"), func(r *mutationct.ExecuteResponse) { r.Phase = "outcome_unknown" })},
 	}
 	for name, c := range accepted {
 		attempted, answered := written(c.action)
@@ -66,6 +70,9 @@ func TestMutationResultRefusesAnAnswerOfAnotherAttempt(t *testing.T) {
 		"edit unreplaced":   {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Replacements = 0 })},
 		"edit over limit":   {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Replacements = 257 })},
 		"edit count":        {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Replacements = 2 })},
+		"edit too small":    {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Bytes = 0; r.Receipt.AfterSHA256 = emptied })},
+		"edit empty hash":   {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.AfterSHA256 = emptied })},
+		"edit lost content": {removal, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Bytes = 0 })},
 		"edit size":         {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Bytes = 8*1024*1024 + 1 })},
 		"write count":       {write, func(r *mutationct.ExecuteResponse) { r.Receipt.Bytes = 3 }},
 		"write hash":        {write, func(r *mutationct.ExecuteResponse) { r.Receipt.AfterSHA256 = before }},
