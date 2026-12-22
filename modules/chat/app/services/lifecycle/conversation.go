@@ -94,8 +94,26 @@ func (s *Service) FollowConversation(ctx context.Context, cmd FollowConversation
 	return &FollowConversationResult{Conversation: c}, err
 }
 
+// followable reports whether a new turn may follow c: c is the latest turn of
+// its conversation, or the latest one follows c and was never queued, so nothing
+// will start it. The owner's gate is held.
+func (c *Conversation) followable() bool {
+	latest := c.root.latest
+	if latest == c {
+		return true
+	}
+	if latest == nil || latest.previous != c {
+		return false
+	}
+	// nil once a queueing is published, Busy while the creator is still at it,
+	// and otherwise the refusal the creator gave up with.
+	refused := latest.handle.unqueued
+	return refused != nil && refused != Busy
+}
+
 // followSettled reads prerequisites under the owning gate. Follow keeps its
-// exact known successor replay; only a new admission requires the latest handle.
+// exact known successor replay; only a new admission requires a followable
+// handle.
 func followSettled(h *Handle, view turn.Snapshot) bool {
 	return !h.observing && view.HasResult && view.Result.Outcome == turn.Completed && h.output.Complete && view.DeliveryAcknowledged && view.LifecycleSettled && h.releasedRevision != 0 && view.OutstandingCallID == "" && h.unresolvedCallID == ""
 }
@@ -270,7 +288,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(capabi
 		HasResult:            view.HasResult,
 		DeliveryAcknowledged: view.DeliveryAcknowledged, LifecycleSettled: view.LifecycleSettled,
 		Released:    h.releasedRevision != 0,
-		FollowReady: !s.frozen && c.root != nil && c.root.latest == c && followSettled(h, view),
+		FollowReady: !s.frozen && c.root != nil && c.followable() && followSettled(h, view),
 	}); err != nil {
 		return err
 	}

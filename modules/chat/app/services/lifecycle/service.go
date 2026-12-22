@@ -94,6 +94,9 @@ type Handle struct {
 	// Why an admitted conversation turn is not queued: Busy while its creator is
 	// still queueing it, then that creator's error. Protected by owner's gate.
 	unqueued error
+	// A later Follow took this never queued turn's place, so it may not be
+	// queued any more. Protected by owner's gate.
+	replaced bool
 
 	// Bounded original source is separate from cleared one-shot Send input.
 	contextPrompt    string
@@ -228,7 +231,7 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 		}
 		return existing, nil
 	}
-	if conversation != nil && conversation.previous != nil && conversation.root.latest != conversation.previous {
+	if conversation != nil && conversation.previous != nil && !conversation.previous.followable() {
 		s.deps.Gate.Unlock()
 		return nil, turn.Conflict
 	}
@@ -480,6 +483,9 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	if err != nil {
 		return nil, err
 	}
+	if h.replaced && entry.Kind == string(Enqueue) {
+		return nil, turn.Transition
+	}
 	if s.frozen {
 		switch entry.Kind {
 		case "cancel", "finish", "accept", "delta", "await-owner", "acknowledge", "settle", "settle-prepared", "release", "resolve-computer":
@@ -584,6 +590,10 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 			m.publishPromotion()
 		case "admit":
 			if c := m.handle.conversation; c != nil {
+				// A latest turn that c does not follow was never queued.
+				if c.previous != nil && c.root.latest != c.previous {
+					c.root.latest.handle.replaced = true
+				}
 				c.root.latest = c
 				if c.retained != nil && c.previous == nil {
 					c.providerID = c.target.ConversationID
