@@ -29,6 +29,8 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	taskport "github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
@@ -95,7 +97,7 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.selector, err = NewTaskSelector(surface)
+	p.selector, err = newTaskSelector(surface)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1236,4 +1238,29 @@ func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
+}
+
+// currentCodexAuthority is the authority half of one current publication read.
+func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
+	a, _, err := s.currentCodexPublication(ctx, hostID, scratch)
+	return a, err
+}
+
+// PublishedCodexTaskSource contains trusted Root-held lifetime inputs, not wire
+// authority. HostID and private scratch stay fixed for the selected host.
+type PublishedCodexTaskSource struct {
+	Current             *ComputerIngress
+	HostID, ScratchRoot string
+	Verifier            codexclient.SelectionVerifier
+	Now                 func() time.Time
+	Delivery            taskport.Delivery
+	ChatHandle          string
+	Parent              controlct.Parent
+}
+
+func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
+	return taskSelectorHandle(s.selector.Published(ctx, profile.PublishedCommand{Published: s.surface.profile.publishes(input.Current),
+		Source: codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Current: input.Current.currentCodexAuthority,
+			Verifier: input.Verifier, Now: input.Now},
+		Delivery: input.Delivery, ChatHandle: input.ChatHandle, Parent: task.Parent(input.Parent)}))
 }

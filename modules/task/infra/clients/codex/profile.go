@@ -67,6 +67,41 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (port.ProfileAuthority
 	}
 }
 
+// ProfileCurrent pairs the sealed selection of an authority with the
+// construction of that authority, so the two cannot name different grants.
+func ProfileCurrent(o SelectionAuthorityOptions) (port.ProfileSelection, func() (port.ProfileAuthority, error)) {
+	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup}, ProfileAuthority(o)
+}
+
+// PublishedTurn follows one live publication over a fixed host and private
+// scratch. Current reads it afresh on every call.
+type PublishedTurn struct {
+	HostID, ScratchRoot string
+	Current             func(ctx context.Context, hostID, scratch string) (AuthoritySnapshot, error)
+	Verifier            SelectionVerifier
+	Now                 func() time.Time
+}
+
+var _ port.ProfilePublication = PublishedTurn{}
+
+// Follow reads the publication once for the selection and hands the same read to
+// the authority. Actual native qualification and exclusive journal handoff are
+// still required.
+func (p PublishedTurn) Follow(ctx context.Context, available func(context.Context) error) (port.ProfileSelection, func() (port.ProfileAuthority, error), error) {
+	read := func(ctx context.Context) (AuthoritySnapshot, error) {
+		if err := available(ctx); err != nil {
+			return AuthoritySnapshot{}, err
+		}
+		return p.Current(ctx, p.HostID, p.ScratchRoot)
+	}
+	selected, err := read(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	selection, authority := ProfileCurrent(SelectionAuthorityOptions{Selected: selected, ReadCurrent: read, Verifier: p.Verifier, Now: p.Now})
+	return selection, authority, nil
+}
+
 // ProfileRead is one selected read over a live publication. Source identifies
 // that publication and Current reads it afresh on every call.
 type ProfileRead struct {

@@ -194,11 +194,6 @@
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/tasksource.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
@@ -388,7 +383,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskpublication.go",
       "detail": "conditions other than err != nil",
-      "amount": 6
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -418,12 +413,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskselector.go",
       "detail": "conditions other than err != nil",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskselector.go",
-      "detail": "top-level types beyond one namespace type",
       "amount": 1
     },
     {
@@ -1128,11 +1117,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/tasksource_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/tasksurface_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -1380,11 +1364,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/taskselector.go",
       "detail": "File name outside the admitted vocabulary: taskselector"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/tasksource.go",
-      "detail": "File name outside the admitted vocabulary: tasksource"
     },
     {
       "code": "GO_FILE_WORD",

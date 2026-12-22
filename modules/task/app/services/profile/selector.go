@@ -49,8 +49,12 @@ func NewSelector(profile *Service, d SelectorDependencies) (*Selector, error) {
 	return &Selector{profile: profile, d: d, turns: make(map[string]*selection)}, nil
 }
 
-// Ready refuses a selection over a withdrawn lifetime.
+// Ready refuses a selection over a withdrawn lifetime, and one through a
+// selector that was never built.
 func (s *Selector) Ready(ctx context.Context) error {
+	if s == nil {
+		return task.ErrInvalid
+	}
 	if ctx == nil {
 		return s.profile.d.Refuse("TASK_RUNTIME_INPUT_INVALID")
 	}
@@ -127,6 +131,32 @@ func (s *Selector) Current(ctx context.Context, c CurrentCommand) (*BeginResult,
 		return nil, s.profile.d.Classify(err)
 	}
 	return s.Begin(ctx, BeginCommand{Selection: c.Selection, Authority: source, Delivery: c.Delivery, ChatHandle: c.ChatHandle, Parent: c.Parent})
+}
+
+// PublishedCommand joins a live publication to its initiating Chat turn.
+// Published says the publication belongs to this backend and owner.
+type PublishedCommand struct {
+	Published  bool
+	Source     port.ProfilePublication
+	Delivery   port.Delivery
+	ChatHandle string
+	Parent     task.Parent
+}
+
+// Published begins over the current selection of a publication. It introduces no
+// engine, reverse RPC or disk cache.
+func (s *Selector) Published(ctx context.Context, c PublishedCommand) (*BeginResult, error) {
+	if err := s.Ready(ctx); err != nil {
+		return nil, err
+	}
+	if !c.Published {
+		return nil, s.profile.d.Classify(task.ErrIdentity)
+	}
+	selected, authority, err := c.Source.Follow(ctx, s.profile.available)
+	if err != nil {
+		return nil, s.profile.d.Classify(err)
+	}
+	return s.Current(ctx, CurrentCommand{Authority: authority, Selection: selected, Delivery: c.Delivery, ChatHandle: c.ChatHandle, Parent: c.Parent})
 }
 
 func (s *Selector) publish(ctx context.Context, in port.ProfileTurn, provisional bool) (string, *selection, error) {

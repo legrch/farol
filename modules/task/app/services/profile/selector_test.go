@@ -370,3 +370,70 @@ func TestContinueRebindsOnlyTheParentOfACurrentSelection(t *testing.T) {
 		t.Fatal("follow-up kept a stale parent or replaced the grant")
 	}
 }
+
+// publishedFixture answers Follow once per call and records what it was given.
+type publishedFixture struct {
+	f         *selectorFixture
+	followErr error
+	follows   int
+	available error
+}
+
+func (p *publishedFixture) Follow(ctx context.Context, available func(context.Context) error) (port.ProfileSelection, func() (port.ProfileAuthority, error), error) {
+	p.follows++
+	p.available = available(ctx)
+	if p.followErr != nil {
+		return nil, nil, p.followErr
+	}
+	return p.f.turn().Selection, func() (port.ProfileAuthority, error) { return p.f.authority, nil }, nil
+}
+
+func TestPublishedRefusesAWithdrawnLifetimeThenAForeignPublication(t *testing.T) {
+	f := newSelectorFixture(t)
+	ctx := context.Background()
+	source := &publishedFixture{f: f}
+	in := f.turn()
+	command := PublishedCommand{Published: true, Source: source, ChatHandle: "chat", Parent: in.Parent}
+	out, err := f.selector.Published(ctx, command)
+	if err != nil || source.follows != 1 || source.available != nil {
+		t.Fatal(out, err, source.available)
+	}
+	if got := f.turns(t)[out.HandleID].Turn; got.Selection != in.Selection {
+		t.Fatal("published selection lost", got)
+	} else if _, joined := got.Authority.(*Source); !joined {
+		t.Fatal("published authority was not joined to its parent")
+	}
+	foreign := command
+	foreign.Published = false
+	_, err = f.selector.Published(ctx, foreign)
+	wantClassified(t, err, task.ErrIdentity)
+	broken := errors.New("broken")
+	source.followErr = broken
+	_, err = f.selector.Published(ctx, command)
+	wantClassified(t, err, broken)
+	_, err = f.selector.Published(nil, command)
+	wantCode(t, err, "TASK_RUNTIME_INPUT_INVALID")
+	f.closed.Store(true)
+	source.follows = 0
+	if out, err = f.selector.Published(ctx, foreign); out != nil || err != task.ErrUnavailable || source.follows != 0 {
+		t.Fatal("closed lifetime read a publication", out, err)
+	}
+}
+
+func TestSelectorThatWasNeverBuiltRefusesEverySelection(t *testing.T) {
+	var absent *Selector
+	ctx := context.Background()
+	if err := absent.Ready(ctx); err != task.ErrInvalid {
+		t.Fatal(err)
+	}
+	for _, call := range []func() error{
+		func() error { _, err := absent.Begin(ctx, BeginCommand{}); return err },
+		func() error { _, err := absent.Current(ctx, CurrentCommand{}); return err },
+		func() error { _, err := absent.Published(ctx, PublishedCommand{}); return err },
+		func() error { _, err := absent.Continue(ctx, ContinueCommand{}); return err },
+	} {
+		if err := call(); err != task.ErrInvalid {
+			t.Fatal(err)
+		}
+	}
+}
