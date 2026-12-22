@@ -26,10 +26,11 @@ import (
 // Not pinned, and why: the closed and live release helper with no extra
 // argument adopt inherited descriptors 3 to 6 (in a test process that closes
 // the runtime's own poller descriptor); publish-installed-slot-binding with
-// valid arguments reads descriptor 3 (its own child-process tests below); inspect-native-state with a valid binding
-// opens the profile; run-install-release-swap with valid flags is pinned only
-// up to its refusal of the staged directory, before it opens /Applications;
-// serve with a valid profile starts the server.
+// valid arguments reads descriptor 3 (its own child-process tests below);
+// inspect-native-state with a valid binding opens the profile;
+// run-install-release-swap with valid flags is pinned only up to its refusal of
+// the staged directory, before it opens /Applications; serve with a valid
+// profile starts the server.
 
 const (
 	desktopLauncherCommand     = "run-desktop-launcher"
