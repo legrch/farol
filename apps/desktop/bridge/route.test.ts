@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
-import {
-  BridgeError,
-  RequestNotSentError,
-} from "../../apps/desktop/bridge/errors.ts";
+import type { Client } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import {
   RouteTurnBridge,
   type RouteAnswer,
   type RouteTurnCallbacks,
-} from "../../apps/desktop/bridge/route.ts";
-import type { Json } from "../../apps/desktop/bridge/wire.ts";
+} from "./route.ts";
+import type { Json } from "./wire.ts";
 
 // What the bridge sends and how it reads what comes back, over a scripted
 // channel. tests/contract/route-turn.test.ts holds it to the Go service.
