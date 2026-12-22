@@ -1067,3 +1067,52 @@ func admitLease(ctx context.Context, s *execution.Service, kind authority.Capabi
 	}
 	return out.Lease, err
 }
+
+// The callback is the disclosure: it runs exactly once while both the owner
+// gate and the host guard are held, pending and active alike.
+func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
+	f := newFixture(t)
+	gate := &sync.Mutex{}
+	s, err := connector.New(gate, f.journal, f.guard, f.clock, f.launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inspect := func(wantBound bool) {
+		t.Helper()
+		calls := 0
+		if err := s.WithCurrent(ctx, func(b *port.TaskBinding) error {
+			calls++
+			if gate.TryLock() || f.guard.gate.TryLock() {
+				t.Fatal("inspected outside a gate")
+			}
+			if (b != nil) != wantBound {
+				t.Fatal("binding presence", b)
+			}
+			return nil
+		}); err != nil || calls != 1 {
+			t.Fatal(err, calls)
+		}
+		if !gate.TryLock() {
+			t.Fatal("owner gate kept")
+		}
+		gate.Unlock()
+	}
+	inspect(false)
+	if err := connector.Borrow(s).Publish(ctx); err != nil {
+		t.Fatal(err)
+	}
+	inspect(true)
+}
+
+// An absent callback or owner is refused before anything is judged, and the
+// refusal revokes nothing.
+func TestWithCurrentRefusesAnAbsentCallbackOrOwner(t *testing.T) {
+	f := newFixture(t)
+	publish(t, f)
+	refused(t, f.owner.WithCurrent(ctx, nil))
+	var missing *connector.Service
+	refused(t, missing.WithCurrent(ctx, func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }))
+	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
+		t.Fatal("a refused call withdrew the owner", err)
+	}
+}

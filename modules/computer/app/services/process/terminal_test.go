@@ -175,3 +175,22 @@ func TestCaptureTerminalBoundsValidTinyWindowsWithoutRenewal(t *testing.T) {
 		t.Fatalf("tiny windows exceeded bounded work: returned=%t error=%v reads=%d", out != nil, err, p.child.reads)
 	}
 }
+
+// The READ witness and the physical workspace observer are never optional.
+func TestCaptureTerminalRefusesAnAbsentWitness(t *testing.T) {
+	s, p, current, _, workspace, _, _ := terminalCaptureFixture(t, []byte("x"), nil)
+	for name, call := range map[string]func() (*TerminalResult, error){
+		"context": func() (*TerminalResult, error) { return s.CaptureTerminal(nil, current, workspace) },
+		"current": func() (*TerminalResult, error) { return s.CaptureTerminal(context.Background(), nil, workspace) },
+		"workspace": func() (*TerminalResult, error) {
+			return s.CaptureTerminal(context.Background(), current, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := call()
+			if out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" || p.child.reads != 0 || workspace.calls != 0 || s.uncertain {
+				t.Fatalf("absent witness: returned=%t error=%v reads=%d", out != nil, err, p.child.reads)
+			}
+		})
+	}
+}
