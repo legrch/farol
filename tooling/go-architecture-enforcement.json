@@ -30,11 +30,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/chatcaller.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chatcomputer.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -51,11 +46,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/chatcomputerrelay.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatdelivery.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -358,18 +348,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcaller.go",
-      "detail": "conditions other than err != nil",
-      "amount": 18
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcaller.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/chatcomputer.go",
       "detail": "conditions other than err != nil",
       "amount": 27
@@ -433,18 +411,6 @@
       "file": "boot/chatcomputerrelay.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatdelivery.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatdelivery.go",
-      "detail": "for statements",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1813,11 +1779,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/chatcaller.go",
-      "detail": "File name outside the admitted vocabulary: chatcaller"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/chatcomputer.go",
       "detail": "File name outside the admitted vocabulary: chatcomputer"
     },
@@ -1835,11 +1796,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/chatcomputerrelay.go",
       "detail": "File name outside the admitted vocabulary: chatcomputerrelay"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatdelivery.go",
-      "detail": "File name outside the admitted vocabulary: chatdelivery"
     },
     {
       "code": "GO_FILE_WORD",
