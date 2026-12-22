@@ -1,0 +1,172 @@
+package connector
+
+import (
+	"context"
+	"errors"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/execution"
+	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// Route belongs to trusted root composition. It captures the selected live
+// Task/Chat owner and native Computer owner; wire IDs select neither. It owns
+// no positive admission cache and never opens, restores or repairs state.
+type Route struct {
+	Issuer *execution.Service
+	// Sealed is the issuer's own approval ceiling, kept only to explain a
+	// refusal it already made; it never admits, renews or widens anything.
+	Sealed    authority.Approval
+	Workspace port.Workspace
+	Clock     port.Clock
+	// BeforeAdmission is the join only trusted composition selects. A fixed
+	// lease never calls it again at disclosure, cancellation or publication.
+	BeforeAdmission func(context.Context) error
+}
+
+// NewRoute builds a route over existing consumer ports.
+func NewRoute(access port.AccessRepository, current port.CurrentTaskAdmission, seal execution.Ceiling, native port.Workspace, clock port.Clock) (*Route, error) {
+	if native == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	issuer, err := execution.New(access, current, clock, seal)
+	if err != nil {
+		return nil, RouteFailure(err)
+	}
+	return &Route{Issuer: issuer, Sealed: seal.Approval.Clone(), Workspace: native, Clock: clock}, nil
+}
+
+// RouteFailure is a route's refusal in the workspace vocabulary. No
+// unclassified error establishes an absent owner or replay.
+func RouteFailure(err error) error {
+	var failure *authority.Failure
+	if errors.As(err, &failure) && failure != nil {
+		if failure.Source == "approval-refresh" {
+			return &workspacect.Failure{Code: failure.Code, Source: "authority-store", Retry: "never"}
+		}
+		// Connector lifetime withdrawal is an unavailable current authority,
+		// expressed through the existing public workspace refusal vocabulary.
+		if failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && failure.Source == "connector-owner" {
+			return workspacect.StoreUnavailable()
+		}
+		return &workspacect.Failure{Code: failure.Code, Source: failure.Source, Retry: "never"}
+	}
+	return err
+}
+
+// Over is a copy of the route as it is now with another workspace.
+func (r *Route) Over(native port.Workspace) *Route {
+	selected := *r
+	selected.Workspace = native
+	return &selected
+}
+
+// Contract selects the workspace contract of one ordinary operation.
+func (r *Route) Contract(ctx context.Context, expected port.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
+	if r == nil || r.Issuer == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	// Exactly one immutable ordinary read lease for this entire parsed operation.
+	// Computer's snapshot gate encloses the existing Task/Chat no-IO owner gate.
+	lease, err := r.Admit(ctx, kind)
+	return r.contractForLease(lease, err, expected)
+}
+
+// Catalogue selects the workspace contract of one catalogue operation.
+func (r *Route) Catalogue(ctx context.Context, expected port.TaskBinding) (*workspacect.Contract, error) {
+	if r == nil || r.Issuer == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	lease, err := r.AdmitCatalogue(ctx)
+	return r.contractForLease(lease, err, expected)
+}
+
+func (r *Route) contractForLease(lease *execution.Lease, err error, expected port.TaskBinding) (*workspacect.Contract, error) {
+	if err != nil {
+		return nil, RouteFailure(err)
+	}
+	if lease.Binding() != expected {
+		return nil, &workspacect.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "never"}
+	}
+	service, err := workspacesvc.NewForExecution(lease, r.Workspace, r.Clock)
+	if err != nil {
+		return nil, RouteFailure(err)
+	}
+	return workspacect.New(service), nil
+}
+
+// Admit joins the pre-admission step and admits one lease of kind.
+func (r *Route) Admit(ctx context.Context, kind authority.Capability) (*execution.Lease, error) {
+	if r.BeforeAdmission != nil {
+		if err := r.BeforeAdmission(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return r.Issuer.Admit(ctx, kind)
+}
+
+// AdmitCatalogue joins the pre-admission step and admits one catalogue lease.
+func (r *Route) AdmitCatalogue(ctx context.Context) (*execution.Lease, error) {
+	if r.BeforeAdmission != nil {
+		if err := r.BeforeAdmission(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return r.Issuer.AdmitCatalogue(ctx)
+}
+
+func operationBinding(owner, session, task string, epoch uint64, participant, turn string) port.TaskBinding {
+	return port.TaskBinding{Identity: authority.Identity{OwnerID: owner, SessionID: session, TaskID: task, TaskEpoch: epoch}, ParticipantID: participant, TurnID: turn}
+}
+
+// Methods is explicit registration for a previously selected live route. Missing
+// legitimate state is not filled by a default participant or latest-task lookup.
+func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
+	return map[string]desktop.Method{
+		"computer.workspace.search": desktop.SearchMethod(func(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
+			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Search)
+		}, peer),
+		"computer.workspace.list": desktop.ListMethod(func(ctx context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
+			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.List)
+		}, peer),
+		"computer.workspace.read": desktop.ReadMethodForOperation(func(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
+			in := op.Input
+			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+		}, peer),
+		"computer.workspace.readdiagnosticauthorize": desktop.ReadDiagnosticAuthorizationMethod(func(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
+			in := op.Input
+			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+		}),
+		"computer.workspace.catalogue": desktop.CatalogueMethod(func(ctx context.Context, in workspacect.CatalogueRequest) (*workspacect.Contract, error) {
+			return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
+		}, peer),
+		"computer.workspace.bootstrap": desktop.BootstrapMethod(func(ctx context.Context, in workspacect.BootstrapRequest) (*workspacect.Contract, error) {
+			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+		}, peer),
+	}
+}
+
+// Selected serves the workspace methods on the route selected when each call
+// arrives, never on a startup route or a mutable method map; the selected route
+// itself rechecks its immutable fence. No selected route is unavailable.
+func Selected(peer wire.Context, selected func() (*Route, error)) map[string]desktop.Method {
+	methods := map[string]desktop.Method{}
+	for _, name := range []string{"computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.workspace.read", "computer.workspace.readdiagnosticauthorize", "computer.workspace.list", "computer.workspace.search"} {
+		methods[name] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+			route, err := selected()
+			if err != nil {
+				var failure *workspacect.Failure
+				if errors.As(err, &failure) {
+					return &desktop.Outcome{Status: "unavailable", Code: failure.Code}, nil
+				}
+				return nil, err
+			}
+			return route.Methods(peer)[name].Handle(ctx, r)
+		}}
+	}
+	return methods
+}

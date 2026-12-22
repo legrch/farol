@@ -37,6 +37,7 @@ type world struct {
 	table, effects, state gate
 
 	approval    authority.Approval
+	clock       port.Clock
 	publication port.PublicationIdentity
 
 	retiring, unknown, unpublished bool
@@ -67,6 +68,7 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	w := &world{t: t, conversation: "one", phase: "completed", published: "durable"}
+	w.clock = w
 	w.publication = port.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 	w.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.UnixMilli(1900000000000).Add(time.Hour)}
 	w.statuses = []port.ApprovalStatus{{Revision: 1, Generation: 3, ApprovalPresent: true}, {Revision: 2, Generation: 3, ApprovalPresent: true}}
@@ -86,7 +88,7 @@ func (w *world) deps() Dependencies {
 	return Dependencies{Table: &w.table, Effects: &w.effects, State: &w.state, Root: w, Store: w,
 		Claim:    func(string) error { w.step("claim"); return w.claimErr },
 		Identity: func() port.PublicationIdentity { return w.publication },
-		Clock:    w,
+		Clock:    func() port.Clock { return w.clock },
 		Narrow: func(a authority.Approval, ids []string, _ func(string) bool, _ func() error) (authority.Policy, error) {
 			w.step("narrow")
 			policy := authority.Policy{Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: a.ExpiresAt}
@@ -253,7 +255,7 @@ type route struct {
 	participant authority.Participant
 }
 
-func (r *route) Read(_ context.Context, in port.RelayRequest, path string) (*port.RelayContent, error) {
+func (r *route) Read(_ context.Context, in port.RelayInvocation, path string) (*port.RelayContent, error) {
 	r.w.step("read")
 	if r.w.effects.held {
 		r.w.t.Error("effects gate held across native work")
@@ -264,7 +266,7 @@ func (r *route) Read(_ context.Context, in port.RelayRequest, path string) (*por
 	b := in.Binding
 	return &port.RelayContent{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.TurnGeneration, CallID: in.CallID, WorkspaceID: in.WorkspaceID, RelativePath: path, Text: "text"}, nil
 }
-func (r *route) Select(context.Context, port.RelayRequest, port.RelayMutation, port.RelayMutations) (port.RelayOperation, error) {
+func (r *route) Select(context.Context, port.RelayInvocation, port.RelayMutation, port.RelayMutations) (port.RelayOperation, error) {
 	r.w.step("lease")
 	if r.w.selectionErr != nil {
 		return nil, r.w.selectionErr
@@ -274,7 +276,7 @@ func (r *route) Select(context.Context, port.RelayRequest, port.RelayMutation, p
 
 type mutation struct{ w *world }
 
-func (m mutation) Check(context.Context, port.RelayRequest) error {
+func (m mutation) Check(context.Context, port.RelayInvocation) error {
 	m.w.step("check")
 	return m.w.mutationErr
 }

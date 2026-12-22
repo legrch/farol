@@ -826,8 +826,10 @@ or owner callback. Generated Go and TypeScript definitions share the same schema
 operation correlation and exact output bytes. `chatComputerReadRelay` connects that
 bridge to the existing caller-relay's optional `invokeOwned` callback for one actual
 Chat handle and the whole-file `computer_workspace_read` capability. Other tools,
-namespaces and windowed requests are refused without legacy execution. Root still
-owns current admission, authority, execution and lifecycle settlement.
+namespaces and windowed requests are refused without legacy execution. `boot` only
+composes the owners. The Computer relay service owns the attachment and the
+one-shot order, Computer's authority and execution services own the lease and the
+native read, and Chat owns the lifecycle settlement of its call.
 
 The relay's trusted client parses the complete original result before sending one
 private receipt through the same endpoint. The server checks its original bounded
@@ -892,9 +894,10 @@ that cannot fit v1 remains in memory instead of silently changing the stored
 schema. See [the mutation repository contract](reference/modules/computer/infra/repos/mutation.md) for the exact limits.
 
 Wire text is bounded to 256 KiB per field and existing typed arrays to 128 edits;
-empty edits are refused. Root additionally bounds the complete copied mutation
-before durable intent. The native 8 MiB capability does not enlarge the 1 MiB
-framing envelope or authorize chunking/retry.
+empty edits are refused. `Mutation.Check` in
+`modules/computer/desktop/relay/mutation.go` additionally bounds the complete
+copied mutation to 512 KiB before durable intent. The native 8 MiB capability
+does not enlarge the 1 MiB framing envelope or authorize chunking/retry.
 
 The selected TypeScript adapter accepts the existing external tool arguments,
 including the original stable `operationId` and `expectedSha256`. A nullable write

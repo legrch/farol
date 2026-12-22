@@ -1,0 +1,184 @@
+package connector
+
+import (
+	"context"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
+	"github.com/legrch/farol/modules/computer/app/services/session"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	domain "github.com/legrch/farol/modules/computer/domain/connector"
+	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// Dependencies are the parts of one root a connector is composed over. A
+// function is read when it is called, never at construction, so the identity,
+// the workspace, the mutation owner and the shell producer are the ones the
+// root holds then. Journal, Clock and Dial are read from here at each use.
+type Dependencies struct {
+	// Lifetime is the backend lifetime and Cancel ends it. New derives both
+	// from its context.
+	Lifetime context.Context
+	Cancel   context.CancelFunc
+
+	// Publications is the root's publication state and Claims consumes one
+	// ingress operation ID in its one claim set.
+	Publications *publication.Service
+	Claims       func(string) error
+	Identify     func() port.ConnectorIdentity
+	Native       func() port.Workspace
+	// Status is the Access Store's current approval generation.
+	Status func(context.Context) (uint64, bool, error)
+	// Authority takes the Settings authority of one publication.
+	Authority func(context.Context, domain.Publication) (port.CurrentOwnerApproval, error)
+	// Writer is the root's mutation owner and Shell the selected shell
+	// producer, nil when none was composed.
+	Writer func() Writer
+	Shell  func() port.ShellSelection
+	// Reads adds the socket methods of one slot another module owns, with the
+	// selection the Open reports. It runs under the connector owner's current
+	// publication and nil adds nothing.
+	Reads func(*Slot) (map[string]desktop.Method, *domain.CodexRead)
+
+	Journal      port.ConnectorJournal
+	Clock        port.Clock
+	Dial         func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (port.ConnectorTransport, error)
+	Admission    port.Admission
+	OriginalStop port.OriginalStopValidator
+	Restriction  port.StopRestriction
+	// AuditFilter is selected by trusted composition only; nil makes audit
+	// text unavailable.
+	AuditFilter processsvc.AuditScalarFilter
+	// Observe selects the physical workspace observer of one original seal.
+	Observe func(processsvc.Seal) (processsvc.ObservationWorkspace, error)
+	// ValidRoot accepts a lifecycle root.
+	ValidRoot func(string) bool
+}
+
+// Connector implements the ports of the one connector session of a backend
+// lifetime over one root. The session service is the only writer of the slot.
+type Connector struct {
+	Dependencies
+	Host
+	Checks
+	// Service is the session of the one slot.
+	Service    *session.Service[*Parts]
+	auditSlots chan struct{}
+}
+
+// New composes the connector and its one session. A nil OriginalStop or
+// Restriction refuses the Close that needs it.
+func New(ctx context.Context, d Dependencies) (*Connector, error) {
+	if ctx == nil || ctx.Err() != nil || d.Publications == nil || d.Claims == nil || d.Identify == nil || d.Native == nil ||
+		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.ValidRoot == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	d.Lifetime, d.Cancel = context.WithCancel(ctx)
+	c := &Connector{Dependencies: d, auditSlots: make(chan struct{}, 2)}
+	var err error
+	c.Service, err = session.New(session.Dependencies[*Parts]{Lifetime: d.Lifetime, Cancel: d.Cancel, Admission: d.Admission, Clock: d.Clock,
+		Timers: systemclock.System{}, Root: c, OriginalStop: d.OriginalStop, Restriction: d.Restriction, Unavailable: workspacect.StoreUnavailable,
+		Settings: c, Gate: Gate{Publications: d.Publications}, Home: c, IDs: IDs{}, Codec: Codec{LifecycleRoot: d.ValidRoot}, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c})
+	if err != nil {
+		d.Cancel()
+		return nil, workspacect.StoreUnavailable()
+	}
+	c.Host, c.Checks = Host{Sessions: c.Service, Home: c}, Checks{Sessions: c.Service}
+	return c, nil
+}
+
+// Claim consumes one ingress operation ID for this backend lifetime.
+func (c *Connector) Claim(operation string) error { return c.Claims(operation) }
+
+// Resumable reports whether the journal can resume a released participant.
+func (c *Connector) Resumable() bool {
+	_, resumable := c.Journal.(port.ConnectorResumer)
+	return resumable
+}
+
+// WithdrawConnector revokes one durable participant.
+func (c *Connector) WithdrawConnector(ctx context.Context, participantID string) error {
+	return c.Journal.WithdrawConnector(ctx, participantID)
+}
+
+// WithSnapshot reads one participant from the journal.
+func (c *Connector) WithSnapshot(ctx context.Context, participantID string, inspect func(port.AccessSnapshot) error) error {
+	return c.Journal.WithSnapshot(ctx, participantID, inspect)
+}
+
+// SettingsCurrent refuses a publication without current Settings authority.
+func (c *Connector) SettingsCurrent(ctx context.Context, publication domain.Publication) error {
+	_, err := c.Authority(ctx, publication)
+	return err
+}
+
+// WithApproval inspects the approval behind the current Settings publication
+// under its hold.
+func (c *Connector) WithApproval(ctx context.Context, publication domain.Publication, inspect func(*authority.Approval) error) error {
+	current, err := c.Authority(ctx, publication)
+	if err != nil {
+		return err
+	}
+	return current.WithCurrent(ctx, inspect)
+}
+
+// Identity is the root identity as it is now.
+func (c *Connector) Identity() port.ConnectorIdentity { return c.Identify() }
+
+// Ledger is the composed mutation ledger of this root.
+func (c *Connector) Ledger() port.ConnectorLedger {
+	w := c.writer()
+	if w.Records == nil || !w.Joined {
+		return nil
+	}
+	return w.Records
+}
+
+// Composition: the shared mutation owner preserves approved write access.
+// Shell requires an independently selected producer for the supported native
+// build. A ledger of another root refuses every Open.
+func (c *Connector) Composition() port.ConnectorComposition {
+	w := c.writer()
+	return port.ConnectorComposition{Write: w.Records != nil, Shell: c.Shell() != nil && w.Records != nil,
+		Foreign: w.Records != nil && !w.Joined}
+}
+
+// ApprovalGeneration is the Access Store's current approval generation.
+func (c *Connector) ApprovalGeneration(ctx context.Context) (uint64, bool, error) {
+	return c.Status(ctx)
+}
+
+// Shutdown settles the slot within five seconds and ends the lifetime.
+func (c *Connector) Shutdown() error {
+	if c == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return c.Settle(ctx)
+}
+
+// Settle is Shutdown under the caller's bound.
+func (c *Connector) Settle(ctx context.Context) error {
+	_, err := c.Service.Shutdown(ctx, session.ShutdownCommand{})
+	return err
+}
+
+// sessionMethods are the connector session methods over this connector's
+// operations.
+func (c *Connector) sessionMethods() Session {
+	return Session{Open: c.Open, Close: c.Close, Health: c.Service.Health, Polling: c.Service.Polling,
+		Verify: c.Service.Verify, ObserveVerification: c.Service.ObserveVerification}
+}
+
+// Methods merges the host-pipe methods of the session and the process audit.
+func (c *Connector) Methods() map[string]desktop.Method {
+	methods := c.sessionMethods().Methods()
+	methods["computer.process.audit"] = c.ProcessAuditMethod()
+	return methods
+}

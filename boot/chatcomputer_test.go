@@ -594,15 +594,33 @@ func TestChatComputerChangeDuringStatusReadStopsBeforeTheClaim(t *testing.T) {
 	}
 }
 
+// The relay reads the root's clock at the attachment, not at construction.
+func TestChatComputerWireAttachmentReadsTheCurrentClock(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "late-clock", chatComputerInput(true))
+	ingress, store, native, clock := f.computer(t)
+	relay, err := NewChatComputerIngress(f.ingress, ingress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingress.clock = &computerClockFixture{now: clock.Now().Add(2 * time.Hour)}
+	out, err := relay.Read(context.Background(), "late-read", chatComputerWireInput(h))
+	if out != nil || err == nil || store.admits != 0 || native.calls != 0 || operationClaimed(ingress, "late-read") {
+		t.Fatal("the clock of construction was used", err, store.admits)
+	}
+}
+
 // Large text is bounded twice before the transport writes: the nested output by
-// itself, then the whole frame with its second escaping. Neither leaves a
-// receipt behind.
+// itself, then the whole frame with its second escaping. An oversized output has
+// no receipt. An oversized frame follows the seal: its receipt is kept though
+// nothing disclosed it, so the call stays unsettled and its chain closed.
 func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
 	for _, bound := range []struct {
 		name  string
 		quote int
 		code  string
-	}{{"output", 262144, "chat_computer_output_invalid"}, {"frame", 261900, "chat_computer_frame_bound"}} {
+		kept  bool
+	}{{"output", 262144, "chat_computer_output_invalid", false}, {"frame", 261900, "chat_computer_frame_bound", true}} {
 		t.Run(bound.name, func(t *testing.T) {
 			f := newChatComputerFixture(t)
 			h := f.start(t, "chat-bound", chatComputerInput(true))
@@ -616,6 +634,10 @@ func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
 			out, err := relay.Methods()["chat.computer.read"].Handle(context.Background(), desktop.Request{OperationID: "bounded-read", RequestID: "request", Body: body})
 			if out != nil || err == nil || err.Error() != bound.code {
 				t.Fatal("bound not applied", out != nil, err)
+			}
+			entry, ok := relayFixture(relay).Entry(h.ID, "relay-call")
+			if !ok || entry.Attempted || entry.Settled || (entry.Receipt != computerport.RelayReceipt{}) != bound.kept || (entry.Call != nil) != bound.kept {
+				t.Fatal("record after the bound", ok, entry)
 			}
 		})
 	}
@@ -674,7 +696,7 @@ func (s *ComputerIngress) readConversation(ctx context.Context, h *conversation.
 
 func (s *ComputerIngress) readConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string, route computerport.RelayRoute) (*computerport.RelayContent, *conversation.ComputerCall, computerport.RelayRoute, error) {
 	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
-	request := computerport.RelayRequest{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
+	request := computerport.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
 	response, call, route, err := s.joins(computerMutationDependencies{}).Consult(ctx, turn, relaypeer.NewCorrelation(correlation), request, relativePath, route)
 	return response, relaypeer.CallOf(call), route, err
 }

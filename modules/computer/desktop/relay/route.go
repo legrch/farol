@@ -30,7 +30,7 @@ type Route struct {
 var _ port.RelayRoute = Route{}
 
 // Read takes one read lease for this call and reads one whole file.
-func (r Route) Read(ctx context.Context, request port.RelayRequest, relativePath string) (*port.RelayContent, error) {
+func (r Route) Read(ctx context.Context, request port.RelayInvocation, relativePath string) (*port.RelayContent, error) {
 	b := request.Binding
 	contract, err := r.Contract(ctx, taskBinding(b), authority.Read)
 	if err != nil {
@@ -46,7 +46,7 @@ func (r Route) Read(ctx context.Context, request port.RelayRequest, relativePath
 // Select binds a Mutation to one write lease and one new mutation service. These
 // are existing Computer ports selected by trusted composition: neither a relay
 // request nor a Task process reservation can select the journal or adapter.
-func (r Route) Select(ctx context.Context, request port.RelayRequest, requested port.RelayMutation, owners port.RelayMutations) (port.RelayOperation, error) {
+func (r Route) Select(ctx context.Context, request port.RelayInvocation, requested port.RelayMutation, owners port.RelayMutations) (port.RelayOperation, error) {
 	mutation, ok := requested.(*Mutation)
 	if !ok || r.Issuer == nil || ctx == nil || ctx.Err() != nil || owners.Repository == nil || owners.Native == nil || owners.Digester == nil {
 		return nil, workspacect.StoreUnavailable()

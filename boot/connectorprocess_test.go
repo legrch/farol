@@ -35,11 +35,11 @@ func connectorPreparationFailure(err error) error {
 	return processct.ConnectorFailure(processsvc.Preparation(processct.ServiceFailure(err)))
 }
 
-func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*processct.StartResponse, error) {
+func (s *computerConnector) startProcess(ctx context.Context, slot *connectordesktop.Slot, operation, call string, selectLaunch connectorProcessSelection) (*processct.StartResponse, error) {
 	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, processsvc.AuditCommand{})
 }
 
-func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processct.StartResponse, error) {
+func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectordesktop.Slot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processct.StartResponse, error) {
 	var selected processsvc.Selection
 	if selectLaunch != nil {
 		selected = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
@@ -47,26 +47,26 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 			return prepared, workspace, processct.ServiceFailure(err)
 		}
 	}
-	return processct.ConnectorStart(s.processConnector().Start(ctx, processsvc.StartCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call, Select: selected, Audit: command}))
+	return processct.ConnectorStart(s.ProcessConnector().Start(ctx, processsvc.StartCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call, Select: selected, Audit: command}))
 }
 
 func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
-	out, _ := s.processConnector().Project(ctx, processsvc.ProjectQuery{Command: value})
+	out, _ := s.ProcessConnector().Project(ctx, processsvc.ProjectQuery{Command: value})
 	return out.Command
 }
 
 func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (processsvc.TerminalAudit, bool) {
-	out, _ := s.processConnector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	out, _ := s.ProcessConnector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
 	return out.Audit, out.Observed
 }
 
 func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (processsvc.AuditDetails, bool) {
-	out, _ := s.processConnector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	out, _ := s.ProcessConnector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
 	return out.Details, out.Available
 }
 
-func (s *computerConnector) processObservation(ctx context.Context, slot *connectorSlot) (*connectorProcessObservation, error) {
-	out, err := s.processConnector().Lease(ctx, processsvc.LeaseQuery{Slot: s.processSlot(slot)})
+func (s *computerConnector) processObservation(ctx context.Context, slot *connectordesktop.Slot) (*connectorProcessObservation, error) {
+	out, err := s.ProcessConnector().Lease(ctx, processsvc.LeaseQuery{Slot: s.SlotPort(slot)})
 	if err != nil {
 		return nil, processct.ConnectorFailure(err)
 	}
@@ -75,9 +75,9 @@ func (s *computerConnector) processObservation(ctx context.Context, slot *connec
 
 func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processct.ReadRequest,
 	selectWorkspace func(processsvc.Seal) (processsvc.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
-	d := s.processDependencies()
-	d.Observe = selectWorkspace
-	return processct.ConnectorRead(processsvc.NewConnector(d).Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.ReadRequest(request)}))
+	observing := *s.Connector
+	observing.Observe = selectWorkspace
+	return processct.ConnectorRead(observing.ProcessConnector().Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.ReadRequest(request)}))
 }
 
 func (s *computerConnector) retainProcessResult(ctx context.Context, operation string, original *settingsMutationOperation, capture func(context.Context) (*processsvc.TerminalResult, error)) (string, error) {
@@ -85,14 +85,14 @@ func (s *computerConnector) retainProcessResult(ctx context.Context, operation s
 	if original != nil {
 		attempt = original.Process
 	}
-	out, err := s.processConnector().Retain(ctx, processsvc.RetainCommand{OperationID: operation, Attempt: attempt, Capture: capture})
+	out, err := s.ProcessConnector().Retain(ctx, processsvc.RetainCommand{OperationID: operation, Attempt: attempt, Capture: capture})
 	if err != nil {
 		return "", processct.ConnectorFailure(err)
 	}
 	return out.Digest, nil
 }
 
-func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *processct.ReadResponse) (*wire.ComputerConnectorProcessResult, error) {
+func processReadWire(slot *connectordesktop.Slot, in wire.ComputerConnectorProcessRead, out *processct.ReadResponse) (*wire.ComputerConnectorProcessResult, error) {
 	if slot == nil {
 		return nil, connectorProcessUnknown()
 	}
@@ -266,7 +266,7 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 	}
 	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
-		s.cancel()
+		s.Cancel()
 		s.mutations.fixture().Gate().Lock()
 		var waits []<-chan struct{}
 		for _, operation := range s.mutations.fixture().Records() {
@@ -354,7 +354,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, access, journal, native, _ := connectorProcessFixture(t)
 			start := startConnectorProcessFixture(t, s, native)
-			withdraw := connectorSlotHandle(t, s).Attachment().guard.Close
+			withdraw := connectorSlotHandle(t, s).Attachment().Guard.Close
 			switch fault {
 			case "withdraw-before":
 				withdraw()
@@ -428,7 +428,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			case "lost-reservation":
 				journal.reserveFail = true
 			case "withdraw-before-spawn":
-				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().guard.Close
+				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "freeze-during-selection":
 				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 					if s.mutations.freezeForRetirement() == nil {
@@ -619,12 +619,12 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 // observeProcess and cancelProcess read and cancel one connector process
 // operation through the process service, as the self-test shell check
 // wires them.
-func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	return processct.ConnectorRead(s.processConnector().Read(ctx, processsvc.ReadQuery{Slot: s.processSlot(slot), OperationID: operation, Request: processsvc.ReadRequest(request)}))
+func (s *computerConnector) observeProcess(ctx context.Context, slot *connectordesktop.Slot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
+	return processct.ConnectorRead(s.ProcessConnector().Read(ctx, processsvc.ReadQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: processsvc.ReadRequest(request)}))
 }
 
-func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
-	return processct.ConnectorCancel(s.processConnector().Cancel(ctx, processsvc.CancelCommand{Slot: s.processSlot(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
+func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectordesktop.Slot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
+	return processct.ConnectorCancel(s.ProcessConnector().Cancel(ctx, processsvc.CancelCommand{Slot: s.SlotPort(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
 }
 
 // connectorShellRequest is the shell input the composed tests select with.

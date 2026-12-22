@@ -110,7 +110,7 @@ func TestReadRefusesAResultOfAnotherCall(t *testing.T) {
 func TestConsultRefusesAnUnusableIdentityBeforeChat(t *testing.T) {
 	for i := range 3 {
 		w := newWorld(t)
-		request := port.RelayRequest{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
+		request := port.RelayInvocation{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
 		switch i {
 		case 0:
 			request.OperationID = ""
@@ -138,13 +138,13 @@ type cancellingRoute struct {
 	cancel context.CancelFunc
 }
 
-func (r cancellingRoute) Read(ctx context.Context, in port.RelayRequest, path string) (*port.RelayContent, error) {
+func (r cancellingRoute) Read(ctx context.Context, in port.RelayInvocation, path string) (*port.RelayContent, error) {
 	out, err := r.RelayRoute.Read(ctx, in, path)
 	r.cancel()
 	return out, err
 }
 
-func (r cancellingRoute) Select(ctx context.Context, in port.RelayRequest, m port.RelayMutation, owners port.RelayMutations) (port.RelayOperation, error) {
+func (r cancellingRoute) Select(ctx context.Context, in port.RelayInvocation, m port.RelayMutation, owners port.RelayMutations) (port.RelayOperation, error) {
 	r.cancel()
 	return r.RelayRoute.Select(ctx, in, m, owners)
 }

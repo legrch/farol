@@ -46,9 +46,15 @@ participant and unchanged approval policy through the optional
 is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 
+The session service's ports over one root (slot parts, execution route,
+verification, renewal, polling, health and the connector mutation and process
+operations) are implemented by `desktop/connector`. Boot constructs it with the
+root's parts, reads of which happen when used, and wires the self-test and the
+selected Codex read, which the adapter cannot import.
+
 `ExecutionCeiling(ctx)` returns an independent deep copy of
 `port.ConnectorExecutionCeiling` only after known original publication while the
-owner is current. Trusted root explicitly maps its Participant/Approval to
+owner is current. The trusted connector route maps its Participant/Approval to
 `execution.Ceiling`, calls `execution.New(journal, owner, clock, ceiling)` once,
 and retains that issuer with this exact owner. The connector app neither imports
 the execution service nor constructs or retains an issuer. Exported values cannot

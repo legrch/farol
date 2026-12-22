@@ -70,26 +70,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/computerverification.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/connectormutation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/connectorprocess.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/health.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/nativecodexread.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -105,27 +85,12 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/polling.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/profile.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/selectedcodexread.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestfactory.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestwire.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -225,13 +190,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computer.go",
       "detail": "conditions other than err != nil",
-      "amount": 11
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "conditions other than err != nil",
-      "amount": 9
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -253,18 +218,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeringressmethods.go",
-      "detail": "conditions other than err != nil",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeringressmethods.go",
-      "detail": "for statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/computerrenewal.go",
       "detail": "conditions other than err != nil",
       "amount": 1
@@ -272,36 +225,6 @@
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computersettings.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerverification.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectormutation.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocess.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorprocess.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/health.go",
       "detail": "conditions other than err != nil",
       "amount": 1
     },
@@ -358,12 +281,6 @@
       "file": "boot/selectedcodexread.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfactory.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1302,21 +1219,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/computerverification.go",
-      "detail": "File name outside the admitted vocabulary: computerverification"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectormutation.go",
-      "detail": "File name outside the admitted vocabulary: connectormutation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/connectorprocess.go",
-      "detail": "File name outside the admitted vocabulary: connectorprocess"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/nativecodexread.go",
       "detail": "File name outside the admitted vocabulary: nativecodexread"
     },
@@ -1334,16 +1236,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/selectedcodexread.go",
       "detail": "File name outside the admitted vocabulary: selectedcodexread"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestfactory.go",
-      "detail": "File name outside the admitted vocabulary: selftestfactory"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestwire.go",
-      "detail": "File name outside the admitted vocabulary: selftestwire"
     },
     {
       "code": "GO_FILE_WORD",

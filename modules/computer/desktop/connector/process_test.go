@@ -8,6 +8,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -116,4 +117,26 @@ func (slotStub) Ready() bool                                     { return false 
 func (slotStub) Current(context.Context, func(bool) error) error { return nil }
 func (slotStub) Admit(context.Context, authority.Capability) (port.Execution, error) {
 	return nil, errors.New("unused")
+}
+
+func TestDrainAndShellWithoutAProducer(t *testing.T) {
+	var missing *Connector
+	if err := missing.DrainProcesses(context.Background()); err != nil || SelectShell(nil) != nil {
+		t.Fatal("a composition without a ledger drained", err)
+	}
+	if d := (&Connector{}).processDependencies(); d.Ledger != nil || d.Claim != nil || d.Valid == nil {
+		t.Fatal(d)
+	}
+	refusal := SelectShell(func(context.Context, port.Execution, port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
+		return nil, nil, &processct.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID", Outcome: "refused", Retry: "never"}
+	})
+	_, _, err := refusal(context.Background(), nil, port.ShellInput{})
+	var failure *processsvc.Failure
+	if !errors.As(err, &failure) || failure.Code != "SHELL_LAUNCH_METADATA_INVALID" {
+		t.Fatal("producer refusal", err)
+	}
+	var retired *mutationct.Failure
+	if !errors.As(processRetirement(), &retired) || retired.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || retired.Source != "operation-store" || retired.Retry != "never" {
+		t.Fatal("retirement refusal", processRetirement())
+	}
 }

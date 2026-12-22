@@ -130,7 +130,7 @@ func TestMutateKeepsACancelledResultUnknown(t *testing.T) {
 func TestPerformRefusesAnUnusableRequestBeforeChat(t *testing.T) {
 	for i := range 4 {
 		w := newWorld(t)
-		request := port.RelayRequest{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
+		request := port.RelayInvocation{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
 		var requested port.RelayMutation = mutation{w}
 		switch i {
 		case 0:

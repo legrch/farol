@@ -47,9 +47,10 @@ func (a *Adapter) editing() desktop.Method {
 }
 
 // Mutate runs one mutation for a relay call and returns its durable result with
-// its receipt.
+// its receipt. The call names one path, so only a write or an edit of that path
+// reaches the owner.
 func (a *Adapter) Mutate(ctx context.Context, operation string, input wire.ChatComputerRead, action mutationct.Operation) (*wire.ChatComputerOutput, error) {
-	if a == nil || a.owner == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatComputerRead", input) != nil {
+	if a == nil || a.owner == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatComputerRead", input) != nil || !changes(action, input.RelativePath) {
 		return nil, invalid()
 	}
 	var mapped *wire.ComputerMutationResponse
@@ -78,4 +79,16 @@ func (a *Adapter) Mutate(ctx context.Context, operation string, input wire.ChatC
 		return nil, err
 	}
 	return sealed, nil
+}
+
+// changes reports whether action writes or edits exactly path.
+func changes(action mutationct.Operation, path string) bool {
+	switch value := action.(type) {
+	case mutationct.Write:
+		return value.RelativePath == path
+	case mutationct.Edit:
+		return value.RelativePath == path
+	default:
+		return false
+	}
 }

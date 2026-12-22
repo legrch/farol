@@ -76,7 +76,7 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 		out.GroupCleanup != processct.CleanupUnverified || out.DescendantCleanup != processct.CleanupUnverified || out.StdoutBase64 != "c2F2ZWQ=" || *out.ExitCode != 7 {
 		t.Fatal("retained result lost its independent cleanup facts", out, err)
 	}
-	connectorSlotHandle(t, s).Attachment().guard.Close()
+	connectorSlotHandle(t, s).Attachment().Guard.Close()
 	if out, err := readStoredFixture(s, current, physical, request); out != nil || err == nil || store.loads != 1 {
 		t.Fatal("stored result restored withdrawn READ authority")
 	}
