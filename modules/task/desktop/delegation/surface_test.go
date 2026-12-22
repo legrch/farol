@@ -62,6 +62,16 @@ func TestSurfaceRetainsOnlyWhatAnAvailableProfileSelected(t *testing.T) {
 	} else {
 		delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
+	empty := map[string]*Ingress{}
+	if s, err := NewSurface[string](&surfaceTestProfile{}, empty); err != nil {
+		t.Fatal(err)
+	} else {
+		_, err = s.SelectCodex(ctx, "nothing selected")
+		delegationTestFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+		if len(empty) != 0 {
+			t.Fatal("an empty selection kept an address", empty)
+		}
+	}
 	var absent *Surface[string]
 	if absent.Methods() != nil {
 		t.Fatal("nil surface advertised methods")

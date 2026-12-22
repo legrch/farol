@@ -57,6 +57,9 @@ func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle
 	if err != nil {
 		return nil, err
 	}
+	if g == nil {
+		return nil, &Failure{"TASK_RUNTIME_UNAVAILABLE"}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err = s.profile.Available(ctx); err != nil {
