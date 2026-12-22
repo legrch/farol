@@ -88,6 +88,7 @@ function build(options: Options = {}) {
       if (options.splashQuits) state.quitting = true;
     },
     quitting: () => state.quitting,
+    traceStartupFailure: (code) => void log.push(`trace:${code}`),
     desktopGoCore: () =>
       options.hasCore === false
         ? null
@@ -370,7 +371,21 @@ describe("primary startup", () => {
     state.quitting = true;
     startup.reject(new Error("LOCAL_RUNTIME_ALREADY_OWNED"));
     await settle();
-    expect(log.slice(3)).toEqual(["splash"]);
+    // Only the Quit trace learns why, by code.
+    expect(log.slice(3)).toEqual([
+      "splash",
+      "trace:LOCAL_RUNTIME_ALREADY_OWNED",
+    ]);
+    expect(stderr).toEqual([]);
+  });
+
+  it("traces a failure that carries no code without its message", async () => {
+    const { ports, startup, state, log, stderr } = build();
+    runPrimaryStartup(ports);
+    state.quitting = true;
+    startup.reject(new Error("could not open /Users/someone/secret"));
+    await settle();
+    expect(log.at(-1)).toBe("trace:DESKTOP_STARTUP_FAILED");
     expect(stderr).toEqual([]);
   });
 
@@ -383,7 +398,11 @@ describe("primary startup", () => {
     runPrimaryStartup(built.ports);
     built.startup.reject(new Error("LOCAL_RUNTIME_ALREADY_OWNED"));
     await settle();
-    expect(built.log.slice(3)).toEqual(["abort-core", "splash"]);
+    expect(built.log.slice(3)).toEqual([
+      "abort-core",
+      "splash",
+      "trace:LOCAL_RUNTIME_ALREADY_OWNED",
+    ]);
     expect(built.stderr).toEqual([]);
   });
 });

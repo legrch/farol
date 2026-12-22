@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -359,6 +360,8 @@ function fixture(
       app: host.app,
       dialog: { showErrorBox: dialog },
       startupStage: (stage) => void log.push(`stage:${stage}`),
+      traceStartupFailure: (code) =>
+        cells.quit.trace.get()?.record({ stage: "startup-failed", code }),
       instance: done.instance as never,
       initialize: start,
       primaryStartup: {
@@ -377,8 +380,16 @@ function fixture(
       () => true,
       () => false,
     );
+  const trace = () => {
+    try {
+      return readFileSync(path.join(root, "quit-trace.jsonl"), "utf8");
+    } catch {
+      return "";
+    }
+  };
   return {
     cells,
+    trace,
     core,
     coreClose,
     signals,
@@ -524,6 +535,21 @@ describe("Quit during startup", () => {
     expect(await f.marked()).toBe(false);
     expect(f.coreClose).toHaveBeenCalledOnce();
     expect(host.state.log).toContain("dispose-menu-bar");
+  });
+
+  it("keeps quiet about a step that fails during Quit but traces its code", async () => {
+    const core = deferred<unknown>();
+    const f = fixture({ core: core.promise });
+    f.run();
+    await until(logged("core-starting"));
+    host.app.quit();
+    core.reject(new Error("GO_CORE_FAILURE"));
+    await until(exited);
+    await until(() => f.trace().includes('"startup-failed"'));
+    expect(f.trace()).toMatch(
+      /"stage":"startup-failed","code":"GO_CORE_FAILURE"/u,
+    );
+    expect(f.stderr).toEqual([]);
   });
 
   it("keeps the marker when the local runtime start fails during Quit", async () => {

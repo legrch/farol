@@ -1,6 +1,7 @@
 import type { Dialog } from "electron";
 import type { DesktopEnvironment } from "../../../src/apps/desktop/desktop-environment";
 import {
+  desktopStartupFailureCode,
   startupNoticeAllowed,
   terminateDesktopStartup,
 } from "../../../src/apps/desktop/desktop-startup-failure";
@@ -22,7 +23,7 @@ import { secondInstanceResultPrefix, type createInstance } from "./instance";
 // its own classified one. The primary's readiness is checked after startup,
 // never assumed from it. Once Quit has begun its drain owns the Go core and
 // the exit, so however startup ends then, nothing more is published or
-// reported here.
+// reported here; a failure's code only goes to the Quit trace.
 
 type Instance = ReturnType<typeof createInstance>;
 
@@ -46,6 +47,8 @@ export type PrimaryStartupPorts = Readonly<{
   closeStartupSplash: () => void;
   /** True once Quit's drain claimed this process. */
   quitting: () => boolean;
+  /** Keeps the code of a failure that Quit keeps off the screen and stderr. */
+  traceStartupFailure: (code: string) => void;
   desktopGoCore: () => { abortStartup(): Promise<unknown> } | null | undefined;
 }>;
 
@@ -101,7 +104,10 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
         // Quit that began earlier owns the exit, also one during the abort.
         const quitting = ports.quitting();
         ports.closeStartupSplash();
-        if (quitting) return;
+        if (quitting) {
+          ports.traceStartupFailure(desktopStartupFailureCode(error));
+          return;
+        }
         terminateDesktopStartup(error, ports.runtimeEnvironment, {
           write: (message) => process.stderr.write(message),
           exit: (code) => app.exit(code),

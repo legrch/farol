@@ -146,6 +146,8 @@ function runDesktop(
       ),
     closeStartupSplash: done.closeStartupSplash,
     quitting: () => done.desktopAdmission.quitInProgress,
+    traceStartupFailure: (code) =>
+      cells.quit.trace.get()?.record({ stage: "startup-failed", code }),
     desktopGoCore: cells.desk.goCore.get,
   });
 }

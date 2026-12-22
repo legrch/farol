@@ -29,6 +29,9 @@ export type QuitTraceEvent =
       ignored: boolean;
     }>
   | Readonly<{ stage: "marker"; result: "removed" | "kept" | "failed" }>
+  // Startup failed while Quit owned the exit, so nothing else reports it.
+  // `code` is the classified startup failure code, never a message.
+  | Readonly<{ stage: "startup-failed"; code: string }>
   // The single terminal owner ran: `reason` is what asked for the end (the
   // drained hard exit or the owner's Force Quit; both appear when both ran) and
   // `drained` whether the drain receipt had already confirmed nothing was left.
