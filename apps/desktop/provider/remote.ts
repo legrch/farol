@@ -21,7 +21,7 @@ import type {
 // a Stop names, and the codes the wire takes. The desktop does not use it yet.
 //
 // A lost answer is thrown, never turned into a refusal, and its call is never
-// sent again.
+// sent again, also not by a later step of the same turn.
 
 export type RouteTurnLink = Pick<
   RouteTurnBridge,
@@ -122,8 +122,17 @@ type Turn = {
   unhold: () => void;
   round: RoundRef;
   // How far Go is known or may have come. `over`: it proved the turn gone,
-  // under `code`.
-  stage: "admitted" | "claiming" | "claimed" | "started" | "over" | "returned";
+  // under `code`. `refusing` and `settling` are set as that call leaves, so
+  // that no later step sends it again.
+  stage:
+    | "admitted"
+    | "claiming"
+    | "claimed"
+    | "refusing"
+    | "started"
+    | "settling"
+    | "over"
+    | "returned";
   code: string;
   // The host side ended.
   ended: boolean;
@@ -141,7 +150,8 @@ export function remoteOwner(
   const holds = new Map<string, Set<symbol>>();
   const summaries = new Map<
     string,
-    Readonly<{ summary: number; unhold: () => void }>
+    // `released`: its `summarized` has left.
+    { summary: number; released: boolean; unhold: () => void }
   >();
   // The latest epoch each thread was given, and every thread asked about.
   const epochs = new Map<string, number>();
@@ -371,11 +381,16 @@ export function remoteOwner(
 
     refuse: async (ref, code) => {
       const turn = turns.get(ref);
+      if (turn) turn.stage = "refusing";
       const answer = await link.refuse(
         ref,
         CODE.test(code) ? code : "TASK_ROUTE_UNAVAILABLE",
       );
-      if (answer.status === "lost") throw lost();
+      if (answer.status === "lost") {
+        // Unknown under a turn code: Go holds nothing of the turn.
+        if (CODE.test(answer.code)) turn?.unhold();
+        throw lost();
+      }
       if (answer.status === "refused") return { kind: "ended" };
       if (turn) forget(ref, turn);
       return answer.value;
@@ -450,25 +465,37 @@ export function remoteOwner(
           forget(ref, turn);
           return failed(turn.code);
         case "admitted": {
+          // Its `lost` has left already and freed nothing.
+          if (turn.ended) throw lost();
           // Go settles only a started turn: one no page was asked for ends
           // as a lost host, which releases its record.
           const answer = failed(code);
-          done(await leave(ref, turn));
+          turn.stage = "settling";
+          done(await link.lost(ref, turn.round));
           forget(ref, turn);
           return answer;
         }
         case "claiming":
-          // Whether Go claimed it is not known: nothing more is sent about it,
-          // and its thread stays held unless the answer proved otherwise.
+        case "refusing":
+        case "settling":
+        case "returned":
+          // What Go made of the earlier call is not known, or it has answered
+          // already: nothing more is sent, and the thread stays held unless an
+          // answer proved otherwise.
           throw lost();
         case "claimed": {
           // Claimed and never started: no page ran for it.
+          turn.stage = "settling";
           const answer = await link.refuse(ref, code);
+          if (answer.status === "lost" && CODE.test(answer.code)) {
+            turn.unhold();
+          }
           const host = done(answer);
           forget(ref, turn);
           return { acknowledge: false, host };
         }
-        default: {
+        case "started": {
+          turn.stage = "settling";
           const settlement = done(
             await link.settle(ref, {
               ...page,
@@ -524,13 +551,19 @@ export function remoteOwner(
         unhold();
         return { kind: "refused", code: "FAROL_COMPACTION_TURN_ACTIVE" };
       }
-      summaries.set(thread, { summary: answer.value.summary, unhold });
+      summaries.set(thread, {
+        summary: answer.value.summary,
+        released: false,
+        unhold,
+      });
       return { kind: "taken" };
     },
 
     summarized: async (thread) => {
       const taken = summaries.get(thread);
       if (!taken) return;
+      if (taken.released) throw lost();
+      taken.released = true;
       done(await link.summarized(thread, taken.summary));
       summaries.delete(thread);
       taken.unhold();

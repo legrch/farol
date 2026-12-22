@@ -587,6 +587,99 @@ describe("a lost answer of the remote owner", () => {
   );
 });
 
+// Settle and end follow other calls. None of them may send one a second time.
+describe("a call the remote owner sent and lost", () => {
+  it.each<
+    [
+      string,
+      Method,
+      (owner: RouteTurnOwner, turn: number) => Promise<unknown>,
+      (owner: RouteTurnOwner, turn: number) => Promise<unknown>,
+    ]
+  >([
+    [
+      "a refuse before the settle",
+      "refuse",
+      async (owner, turn) => {
+        await owner.claim(turn);
+        return owner.refuse(turn, "TASK_BUSY");
+      },
+      (owner, turn) => owner.settle(turn, unknown),
+    ],
+    [
+      "the refuse of a settle before another",
+      "refuse",
+      async (owner, turn) => {
+        await owner.claim(turn);
+        return owner.settle(turn, unsent);
+      },
+      (owner, turn) => owner.settle(turn, unsent),
+    ],
+    [
+      "a settle before another",
+      "settle",
+      async (owner, turn) => {
+        await owner.claim(turn);
+        await owner.start(turn);
+        return owner.settle(turn, completed);
+      },
+      (owner, turn) => owner.settle(turn, completed),
+    ],
+    [
+      "the lost of an ended host before the settle",
+      "lost",
+      (owner, turn) => owner.end(turn, "lost", 1),
+      (owner, turn) => owner.settle(turn, unsent),
+    ],
+    [
+      "the lost of a settle before another",
+      "lost",
+      (owner, turn) => owner.settle(turn, unsent),
+      (owner, turn) => owner.settle(turn, unsent),
+    ],
+  ])("%s is sent once", async (_name, method, first, second) => {
+    const { owner, bridge } = remote();
+    const { turn } = await admitted(owner);
+    bridge.scripted.set(method, lost("response_timeout"));
+    await expect(first(owner, turn)).rejects.toThrow();
+    await expect(second(owner, turn)).rejects.toThrow(
+      "FAROL_TURN_STATE_UNKNOWN",
+    );
+    expect(bridge.methods().filter((sent) => sent === method)).toHaveLength(1);
+    expect(owner.held("thread")).toBe(true);
+  });
+
+  it("a summarized is sent once", async () => {
+    const { owner, bridge } = remote();
+    await owner.summarize("thread");
+    bridge.scripted.set("summarized", lost("response_timeout"));
+    await expect(owner.summarized("thread")).rejects.toThrow();
+    await expect(owner.summarized("thread")).rejects.toThrow(
+      "FAROL_TURN_STATE_UNKNOWN",
+    );
+    expect(
+      bridge.methods().filter((sent) => sent === "summarized"),
+    ).toHaveLength(1);
+    expect(owner.held("thread")).toBe(true);
+  });
+
+  it.each(["refuse", "settle"] as const)(
+    "a refuse lost under a turn code by %s frees the thread",
+    async (by) => {
+      const { owner, bridge } = remote();
+      const { turn } = await admitted(owner);
+      await owner.claim(turn);
+      bridge.scripted.set("refuse", lost("FAROL_TURN_STATE_UNKNOWN"));
+      await expect(
+        by === "refuse"
+          ? owner.refuse(turn, "TASK_BUSY")
+          : owner.settle(turn, unsent),
+      ).rejects.toThrow();
+      expect(owner.held("thread")).toBe(false);
+    },
+  );
+});
+
 describe("a refusal of the transport", () => {
   it.each([
     ["backpressure", "FAROL_PROVIDER_BUSY"],
@@ -955,6 +1048,31 @@ describe("the provider over either owner", () => {
     bridge.callbacks().ended(1, 1, "FAROL_TURN_EXPIRED");
     expect((await response).text).toContain("FAROL_TURN_EXPIRED");
     release();
+  });
+
+  it("sends a lost refuse once and tells the host the outcome is unknown", async () => {
+    const { owner, bridge } = remote();
+    bridge.scripted.set("refuse", lost("response_timeout"));
+    // The task's page was not admitted.
+    const post = await serve(owner, async (_input, heard) => {
+      await heard.turn.claim();
+      await heard.turn.refuse("TASK_CAPACITY_REACHED");
+      return {
+        state: "failed_before_submit",
+        code: "TASK_CAPACITY_REACHED",
+        outputText: "",
+        observedProvider: null,
+        observedModel: null,
+        observedMode: null,
+      };
+    });
+    const { text } = await post("turn");
+    expect(text).toContain("FAROL_TURN_STATE_UNKNOWN");
+    expect(text).not.toContain("TASK_CAPACITY_REACHED");
+    expect(bridge.methods().filter((sent) => sent === "refuse")).toHaveLength(
+      1,
+    );
+    expect(owner.held("thread")).toBe(true);
   });
 
   it("leaves a running page running when the channel is lost, and ends it unknown", async () => {
