@@ -268,3 +268,25 @@ func TestNewRefusesMissingPortsAndEngineKeepsTheOriginalRounds(t *testing.T) {
 		t.Fatalf("engine cancelled: %v", err)
 	}
 }
+
+// A JSON step accepts exactly one well-formed document of bounded UTF-8 text.
+// Its kind is read by nothing else, so a text step accepts the same bytes.
+func TestCompletedJSONOutputIsAcceptedOnlyAsOneDocument(t *testing.T) {
+	for _, tc := range []struct {
+		output string
+		want   wf.State
+	}{
+		{`{"a":1}`, wf.Completed}, {" [1,2] \n", wf.Completed}, {`"text"`, wf.Completed}, {`null`, wf.Completed},
+		{``, wf.InvalidOutput}, {`{`, wf.InvalidOutput}, {`{} {}`, wf.InvalidOutput}, {`plain`, wf.InvalidOutput},
+		{"\"\xff\"", wf.InvalidOutput},
+	} {
+		record := capability.WorkflowRecord{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: capability.WorkflowKnown, Outcome: wf.Completed, Output: tc.output, Reference: capability.WorkflowReference{ThreadID: "thread", TurnID: "turn"}}
+		f := &scripted{records: map[string]capability.WorkflowRecord{"create-a": record}, resolves: map[string]bool{}}
+		p := smallPlan()
+		p.Steps[0].Output.Kind = wf.OutputJSON
+		out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), p, budget(0), capability.WorkflowReconnect)
+		if err != nil || out.Steps[0].State != tc.want || out.Steps[0].Accepted != (tc.want == wf.Completed) {
+			t.Errorf("%q: %+v %v", tc.output, out.Steps[0], err)
+		}
+	}
+}

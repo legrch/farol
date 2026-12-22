@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/task/app/ports/client"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	app "github.com/legrch/farol/modules/task/app/services/settings"
+	"github.com/legrch/farol/modules/task/domain/task"
 	policy "github.com/legrch/farol/modules/task/infra/policy"
 	native "github.com/legrch/farol/modules/task/infra/settings"
 )
@@ -388,5 +389,23 @@ func TestConcurrentIndependentComparisons(t *testing.T) {
 				t.Fatalf("%v %v", changed, err)
 			}
 		})
+	}
+}
+
+// A saved value the canonical encoding cannot carry is invalid, not unchanged:
+// once in the ordering key of a selected workspace and once in the comparison.
+func TestUnencodableSavedValuesAreInvalid(t *testing.T) {
+	const broken = task.SettingsNumber("not-a-number")
+	identity := &policyResult{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}}
+	selected := client.TaskCurrentSettingsFacts{Status: "parsed",
+		NativeHosts: client.TaskCurrentNativeHosts{Route: map[string]any{"workspaceId": "writer"}},
+		Computer:    client.TaskCurrentComputer{Workspaces: []client.TaskCurrentWorkspace{{WorkspaceID: "writer", RootIdentity: broken}}}}
+	outer := client.TaskCurrentSettingsFacts{Status: "parsed", Setup: client.TaskCurrentSetup{Verified: broken}}
+	for name, facts := range map[string]client.TaskCurrentSettingsFacts{"workspace": selected, "comparison": outer} {
+		changed, err := compared(app.New(&factsDecoder{facts: facts}, identity), context.Background(), nil, nil)
+		failure, ok := err.(*app.Failure)
+		if changed || !ok || failure.Code != app.Invalid {
+			t.Errorf("%s: %v %v", name, changed, err)
+		}
 	}
 }
