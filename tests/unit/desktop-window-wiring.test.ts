@@ -1,43 +1,43 @@
-import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
+import { composition, everyStep } from "../support/composition";
 
-const main = new URL("../../src/apps/desktop/main.ts", import.meta.url);
 function call(source: string, signature: string) {
   const begin = source.indexOf(signature);
   expect(begin).toBeGreaterThanOrEqual(0);
   return source.slice(begin, source.indexOf("\n});\n", begin) + 4);
 }
 
-it("lends current window/runtime state to both window adapters", async () => {
-  const source = await readFile(main, "utf8");
+it("lends current window/runtime state to both window adapters", () => {
+  const source = composition("views");
   const state = source.slice(
     source.indexOf("const windowState = desktopWindowState({"),
     source.indexOf("const windowSurfaces ="),
   );
   for (const [name, owner] of [
-    ["window", "window"],
-    ["windowPresentationReady", "windowPresentationReady"],
-    ["runtime", "runtime"],
-    ["runtimeState", "runtimeState"],
-    ["selectedTaskId", "selectedTaskId"],
-    ["browserHomeSurfaceOpen", "browserHomeSurfaceOpen"],
+    ["window", "view.window"],
+    ["windowPresentationReady", "view.presentationReady"],
+    ["runtime", "run.ready"],
+    ["runtimeState", "run.state"],
+    ["selectedTaskId", "surface.selectedTaskId"],
+    ["browserHomeSurfaceOpen", "surface.browserHomeOpen"],
   ] as const)
-    expect(state).toContain(`${name}: () => ${owner},`);
+    expect(state).toContain(` ${name}: cells.${owner}.get,`);
+  const flatState = state.replace(/\s+/g, " ");
   for (const name of ["quitInProgress", "installedUpdateAdmission"])
-    expect(state).toContain(`${name}: () => desktopAdmission.${name},`);
-  for (const [setter, owner] of [
-    ["setWindow", "window"],
-    ["setWindowPresentationReady", "windowPresentationReady"],
-    ["setBrowserHomeSurfaceOpen", "browserHomeSurfaceOpen"],
-  ] as const)
-    expect(state).toContain(
-      `${setter}: (value) => {\n    ${owner} = value;\n  },`,
+    expect(flatState).toContain(
+      `${name}: () => done.desktopAdmission.${name},`,
     );
+  for (const [setter, owner] of [
+    ["setWindow", "view.window"],
+    ["setWindowPresentationReady", "view.presentationReady"],
+    ["setBrowserHomeSurfaceOpen", "surface.browserHomeOpen"],
+  ] as const)
+    expect(state).toContain(` ${setter}: cells.${owner}.set,`);
   const surfaces = call(source, "const windowSurfaces = taskSurfaces({");
-  const window = call(source, "} = mainWindow({");
+  const window = call(source, "const mainWindows = mainWindow({");
   for (const body of [surfaces, window])
     expect(body).toContain("state: windowState,");
-  for (const name of [
+  for (const lent of [
     "WebContentsView",
     "taskViews",
     "taskViewKinds",
@@ -46,49 +46,51 @@ it("lends current window/runtime state to both window adapters", async () => {
     "taskSurfaceFailures",
     "pendingComputer",
     "session",
-    "runtimeBase",
-    "currentSurfaceLayout",
-    "applyLayout",
-    "handleShortcut",
+    "runtimeBase: later.runtimeBase",
+    "currentSurfaceLayout: done.currentSurfaceLayout",
+    "applyLayout: done.applyLayout",
+    "handleShortcut: done.handleShortcut",
     "preventEmbeddedWindowDrag",
-    "operationsStore",
+    "operationsStore: done.operationsStore",
     "fetch",
-  ]) {
-    expect(surfaces).toContain(`\n  ${name},\n`);
-  }
-  expect(surfaces).toContain(
-    "runtimePartition: activeDesktopIdentity.runtimePartition,",
-  );
-  expect(surfaces).toContain("signInSurfaceId: SIGN_IN_SURFACE_ID,");
-  for (const name of [
+    "runtimePartition: activeDesktopIdentity.runtimePartition",
+    "signInSurfaceId: base.signInSurfaceId",
+  ])
+    expect(surfaces).toContain(`\n  ${lent},\n`);
+  for (const lent of [
     "BrowserWindow",
     "pendingComputer",
     "taskSurfaceFailures",
     "nativeViewVisibility",
-    "managedChatGptRoutes",
-    "liveTaskRoutes",
-    "handleShortcut",
-    "applyLayout",
-    "focusForLayoutAfterRendererCommit",
-    "openLiveTaskSurface",
-    "closeStartupSplash",
-  ]) {
-    expect(window).toContain(`\n  ${name},\n`);
-  }
-  expect(window).toContain("surfaces: windowSurfaces,");
-  expect(window).toContain("coordinator: windowOpenCoordinator,");
-  expect(window).toContain("aboutPanel: openedAboutPanel,");
-  expect(window).toContain("updatesPanel: () => updatesPanel,");
+    "managedChatGptRoutes: done.managedChatGptRoutes",
+    "liveTaskRoutes: done.liveTaskRoutes",
+    "handleShortcut: done.handleShortcut",
+    "applyLayout: done.applyLayout",
+    "focusForLayoutAfterRendererCommit: done.focusForLayoutAfterRendererCommit",
+    "openLiveTaskSurface: done.openLiveTaskSurface",
+    "closeStartupSplash: done.closeStartupSplash",
+    "surfaces: windowSurfaces",
+    "coordinator: windowOpenCoordinator",
+    "aboutPanel: done.openedAboutPanel",
+    "updatesPanel: () => done.updatesPanel",
+  ])
+    expect(window).toContain(`\n  ${lent},\n`);
 });
 
-it("constructs after the task maps and defers navigation's earlier surface callback", async () => {
-  const source = await readFile(main, "utf8");
+it("constructs after the task maps and defers navigation's earlier surface callback", () => {
+  const views = composition("views");
+  const collections = views.indexOf("} = cells.views;");
+  expect(collections).toBeGreaterThanOrEqual(0);
   expect(
-    source.indexOf("const windowSurfaces = taskSurfaces({"),
-  ).toBeGreaterThan(source.indexOf("const pendingComputer = new Map<"));
-  expect(call(source, "} = surfaceNavigation({")).toMatch(
-    /attachTaskView: \(taskId, view, bounds\) =>\s+attachTaskView\(taskId, view, bounds\)/,
+    views.indexOf("const windowSurfaces = taskSurfaces({"),
+  ).toBeGreaterThan(collections);
+  expect(call(composition("navigation"), "return surfaceNavigation({")).toMatch(
+    /attachTaskView: \(taskId, view, bounds\) =>\s+later\.attachTaskView\(taskId, view, bounds\)/,
   );
+  expect(composition("host").replace(/\s+/g, " ")).toContain(
+    "attachTaskView: (taskId, view, bounds) => views.attachTaskView(taskId, view, bounds),",
+  );
+  const source = everyStep();
   for (const name of [
     "currentWindowState",
     "publishWindowState",

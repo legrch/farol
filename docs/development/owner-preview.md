@@ -266,7 +266,7 @@ and `home` still point at the account's real directories. A launch without
 profile. In-tree corroboration: the product already pins `app.getPath("home")` to
 the proven E2E home because, in its own words, "on macOS Electron's native home
 may ignore the child's HOME environment"
-([`src/apps/desktop/main.ts`](../../src/apps/desktop/main.ts), line 580).
+([`apps/desktop/host/identity.ts`](../../apps/desktop/host/identity.ts)).
 
 _Mechanism (a reading, not a measurement):_ Electron resolves `appData` on macOS
 through the platform's per-account directory lookup rather than from `$HOME`.

@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { composition, entry, everyStep } from "../support/composition";
 import {
   DESKTOP_LAUNCH_RESULT_PREFIX,
   DESKTOP_STARTUP_FAILURE_PREFIX,
@@ -326,29 +326,37 @@ describe("desktop startup failure boundary", () => {
   });
 
   it("probes the profile schema before the instance lock, stage marker and any admission", () => {
-    // Order is the contract. main.ts cannot be started in a unit test, so this
-    // reads the real source: the probe runs at module level before the first
-    // userData writer, and main() rethrows its result before anything else.
-    const source = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
-    const probe = source.indexOf("refuseProfileNewerThanBuild(statePaths()");
-    expect(probe).toBeGreaterThan(0);
-    for (const write of [
-      "createStartupStage(",
-      "requestSingleInstanceLock(",
-      "createQuitTrace(",
-      "createStartup(",
-      "startup.admit",
-    ]) {
-      const at = source.indexOf(write);
-      expect(at, write).toBeGreaterThan(0);
-      expect(probe, write).toBeLessThan(at);
-    }
-    // A top-level throw is reported by desktop-entry's handled import; it must
-    // not sit inside main() or behind a stored result.
-    expect(probe).toBeLessThan(
-      source.indexOf("async function main(quitSignals"),
+    // Order is the contract. The entry cannot be started in a unit test, so
+    // this reads the real source: the probe runs while the host is composed,
+    // before the first userData writer, and nothing stores its result.
+    const at = (source: string, text: string) => {
+      const index = source.indexOf(text);
+      expect(index, text).toBeGreaterThan(0);
+      return index;
+    };
+    const shell = composition("shell");
+    expect(at(shell, "refuseProfileNewerThanBuild(statePaths()")).toBeLessThan(
+      at(shell, "createStartupStage("),
     );
-    expect(source).not.toContain("profileRefusal");
+    expect(composition("host")).toContain(
+      "const shell: ShellStep = composeShell(",
+    );
+    const main = entry();
+    expect(at(main, "composeDesktopHost({")).toBeLessThan(
+      at(main, "requestSingleInstanceLock("),
+    );
+    // The Quit trace and the startup owner are built by the run alone.
+    const startup = composition("startup");
+    at(startup, "traceStartupQuit({");
+    at(startup, "createStartup(");
+    at(startup, "startup.admit");
+    const host = composition("host");
+    expect(at(host, "composeShell(base,")).toBeLessThan(
+      at(host, "startDesktop("),
+    );
+    // A top-level throw is reported by desktop-entry's handled import.
+    expect(shell).not.toMatch(/\btry\b/);
+    expect(everyStep()).not.toContain("profileRefusal");
   });
 
   describe("first-launch adoption failures reach the user", () => {

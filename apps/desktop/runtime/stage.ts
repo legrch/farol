@@ -100,3 +100,16 @@ export function createStartupStage(
     }
   };
 }
+
+/** The E2E startup hold, marked on both sides so a test can see it. */
+export async function holdStartup(
+  delayMs: number,
+  stage: (stage: StartupStage) => void,
+  wait: (delayMs: number) => Promise<unknown>,
+): Promise<void> {
+  if (delayMs > 0) {
+    stage("before-delay");
+    await wait(delayMs);
+    stage("delay-complete");
+  }
+}

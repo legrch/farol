@@ -1,4 +1,5 @@
 import { signInCells } from "../../apps/desktop/host/state";
+import { startupRouteOptions } from "../../apps/desktop/chat/route.ts";
 import { admissionFixture } from "../support/desktop-admission";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
 import fs from "node:fs";
@@ -18,14 +19,11 @@ import { navigationHost } from "../support/navigation-host.ts";
 import { signInOutcomeRecorder } from "../../apps/desktop/chat/outcome.ts";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt.ts";
 
-// Actual host code with injected route mechanics. The ChatGPT command handler
-// is the production module; the sign-in return is the real recorder; the other
-// callbacks and navigation functions are sliced from main.ts. No browser, network, state writer, credential, provider or
-// shared build output participates.
-const source = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
-const tree = parse(source, { sourceType: "module", plugins: ["typescript"] });
-// configureProduct is the configuration dispatch's own function now; main only
-// keeps a wrapper under the same name.
+// Actual host code with injected route mechanics. The ChatGPT command handler,
+// the sign-in return recorder, the retained route's callbacks and the layout
+// functions are the production modules; configureProduct is sliced from the
+// configuration dispatch. No browser, network, state writer, credential,
+// provider or shared build output participates.
 const dispatchSource = fs.readFileSync(
   "apps/desktop/configuration/dispatch.ts",
   "utf8",
@@ -35,7 +33,6 @@ const dispatchTree = parse(dispatchSource, {
   plugins: ["typescript"],
 });
 const continuityFunctions = new Map();
-const continuityCallbacks = new Map();
 function visitDispatch(node) {
   if (
     node.type === "FunctionDeclaration" &&
@@ -51,22 +48,6 @@ function visitDispatch(node) {
     } else if (value?.type) visitDispatch(value);
   }
 }
-function visit(node) {
-  if (
-    node.type === "ObjectProperty" &&
-    ["onLoadStateChanged", "onSignInOutcome"].includes(node.key?.name)
-  )
-    continuityCallbacks.set(
-      node.key.name,
-      source.slice(node.value.start, node.value.end),
-    );
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) {
-      for (const child of value) if (child?.type) visit(child);
-    } else if (value?.type) visit(value);
-  }
-}
-visit(tree);
 visitDispatch(dispatchTree);
 const buildId = "3".repeat(64);
 const observationId = "11111111-1111-4111-8111-111111111111";
@@ -396,18 +377,53 @@ function continuityHarness(width = 1180, height = 760) {
   );
   const code = `
     ${[...continuityFunctions.values()].join("\n")}
-    ({ layout: currentSurfaceLayout, apply: applyLayout,
-      load: ${continuityCallbacks.get("onLoadStateChanged")},
-      outcome: ${continuityCallbacks.get("onSignInOutcome")} })`;
+    ({ layout: currentSurfaceLayout, apply: applyLayout })`;
   const api = vm.runInNewContext(
     stripTypeScriptTypes(code),
     admissionFixture(context),
   );
+  // The callbacks startup gives the one retained route, over the same state.
+  const route = startupRouteOptions({
+    homeUrl: "https://home.invalid/",
+    initialUrl: "https://home.invalid/",
+    e2eOrigin: null,
+    e2eLane: false,
+    environment: "preview",
+    window: () => context.window ?? null,
+    presentation: () => ({}),
+    embedded: () => context.embeddedBrowserEnabled(),
+    signInSurfaceFactory: () => undefined,
+    signInOutcome: signIn.outcome,
+    openGeneration: signIn.openGeneration,
+    recordSignInOutcome: (generation, status) =>
+      context.recordChatGptSignInOutcome(generation, status),
+    blocked: context.chatGptSignInBlocked,
+    applyLayout: () => context.applyLayout(),
+    writeError: () => {},
+  });
+  api.load = route.onLoadStateChanged;
+  api.outcome = route.onSignInOutcome;
   api.command = (kind) => handler.configureAdmittedChatgpt({ kind });
   return { context, view, api };
 }
 
 describe("retained sign-in host continuity", () => {
+  it("lends the retained route the host's own owners at startup", () => {
+    const step = fs
+      .readFileSync("apps/desktop/boot/recover.ts", "utf8")
+      .replace(/\s+/g, " ");
+    for (const port of [
+      "window: cells.view.window.get,",
+      "embedded: base.embeddedBrowserEnabled,",
+      "signInOutcome: cells.signIn.outcome,",
+      "openGeneration: cells.signIn.openGeneration,",
+      "recordSignInOutcome: done.recordChatGptSignInOutcome,",
+      "blocked: done.chatGptSignInBlocked,",
+      "applyLayout: done.applyLayout,",
+    ])
+      expect(step).toContain(` ${port}`);
+  });
+
   it("does not compete with renderer destination on open, return or outcome", async () => {
     const { context: c, api } = continuityHarness();
     await api.command("chatgpt.open-sign-in");

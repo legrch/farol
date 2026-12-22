@@ -2,6 +2,8 @@ import { admissionFixture } from "../support/desktop-admission";
 import type { BrowserWindow } from "electron";
 import { windowHost } from "../support/window-host";
 import { readFileSync } from "node:fs";
+import { startupRouteOptions } from "../../apps/desktop/chat/route";
+import { channels } from "../../src/pkg/ipc/channels";
 import { stripTypeScriptTypes } from "node:module";
 import vm from "node:vm";
 import { parse } from "@babel/parser";
@@ -304,41 +306,15 @@ const callbackNames = [
   "openLiveTaskSurface",
 ] as const;
 // The layout and focus functions come from the navigation module; the
-// extracted main.ts callbacks call them under the names main.ts binds.
+// extracted callbacks call them under the names the composition binds.
 const navigationNames = [
   "currentSurfaceLayout",
   "applyLayout",
   "applyRendererLayout",
   "focusForLayout",
 ] as const;
-const source = readFileSync(
-  new URL("../../src/apps/desktop/main.ts", import.meta.url),
-  "utf8",
-);
-const nodes = parse(source, { sourceType: "module", plugins: ["typescript"] })
-  .program.body;
-let routeLoadCallback = "";
-function findRouteLoadCallback(node: unknown): void {
-  if (typeof node !== "object" || node === null) return;
-  const value = node as Record<string, unknown>;
-  if (
-    value.type === "ObjectProperty" &&
-    (value.key as { name?: string } | undefined)?.name === "onLoadStateChanged"
-  ) {
-    const callback = value.value as { start: number; end: number };
-    routeLoadCallback = stripTypeScriptTypes(
-      source.slice(callback.start, callback.end),
-    );
-  }
-  for (const child of Object.values(value)) {
-    if (Array.isArray(child)) child.forEach(findRouteLoadCallback);
-    else if (typeof child === "object") findRouteLoadCallback(child);
-  }
-}
-nodes.forEach(findRouteLoadCallback);
-if (!routeLoadCallback) throw Error("MISSING_ROUTE_LOAD_CALLBACK");
 // The surface load moved out of main into the task surface factory; its
-// function is read from there under the name main binds.
+// function is read from there under the name the composition binds.
 const surfaceSource = readFileSync(
   new URL("../../apps/desktop/task/surface.ts", import.meta.url),
   "utf8",
@@ -412,7 +388,7 @@ function desktopFixture() {
     windowPresentationReady: true,
     stopStreams: () => f.events.push("stop-streams"),
     SIGN_IN_SURFACE_ID: "sign-in",
-    channels: { browserRouteState: "fixture-route" },
+    channels,
     embeddedBrowserEnabled: () => true,
     deriveSurfaceLayout,
     preventEmbeddedWindowDrag,
@@ -448,7 +424,7 @@ function desktopFixture() {
   const windows = windowHost(context);
   Object.assign(context, windows);
   const api = vm.runInNewContext(
-    `${callbacks}\n({${[...callbackNames, ...navigationNames].join(",")}, onLoadStateChanged: ${routeLoadCallback}})`,
+    `${callbacks}\n({${[...callbackNames, ...navigationNames].join(",")}})`,
     admissionFixture(context),
   ) as {
     applyLayout(): void;
@@ -473,6 +449,24 @@ function desktopFixture() {
       destroy(): void;
     };
   };
+  // The load callback startup gives the retained route, over the same owners.
+  api.onLoadStateChanged = startupRouteOptions({
+    homeUrl: "https://home.invalid/",
+    initialUrl: "https://home.invalid/",
+    e2eOrigin: null,
+    e2eLane: false,
+    environment: "preview",
+    window: () => context.window as never,
+    presentation: () => ({}),
+    embedded: () => context.embeddedBrowserEnabled(),
+    signInSurfaceFactory: () => undefined as never,
+    signInOutcome: { set: () => undefined },
+    openGeneration: { take: () => null },
+    recordSignInOutcome: () => undefined,
+    blocked: { record: () => undefined },
+    applyLayout: () => layout.applyLayout(),
+    writeError: () => undefined,
+  }).onLoadStateChanged!;
   windows.bindWindowLifetime(context.window as unknown as BrowserWindow);
   return { ...f, context, api, taskViews, taskViewKinds };
 }
@@ -546,7 +540,7 @@ describe("desktop layout attachment integration (source callbacks + fake host)",
       const send = vi.spyOn(f.host.webContents, "send");
       f.api.onLoadStateChanged(state);
       expect(f.context.browserHomeSurfaceOpen).toBe(true);
-      expect(send).toHaveBeenCalledWith("fixture-route", {
+      expect(send).toHaveBeenCalledWith(channels.browserRouteState, {
         state,
       });
       expect(f.view.webContents.destroyed).toBe(false);
