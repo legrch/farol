@@ -28,7 +28,7 @@ func (e *Failure) Uncertain() bool { return e.uncertain }
 // value is one of them, and nil means that none is.
 func Fail(interrupted func(error) bool, uncertain bool, causes ...error) error {
 	pending := append([]error(nil), causes...)
-	for remaining := 128; !uncertain && len(pending) > 0; remaining-- {
+	for remaining := budget; !uncertain && len(pending) > 0; remaining-- {
 		if remaining == 0 {
 			uncertain = true
 			break
