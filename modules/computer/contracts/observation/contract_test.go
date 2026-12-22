@@ -67,3 +67,12 @@ func TestErrorsAreSanitizedAndNeverRetry(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedNilServiceIsUnavailable(t *testing.T) {
+	var missing *svc.Service
+	response, err := New(missing).Assess(context.Background(), Request{Settlement: string(domain.Settled)})
+	var f *Failure
+	if response != nil || !errors.As(err, &f) || f.Code != "WORKSPACE_IDENTITY_UNAVAILABLE" || f.Retry != "never" {
+		t.Fatal(response, err)
+	}
+}
