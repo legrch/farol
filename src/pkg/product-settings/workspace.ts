@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { workspaceContinuitySchema } from "./workspace-continuity.ts";
+import { workspaceContinuitySchema } from "./continuity.ts";
 import {
   CanonicalAbsolutePathSchema,
   CanonicalTimestampSchema,

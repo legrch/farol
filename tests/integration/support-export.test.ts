@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import { createHash } from "node:crypto";
 import { OperationsStore } from "../../apps/desktop/operations/store";
-import { supportOperationMetadata } from "../../apps/desktop/operations/support-projection";
+import { supportOperationMetadata } from "../../apps/desktop/operations/support";
 import type { OperationEntry } from "../../apps/desktop/renderer/operations-contract";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";

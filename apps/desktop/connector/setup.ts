@@ -7,7 +7,7 @@ import {
   connectorSetupStepResult,
   type ConnectorSetupIdentity,
 } from "../../../src/pkg/product-settings/connector-setup-receipt";
-import { createConnectorSaveAndConnect } from "../connector-save-and-connect";
+import { createConnectorSaveAndConnect } from "./connect";
 
 type Ports = Readonly<{
   // The composition root owns the reservation throughout this entire call.

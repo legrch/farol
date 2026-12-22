@@ -30,7 +30,7 @@ import {
 } from "../../src/modules/computer/infra/native/readonly";
 import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
-import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/in-memory-computer-approvals";
+import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
 import { rootIdentityOf } from "../fixtures/root-identity";
 
 const roots: string[] = [];

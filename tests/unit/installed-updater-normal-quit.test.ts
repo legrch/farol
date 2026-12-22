@@ -5,7 +5,7 @@ import {
   type ReadyUpdate,
   type UpdateHandoff,
 } from "../../src/modules/release/app/installed";
-import { parseInstallOnQuitPreference } from "../../src/modules/release/domain/installed-update";
+import { parseInstallOnQuitPreference } from "../../src/modules/release/domain/installed";
 import {
   InstallOnQuitPreferenceSchema,
   InstallOnQuitPreferenceResultSchema,
@@ -18,7 +18,7 @@ import {
   type InstallOnQuitPreferenceResult,
   type NormalQuitUpdateRequest,
   type NormalQuitUpdateReceipt,
-} from "../../src/modules/release/contract/installed-update";
+} from "../../src/modules/release/contract/installed";
 
 // Port-only fixture. No real filesystem, helper, Electron, profile or provider.
 const staged: ReadyUpdate = {

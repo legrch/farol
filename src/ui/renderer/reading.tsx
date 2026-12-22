@@ -13,7 +13,7 @@ import {
 import {
   ReadConversationPromptSchema,
   type ReadConversationView,
-} from "../../pkg/product-settings/chat-conversation";
+} from "../../pkg/product-settings/conversation";
 
 export type ReadConversationProps = Readonly<{
   title?: string;

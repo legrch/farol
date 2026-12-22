@@ -1,5 +1,5 @@
 import type { BackendLifecycleObservation } from "../bridge/client";
-import type { QualificationObservation } from "../bridge/qualification-metrics";
+import type { QualificationObservation } from "../bridge/metrics";
 import type { OperationsStore } from "../operations/store";
 import type { ConnectorRuntimeLifecycleObservation } from "../connector/runtime";
 

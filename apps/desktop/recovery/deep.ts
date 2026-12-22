@@ -2,7 +2,7 @@ import {
   PrivateChatGptTaskJournal,
   type ChatGptTaskJournalRecord,
 } from "../../../src/apps/desktop/chatgpt/journal";
-import { readFlatDeepTestRecords } from "../../../src/apps/desktop/legacy-activation-obligations";
+import { readFlatDeepTestRecords } from "../update/obligations";
 
 /** Reconcile only this feature's own named attempts, never the legacy journal. */
 export async function recoverDeepTestAttempts(

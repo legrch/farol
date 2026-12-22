@@ -16,14 +16,14 @@ import { z } from "zod";
 import {
   RetiredReplyQuerySchema,
   RetiredReplyResponseSchema,
-} from "../../../apps/desktop/renderer/retired-replies-contract";
+} from "../../../apps/desktop/renderer/replies";
 import {
   ChatHistoryQuerySchema,
   ChatHistoryReplySchema,
   type ChatHistoryQuery,
   type ChatHistoryReply,
   type ChatHistoryContext,
-} from "../../pkg/ipc/chat-history";
+} from "../../pkg/ipc/history";
 import { adoptReadConversation } from "./read-conversation-state";
 import {
   appendActivity,
@@ -84,7 +84,7 @@ import {
   ProductTaskCommandResultSchema,
   ProductTasksStateSchema,
 } from "../../modules/chat/contract/product-task";
-import { InstalledUpdateViewSchema } from "../../modules/release/contract/installed-update";
+import { InstalledUpdateViewSchema } from "../../modules/release/contract/installed";
 import { ClientEventSchema } from "../../modules/chat/contract/events";
 import {
   ShellActionSchema,

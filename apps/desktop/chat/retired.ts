@@ -1,11 +1,11 @@
 import {
   sameHistoryContext,
   type ChatHistoryContext,
-} from "../../../src/pkg/ipc/chat-history";
+} from "../../../src/pkg/ipc/history";
 import {
   RetiredReplyRequestSchema,
   RetiredReplyResponseSchema,
-} from "../renderer/retired-replies-contract";
+} from "../renderer/replies";
 import type { RecoveryArchiveReader } from "../recovery/archive";
 
 export type RetiredReplyHost = Readonly<{

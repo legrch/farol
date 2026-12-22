@@ -3,7 +3,7 @@ import {
   type OperationWorkspaceLabels,
 } from "../../../apps/desktop/operations/target";
 import { type OperationsSnapshot } from "../../../apps/desktop/renderer/operations-contract";
-import { supportOperationMetadata } from "../../../apps/desktop/operations/support-projection";
+import { supportOperationMetadata } from "../../../apps/desktop/operations/support";
 import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants, type Stats } from "node:fs";
 import fs from "node:fs/promises";

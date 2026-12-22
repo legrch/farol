@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ReadConversationView } from "../../../src/pkg/product-settings/chat-conversation";
+import type { ReadConversationView } from "../../../src/pkg/product-settings/conversation";
 import type { ConnectorSetupReceipt } from "../../../src/pkg/product-settings/connector-setup-receipt";
 import type {
   ProductConfigurationCommand,

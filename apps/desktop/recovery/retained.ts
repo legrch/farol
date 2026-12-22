@@ -2,7 +2,7 @@ import { constants, type BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { LEGACY_PREPARATION_ARCHIVE_NAME } from "../../../src/apps/desktop/chatgpt-task-journal-record";
+import { LEGACY_PREPARATION_ARCHIVE_NAME } from "../../../src/apps/desktop/chatgpt/record";
 
 const FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const MAX_ENTRIES = 2057;

@@ -1,7 +1,7 @@
 import {
   InstalledUpdateViewSchema,
   updateOutcomeUnresolved,
-} from "../../../../src/modules/release/contract/installed-update";
+} from "../../../../src/modules/release/contract/installed";
 import type {
   Intent,
   PreloadApi,

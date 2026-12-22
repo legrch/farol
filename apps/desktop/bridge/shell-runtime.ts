@@ -7,7 +7,7 @@ import {
   qualificationMetrics,
   type QualificationObserver,
   type QualificationResult,
-} from "./qualification-metrics.ts";
+} from "./metrics.ts";
 import { parseShellSupportDeclaration } from "./support.ts";
 
 const runtimeRelative = "Contents/Frameworks/Electron Runtime.app";

@@ -2,14 +2,14 @@ import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { Shell } from "../../src/ui/renderer/shell";
-import { UpdateNotice } from "../../src/ui/renderer/update-notice";
+import { UpdateNotice } from "../../src/ui/renderer/notice";
 import { Services } from "../../src/ui/renderer/services";
 import { WindowController } from "../../src/ui/renderer/controller";
-import type { InstalledUpdateView } from "../../src/modules/release/contract/installed-update";
+import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import {
   InstalledUpdateCommandSchema,
   InstalledUpdateViewSchema,
-} from "../../src/modules/release/contract/installed-update";
+} from "../../src/modules/release/contract/installed";
 import { bootstrap, fixture, deferred } from "./fixture";
 
 (

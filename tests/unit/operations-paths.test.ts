@@ -54,7 +54,7 @@ vi.mock("../../apps/desktop/bridge/connector-launch", () => ({
     },
   }),
 }));
-vi.mock("../../apps/desktop/bridge/connector-client", () => ({
+vi.mock("../../apps/desktop/bridge/connector", () => ({
   SocketConnectorClient: class {
     verifiedContext = { profileId: "profile", backendGeneration: "backend" };
     terminal = { reason: "closed", submittedEffectCount: 0 };

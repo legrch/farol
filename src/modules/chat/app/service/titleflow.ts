@@ -9,7 +9,7 @@ import {
   validWorkspace,
 } from "./handoffvalidation";
 import { titleBindingChanged, titleReplay } from "./recordbinding";
-import { resolveCodexProjectCatalogue } from "./resolve-codex-project-catalogue";
+import { resolveCodexProjectCatalogue } from "./projects";
 import { boundTitleName } from "./threadbinding";
 import { threadReadParams } from "./turnrequest";
 

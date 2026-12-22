@@ -5,7 +5,7 @@ import { ChatDirect } from "./direct";
 import { ChatReadonly } from "./readonly";
 import { WindowController } from "./controller";
 import { conversationDraftKey } from "./conversation-draft";
-import type { ReadConversationView } from "../../pkg/product-settings/chat-conversation";
+import type { ReadConversationView } from "../../pkg/product-settings/conversation";
 import { bootstrap, deferred, fixture } from "../../../tests/renderer/fixture";
 
 // Real renderer/controller, mocked IPC replies only. No host, provider, browser,

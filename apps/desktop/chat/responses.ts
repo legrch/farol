@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import type { ChatBridge } from "../bridge/chat.ts";
-import type { ChatCallerBridge } from "../bridge/chat-caller.ts";
+import type { ChatCallerBridge } from "../bridge/caller.ts";
 import { BridgeError } from "../bridge/client.ts";
 import {
   validate,
@@ -14,7 +14,7 @@ import {
   type ChatCallerScope,
   type Json,
 } from "../bridge/wire.ts";
-import { writeGoCallerDelivery } from "../go-chat-caller-delivery.ts";
+import { writeGoCallerDelivery } from "./delivery.ts";
 import type {
   CodexCallerRelayRuntime,
   CodexCallerRelayTurn,

@@ -8,13 +8,13 @@ import {
   LIVE_TASK_FILE_NAME,
   MAX_LIVE_TASK_BYTES,
   liveTaskRecordSchemas,
-} from "../../../src/apps/desktop/live-task-record";
+} from "./record";
 
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 const CLOSE_ON_EXEC =
   (fsConstants as typeof fsConstants & { O_CLOEXEC?: number }).O_CLOEXEC ?? 0;
 
-// The record shape lives in `live-task-record.ts` so the promotion reader
+// The record shape lives in `task/record.ts` so the promotion reader
 // validates this file against the very definition this store writes; the
 // store passes the one shared `ProductTaskSchema` and keeps the result.
 const { storedTask, record: recordSchema } =

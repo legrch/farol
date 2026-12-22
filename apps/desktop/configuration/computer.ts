@@ -14,7 +14,7 @@ import {
 } from "../../../src/apps/desktop/workspace-edit";
 import type { PendingWorkspaceEdit } from "../../../src/apps/desktop/workspace-edit";
 import { readGoWorkspaceSnapshot } from "../core/workspace";
-import { withSettingsEditLease } from "../with-settings-edit-lease";
+import { withSettingsEditLease } from "./lease";
 
 import {
   ProductConfigurationResultSchema,

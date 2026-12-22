@@ -166,6 +166,11 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/computer-mcp/main.ts",
+      "detail": "Imports module internals: src/modules/computer/infra/repo/approvals.ts"
+    },
+    {
+      "code": "TS_APP_MODULE_INTERNAL",
+      "file": "apps/desktop/computer-mcp/main.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/current-owner-computer-approvals.ts"
     },
     {
@@ -176,12 +181,12 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-computer-approvals.ts"
+      "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
+      "file": "apps/desktop/configuration/directory.ts",
+      "detail": "Imports module internals: src/modules/computer/app/port/readonly.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -221,7 +226,7 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/host/workspaces.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/identity-bound-workspaces.ts"
+      "detail": "Imports module internals: src/modules/computer/infra/repo/workspaces.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -336,12 +341,12 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
+      "detail": "Imports module internals: src/modules/computer/infra/repo/approvals.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-computer-approvals.ts"
+      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -381,17 +386,17 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/domain/github-version.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/domain/github.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/domain/predecessor.ts"
+    },
+    {
+      "code": "TS_APP_MODULE_INTERNAL",
+      "file": "apps/desktop/update/runtime.ts",
+      "detail": "Imports module internals: src/modules/release/domain/version.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -502,11 +507,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/codex-task-route-error.ts",
       "detail": "Imports module internals: src/modules/chat/infra/native/proxy.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/go-settings-workspace.ts",
-      "detail": "Imports module internals: src/modules/computer/app/port/readonly.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -726,12 +726,12 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
+      "detail": "Imports module internals: src/modules/computer/infra/repo/approvals.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-computer-approvals.ts"
+      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -750,26 +750,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/chat-caller.ts",
-      "detail": "File name is not one lowercase word: chat-caller"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/chat-history.ts",
-      "detail": "File name is not one lowercase word: chat-history"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/connection-check.ts",
-      "detail": "File name is not one lowercase word: connection-check"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/connector-client.ts",
-      "detail": "File name is not one lowercase word: connector-client"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File name is not one lowercase word: connector-host"
     },
@@ -785,33 +765,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/desktop-artifact.ts",
-      "detail": "File name is not one lowercase word: desktop-artifact"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/e2e-window-bootstrap.ts",
-      "detail": "File name is not one lowercase word: e2e-window-bootstrap"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/e2e-window-observer.ts",
       "detail": "File name is not one lowercase word: e2e-window-observer"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/original-stop.ts",
-      "detail": "File name is not one lowercase word: original-stop"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/qualification-metrics.ts",
-      "detail": "File name is not one lowercase word: qualification-metrics"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/read-conversation.ts",
-      "detail": "File name is not one lowercase word: read-conversation"
     },
     {
       "code": "TS_FILE_WORD",
@@ -830,18 +785,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/connector-save-and-connect.ts",
-      "detail": "File name is not one lowercase word: connector-save-and-connect"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/dev-core-layout.ts",
       "detail": "File name is not one lowercase word: dev-core-layout"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/go-chat-caller-delivery.ts",
-      "detail": "File name is not one lowercase word: go-chat-caller-delivery"
     },
     {
       "code": "TS_FILE_WORD",
@@ -855,23 +800,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/operations/support-projection.ts",
-      "detail": "File name is not one lowercase word: support-projection"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/owner-stop-presentation.ts",
       "detail": "File name is not one lowercase word: owner-stop-presentation"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/read-account-confirmation.ts",
-      "detail": "File name is not one lowercase word: read-account-confirmation"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/read-conversation-projection.ts",
-      "detail": "File name is not one lowercase word: read-conversation-projection"
     },
     {
       "code": "TS_FILE_WORD",
@@ -915,26 +845,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/renderer/retired-replies-contract.ts",
-      "detail": "File name is not one lowercase word: retired-replies-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/renderer/self-test-contract.ts",
-      "detail": "File name is not one lowercase word: self-test-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/renderer/setup-walkthrough.tsx",
-      "detail": "File name is not one lowercase word: setup-walkthrough"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/renderer/sidebar-presentation.ts",
-      "detail": "File name is not one lowercase word: sidebar-presentation"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/tunnel-client-contract.ts",
       "detail": "File name is not one lowercase word: tunnel-client-contract"
     },
@@ -945,23 +855,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/with-settings-edit-lease.ts",
-      "detail": "File name is not one lowercase word: with-settings-edit-lease"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/chatgpt-journal-lease.ts",
-      "detail": "File name is not one lowercase word: chatgpt-journal-lease"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/chatgpt-model-observation.ts",
       "detail": "File name is not one lowercase word: chatgpt-model-observation"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/chatgpt-task-journal-record.ts",
-      "detail": "File name is not one lowercase word: chatgpt-task-journal-record"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1025,23 +920,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/go-settings-workspace.ts",
-      "detail": "File name is not one lowercase word: go-settings-workspace"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/installed-computer-drain.ts",
       "detail": "File name is not one lowercase word: installed-computer-drain"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/legacy-activation-obligations.ts",
-      "detail": "File name is not one lowercase word: legacy-activation-obligations"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/live-task-record.ts",
-      "detail": "File name is not one lowercase word: live-task-record"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1210,18 +1090,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/read-codex-task-history.ts",
-      "detail": "File name is not one lowercase word: read-codex-task-history"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/app/service/read-codex-thread-runtime.ts",
       "detail": "File name is not one lowercase word: read-codex-thread-runtime"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/resolve-codex-project-catalogue.ts",
-      "detail": "File name is not one lowercase word: resolve-codex-project-catalogue"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1267,11 +1137,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/chat/infra/native/admitted-codex-task-route.ts",
       "detail": "File name is not one lowercase word: admitted-codex-task-route"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/native/codex-proxy-websocket.ts",
-      "detail": "File name is not one lowercase word: codex-proxy-websocket"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1465,18 +1330,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/identity-bound-workspaces.ts",
-      "detail": "File name is not one lowercase word: identity-bound-workspaces"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File name is not one lowercase word: in-memory-authorities"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/in-memory-computer-approvals.ts",
-      "detail": "File name is not one lowercase word: in-memory-computer-approvals"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1495,43 +1350,13 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/release/contract/installed-update.ts",
-      "detail": "File name is not one lowercase word: installed-update"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/release/domain/github-version.ts",
-      "detail": "File name is not one lowercase word: github-version"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/release/domain/installed-update.ts",
-      "detail": "File name is not one lowercase word: installed-update"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/pkg/async/deferred-gate.ts",
       "detail": "File name is not one lowercase word: deferred-gate"
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/pkg/ipc/chat-history.ts",
-      "detail": "File name is not one lowercase word: chat-history"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/kernel/infra/core-artifact.ts",
-      "detail": "File name is not one lowercase word: core-artifact"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/pkg/kernel/infra/system-clock.ts",
       "detail": "File name is not one lowercase word: system-clock"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/product-settings/chat-conversation.ts",
-      "detail": "File name is not one lowercase word: chat-conversation"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1545,18 +1370,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/pkg/product-settings/connector-uncertainty.ts",
-      "detail": "File name is not one lowercase word: connector-uncertainty"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/pkg/product-settings/setup-entry.ts",
       "detail": "File name is not one lowercase word: setup-entry"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/product-settings/workspace-continuity.ts",
-      "detail": "File name is not one lowercase word: workspace-continuity"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1567,11 +1382,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/ui/about-panel-document.ts",
       "detail": "File name is not one lowercase word: about-panel-document"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/automatic-update-choice.tsx",
-      "detail": "File name is not one lowercase word: automatic-update-choice"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1625,18 +1435,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/update-download.tsx",
-      "detail": "File name is not one lowercase word: update-download"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/ui/renderer/update-eligibility.ts",
       "detail": "File name is not one lowercase word: update-eligibility"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/update-notice.tsx",
-      "detail": "File name is not one lowercase word: update-notice"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1795,26 +1595,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/chat-caller.ts",
-      "detail": "File with behavior has no co-located test: chat-caller.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/chat-history.ts",
-      "detail": "File with behavior has no co-located test: chat-history.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/connection-check.ts",
-      "detail": "File with behavior has no co-located test: connection-check.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/connector-client.ts",
-      "detail": "File with behavior has no co-located test: connector-client.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File with behavior has no co-located test: connector-host.test.ts"
     },
@@ -1830,38 +1610,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/desktop-artifact.ts",
-      "detail": "File with behavior has no co-located test: desktop-artifact.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/e2e-window-bootstrap.ts",
-      "detail": "File with behavior has no co-located test: e2e-window-bootstrap.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/bridge/e2e-window-observer.ts",
       "detail": "File with behavior has no co-located test: e2e-window-observer.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/frame.ts",
-      "detail": "File with behavior has no co-located test: frame.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/original-stop.ts",
-      "detail": "File with behavior has no co-located test: original-stop.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/qualification-metrics.ts",
-      "detail": "File with behavior has no co-located test: qualification-metrics.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/read-conversation.ts",
-      "detail": "File with behavior has no co-located test: read-conversation.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1885,18 +1635,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/connector-save-and-connect.ts",
-      "detail": "File with behavior has no co-located test: connector-save-and-connect.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/dev-core-layout.ts",
       "detail": "File with behavior has no co-located test: dev-core-layout.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/go-chat-caller-delivery.ts",
-      "detail": "File with behavior has no co-located test: go-chat-caller-delivery.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1920,11 +1660,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/paths.ts",
-      "detail": "File with behavior has no co-located test: paths.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/operations/recorder.ts",
       "detail": "File with behavior has no co-located test: recorder.test.ts"
     },
@@ -1935,33 +1670,13 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/support-projection.ts",
-      "detail": "File with behavior has no co-located test: support-projection.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/operations/target.ts",
       "detail": "File with behavior has no co-located test: target.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/updater.ts",
-      "detail": "File with behavior has no co-located test: updater.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/owner-stop-presentation.ts",
       "detail": "File with behavior has no co-located test: owner-stop-presentation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/read-account-confirmation.ts",
-      "detail": "File with behavior has no co-located test: read-account-confirmation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/read-conversation-projection.ts",
-      "detail": "File with behavior has no co-located test: read-conversation-projection.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2005,36 +1720,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/recovery/archive.tsx",
-      "detail": "File with behavior has no co-located test: archive.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/recovery/contract.ts",
-      "detail": "File with behavior has no co-located test: contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/retired-replies-contract.ts",
-      "detail": "File with behavior has no co-located test: retired-replies-contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/self-test-contract.ts",
-      "detail": "File with behavior has no co-located test: self-test-contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/setup-walkthrough.tsx",
-      "detail": "File with behavior has no co-located test: setup-walkthrough.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/sidebar-presentation.ts",
-      "detail": "File with behavior has no co-located test: sidebar-presentation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/renderer/updates/contract.ts",
       "detail": "File with behavior has no co-located test: contract.test.ts"
     },
@@ -2055,23 +1740,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/with-settings-edit-lease.ts",
-      "detail": "File with behavior has no co-located test: with-settings-edit-lease.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/chatgpt-journal-lease.ts",
-      "detail": "File with behavior has no co-located test: chatgpt-journal-lease.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/chatgpt-model-observation.ts",
       "detail": "File with behavior has no co-located test: chatgpt-model-observation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/chatgpt-task-journal-record.ts",
-      "detail": "File with behavior has no co-located test: chatgpt-task-journal-record.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2135,23 +1805,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/go-settings-workspace.ts",
-      "detail": "File with behavior has no co-located test: go-settings-workspace.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/installed-computer-drain.ts",
       "detail": "File with behavior has no co-located test: installed-computer-drain.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/legacy-activation-obligations.ts",
-      "detail": "File with behavior has no co-located test: legacy-activation-obligations.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/live-task-record.ts",
-      "detail": "File with behavior has no co-located test: live-task-record.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2315,18 +1970,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/read-codex-task-history.ts",
-      "detail": "File with behavior has no co-located test: read-codex-task-history.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/app/service/read-codex-thread-runtime.ts",
       "detail": "File with behavior has no co-located test: read-codex-thread-runtime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/resolve-codex-project-catalogue.ts",
-      "detail": "File with behavior has no co-located test: resolve-codex-project-catalogue.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2377,11 +2022,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/native/admitted-codex-task-route.ts",
       "detail": "File with behavior has no co-located test: admitted-codex-task-route.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/native/codex-proxy-websocket.ts",
-      "detail": "File with behavior has no co-located test: codex-proxy-websocket.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2565,18 +2205,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/identity-bound-workspaces.ts",
-      "detail": "File with behavior has no co-located test: identity-bound-workspaces.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File with behavior has no co-located test: in-memory-authorities.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/in-memory-computer-approvals.ts",
-      "detail": "File with behavior has no co-located test: in-memory-computer-approvals.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2595,21 +2225,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/release/contract/installed-update.ts",
-      "detail": "File with behavior has no co-located test: installed-update.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/release/domain/github-version.ts",
-      "detail": "File with behavior has no co-located test: github-version.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/release/domain/installed-update.ts",
-      "detail": "File with behavior has no co-located test: installed-update.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/pkg/artifact-tree-digest/digest.ts",
       "detail": "File with behavior has no co-located test: digest.test.ts"
     },
@@ -2620,38 +2235,13 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/pkg/build-info/identity.ts",
-      "detail": "File with behavior has no co-located test: identity.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/pkg/caller-relay/protocol.ts",
       "detail": "File with behavior has no co-located test: protocol.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/pkg/ipc/chat-history.ts",
-      "detail": "File with behavior has no co-located test: chat-history.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/kernel/domain/result.ts",
-      "detail": "File with behavior has no co-located test: result.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/kernel/infra/core-artifact.ts",
-      "detail": "File with behavior has no co-located test: core-artifact.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/pkg/kernel/infra/system-clock.ts",
       "detail": "File with behavior has no co-located test: system-clock.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/chat-conversation.ts",
-      "detail": "File with behavior has no co-located test: chat-conversation.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2665,23 +2255,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/connector-uncertainty.ts",
-      "detail": "File with behavior has no co-located test: connector-uncertainty.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/pkg/product-settings/setup-entry.ts",
       "detail": "File with behavior has no co-located test: setup-entry.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/workspace-continuity.ts",
-      "detail": "File with behavior has no co-located test: workspace-continuity.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/shell-layout/geometry.ts",
-      "detail": "File with behavior has no co-located test: geometry.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2692,16 +2267,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/about-panel-document.ts",
       "detail": "File with behavior has no co-located test: about-panel-document.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/automatic-update-choice.tsx",
-      "detail": "File with behavior has no co-located test: automatic-update-choice.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/boundary.tsx",
-      "detail": "File with behavior has no co-located test: boundary.test.tsx"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2745,11 +2310,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/services.tsx",
-      "detail": "File with behavior has no co-located test: services.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/setup-checklist.ts",
       "detail": "File with behavior has no co-located test: setup-checklist.test.ts"
     },
@@ -2765,11 +2325,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/setup.tsx",
-      "detail": "File with behavior has no co-located test: setup.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/shell.tsx",
       "detail": "File with behavior has no co-located test: shell.test.tsx"
     },
@@ -2780,18 +2335,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/update-download.tsx",
-      "detail": "File with behavior has no co-located test: update-download.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/update-eligibility.ts",
       "detail": "File with behavior has no co-located test: update-eligibility.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/update-notice.tsx",
-      "detail": "File with behavior has no co-located test: update-notice.test.tsx"
     },
     {
       "code": "TS_TEST_MISSING",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { InstalledUpdateView } from "../domain/installed-update";
+import type { InstalledUpdateView } from "../domain/installed";
 import {
   noticeAcknowledgeable,
   noticeBearing,

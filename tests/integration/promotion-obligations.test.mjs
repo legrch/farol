@@ -9,7 +9,7 @@ import {
   MAX_RUN_MARKER_BYTES,
   writeRunMarker,
 } from "../../src/apps/desktop/run-marker.ts";
-import { MAX_LIVE_TASK_BYTES } from "../../src/apps/desktop/live-task-record.ts";
+import { MAX_LIVE_TASK_BYTES } from "../../apps/desktop/task/record.ts";
 import {
   activationObligations,
   assertActivationDrained,

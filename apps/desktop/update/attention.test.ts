@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { InstalledUpdateView } from "../../../src/modules/release/contract/installed-update";
+import type { InstalledUpdateView } from "../../../src/modules/release/contract/installed";
 import { createUpdateDockAttention } from "./attention";
 
 const view = (phase: string, version = "1.2.3") =>

@@ -3,7 +3,7 @@ import {
   sameHistoryContext,
   type ChatHistoryQuery,
   type ChatHistoryReply,
-} from "../../pkg/ipc/chat-history";
+} from "../../pkg/ipc/history";
 import type { RendererFacade, WindowSnapshot } from "./contract";
 
 /** Explicit local reads only. Unmounting never ACKs, resumes or creates work. */

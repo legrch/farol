@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RendererFacade, WindowSnapshot } from "./contract";
 import { conversationDraftKey } from "./conversation-draft";
-import { ReadConversationPromptSchema } from "../../pkg/product-settings/chat-conversation";
+import { ReadConversationPromptSchema } from "../../pkg/product-settings/conversation";
 
 function fenced(snapshot: WindowSnapshot): boolean {
   return (
