@@ -15,6 +15,8 @@ const world = vi.hoisted(() => ({
   renameFails: false,
   deleted: [] as string[],
   openFails: false,
+  onOpen: null as null | (() => void),
+  onAdmit: null as null | (() => void),
   routeFails: false,
   idleOnOpen: false,
   // The registry's file of each root.
@@ -116,6 +118,9 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     admitRouteBTurn() {
       this.epoch += 1;
       world.log(`route admit ${this.name} epoch ${this.epoch}`);
+      // After the caller has begun its command.
+      if (world.onAdmit) queueMicrotask(world.onAdmit);
+      world.onAdmit = null;
     }
     pageTurnEpoch() {
       return this.epoch;
@@ -136,6 +141,8 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     }
     async open() {
       world.log(`route open ${this.name}`);
+      world.onOpen?.();
+      world.onOpen = null;
       if (world.idleOnOpen) {
         world.log(`page idle ${this.name}`);
         this.idle("idle");
@@ -337,6 +344,8 @@ beforeEach(() => {
     openFails: false,
     deleted: [],
     routeFails: false,
+    onOpen: null,
+    onAdmit: null,
     idleOnOpen: false,
     files: new Map(),
     lease: "free",
@@ -1123,6 +1132,33 @@ describe("the order of effects of the task state", () => {
       });
       expect(removed).not.toHaveBeenCalled();
       expect(world.deleted).toEqual([]);
+    },
+  );
+
+  // Quit clears the routes while a turn is being admitted: the turn is ended
+  // under the epoch its admission took, which is all Go accepts.
+  it.each(["first", "later"])(
+    "ends a %s turn whose route Quit disposed during its admission",
+    async (which) => {
+      const h = main(temporaryRoot());
+      await h.start();
+      if (which === "later") {
+        await h.turn("thread");
+        await h.settled("thread", "completed");
+      }
+      let sealing: Promise<void> | undefined;
+      const quit = () => {
+        h.tasks.stopTaskAdmission();
+        sealing = h.tasks.closeLiveTaskSaves(Date.now() + 5_000);
+        h.tasks.liveTaskRoutes.clear();
+      };
+      if (which === "first") world.onOpen = quit;
+      else world.onAdmit = quit;
+      await expect(h.turn("thread")).resolves.toMatchObject({ ok: false });
+      await sealing;
+      expect(h.tasks.taskOwner.state!.tasks[0]).toMatchObject({
+        lifecycle: "idle",
+      });
     },
   );
 

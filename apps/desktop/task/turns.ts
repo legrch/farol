@@ -14,9 +14,9 @@ export type TurnLifecyclePorts = Readonly<{
   surfaceFor: (threadId: string) => Promise<RouteBSurfaceAdmission>;
   // Puts an admitted turn in flight and ends it.
   owner: Pick<TaskOwner, "ref" | "launch" | "settle">;
-  // The task route's page-turn epoch, read now; null when the task has no
-  // route. Every admission of a turn advanced it, so a turn is known by it
-  // from the moment of its admission, not from the moment the admission ended.
+  // The page-turn epoch the thread's latest admission took; null before any.
+  // Every admission of a turn advanced its route's counter, so a turn is known
+  // by it from the moment of its admission, also once the route is disposed.
   epoch: (taskId: string) => number | null;
   // The route stops waiting for the turn an admission advanced it for: the
   // admission was refused, or the turn settled (also one that never ran).
@@ -54,12 +54,11 @@ export function createTurnLifecycle(ports: TurnLifecyclePorts): TurnLifecycle {
     // A first turn Quit caught during its admission was never launched.
     const task = turn?.task ?? ports.owner.ref(threadId);
     if (!task) return;
-    // A route Quit disposed has no epoch left to read: the launched one does.
     // The owner surfaces its own failed save, and the turn has ended either
     // way, so the answer changes nothing here.
     void ports.owner.settle(
       task,
-      ports.epoch(threadId) ?? turn?.epoch ?? 0,
+      turn?.epoch ?? ports.epoch(threadId) ?? 0,
       state === "outcome_unknown" ? "outcome_unknown" : "completed",
     );
   };

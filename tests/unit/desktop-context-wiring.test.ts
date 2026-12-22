@@ -156,7 +156,7 @@ describe("Route B and context host wiring in main", () => {
       " contextBinding: thread.contextHost.binding,",
     );
     expect(threadFlat).toContain(
-      " admitTask: (threadId) => contextHost.admitRouteBTask(threadId),",
+      " return contextHost.admitRouteBTask(threadId); },",
     );
   });
 
