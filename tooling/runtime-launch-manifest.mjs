@@ -78,7 +78,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.workspace-python",
-      computer + "native-readonly-workspace.ts",
+      computer + "readonly.ts",
       "runHelper",
       "spawn",
       "interpreter",
@@ -87,7 +87,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.snapshot-python",
-      computer + "workspace-snapshot.ts",
+      computer + "snapshot.ts",
       "spawnSnapshotHelper",
       "spawn",
       "interpreter",
@@ -197,7 +197,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.shared-proxy",
-      chat + "shared-codex-proxy-host.ts",
+      chat + "proxy.ts",
       "SharedCodexProxyHost.attach",
       "spawn",
       "input.executablePath",
@@ -205,7 +205,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.git-identity-compatibility",
-      chat + "physical-codex-handoff-authority.ts",
+      chat + "authority.ts",
       "commonDirectory",
       "execFile",
       "GIT",
@@ -213,7 +213,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.measure-system-tool",
-      computer + "native-readonly-workspace.ts",
+      computer + "readonly.ts",
       "runExact",
       "spawn",
       "executable",
@@ -221,7 +221,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.verification-system-tool",
-      computer + "native-verification-command.ts",
+      computer + "verification.ts",
       "runExact",
       "spawn",
       "executable",
@@ -229,7 +229,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.verification-sandbox",
-      computer + "native-verification-command.ts",
+      computer + "verification.ts",
       "runSandboxedGit",
       "spawn",
       "SANDBOX_EXEC",
@@ -405,7 +405,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
   ],
   embedded: [
     {
-      file: computer + "shell-watchdog-source.ts",
+      file: computer + "watchdog.ts",
       symbol: "SHELL_WATCHDOG_SOURCE",
       classification: "confined-user-command",
       expressions: ["selected.executable", "message.executable"],

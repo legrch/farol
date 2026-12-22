@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { DelegatedAgentAuthority } from "../../../src/modules/agent/app/port/authority";
-import type { ReadonlyWorkspace } from "../../../src/modules/computer/app/port/readonly-workspace";
+import type { ReadonlyWorkspace } from "../../../src/modules/computer/app/port/readonly";
 import { CodexAgentWorkspaceProbe, participant } from "./probe";
 import { ProductSettingsSchema } from "../../../src/pkg/product-settings/contract";
 import { SYNTHETIC_ROOT_IDENTITY } from "../../../tests/fixtures/root-identity";

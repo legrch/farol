@@ -7,7 +7,7 @@ import {
   PersistentCodexHandoff,
   type HandoffWorkspace,
 } from "../../src/modules/chat/app/service/codex";
-import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/private-codex-handoff-journal";
+import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/journal";
 import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
 
 const roots: string[] = [];

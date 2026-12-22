@@ -17,8 +17,8 @@ import type { ContextBinding } from "../../../src/modules/chat/domain/context-co
 import {
   HOST_CHECKPOINT_PREFIX,
   replayHostCheckpoint,
-} from "../../../src/modules/chat/infra/client/host-compaction-codec";
-import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/private-context-store";
+} from "../../../src/modules/chat/infra/client/codec";
+import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/context";
 
 const token = "context-runtime-test-token";
 const model = "legacy-route/mind" as const;

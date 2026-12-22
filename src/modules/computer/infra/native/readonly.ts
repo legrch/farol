@@ -11,14 +11,14 @@ import type {
   MutableWorkspace,
   WorkspaceMutationRequest,
   WorkspaceMutationResult,
-} from "../../app/port/mutable-workspace";
+} from "../../app/port/mutable";
 import type {
   ReadonlyWorkspace,
   ReadonlyWorkspaceErrorCode,
   ReadonlyWorkspaceExecutionContext,
   ReadonlyWorkspaceRequest,
   ReadonlyWorkspaceResult,
-} from "../../app/port/readonly-workspace";
+} from "../../app/port/readonly";
 import {
   type NativeRequest,
   type TestHooks,
@@ -40,8 +40,8 @@ import {
   mutationErrorCode,
   readonlyErrorCode,
 } from "./errors";
-import { credentialStorePolicy } from "./home-secret-stores";
-import { executeNativeVerificationCommand } from "./native-verification-command";
+import { credentialStorePolicy } from "./secrets";
+import { executeNativeVerificationCommand } from "./verification";
 import { canonicalAbsolutePath } from "./shapes";
 import {
   parseEntries,
@@ -52,7 +52,7 @@ import {
 } from "./replies";
 import { validateMutationRequest, validateRequest } from "./requests";
 import { failure, mutationFailure } from "./outcomes";
-import { createWorkspaceSnapshot } from "./workspace-snapshot";
+import { createWorkspaceSnapshot } from "./snapshot";
 
 export { DEFAULT_DENIED_PATHS };
 

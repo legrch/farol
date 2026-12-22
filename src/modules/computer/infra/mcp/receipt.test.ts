@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   PrivateConnectorVerificationRecorder,
   readConnectorVerificationReceipt,
-} from "../../src/modules/computer/infra/mcp/connector-verification-receipt";
+} from "./receipt";
 
 const roots: string[] = [];
 

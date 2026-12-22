@@ -29,7 +29,7 @@ import type { ProductConfigurationService } from "../configuration/product";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
 import type { PendingWorkspaceEdit } from "../../../src/apps/desktop/workspace-edit";
 import type { launchCodexAppServer } from "../provider/process";
-import type { ClientEventSchema } from "../../../src/modules/chat/contract/client-event";
+import type { ClientEventSchema } from "../../../src/modules/chat/contract/events";
 import {
   defaultNavigationShortcuts,
   type NavigationShortcuts,

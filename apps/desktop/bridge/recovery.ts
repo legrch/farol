@@ -25,8 +25,8 @@ import {
 } from "../../../src/apps/desktop/run-marker";
 import { QuitReceiptSchema } from "../quit/receipt";
 import { retainEmptyChatForArchival } from "../recovery/retained";
-import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/execution-fence";
-import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
+import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/fence";
+import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/lifecycle";
 import { assertClosedConnectorDurableWork } from "../recovery/computer";
 
 export type ClosedPreservedRecoveryInput = Omit<

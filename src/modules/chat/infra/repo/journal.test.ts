@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/private-codex-handoff-journal";
+import { PrivateCodexHandoffJournal } from "./journal";
 const key = "019b0000-0000-4000-8000-000000000017";
 const record = {
   projectId: "saved",

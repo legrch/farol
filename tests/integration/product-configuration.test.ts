@@ -24,8 +24,8 @@ import {
   type ProductConfigurationSnapshot,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/owner-computer-consent";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
+import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";

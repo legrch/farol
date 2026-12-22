@@ -7,11 +7,11 @@ import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
   DEFAULT_DENIED_PATHS,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
-import type { ReadonlyWorkspaceRequest } from "../../src/modules/computer/app/port/readonly-workspace";
-import { approvedRootOf } from "../fixtures/root-identity";
+} from "./readonly";
+import type { ReadonlyWorkspaceRequest } from "../../app/port/readonly";
+import { approvedRootOf } from "../../../../../tests/fixtures/root-identity";
 
-const nextRoot = path.resolve(import.meta.dirname, "../..");
+const nextRoot = path.resolve(import.meta.dirname, "../../../../..");
 const sourceHelper = path.join(nextRoot, "resources/native/safe_open.py");
 let root = "";
 

@@ -18,7 +18,7 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product.ts";
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/private-mcp-lifecycle.ts";
+import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle.ts";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 import { operationsDirectoryFromLifecycleRoot } from "../../apps/desktop/operations/paths.ts";

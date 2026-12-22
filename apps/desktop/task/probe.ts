@@ -8,13 +8,13 @@ import type {
   AgentComputerReceipt,
   AgentComputerRequest,
 } from "../../../src/modules/agent/app/port/computer";
-import type { ReadonlyWorkspace } from "../../../src/modules/computer/app/port/readonly-workspace";
-import { RunReadonlyComputerAction } from "../../../src/modules/computer/app/service/run-readonly-computer-action";
+import type { ReadonlyWorkspace } from "../../../src/modules/computer/app/port/readonly";
+import { RunReadonlyComputerAction } from "../../../src/modules/computer/app/service/readonly";
 import type {
   ComputerApproval,
   ParticipantAuthority,
-} from "../../../src/modules/computer/domain/execution-authority";
-import { deriveTaskGrant } from "../../../src/modules/computer/domain/execution-authority";
+} from "../../../src/modules/computer/domain/authority";
+import { deriveTaskGrant } from "../../../src/modules/computer/domain/authority";
 import { InMemoryAuthorityRepository } from "../../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../../src/modules/computer/infra/repo/in-memory-computer-approvals";
 import {

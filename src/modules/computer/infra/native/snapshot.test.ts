@@ -5,15 +5,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { SAFE_OPEN_HELPER } from "../../src/modules/computer/infra/native/native-readonly-workspace";
+import { SAFE_OPEN_HELPER } from "./readonly";
 import {
   createWorkspaceSnapshot,
   type WorkspaceSnapshotOptions,
-} from "../../src/modules/computer/infra/native/workspace-snapshot";
-import { approvedRootOf } from "../fixtures/root-identity";
+} from "./snapshot";
+import { approvedRootOf } from "../../../../../tests/fixtures/root-identity";
 
 // N02c -- the bounded path mode (`paths`/`denied`) safe_open.py's
-// `workspace-snapshot` verb grew so `native-verification-command.ts` can
+// `workspace-snapshot` verb grew so `native/verification.ts` can
 // snapshot only `.git` plus the tracked paths a command actually needs,
 // instead of the whole approved tree. These tests exercise that mode
 // directly against the real helper, and prove the semantics the mechanism
@@ -22,7 +22,7 @@ import { approvedRootOf } from "../fixtures/root-identity";
 // its own -- so the owner's file is never linked to, never written through
 // the snapshot, and never read through it after the instant of the clone.
 
-const nextRoot = path.resolve(import.meta.dirname, "../..");
+const nextRoot = path.resolve(import.meta.dirname, "../../../../..");
 const sourceHelper = path.join(nextRoot, "resources/native/safe_open.py");
 
 let root = "";

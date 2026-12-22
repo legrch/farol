@@ -35,7 +35,7 @@ import {
   requestCheckpoint,
   type ContextBinding,
 } from "../../../src/modules/chat/domain/context-continuity";
-import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/private-context-store";
+import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/context";
 import {
   ReadonlyComputerCallRequestSchema,
   type ReadonlyComputerContract,
@@ -44,7 +44,7 @@ import { createReadonlyComputerMcpServer } from "../../../src/modules/computer/i
 import {
   EXECUTION_FENCE_DIRECTORY,
   PrivateExecutionFence,
-} from "../../../src/modules/computer/infra/mcp/execution-fence";
+} from "../../../src/modules/computer/infra/mcp/fence";
 
 const recordEntries = async (directory: string) =>
   (await fs.readdir(directory)).filter((entry) => entry.endsWith(".json"));

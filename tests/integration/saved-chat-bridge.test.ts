@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { SavedChatBridgeClient } from "../../apps/desktop/computer-mcp/saved-chat-bridge-client";
 import { startSavedChatBridge } from "../../src/apps/desktop/saved-chat-bridge";
 import type { PersistentChatGptHandoff } from "../../src/modules/chat/app/service/persistent-chatgpt-handoff";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/execution-fence";
+import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 
 const conversationUrl =
   "https://chatgpt.com/c/12345678-1234-4123-8123-123456789abc";

@@ -9,7 +9,7 @@ import type {
   ReadonlyWorkspaceRequest,
   ReadonlyWorkspaceResult,
   WorkspaceGitMetadataGrant,
-} from "../../app/port/readonly-workspace";
+} from "../../app/port/readonly";
 import { failure, snapshotFailureCode } from "./failures";
 import type { CommandFailureCode } from "./failures";
 import { parseTrackedListing } from "./listing";
@@ -29,7 +29,7 @@ import { parsePorcelainStatus, renderStatus, statusArguments } from "./status";
 import type {
   WorkspaceSnapshotOutcome,
   WorkspaceSnapshotRequest,
-} from "./workspace-snapshot";
+} from "./snapshot";
 
 // Importers (and the per-layer tests) still reach these through this module.
 export { isUnderAnyPrefix, statusArguments };
@@ -59,7 +59,7 @@ const O_NOFOLLOW =
 // it. One Git verification may call this more than once (N02c: a
 // metadata-only snapshot, then a bounded one carrying exactly the tracked
 // paths it found) -- production wires this to `createWorkspaceSnapshot`
-// (workspace-snapshot.ts); a test may supply a fixed handle directly.
+// (native/snapshot.ts); a test may supply a fixed handle directly.
 export type SnapshotFactory = (
   request: WorkspaceSnapshotRequest,
 ) => Promise<WorkspaceSnapshotOutcome>;
@@ -462,7 +462,7 @@ const TRACKED_LIST_BUDGET: SandboxedGitBudget = {
 // libraries it needs, but write only to the snapshot's own index and index
 // lock (N02d). Git sees no pathname belonging to the owner's real workspace
 // at all -- primary and linked-worktree layouts alike are self-contained
-// inside the snapshot (workspace-snapshot.ts / safe_open.py
+// inside the snapshot (native/snapshot.ts / safe_open.py
 // `_snapshot_linked_worktree`), so no extra grant is needed for either. This
 // is the one place a sandboxed Git process is spawned; `runGitStatus`,
 // `runGitHead` and `runGitLsFiles` (tracked-path discovery) are all thin

@@ -13,14 +13,14 @@ import {
   startRouteBRuntime,
   type RouteBRuntime,
 } from "../../apps/desktop/runtime/route";
-import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/run-readonly-computer-action";
-import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
+import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/readonly";
+import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly";
 import {
   createParticipantAuthority,
   deriveTaskGrant,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";

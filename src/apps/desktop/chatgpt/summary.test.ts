@@ -14,7 +14,7 @@ import type { ContextBinding } from "../../../modules/chat/domain/context-contin
 import {
   PrivateContextStore,
   type StoredContextSource,
-} from "../../../modules/chat/infra/repo/private-context-store";
+} from "../../../modules/chat/infra/repo/context";
 
 const binding: ContextBinding = {
   ownerId: "owner-preview",

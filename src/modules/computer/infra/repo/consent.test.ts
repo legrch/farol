@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/owner-computer-consent";
+import { ownerComputerConsentDigest } from "./consent";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,7 +8,7 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
   type OriginalStopSettingsPlan,
-} from "../../apps/desktop/configuration/product";
+} from "../../../../../apps/desktop/configuration/product";
 
 // Actual sole-writer conditional-save/readback integration with disposable
 // ProductSettings bytes; Go and native Stop are separate, unexecuted owners.

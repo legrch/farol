@@ -20,7 +20,7 @@ import {
   type ReadonlyComputerContract,
 } from "../../src/modules/computer/contract/readonly-computer-contract";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/execution-fence";
+import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 import type { CheckpointContent } from "../../src/modules/chat/domain/checkpoint";
 
 const threadId = "0199c0de-0000-7000-8000-00000000f001";

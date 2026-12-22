@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   PhysicalCodexHandoffAuthority,
   type PhysicalHandoffGrant,
-} from "../../src/modules/chat/infra/native/physical-codex-handoff-authority";
+} from "./authority";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];

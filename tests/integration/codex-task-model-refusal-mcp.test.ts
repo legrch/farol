@@ -12,7 +12,7 @@ import {
   type HandoffWorkspace,
 } from "../../src/modules/chat/app/service/codex";
 import { AdmittedCodexTaskRoute } from "../../src/modules/chat/infra/native/admitted-codex-task-route";
-import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/private-codex-handoff-journal";
+import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/journal";
 import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import type { CodexTaskRoute } from "../../src/modules/chat/contract/codex-task-route";

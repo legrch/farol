@@ -5,7 +5,7 @@ import { parse } from "@babel/parser";
 import { describe, expect, it, vi } from "vitest";
 
 import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/authority";
-import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
+import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly";
 import { CodexAgentWorkspaceProbe } from "../../apps/desktop/task/probe";
 import { GoSettingsListWorkspace } from "../../src/apps/desktop/go-settings-workspace";
 import { createConfigurationComputer } from "../../apps/desktop/configuration/computer";

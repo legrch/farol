@@ -30,7 +30,6 @@ export const cloudDeferredFiles = Object.freeze(
       "replace-installed-preview.test.mjs",
       "promote-preview-cli.test.mjs",
       "sandboxed-workspace-shell.test.ts",
-      "execution-fence.test.ts",
       "summary-execution-fence.test.ts",
       "product-configuration-desktop-wiring.test.ts",
       "product-configuration-workspace-edit-lease.test.ts",
@@ -45,7 +44,6 @@ export const cloudDeferredFiles = Object.freeze(
       "mutable-computer-mcp.test.ts",
       "repository-config-access.test.ts",
       "workspace-snapshot.test.ts",
-      "workspace-snapshot-bounded.test.ts",
       "workspace-bootstrap-mcp.test.ts",
     ].map((name) => ({
       file: "tests/integration/" + name,
@@ -54,7 +52,19 @@ export const cloudDeferredFiles = Object.freeze(
       mixed: true,
     })),
     {
+      file: "src/modules/computer/infra/mcp/fence.test.ts",
+      prerequisite:
+        "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
+      mixed: true,
+    },
+    {
       file: "apps/desktop/recovery/fence.test.ts",
+      prerequisite:
+        "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
+      mixed: true,
+    },
+    {
+      file: "src/modules/computer/infra/native/snapshot.test.ts",
       prerequisite:
         "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
       mixed: true,
@@ -74,16 +84,24 @@ export const cloudDeferredFiles = Object.freeze(
         "Physical ancestor owner chain (UID0/effective UID) and installed resource custody",
       mixed: true,
     },
-    ...[
-      "native-readonly-workspace.test.ts",
-      "readonly-computer-action.test.ts",
-      "dev-mcp-proof.test.ts",
-    ].map((name) => ({
+    ...["dev-mcp-proof.test.ts"].map((name) => ({
       file: "tests/integration/" + name,
       prerequisite:
         "Legacy helper fixtures require supported Python3.9; Apple interpreter attestation remains separate",
       mixed: true,
     })),
+    {
+      file: "src/modules/computer/infra/native/readonly.test.ts",
+      prerequisite:
+        "Legacy helper fixtures require supported Python3.9; Apple interpreter attestation remains separate",
+      mixed: true,
+    },
+    {
+      file: "src/modules/computer/app/service/readonly.test.ts",
+      prerequisite:
+        "Legacy helper fixtures require supported Python3.9; Apple interpreter attestation remains separate",
+      mixed: true,
+    },
     {
       file: "tests/integration/release-archive.test.mjs",
       prerequisite: "Trusted Node at the producer's fixed clean search paths",

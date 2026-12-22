@@ -6,7 +6,7 @@ import {
   containsLexically,
 } from "../../../src/pkg/kernel/domain/within";
 import type { ProductAgentScopeSelection } from "../../../src/modules/chat/contract/product-task";
-import { DEFAULT_DENIED_PATHS } from "../../../src/modules/computer/infra/native/native-readonly-workspace";
+import { DEFAULT_DENIED_PATHS } from "../../../src/modules/computer/infra/native/readonly";
 
 const absolutePath = z
   .string()

@@ -2,11 +2,11 @@ import type {
   WorkspaceMutationErrorCode,
   WorkspaceMutationOperation,
   WorkspaceMutationReceipt,
-} from "./mutable-workspace";
+} from "./mutable";
 import type {
   AuthorityErrorCode,
   AuthorityFailureSource,
-} from "../../domain/execution-authority";
+} from "../../domain/authority";
 
 export type StoredWorkspaceMutationFailureCode =
   WorkspaceMutationErrorCode | AuthorityErrorCode;

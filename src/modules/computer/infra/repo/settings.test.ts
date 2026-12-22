@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval";
-import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
+import type { ProductSettings } from "../../../../pkg/product-settings/contract";
+import { ownerSettingsComputerApproval } from "./settings";
+import { guidedSettingsFixture } from "../../../../../tests/fixtures/guided-onboarding";
 
 // Value-only readiness projection. Saved fixtures do not establish native,
 // filesystem, connector or live-provider acceptance.

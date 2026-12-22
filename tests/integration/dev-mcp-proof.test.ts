@@ -6,13 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/run-readonly-computer-action";
+import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/readonly";
 import {
   createParticipantAuthority,
   deriveTaskGrant,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import {
   DEV_MCP_PROOF_ALLOWED_PATH,
@@ -27,7 +27,7 @@ import {
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/readonly";
 import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/in-memory-computer-approvals";

@@ -18,7 +18,7 @@ import {
   taskGrantPolicy,
   taskPolicy,
 } from "../../../tests/fixtures/task-policy";
-import type { ReadonlyWorkspace } from "../../../src/modules/computer/app/port/readonly-workspace";
+import type { ReadonlyWorkspace } from "../../../src/modules/computer/app/port/readonly";
 
 const roots: string[] = [];
 

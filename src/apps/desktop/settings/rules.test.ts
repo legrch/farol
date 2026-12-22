@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductSettings } from "../../../pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../../modules/computer/infra/repo/owner-settings-computer-approval";
+import { ownerSettingsComputerApproval } from "../../../modules/computer/infra/repo/settings";
 import {
   advanceComputerApprovalGeneration,
   connectorConfigured,

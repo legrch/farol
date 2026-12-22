@@ -10,7 +10,7 @@ import {
   requestCheckpoint,
   type ContextBinding,
 } from "../../../src/modules/chat/domain/context-continuity";
-import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/private-context-store";
+import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/context";
 
 const binding: ContextBinding = {
   ownerId: "owner-desktop",

@@ -1,7 +1,7 @@
 import type {
   PrivateContextStore,
   StoredContextSummaryAttempt,
-} from "../../../src/modules/chat/infra/repo/private-context-store";
+} from "../../../src/modules/chat/infra/repo/context";
 
 export type SummaryFenceRecoveryPorts = Readonly<{
   fence: Readonly<{

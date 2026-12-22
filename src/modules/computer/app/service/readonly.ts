@@ -1,6 +1,6 @@
 import type { Clock } from "../../../../pkg/kernel/app/clock";
-import type { AuthorityRepository } from "../port/authority-repository";
-import type { ComputerApprovalRepository } from "../port/computer-approval-repository";
+import type { AuthorityRepository } from "../port/authorities";
+import type { ComputerApprovalRepository } from "../port/approvals";
 import type {
   ReadonlyWorkspace,
   ReadonlyWorkspaceErrorCode,
@@ -8,7 +8,7 @@ import type {
   ReadonlyWorkspaceOperation,
   ReadonlyWorkspaceOutput,
   WorkspaceApprovedRoot,
-} from "../port/readonly-workspace";
+} from "../port/readonly";
 import {
   approvedWorkspaceBinding,
   authorizeComputerAction,
@@ -17,7 +17,7 @@ import {
   type AuthorityFailureSource,
   type ExactWorkspaceScope,
   type WorkspaceScope,
-} from "../../domain/execution-authority";
+} from "../../domain/authority";
 
 export type ReadonlyComputerOperation =
   | ReadonlyWorkspaceOperation

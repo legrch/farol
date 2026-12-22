@@ -5,17 +5,17 @@ import {
   parseHostCompactionRequest,
   replayHostCheckpoint,
   type ParsedHostCompaction,
-} from "../../src/modules/chat/infra/client/host-compaction-codec";
+} from "./codec";
 import {
   beginCompaction,
   createContextSession,
   requestCheckpoint,
   type ContextBinding,
-} from "../../src/modules/chat/domain/context-continuity";
+} from "../../domain/context-continuity";
 import {
   createCheckpointEnvelope,
   type CheckpointContent,
-} from "../../src/modules/chat/domain/checkpoint";
+} from "../../domain/checkpoint";
 
 const metadata = JSON.stringify({
   thread_id: "thread-atlantic",

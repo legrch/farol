@@ -4,10 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  EXECUTION_FENCE_DIRECTORY,
-  PrivateExecutionFence,
-} from "../../src/modules/computer/infra/mcp/execution-fence";
+import { EXECUTION_FENCE_DIRECTORY, PrivateExecutionFence } from "./fence";
 
 let root = "";
 

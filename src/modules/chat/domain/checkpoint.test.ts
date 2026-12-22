@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   reconcileCheckpointContent,
   type CheckpointContent,
-} from "../../src/modules/chat/domain/checkpoint";
+} from "./checkpoint";
 
 const MAXIMUM_BYTES = 256 * 1_024;
 

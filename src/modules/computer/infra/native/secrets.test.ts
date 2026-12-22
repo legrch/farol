@@ -1,11 +1,8 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  HOME_CREDENTIAL_STORES,
-  credentialStorePolicy,
-} from "../../src/modules/computer/infra/native/home-secret-stores";
-import { DEFAULT_DENIED_PATHS } from "../../src/modules/computer/infra/native/native-readonly-workspace";
-import { buildWorkspaceShellProfile } from "../../src/modules/computer/infra/native/sandboxed-workspace-shell";
+import { HOME_CREDENTIAL_STORES, credentialStorePolicy } from "./secrets";
+import { DEFAULT_DENIED_PATHS } from "./readonly";
+import { buildWorkspaceShellProfile } from "./sandboxed-workspace-shell";
 
 const home = "/Users/example";
 const rootDenials = [

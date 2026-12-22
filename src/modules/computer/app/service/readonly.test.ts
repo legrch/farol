@@ -4,10 +4,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/run-readonly-computer-action";
-import type { AuthorityRepository } from "../../src/modules/computer/app/port/authority-repository";
-import type { ComputerApprovalRepository } from "../../src/modules/computer/app/port/computer-approval-repository";
-import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
+import { RunReadonlyComputerAction } from "./readonly";
+import type { AuthorityRepository } from "../port/authorities";
+import type { ComputerApprovalRepository } from "../port/approvals";
+import type { ReadonlyWorkspace } from "../port/readonly";
 import {
   createParticipantAuthority,
   delegateParticipantAuthority,
@@ -16,17 +16,20 @@ import {
   type ComputerApproval,
   type ParticipantAuthority,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../domain/authority";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
-import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
-import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
-import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/in-memory-computer-approvals";
-import { approvedRootOf, rootIdentityOf } from "../fixtures/root-identity";
+} from "../../infra/native/readonly";
+import { ReadonlyComputerContractHandler } from "../../infra/readonly-contract-handler";
+import { InMemoryAuthorityRepository } from "../../infra/repo/in-memory-authorities";
+import { InMemoryComputerApprovalRepository } from "../../infra/repo/in-memory-computer-approvals";
+import {
+  approvedRootOf,
+  rootIdentityOf,
+} from "../../../../../tests/fixtures/root-identity";
 
-const nextRoot = path.resolve(import.meta.dirname, "../..");
+const nextRoot = path.resolve(import.meta.dirname, "../../../../..");
 const sourceHelper = path.join(nextRoot, "resources/native/safe_open.py");
 const clock = { now: () => 1_000 };
 let root = "";

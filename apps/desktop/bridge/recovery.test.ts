@@ -96,7 +96,7 @@ vi.mock("../update/lease", async () => {
     verifyPromotionLease: ports.verifyLease,
   };
 });
-vi.mock("../../../src/modules/computer/infra/mcp/execution-fence", () => ({
+vi.mock("../../../src/modules/computer/infra/mcp/fence", () => ({
   PrivateExecutionFence: class {
     constructor(options: { root: string }) {
       ports.fence(options);
@@ -106,31 +106,28 @@ vi.mock("../../../src/modules/computer/infra/mcp/execution-fence", () => ({
     }
   },
 }));
-vi.mock(
-  "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle",
-  () => ({
-    PrivateMcpLifecycle: class {
-      constructor(root: string) {
-        ports.lifecycle(root);
-      }
-      beginClosedRecoveryStop() {
-        return ports.stop();
-      }
-      confirmStop(timeoutMs: number) {
-        return ports.confirmStop(timeoutMs);
-      }
-      waitForStop(timeoutMs: number) {
-        return ports.waitForStop(timeoutMs);
-      }
-      reconcileInactive(input: Reconcile) {
-        return ports.reconcile(input);
-      }
-      reconcileInactiveAfterCrash(input: CrashReconcile) {
-        return ports.reconcileInactiveAfterCrash(input);
-      }
-    },
-  }),
-);
+vi.mock("../../../src/modules/computer/infra/mcp/lifecycle", () => ({
+  PrivateMcpLifecycle: class {
+    constructor(root: string) {
+      ports.lifecycle(root);
+    }
+    beginClosedRecoveryStop() {
+      return ports.stop();
+    }
+    confirmStop(timeoutMs: number) {
+      return ports.confirmStop(timeoutMs);
+    }
+    waitForStop(timeoutMs: number) {
+      return ports.waitForStop(timeoutMs);
+    }
+    reconcileInactive(input: Reconcile) {
+      return ports.reconcile(input);
+    }
+    reconcileInactiveAfterCrash(input: CrashReconcile) {
+      return ports.reconcileInactiveAfterCrash(input);
+    }
+  },
+}));
 vi.mock("../recovery/retained", () => ({
   retainEmptyChatForArchival: ports.retain,
 }));
@@ -1537,8 +1534,8 @@ describe("closed preserved recovery refuses progression", () => {
     "refuses the real reconciler's invalid UUID %s before host IO",
     async (operationId) => {
       const { PrivateMcpLifecycle: Reconciler } = await vi.importActual<
-        typeof import("../../../src/modules/computer/infra/mcp/private-mcp-lifecycle")
-      >("../../../src/modules/computer/infra/mcp/private-mcp-lifecycle");
+        typeof import("../../../src/modules/computer/infra/mcp/lifecycle")
+      >("../../../src/modules/computer/infra/mcp/lifecycle");
       const proveIdle = vi.fn(async () => {});
       await expect(
         new Reconciler("/synthetic/unused-mcp").reconcileInactive({

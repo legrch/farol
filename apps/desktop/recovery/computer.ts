@@ -4,10 +4,10 @@ import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/execution-fence";
-import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
+import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/fence";
+import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/lifecycle";
 import { PrivateWorkspaceMutationStore } from "../../../src/modules/computer/infra/repo/private-workspace-mutation-store";
-import { PrivateCodexHandoffJournal } from "../../../src/modules/chat/infra/repo/private-codex-handoff-journal";
+import { PrivateCodexHandoffJournal } from "../../../src/modules/chat/infra/repo/journal";
 import {
   acquirePromotionLease,
   releasePromotionLease,

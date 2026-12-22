@@ -1,4 +1,4 @@
-import type { WorkspaceMutationRequest } from "../../app/port/mutable-workspace";
+import type { WorkspaceMutationRequest } from "../../app/port/mutable";
 
 // Deny lists the adapter applies to every request, whatever the owner adds.
 

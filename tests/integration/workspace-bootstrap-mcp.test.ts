@@ -7,17 +7,17 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/run-readonly-computer-action";
+import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/readonly";
 import {
   createParticipantAuthority,
   deriveTaskGrant,
   type ComputerApproval,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/readonly";
 import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { rootIdentityOf } from "../fixtures/root-identity";

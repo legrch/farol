@@ -3,7 +3,7 @@ import type {
   WorkspaceMutationAdmission,
   WorkspaceMutationIdentity,
   WorkspaceMutationRepository,
-} from "../../app/port/workspace-mutation-repository";
+} from "../../app/port/mutations";
 
 function key(identity: WorkspaceMutationIdentity): string {
   return JSON.stringify([

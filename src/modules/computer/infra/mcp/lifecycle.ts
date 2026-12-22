@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { z } from "zod";
-import { PrivateExecutionFence } from "./execution-fence";
+import { PrivateExecutionFence } from "./fence";
 
 const SHARED_LOCK = 0x10;
 const EXCLUSIVE_LOCK = 0x20;

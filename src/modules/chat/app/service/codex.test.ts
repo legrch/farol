@@ -19,8 +19,8 @@ import {
   type HandoffWorkspace,
 } from "./codex";
 import { Sha256HandoffRequestDigester } from "../../infra/native/sha256-handoff-request-digester";
-import { PrivateCodexHandoffJournal } from "../../infra/repo/private-codex-handoff-journal";
-import { PrivateExecutionFence } from "../../../computer/infra/mcp/execution-fence";
+import { PrivateCodexHandoffJournal } from "../../infra/repo/journal";
+import { PrivateExecutionFence } from "../../../computer/infra/mcp/fence";
 
 const key = randomUUID();
 const workspace: HandoffWorkspace = {

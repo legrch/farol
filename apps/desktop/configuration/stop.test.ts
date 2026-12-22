@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ownerComputerConsentDigest } from "../../../src/modules/computer/infra/repo/owner-computer-consent";
+import { ownerComputerConsentDigest } from "../../../src/modules/computer/infra/repo/consent";
 import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
 import {
   ProductSettingsSchema,

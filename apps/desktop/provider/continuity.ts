@@ -31,11 +31,11 @@ import {
   type HostCompactionErrorCode,
   type HostCompactionHandoff,
   type ParsedHostCompaction,
-} from "../../../src/modules/chat/infra/client/host-compaction-codec";
+} from "../../../src/modules/chat/infra/client/codec";
 import {
   PrivateContextStore,
   type StoredContextSource,
-} from "../../../src/modules/chat/infra/repo/private-context-store";
+} from "../../../src/modules/chat/infra/repo/context";
 import {
   MAX_PROMPT_CHARACTERS,
   type CodexChatGptCompaction,

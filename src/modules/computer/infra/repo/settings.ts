@@ -1,5 +1,5 @@
 import type { ProductSettings } from "../../../../pkg/product-settings/contract";
-import type { ComputerApproval } from "../../domain/execution-authority";
+import type { ComputerApproval } from "../../domain/authority";
 import { identityBoundWorkspaces } from "./identity-bound-workspaces";
 
 export const COMPUTER_TASK_GRANT_LIFETIME_MS = 12 * 60 * 60 * 1_000;

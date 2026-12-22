@@ -21,8 +21,8 @@ import type {
 import {
   HOST_CHECKPOINT_PREFIX,
   replayHostCheckpoint,
-} from "../../../src/modules/chat/infra/client/host-compaction-codec";
-import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/private-context-store";
+} from "../../../src/modules/chat/infra/client/codec";
+import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/context";
 import { toProductTaskContext } from "../task/state";
 
 const checkpointContent: CheckpointContent = {

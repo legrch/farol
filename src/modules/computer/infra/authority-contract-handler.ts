@@ -2,7 +2,7 @@ import type { DelegateExecutionAuthority } from "../app/service/delegate-executi
 import type {
   ExclusionRestrictionSource,
   WorkspaceRestrictionSource,
-} from "../domain/execution-authority";
+} from "../domain/authority";
 import {
   ExecutionAuthorityDelegationRequestSchema,
   type ExecutionAuthorityContract,

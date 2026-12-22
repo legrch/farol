@@ -12,7 +12,7 @@ import {
   type HostCompactionEndpoint,
   type HostCompactionErrorCode,
   type HostCompactionHandoff,
-} from "../../../src/modules/chat/infra/client/host-compaction-codec";
+} from "../../../src/modules/chat/infra/client/codec";
 import {
   canonicalJson,
   CodexNativeToolRegistry,

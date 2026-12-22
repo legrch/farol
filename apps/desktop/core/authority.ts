@@ -22,7 +22,7 @@ import {
   type ComputerSearchMatch,
 } from "../bridge/wire";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/settings";
 import type { ComputerSettingsPublication } from "../configuration/product";
 
 // Wire entries are one native UTF-8 component, with a trailing slash only for

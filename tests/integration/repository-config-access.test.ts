@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/readonly";
 import { approvedRootOf } from "../fixtures/root-identity";
 
 // Real native helper IO belongs to integration, outside unit/fast selectors.

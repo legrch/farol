@@ -574,7 +574,7 @@ describe("Farol Model bridge parity with Route B: compaction route", () => {
   // answered 200 for every identity shape -- header-only, embedded-only,
   // both agreeing, header and embedded disagreeing on turn_id or thread_id,
   // an unparseable header, and no identity at all. The 422 identity codes in
-  // `modules/chat/infra/client/host-compaction-codec.ts`
+  // `modules/chat/infra/client/codec.ts`
   // (HOST_COMPACTION_IDENTITY_MISSING / _INVALID / _MISMATCH) were therefore
   // NOT reachable through this fixture, so a row asserting them here would
   // pin an expectation the product does not currently hold. Where that
@@ -630,7 +630,7 @@ describe("Farol Model bridge parity with Route B: compaction route", () => {
 
   // Open question for whoever owns the compaction contract next, recorded
   // with its evidence rather than guessed: the identity rules in
-  // host-compaction-codec.ts refuse a header/embedded disagreement, and the
+  // client/codec.ts refuse a header/embedded disagreement, and the
   // provider's compaction path reads a metadata header, yet the running
   // provider accepted every shape above. Establish which host requests that
   // validation actually governs before asserting a parity matrix on it.

@@ -11,9 +11,9 @@ import {
   deriveTaskGrant,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { SandboxedWorkspaceShell } from "../../src/modules/computer/infra/native/sandboxed-workspace-shell";
-import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/shell-watchdog-source";
+import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/watchdog";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 

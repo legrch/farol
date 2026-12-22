@@ -9,7 +9,7 @@ import {
   createContextSession,
   type ContextBinding,
 } from "../../src/modules/chat/domain/context-continuity";
-import { PrivateContextStore } from "../../src/modules/chat/infra/repo/private-context-store";
+import { PrivateContextStore } from "../../src/modules/chat/infra/repo/context";
 
 function binding(taskId: string): ContextBinding {
   return {

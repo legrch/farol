@@ -1,7 +1,7 @@
 import { websocketFixturePrelude } from "../fixtures/proxy-websocket";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
-import { SharedCodexProxyHost } from "../../src/modules/chat/infra/native/shared-codex-proxy-host";
+import { SharedCodexProxyHost } from "../../src/modules/chat/infra/native/proxy";
 
 // Two owned Node protocol clients share only this deterministic fixture state.
 // Native Desktop, serving provider behavior and owner decisions are NOT qualified.

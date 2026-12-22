@@ -3,10 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/execution-fence";
-import { OperationsStore } from "../../apps/desktop/operations/store";
-import { recordInterruptedCommand } from "../../apps/desktop/operations/interrupted";
+import { PrivateMcpLifecycle } from "./lifecycle";
+import { PrivateExecutionFence } from "./fence";
+import { OperationsStore } from "../../../../../apps/desktop/operations/store";
+import { recordInterruptedCommand } from "../../../../../apps/desktop/operations/interrupted";
 
 const roots: string[] = [];
 const oldDigest = "a".repeat(64);

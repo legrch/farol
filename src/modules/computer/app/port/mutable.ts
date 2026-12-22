@@ -1,4 +1,4 @@
-import type { WorkspaceApprovedRoot } from "./readonly-workspace";
+import type { WorkspaceApprovedRoot } from "./readonly";
 
 export type MutableWorkspaceDescriptor = Readonly<{
   workspaceId: string;

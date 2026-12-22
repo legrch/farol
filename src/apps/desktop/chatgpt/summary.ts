@@ -13,13 +13,13 @@ import {
 import {
   authoritativeHistoryFacts,
   replayHostCheckpoint,
-} from "../../../modules/chat/infra/client/host-compaction-codec";
+} from "../../../modules/chat/infra/client/codec";
 import {
   PrivateContextStore,
   type StoredContextSummary,
   type StoredContextSummaryAttempt,
   type StoredContextSource,
-} from "../../../modules/chat/infra/repo/private-context-store";
+} from "../../../modules/chat/infra/repo/context";
 import type { ChatGptReadonlyTaskResult, ChatGptTaskObserver } from "./route";
 import type {
   CodexContextSummaryDriver,

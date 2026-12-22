@@ -325,7 +325,7 @@ describe("S35-TA-5 an owner's selection on the wire", () => {
       at("docs", "plan.md"),
     ]);
     // An exact grant is an allowlist matched by literal path equality
-    // (`execution-authority.ts` `scope.paths.includes(path)`), so it reaches
+    // (`domain/authority.ts` `scope.paths.includes(path)`), so it reaches
     // the host carrying no exclusions at all: nothing outside the listed
     // files is reachable for an exclusion to subtract. Each listed path was
     // already checked against the owner's configured exclusions when the

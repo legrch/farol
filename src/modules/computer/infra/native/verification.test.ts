@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ReadonlyWorkspaceRequest,
   WorkspaceVerificationCommand,
-} from "../../src/modules/computer/app/port/readonly-workspace";
+} from "../../app/port/readonly";
 
 const processMock = vi.hoisted(() => ({
   spawn: vi.fn(),
@@ -21,9 +21,9 @@ vi.mock("node:child_process", () => ({
 import {
   executeNativeVerificationCommand,
   type SnapshotFactory,
-} from "../../src/modules/computer/infra/native/native-verification-command";
-import type { WorkspaceSnapshotErrorCode } from "../../src/modules/computer/infra/native/workspace-snapshot";
-import { approvedRootOf } from "../fixtures/root-identity";
+} from "./verification";
+import type { WorkspaceSnapshotErrorCode } from "./snapshot";
+import { approvedRootOf } from "../../../../../tests/fixtures/root-identity";
 
 class FakeChild extends EventEmitter {
   readonly stdout = new EventEmitter();

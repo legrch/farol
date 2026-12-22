@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CodexProxyFailure,
   SharedCodexProxyHost,
-} from "../../src/modules/chat/infra/native/shared-codex-proxy-host";
+} from "../../src/modules/chat/infra/native/proxy";
 import {
   codexTaskRouteFailureCode,
   codexTaskRouteFailureRecord,

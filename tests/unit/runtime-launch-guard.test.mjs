@@ -56,8 +56,8 @@ describe("semantic runtime launch ratchet", () => {
       ),
     );
     expect(rows.map((row) => `${row.file}:${row.symbol}`).sort()).toEqual([
-      "src/modules/computer/infra/native/native-readonly-workspace.ts:runHelper",
-      "src/modules/computer/infra/native/workspace-snapshot.ts:spawnSnapshotHelper",
+      "src/modules/computer/infra/native/readonly.ts:runHelper",
+      "src/modules/computer/infra/native/snapshot.ts:spawnSnapshotHelper",
     ]);
     // The update helper and the slot-binding publisher are the attested Go
     // executable alone; neither has an interpreter, so each row names only the

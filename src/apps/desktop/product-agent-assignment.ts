@@ -15,7 +15,7 @@ import {
   createParticipantAuthority,
   deriveTaskGrant,
   type TaskAdmission,
-} from "../../modules/computer/domain/execution-authority";
+} from "../../modules/computer/domain/authority";
 import { ExecutionAuthorityContractHandler } from "../../modules/computer/infra/authority-contract-handler";
 import { InMemoryAuthorityRepository } from "../../modules/computer/infra/repo/in-memory-authorities";
 import { productAgentApproval } from "./product-agent-approval";

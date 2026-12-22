@@ -18,20 +18,20 @@ import {
   requestCheckpoint,
   type ContextBinding,
   type ContextSession,
-} from "../../src/modules/chat/domain/context-continuity";
+} from "../../domain/context-continuity";
 import {
   createCheckpointEnvelope,
   type CheckpointContent,
   type CheckpointEnvelope,
-} from "../../src/modules/chat/domain/checkpoint";
-import { sweepOrphanTaskContexts } from "../../apps/desktop/task/cleanup";
-import { CompactContext } from "../../src/modules/chat/app/service/compact-context";
-import type { HostContextReceipt } from "../../src/modules/chat/app/port/bridge";
-import { PrivateContextStore } from "../../src/modules/chat/infra/repo/private-context-store";
+} from "../../domain/checkpoint";
+import { sweepOrphanTaskContexts } from "../../../../../apps/desktop/task/cleanup";
+import { CompactContext } from "../../app/service/compact-context";
+import type { HostContextReceipt } from "../../app/port/bridge";
+import { PrivateContextStore } from "./context";
 import {
   CodexContextContinuity,
   type CodexContextSummaryDriver,
-} from "../../apps/desktop/provider/continuity";
+} from "../../../../../apps/desktop/provider/continuity";
 
 const binding: ContextBinding = {
   ownerId: "owner-preview",

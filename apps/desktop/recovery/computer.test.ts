@@ -7,8 +7,8 @@ import { build } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { desktopStatePaths } from "../host/paths";
 import { recoverClosedComputer } from "./computer";
-import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
-import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/execution-fence";
+import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/lifecycle";
+import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/fence";
 
 const roots: string[] = [];
 const sha = (bytes: string) => createHash("sha256").update(bytes).digest("hex");

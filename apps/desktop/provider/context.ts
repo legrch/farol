@@ -1,6 +1,6 @@
 import type { ContextSession } from "../../../src/modules/chat/domain/context-continuity";
 import type { CHATGPT_MODEL_ID } from "../../../src/pkg/model-route/contract";
-import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/private-context-store";
+import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/context";
 import {
   ChatGptContextSummaryDriver,
   type ChatGptContextSummaryRoutes,

@@ -9,7 +9,7 @@ import {
   createQuitDrain,
   type QuitDrainReceipt,
 } from "../../apps/desktop/quit/drain";
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
+import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle";
 import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/runtime";
 
 // Record only the actual native handle; the production spawn still executes.

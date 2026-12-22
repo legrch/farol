@@ -1,4 +1,4 @@
-import { websocketFixturePrelude } from "../fixtures/proxy-websocket";
+import { websocketFixturePrelude } from "../../../../../tests/fixtures/proxy-websocket";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -8,8 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SharedCodexProxyHost } from "../../src/modules/chat/infra/native/shared-codex-proxy-host";
-import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/codex";
+import { SharedCodexProxyHost } from "./proxy";
+import { HandoffNotSubmittedError } from "../../app/service/codex";
 
 const EXPECTED_HOME = "/fixture/codex-home";
 const PROXY_FIXTURE =

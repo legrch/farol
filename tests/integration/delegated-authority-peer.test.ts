@@ -6,12 +6,12 @@ import {
   deriveTaskGrant,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { ExecutionAuthorityContractHandler } from "../../src/modules/computer/infra/authority-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { ComputerExecutionAuthorityPeer } from "../../src/modules/agent/infra/peer/computer-execution-authority-peer";
-import type { AuthorityRepository } from "../../src/modules/computer/app/port/authority-repository";
-import type { ParticipantAuthority } from "../../src/modules/computer/domain/execution-authority";
+import type { AuthorityRepository } from "../../src/modules/computer/app/port/authorities";
+import type { ParticipantAuthority } from "../../src/modules/computer/domain/authority";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 const approval: ComputerApproval = {
@@ -100,7 +100,7 @@ function createPeer() {
 // provenance existed: both a workspace scope and an exclusion carry
 // "unknown" `restrictionSource`. `deriveTaskGrant` and `narrowTaskGrant`
 // never produce "unknown" themselves (see their own comments in
-// `execution-authority.ts`), so this has to be built by hand, the same way
+// `domain/authority.ts`), so this has to be built by hand, the same way
 // `task/probe.ts`'s `participant()` reconstructs a record
 // whose `authorityShapeVersion` was never 1.
 function unverifiableProvenanceParent(): ParticipantAuthority {

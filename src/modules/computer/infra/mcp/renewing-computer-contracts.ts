@@ -6,7 +6,7 @@ import {
   MutableComputerCallRequestSchema,
   type MutableComputerContract,
 } from "../../contract/mutable-computer-contract";
-import { readonlyComputerExecutionLeaseMs } from "../../app/service/run-readonly-computer-action";
+import { readonlyComputerExecutionLeaseMs } from "../../app/service/readonly";
 import { readonlyComputerCallCorrelation } from "../readonly-contract-handler";
 import { mutableComputerCallCorrelation } from "../mutable-contract-handler";
 import type { RenewableComputerAuthority } from "./renewable-computer-authority";

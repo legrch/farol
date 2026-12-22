@@ -13,8 +13,8 @@ import {
   type ParticipantAuthority,
   type TaskAdmission,
   type TaskGrant,
-} from "../../src/modules/computer/domain/execution-authority";
-import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
+} from "./authority";
+import { SYNTHETIC_ROOT_IDENTITY } from "../../../../tests/fixtures/root-identity";
 
 const approval: ComputerApproval = {
   ownerId: "owner-preview",

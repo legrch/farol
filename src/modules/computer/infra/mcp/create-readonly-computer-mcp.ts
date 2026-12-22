@@ -22,7 +22,7 @@ import {
   type CodexCallerRelayResponse,
 } from "../../../../pkg/caller-relay/protocol";
 import type { CodexCallerRelayPort } from "./codex-caller-relay-port";
-import type { ExecutionFenceReader } from "./execution-fence";
+import type { ExecutionFenceReader } from "./fence";
 import type { SandboxedWorkspaceShell } from "../native/sandboxed-workspace-shell";
 import {
   parseProjectResolution,

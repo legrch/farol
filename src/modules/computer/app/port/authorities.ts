@@ -1,4 +1,4 @@
-import type { ParticipantAuthority } from "../../domain/execution-authority";
+import type { ParticipantAuthority } from "../../domain/authority";
 
 export type AuthorityAdmission =
   | Readonly<{ status: "admitted"; authority: ParticipantAuthority }>

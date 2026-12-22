@@ -6,7 +6,7 @@ import {
   type ExclusionRestrictionSource,
   type ParticipantAuthority,
   type WorkspaceRestrictionSource,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 
 // How a path denial reports the provenance of the restriction that denied
 // it. `deriveTaskGrant` and `narrowTaskGrant` never produce "unknown", so

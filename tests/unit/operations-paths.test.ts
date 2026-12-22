@@ -107,7 +107,7 @@ vi.mock("../../apps/desktop/bridge/connector-client", () => ({
     }
   },
 }));
-vi.mock("../../src/modules/computer/infra/mcp/private-mcp-lifecycle", () => ({
+vi.mock("../../src/modules/computer/infra/mcp/lifecycle", () => ({
   PrivateMcpLifecycle: class {
     async join() {
       return { release: async () => {} };
@@ -122,7 +122,7 @@ vi.mock("../../src/modules/computer/infra/mcp/private-mcp-lifecycle", () => ({
     async waitForHandlers() {}
   },
 }));
-vi.mock("../../src/modules/computer/infra/mcp/execution-fence", () => ({
+vi.mock("../../src/modules/computer/infra/mcp/fence", () => ({
   PrivateExecutionFence: class {
     async acquireAdmission() {
       return { admitted: true, release: async () => {} };

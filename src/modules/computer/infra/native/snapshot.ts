@@ -9,7 +9,7 @@ import type { Readable, Writable } from "node:stream";
 // N02 -- Git never reads the owner's folder; it reads a private snapshot
 // Farol assembles from descriptors it already holds. This module builds and
 // removes that snapshot by calling one safe_open.py verb
-// ("workspace-snapshot"); it never runs Git. `native-verification-command.ts`
+// ("workspace-snapshot"); it never runs Git. `native/verification.ts`
 // is its one product consumer: every `git.status`/`git.head` the desktop,
 // the Computer MCP server and the Agent path run goes through it.
 
