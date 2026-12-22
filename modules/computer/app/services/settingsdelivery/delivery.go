@@ -24,7 +24,7 @@ type DeliveryDependencies struct {
 
 // Delivery correlates one lifetime of the transport with one Service. It loads
 // lazily and once, reserves the publication of every Apply, gives each offered
-// Receipt one ID and freezes permanently for retirement. Begin and Execute stay
+// Receipt one ID and freezes permanently for retirement. begin and execute stay
 // within one Apply, so the host never owns an execution Permit.
 //
 // Every call runs under Gate, and so do the Store and Outcomes ports: neither
