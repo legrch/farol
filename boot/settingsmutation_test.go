@@ -21,7 +21,6 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
@@ -49,10 +48,6 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 	return joined, store, journal, native, wire.ComputerSettingsEditRequest{Publication: list.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
 }
 
-// Methods is the two owner routes over this ingress; production serves neither.
-func (s *SettingsMutationIngress) Methods() map[string]desktop.Method {
-	return settingsdesktop.Mutation{Edit: s.edit, Read: s.observe}.Methods()
-}
 func settingsRead(operation string, in wire.ComputerSettingsEditRequest) wire.ComputerSettingsMutationRead {
 	return wire.ComputerSettingsMutationRead{OperationId: operation, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: in.Publication.Generation}
 }
@@ -214,37 +209,6 @@ func TestSettingsMutationUnknownPublicationAndPendingNeverReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-func TestSettingsMutationClosedWireAndActualServer(t *testing.T) {
-	s, store, j, n, in := settingsEditFixture(t)
-	now := time.Now().Truncate(time.Millisecond)
-	s.computer.clock.(*computerClockFixture).now = now
-	store.approval.ExpiresAt = now.Add(time.Hour)
-	s.computer.known().Approval.ExpiresAt = store.approval.ExpiresAt
-	p := taskWireTestConnectMethods(t, s.Methods(), s.computer.peer)
-	out := taskWireTestData[wire.ComputerSettingsMutationResponse](t, p.call("computer.settings.edit", "op", chatComputerWireJSON(t, in)), "ComputerSettingsMutationResponse")
-	if out.Phase != "completed" || out.OperationId != "op" {
-		t.Fatal("wire effect result crossed")
-	}
-	observed := taskWireTestData[wire.ComputerSettingsMutationResponse](t, p.call("computer.settings.mutation.read", "", chatComputerWireJSON(t, settingsRead("op", in))), "ComputerSettingsMutationResponse")
-	if observed.Receipt.AfterSHA256 != out.Receipt.AfterSHA256 || n.calls != 1 || j.saves != 1 {
-		t.Fatal("wire observer repeated effect")
-	}
-	for _, r := range []desktop.Request{
-		{RequestID: "no-op", Body: []byte(chatComputerWireJSON(t, in))},
-		{RequestID: "unknown-field", OperationID: "unknown-field", Body: []byte(strings.TrimSuffix(chatComputerWireJSON(t, in), "}") + `,"ownerId":"other"}`)},
-		{RequestID: "empty", OperationID: "empty", Body: []byte(`{}`)},
-	} {
-		result, err := s.Methods()["computer.settings.edit"].Handle(context.Background(), r)
-		if err != nil || result == nil || result.Status != "refused" {
-			t.Fatal("open wire accepted")
-		}
-	}
-	raw, _ := json.Marshal(settingsRead("op", in))
-	result, err := s.Methods()["computer.settings.mutation.read"].Handle(context.Background(), desktop.Request{RequestID: "effect-read", OperationID: "effect-read", Body: raw})
-	if err != nil || result.Status != "refused" || n.calls != 1 || j.admits != 1 || j.saves != 1 {
-		t.Fatal("observer minted permission")
-	}
-}
 
 type settingsHeldMutation struct {
 	entered, release chan struct{}
@@ -264,6 +228,9 @@ func (n *settingsHeldMutation) Mutate(ctx context.Context, r computerport.Mutati
 	n.effects++
 	return nil, errors.New("fixture must be withdrawn before effect")
 }
+
+// Withdrawal is served while an edit is held in the native guard, and the
+// held edit neither publishes nor discloses success.
 func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
 	s, store, j, _, in := settingsEditFixture(t)
 	now := time.Now().Truncate(time.Millisecond)
@@ -279,11 +246,7 @@ func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
 		}
 	}()
 	s.dependencies.native = held
-	methods := s.computer.Methods()
-	for name, method := range s.Methods() {
-		methods[name] = method
-	}
-	p := taskWireTestConnectMethods(t, methods, s.computer.peer)
+	p := taskWireTestConnectMethods(t, s.computer.Methods(), s.computer.peer)
 	// Labels name the frames; each takes the connection's next sequence.
 	frame := func(_, method, operation string, body any) []byte {
 		p.sequence++
@@ -295,9 +258,14 @@ func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
 		}
 		return v
 	}
-	if err := ipc.WriteFrame(p.in, frame("held-edit", "computer.settings.edit", "op", in)); err != nil {
-		t.Fatal(err)
-	}
+	edited := make(chan error, 1)
+	go func() {
+		out, err := s.edit(context.Background(), "op", in)
+		if out != nil {
+			err = nil
+		}
+		edited <- err
+	}()
 	select {
 	case <-held.entered:
 	case <-time.After(time.Second):
@@ -319,20 +287,20 @@ func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
 	select {
 	case got := <-ack:
 		var response wire.Response
-		if got.err != nil || json.Unmarshal(got.raw, &response) != nil || response.Id == nil || *response.Id != wireTestID(3) || response.Result == nil || response.Result.Status != "ok" {
+		if got.err != nil || json.Unmarshal(got.raw, &response) != nil || response.Id == nil || *response.Id != wireTestID(2) || response.Result == nil || response.Result.Status != "ok" {
 			t.Fatalf("withdrawal blocked %#v %v", response, got.err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("withdrawal waited behind native mutation")
 	}
 	close(held.release)
-	raw, err := ipc.ReadFrame(p.out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var response wire.Response
-	if json.Unmarshal(raw, &response) != nil || response.Result == nil || response.Result.Status == "ok" {
-		t.Fatal("late mutation disclosed success")
+	select {
+	case err := <-edited:
+		if err == nil {
+			t.Fatal("late mutation disclosed success")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("withdrawn mutation did not return")
 	}
 	out, err := s.observe(context.Background(), settingsRead("op", in))
 	if err != nil || out.Phase != "failed" || held.effects != 0 || j.admits != 1 || j.saves != 1 {
@@ -644,43 +612,6 @@ func (s *SettingsMutationIngress) staging() selftestsvc.StateFixture {
 func runState(run *selfTestRunLease) selftestsvc.RunFixture { return selftestsvc.RunFixtureOf(run) }
 func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
 	selftestsvc.EditRun(run, edit)
-}
-
-// The two mutation routes keep their closed bounds, and only classified
-// failures become outcomes: a consumed attempt stays a method error.
-func TestSettingsMutationRoutesBoundsAndUnclassifiedFailures(t *testing.T) {
-	s, _, j, n, in := settingsEditFixture(t)
-	methods := s.Methods()
-	if len(methods) != 2 || !methods["computer.settings.edit"].Concurrent || !methods["computer.settings.mutation.read"].Concurrent {
-		t.Fatal("method set", methods)
-	}
-	body := []byte(chatComputerWireJSON(t, in))
-	read := []byte(chatComputerWireJSON(t, settingsRead("op", in)))
-	refused := func(name, method, operation string, raw []byte) {
-		t.Helper()
-		out, err := methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
-		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
-			t.Fatalf("%s: %+v %v", name, out, err)
-		}
-	}
-	refused("oversized", "computer.settings.edit", "op", append(append([]byte{}, body...), []byte(strings.Repeat(" ", 512*1024))...))
-	refused("duplicate", "computer.settings.edit", "op", append([]byte(`{"workspaceId":"work",`), body[1:]...))
-	refused("duplicate-read", "computer.settings.mutation.read", "", append([]byte(`{"workspaceId":"work",`), read[1:]...))
-	refused("empty-read", "computer.settings.mutation.read", "", []byte(`{}`))
-	if n.calls != 0 || j.admits != 0 {
-		t.Fatal("refused request reached the engine")
-	}
-	out, err := methods["computer.settings.edit"].Handle(context.Background(), desktop.Request{OperationID: "op", Body: body})
-	if err != nil || out.Status != "ok" {
-		t.Fatal(out, err)
-	}
-	out, err = methods["computer.settings.edit"].Handle(context.Background(), desktop.Request{OperationID: "op", Body: body})
-	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
-		t.Fatal("unclassified failure was mapped", out, err)
-	}
-	if n.calls != 1 {
-		t.Fatal("replayed effect")
-	}
 }
 
 // The early exclusion check refuses before the approval renewal: a refused

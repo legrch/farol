@@ -2,9 +2,6 @@ package boot
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"strconv"
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -16,7 +13,6 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
@@ -88,118 +84,27 @@ func (s *SettingsMutationIngress) ledgerReady() bool {
 func (s *SettingsMutationIngress) selection(operation string, generation uint64) mutationsvc.OwnerSelection {
 	return mutationsvc.OwnerSelection{OperationID: operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID, ComputerGeneration: generation}
 }
+
+// mutation is the Settings edit adapter over this owner as it is now. A nil
+// owner has the zero adapter, which refuses.
+func (s *SettingsMutationIngress) mutation() (m settingsdesktop.Mutation) {
+	if s == nil {
+		return m
+	}
+	return settingsdesktop.Mutation{Ledger: s.Records,
+		OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID,
+		Renew: s.computer.refreshCurrentApproval,
+		Authority: func(ctx context.Context, publication wire.ComputerAuthorityPublication) (computerport.CurrentOwnerApproval, error) {
+			return s.computer.settingsAuthority(ctx, publication)
+		},
+		Repository: s.dependencies.repository, Native: s.dependencies.native, Digester: s.dependencies.digester,
+		Clock: s.computer.clock, Fallback: accessrepo.Clock{}}
+}
 func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ComputerSettingsEditRequest", in) != nil || len(in.Edits) < 1 || len(in.Edits) > 256 {
-		return nil, mutationInvalid()
-	}
-	// Refuse before renewal can wait on root.effects held by recovery Open.
-	// Recheck atomically with inserting the operation below.
-	early, err := s.CheckEdit(ctx)
-	if err != nil || early != ledgerdomain.Admitted {
-		return nil, errors.New("settings_mutation_attempt_consumed")
-	}
-	if err := s.computer.refreshCurrentApproval(ctx); err != nil {
-		return nil, err
-	}
-	raw, err := json.Marshal(in)
-	if err != nil || len(raw) > 512*1024 {
-		return nil, mutationInvalid()
-	}
-	generation, err := strconv.ParseUint(in.Publication.Generation, 10, 64)
-	if err != nil || generation > 9007199254740991 {
-		return nil, mutationInvalid()
-	}
-	// One ledger critical section rechecks every exclusion, the ceiling
-	// included, and inserts the pending record; the claim follows outside it.
-	// A refused claim leaves the record settled with that refusal.
-	refusal, admitted, err := s.AdmitEdit(ctx, operation, ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: generation})
-	if err != nil {
-		return nil, err
-	}
-	if refusal != ledgerdomain.Admitted {
-		return nil, errors.New("settings_mutation_attempt_consumed")
-	}
-	finish := func(observer computerport.SettingsObserver, err error, settled bool) {
-		admitted.Finish(ctx, ledgerdomain.Outcome{Failure: err, Settled: settled}, observer)
-	}
-	edits := make([]mutationct.TextEdit, len(in.Edits))
-	for i, e := range in.Edits {
-		edits[i] = mutationct.TextEdit{OldText: e.OldText, NewText: e.NewText}
-	}
-	request := mutationct.OwnerRequest{WorkspaceID: in.WorkspaceId, Operation: mutationct.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}}
-	if err = mutationct.ValidateOwnerRequest(request); err != nil {
-		finish(nil, err, true)
-		return nil, err
-	}
-	current, err := s.computer.settingsAuthority(ctx, in.Publication)
-	if err != nil {
-		finish(nil, err, true)
-		return nil, err
-	}
-	var clock computerport.Clock = s.computer.clock
-	if clock == nil {
-		clock = accessrepo.Clock{}
-	}
-	service, err := mutationsvc.NewForOwnerExecution(ctx, s.selection(operation, generation), current, s.dependencies.repository, s.dependencies.native, s.dependencies.digester, &sync.Mutex{}, clock)
-	if err != nil {
-		finish(nil, err, true)
-		return nil, err
-	}
-	contract := mutationct.NewOwnerExecution(service)
-	out, err := contract.Execute(ctx, request)
-	if err != nil {
-		finish(settingsdesktop.Retain(contract), err, false)
-		return nil, err
-	}
-	result, err := settingsdesktop.MutationResult(operation, in.WorkspaceId, in.RelativePath, generation, out)
-	finish(settingsdesktop.Retain(contract), err, settledSettingsMutation(result, err))
-	return result, err
+	return s.mutation().Edit(ctx, operation, in)
 }
 func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerSettingsMutationRead", in) != nil {
-		return nil, mutationInvalid()
-	}
-	generation, err := strconv.ParseUint(in.ComputerGeneration, 10, 64)
-	if err != nil || generation > 9007199254740991 {
-		return nil, mutationInvalid()
-	}
-	edit := ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: generation}
-	record, err := s.ReadEdit(ctx, in.OperationId, edit)
-	if err != nil {
-		return nil, mutationInvalid()
-	}
-	if record.Read == ledgerdomain.SettingsCrossed {
-		return nil, mutationInvalid()
-	}
-	if record.Read == ledgerdomain.SettingsPending {
-		return nil, &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
-	}
-	observer := record.Observer
-	if observer == nil {
-		if record.Found {
-			return nil, record.Failure
-		}
-		// Rejoin observes the exact original identity only. No current write
-		// publication/lease or original mutation text is required or recreated.
-		reader, err := mutationsvc.NewOwnerObserver(s.selection(in.OperationId, generation), s.dependencies.repository)
-		if err != nil {
-			return nil, err
-		}
-		observer = settingsdesktop.Retain(mutationct.NewOwnerObservation(reader))
-	}
-	answer, err := observer.Observe(ctx, computerport.SettingsObservation{OperationID: in.OperationId, Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: generation})
-	if err != nil {
-		return nil, err
-	}
-	result, _ := answer.Response.(*wire.ComputerSettingsMutationResponse)
-	if record.Found && settledSettingsMutation(result, err) {
-		_ = s.SettleEdit(ctx, in.OperationId, edit)
-	}
-	return result, nil
-}
-
-func settledSettingsMutation(result *wire.ComputerSettingsMutationResponse, err error) bool {
-	return err == nil && result != nil && result.Publication == "durable" && (result.Phase == "completed" || result.Phase == "failed")
+	return s.mutation().Observe(ctx, in)
 }
 
 // freezeForRetirement blocks new admissions before judging this actual owner.
