@@ -216,11 +216,11 @@ func TestClosedInspectionNativeHandoffRefusesHiddenStaging(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err := closedInspectionNoStaging(d); err != nil {
+	if err := closedInspectionNoStaging(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}
 	writeNamed(t, roots.Chat.Path, ".chat-handoff.staging", "x", 0600)
-	if err := closedInspectionNoStaging(d); !errors.Is(err, Refused) {
+	if err := closedInspectionNoStaging(context.Background(), d); !errors.Is(err, Refused) {
 		t.Fatal("hidden staging accepted", err)
 	}
 }
@@ -241,16 +241,16 @@ func TestClosedInspectionNativeHandoffStagingScanReadsEveryBatch(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err := closedInspectionNoStaging(d); err != nil {
+	if err := closedInspectionNoStaging(context.Background(), d); err != nil {
 		t.Fatal("unrelated names were refused", err)
 	}
 	d.batch = brokenScan()
-	if err := closedInspectionNoStaging(d); !errors.Is(err, Unavailable) {
+	if err := closedInspectionNoStaging(context.Background(), d); !errors.Is(err, Unavailable) {
 		t.Fatal("a partial scan was trusted", err)
 	}
 	writeNamed(t, roots.Chat.Path, staging, "x", 0600)
 	d.batch = lastBatch(staging)
-	if err := closedInspectionNoStaging(d); !errors.Is(err, Refused) {
+	if err := closedInspectionNoStaging(context.Background(), d); !errors.Is(err, Refused) {
 		t.Fatal("hidden staging of a later batch was missed", err)
 	}
 }

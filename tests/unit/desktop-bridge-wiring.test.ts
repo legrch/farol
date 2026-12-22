@@ -13,6 +13,10 @@ const collectSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/host/collect.ts",
 );
+const quitSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/quit.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -179,10 +183,12 @@ describe("relay and saved-chat bridge wiring in main", () => {
     expect(collect).toContain(
       'const relay = ports.takeRelay(); if (relay) closers.push({ name: "caller-relay", close: () => relay.close() });',
     );
-    // Main's take reads the relay once and clears it in the same step.
+    // Main lends the relay's own cell to Quit, whose take reads it once and
+    // clears it in the same step.
     const { source } = await read();
-    expect(source.replace(/\s+/g, " ")).toContain(
-      "takeRelay: () => { const relay = bridge.relay.get(); bridge.relay.set(null); return relay; },",
+    expect(source).toContain("\n    relay: bridge.relay,\n");
+    expect((await readFile(quitSource, "utf8")).replace(/\s+/g, " ")).toContain(
+      "takeRelay: () => { const relay = ports.relay.get(); ports.relay.set(null); return relay; },",
     );
     // Quit closes the relay after Route B, as before.
     expect(collect.indexOf('name: "route-b"')).toBeLessThan(

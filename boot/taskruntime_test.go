@@ -301,7 +301,7 @@ func (f *taskRuntimeTestFixture) selectRoute(epoch uint64) {
 		f.t.Fatal(err)
 	}
 	f.provider.admission = f.runtime.Admission()
-	f.service = f.runtime.service
+	f.service = f.runtime.Service()
 	f.facade = f.runtime.Control()
 }
 func (f *taskRuntimeTestFixture) createRequest() control.CreateRequest {
@@ -608,4 +608,51 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 	if absent.Control() != nil || absent.Admission() != nil || absent.Observation() != nil {
 		t.Fatal("nil runtime fabricated a facade")
 	}
+}
+
+func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
+	f := taskRuntimeTestNewFixture(t, task.Claude)
+	b := f.route.Selection()
+	scope := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+	in := TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority,
+		Claude: &ClaudeTaskInputs{OperationID: "create-1", Computer: new(computerprocess.Contract), Selection: claudeclient.Selection{Binding: f.taskRuntimeTestAuthority.binding, Scope: scope, RuntimeID: "claude-runtime", AdmissionID: "selected-admission", SessionID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ReportedModel: "model", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}}}}
+	for _, c := range []struct {
+		edit func(*ClaudeTaskInputs)
+		code string
+	}{
+		{func(q *ClaudeTaskInputs) { q.Selection.Binding.Model = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		{func(q *ClaudeTaskInputs) { q.Selection.Scope.ParticipantID = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		{func(q *ClaudeTaskInputs) { q.Selection.SessionID = "not-a-session" }, "TASK_RUNTIME_INPUT_INVALID"},
+		{func(q *ClaudeTaskInputs) { q.Selection.Efforts = nil }, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
+		{func(q *ClaudeTaskInputs) { q.OperationID = "" }, "TASK_RUNTIME_INPUT_INVALID"},
+		{func(q *ClaudeTaskInputs) {}, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
+	} {
+		edited, selected := in, *in.Claude
+		c.edit(&selected)
+		edited.Claude = &selected
+		r, err := NewTaskRuntime(edited)
+		if r != nil {
+			t.Fatal("refused selection composed a runtime")
+		}
+		runtimeFailure(t, err, c.code)
+	}
+	var absent *taskRuntimeTestBoundary
+	r, err := taskRuntime(in, absent)
+	if r != nil {
+		t.Fatal("typed-nil provider composed")
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_PROVIDER_UNAVAILABLE")
+	var delivery *taskRuntimeTestDeliveryBoundary
+	f = taskRuntimeTestNewFixture(t, task.Codex)
+	f.runtime, err = taskRuntime(TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority, Delivery: delivery}, f.provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.provider.admission, f.facade = f.runtime.Admission(), f.runtime.Control()
+	created := f.create()
+	if _, err = f.facade.Status(taskRuntimeTestCtx, control.TaskRequest{TaskID: "task"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.facade.DeliverExact(taskRuntimeTestCtx, control.DeliverExactRequest{OperationID: "deliver-1", TaskID: "task", ExpectedDispatchID: "create-1", ExpectedReference: created.Receipt.Reference})
+	taskRuntimeTestRequireFailure(t, err, "TASK_UNAVAILABLE")
 }

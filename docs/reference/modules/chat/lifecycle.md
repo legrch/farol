@@ -477,6 +477,12 @@ host confirms the reply. `record-native-terminal` runs one exchange under one
    writes the `.commit`. Any other answer abandons the step, which writes the
    `chat-handoff.unknown` fence.
 
+The journal scan reads every name of the Chat directory; the number of unrelated
+names has no limit. Builds before this change refused a directory of 2,176 or
+more names and could write the `chat-handoff.unknown` fence for that reason
+alone. The fence does not record its cause, so an existing one stays: only a
+store that is not fenced yet benefits.
+
 The host (`apps/desktop/bridge/terminal-recorder.ts`) adds a fourth stdio pipe.
 When the child's standard output ends, it requires exactly one LF-terminated
 strict UTF-8 line carrying the expected acknowledgement. Only for such a line

@@ -36,19 +36,23 @@ describe("runtime status wiring in main", () => {
       "configuration",
       "selectedTaskId",
       "chatGptRoute",
-      "recoverableChatGptTask",
-      "chatGptSignInOutcome",
     ]) {
       expect(body).toContain(`${name}: () => ${name},`);
       // A lent variable stays a `let` main owns, not a copy taken at creation.
       expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
     }
+    // The recovered task and the sign-in outcome are host cells: only their
+    // getters are lent.
+    expect(body).toContain("recoverableChatGptTask: recovery.task.get,");
+    expect(source).toContain("\nconst recovery = recoveryCells();\n");
+    expect(body).toContain("chatGptSignInOutcome: signIn.outcome.get,");
+    expect(source).toContain("\nconst signIn = signInCells();\n");
   });
 
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " liveTaskRoutes, recoverableChatGptTask: () => recoverableChatGptTask, chatGptSignInOutcome: () => chatGptSignInOutcome, chatGptSignInBlocked, nativeImage,",
+      " liveTaskRoutes, recoverableChatGptTask: recovery.task.get, chatGptSignInOutcome: signIn.outcome.get, chatGptSignInBlocked, nativeImage,",
     );
     expect(body).toContain(
       " directory, env: process.env, versions: process.versions, productName, bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState, currentConnectionStatus, chatGptConversationState, productAgentCapabilityAvailable, currentWindowState, credentialRecovery: () => configurationConnectorCache?.credentialRecovery() ?? null, }",

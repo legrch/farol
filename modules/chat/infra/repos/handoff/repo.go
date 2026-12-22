@@ -75,7 +75,7 @@ type storage interface {
 type staged interface {
 	// verify requires the attempt to be still the held, unchanged file with
 	// exactly the prepared bytes, and nothing after it.
-	verify() error
+	verify(context.Context) error
 	commit(context.Context) error
 	release() error
 }
@@ -381,7 +381,7 @@ func (p *preparation) Finalize(ctx context.Context) (*port.HandoffHead, error) {
 	p.settled = true
 	prefix, read := digested(func(ctx context.Context, index int) ([]byte, bool, error) {
 		if index == p.index {
-			return nil, false, p.held.verify()
+			return nil, false, p.held.verify(ctx)
 		}
 		return s.disk.read(ctx, index)
 	})

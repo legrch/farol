@@ -92,7 +92,7 @@ type closedInspectionStepIdentity struct{ attempt, commit unix.Stat_t }
 // The normal inventory validates every canonical handoff entry and gap. Add
 // only the diagnostic's hidden-staging refusal; do not decode unrelated Chat
 // files or interpret them as evidence.
-func closedInspectionNoStaging(d *disk) error {
+func closedInspectionNoStaging(ctx context.Context, d *disk) error {
 	if d.check() != nil {
 		return fail(Unavailable, false)
 	}
@@ -103,7 +103,7 @@ func closedInspectionNoStaging(d *disk) error {
 	f := os.NewFile(uintptr(fd), "chat-handoff-inspection")
 	before, se := descriptor.Stat(fd)
 	staged := false
-	readErr := d.each(f, func(name string) error {
+	readErr := d.each(ctx, f, func(name string) error {
 		staged = staged || strings.HasPrefix(name, ".chat-handoff")
 		return nil
 	})
@@ -204,7 +204,7 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 		}
 		return err
 	}
-	if err := classified(closedInspectionNoStaging(d)); err != nil {
+	if err := classified(closedInspectionNoStaging(ctx, d)); err != nil {
 		return closedInspectionChain{}, nil, nil, err
 	}
 	identities := make([]closedInspectionStepIdentity, 0)
@@ -246,7 +246,7 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 	}
 	checking = true
 	unchanged := func() error {
-		if err := closedInspectionNoStaging(d); err != nil {
+		if err := closedInspectionNoStaging(ctx, d); err != nil {
 			return err
 		}
 		current, err := scan(ctx, roots, read)
