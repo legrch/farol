@@ -136,6 +136,10 @@ export const unknownCodes = [
   // A fresh session claim may have created its files and directories before
   // it was found unconfirmed; the generation is never reused.
   "FRESH_SESSION_CLAIM_UNCONFIRMED",
+  // A preview admission that failed after Chat or the Store was asked may be
+  // recorded there; its Task and Turn IDs are never reused.
+  "CHAT_ADMISSION_UNKNOWN",
+  "COMPUTER_ADMISSION_UNKNOWN",
   // An inspection line whose write failed or fell short may have been read.
   "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED",
   "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED",
