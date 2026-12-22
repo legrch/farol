@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package mutation
 
@@ -20,18 +20,16 @@ var ownerInspectionNative = flag.Bool("owner-inspection-native", false, "run ret
 
 // Actual disposable storage, synthetic canonical records. No production reads,
 // app publications, execution, ACK, original process closure or successor proof.
-// Keep every fixture, including failures and uncertainty, for Lead inspection.
 func ownerNativeFixture(t *testing.T, count int) (string, Root, OwnerSelection, []ExpectedOwnerRecord, []settledBytes) {
 	t.Helper()
 	if !*ownerInspectionNative {
 		t.Skip("requires -owner-inspection-native")
 	}
 	selection, expected, entries := ownerInspectionFixture(t, count)
-	base, err := os.MkdirTemp("/private/tmp", "farol-owner-inspection-")
+	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Log("retained disposable fixture:", base)
 	ownerNativeMust(t, os.WriteFile(filepath.Join(base, "fixture.txt"), []byte(t.Name()+"\n"), 0600))
 	path := filepath.Join(base, "root")
 	ownerNativeMust(t, os.Mkdir(path, 0700))

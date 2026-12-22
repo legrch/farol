@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package mutation_test
 
@@ -41,11 +41,9 @@ func closedEmptyFixture(t *testing.T) (repository.Root, string) {
 }
 
 type closedInspectionVersion struct {
-	device            int32
-	inode             uint64
-	mode              uint16
-	uid, gid          uint32
-	links             uint16
+	device, inode     uint64
+	mode, uid, gid    uint32
+	links             uint64
 	size              int64
 	modified, changed unix.Timespec
 }
@@ -63,7 +61,7 @@ func closedInspectionSnapshot(t *testing.T, base string) map[string]closedInspec
 		if err := unix.Lstat(path, &s); err != nil {
 			return err
 		}
-		versions[path] = closedInspectionVersion{s.Dev, s.Ino, s.Mode, s.Uid, s.Gid, s.Nlink, s.Size, s.Mtim, s.Ctim}
+		versions[path] = closedInspectionVersion{uint64(s.Dev), s.Ino, uint32(s.Mode), s.Uid, s.Gid, uint64(s.Nlink), s.Size, s.Mtim, s.Ctim}
 		return nil
 	})
 	if err != nil {

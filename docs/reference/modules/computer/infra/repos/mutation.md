@@ -67,7 +67,7 @@ failure fence the same repository, including ordinary mutation APIs. An EEXIST
 race supplies Existing or refusal/unknown, never a fresh permit. No retry,
 repair, deletion, result, terminal record or retirement acceptance is provided.
 Pure tests use memory storage and the existing process Service with a fake
-selected child. Separate Darwin tests in `disk_darwin_test.go` exercise real
+selected child. Separate native tests in `disk_test.go` exercise real
 disposable repository roots: durable reservation, duplicate observation after a
 known Close, changed-host refusal, and the shared process/write operation fence
 in both orders. They independently inspect the original record key, bytes and
