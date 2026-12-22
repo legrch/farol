@@ -1,6 +1,6 @@
-// Where the page asks for permission to Send, relative to the click, when the
-// first click found nothing to press. The page is scripted; nothing here is
-// evidence about ChatGPT.
+// Replays the `grant` rows of tests/fixtures/route-turn-cases.json against the
+// page route: what is asked before each Send, how many Sends leave and what the
+// run reports. The page is scripted; nothing here is evidence about ChatGPT.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
@@ -16,10 +16,30 @@ import {
   ChatGptRoute,
   type ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
+import table from "../fixtures/route-turn-cases.json" with { type: "json" };
 
-// The page finds nothing to click once, then clicks, then shows the answer.
-function scriptedRoute(log: string[]) {
-  const clicks = [{ activated: false }, { activated: true }];
+type Attempt = Readonly<{
+  intent?: "written" | "fails";
+  gate?: "allows" | "denies" | "fails";
+  activation:
+    "sent" | "nothingToPress" | "refused" | "answerLost" | "answerUnreadable";
+}>;
+
+type Row = Readonly<{
+  name: string;
+  hooks: "intentAndGate" | "none";
+  attempts: readonly Attempt[];
+  expect: Readonly<{
+    trace: readonly string[];
+    dispatches: number;
+    mayHaveSent: boolean;
+    result: Readonly<{ state: string; code: string | null }>;
+  }>;
+}>;
+
+// The page answers each Send script with the next attempt, and after a sent
+// one shows a finished answer.
+function scriptedRoute(dispatch: () => Attempt["activation"]) {
   const answered = {
     assistantCount: 1,
     assistantCharacters: 4,
@@ -55,8 +75,18 @@ function scriptedRoute(log: string[]) {
         // A Route B turn leaves its epoch in the page.
         if (script.includes("farol.cancel.turn")) return true;
         if (script.includes("send.click()")) {
-          log.push("click");
-          return clicks.shift() ?? { activated: false };
+          switch (dispatch()) {
+            case "sent":
+              return { activated: true };
+            case "nothingToPress":
+              return { activated: false };
+            case "refused":
+              return { navigated: true };
+            case "answerLost":
+              throw new Error("ANSWER_LOST");
+            case "answerUnreadable":
+              return {};
+          }
         }
         if (!prepared) {
           prepared = true;
@@ -74,69 +104,54 @@ function scriptedRoute(log: string[]) {
   return route;
 }
 
-describe("Send grant around a click that found nothing to press", () => {
+describe("Send grant", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  const gates = (
-    log: string[],
-    intent: () => void = () => undefined,
-  ): ChatGptTaskObserver => ({
-    onDispatchIntent: () => {
-      log.push("intent");
-      intent();
-    },
-    beforeSend: () => {
-      log.push("beforeSend");
-      return true;
-    },
-  });
+  it.each(table.grant.rows as unknown as readonly Row[])(
+    "$name",
+    async ({ hooks, attempts, expect: expected }) => {
+      const trace: string[] = [];
+      const asked = { intent: 0, gate: 0, dispatch: 0 };
+      // The k-th time the run asks, it gets the k-th attempt's answer.
+      const next = (word: keyof typeof asked) => {
+        trace.push(word);
+        return attempts[asked[word]++];
+      };
+      const route = scriptedRoute(
+        () => next("dispatch")?.activation ?? "nothingToPress",
+      );
+      let observer: ChatGptTaskObserver;
+      if (hooks === "none") {
+        route.admitRouteBTurn();
+        observer = {
+          onTextDelta: () => undefined,
+          onVisibleItem: () => undefined,
+        };
+      } else {
+        observer = {
+          onDispatchIntent: () => {
+            if (next("intent")?.intent === "fails") {
+              throw new Error("INTENT_NOT_WRITTEN");
+            }
+          },
+          beforeSend: () => {
+            const gate = next("gate")?.gate;
+            if (gate === "fails") throw new Error("GATE_FAILED");
+            return gate !== "denies";
+          },
+        };
+      }
 
-  it("asks again before the second click, each time ahead of the script", async () => {
-    const log: string[] = [];
-    await expect(
-      scriptedRoute(log).runReadonlyTask("hello", [], gates(log)),
-    ).resolves.toMatchObject({ state: "completed", outputText: "Done" });
-    expect(log).toEqual([
-      "intent",
-      "beforeSend",
-      "click",
-      "intent",
-      "beforeSend",
-      "click",
-    ]);
-  });
+      const result = await route.runReadonlyTask("hello", [], observer);
 
-  it("retries a Route B turn, which passes no gate", async () => {
-    const log: string[] = [];
-    const route = scriptedRoute(log);
-    route.admitRouteBTurn();
-    await expect(
-      route.runReadonlyTask("hello", [], {
-        onTextDelta: () => undefined,
-        onVisibleItem: () => undefined,
-      }),
-    ).resolves.toMatchObject({ state: "completed", outputText: "Done" });
-    expect(log).toEqual(["click", "click"]);
-  });
-
-  it.each([
-    [1, []],
-    [2, ["intent", "beforeSend", "click"]],
-  ])(
-    "reports nothing sent when the intent write of attempt %i fails",
-    async (failing, before) => {
-      const log: string[] = [];
-      let attempts = 0;
-      const observer = gates(log, () => {
-        attempts += 1;
-        if (attempts === failing) throw new Error("INTENT_REFUSED");
-      });
-      await expect(
-        scriptedRoute(log).runReadonlyTask("hello", [], observer),
-      ).resolves.toMatchObject({ state: "failed_before_submit" });
-      expect(log).toEqual([...before, "intent"]);
+      expect({
+        trace,
+        dispatches: asked.dispatch,
+        mayHaveSent: result.state !== "failed_before_submit",
+        result: { state: result.state, code: result.code },
+      }).toEqual(expected);
     },
   );
 });
