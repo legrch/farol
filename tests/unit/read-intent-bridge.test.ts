@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ReadIntentBridge } from "../../apps/desktop/bridge/read-intent.ts";
 import { buildChatGptReadonlyTaskPrompt } from "../../src/apps/desktop/chatgpt-readonly-task.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
 import {
   requiresOperationID,
   type ChatComputerAdmissionResponse,
@@ -248,6 +248,91 @@ describe("captured read intent transport", () => {
       expect(f.request).toHaveBeenCalledTimes(1);
     },
   );
+  const busy = "CHAT_LIFECYCLE_BUSY";
+  const refuseBusy = (o: Outcome): Outcome => ({
+    ...o,
+    status: "refused",
+    code: busy,
+    data: null,
+  });
+  it("asks again after a busy Chat refused the promotion", async () => {
+    let refuse = true;
+    const f = fixture((o) => (refuse ? refuseBusy(o) : o));
+    const first = f.bridge.promote(input);
+    const second = f.bridge.promote(structuredClone(input));
+    for (const shared of [first, second])
+      await expect(shared).rejects.toMatchObject({
+        state: "refused",
+        code: busy,
+      });
+    expect(f.request).toHaveBeenCalledTimes(1);
+    refuse = false;
+    expect(await f.bridge.promote(input)).toEqual(handle);
+    expect(await f.bridge.promote(input)).toEqual(handle);
+    expect(f.request).toHaveBeenCalledTimes(2);
+    const [original, repeated] = f.request.mock.calls;
+    expect(repeated![1]).toEqual(original![1]);
+    expect(repeated![2]!.operationId).not.toBe(original![2]!.operationId);
+  });
+  it("holds one busy promotion until its reply arrives", async () => {
+    const f = fixture(refuseBusy);
+    const reply = f.request.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    f.request.mockImplementationOnce(async (...call) => {
+      await held;
+      return reply(...call);
+    });
+    const first = f.bridge.promote(input);
+    await Promise.resolve();
+    const second = f.bridge.promote(input);
+    expect(f.request).toHaveBeenCalledTimes(1);
+    release();
+    await expect(first).rejects.toMatchObject({ code: busy });
+    await expect(second).rejects.toMatchObject({ code: busy });
+    expect(f.request).toHaveBeenCalledTimes(1);
+  });
+  it.each(["unknown", "unavailable", "thrown"] as const)(
+    "retains a %s promotion that names a busy Chat",
+    async (status) => {
+      const f = fixture((o) => ({
+        ...refuseBusy(o),
+        status: status === "thrown" ? "refused" : status,
+      }));
+      const lost = new Error("original transport lost");
+      if (status === "thrown") f.request.mockRejectedValueOnce(lost);
+      for (let i = 0; i < 2; i++) {
+        if (status === "thrown")
+          await expect(f.bridge.promote(input)).rejects.toBe(lost);
+        else
+          await expect(f.bridge.promote(input)).rejects.toMatchObject({
+            state: status,
+            code: busy,
+          });
+      }
+      expect(f.request).toHaveBeenCalledTimes(1);
+    },
+  );
+  it("retains a busy refusal that no correlated reply confirmed", async () => {
+    const f = fixture();
+    const fault = new BridgeError("refused", busy);
+    f.request.mockRejectedValueOnce(fault);
+    for (let i = 0; i < 2; i++)
+      await expect(f.bridge.promote(input)).rejects.toBe(fault);
+    expect(f.request).toHaveBeenCalledTimes(1);
+  });
+  it("retains every other effect a busy Chat refused", async () => {
+    for (const call of [
+      (bridge: ReadIntentBridge) => bridge.withdraw(admission),
+      (bridge: ReadIntentBridge) => bridge.approveAccount(account),
+      (bridge: ReadIntentBridge) => bridge.revokeAccount(revoke),
+    ]) {
+      const f = fixture(refuseBusy);
+      await expect(call(f.bridge)).rejects.toMatchObject({ code: busy });
+      await expect(call(f.bridge)).rejects.toMatchObject({ code: busy });
+      expect(f.request).toHaveBeenCalledTimes(1);
+    }
+  });
   it("pins nested identities before awaiting the transport", async () => {
     const selected = { ...input, admission: { ...input.admission } };
     const f = fixture((o) => {

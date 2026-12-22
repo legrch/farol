@@ -514,10 +514,12 @@ func TestContinueRetainedAuthorizedPreservesKnownHandleOnLateRefusal(t *testing.
 	}
 	// A fresh read lease can select the same predecessor for replay, but it may
 	// not replace the original witness held by the already admitted operation.
+	// That operation was never queued, so the replay repeats its refusal.
 	replay, err := f.facade.ContinueRetainedAuthorized(ctx, f.history, "conversation", f.input, retainedGuard)
-	if err != nil || replay == nil || f.journal.revision != 1 {
+	if replay == nil || f.journal.revision != 1 {
 		t.Fatal("known replay lost", err)
 	}
+	expectRetainedFailure(t, err, "chat-conversation", "CHAT_CONVERSATION_UNAVAILABLE")
 	if err = h.Send(ctx, 100); err == nil {
 		t.Fatal("withdrawn original proof sent")
 	}
