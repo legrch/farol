@@ -6,11 +6,14 @@ import (
 	"errors"
 	"reflect"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -213,7 +216,7 @@ func TestSettingsDeliveryRootPublicationAndEffectUnknownStayFenced(t *testing.T)
 func TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes(t *testing.T) {
 	s, store, _, n, in := deliveryFixture(t)
 	store.value.Pending = &delivery.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.Request.WorkspaceId, RelativePath: in.Request.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.Request.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
-	original := *settingsPendingToWire(store.value.Pending)
+	original := *settingsdesktop.PendingToWire(store.value.Pending)
 	out, err := s.observe(context.Background(), wire.SettingsDeliveryObserve{Pending: original})
 	if err != nil || out.Result.Phase != "outcome_unknown" || !store.value.VerificationInvalidated || n.calls != 0 {
 		t.Fatalf("missing record %+v %v", out, err)
@@ -249,5 +252,445 @@ func TestSettingsDeliveryRootFramedRoutesAndDeadline(t *testing.T) {
 	}
 	if store.saves != 2 || n.calls != 1 {
 		t.Fatal("invalid deadline reached effect")
+	}
+}
+
+func deliveryPendingFixture(store *deliveryStoreFixture, in wire.SettingsDeliveryApply) delivery.Pending {
+	return delivery.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.Request.WorkspaceId, RelativePath: in.Request.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.Request.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
+}
+
+// deliveryLoadFault answers every Load with one failure.
+type deliveryLoadFault struct {
+	*deliveryStoreFixture
+	err error
+}
+
+func (s deliveryLoadFault) Load(context.Context) (delivery.Snapshot, error) {
+	s.reads++
+	return delivery.Snapshot{}, s.err
+}
+
+func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
+	s, store, _, _, _ := deliveryFixture(t)
+	for name, attempt := range map[string]struct {
+		mutations *SettingsMutationIngress
+		store     delivery.Store
+	}{
+		"mutations": {nil, store},
+		"computer":  {&SettingsMutationIngress{}, store},
+		"store":     {s.mutations, nil},
+	} {
+		if root, err := NewSettingsDeliveryIngress(attempt.mutations, attempt.store); root != nil || !errors.Is(err, delivery.ErrInvalid) {
+			t.Fatalf("%s: %v %v", name, root, err)
+		}
+	}
+	var absent *SettingsDeliveryIngress
+	if err := absent.freezeForRetirement(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The first Load decides for this lifetime: nothing reloads, and a refused
+// initialization reserves no publication.
+func TestSettingsDeliveryRootInitializationFailureIsSticky(t *testing.T) {
+	lost := errors.New("lost load")
+	for name, attempt := range map[string]struct {
+		change func(*SettingsDeliveryIngress, *deliveryStoreFixture, wire.SettingsDeliveryApply)
+		want   error
+	}{
+		"load": {func(s *SettingsDeliveryIngress, f *deliveryStoreFixture, _ wire.SettingsDeliveryApply) {
+			s.store = deliveryLoadFault{f, lost}
+		}, lost},
+		"profile": {func(_ *SettingsDeliveryIngress, f *deliveryStoreFixture, _ wire.SettingsDeliveryApply) {
+			f.value.Current.ProfileID = "00000000-0000-4000-8000-000000000009"
+		}, delivery.ErrFenced},
+		"owner": {func(_ *SettingsDeliveryIngress, f *deliveryStoreFixture, _ wire.SettingsDeliveryApply) {
+			f.value.Current.OwnerID = "other"
+		}, delivery.ErrFenced},
+		"computer": {func(_ *SettingsDeliveryIngress, f *deliveryStoreFixture, _ wire.SettingsDeliveryApply) {
+			f.value.Current.ComputerID = "00000000-0000-4000-8000-000000000009"
+		}, delivery.ErrFenced},
+		"retained-pending": {func(_ *SettingsDeliveryIngress, f *deliveryStoreFixture, in wire.SettingsDeliveryApply) {
+			pending := deliveryPendingFixture(f, in)
+			pending.Backend = "legacy"
+			f.value.Pending = &pending
+		}, delivery.ErrInvalid},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store, j, n, in := deliveryFixture(t)
+			attempt.change(s, store, in)
+			if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, attempt.want) {
+				t.Fatalf("first: %v", err)
+			}
+			reads := store.reads
+			if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, attempt.want) {
+				t.Fatalf("second: %v", err)
+			}
+			pending := deliveryPendingFixture(store, in)
+			if _, err := s.observe(context.Background(), wire.SettingsDeliveryObserve{Pending: *settingsdesktop.PendingToWire(&pending)}); !errors.Is(err, attempt.want) {
+				t.Fatalf("observe: %v", err)
+			}
+			if err := s.freezeForRetirement(context.Background()); !errors.Is(err, attempt.want) {
+				t.Fatalf("freeze: %v", err)
+			}
+			if store.reads != reads || store.saves != 0 || n.calls != 0 || j.admits != 0 {
+				t.Fatal("initialization repeated IO")
+			}
+		})
+	}
+}
+
+// Order of the Apply refusals: frozen, then the replayed or full publication
+// map, then initialization; a publication is reserved before the application is
+// asked, so its refusal cannot be repaired under the same operation identity.
+func TestSettingsDeliveryRootApplyPublicationReplayRules(t *testing.T) {
+	t.Run("replayed-before-initialization", func(t *testing.T) {
+		s, store, _, _, in := deliveryFixture(t)
+		s.publications[deliveryOperation] = in.Request.Publication
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrConsumed) || store.reads != 0 {
+			t.Fatal(err, store.reads)
+		}
+	})
+	t.Run("full", func(t *testing.T) {
+		s, store, _, _, in := deliveryFixture(t)
+		for i := 0; i < delivery.MaxAttempts; i++ {
+			s.publications[strconv.Itoa(i)] = in.Request.Publication
+		}
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrConsumed) || store.reads != 0 {
+			t.Fatal(err, store.reads)
+		}
+	})
+	t.Run("unreadable-generation", func(t *testing.T) {
+		s, _, _, _, in := deliveryFixture(t)
+		in.Request.Publication.Generation = "x"
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrInvalid) || len(s.publications) != 0 {
+			t.Fatal(err, len(s.publications))
+		}
+	})
+	t.Run("refused-begin", func(t *testing.T) {
+		s, store, _, n, in := deliveryFixture(t)
+		store.value.Current.Generation = 4
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrConflict) {
+			t.Fatal(err)
+		}
+		store.value.Current.Generation = 3
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrConsumed) || store.saves != 0 || n.calls != 0 {
+			t.Fatal("refused Apply was repaired", err)
+		}
+	})
+	t.Run("not-written-pending", func(t *testing.T) {
+		s, store, _, n, in := deliveryFixture(t)
+		store.saveFault = "before"
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrNotWritten) || n.calls != 0 {
+			t.Fatal(err)
+		}
+		store.saveFault = ""
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrConsumed) || n.calls != 0 {
+			t.Fatal("refused Apply was repaired", err)
+		}
+		if err := s.freezeForRetirement(context.Background()); err != nil {
+			t.Fatal("proven refusal blocked retirement", err)
+		}
+	})
+}
+
+func TestSettingsDeliveryRootFreezeRefusesEveryCall(t *testing.T) {
+	s, store, _, n, in := deliveryFixture(t)
+	out, err := s.apply(context.Background(), deliveryOperation, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.freezeForRetirement(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	reads, saves := store.reads, store.saves
+	if _, err = s.apply(context.Background(), "00000000-0000-4000-8000-000000000005", in); !errors.Is(err, delivery.ErrEffectUnsettled) {
+		t.Fatal("apply", err)
+	}
+	if _, err = s.observe(context.Background(), wire.SettingsDeliveryObserve{Pending: out.Pending}); !errors.Is(err, delivery.ErrEffectUnsettled) {
+		t.Fatal("observe", err)
+	}
+	// ACK answers invalid, not unsettled, once frozen.
+	if _, err = s.acknowledge(context.Background(), wire.SettingsDeliveryACK{ReceiptId: *out.ReceiptId, Pending: out.Pending}); !errors.Is(err, delivery.ErrInvalid) {
+		t.Fatal("ack", err)
+	}
+	if store.reads != reads || store.saves != saves || n.calls != 1 {
+		t.Fatal("frozen ingress performed IO")
+	}
+}
+
+func TestSettingsDeliveryRootACKRefusals(t *testing.T) {
+	t.Run("before-initialization", func(t *testing.T) {
+		s, store, _, _, in := deliveryFixture(t)
+		pending := deliveryPendingFixture(store, in)
+		if _, err := s.acknowledge(context.Background(), wire.SettingsDeliveryACK{ReceiptId: "receipt", Pending: *settingsdesktop.PendingToWire(&pending)}); !errors.Is(err, delivery.ErrInvalid) || store.reads != 0 {
+			t.Fatal(err, store.reads)
+		}
+	})
+	for name, attempt := range map[string]struct {
+		change func(*deliveryStoreFixture, *wire.SettingsDeliveryACK)
+		want   error
+	}{
+		"unreadable-pending": {func(_ *deliveryStoreFixture, a *wire.SettingsDeliveryACK) { a.Pending.ComputerGeneration = "x" }, delivery.ErrInvalid},
+		"replaced-pending":   {func(f *deliveryStoreFixture, _ *wire.SettingsDeliveryACK) { f.value.Pending = nil }, delivery.ErrConflict},
+		"not-written":        {func(f *deliveryStoreFixture, _ *wire.SettingsDeliveryACK) { f.saveFault = "before" }, delivery.ErrNotWritten},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store, _, _, in := deliveryFixture(t)
+			out, err := s.apply(context.Background(), deliveryOperation, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ack := wire.SettingsDeliveryACK{ReceiptId: *out.ReceiptId, Pending: out.Pending}
+			attempt.change(store, &ack)
+			if result, err := s.acknowledge(context.Background(), ack); result != nil || !errors.Is(err, attempt.want) {
+				t.Fatal(result, err)
+			}
+			if name == "not-written" {
+				store.saveFault = ""
+				saves := store.saves
+				if _, err := s.acknowledge(context.Background(), ack); !errors.Is(err, delivery.ErrNotWritten) || store.saves != saves {
+					t.Fatal("refused ACK was retried", err)
+				}
+			}
+		})
+	}
+}
+
+// The real engine never projects a prepared result, so the pending state is
+// pinned over a controlled outcome port.
+type deliveryPreparedOutcomes struct{ pending delivery.Pending }
+
+func (o deliveryPreparedOutcomes) Execute(context.Context, delivery.Selection, delivery.EditRequest) (*delivery.Response, error) {
+	return nil, errors.New("never executed")
+}
+func (o deliveryPreparedOutcomes) Observe(context.Context, delivery.Selection, delivery.Observation) (*delivery.Response, error) {
+	return &delivery.Response{OperationID: o.pending.OperationID, WorkspaceID: o.pending.WorkspaceID, ComputerGeneration: o.pending.ComputerGeneration, Phase: "prepared", Publication: "durable"}, nil
+}
+
+func TestSettingsDeliveryRootPreparedOutcomeIsPendingWithoutReceipt(t *testing.T) {
+	s, store, _, n, in := deliveryFixture(t)
+	pending := deliveryPendingFixture(store, in)
+	store.value.Pending = &pending
+	var err error
+	s.service, err = delivery.New(store.value.Current, store, deliveryPreparedOutcomes{pending}, s.mutations.computer.clock, &sync.Mutex{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.initialAttempted = true
+	out, err := s.observe(context.Background(), wire.SettingsDeliveryObserve{Pending: *settingsdesktop.PendingToWire(&pending)})
+	want := &wire.SettingsDeliveryResult{State: "pending", Pending: *settingsdesktop.PendingToWire(&pending)}
+	if err != nil || !reflect.DeepEqual(out, want) || len(s.receipts) != 0 || store.saves != 0 || n.calls != 0 {
+		t.Fatalf("prepared %+v %v", out, err)
+	}
+}
+
+func TestSettingsDeliveryRootReceiptBoundAndIdentity(t *testing.T) {
+	t.Run("full", func(t *testing.T) {
+		s, store, _, _, in := deliveryFixture(t)
+		for i := 0; i < delivery.MaxAttempts; i++ {
+			s.receipts[strconv.Itoa(i)] = &delivery.Receipt{}
+		}
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrCapacity) || store.value.Pending == nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("crossed", func(t *testing.T) {
+		s, _, _, _, in := deliveryFixture(t)
+		out, err := s.apply(context.Background(), deliveryOperation, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.receipts[*out.ReceiptId] = &delivery.Receipt{}
+		if _, err := s.observe(context.Background(), wire.SettingsDeliveryObserve{Pending: out.Pending}); !errors.Is(err, delivery.ErrInvalid) {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestSettingsDeliveryRootOutcomePortRefusesCrossedSelection(t *testing.T) {
+	s, _, j, n, in := deliveryFixture(t)
+	s.publications[deliveryOperation] = in.Request.Publication
+	computer := s.mutations.computer
+	port := settingsDeliveryOutcomes{s}
+	exact := delivery.Selection{OperationID: deliveryOperation, ProfileID: computer.peer.ProfileId, OwnerID: computer.ownerID, ComputerID: computer.computerID, ComputerGeneration: 3}
+	for name, change := range map[string]func(*delivery.Selection){
+		"operation":  func(v *delivery.Selection) { v.OperationID = "unpublished" },
+		"generation": func(v *delivery.Selection) { v.ComputerGeneration = 4 },
+		"profile":    func(v *delivery.Selection) { v.ProfileID = "other" },
+		"owner":      func(v *delivery.Selection) { v.OwnerID = "other" },
+		"computer":   func(v *delivery.Selection) { v.ComputerID = "other" },
+	} {
+		crossed := exact
+		change(&crossed)
+		if _, err := port.Execute(context.Background(), crossed, delivery.EditRequest{}); !errors.Is(err, delivery.ErrInvalid) {
+			t.Fatal("execute", name, err)
+		}
+		// Observation needs no live publication or current generation.
+		if name == "operation" || name == "generation" {
+			continue
+		}
+		if _, err := port.Observe(context.Background(), crossed, delivery.Observation{}); !errors.Is(err, delivery.ErrInvalid) {
+			t.Fatal("observe", name, err)
+		}
+	}
+	if n.calls != 0 || j.admits != 0 || j.loads != 0 {
+		t.Fatal("crossed selection reached the engine")
+	}
+}
+
+func TestSettingsDeliveryRootResponseMapping(t *testing.T) {
+	lost := errors.New("lost")
+	if _, err := settingsDeliveryResponse(nil, lost); err != lost {
+		t.Fatal(err)
+	}
+	before := strings.Repeat("a", 64)
+	completed := func() *wire.ComputerSettingsMutationResponse {
+		hash := before
+		return &wire.ComputerSettingsMutationResponse{OperationId: deliveryOperation, WorkspaceId: "work", ComputerGeneration: "3", Phase: "completed", Publication: "durable",
+			Receipt: &wire.ComputerMutationReceipt{Operation: "edit", RelativePath: "note.md", Bytes: "7", Replacements: 2, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
+	}
+	badGeneration, badBytes := completed(), completed()
+	badGeneration.ComputerGeneration = "x"
+	badBytes.Receipt.Bytes = "x"
+	for _, value := range []*wire.ComputerSettingsMutationResponse{nil, badGeneration, badBytes} {
+		if _, err := settingsDeliveryResponse(value, nil); !errors.Is(err, delivery.ErrInvalid) {
+			t.Fatal(value, err)
+		}
+	}
+	source := completed()
+	got, err := settingsDeliveryResponse(source, nil)
+	*source.Receipt.BeforeSHA256 = "changed"
+	want := &delivery.Response{OperationID: deliveryOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
+		Receipt: &delivery.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("completed %+v %v", got, err)
+	}
+	pending := delivery.Pending{OperationID: deliveryOperation, WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
+	round, err := settingsDeliveryResult(got, pending)
+	if err != nil || !reflect.DeepEqual(round, completed()) {
+		t.Fatalf("result %+v %v", round, err)
+	}
+	failed := &delivery.Response{OperationID: deliveryOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "outcome_unknown", Publication: "memory_only", Failure: &delivery.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
+	projected, err := settingsDeliveryResult(failed, pending)
+	if err != nil || projected.Failure == nil || projected.Failure.Retry != "never" || projected.Failure.Code != failed.Failure.Code || projected.Failure.Source != failed.Failure.Source {
+		t.Fatalf("failure %+v %v", projected, err)
+	}
+	back, err := settingsDeliveryResponse(projected, nil)
+	if err != nil || !reflect.DeepEqual(back, failed) {
+		t.Fatalf("failure back %+v %v", back, err)
+	}
+	if _, err := settingsDeliveryResult(nil, pending); !errors.Is(err, delivery.ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func TestSettingsDeliveryRootStatusesAndCodes(t *testing.T) {
+	for err, want := range map[error]string{
+		delivery.ErrInvalid:         "refused settings_delivery_invalid",
+		delivery.ErrConflict:        "refused settings_delivery_conflict",
+		delivery.ErrConsumed:        "refused settings_delivery_attempt_consumed",
+		delivery.ErrNotWritten:      "refused settings_delivery_not_written",
+		delivery.ErrCapacity:        "refused settings_delivery_retention_full",
+		delivery.ErrFenced:          "unknown settings_delivery_publication_unknown",
+		delivery.ErrNotReady:        "unknown settings_delivery_result_not_ready",
+		delivery.ErrEffectUnsettled: "unknown settings_delivery_effect_unsettled",
+		context.DeadlineExceeded:    "unknown settings_delivery_unavailable",
+	} {
+		for _, value := range []error{err, errors.Join(errors.New("cause"), err)} {
+			out, failed := settingsDeliveryOutcome("SettingsDeliveryResult", nil, value)
+			if failed != nil || out.Status+" "+out.Code != want || out.Data != nil {
+				t.Fatalf("%v: %+v %v", value, out, failed)
+			}
+		}
+	}
+	out, err := settingsDeliveryOutcome("SettingsDeliveryResult", &wire.SettingsDeliveryResult{State: "other"}, nil)
+	if err != nil || out.Status != "unknown" || out.Code != "settings_delivery_result_invalid" || out.Data != nil {
+		t.Fatalf("invalid result %+v %v", out, err)
+	}
+}
+
+func TestSettingsDeliveryRootCallDeadline(t *testing.T) {
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	at := func(d time.Duration) string { return strconv.FormatInt(time.Now().Add(d).UnixMilli(), 10) }
+	for name, attempt := range map[string]struct {
+		ctx      context.Context
+		deadline string
+	}{
+		"nil-context":   {nil, at(time.Second)},
+		"ended-context": {ended, at(time.Second)},
+		"not-decimal":   {context.Background(), "soon"},
+		"inexact":       {context.Background(), "9007199254740992"},
+		"past":          {context.Background(), at(-time.Millisecond)},
+		"too-far":       {context.Background(), at(16 * time.Second)},
+	} {
+		if call, stop, err := settingsDeliveryContext(attempt.ctx, attempt.deadline); call != nil || stop != nil || !errors.Is(err, delivery.ErrInvalid) {
+			t.Fatal(name, err)
+		}
+	}
+	deadline := at(14 * time.Second)
+	call, stop, err := settingsDeliveryContext(context.Background(), deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if until, ok := call.Deadline(); !ok || strconv.FormatInt(until.UnixMilli(), 10) != deadline {
+		t.Fatal("deadline changed", until)
+	}
+}
+
+func TestSettingsDeliveryRootMethodsRefuseBeforeAnyEffect(t *testing.T) {
+	s, store, j, n, in := deliveryFixture(t)
+	methods := s.Methods()
+	pending := deliveryPendingFixture(store, in)
+	soon := in.DeadlineMillis
+	bodies := map[string]func(deadline string) any{
+		"computer.settings.delivery.apply": func(d string) any { return wire.SettingsDeliveryApply{DeadlineMillis: d, Request: in.Request} },
+		"computer.settings.delivery.observe": func(d string) any {
+			return wire.SettingsDeliveryObserve{DeadlineMillis: d, Pending: *settingsdesktop.PendingToWire(&pending)}
+		},
+		"computer.settings.delivery.ack": func(d string) any {
+			return wire.SettingsDeliveryACK{DeadlineMillis: d, ReceiptId: "00000000000000000000000000000001", Pending: *settingsdesktop.PendingToWire(&pending)}
+		},
+	}
+	if len(methods) != len(bodies) {
+		t.Fatal("method set", len(methods))
+	}
+	call := func(method, operation string, body []byte) string {
+		t.Helper()
+		out, err := methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: body})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Status + " " + out.Code
+	}
+	for method, body := range bodies {
+		if !methods[method].Concurrent {
+			t.Fatal("serialized", method)
+		}
+		valid, _ := json.Marshal(body(soon))
+		expired, _ := json.Marshal(body("1"))
+		oversized := append(append([]byte{}, valid...), []byte(strings.Repeat(" ", 512*1024))...)
+		duplicate := append([]byte(`{"deadlineMillis":"1",`), valid[1:]...)
+		for name, got := range map[string]string{
+			"operation": call(method, "", valid),
+			"oversized": call(method, "call", oversized),
+			"duplicate": call(method, "call", duplicate),
+			"shape":     call(method, "call", []byte(`{}`)),
+			"deadline":  call(method, "call", expired),
+		} {
+			if got != "refused invalid_ingress_request" {
+				t.Fatal(method, name, got)
+			}
+		}
+	}
+	if store.reads != 0 || store.saves != 0 || n.calls != 0 || j.admits != 0 || len(s.publications) != 0 {
+		t.Fatal("refused request reached the application")
+	}
+	// An application refusal keeps its own code through the route.
+	ack, _ := json.Marshal(bodies["computer.settings.delivery.ack"](soon))
+	if got := call("computer.settings.delivery.ack", "call", ack); got != "refused settings_delivery_invalid" {
+		t.Fatal(got)
 	}
 }

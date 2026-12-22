@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -64,7 +65,7 @@ type NativeRuntime struct {
 	connector                *computerConnector
 	mutations                *SettingsMutationIngress
 	settingsDelivery         *SettingsDeliveryIngress
-	settingsStore            *SettingsStoreExchange
+	settingsStore            *settingsdesktop.Exchange
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
 	closed                   atomic.Bool
@@ -227,7 +228,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 			return fail(err)
 		}
 		_, _ = runtime.mutations.selftest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: stageBaseline, Owner: runtime.stageOwner, Lifetime: lifetime})
-		runtime.settingsStore, err = NewSettingsStoreExchange(lifetime, peer)
+		runtime.settingsStore, err = settingsdesktop.NewExchange(lifetime, peer)
 		if err != nil {
 			return fail(err)
 		}

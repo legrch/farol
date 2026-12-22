@@ -180,11 +180,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/installedslotbinding.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/nativecodexread.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -310,11 +305,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/settingsstore.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/shelllaunch.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -366,21 +356,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/taskreadpublication.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratch.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratchunsupported.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -791,18 +766,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/installedslotbinding.go",
-      "detail": "conditions other than err != nil",
-      "amount": 11
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installedslotbinding.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/nativecodexread.go",
       "detail": "conditions other than err != nil",
       "amount": 23
@@ -1019,18 +982,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsstore.go",
-      "detail": "conditions other than err != nil",
-      "amount": 29
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsstore.go",
-      "detail": "switch statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/shelllaunch.go",
       "detail": "conditions other than err != nil",
       "amount": 5
@@ -1172,42 +1123,6 @@
       "file": "boot/taskreadpublication.go",
       "detail": "for statements",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 47
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "for statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "for statements",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1685,11 +1600,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/installedslotbinding_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/interruptedretirementnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -1965,11 +1875,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/settingsstore_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/shelllaunch_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2051,16 +1956,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/taskreadpublication_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskreadscratch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskreadscratchnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -2345,11 +2240,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/installedslotbinding.go",
-      "detail": "File name outside the admitted vocabulary: installedslotbinding"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/nativecodexread.go",
       "detail": "File name outside the admitted vocabulary: nativecodexread"
     },
@@ -2465,11 +2355,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/settingsstore.go",
-      "detail": "File name outside the admitted vocabulary: settingsstore"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/shelllaunch.go",
       "detail": "File name outside the admitted vocabulary: shelllaunch"
     },
@@ -2522,21 +2407,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/taskreadpublication.go",
       "detail": "File name outside the admitted vocabulary: taskreadpublication"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratch.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratch"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratchdarwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratchunsupported.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratchunsupported"
     },
     {
       "code": "GO_FILE_WORD",
