@@ -23,6 +23,7 @@ import (
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
+	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
@@ -35,6 +36,7 @@ import (
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -1248,6 +1250,12 @@ func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
 func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
 	a, _, err := s.currentCodexPublication(ctx, hostID, scratch)
 	return a, err
+}
+
+// publishedGrant is the grant a publication's join is given: Task's mapping of
+// Computer's projection of one approval.
+func publishedGrant(approval authority.Approval) peer.TaskGrant {
+	return approvalpeer.Grant(approvalct.Project(approval))
 }
 
 // PublishedCodexTaskSource contains trusted Root-held lifetime inputs, not wire

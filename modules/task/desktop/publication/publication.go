@@ -14,6 +14,18 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// Joined derives the saved source of one publication and joins it with the grant
+// for this profile. A publication without source facts carries no metadata.
+func Joined(resolver Resolver, profile string) func(context.Context, *wire.TaskCurrentSourceFacts, peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+	return func(ctx context.Context, facts *wire.TaskCurrentSourceFacts, grant peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+		source, read, err := Derive(ctx, resolver, facts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return Join(ctx, source, read, profile, grant)
+	}
+}
+
 // Join validates the transported source and asks the Task owner to join it with
 // the grant. The returned values are Task's own and name no wire type.
 func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection, profile string, grant peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {

@@ -45,7 +45,6 @@ import (
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
-	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
 	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
@@ -93,19 +92,10 @@ func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connector
 	return methods, connectordesktop.SelectedRead(selected)
 }
 
-// publishedSelection is the Task selection one publication carries: the current
-// source joined with the grant of the same approval. The value spans Task and
-// Computer, so it is mapped here.
+// publishedSelection is what one publication carries for Task, from the request's
+// saved facts and Computer's projection of the approval published with them.
 func (s *ComputerIngress) publishedSelection(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
-	source, read, err := taskpublication.Derive(ctx, s.taskCurrentSource, in.TaskCurrentSettings)
-	if err != nil {
-		return nil, err
-	}
-	joined, currentTaskRead, err := taskpublication.Join(ctx, source, read, s.peer.ProfileId, publishedGrant(approval))
-	if err != nil {
-		return nil, err
-	}
-	return &publicationpeer.Selection{Codex: codexclient.Published(joined), Read: currentTaskRead}, nil
+	return publicationpeer.Carry(ctx, taskpublication.Joined(s.taskCurrentSource, s.peer.ProfileId), in.TaskCurrentSettings, approvalct.Project(approval))
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding
@@ -149,12 +139,6 @@ func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, er
 		return nil, err
 	}
 	return processct.NewReservation(published), nil
-}
-
-// publishedGrant is the grant a Task source is joined with, out of the approval
-// of the same publication.
-func publishedGrant(approval authority.Approval) peerport.TaskGrant {
-	return approvalpeer.Grant(approvalct.Project(approval))
 }
 
 // TaskProfile joins one backend's trusted values to Task's profile lifetime,

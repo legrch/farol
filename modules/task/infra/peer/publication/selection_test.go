@@ -1,12 +1,18 @@
 package publication
 
 import (
+	"context"
+	"errors"
+	"reflect"
 	"testing"
+	"time"
 
+	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
 	"github.com/legrch/farol/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 )
 
 func TestSelectedReadsOnlyItsOwnSelection(t *testing.T) {
@@ -33,5 +39,42 @@ func TestNamedNeedsAnExactRead(t *testing.T) {
 		if _, ref, err := Named(carried); err != task.ErrUnavailable || ref != (controlct.Reference{}) {
 			t.Fatal(name, ref, err)
 		}
+	}
+}
+
+// The join is given the grant of the published approval, and the publication
+// carries exactly what it answered.
+func TestCarryJoinsUnderTheApprovalsGrant(t *testing.T) {
+	ctx := context.Background()
+	approval := approvalct.Response{Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
+		Workspaces: []approvalct.Workspace{{WorkspaceID: "work", Root: "/work", Access: "write", GitCommonDirectory: "/git", HistoryApproved: true}},
+		Excluded:   []string{"other"}}
+	joined := &peer.TaskPublication{Binding: task.Binding{Model: "joined"}, HostGeneration: 4}
+	read := &peer.TaskPublicationRead{ThreadID: "thread", TurnID: "turn"}
+	var given peer.TaskGrant
+	var seen string
+	answer := func(_ context.Context, facts string, grant peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+		seen, given = facts, grant
+		return joined, read, nil
+	}
+	out, err := Carry(ctx, answer, "facts", approval)
+	carried := Selected(out)
+	if err != nil || seen != "facts" || !reflect.DeepEqual(given, approvalpeer.Grant(approval)) || given.Generation != 9 ||
+		carried.Codex == nil || *carried.Codex != *codexclient.Published(joined) || carried.Read != read {
+		t.Fatal(out, err, seen, given)
+	}
+	// A publication without Task metadata still carries its empty selection.
+	out, err = Carry(ctx, func(context.Context, string, peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+		return nil, nil, nil
+	}, "", approval)
+	if held, ok := out.(*Selection); err != nil || !ok || *held != (Selection{}) {
+		t.Fatal(out, err)
+	}
+	refused := errors.New("refused")
+	out, err = Carry(ctx, func(context.Context, string, peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+		return joined, read, refused
+	}, "facts", approval)
+	if out != nil || err != refused {
+		t.Fatal("a refused join was carried", out, err)
 	}
 }
