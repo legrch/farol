@@ -14,6 +14,7 @@ function overTable(
   const lifecycle = createTurnLifecycle({
     surfaceFor: ports.surfaceFor,
     epoch: ports.epoch,
+    ended: ports.ended,
     endAdmission: ports.endAdmission,
     owner,
   });
@@ -44,6 +45,7 @@ function build() {
     },
     apply: (taskId, value) => written.push(`${taskId}:${value}`),
     epoch: (taskId) => (gone.has(taskId) ? null : (epochs.get(taskId) ?? 0)),
+    ended: () => undefined,
     endAdmission: (taskId) => ended.push(taskId),
     inFlight: (taskId, value) => flights.push(`${taskId}:${value}`),
   });
@@ -218,6 +220,7 @@ describe("turn lifecycle", () => {
 
   it("ends the route's wait for a turn when its admission is refused or the turn settles", async () => {
     const refused = overTable({
+      ended: () => undefined,
       surfaceFor: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
       apply: () => undefined,
       epoch: () => 0,
@@ -291,6 +294,7 @@ describe("turn lifecycle at Quit", () => {
         }),
     );
     const lifecycle = overTable({
+      ended: () => undefined,
       surfaceFor,
       apply: (taskId, value) => written.push(`${taskId}:${value}`),
       epoch: () => (route ? epoch : null),
@@ -441,6 +445,7 @@ describe("what the lifecycle names to the owner", () => {
         }),
       owner,
       epoch: () => epoch,
+      ended: () => undefined,
       endAdmission: (taskId) => ended.push(taskId),
     });
     return {
@@ -559,5 +564,54 @@ describe("what the lifecycle names to the owner", () => {
     await expect(turn).resolves.toEqual(notSubmitted);
     expect(h.calls).toEqual(["launch first 3", "settle first 3 completed"]);
     expect(await closes(h)).toBe(true);
+  });
+});
+
+describe("the epoch an admission took", () => {
+  const task = { taskId: "t", sessionId: "t", turnId: "turn" } as TaskRef;
+  const done = { status: "done", value: undefined } as never;
+
+  it.each([
+    ["a settled turn", { ok: true, surface: {} }, ["launch 7", "settle 7"]],
+    ["a refused admission", { ok: false, code: "TASK_CAPACITY_REACHED" }, []],
+    [
+      "a surface that would not open",
+      { ok: false, code: "TASK_SURFACE_UNREACHABLE" },
+      ["settle 7"],
+    ],
+    ["a thrown admission", null, []],
+  ])("is kept no longer than %s", async (_name, answer, calls) => {
+    // As the thread assembly keeps it.
+    const admitted = new Map<string, number>();
+    const seen: string[] = [];
+    let held: TaskRef | null = null;
+    const lifecycle = createTurnLifecycle({
+      surfaceFor: async (threadId) => {
+        admitted.set(threadId, 7);
+        if (!answer) throw new Error("refused");
+        held = task;
+        return answer as RouteBSurfaceAdmission;
+      },
+      owner: {
+        ref: () => held,
+        launch: async (_task, epoch) => {
+          seen.push(`launch ${String(epoch)}`);
+          return done;
+        },
+        settle: async (_task, epoch) => {
+          seen.push(`settle ${String(epoch)}`);
+          return done;
+        },
+      },
+      epoch: (taskId) => admitted.get(taskId) ?? null,
+      ended: (taskId) => admitted.delete(taskId),
+      endAdmission: () => undefined,
+    });
+    const admission = lifecycle.surfaces.surfaceFor("t").catch(() => null);
+    if ((await admission)?.ok) {
+      await lifecycle.surfaces.settled?.("t", "completed");
+    }
+    expect(seen).toEqual(calls);
+    expect([...admitted]).toEqual([]);
   });
 });

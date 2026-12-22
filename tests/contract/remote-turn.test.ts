@@ -411,6 +411,7 @@ async function startHarness(expiryMs?: number) {
     },
   };
   const lifecycle = createTurnLifecycle({
+    ended: () => undefined,
     surfaceFor: async (thread) => {
       taskAdmissions += 1;
       if (refusal !== null) {

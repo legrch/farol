@@ -906,15 +906,12 @@ describe("the order of effects of the task state", () => {
       < turn TASK_ROUTE_UNAVAILABLE
       > settled thread completed
       route end-admission Codex task 1
-      file commit FAILED live-tasks
-      publish r32 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
       > context thread validated
-      file commit FAILED live-tasks
       file commit FAILED live-tasks
       < context failed
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/three
       file commit FAILED live-tasks
-      publish r33 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
+      publish r32 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:cancelled:context=active
       > onTaskActivityChanged ChatGPT task 1 running
       file commit FAILED live-tasks
       > task.start-agent id1
@@ -924,22 +921,21 @@ describe("the order of effects of the task state", () => {
       file commit FAILED live-tasks
       lease release
       file remove agent-inputs/task.json
-      < TASK_STATE_UNAVAILABLE r33
+      < TASK_STATE_UNAVAILABLE r32
       = save works
       > task.close thread
-      file commit live-tasks r32 Renamed:completed:pinned:agent=failed:context=active:url Codex1:idle:context=active
-      file commit live-tasks r33 Renamed:completed:pinned:agent=failed:context=active:url
-      publish r36 Renamed:outcome_unknown:pinned:agent=failed:context=active
+      file commit live-tasks r32 Renamed:completed:pinned:agent=failed:context=active:url
+      publish r33 Renamed:outcome_unknown:pinned:agent=failed:context=active
       route dispose Codex task 1
       select id1
-      publish r36 Renamed:outcome_unknown:pinned:agent=failed:context=active
-      < ok r36
+      publish r33 Renamed:outcome_unknown:pinned:agent=failed:context=active
+      < ok r33
       > task.close thread
-      < TASK_NOT_FOUND r36
+      < TASK_NOT_FOUND r33
       > task.rename gone
-      < TASK_NOT_FOUND r36
+      < TASK_NOT_FOUND r33
       > task.pin gone
-      < TASK_NOT_FOUND r36"
+      < TASK_NOT_FOUND r33"
     `);
   });
 

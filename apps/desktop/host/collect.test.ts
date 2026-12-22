@@ -415,6 +415,7 @@ describe("quitCollect and the live task saves", () => {
     }));
     // The real turn lifecycle; a turn's end writes the task as main does.
     const turns = createTurnLifecycle({
+      ended: () => undefined,
       surfaceFor: admissions,
       owner: turnOwner({
         apply: (_taskId, lifecycle) => {

@@ -18,6 +18,8 @@ export type TurnLifecyclePorts = Readonly<{
   // Every admission of a turn advanced its route's counter, so a turn is known
   // by it from the moment of its admission, also once the route is disposed.
   epoch: (taskId: string) => number | null;
+  // The thread's admission and its turn are over, so that epoch has no more use.
+  ended: (taskId: string) => void;
   // The route stops waiting for the turn an admission advanced it for: the
   // admission was refused, or the turn settled (also one that never ran).
   endAdmission: (taskId: string) => void;
@@ -42,6 +44,7 @@ export function createTurnLifecycle(ports: TurnLifecyclePorts): TurnLifecycle {
   let allEnded = (): void => {};
   const end = (threadId: string): void => {
     unended.delete(threadId);
+    ports.ended(threadId);
     if (unended.size === 0) allEnded();
   };
   const settle: NonNullable<RouteBTaskSurfaces["settled"]> = (

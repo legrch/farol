@@ -124,6 +124,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     surfaceFor: (threadId) => routeBTaskLifecycle.surfaceFor(threadId),
     owner,
     epoch: (taskId) => admitted.get(taskId) ?? null,
+    ended: (taskId) => admitted.delete(taskId),
     endAdmission: (taskId) => liveTaskRoutes.get(taskId)?.endRouteBAdmission(),
   });
   const routeBTaskSurfaces: RouteBTaskSurfaces = {

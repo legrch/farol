@@ -307,6 +307,7 @@ async function build(
     },
   });
   const turns = createTurnLifecycle({
+    ended: () => undefined,
     surfaceFor: async (threadId) => {
       epochs.set(threadId, (epochs.get(threadId) ?? 0) + 1);
       admitting.add(threadId);
