@@ -22,6 +22,49 @@ type ProviderOptions struct {
 	Output  func(context.Context, task.Reference, string) error
 }
 
+// NativeHost composes the deferred provider of one selected operation on the
+// turn's route.
+type NativeHost interface {
+	Provider(Selection, string, port.SelectedJournal) (port.Provider, error)
+}
+
+// Deferred is one selected operation and what composition holds to run it.
+type Deferred struct {
+	Selection   Selection
+	OperationID string
+	// Computer is an already selected process contract. It is validated and
+	// never dispatched on.
+	Computer *processpeer.Contract
+	// Process is the native host that can dispatch. A typed nil holds none.
+	Process NativeHost
+}
+
+// Selected names the operation's binding and admission scope.
+func (d *Deferred) Selected() (task.Binding, task.AdmissionBinding) {
+	return d.Selection.Binding, d.Selection.Scope
+}
+
+// Check parses the selected invocation.
+func (d *Deferred) Check() error {
+	_, err := NewSelection(d.Selection)
+	return err
+}
+
+// Held returns the native host and the preselected contract as composition
+// holds them.
+func (d *Deferred) Held() (native, contract any) { return d.Process, d.Computer }
+
+// Native composes the provider over the native host.
+func (d *Deferred) Native(route port.SelectedJournal) (port.Provider, error) {
+	return d.Process.Provider(d.Selection, d.OperationID, route)
+}
+
+// Preselect validates the preselected contract against this operation.
+func (d *Deferred) Preselect() error {
+	_, err := processpeer.New(d.Computer, processpeer.Selection{OperationID: d.OperationID, RuntimeID: d.Selection.RuntimeID, SessionID: d.Selection.SessionID, ModelID: d.Selection.Binding.Model, AdmissionID: d.Selection.AdmissionID})
+	return err
+}
+
 // Provider defers the Host of one selected operation until Task has durably
 // admitted it. The Task service and Owner remain the lifecycle and intent owner.
 // No process, lease or Host exists before admitted dispatch.

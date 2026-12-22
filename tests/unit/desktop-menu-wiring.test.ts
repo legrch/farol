@@ -1,17 +1,14 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep } from "../support/composition";
 
 // The menu template lives in apps/desktop/shell/menu.ts and is installed by
 // apps/desktop/shell/chrome.ts; both are tested there. Nothing else checks
 // which main-process state and function each chrome port reads, so a swapped
 // getter or callback would pass every other test. This asserts the wiring as
-// text; it executes nothing from main.ts.
+// text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 const chromeSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/shell/chrome.ts",
@@ -41,9 +38,9 @@ describe("application menu wiring", () => {
     expect(source).toMatch(/const requestAbout = aboutCommand\(/);
   });
 
-  it("lends the chrome each main owner when the call runs", async () => {
-    const source = await readFile(mainSource, "utf8");
-    const begin = source.indexOf("} = createShellChrome({");
+  it("lends the chrome each owner when the call runs", async () => {
+    const source = composition("shell");
+    const begin = source.indexOf("const chrome = createShellChrome({");
     expect(begin).toBeGreaterThanOrEqual(0);
     const flat = source
       .slice(begin, source.indexOf("\n});\n", begin))
@@ -61,36 +58,56 @@ describe("application menu wiring", () => {
       "windowMode,",
       "ownerBackgroundOnly,",
       "initialWindowSize,",
-      "brandImage: () => runtimeStatus().desktopBrandImage(),",
-      "closed: () => desktopAdmission.closed(),",
-      "updater: () => installedUpdates.updater,",
-      "requestUpdateCheck: () => installedUpdates.requestCheck(),",
-      "containWindowOpenFailure(work, recoverWindowOpenFailure),",
-      "ensureWindow: () => ensureWindow(),",
-      "window: () => window,",
-      "placement: (size) => selectedVisibleTestPlacement(size),",
+      "brandImage: later.brandImage,",
+      "closed: later.closed,",
+      "updater: later.updater,",
+      "requestUpdateCheck: later.requestUpdateCheck,",
+      "containWindowOpenFailure(work, later.recoverWindowOpenFailure),",
+      "ensureWindow: later.ensureWindow,",
+      "window: base.cells.view.window.get,",
+      "placement: later.placement,",
       "openSplash: openStartupSplash,",
-      "navigationShortcuts: () => navigationShortcuts,",
-      "publisher: () => publishShellAction,",
-      "requestSidebarToggle: () => requestSidebarToggle(),",
-      "requestQuickSwitcher: () => requestQuickSwitcher(),",
+      "navigationShortcuts: base.cells.surface.navigationShortcuts.get,",
+      "publisher: later.publisher,",
+      "requestSidebarToggle: later.requestSidebarToggle,",
+      "requestQuickSwitcher: later.requestQuickSwitcher,",
     ])
       expect(flat).toContain(` ${port}`);
-    expect(source.match(/createShellChrome\(/g)).toHaveLength(1);
+    // The host answers each late port from the owner, at the moment of the call.
+    const host = composition("host").replace(/\s+/g, " ");
+    for (const lent of [
+      "brandImage: () => status.brandImage(),",
+      "closed: () => services.desktopAdmission.closed(),",
+      "updater: () => services.installedUpdates.updater,",
+      "requestUpdateCheck: () => services.installedUpdates.requestCheck(),",
+      "recoverWindowOpenFailure: () => views.recoverWindowOpenFailure(),",
+      "ensureWindow: () => views.ensureWindow(),",
+      "placement: (size) => views.selectedVisibleTestPlacement(size),",
+      "publisher: () => navigation.publishShellAction,",
+      "requestSidebarToggle: () => navigation.requestSidebarToggle(),",
+      "requestQuickSwitcher: () => navigation.requestQuickSwitcher(),",
+    ])
+      expect(host).toContain(` ${lent}`);
+    expect(composition("status")).toContain(
+      "return runtimeStatus().desktopBrandImage();",
+    );
+    expect(everyStep().match(/createShellChrome\(/g)).toHaveLength(1);
   });
 
-  it("installs the menu after IPC and shows the splash before the configuration", async () => {
-    const source = await readFile(mainSource, "utf8");
-    const at = (text: string) => {
-      const index = source.indexOf(text);
+  it("installs the menu after IPC and shows the splash before the configuration", () => {
+    const at = (step: string, text: string) => {
+      const index = composition(step).indexOf(text);
       expect(index, text).toBeGreaterThanOrEqual(0);
       return index;
     };
-    expect(at("\n  installApplicationMenu();")).toBeGreaterThan(
-      at("\n  installIpc();"),
+    expect(at("present", "done.installApplicationMenu();")).toBeGreaterThan(
+      at("present", "done.installIpc();"),
     );
-    expect(at("\n  showStartupSplash();")).toBeLessThan(
-      at("\n  configuration = createConfigurationService({"),
+    expect(at("startup", "presentLaunch({")).toBeLessThan(
+      at("startup", "await openConfiguration(base);"),
     );
+    expect(
+      at("startup", "showStartupSplash: done.showStartupSplash,"),
+    ).toBeLessThan(at("startup", "await openConfiguration(base);"));
   });
 });

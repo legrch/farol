@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The IPC table lives in apps/desktop/shell/ipc.ts and is tested there with a
 // recording ipcMain and injected ports. Nothing else checks which main-process
@@ -8,17 +9,13 @@ import { describe, expect, it } from "vitest";
 // every other test. This asserts the wiring as text; it executes nothing from
 // main.ts.
 
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 const factorySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/shell/ipc.ts",
 );
 
 async function wrapper(): Promise<{ source: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("status");
   const header = "function installIpc(): void {";
   const begin = source.indexOf(header);
   expect(begin).toBeGreaterThanOrEqual(0);
@@ -29,12 +26,15 @@ async function wrapper(): Promise<{ source: string; body: string }> {
 }
 
 describe("IPC table wiring in main", () => {
-  it("lends each main let as a late getter and keeps every let declared", async () => {
-    const { source, body } = await wrapper();
+  it("lends each cell as a late getter", async () => {
+    const { body } = await wrapper();
+    // The launch check's presentation is a host cell: only its getter is lent.
+    expect(body).toContain(
+      " startupConnectionChecking: cells.connector.startupChecking.get,",
+    );
     for (const name of [
       "window",
       "configuration",
-      "startupConnectionChecking",
       "desktopGoCore",
       "runtime",
       "section",
@@ -42,68 +42,65 @@ describe("IPC table wiring in main", () => {
       "shellOverlay",
       "selectedTaskId",
       "chatGptRoute",
-    ]) {
-      expect(body).toContain(` ${name}: () => ${name},`);
-      // A lent variable stays a `let` main owns, not a copy taken at install.
-      expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
+    ] as const)
+      expect(body).toContain(lends(name));
   });
 
-  it("gives the one assignment a setter to the let it names", async () => {
-    const { source, body } = await wrapper();
+  it("gives the one assignment the setter of the cell it names", async () => {
+    const { body } = await wrapper();
     expect(body).toContain(
-      "setNavigationShortcuts: (value) => { navigationShortcuts = value; },",
+      "setNavigationShortcuts: cells.surface.navigationShortcuts.set,",
     );
-    // Exactly this one let is assigned by the table, and no other.
-    expect(body.match(/\(value\) => \{/g)).toHaveLength(1);
-    expect(source).toMatch(/\nlet navigationShortcuts\b/);
+    // Exactly this one cell is assigned by the table, and no other.
+    expect(body.match(/\.set\b/g)).toHaveLength(1);
+    expect(body).not.toMatch(/\(value\) =>/);
   });
 
-  it("shares each const owner and main helper by reference", async () => {
-    const { source, body } = await wrapper();
-    for (const name of [
+  it("shares each owner and helper by reference", async () => {
+    const { body } = await wrapper();
+    for (const lent of [
       "ipcMain",
-      "updatesPanel",
-      "installedUpdates",
-      "desktopAdmission",
+      "updatesPanel: done.updatesPanel",
+      "installedUpdates: done.installedUpdates",
+      "desktopAdmission: done.desktopAdmission",
       "windowMode",
       "UPDATES_PANEL_SIZE",
-      "selectedVisibleTestPlacement",
-      "operationsStore",
-      "connectionAdmissionInProgress",
+      "selectedVisibleTestPlacement: done.selectedVisibleTestPlacement",
+      "operationsStore: done.operationsStore",
       "runSelfTestCommand",
       "bootstrap",
       "runtimeJson",
-      "configureProduct",
-      "configurationFailure",
+      "configureProduct: later.configureProduct",
+      "configurationFailure: base.configurationFailure",
       "readChatHistoryView",
       "readRetiredRepliesView",
-      "runProductTaskCommand",
-      "taskFailure",
-      "installApplicationMenu",
+      "runProductTaskCommand: done.runProductTaskCommand",
+      "taskFailure: done.taskFailure",
+      "installApplicationMenu: done.installApplicationMenu",
       "controlSchema",
       "runContextFixtureControl",
       "expectedTasks",
-      "taskSurfaceFailures",
-      "pendingComputer",
-      "liveTaskRoutes",
-      "applyRendererLayout",
-    ]) {
-      expect(body).toContain(` ${name},`);
-      expect(source).not.toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
+      "taskSurfaceFailures: cells.views.taskSurfaceFailures",
+      "pendingComputer: cells.views.pendingComputer",
+      "liveTaskRoutes: done.liveTaskRoutes",
+      "applyRendererLayout: done.applyRendererLayout",
+    ])
+      expect(body).toContain(` ${lent},`);
+    expect(body).toContain(
+      "connectionAdmissionInProgress: connectorHost.connectionAdmissionInProgress,",
+    );
     expect(body).toContain(
       " installedUpdateCommandSchema: InstalledUpdateCommandSchema,",
     );
   });
 
   it("does not lend the sender-trust predicate or the channel names", async () => {
-    const { source, body } = await wrapper();
+    const { body } = await wrapper();
     // The predicate and the names are imported where the handlers are, so no
     // caller can swap the check a handler makes.
     expect(body).not.toContain("isTrustedIpcSender");
     expect(body).not.toContain("channels");
-    expect(source).not.toContain("isTrustedIpcSender");
+    expect(everyStep()).not.toContain("isTrustedIpcSender");
     const factory = await readFile(factorySource, "utf8");
     expect(factory).toContain(
       'import { isTrustedIpcSender } from "../../../src/apps/desktop/ipc-sender";',
@@ -113,17 +110,17 @@ describe("IPC table wiring in main", () => {
     );
   });
 
-  it("keeps only a thin wrapper in main that installs once at the same call site", async () => {
-    const { source, body } = await wrapper();
+  it("keeps only a thin wrapper that installs once at the same call site", async () => {
+    const { body } = await wrapper();
     expect(body.startsWith("function installIpc(): void { createIpc({")).toBe(
       true,
     );
     expect(body.endsWith("}).install(); }")).toBe(true);
-    expect(source.match(/\n {2}installIpc\(\);\n/g)).toHaveLength(1);
+    expect(everyStep().match(/\ndone\.installIpc\(\);\n/g)).toHaveLength(1);
   });
 
   it("leaves none of the registrations behind", async () => {
-    const { source } = await wrapper();
+    const source = everyStep();
     expect(source).not.toContain("ipcMain.on(");
     expect(source).not.toContain("ipcMain.handle(");
     for (const fragment of [

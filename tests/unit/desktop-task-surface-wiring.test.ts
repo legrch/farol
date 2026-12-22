@@ -1,78 +1,124 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The live-task surface helpers live in apps/desktop/task/surface.ts and are
 // tested there with injected ports. Nothing else checks which main-process
 // state each port reads, so a swapped getter would pass every other test. This
-// asserts the wiring as text; it executes nothing from main.ts.
+// asserts the wiring as text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
+const assemblySource = path.resolve(
   import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
+  "../../apps/desktop/task/assembly.ts",
 );
 
-async function factoryBody(): Promise<{ source: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
-  const begin = source.indexOf("function taskSurface() {");
+// `source` is main, `owner` the assembly, `body` the builder there and `lent`
+// what main hands the assembly.
+async function factoryBody() {
+  const source = composition("tasks");
+  const owner = await readFile(assemblySource, "utf8");
+  const begin = owner.indexOf("function taskSurface() {");
   expect(begin).toBeGreaterThanOrEqual(0);
-  const body = source
-    .slice(begin, source.indexOf("\n}\n", begin) + 2)
+  const body = owner
+    .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  return { source, body };
+  const from = source.indexOf("const tasks = assembleTasks({");
+  expect(from).toBeGreaterThanOrEqual(0);
+  const lent = source
+    .slice(from, source.indexOf("\n});\n", from) + 4)
+    .replace(/\s+/g, " ");
+  return { source, owner, body, lent };
 }
+
+const stateSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/state.ts",
+);
 
 describe("task surface wiring in main", () => {
   it("publishes every rollback of the live task registry", async () => {
-    const source = await readFile(mainSource, "utf8");
-    expect(source).toContain(
+    const { owner } = await factoryBody();
+    expect(owner).toContain(
       "liveTaskRegistry.onRollback(() => publishTasksState());",
     );
   });
 
   it("lends the window as a late getter and the demo flag by value", async () => {
-    const { source, body } = await factoryBody();
-    expect(body).toContain("currentWindow: () => window,");
-    // The let stays declared in main: its other readers are untouched.
-    expect(source).toContain("let window: BrowserWindow | null = null;");
-    expect(source).toContain("let taskSurfaceCache");
-    // The flag is a const fixed at launch, so the value is the owner.
-    expect(body).toContain(" demoMode,");
-    expect(source).toMatch(
-      /\nconst \{[^}]*\bdemoMode,[^}]*\} = readDesktopEnvironment\(/,
+    const { source, owner, body, lent } = await factoryBody();
+    expect(lent).toContain(lends("window"));
+    expect(body).toContain("currentWindow: window,");
+    expect(await readFile(stateSource, "utf8")).toContain(
+      "window: createCell<BrowserWindow | null>(null),",
     );
+    expect(owner).toContain("let taskSurfaceCache");
+    // The flag is a const fixed at launch, so the value is the owner.
+    expect(lent).toContain(" demoMode,");
+    expect(body).toContain(" demoMode,");
+    expect(source).toMatch(/\n {2}demoMode,\n[^}]*\} = base\.environment;/);
   });
 
-  it("shares each const owner and main helper by reference", async () => {
-    const { source, body } = await factoryBody();
+  it("shares each const owner and helper by reference", async () => {
+    const { owner, body, lent } = await factoryBody();
     for (const name of [
       "channels",
-      "desktopAdmission",
       "liveTaskRegistry",
       "liveTaskRoutes",
-      "taskSurfaceFailures",
       "persistLiveTaskState",
-      "publishTaskSurfaceStatus",
-      "applyLayout",
-      "focusForLayoutAfterRendererCommit",
     ]) {
       expect(body).toContain(` ${name},`);
       // A shared owner must stay a const or a function, not become a lent `let`.
-      expect(source).not.toMatch(new RegExp(`\\nlet ${name}\\b`));
+      expect(owner).not.toMatch(new RegExp(`\\blet ${name}\\b`));
+    }
+    // Built later: a function here, read when the surface is built.
+    const host = composition("host").replace(/\s+/g, " ");
+    for (const [port, taken, given, answer] of [
+      [
+        "desktopAdmission",
+        "ports.desktopAdmission()",
+        "later.desktopAdmission",
+        "() => services.desktopAdmission",
+      ],
+      [
+        "taskSurfaceFailures",
+        "ports.taskSurfaceFailures()",
+        "() => cells.views.taskSurfaceFailures",
+        null,
+      ],
+      [
+        "publishTaskSurfaceStatus",
+        "ports.publishTaskSurfaceStatus",
+        "later.publishTaskSurfaceStatus",
+        "(status) => views.publishTaskSurfaceStatus(status)",
+      ],
+      [
+        "applyLayout",
+        "ports.applyLayout",
+        "later.applyLayout",
+        "() => navigation.applyLayout()",
+      ],
+      [
+        "focusForLayoutAfterRendererCommit",
+        "ports.focusForLayoutAfterRendererCommit",
+        "later.focusForLayoutAfterRendererCommit",
+        "() => navigation.focusForLayoutAfterRendererCommit()",
+      ],
+    ]) {
+      expect(body).toContain(`${port}: ${taken},`);
+      expect(lent).toContain(` ${port}: ${given},`);
+      if (answer) expect(host).toContain(` ${port}: ${answer},`);
     }
     expect(body).toContain(
       "parseResult: (candidate) => ProductTaskCommandResultSchema.parse(candidate),",
     );
   });
 
-  it("keeps only thin wrappers in main, reaching the one lazily built instance", async () => {
-    const { source } = await factoryBody();
+  it("keeps only thin wrappers, reaching the one lazily built instance", async () => {
+    const { owner } = await factoryBody();
+    const source = everyStep();
     const wrapper = (header: string, call: string) => {
-      const begin = source.indexOf(header);
-      expect(begin, header).toBeGreaterThanOrEqual(0);
-      expect(source.slice(begin, source.indexOf("\n}\n", begin) + 3)).toBe(
-        `${header}\n  ${call};\n}\n`,
-      );
+      const text = `${header}\n  ${call};\n}\n`.replace(/^(?=.)/gm, "  ");
+      expect(owner, header).toContain(text);
     };
     wrapper(
       "function publishTasksState(): void {",
@@ -105,7 +151,9 @@ describe("task surface wiring in main", () => {
       "ProductTaskCommandResultSchema.parse({",
       "liveTaskRegistry.setLifecycle(",
       "channels.tasksState",
-    ])
+    ]) {
       expect(source).not.toContain(fragment);
+      expect(owner).not.toContain(fragment);
+    }
   });
 });

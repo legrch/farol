@@ -294,7 +294,7 @@ type TaskSelector struct {
 }
 
 func newTaskSelector(surface *TaskSurface) (*TaskSelector, error) {
-	selector, err := NewTaskSelector(surface)
+	selector, err := NewTaskSelector(surface.Surface, surface.profile)
 	if err != nil {
 		return nil, err
 	}
@@ -330,16 +330,6 @@ func (s *TaskSelector) ContinueCodex(ctx context.Context, prior wire.TaskHandle,
 		return nil, err
 	}
 	return &wire.TaskHandle{HandleId: next.HandleID}, nil
-}
-
-func TestTaskSelectorNeedsAComposedSurface(t *testing.T) {
-	for _, surface := range []*TaskSurface{nil, {}} {
-		selector, err := NewTaskSelector(surface)
-		var failure *TaskRuntimeFailure
-		if selector != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OWNER_UNAVAILABLE" {
-			t.Fatal(selector, err)
-		}
-	}
 }
 
 // Root source composition with the actual Chat/Task owners and Codex adapter.

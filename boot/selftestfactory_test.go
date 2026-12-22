@@ -26,7 +26,7 @@ type factoryJournal struct {
 func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-	s.mutations.dependencies.repository = store
+	s.mutations.dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil || execution == nil || execution.Binding().Identity.OperationID != id || execution.Binding().WorkspaceID != "work" || execution.Binding().Version != 4 || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {

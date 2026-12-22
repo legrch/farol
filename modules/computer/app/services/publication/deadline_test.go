@@ -105,3 +105,18 @@ func TestBoundReportsTheEarlierDeadline(t *testing.T) {
 		stop()
 	}
 }
+
+// An interruptible entry of an ended context takes nothing, even a free gate;
+// the other entry always takes it.
+func TestEnterOfAnEndedContextTakesNothing(t *testing.T) {
+	h := newHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if h.svc.enter(ctx, &h.effects, true) || mutexHeld(&h.effects) {
+		t.Fatal("ended entry took the gate")
+	}
+	if !h.svc.enter(ctx, &h.effects, false) || !mutexHeld(&h.effects) {
+		t.Fatal("blocking entry did not take the gate")
+	}
+	h.effects.Unlock()
+}

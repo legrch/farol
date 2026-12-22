@@ -115,3 +115,15 @@ export async function recoverChatGptConversation<
     return { retainedUrl: null };
   }
 }
+
+/** Publishes the recovered deep tests; a failed scan keeps the earlier ones. */
+export function publishDeepTests<Attempt>(
+  recovery: DeepTestRecovery<Attempt>,
+  ports: Readonly<{
+    setTests: (tests: readonly Attempt[]) => void;
+    setReady: (ready: boolean) => void;
+  }>,
+): void {
+  if (recovery.ready) ports.setTests(recovery.tests);
+  ports.setReady(recovery.ready);
+}

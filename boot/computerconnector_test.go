@@ -32,6 +32,9 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// connectorEndpoint is the listener a connector serves, as these tests hold it.
+type connectorEndpoint = port.ConnectorTransport
+
 // Aggregate source fixture: real connector/execution/workspace policy, injected
 // journal publication, endpoint and filesystem. No native/socket/MCP acceptance.
 type connectorJournalFixture struct {
@@ -1187,7 +1190,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	deps, journal, native := chatMutationDependencies()
 	// The shared doubles are single-threaded; the start window queues several
 	// mutations that run concurrently once Open releases the gate.
-	deps.repository, deps.native = &serialMutationJournal{chatMutationJournal: journal}, &serialMutationNative{chatMutationNative: native}
+	deps.Repository, deps.Native = &serialMutationJournal{chatMutationJournal: journal}, &serialMutationNative{chatMutationNative: native}
 	var err error
 	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
 		t.Fatal(err)

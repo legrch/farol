@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanupAttachmentStaging } from "./staging";
+import { settleAttachmentStaging, cleanupAttachmentStaging } from "./staging";
 
 describe("attachment staging startup cleanup", () => {
   it("answers ready after one successful cleanup", async () => {
@@ -19,5 +19,17 @@ describe("attachment staging startup cleanup", () => {
         throw new Error("sync");
       }),
     ).resolves.toBe(false);
+  });
+});
+
+describe("settleAttachmentStaging", () => {
+  it("marks unready only when the cleanup fails", async () => {
+    const markUnready = vi.fn();
+    await settleAttachmentStaging(async () => {}, markUnready);
+    expect(markUnready).not.toHaveBeenCalled();
+    await settleAttachmentStaging(async () => {
+      throw new Error("x");
+    }, markUnready);
+    expect(markUnready).toHaveBeenCalledTimes(1);
   });
 });

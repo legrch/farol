@@ -24,10 +24,12 @@ import (
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -36,6 +38,8 @@ import (
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/modules/task/app/services/selection"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 )
 
 // NativeLaunch is supplied by the trusted desktop launcher. The explicit create
@@ -51,7 +55,7 @@ type NativeLaunch struct {
 	HostLifetimeID, ChildLaunchID string
 	PreviousHostDrainConfirmed    bool
 	SettingsMutations             bool
-	CodexRead                     *NativeCodexReadSelection
+	CodexRead                     *delegation.ReadLaunch
 	// Only Run's bounded inherited-host decoder constructs this selection.
 	shell *shellinfra.Config
 }
@@ -59,7 +63,7 @@ type NativeRuntime struct {
 	cancel                   context.CancelFunc
 	browser                  *browserdesktop.Exchange
 	conversations            *ChatIngress
-	chatComputer             *ChatComputerIngress
+	chatComputer             *relaydesktop.Adapter
 	results                  *results.Native
 	profile                  *QualifiedProfile
 	store                    *accessrepo.Store
@@ -93,7 +97,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	if launch.StartupMode == "fresh" && (launch.PreviousHostDrainConfirmed || launch.HostLifetimeID == "" || launch.ChildLaunchID == "") {
 		return nil, profileFailure(ProfileInvalid)
 	}
-	if launch.CodexRead != nil && !launch.CodexRead.valid() {
+	if launch.CodexRead != nil && !launch.CodexRead.Valid() {
 		return nil, profileFailure(ProfileInvalid)
 	}
 	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(launch.OwnerID) || !desktop.ValidID(launch.ComputerID) || !desktop.ValidID(generation) || !validProfilePath(launch.Home) || (launch.StoreMode != "create" && launch.StoreMode != "open") {
@@ -178,7 +182,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	if err != nil {
 		return fail(err)
 	}
-	runtime.connector, err = newComputerConnector(lifetime, runtime.ingress, connectorJournal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	runtime.connector, err = newComputerConnector(lifetime, runtime.ingress, connectorJournal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerport.ConnectorTransport, error) {
 		listener, err := desktop.StartConnector(ctx, binding, methods)
 		return connectordesktop.NewListener(listener), err
 	}, runtime.store, runtime.store)
@@ -227,7 +231,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if err != nil {
 			return fail(err)
 		}
-		runtime.mutations, err = settingsMutationIngress(runtime.ingress, computerMutationDependencies{repository: runtime.mutationStore, native: fileOwners, digester: filesystem.Digester{}})
+		runtime.mutations, err = settingsMutationIngress(runtime.ingress, computerport.RelayMutations{Repository: runtime.mutationStore, Native: fileOwners, Digester: filesystem.Digester{}})
 		if err != nil {
 			return fail(err)
 		}
@@ -275,7 +279,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	}
 	if launch.CodexRead != nil {
 		runtime.selectNativeCodexRead(lifetime, *launch.CodexRead)
-		runtime.connector.codexRead = &connectorCodexRead{hostID: launch.CodexRead.HostID, reader: selectedCodexReadFunc(runtime.ReadSelectedCodex)}
+		runtime.connector.codexRead = &connectorCodexRead{hostID: launch.CodexRead.HostID, reader: selectedthread.ReaderFunc(runtime.ReadSelectedCodex)}
 	}
 	if runtime.fresh != nil {
 		if err := runtime.fresh.Verify(); err != nil {

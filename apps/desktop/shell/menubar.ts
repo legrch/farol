@@ -70,3 +70,15 @@ export async function startMenuBar(
     ),
   );
 }
+
+/** Starts the menu bar item and registers its disposer for will-quit. */
+export async function attachMenuBar(
+  ports: MenuBarPorts,
+  app: Readonly<{ once: (event: "will-quit", listener: Dispose) => unknown }>,
+): Promise<Dispose | null> {
+  const disposeMenuBar = await startMenuBar(ports);
+  if (disposeMenuBar) {
+    app.once("will-quit", disposeMenuBar);
+  }
+  return disposeMenuBar;
+}

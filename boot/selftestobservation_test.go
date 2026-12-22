@@ -30,7 +30,7 @@ func TestSelfTestMarkerHistoryChecksCurrentAuthorityAndNeverDispatches(t *testin
 		t.Run(mode, func(t *testing.T) {
 			s, access, journal, native, in := connectorMutationFixture(t)
 			store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
-			s.mutations.dependencies.repository = store
+			s.mutations.dependencies.Repository = store
 			execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", "00000000-0000-4000-8000-000000000001", connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
 				t.Fatal(err)
@@ -88,7 +88,7 @@ func TestSelfTestHistoryDisclosesOnlyCurrentWorkspaceUnderReadAuthority(t *testi
 		t.Run(mode, func(t *testing.T) {
 			s, access, journal, native, in := connectorMutationFixture(t)
 			store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
-			s.mutations.dependencies.repository = store
+			s.mutations.dependencies.Repository = store
 			const id = "00000000-0000-4000-8000-000000000001"
 			execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 			if err != nil {
@@ -138,7 +138,7 @@ func TestSelfTestHistoryDisclosesOnlyCurrentWorkspaceUnderReadAuthority(t *testi
 func TestSelfTestObservationReadsOnlyOriginalUnderCurrentAuthority(t *testing.T) {
 	s, access, journal, native, in := connectorMutationFixture(t)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-	s.mutations.dependencies.repository = store
+	s.mutations.dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { desktopWindowState, type WindowStatePorts } from "./state";
+import { surfaceCells } from "../host/state";
+import {
+  desktopWindowState,
+  navigationState,
+  type WindowStatePorts,
+} from "./state";
 
 // The window state over recording ports. Reads are late-bound: every property
 // read goes to its port at that moment, so an owner swapped after construction
@@ -88,5 +93,40 @@ describe("desktopWindowState", () => {
     expect(owners.home).toBe(true);
     owners.home = false;
     expect(state.browserHomeSurfaceOpen).toBe(false);
+  });
+});
+
+describe("navigationState", () => {
+  it("reads and writes the surface cells at the moment of use", () => {
+    const surface = surfaceCells("first");
+    const state = navigationState(surface);
+    surface.section.set("settings");
+    surface.browserHomeOpen.set(true);
+    expect(state.section).toBe("settings");
+    expect(state.browserHomeSurfaceOpen).toBe(true);
+    state.section = "computer";
+    state.selectedTaskId = "second";
+    state.setupOpen = false;
+    state.checkFeedbackVisible = true;
+    state.sidebarMode = "hidden" as never;
+    state.sidebarWidth = 321;
+    state.shellOverlay = "quick-switcher" as never;
+    expect([
+      surface.section.get(),
+      surface.selectedTaskId.get(),
+      surface.setupOpen.get(),
+      surface.checkFeedbackVisible.get(),
+      surface.sidebarMode.get(),
+      surface.sidebarWidth.get(),
+      surface.overlay.get(),
+    ]).toEqual([
+      "computer",
+      "second",
+      false,
+      true,
+      "hidden",
+      321,
+      "quick-switcher",
+    ]);
   });
 });

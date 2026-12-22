@@ -17,7 +17,7 @@ import (
 func TestConnectorSupervisedResultPreservesFactsWithoutSettlingUnknownGroup(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	connectorClose(t, s)
 	child.terminal, child.supervisor = true, processsvc.SupervisorExited
@@ -39,7 +39,7 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, _, journal, child, _ := connectorProcessFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal, child.supervisor = true, processsvc.SupervisorExited
 			switch fault {
@@ -172,7 +172,7 @@ func TestConnectorSupervisedProgressWireStillRejectsContradictions(t *testing.T)
 func TestConnectorSupervisedConfirmedGroupAllowsCurrentDrain(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal, child.supervisor, child.groupGone = true, processsvc.SupervisorExited, true
 	done := processCollectionDone(s, start.OperationID)

@@ -130,3 +130,10 @@ func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*po
 		Retained: out.Retained, ResultEvidence: out.ResultEvidence,
 	}, nil
 }
+
+// ClaimedPort is SelectedPort over the opaque reader a lifetime's claim hands
+// back. A claim that produced none has no port.
+func ClaimedPort(claimed any) port.SelectedReader {
+	reader, _ := claimed.(selectedthread.Reader)
+	return SelectedPort(reader)
+}

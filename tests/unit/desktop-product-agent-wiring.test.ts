@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The native Product Agent host lives in apps/desktop/task/agent.ts and is
 // tested there with injected ports. Nothing else checks which main-process
@@ -8,9 +9,13 @@ import { describe, expect, it } from "vitest";
 // every other test. This asserts the wiring as text; it executes nothing from
 // main.ts.
 
-const mainSource = path.resolve(
+const nativeSource = path.resolve(
   import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
+  "../../apps/desktop/task/native.ts",
+);
+const assemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/task/assembly.ts",
 );
 
 const statusSource = path.resolve(
@@ -18,84 +23,135 @@ const statusSource = path.resolve(
   "../../apps/desktop/runtime/status.ts",
 );
 
-async function factoryBody(): Promise<{ source: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
-  const begin = source.indexOf("function productAgentHost() {");
+// `source` is main, `owner` the assembly, `body` the builder there and `lent`
+// what main hands the assembly.
+async function factoryBody() {
+  const source = composition("tasks");
+  const owner = await readFile(nativeSource, "utf8");
+  const begin = owner.indexOf("function productAgentHost() {");
   expect(begin).toBeGreaterThanOrEqual(0);
-  const body = source
-    .slice(begin, source.indexOf("\n}\n", begin) + 2)
+  const body = owner
+    .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  return { source, body };
+  const from = source.indexOf("const tasks = assembleTasks({");
+  expect(from).toBeGreaterThanOrEqual(0);
+  const lent = source
+    .slice(from, source.indexOf("\n});\n", from) + 4)
+    .replace(/\s+/g, " ");
+  const assembly = await readFile(assemblySource, "utf8");
+  const at = assembly.indexOf("assembleProductAgent({");
+  expect(at).toBeGreaterThanOrEqual(0);
+  const passed = assembly
+    .slice(at, assembly.indexOf("\n  });\n", at) + 6)
+    .replace(/\s+/g, " ");
+  return { source, owner, body, lent, passed };
 }
 
+const stateSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/state.ts",
+);
+
 describe("product agent host wiring in main", () => {
-  it("lends each main-process let as a late getter", async () => {
-    const { source, body } = await factoryBody();
-    for (const name of [
-      "configuration",
-      "productAgentStore",
-      "activeProductAgentSession",
-      "persistedProductAgentExpiry",
-    ])
-      expect(body).toContain(`${name}: () => ${name},`);
-    // The lets stay declared in main: their other readers are untouched.
-    for (const declaration of [
-      "let configuration: ProductConfigurationService | null = null;",
-      "let productAgentStore: PrivateProductAgentStore | null = null;",
-      "let activeProductAgentSession: ActiveProductAgentSession | null = null;",
-      "let persistedProductAgentExpiry: Readonly<{",
-      "type ActiveProductAgentSession = ProductAgentSession<ProductTaskCommandResult>;",
-    ])
-      expect(source).toContain(declaration);
-    expect(source).toContain("let productAgentHostCache");
+  it("lends each cell as a late getter", async () => {
+    const { owner, body, lent, passed } = await factoryBody();
+    expect(body).toContain(" configuration: ports.configuration,");
+    expect(passed).toContain(" configuration: ports.configuration,");
+    expect(lent).toContain(lends("configuration"));
+    for (const [port, member] of Object.entries({
+      productAgentStore: "agent.store.get",
+      activeProductAgentSession: "agent.session.get",
+      persistedProductAgentExpiry: "agent.expiry.get",
+    }))
+      expect(body).toContain(` ${port}: ${member},`);
+    const state = await readFile(stateSource, "utf8");
+    expect(state).toContain(
+      "configuration: createCell<ProductConfigurationService | null>(null),",
+    );
+    expect(state).toContain("agent: agentCells(),");
+    expect(lent).toContain(" agent: cells.agent,");
+    expect(owner).toContain("let productAgentHostCache");
   });
 
-  it("gives each setter an assignment to the let it names", async () => {
+  it("gives each setter the cell it names", async () => {
     const { body } = await factoryBody();
-    for (const [setter, name] of Object.entries({
-      setActiveProductAgentSession: "activeProductAgentSession",
-      setPersistedProductAgentExpiry: "persistedProductAgentExpiry",
-    }))
-      expect(body).toContain(`${setter}: (value) => { ${name} = value; },`);
+    expect(body).toContain(" setActiveProductAgentSession: agent.session.set,");
+    expect(body).toContain(
+      " setPersistedProductAgentExpiry: agent.expiry.set,",
+    );
   });
 
   it("shares each const owner and main helper by reference", async () => {
-    const { source, body } = await factoryBody();
+    const { owner, body, lent, passed } = await factoryBody();
     for (const name of [
-      "taskFailure",
-      "taskSuccess",
-      "buildIdentity",
       "liveTaskRegistry",
-      "taskMutations",
-      "authorityTransitions",
-      "persistLiveTaskState",
-      "publishTasksState",
-      "statePaths",
-      "nativeWorkspace",
-      "codexHostRuntimeRoot",
-      "codexHostProcessHomePath",
-      "codexHostHomeOption",
       "probeCodexHost",
       "launchCodexAppServer",
       "runProductAgentAssignment",
-      "CodexNativeAgentHost",
       "CodexAgentWorkspaceProbe",
-      "PrivateAssignmentStore",
-      "CancelAgentAssignment",
-      "AcknowledgeAgentResult",
       "randomUUID",
     ]) {
       expect(body).toContain(` ${name},`);
       // A shared owner must stay a const or a function, not become a lent `let`.
-      expect(source).not.toMatch(new RegExp(`\\nlet ${name}\\b`));
+      expect(owner).not.toMatch(new RegExp(`\\blet ${name}\\b`));
     }
+    for (const name of [
+      "taskFailure",
+      "taskSuccess",
+      "buildIdentity",
+      "taskMutations",
+      "persistLiveTaskState",
+      "publishTasksState",
+      "statePaths",
+      "nativeWorkspace",
+      "tempPath",
+      "codexHostRuntimeRoot",
+      "codexHostProcessHomePath",
+      "codexHostHomeOption",
+    ])
+      expect(body).toContain(` ${name}: ports.${name},`);
+    for (const name of [
+      "taskFailure",
+      "taskSuccess",
+      "buildIdentity",
+      "taskMutations",
+      "persistLiveTaskState",
+      "publishTasksState",
+      "statePaths",
+    ])
+      expect(passed).toContain(` ${name},`);
+    // The agent module's classes are imported by main and lent through.
+    for (const name of [
+      "CodexNativeAgentHost",
+      "PrivateAssignmentStore",
+      "CancelAgentAssignment",
+      "AcknowledgeAgentResult",
+    ]) {
+      expect(body).toContain(` ${name}: ports.${name},`);
+      expect(passed).toContain(` ${name}: ports.${name},`);
+      expect(lent).toContain(` ${name}: parts.${name},`);
+    }
+    for (const name of [
+      "codexHostRuntimeRoot",
+      "codexHostProcessHomePath",
+      "codexHostHomeOption",
+    ])
+      expect(lent).toContain(` ${name}: later.${name},`);
+    for (const name of ["nativeWorkspace", "statePaths", "buildIdentity"])
+      expect(lent).toContain(` ${name},`);
+    expect(body).toContain(
+      "authorityTransitions: ports.authorityTransitions(),",
+    );
+    expect(lent).toContain(
+      " authorityTransitions: () => cells.authority.transitions,",
+    );
     expect(body).toContain(
       "productAgentEnabled: FAROL_BACKED_PRODUCT_AGENT_ENABLED,",
     );
     expect(body).toContain(
       "farolBackedProductAgentRoute: () => farolBackedProductAgentRoute(),",
     );
-    expect(body).toContain('tempPath: () => app.getPath("temp"),');
+    expect(lent).toContain(' tempPath: () => app.getPath("temp"),');
     expect(body).toContain("clock: () => Date.now(),");
     expect(body).toContain(
       "setTimer: (callback, delayMs) => setTimeout(callback, delayMs),",
@@ -103,64 +159,44 @@ describe("product agent host wiring in main", () => {
     expect(body).toContain("clearTimer: (timer) => { clearTimeout(timer); },");
   });
 
-  it("keeps only thin wrappers in main, each reaching the one lazily built instance", async () => {
-    const { source } = await factoryBody();
-    for (const [header, call] of [
-      [
-        "function productAgentCapabilityAvailable(): boolean {",
-        "productAgentHost().productAgentCapabilityAvailable()",
-      ],
-      [
-        "function persistProductAgentSummary(\n  taskId: string,\n  summary: ProductTaskAgent,\n): Promise<boolean> {",
-        "productAgentHost().persistProductAgentSummary(taskId, summary)",
-      ],
-      [
-        "function productAgentUnknownSummaryFromTask(\n  agent: ProductTaskAgent,\n): ProductTaskAgent {",
-        "productAgentHost().productAgentUnknownSummaryFromTask(agent)",
-      ],
-      [
-        "function productAgentAssignmentBinding(input: ProductAgentInput): string {",
-        "productAgentHost().productAgentAssignmentBinding(input)",
-      ],
-      [
-        "function productAgentAssignmentMatches(\n  agent: ProductTaskAgent,\n  input: ProductAgentInput,\n): boolean {",
-        "productAgentHost().productAgentAssignmentMatches(agent, input)",
-      ],
-      [
-        "function recoverProductAgentExpiry(): Promise<void> {",
-        "productAgentHost().recoverProductAgentExpiry()",
-      ],
-      [
-        "function cancelProductAgentTask(\n  task: ProductTask,\n): Promise<ProductTaskCommandResult> {",
-        "productAgentHost().cancelProductAgentTask(task)",
-      ],
-    ] as const) {
-      const begin = source.indexOf(header);
-      expect(begin, header).toBeGreaterThanOrEqual(0);
-      expect(source.slice(begin, source.indexOf("\n}\n", begin) + 3)).toBe(
-        `${header}\n  return ${call};\n}\n`,
+  it("keeps only thin wrappers, each reaching the one lazily built instance", async () => {
+    const { owner } = await factoryBody();
+    const flat = owner.replace(/\s+/g, " ");
+    for (const [name, args] of [
+      ["productAgentCapabilityAvailable", ""],
+      ["persistProductAgentSummary", "taskId, summary"],
+      ["productAgentUnknownSummaryFromTask", "value"],
+      ["productAgentAssignmentBinding", "input"],
+      ["productAgentAssignmentMatches", "value, input"],
+      ["recoverProductAgentExpiry", ""],
+      ["cancelProductAgentTask", "task"],
+    ]) {
+      const call = `{ return productAgentHost().${name}(${args}); },`;
+      const begin = flat.indexOf(` ${name}(`, flat.indexOf("return { pending"));
+      expect(begin, name).toBeGreaterThanOrEqual(0);
+      expect(flat.slice(flat.indexOf("{ return", begin))).toMatch(
+        new RegExp(`^${call.replace(/[(){}.]/g, "\\$&")}`),
       );
     }
-    const execute =
-      'function executeProductAgent(\n  task: ProductTask,\n  input: ProductAgentInput,\n  context: ProductAgentContext,\n  admission: "new" | "rejoin",\n): Promise<ProductTaskCommandResult> {';
-    const begin = source.indexOf(execute);
-    expect(begin).toBeGreaterThanOrEqual(0);
-    expect(source.slice(begin, source.indexOf("\n}\n", begin) + 3)).toBe(
-      `${execute}\n  return productAgentHost().executeProductAgent(\n    task,\n    input,\n    context,\n    admission,\n  );\n}\n`,
+    expect(flat).toContain(
+      "return productAgentHost().executeProductAgent( task, input, context, admission, );",
     );
     // The bootstrap payload moved with the runtime status; it still reads the
-    // capability through the main wrapper that is lent to it by its old name.
+    // capability through the main binding that is lent to it by its old name.
     const status = await readFile(statusSource, "utf8");
     expect(status).toContain("nativeAgent: productAgentCapabilityAvailable(),");
-    expect(source.replace(/\s+/g, " ")).toContain(
-      " chatGptConversationState, productAgentCapabilityAvailable, currentWindowState,",
+    expect(composition("status").replace(/\s+/g, " ")).toContain(
+      " productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,",
     );
-    // The call sites that remain in main still reach them by the same names.
-    expect(source).toContain("await recoverProductAgentExpiry();");
+    // Startup still reaches the recovery by the same name.
+    expect(composition("recover")).toContain(
+      "await done.recoverProductAgentExpiry();",
+    );
   });
 
   it("leaves none of the moved bodies behind", async () => {
-    const { source } = await factoryBody();
+    const { owner } = await factoryBody();
+    const source = everyStep();
     for (const fragment of [
       "async function openProductAgentSession(",
       "function openAdmittedProductAgentSession(",
@@ -185,8 +221,12 @@ describe("product agent host wiring in main", () => {
       "new AcknowledgeAgentResult(",
       "farol-product-agent-binding-v1",
     ])
-      expect(source).not.toContain(fragment);
+      expect(source + owner).not.toContain(fragment);
     // The pending-task lookup is shared with the quit and admission guards.
-    expect(source).toContain("function pendingProductAgentTaskId()");
+    expect(owner).toContain("function pendingProductAgentTaskId()");
+    expect(composition("tasks")).toContain("...tasks,");
+    expect(composition("configuration")).toContain(
+      "pendingProductAgentTaskId: done.pendingProductAgentTaskId,",
+    );
   });
 });
