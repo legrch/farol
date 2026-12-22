@@ -284,7 +284,7 @@ func (f *fixture) selected(t *testing.T, turn port.ProfileTurn) *fixtureRoute {
 
 func (f *fixture) retained(t *testing.T, ids ...string) *RetainedResult {
 	t.Helper()
-	out, err := f.service.Retained(context.Background(), RetainedQuery{TaskIDs: ids})
+	out, err := f.service.Retained(context.Background(), RetainedQuery{TaskIDs: ids, Clients: true})
 	if err != nil {
 		t.Fatal(err)
 	}

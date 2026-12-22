@@ -7,19 +7,28 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-// RetainedQuery names the Tasks whose selections the caller needs, directly or
-// by the scopes it holds for them.
+// RetainedQuery names what the caller needs copied: Tasks directly, or the turns
+// it holds scopes for.
 type RetainedQuery struct {
+	// TaskIDs copies every turn of each named Task.
 	TaskIDs []string
-	Scopes  []port.CurrentBinding
+	// Scopes copies the named turns and no other turn of their Tasks.
+	Scopes []port.CurrentBinding
+	// Siblings widens Scopes to every turn of the Tasks they name.
+	Siblings bool
+	// Clients copies the owned clients, which no other field selects.
+	Clients bool
 }
 
 // RetainedResult is one consistent copy of what the lifetime retains. Its
 // handles are the originals, so callers compare them by identity.
 type RetainedResult struct {
-	Closed        bool
+	Closed bool
+	// Tasks and Routes count what is retained. No production code reads them;
+	// tests, composition's included, are the only readers.
 	Tasks, Routes int
-	// Clients maps each owned original client to what it was opened for.
+	// Clients maps each owned original client to what it was opened for. It is
+	// nil unless the query asked.
 	Clients map[port.ProfileClient]string
 	// Selected holds only the named Tasks that have a selection.
 	Selected map[string]*RetainedTask
@@ -52,27 +61,63 @@ func (s *Service) Retained(_ context.Context, q RetainedQuery) (*RetainedResult,
 	}
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
-	out := &RetainedResult{Closed: s.d.Closed.Load(), Tasks: len(s.tasks), Routes: len(s.routes), Clients: make(map[port.ProfileClient]string, len(s.clients)), Selected: make(map[string]*RetainedTask, len(q.TaskIDs)+len(q.Scopes))}
-	for client, purpose := range s.clients {
-		out.Clients[client] = purpose
+	out := &RetainedResult{Closed: s.d.Closed.Load(), Tasks: len(s.tasks), Routes: len(s.routes), Selected: make(map[string]*RetainedTask, len(q.TaskIDs)+len(q.Scopes))}
+	if q.Clients {
+		out.Clients = make(map[port.ProfileClient]string, len(s.clients))
+		for client, purpose := range s.clients {
+			out.Clients[client] = purpose
+		}
 	}
-	ids := append([]string(nil), q.TaskIDs...)
+	for _, id := range q.TaskIDs {
+		s.copyTask(out.Selected, id, true)
+	}
 	for _, scope := range q.Scopes {
-		ids = append(ids, scope.TaskID)
-	}
-	for _, id := range ids {
-		record := s.tasks[id]
-		if record == nil {
+		copied := s.copyTask(out.Selected, scope.TaskID, q.Siblings)
+		if copied == nil {
 			continue
 		}
-		turns := make(map[port.CurrentBinding]RetainedTurn, len(record.turns))
-		for scope, t := range record.turns {
-			turns[scope] = RetainedTurn{Route: t.route, Parent: t.authority.parent, Control: t.control, ChatHandle: t.chatHandle}
+		if t, ok := s.tasks[scope.TaskID].turns[scope]; ok {
+			copied.Turns[scope] = t.retained()
 		}
-		out.Selected[id] = &RetainedTask{Owner: record.owner, Client: record.client, Binding: record.selection.Binding(), Parent: record.parent, Turns: turns}
 	}
 	if s.read != nil {
 		out.Read = &RetainedRead{Selected: s.read.selected, Reader: s.read.reader}
 	}
 	return out, nil
+}
+
+// copyTask adds one Task's association to the copy, with all its turns when
+// asked. The caller holds the gate.
+func (s *Service) copyTask(out map[string]*RetainedTask, id string, every bool) *RetainedTask {
+	record := s.tasks[id]
+	if record == nil {
+		return nil
+	}
+	copied := out[id]
+	if copied == nil {
+		copied = &RetainedTask{Owner: record.owner, Client: record.client, Binding: record.selection.Binding(), Parent: record.parent, Turns: make(map[port.CurrentBinding]RetainedTurn)}
+		out[id] = copied
+	}
+	if every {
+		for scope, t := range record.turns {
+			copied.Turns[scope] = t.retained()
+		}
+	}
+	return copied
+}
+
+func (t turn) retained() RetainedTurn {
+	return RetainedTurn{Route: t.route, Parent: t.authority.parent, Control: t.control, ChatHandle: t.chatHandle}
+}
+
+// route finds the journal of one exactly selected turn, or nil. The gate covers
+// the two map lookups only and nothing is copied.
+func (s *Service) route(scope port.CurrentBinding) port.SelectedJournal {
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	record := s.tasks[scope.TaskID]
+	if record == nil {
+		return nil
+	}
+	return record.turns[scope].route
 }

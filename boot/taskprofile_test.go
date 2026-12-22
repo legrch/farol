@@ -15,6 +15,7 @@ import (
 
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -62,6 +63,12 @@ func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *TaskIng
 	return g
 }
 
+// ownedClients is the lifetime's copy of the original clients it owns.
+func (p *TaskProfile) ownedClients() map[port.ProfileClient]string {
+	out, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{Clients: true})
+	return out.Clients
+}
+
 // route is the original Task route the lifetime retained for one turn.
 func (f *taskProfileTestFixture) route(t *testing.T, scope port.CurrentBinding) *taskrepo.Route {
 	t.Helper()
@@ -89,7 +96,7 @@ func TestTaskProfileOneOwnerAndOriginalClientAcrossExactFollowup(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := f.selectTurn(t, 2)
-	if f.profile.retained("task").Selected["task"].Owner != owner || f.profile.retained().Tasks != 1 || len(f.profile.retained().Clients) != 1 {
+	if f.profile.retained("task").Selected["task"].Owner != owner || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("new owner/client selected")
 	}
 	follow, err := second.Continue(ctx, "follow-2", TaskIngressContinueRequest{DispatchID: "create-1", Message: "same exact thread"})
@@ -543,7 +550,7 @@ func TestTaskProfileClientIsBuiltAndRegisteredUnderOneLock(t *testing.T) {
 		return factory(selection, q, grant, dispatch)
 	}
 	_ = f.selectTurn(t, 1)
-	if len(f.profile.retained().Clients) != 1 {
+	if len(f.profile.ownedClients()) != 1 {
 		t.Fatal("client not registered")
 	}
 }

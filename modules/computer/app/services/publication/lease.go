@@ -34,7 +34,7 @@ type LeaseResult struct{ Lease *Lease }
 // claims and writes nothing, so its refusals of a known root are Refusals.
 func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, s.unclaimed(s.unavailable())
+		return nil, s.disclosed(false, s.unavailable())
 	}
 	snapshot, err := s.Snapshot(ctx, SnapshotQuery{})
 	if err != nil {
@@ -42,7 +42,7 @@ func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error)
 	}
 	p := snapshot.Known
 	if snapshot.Unknown || p == nil || p.Publication != q.Publication {
-		return nil, s.unclaimed(s.unavailable())
+		return nil, s.disclosed(false, s.unavailable())
 	}
 	return &LeaseResult{Lease: &Lease{root: s, known: Known{Publication: p.Publication, Approval: p.Approval}}}, nil
 }
