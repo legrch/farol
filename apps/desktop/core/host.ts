@@ -4,7 +4,7 @@ import { AttestedCore } from "../bridge/attested.ts";
 import {
   desktopCoreExpectation,
   readDesktopCoreDeclaration,
-} from "../bridge/desktop-artifact.ts";
+} from "../bridge/artifact.ts";
 import {
   BridgeError,
   copyNativeCodexReadLaunch,
@@ -58,12 +58,12 @@ import {
 } from "../bridge/core-resources.ts";
 import { bindShellSupportDeclaration } from "../bridge/support.ts";
 import { attestShellRuntime } from "../bridge/shell-runtime.ts";
-import type { QualificationObserver } from "../bridge/qualification-metrics.ts";
+import type { QualificationObserver } from "../bridge/metrics.ts";
 import { encodeShellLaunch } from "../bridge/shell.ts";
 import { GoComputerAuthority } from "./authority.ts";
 import { ContinuityStatusBridge } from "../bridge/continuity.ts";
-import { OriginalStopBridge } from "../bridge/original-stop.ts";
-import { ConnectionCheckBridge } from "../bridge/connection-check.ts";
+import { OriginalStopBridge } from "../bridge/stop.ts";
+import { ConnectionCheckBridge } from "../bridge/check.ts";
 import { acceptRetirementAck, acceptRetirementPrepared } from "./retirement.ts";
 import {
   confirmFreshDrained,

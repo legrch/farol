@@ -4,7 +4,7 @@ import type {
   ReadonlyWorkspaceErrorCode,
   ReadonlyWorkspaceRequest,
   ReadonlyWorkspaceResult,
-} from "../../modules/computer/app/port/readonly";
+} from "../../../src/modules/computer/app/port/readonly";
 
 export type GoSettingsList = (
   workspace: ReadonlyWorkspaceDescriptor,

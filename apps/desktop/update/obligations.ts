@@ -6,9 +6,9 @@ import { createHash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { promotionStateDirectory } from "../../../apps/desktop/update/lease.ts";
-import { ProductTaskSchema } from "../../modules/chat/contract/product-task.ts";
-import { ProductSettingsSchema } from "../../pkg/product-settings/contract.ts";
+import { promotionStateDirectory } from "./lease.ts";
+import { ProductTaskSchema } from "../../../src/modules/chat/contract/product-task.ts";
+import { ProductSettingsSchema } from "../../../src/pkg/product-settings/contract.ts";
 import {
   CHATGPT_TASK_JOURNAL_FILE_NAME,
   ChatGptTaskJournalRecordSchema,
@@ -18,17 +18,17 @@ import {
   MAX_DEEP_TEST_HISTORY_BYTES,
   MAX_DEEP_TEST_HISTORY_RECORDS,
   type ChatGptTaskJournalRecord,
-} from "./chatgpt-task-journal-record.ts";
+} from "../../../src/apps/desktop/chatgpt/record.ts";
 import {
   LIVE_TASK_FILE_NAME,
   MAX_LIVE_TASK_BYTES,
   liveTaskRecordSchemas,
-} from "./live-task-record.ts";
+} from "../task/record.ts";
 import {
   MAX_QUIT_RECEIPT_BYTES,
   QUIT_RECEIPT_FILE_NAME,
   QuitReceiptSchema,
-} from "../../../apps/desktop/quit/receipt.ts";
+} from "../quit/receipt.ts";
 import {
   MAX_RUN_MARKER_BYTES,
   RUN_MARKER_FILE_NAME,
@@ -37,7 +37,7 @@ import {
   currentBootTimeMs,
   readProcessStart,
   processAlive,
-} from "./run-marker.ts";
+} from "../../../src/apps/desktop/run-marker.ts";
 
 // What a Farol generation under one user-data root still owes before another
 // generation may take its place: a task that is running or whose outcome is
@@ -59,9 +59,9 @@ import {
 // a truncated crash, or a forged file looks like. Nothing is mirrored by
 // hand any more: the schemas and bounds are imported from the plain modules
 // the owners themselves parse and write with —
-// `src/apps/desktop/live-task-record.ts` (built from the same shared
+// `apps/desktop/task/record.ts` (built from the same shared
 // `ProductTaskSchema` the store passes in, see that module for why the task
-// schema is a parameter), `src/apps/desktop/chatgpt-task-journal-record.ts`,
+// schema is a parameter), `src/apps/desktop/chatgpt/record.ts`,
 // `src/pkg/product-settings/contract.ts`, `apps/desktop/quit/receipt.ts`
 // and `src/apps/desktop/run-marker.ts`. All of them are class-free and
 // enum-free so Node's unflagged type stripping, the runtime this CLI ships

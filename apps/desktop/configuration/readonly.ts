@@ -22,7 +22,7 @@ import { BridgeError } from "../bridge/client";
 import { promotionBusy } from "../bridge/intent";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import { readAccountFailure } from "../chat/commands";
-import { projectReadConversation } from "../read-conversation-projection";
+import { projectReadConversation } from "../chat/projection";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,

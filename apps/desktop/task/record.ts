@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ProductTaskSchema } from "../../modules/chat/contract/product-task";
+import type { ProductTaskSchema } from "../../../src/modules/chat/contract/product-task";
 
 // The record shape `live-tasks.json` has on disk, owned here and nowhere
 // else. `PrivateLiveTaskStore` (task/store.ts) parses and writes it;

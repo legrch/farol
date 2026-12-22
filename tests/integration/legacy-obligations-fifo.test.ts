@@ -41,7 +41,7 @@ describe.skipIf(process.platform === "win32")(
         const before = await fs.lstat(file, { bigint: true });
         expect(before.isFIFO()).toBe(true);
         const module = pathToFileURL(
-          path.resolve("src/apps/desktop/legacy-activation-obligations.ts"),
+          path.resolve("apps/desktop/update/obligations.ts"),
         ).href;
         const code = `import { activationObligations } from ${JSON.stringify(module)};\nprocess.stdout.write(JSON.stringify(await activationObligations(${JSON.stringify(userData)})));`;
         const result = spawnSync(

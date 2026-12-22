@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GoSettingsListWorkspace } from "../../../src/apps/desktop/go-settings-workspace";
+import { GoSettingsListWorkspace } from "../configuration/directory";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { createShellWorkspace, type ShellWorkspacePorts } from "./workspace";
 

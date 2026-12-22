@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
-import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "../../src/apps/desktop/chatgpt-task-journal-record.ts";
-import { MAX_LIVE_TASK_BYTES } from "../../src/apps/desktop/live-task-record.ts";
+import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "../../src/apps/desktop/chatgpt/record.ts";
+import { MAX_LIVE_TASK_BYTES } from "../../apps/desktop/task/record.ts";
 import { PrivateLiveTaskStore } from "../../apps/desktop/task/store.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import {

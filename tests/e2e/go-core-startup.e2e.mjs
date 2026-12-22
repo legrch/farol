@@ -670,7 +670,7 @@ async function attest(selected) {
       "apps/desktop/browser/chat.ts",
       "apps/desktop/physical/chatgpt.ts",
       "src/apps/desktop/chatgpt/page.ts",
-      "apps/desktop/read-conversation-projection.ts",
+      "apps/desktop/chat/projection.ts",
       "apps/desktop/bridge/conversation.ts",
       ...(selected.chatTyped
         ? [

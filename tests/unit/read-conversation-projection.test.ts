@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectReadConversation } from "../../apps/desktop/read-conversation-projection.ts";
+import { projectReadConversation } from "../../apps/desktop/chat/projection.ts";
 import {
   ReadConversationPromptSchema,
   ReadConversationCursorSchema,

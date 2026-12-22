@@ -467,7 +467,7 @@ snapshot. Canonical Go discovery and the later separately fenced observation
 and preparation still own journal qualification and maintenance policy.
 
 The existing legacy Desktop record reader is shared as typed
-`src/apps/desktop/legacy-activation-obligations.ts`; its CLI import remains a
+`apps/desktop/update/obligations.ts`; its CLI import remains a
 compatibility entry. Both consumers use the same original writer schemas,
 decode limits, two-read comparison and pending-work policy. Native Go journal
 policy is unchanged. The startup handoff retains the original full verifier
