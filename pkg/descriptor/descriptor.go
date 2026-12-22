@@ -1,7 +1,8 @@
 // Package descriptor holds stateless file-descriptor primitives shared by
 // module infrastructure: stat identity of an open descriptor, the private-file
-// predicate and temporary-name minting. Atomic protocols (create, publish,
-// rename, cleanup) and their refusal classification stay with each caller.
+// predicate, temporary-name minting and the Linux rename of one pinned name.
+// Atomic protocols (create, publish, rename, cleanup) and their refusal
+// classification stay with each caller.
 package descriptor
 
 import (
