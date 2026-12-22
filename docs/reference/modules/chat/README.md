@@ -66,6 +66,84 @@ nothing. As in the TypeScript journal, the entry of a newly created record
 directory in its parent is not synced. The tests inject faults and kill
 processes; they are no power-loss or installed evidence.
 
+## Route B turns
+
+A Codex host's turns on the Farol model route (Route B) are a second product
+with its own rules, kept as the pure value `turn.Route` in `domain/turn`. Nothing
+calls it yet: the TypeScript provider and runtime still decide every Route B
+turn, and `tests/fixtures/route-turn-cases.json` is the behaviour both are held
+to. Switching to it is one later change that also removes the TypeScript rules.
+
+`Route` and `Queue` do not share state because their rules are opposite:
+
+| Rule                    | `Queue` (connected Go chat)   | `Route` (Route B)                       |
+| ----------------------- | ----------------------------- | --------------------------------------- |
+| Capacity                | five views, the sixth waits   | eight open turns, the ninth is refused  |
+| Turn that ended unknown | keeps its view for good       | the thread's next turn runs             |
+| Cancel after a Send     | always unknown                | cancelled when the page proves the stop |
+| Who numbers a turn      | the caller's `TurnGeneration` | `Route` mints the page-turn epoch       |
+
+`Route` owns thread holds, one turn or summary per thread, the limit, the epoch,
+the one outstanding Send grant, the one outstanding Stop, tool calls and how a
+turn settles. A transition
+returns the next value and a closed answer and leaves its input unchanged. It
+holds IDs, digests and facts only; parsing, canonical JSON, digests, stream
+numbering and text comparison stay in the adapter.
+
+An admission runs `Receive`, `Admit` (the durable record's answer), `Claim`,
+`Advance` (the epoch), then `Start` or `Refuse`. A started turn takes `Grant`,
+`Report`, `Call`, `Output`, `Deliver`, `Break`, `Cancel` and `Stopped`, and ends
+with `Settle`. `Lost`, `Expire`, `Drain` and `Close` end the host side only: the
+slot is freed while the thread stays held until the page returns.
+
+An answer can arrive twice, late or for a replaced turn. Each names the question
+it answers, and any other one changes nothing:
+
+| Answer                                | What identifies it                                |
+| ------------------------------------- | ------------------------------------------------- |
+| `Admit`, `Abandon`                    | the turn's `ID`, never reused, while it is held   |
+| `Claim`, `Advance`, `Start`, `Refuse` | the turn's `ID` and the step it has reached       |
+| `Report`                              | the `ID`, the epoch and the outstanding `GrantID` |
+| `Stopped`                             | the thread and the outstanding `StopID`           |
+| `Output`                              | the `ID`, the pending call and every earlier one  |
+| `Lost`                                | the `ID` and the open response's `RoundID`        |
+| `Summarized`                          | the thread and the running `SummaryID`            |
+| `Settle`                              | the `ID`, once: a turn has one page run           |
+| `Deliver`, `Break`                    | the `ID`: they state facts, which repeating keeps |
+
+At most one Stop of a turn is out. A `Cancel` meanwhile answers `join`, and no
+Send is granted until the answer. A Stop stays out when its turn settles and is
+dropped when the thread's next turn is numbered. After an unknown Stop only the
+page can say the turn was cancelled: a later `Cancel` asks it again.
+
+The owner of a `Route` must:
+
+- serialize transitions and publish each next value before acting on its answer;
+- answer every new `Receipt` with `Admit` or `Abandon`, and every claimed turn
+  with `Refuse`, or `Start` and then `Settle`;
+- remove the durable record when an answer says `Release`, before the host hears
+  the end, and never otherwise;
+- call `Advance` before the first effect of the task admission that a Cancel
+  could see, and give the task registry that number;
+- ask `Grant` before every Send and `Report` what came back under the number
+  `Grant` gave; a lost answer is never asked again;
+- on `ask_page`, ask the page once and hand the answer to `Stopped` under that
+  `StopID`, then to every `Cancel` that answered `join` with the same number;
+  call `Stopped` also when the attempt itself fails, as unknown, or no further
+  Stop or grant of that turn is possible;
+- keep the `RoundID` of each response it opens, from `Receipt` or `Reply`, and
+  name it in `Lost`;
+- draw a call's entropy once for each request of the page, so that a repeated
+  request is not a second call;
+- treat output that has no open response as a broken stream (`Break`);
+- refuse a continuation that arrives while a response is still open, before
+  `Output`: the value does not know when a response closes;
+- report a delivery only for output it accepted, and `answer` only for
+  non-empty answer text;
+- give the task registry the settled turn even when `Settle` leaves the task
+  untouched: a proven Stop already decided its lifecycle there;
+- run a timer for `Expire`.
+
 ## Turn and five-slot scheduling
 
 `domain/turn` is pure state. Its application owner must serialize access and
