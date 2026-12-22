@@ -9,6 +9,8 @@ import {
   laneEnvironment,
   LANES,
   livingProcesses,
+  proveFilter,
+  queryName,
   requireIsolation,
   runLanes,
   SETTLE_MS,
@@ -349,4 +351,71 @@ describe("what a Linux lane leaves in the checkout", () => {
     expect(await stand.run()).toEqual({ failed: 0, cancelled: false });
     expect(fs.existsSync(fixtures(stand.root))).toBe(false);
   });
+});
+
+describe("the proof of the Linux lane filter", () => {
+  // A filter that counts a probe under the kind it is told to, if any.
+  function filter(counted) {
+    let counts = [0, 0, 0, 0];
+    const sent = [];
+    return {
+      sent,
+      zero: () => {
+        counts = [0, 0, 0, 0];
+      },
+      listings: () => [listing(counts), listing([0, 0, 0, 0])],
+      probes: [
+        ["connection", "outward"],
+        ["name", "names"],
+      ].map(([name, kind]) => ({
+        name,
+        kind,
+        send: async () => {
+          sent.push(name);
+          if (counted.includes(name)) counts[kind === "names" ? 0 : 2] += 1;
+        },
+      })),
+    };
+  }
+
+  it("asks a server it names, so that the query is a packet to port 53", async () => {
+    const calls = [];
+    class Resolver {
+      constructor(options) {
+        calls.push(options);
+      }
+      setServers(servers) {
+        calls.push(servers);
+      }
+      async resolve4(name) {
+        calls.push(name);
+        throw Error("ECONNREFUSED");
+      }
+    }
+    await queryName(Resolver);
+    expect(calls).toEqual([
+      { timeout: 1_000, tries: 1 },
+      ["127.0.0.1"],
+      "trap.invalid",
+    ]);
+  });
+
+  it("passes when every probe is counted", async () => {
+    const stand = filter(["connection", "name"]);
+    await proveFilter(stand);
+    expect(stand.sent).toEqual(["connection", "name"]);
+    expect(refusedPackets(stand.listings())).toEqual({ names: 0, outward: 0 });
+  });
+
+  it.each(["connection", "name"])(
+    "fails when the %s probe is not counted",
+    async (missed) => {
+      const stand = filter(
+        ["connection", "name"].filter((name) => name !== missed),
+      );
+      await expect(proveFilter(stand)).rejects.toThrow(
+        `LINUX_ELECTRON_FILTER_NOT_PROVEN:${missed}`,
+      );
+    },
+  );
 });

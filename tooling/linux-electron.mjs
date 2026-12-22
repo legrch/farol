@@ -191,10 +191,8 @@ function endProcess(pid) {
   }
 }
 
-// One address and one name must be refused and counted before a zero count
-// after the lane can mean that the lane stayed home.
-async function proveFilter() {
-  await new Promise((resolve) => {
+const connect = () =>
+  new Promise((resolve) => {
     const socket = net.connect({ host: "192.0.2.1", port: 443 });
     const done = () => {
       socket.destroy();
@@ -202,12 +200,34 @@ async function proveFilter() {
     };
     socket.once("connect", done).once("error", done).setTimeout(2_000, done);
   });
-  await dns.lookup("trap.invalid").catch(() => {});
-  const seen = refusedPackets(listings());
-  if (!seen.outward || !seen.names)
-    throw Error("LINUX_ELECTRON_FILTER_NOT_PROVEN:" + JSON.stringify(seen));
-  for (const table of TABLES) run(`${table} -Z OUTPUT`);
+
+// The host's resolver setup may answer without a packet, so the query names its
+// server: a loopback one, which only the refusal by port can catch.
+export async function queryName(Resolver = dns.Resolver) {
+  const resolver = new Resolver({ timeout: 1_000, tries: 1 });
+  resolver.setServers(["127.0.0.1"]);
+  await resolver.resolve4("trap.invalid").catch(() => {});
 }
+
+const PROBES = [
+  { name: "connection", kind: "outward", send: connect },
+  { name: "name", kind: "names", send: () => queryName() },
+];
+
+// Each probe must be refused and counted on its own before a zero count after
+// the lane can mean that the lane stayed home.
+export async function proveFilter({ probes = PROBES, zero, listings }) {
+  for (const { name, kind, send } of probes) {
+    zero();
+    await send();
+    if (!refusedPackets(listings())[kind])
+      throw Error(`LINUX_ELECTRON_FILTER_NOT_PROVEN:${name}`);
+  }
+  zero();
+}
+const zero = () => {
+  for (const table of TABLES) run(`${table} -Z OUTPUT`);
+};
 
 // Root inside the namespaces: build the network, then run the lane as the
 // caller. The caller closes stdin to cancel, also by dying.
@@ -218,7 +238,7 @@ async function inside(id, directory) {
   if (!lane || !Number(uid) || !Number(gid))
     throw Error("LINUX_ELECTRON_LANE_INVALID");
   for (const line of [...NETWORK, ...filterCommands()]) run(line);
-  await proveFilter();
+  await proveFilter({ zero, listings });
   const child = spawn(
     "setpriv",
     [
