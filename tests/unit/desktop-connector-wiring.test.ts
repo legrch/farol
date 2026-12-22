@@ -228,3 +228,40 @@ describe("connector supervisor wiring in main", () => {
     expect(claimSource).toContain("ports.connectorConnection.close()");
   });
 });
+
+describe("connector owners lent to the launch resume and Quit", () => {
+  const flat = async () =>
+    (await readFile(mainSource, "utf8")).replace(/\s+/g, " ");
+
+  it("lends Quit the live start, its cancellation and the launch check", async () => {
+    const source = await flat();
+    for (const port of [
+      "cancelConnectorResume: () => { startupConnectorResumeCancelled = true; },",
+      "connectorStartCancellation: () => connectorStartCancellation,",
+      "secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,",
+      "connectorStartInFlight: () => connectorStartInFlight,",
+      "startupConnectionChecking: () => startupConnectionChecking,",
+    ])
+      expect(source).toContain(` ${port}`);
+  });
+
+  it("lets the launch resume see a cancel and end the connection check", async () => {
+    const source = await flat();
+    expect(source).toContain(
+      "cancelled: () => startupConnectorResumeCancelled,",
+    );
+    expect(source).toContain(
+      "finishConnectionCheck: () => { startupConnectionChecking = false; },",
+    );
+  });
+
+  it("holds one authority reservation for the whole process", async () => {
+    const source = await flat();
+    expect(source.match(/new AuthorityTransitionReservation\(/g)).toHaveLength(
+      1,
+    );
+    expect(source).toContain(
+      "const authorityTransitions = new AuthorityTransitionReservation();",
+    );
+  });
+});
