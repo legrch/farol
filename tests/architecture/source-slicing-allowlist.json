@@ -8,7 +8,6 @@
     "tests/unit/daily-driver-live-surface-lifecycle.test.ts": ["vm"],
     "tests/unit/daily-driver-window-startup-lifetime.test.ts": ["vm"],
     "tests/unit/desktop-build-defines.test.mjs": ["vm"],
-    "tests/unit/desktop-environment.test.ts": ["vm"],
     "tests/unit/go-core-quit-closers.test.ts": ["vm"],
     "tests/unit/known-empty-completion-cli.test.mjs": ["vm"],
     "tests/unit/manual-diagnostic-status.test.mjs": ["vm"],
