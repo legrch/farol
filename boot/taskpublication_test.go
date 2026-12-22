@@ -1262,3 +1262,24 @@ func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedC
 	c.Delivery, c.ChatHandle, c.Parent = input.Delivery, input.ChatHandle, task.Parent(input.Parent)
 	return taskSelectorHandle(s.selector.Published(ctx, c))
 }
+
+// The grant a source is joined with keeps the approval's order and duplicates,
+// leaves the common directory empty without Git metadata and names every
+// excluded workspace.
+func TestTaskPublicationGrantKeepsOrderAbsentGitAndExclusions(t *testing.T) {
+	expires := time.Unix(1900000000, 7)
+	plain := authority.ApprovedWorkspace{WorkspaceID: "plain", Root: "/plain", Access: authority.ReadAccess, ShellVerified: true}
+	got := publishedGrant(authority.Approval{Generation: 9, ExpiresAt: expires,
+		Workspaces:    []authority.ApprovedWorkspace{plain, {WorkspaceID: "git", Root: "/git", Access: authority.WriteAccess, GitMetadata: &authority.GitMetadata{GitDirectory: "/git/.git", CommonDirectory: "/common"}, GitHistoryApproved: true}, plain},
+		ExcludedPaths: []authority.Exclusion{{WorkspaceID: "git", Path: "a"}, {WorkspaceID: "plain", Path: "b"}, {WorkspaceID: "git", Path: "c"}}})
+	ungit := taskport.TaskGrantWorkspace{WorkspaceID: "plain", Root: "/plain", Access: "read"}
+	want := taskport.TaskGrant{Generation: 9, ExpiresAt: expires,
+		Workspaces: []taskport.TaskGrantWorkspace{ungit, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}, ungit},
+		Excluded:   []string{"git", "plain", "git"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("grant %+v", got)
+	}
+	if empty := publishedGrant(authority.Approval{}); !reflect.DeepEqual(empty, taskport.TaskGrant{}) {
+		t.Fatalf("empty approval %+v", empty)
+	}
+}

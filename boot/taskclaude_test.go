@@ -547,3 +547,60 @@ func TestTaskClaudeAbsentHostPrerequisiteKeepsItsCode(t *testing.T) {
 		})
 	}
 }
+
+// The route's reservation is chosen before the completeness check, and the
+// completeness check precedes the selection's own parse.
+func TestTaskClaudeHostRefusesInOrder(t *testing.T) {
+	f := taskClaudeSetup(t)
+	selected := claudeOf(f.inputs)
+	complete := *selected.Process.(*ClaudeProcessInputs)
+	without := func(edit func(*ClaudeProcessInputs)) ClaudeProcessInputs {
+		out := complete
+		edit(&out)
+		return out
+	}
+	unparsed := selected.Selection
+	unparsed.Efforts = nil
+	route, routed := f.task.route, without(func(h *ClaudeProcessInputs) { h.Reservations = nil })
+	for name, c := range map[string]struct {
+		host      ClaudeProcessInputs
+		selection claude.Selection
+		operation string
+		route     port.SelectedJournal
+		code      string
+	}{
+		"nothing":                 {ClaudeProcessInputs{}, unparsed, "", nil, "TASK_RUNTIME_RESERVATION_UNAVAILABLE"},
+		"no route reservation":    {routed, selected.Selection, "create-1", nil, "TASK_RUNTIME_RESERVATION_UNAVAILABLE"},
+		"route before the check":  {without(func(h *ClaudeProcessInputs) { h.Reservations, h.Issuer = nil, nil }), selected.Selection, "create-1", nil, "TASK_RUNTIME_RESERVATION_UNAVAILABLE"},
+		"explicit needs no route": {without(func(h *ClaudeProcessInputs) { h.Issuer = nil }), selected.Selection, "create-1", nil, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
+		"check before the parse":  {without(func(h *ClaudeProcessInputs) { h.Preparer = nil }), unparsed, "", route, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
+		"unparsed selection":      {complete, unparsed, "create-1", route, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
+		"unnamed operation":       {complete, selected.Selection, "", route, "TASK_RUNTIME_INPUT_INVALID"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			provider, err := c.host.Provider(c.selection, c.operation, c.route)
+			if provider != nil {
+				t.Fatal("refused host composed a provider")
+			}
+			runtimeFailure(t, err, c.code)
+		})
+	}
+	if provider, err := routed.Provider(selected.Selection, "create-1", route); err != nil || provider == nil {
+		t.Fatal("the route's reservation was not selected", err)
+	}
+	if f.access.calls != 0 || f.qualificationCalls != 0 || f.native.prepares != 0 {
+		t.Fatal("composition admitted or qualified")
+	}
+}
+
+// The process contract opens over the lease the provider admitted: one operation
+// reads current authority for its one admission and for the checks under that
+// lease, never for a second admission.
+func TestTaskClaudeOpensOverTheAdmittedLease(t *testing.T) {
+	f := taskClaudeSetup(t)
+	p := taskWireTestConnect(t, f.ingress)
+	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
+	if f.access.calls != 10 || f.native.starts != 1 {
+		t.Fatal("admissions of one operation", f.access.calls)
+	}
+}

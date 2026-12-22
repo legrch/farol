@@ -6,6 +6,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -226,5 +227,66 @@ func TestTaskReservationRefusalCodesStayExact(t *testing.T) {
 	out, err := adapter.Reserve(context.Background(), original)
 	if err != nil || out.Status != processsvc.Existing || out.Intent != original {
 		t.Fatal("echo changed the intent", out, err)
+	}
+}
+
+// taskReservationScript is a selected route that answers one controlled way.
+type taskReservationScript struct {
+	status port.ReservationStatus
+	err    error
+	change bool
+	calls  int
+	last   task.NativeReservation
+}
+
+func (r *taskReservationScript) Selection() port.CurrentBinding {
+	return port.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+}
+func (r *taskReservationScript) ReserveNative(_ context.Context, in task.NativeReservation) (*port.ReservationReceipt, error) {
+	r.calls++
+	r.last = in
+	if r.err != nil {
+		return nil, r.err
+	}
+	if r.change {
+		in.Seal.Write = !in.Seal.Write
+	}
+	return &port.ReservationReceipt{Status: r.status, Intent: in}, nil
+}
+
+// Only Reserved and Existing are answers. Everything else reaches the process
+// service as one bare refusal that carries no Task cause and no receipt.
+func TestTaskReservationAnswersOnlyReservedOrExisting(t *testing.T) {
+	original := processsvc.Intent{OperationID: "operation",
+		Binding:  computerport.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
+		Seal:     processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "writer", Root: "/writer", Cwd: "/writer", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}},
+		Deadline: time.Now().Add(time.Hour)}
+	for status, want := range map[port.ReservationStatus]processsvc.ReservationStatus{port.Reserved: processsvc.Reserved, port.Existing: processsvc.Existing} {
+		route := &taskReservationScript{status: status}
+		adapter, err := newTaskProcessReservation(route)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := adapter.Reserve(context.Background(), original)
+		if err != nil || out == nil || out.Status != want || out.Intent != original || route.calls != 1 || route.last.DeadlineUnixNano != original.Deadline.UnixNano() {
+			t.Fatal(status, out, err, route.last)
+		}
+	}
+	for name, route := range map[string]*taskReservationScript{
+		"journal failure":  {err: errors.New("private")},
+		"unknown status":   {status: "other"},
+		"empty status":     {},
+		"changed intent":   {status: port.Reserved, change: true},
+		"changed existing": {status: port.Existing, change: true},
+	} {
+		adapter, err := newTaskProcessReservation(route)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := adapter.Reserve(context.Background(), original)
+		if out != nil || route.calls != 1 || errors.Is(err, task.ErrUnknown) || errors.Unwrap(err) != nil || err == nil || err.Error() != "TASK_RUNTIME_RESERVATION_UNKNOWN" {
+			t.Fatal(name, out, err)
+		}
+		runtimeFailure(t, err, "TASK_RUNTIME_RESERVATION_UNKNOWN")
 	}
 }
