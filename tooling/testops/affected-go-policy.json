@@ -25,7 +25,9 @@
         "TestKnownRefusalAndPreWriteFailureStayKnown",
         "TestLegacyMaterializedMutationCannotChangeCheckpointOrPlan",
         "TestLongConversationMaterializesBoundedCompleteRequest",
+        "TestMaterializationRefusesArgumentsThatAreNotJSON",
         "TestMaterializedRequestGoldenBytes",
+        "TestNewRequiresItsOwners",
         "TestPlanConversionKeepsReservationsInEveryDimension",
         "TestPlanGoldenBytes",
         "TestPlanProjectionNeverDropsUnsupportedHistoricalCalls",
@@ -41,6 +43,7 @@
         "TestSourceAppendRevocationAndMissingOriginalFailClosed",
         "TestStoreOwnedReceiptCannotChangeDuringCurrentCheck",
         "TestStoredCheckpointRecordStillDecodes",
+        "TestSummaryGrowthIsAccountedAgainstPreparedCapacity",
         "TestUnknownPublicationNeverReplays",
         "TestUnknownStatusReachesProviderEvenWithSuccessfulProse",
         "TestUntrustedSummaryNeverOverridesInstructionsOrUnknowns"
