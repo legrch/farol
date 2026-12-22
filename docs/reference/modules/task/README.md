@@ -180,6 +180,12 @@ its admission answered with and keeps for as long as the task lives. A thread
 that was closed and admitted again has another, so a late command of the closed
 admission writes nothing.
 
+A Chat turn of a thread reaches the same service in the process through
+`contracts/turn`: find or admit the thread's task, `begin`, `launch`, `settle`,
+`cancel` and `cancelled`, with the contract's own types. A failure carries the
+registry code and `Unproven`, which is set unless it is certain that nothing was
+written. Its consumer is the turn service of Chat's `chat.route` methods.
+
 | Method      | Lease | After drain | Answer                             |
 | ----------- | ----- | ----------- | ---------------------------------- |
 | `open`      | no    | yes         | the whole state                    |

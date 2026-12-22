@@ -23,7 +23,9 @@ func TestAdmitRefusesEveryRecordNotProvenWritten(t *testing.T) {
 		w := newWorld(t)
 		w.records.forced, w.records.admit = true, answer
 		got := w.receive("t", "a")
-		if _, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent}); !errors.Is(err, want) {
+		// Only a record that is not proven either way leaves the refusal unproven.
+		proven := answer == repo.TurnReplayed || answer == repo.TurnConflict || answer == repo.TurnUnavailable
+		if _, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent}); !errors.Is(err, want) || errors.Is(err, ErrUnproven) == proven {
 			t.Fatal(answer, err)
 		}
 		if _, err := w.service.Begin(ctx, BeginCommand{got.Turn}); !errors.Is(err, turn.TurnState) {
@@ -122,7 +124,7 @@ func TestAdmitExpiresATurnWhoseAlarmIsAlreadyDue(t *testing.T) {
 		if _, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent}); err != nil {
 			t.Fatal(name, err)
 		}
-		want := []turn.Ending{{Turn: got.Turn, Code: turn.TurnExpired, Release: true}}
+		want := []turn.Ending{{Turn: got.Turn, Round: got.Round, Code: turn.TurnExpired, Release: true}}
 		if !slices.Equal(w.host.endings(), want) || w.active() != 0 || w.records.has(keyOf("t", "a")) ||
 			w.clock.armed() != 0 || len(w.service.turns) != 0 || w.service.running != 0 {
 			t.Fatal(name, w.host.endings(), w.active(), w.clock.armed(), w.service.running)
@@ -151,6 +153,25 @@ func TestAdmitKeepsNoAlarmOfATurnThatEndedMeanwhile(t *testing.T) {
 		}
 		if w.clock.armed() != 0 || w.service.running != 0 || (len(w.service.turns) != 0) != begun {
 			t.Fatal(begun, w.clock.armed(), w.service.running, len(w.service.turns))
+		}
+	}
+}
+
+// A record written for a turn that ended meanwhile is removed again. Unless that
+// is proven, the refusal is not.
+func TestAdmitOfAnEndedTurnIsUnprovenWhileItsRecordMayStay(t *testing.T) {
+	for release, unproven := range map[repo.TurnRelease]bool{"": false, repo.ReleaseUnknown: true, repo.ReleaseUnavailable: true} {
+		w := newWorld(t)
+		got := w.receive("t", "a")
+		w.records.release = release
+		w.at["records.admit"] = func() {
+			if _, err := w.service.Lost(ctx, LostCommand{got.Turn, got.Round}); err != nil {
+				t.Error(err)
+			}
+		}
+		_, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent})
+		if !errors.Is(err, turn.ProviderClosed) || errors.Is(err, ErrUnproven) != unproven {
+			t.Fatal(release, err)
 		}
 	}
 }

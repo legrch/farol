@@ -13,7 +13,8 @@ if (
   !schema.methods ||
   Array.isArray(schema.methods) ||
   Object.keys(schema.methods).length === 0 ||
-  // The bound of one handshake's method[] list in both validator templates.
+  // The handshake lists the served methods, so the validators' "method[]"
+  // limit must hold them all.
   Object.keys(schema.methods).length > 256 ||
   Object.entries(schema.methods).some(
     ([name, kind]) =>

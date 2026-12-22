@@ -6,6 +6,7 @@ import {
   cloudPattern,
   cloudDeferredFiles,
   cloudMixedFiles,
+  nativeLockFiles,
 } from "./cloud-test-prerequisites.mjs";
 import { isColocatedRendererTest, isColocatedTest } from "./test-placement.mjs";
 
@@ -95,6 +96,8 @@ export const integrationUnitFiles = Object.freeze([
   "src/modules/computer/infra/native/verification.test.ts",
   "src/modules/computer/infra/native/snapshot.test.ts",
   "src/modules/computer/infra/repo/consent.test.ts",
+  "src/pkg/lock/linux.test.ts",
+  "src/pkg/lock/open.test.ts",
   "src/modules/release/infra/native/helper.test.ts",
 ]);
 export const propertyUnitFiles = Object.freeze([
@@ -236,12 +239,21 @@ export function classifyTests(files) {
   };
 }
 
-export function planTests(scope, files) {
+// `only` narrows the cloud selection to the named files, for a run split over
+// several machines. The suites keep their flags, config and chunk size.
+export function planTests(scope, files, only) {
   if (!scopes.includes(scope)) throw Error("TEST_SCOPE_INVALID");
+  if (only && scope !== "cloud") throw Error("TEST_ONLY_SCOPE_INVALID");
+  const wanted = only ? new Set(uniquePaths(only)) : null;
+  const narrow = (selected) =>
+    wanted ? selected.filter((file) => wanted.has(file)) : selected;
   const classified = classifyTests(files);
   const plan = [];
   const vitest = (id, selected, config) => {
-    if (!selected.length) throw Error("TEST_SCOPE_EMPTY:" + id);
+    if (!selected.length) {
+      if (wanted) return;
+      throw Error("TEST_SCOPE_EMPTY:" + id);
+    }
     plan.push({
       id,
       runner: "vitest",
@@ -259,10 +271,21 @@ export function planTests(scope, files) {
   if (scope === "native") {
     // Reuse the Cloud inventory, including entire mixed files: their portable
     // cases intentionally overlap so no native case depends on a name filter.
-    cloudSelection([...classified.nodeUnit, ...classified.integration]);
-    const files = [...cloudDeferredFiles, ...cloudMixedFiles].map(
-      (entry) => entry.file,
-    );
+    // The lock suites overlap too: Cloud runs them over a stand-in.
+    const known = [...classified.nodeUnit, ...classified.integration];
+    cloudSelection(known);
+    for (const file of nativeLockFiles) {
+      if (!known.includes(file))
+        throw Error("NATIVE_LOCK_DECLARATION_INVALID:" + file);
+    }
+    const files = [
+      ...new Set([
+        ...[...cloudDeferredFiles, ...cloudMixedFiles].map(
+          (entry) => entry.file,
+        ),
+        ...nativeLockFiles,
+      ]),
+    ];
     for (let start = 0; start < files.length; start += 8) {
       vitest(
         "node-native-" + String(start / 8 + 1),
@@ -274,7 +297,7 @@ export function planTests(scope, files) {
   } else if (scope === "cloud") {
     cloud = cloudSelection([...classified.nodeUnit, ...classified.integration]);
     const mixed = new Map(cloud.mixedFiles.map((entry) => [entry.file, entry]));
-    const ordinary = cloud.selected.filter((file) => !mixed.has(file));
+    const ordinary = narrow(cloud.selected.filter((file) => !mixed.has(file)));
     for (let start = 0; start < ordinary.length; start += 64) {
       vitest(
         "node-cloud-" + String(start / 64 + 1).padStart(2, "0"),
@@ -284,17 +307,23 @@ export function planTests(scope, files) {
       plan.at(-1).workers = 2;
     }
     for (const entry of cloud.mixedFiles) {
+      if (!narrow([entry.file]).length) continue;
       vitest("node-cloud-mixed-" + String(plan.length + 1), [entry.file]);
       plan.at(-1).testNamePattern = cloudPattern(entry);
     }
-    vitest("renderer-unit", classified.renderer, "vitest.renderer.config.ts");
-    plan.push({
-      id: "node-git-cloud",
-      runner: "node",
-      cwd: ".",
-      files: [...nodeSelftests],
-      timeoutMs: 60000,
-    });
+    vitest(
+      "renderer-unit",
+      narrow(classified.renderer),
+      "vitest.renderer.config.ts",
+    );
+    if (narrow(nodeSelftests).length)
+      plan.push({
+        id: "node-git-cloud",
+        runner: "node",
+        cwd: ".",
+        files: narrow(nodeSelftests),
+        timeoutMs: 60000,
+      });
   } else if (scope === "unit" || scope === "fast") {
     const selected =
       scope === "fast"
@@ -321,6 +350,11 @@ export function planTests(scope, files) {
       files: [...nodeSelftests],
       timeoutMs: 60000,
     });
+  }
+  if (wanted) {
+    const planned = new Set(plan.flatMap((suite) => suite.files));
+    const unknown = [...wanted].find((file) => !planned.has(file));
+    if (unknown) throw Error("TEST_ONLY_UNKNOWN:" + unknown);
   }
   return {
     version: 1,

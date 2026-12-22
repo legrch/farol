@@ -54,15 +54,20 @@ export function discoverTests(root = repository) {
 
 export function parseScopeArgs(args) {
   let scope,
+    only,
     list = false;
   for (const arg of args) {
     if (arg === "--list" && !list) list = true;
     else if (arg.startsWith("--scope=") && scope === undefined)
       scope = arg.slice(8);
+    else if (arg.startsWith("--only=") && arg.length > 7 && only === undefined)
+      only = arg.slice(7);
     else throw Error("TEST_ARGUMENT_INVALID:" + arg);
   }
   if (!scopes.includes(scope)) throw Error("TEST_SCOPE_INVALID");
-  return { scope, list };
+  if (only !== undefined && scope !== "cloud")
+    throw Error("TEST_ONLY_SCOPE_INVALID");
+  return { scope, list, ...(only === undefined ? {} : { only }) };
 }
 
 export function testEnvironment(input, node = process.execPath) {
@@ -435,9 +440,13 @@ export async function runScope(args = process.argv.slice(2)) {
 }
 
 async function executeScope(args, stopSignal) {
-  const { scope, list } = parseScopeArgs(args);
+  const { scope, list, only } = parseScopeArgs(args);
   const files = discoverTests();
-  const plan = planTests(scope, files);
+  const plan = planTests(
+    scope,
+    files,
+    only === undefined ? undefined : JSON.parse(fs.readFileSync(only, "utf8")),
+  );
   if (list) {
     process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
     return 0;
@@ -510,7 +519,9 @@ async function executeScope(args, stopSignal) {
         else if (result.status === "BLOCKED") report.blocked++;
         else report.failed++;
         save();
-        if (result.status !== "PASS") break; // Never retry an issued suite.
+        // Never retry an issued suite. A cloud shard runs the rest, so that one
+        // run names everything that is red.
+        if (stopsScope(result.status, only !== undefined)) break;
       }
       if (selectionDigest(discoverTests()) !== before)
         report.scopeErrors.push("TEST_SELECTION_CHANGED_DURING_RUN");
@@ -536,6 +547,10 @@ async function executeScope(args, stopSignal) {
     }) + "\n",
   );
   return report.status === "PASS" ? 0 : 1;
+}
+
+export function stopsScope(status, shard) {
+  return status !== "PASS" && !(shard && status === "FAIL");
 }
 
 export function scopeStatus(report) {

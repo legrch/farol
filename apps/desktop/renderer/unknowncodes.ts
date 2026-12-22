@@ -218,6 +218,8 @@ export const unknownCodes = [
   "FAROL_MODEL_ROUTE_UNREACHABLE",
   "FAROL_OPERATIONS_LOG_FLUSH_UNCONFIRMED",
   "FAROL_PROVIDER_CLOSED",
+  // A Send reported after its turn was already stopped: the message may be sent.
+  "FAROL_ROUTE_B_SEND_AFTER_STOP",
   "FAROL_TURN_STATE_UNKNOWN",
   "FORCED_STOP",
   "GIT_TRANSPORT_DEADLINE",

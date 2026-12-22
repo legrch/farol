@@ -116,6 +116,28 @@
     "computer.selftest.start": "effect",
     "computer.selftest.observe": "read",
     "computer.selftest.history": "read",
+    "chat.route.receive": "effect",
+    "chat.route.admit": "effect",
+    "chat.route.abandon": "effect",
+    "chat.route.begin": "effect",
+    "chat.route.start": "effect",
+    "chat.route.refuse": "effect",
+    "chat.route.call": "effect",
+    "chat.route.output": "effect",
+    "chat.route.finish": "effect",
+    "chat.route.deliver": "effect",
+    "chat.route.break": "effect",
+    "chat.route.grant": "effect",
+    "chat.route.report": "effect",
+    "chat.route.settle": "effect",
+    "chat.route.lost": "effect",
+    "chat.route.cancel": "effect",
+    "chat.route.summarize": "effect",
+    "chat.route.summarized": "effect",
+    "chat.route.inspect": "read",
+    "chat.route.drain": "effect",
+    "chat.route.next": "read",
+    "chat.route.stopped": "effect",
     "task.registry.open": "effect",
     "task.registry.read": "read",
     "task.registry.admit": "effect",
@@ -6513,6 +6535,336 @@
       "fields": {
         "drained": {
           "type": "boolean"
+        }
+      }
+    },
+    "ChatRouteReceive": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "binding": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "mentions": { "type": "ChatRouteMention[]", "maxItems": 4096 }
+      }
+    },
+    "ChatRouteMention": {
+      "type": "object",
+      "fields": {
+        "id": { "type": "string", "pattern": "^farol_call_[a-f0-9]{32}$" },
+        "call": { "type": "boolean" }
+      }
+    },
+    "ChatRouteReceived": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "round": { "type": "decimal" },
+        "continuation": { "type": "boolean" }
+      }
+    },
+    "ChatRouteTurn": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" }
+      }
+    },
+    "ChatRouteAdmit": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "intent": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "ChatRouteBegun": {
+      "type": "object",
+      "fields": {
+        "epoch": { "type": "decimal" },
+        "admission": { "type": "string", "minBytes": 1, "maxBytes": 480 }
+      }
+    },
+    "ChatRouteStarted": {
+      "type": "object",
+      "fields": {
+        "epoch": { "type": "decimal" }
+      }
+    },
+    "ChatRouteRefuse": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$" }
+      }
+    },
+    "ChatRouteHost": {
+      "type": "object",
+      "fields": {
+        "host": {
+          "type": "string",
+          "values": ["completed", "failed", "waiting", "ended"]
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        }
+      }
+    },
+    "ChatRouteCall": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "request": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "ChatRouteCalled": {
+      "type": "object",
+      "fields": {
+        "callId": { "type": "string", "pattern": "^farol_call_[a-f0-9]{32}$" }
+      }
+    },
+    "ChatRouteEcho": {
+      "type": "object",
+      "fields": {
+        "id": { "type": "string", "pattern": "^farol_call_[a-f0-9]{32}$" },
+        "digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "optional": true
+        }
+      }
+    },
+    "ChatRouteReplay": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "binding": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "unreadable": { "type": "boolean" },
+        "calls": { "type": "ChatRouteEcho[]", "maxItems": 1024 },
+        "outputs": { "type": "ChatRouteEcho[]", "maxItems": 1024 }
+      }
+    },
+    "ChatRouteOutput": {
+      "type": "object",
+      "fields": {
+        "callId": { "type": "string", "pattern": "^farol_call_[a-f0-9]{32}$" },
+        "round": { "type": "decimal" },
+        "host": {
+          "type": "string",
+          "optional": true,
+          "values": ["completed", "failed"],
+          "description": "Absent while the page runs."
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        }
+      }
+    },
+    "ChatRouteOutputRefusal": {
+      "type": "object",
+      "fields": {
+        "reason": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$" }
+      }
+    },
+    "ChatRouteRound": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "round": { "type": "decimal" }
+      }
+    },
+    "ChatRouteDeliver": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "answer": { "type": "boolean" }
+      }
+    },
+    "ChatRouteGrant": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "epoch": { "type": "decimal" }
+      }
+    },
+    "ChatRouteGranted": {
+      "type": "object",
+      "fields": {
+        "permit": {
+          "type": "string",
+          "values": [
+            "granted",
+            "drained",
+            "ended",
+            "stale",
+            "cancelled",
+            "spent"
+          ]
+        },
+        "grant": { "type": "decimal" }
+      }
+    },
+    "ChatRouteReport": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "epoch": { "type": "decimal" },
+        "grant": { "type": "decimal" },
+        "activation": {
+          "type": "string",
+          "values": [
+            "nothing",
+            "pressed",
+            "declined",
+            "withheld",
+            "lost",
+            "unreadable"
+          ]
+        }
+      }
+    },
+    "ChatRouteReported": {
+      "type": "object",
+      "fields": {
+        "accepted": { "type": "boolean" }
+      }
+    },
+    "ChatRouteSettle": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "page": {
+          "type": "string",
+          "values": ["completed", "not_submitted", "unknown"]
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "matches": { "type": "boolean" }
+      }
+    },
+    "ChatRouteSettled": {
+      "type": "object",
+      "fields": {
+        "host": {
+          "type": "string",
+          "values": ["completed", "failed", "waiting", "ended"]
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "acknowledge": { "type": "boolean" }
+      }
+    },
+    "ChatRouteLost": {
+      "type": "object",
+      "fields": {
+        "ended": { "type": "boolean" },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "callId": {
+          "type": "string",
+          "pattern": "^farol_call_[a-f0-9]{32}$",
+          "optional": true
+        }
+      }
+    },
+    "ChatRouteCancel": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "epoch": { "type": "decimal" }
+      }
+    },
+    "ChatRouteCancelled": {
+      "type": "object",
+      "fields": {
+        "stop": {
+          "type": "string",
+          "values": [
+            "cancelled",
+            "outcome_unknown",
+            "page_changed",
+            "not_yet_bound",
+            "not_running"
+          ]
+        }
+      }
+    },
+    "ChatRouteThread": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 480 }
+      }
+    },
+    "ChatRouteSummary": {
+      "type": "object",
+      "fields": {
+        "summary": { "type": "decimal" }
+      }
+    },
+    "ChatRouteSummarized": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "summary": { "type": "decimal" }
+      }
+    },
+    "ChatRouteInspected": {
+      "type": "object",
+      "fields": {
+        "held": { "type": "boolean" },
+        "epoch": { "type": "decimal" },
+        "active": { "type": "uint32" }
+      }
+    },
+    "ChatRouteNext": {
+      "type": "object",
+      "fields": {
+        "stop": { "type": "ChatRouteStop", "optional": true },
+        "ended": { "type": "ChatRouteEnded", "optional": true },
+        "changed": { "type": "boolean", "optional": true }
+      }
+    },
+    "ChatRouteStop": {
+      "type": "object",
+      "fields": {
+        "request": { "type": "decimal" },
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "epoch": { "type": "decimal" }
+      }
+    },
+    "ChatRouteEnded": {
+      "type": "object",
+      "fields": {
+        "turn": { "type": "decimal" },
+        "round": { "type": "decimal" },
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$" }
+      }
+    },
+    "ChatRouteStopped": {
+      "type": "object",
+      "fields": {
+        "request": { "type": "decimal" },
+        "evidence": {
+          "type": "string",
+          "values": [
+            "cancelled",
+            "outcome_unknown",
+            "page_changed",
+            "not_yet_bound",
+            "not_running"
+          ]
         }
       }
     },

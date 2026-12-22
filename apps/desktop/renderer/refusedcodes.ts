@@ -1682,6 +1682,7 @@ export const refusedCodes = [
   "not_running",
   "not_sent",
   "not_started",
+  "not_submitted",
   "not_verified",
   "not_written",
   "observer_budget",

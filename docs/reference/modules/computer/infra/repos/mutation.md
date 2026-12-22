@@ -67,7 +67,7 @@ failure fence the same repository, including ordinary mutation APIs. An EEXIST
 race supplies Existing or refusal/unknown, never a fresh permit. No retry,
 repair, deletion, result, terminal record or retirement acceptance is provided.
 Pure tests use memory storage and the existing process Service with a fake
-selected child. Separate Darwin tests in `disk_darwin_test.go` exercise real
+selected child. Separate native tests in `disk_test.go` exercise real
 disposable repository roots: durable reservation, duplicate observation after a
 known Close, changed-host refusal, and the shared process/write operation fence
 in both orders. They independently inspect the original record key, bytes and
@@ -136,11 +136,13 @@ remain independent and unchanged.
 
 The caller's original absolute deadline is required and captured once before
 native observation. A fixed context checks that deadline directly as well as
-cancellation, including when the original context's timer lags. The Darwin path
+cancellation, including when the original context's timer lags. The native path
 reuses `inspectBoundedNative` and `observeSettledRecords`, opening only existing
 state under the original exclusive mutation lock with retained pins. It never
 opens a mutable repository, creates a lock, writes, repairs, syncs, deletes or
-poisons a store. Other platforms return unavailable.
+poisons a store. Darwin is the product platform and Linux a
+[test target](../../mutation.md#native-publication-and-ownership-limits); other
+platforms return unavailable.
 
 The trusted visitor is synchronous, read-only and non-reentrant; it must honor
 the original context/deadline, return normally and launch/defer no work. The lock
@@ -162,12 +164,12 @@ promotion authority and selects no normal/installed route.
 
 Pure tests cover canonical selection, bounds, identity/digest/binding/scope/phase
 refusal, slice ownership and visitor/cancellation/absolute-expiry precedence.
-Explicit Darwin flag `-owner-inspection-native` enables retained disposable
+Explicit flag `-owner-inspection-native` enables disposable
 actual filesystem fixtures for 1..128 bounds, lock retention through final checks,
 record replacement, extra inventory, relocation, metadata and cancellation
 refusal, and preservation without writes/fences/repair. Every owner-inspection
-fixture is retained under `/private/tmp/farol-owner-inspection-*`, including
-failed/unknown cases. These synthetic records are neither successful app
+fixture lives in the test's temporary directory and is removed with it, also
+after a failure. These synthetic records are neither successful app
 publications nor process, ACK, recovery or installed-route evidence.
 
 ## Retention planner (pure)

@@ -2,11 +2,16 @@
 // part of a build input graph or a packaged entry. The bundle table mirrors the
 // production entry points in tooling/build.mjs; the build itself refuses a
 // test input through the same assertNotTestInput guard in readBuildInput.
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
-import { BUILD_ENTRIES } from "../../tooling/build-contract.mjs";
+import {
+  BUILD_ENTRIES,
+  verifyAbsentIntegrations,
+} from "../../tooling/build-contract.mjs";
 import {
   assertNotTestInput,
   isColocatedTest,
@@ -95,4 +100,93 @@ describe("co-located tests never reach the build", () => {
   it("packages no test-named entry", () => {
     expect(BUILD_ENTRIES.filter(isTestSource)).toEqual([]);
   });
+});
+
+// The application takes its locks with `open(2)`; the Linux stand-in exists
+// for tests only and reaches a bundle only if somebody substitutes it.
+describe("the Linux lock never reaches the application", () => {
+  const seam = path.join(root, "src/pkg/lock/open.ts");
+  const linux = path.join(root, "src/pkg/lock/linux.ts");
+  const substituted = {
+    name: "substitute",
+    setup(bundle) {
+      bundle.onResolve({ filter: /open\.ts$/ }, ({ path: file, resolveDir }) =>
+        path.resolve(resolveDir, file) === seam ? { path: linux } : null,
+      );
+    },
+  };
+
+  // `output` is the name the build gives this bundle: the policy has to read
+  // that file, not only the main one.
+  async function judge(entry, output, options, plugins) {
+    const result = await build({
+      absWorkingDir: root,
+      entryPoints: [entry],
+      bundle: true,
+      write: false,
+      metafile: true,
+      logLevel: "silent",
+      target: "node24",
+      plugins,
+      ...options,
+    });
+    const directory = await fs.mkdtemp(
+      path.join(os.tmpdir(), "farol-lock-bundle-"),
+    );
+    try {
+      // The policy reads all of its entries; the others are empty here.
+      for (const name of [
+        "computer-mcp.cjs",
+        "main.cjs",
+        "preload.cjs",
+        "runtime.cjs",
+        "shell.js",
+      ])
+        await fs.writeFile(
+          path.join(directory, name),
+          name === output ? result.outputFiles[0].text : "",
+        );
+      const verdict = await verifyAbsentIntegrations(directory).then(
+        () => "accepted",
+        (error) => error.message,
+      );
+      return { verdict, inputs: Object.keys(result.metafile.inputs) };
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  }
+
+  const main = [
+    "src/apps/desktop/desktop-entry.ts",
+    "main.cjs",
+    { ...node, external: ["electron", "original-fs"] },
+  ];
+  const connector = [
+    "apps/desktop/computer-mcp/main.ts",
+    "computer-mcp.cjs",
+    node,
+  ];
+
+  it.each([main, connector])(
+    "builds %s as %s with the macOS lock alone",
+    async (entry, output, options) => {
+      const { verdict, inputs } = await judge(entry, output, options, []);
+      expect(inputs).toContain("src/pkg/lock/darwin.ts");
+      expect(inputs).not.toContain("src/pkg/lock/linux.ts");
+      expect(verdict).toBe("accepted");
+    },
+  );
+
+  it.each([main, connector])(
+    "refuses %s as %s built with the Linux lock substituted",
+    async (entry, output, options) => {
+      const { verdict, inputs } = await judge(entry, output, options, [
+        substituted,
+      ]);
+      expect(inputs).toContain("src/pkg/lock/linux.ts");
+      expect(verdict).toBe(
+        `BUILD_FORBIDDEN_INTEGRATION:${output}:FAROL_LINUX_LOCK`,
+      );
+    },
+  );
 });

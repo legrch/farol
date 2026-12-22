@@ -5,10 +5,12 @@ import {
   cloudMixedFiles,
   cloudSelection,
   cloudPattern,
+  nativeLockFiles,
 } from "../../tooling/cloud-test-prerequisites.mjs";
 import { planTests } from "../../tooling/test-scope-plan.mjs";
 import {
   discoverTests,
+  parseScopeArgs,
   suiteCommand,
   selectionDigest,
 } from "../../tooling/test-scopes.mjs";
@@ -29,6 +31,32 @@ describe("Cloud source scope", () => {
     expect(selected).toContain("apps/desktop/update/runtime.test.ts");
     expect(selected).toContain("tests/integration/bounded-process.test.mjs");
     expect(plan.goChecks).toContain("test:core");
+  });
+  it("runs every lock suite in Cloud and keeps each one on the native host", () => {
+    const cloud = planTests("cloud", files).suites.flatMap(
+      (suite) => suite.files ?? [],
+    );
+    const native = planTests("native", files).suites.flatMap(
+      (suite) => suite.files,
+    );
+    // 19 suites and the call pin: none of them may slide back to deferred.
+    expect(nativeLockFiles).toHaveLength(20);
+    for (const file of nativeLockFiles) {
+      expect(cloud).toContain(file);
+      expect(native).toContain(file);
+    }
+    expect(() =>
+      planTests(
+        "native",
+        files.filter((file) => file !== "src/pkg/lock/open.test.ts"),
+      ),
+    ).toThrow("TEST_SCOPE_DECLARATION_MISSING:src/pkg/lock/open.test.ts");
+    expect(() =>
+      planTests(
+        "native",
+        files.filter((file) => file !== "tests/unit/lock-flags.test.ts"),
+      ),
+    ).toThrow("NATIVE_LOCK_DECLARATION_INVALID:tests/unit/lock-flags.test.ts");
   });
   it("keeps source Hunt properties in Cloud and build-bound reporting in full CI", () => {
     const plan = planTests("cloud", files);
@@ -118,5 +146,45 @@ describe("Cloud source scope", () => {
     expect(plan.suites.find((suite) => suite.runner === "node").files).toEqual([
       "tests/fixtures/ordinary-git-environment.selftest.mjs",
     ]);
+  });
+  it("narrows to named files with the same suite flags, for a split run", () => {
+    const full = planTests("cloud", files).suites;
+    const mixed = cloudMixedFiles[0].file;
+    const only = [
+      "tests/unit/shell-support-build.test.mjs",
+      mixed,
+      "tests/fixtures/ordinary-git-environment.selftest.mjs",
+    ];
+    const narrowed = planTests("cloud", files, only).suites;
+    expect(narrowed.flatMap((suite) => suite.files).sort()).toEqual(
+      [...only].sort(),
+    );
+    const flags = (suites, file) => {
+      const suite = suites.find((item) => item.files.includes(file));
+      return [suite.runner, suite.config, suite.testNamePattern, suite.workers];
+    };
+    for (const file of only)
+      expect(flags(narrowed, file)).toEqual(flags(full, file));
+    expect(narrowed.some((suite) => suite.id === "renderer-unit")).toBe(false);
+  });
+  it("refuses a narrowing that the cloud selection cannot run", () => {
+    expect(() =>
+      planTests("cloud", files, [cloudDeferredFiles[0].file]),
+    ).toThrow("TEST_ONLY_UNKNOWN");
+    expect(() => planTests("cloud", files, [])).toThrow("TEST_DISCOVERY_EMPTY");
+    expect(() => planTests("unit", files, files.slice(0, 1))).toThrow(
+      "TEST_ONLY_SCOPE_INVALID",
+    );
+    expect(parseScopeArgs(["--scope=cloud", "--only=list.json"])).toEqual({
+      scope: "cloud",
+      list: false,
+      only: "list.json",
+    });
+    for (const args of [
+      ["--scope=unit", "--only=list.json"],
+      ["--scope=cloud", "--only="],
+      ["--scope=cloud", "--only=a", "--only=b"],
+    ])
+      expect(() => parseScopeArgs(args)).toThrow();
   });
 });

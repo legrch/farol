@@ -9,7 +9,9 @@ import (
 // pending call to reject, and whether the record is released because nothing
 // reached a page.
 type Ending struct {
-	Turn    ID
+	Turn ID
+	// Round names the response the host side was on.
+	Round   RoundID
 	Code    Code
 	Call    string
 	Release bool
@@ -31,7 +33,7 @@ func (r Route) end(id ID, code Code) (Route, Ending) {
 	if !e.open {
 		return r, Ending{}
 	}
-	ending := Ending{Turn: id, Code: code, Release: e.stage == admitted}
+	ending := Ending{Turn: id, Round: e.round, Code: code, Release: e.stage == admitted}
 	if e.pending {
 		ending.Call = e.calls[len(e.calls)-1].id
 	}

@@ -15,6 +15,7 @@ import (
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
+	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
@@ -80,6 +81,7 @@ type owners struct {
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
 	liveTasks                *registry.Service
+	turns                    *routedesktop.Turns
 	updates                  *updatedesktop.Adapter
 }
 
@@ -210,7 +212,8 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
 	})
 	// wire: the owner of the live tasks. Nothing is opened until the host asks.
-	r.liveTasks, err = tasks.liveTasks(launch.State, r.buildID)
+	// wire: with the Route B turns, which write nothing before an admission.
+	r.liveTasks, r.turns, err = liveTurns(tasks, launch.State, r.buildID)
 	if err != nil {
 		return err
 	}
@@ -296,13 +299,10 @@ func (r *nativeRuntime) release() error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err
 		}),
-		// The live tasks are given up once everything that works in this run is
-		// joined, and before the claim and the profile, which a successor takes
-		// first: it then finds them free.
-		desktop.Owned(r.liveTasks, func(s *registry.Service) error {
-			_, err := s.Close(context.Background(), registry.CloseCommand{})
-			return err
-		}),
+		// The turns and the live tasks are given up once everything that works in
+		// this run is joined, and before the claim and the profile, which a
+		// successor takes first: it then finds them free.
+		CloseTasks(r.turns, r.liveTasks),
 		desktop.Owned(r.results, (*result.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
 		desktop.Owned(r.store, (*accessrepo.Store).Close),
@@ -344,6 +344,10 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 	if err := r.mutations.Retire(); err != nil {
 		return nil, err
 	}
+	// No turn writes after this, or nothing is retired.
+	if err := r.turns.Seal(ctx); err != nil {
+		return nil, err
+	}
 	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 		return nil, err
 	}
@@ -379,7 +383,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
