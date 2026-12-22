@@ -244,7 +244,7 @@ func TestConnectorMutationRootColdReadReconcilesNewRetainedAttempt(t *testing.T)
 				journal.admitFault = "after"
 			}
 			wrapped := &connectorColdLoadFixture{MutationRepository: journal}
-			s.mutations.dependencies.repository = wrapped
+			s.mutations.dependencies.Repository = wrapped
 			// The cold observer has already selected an absent root entry. Complete
 			// an actual root attempt before Load fetches its now-visible bytes.
 			slot := connectorSlotHandle(t, s)
@@ -276,7 +276,7 @@ func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *test
 	for _, pending := range []bool{false, true} {
 		s, _, journal, native, in := connectorMutationFixture(t)
 		wrapped := &connectorColdLoadFixture{MutationRepository: journal}
-		s.mutations.dependencies.repository = wrapped
+		s.mutations.dependencies.Repository = wrapped
 		entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 		slot := connectorSlotHandle(t, s)
 		wrapped.before = func() {

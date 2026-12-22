@@ -107,3 +107,12 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 		t.Fatal(all, fence, state, effects, bit, none)
 	}
 }
+
+// The selection is read through a record that may not exist.
+func TestCarriedIsTheRecordsSelection(t *testing.T) {
+	var absent *Known
+	task := &struct{ name string }{"task"}
+	if absent.Carried() != nil || (&Known{}).Carried() != nil || (&Known{Task: task}).Carried() != any(task) {
+		t.Fatal("selection crossed", absent.Carried())
+	}
+}

@@ -24,6 +24,9 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// ComputerRoute names the selected route as these tests hold it.
+type ComputerRoute = connectordesktop.Route
+
 // Aggregate port doubles only: real Computer policy/leases and transport run,
 // but no native Store, filesystem, Task/Chat journal or normal app is qualified.
 type computerClockFixture struct{ now time.Time }

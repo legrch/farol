@@ -39,7 +39,7 @@ func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *t
 			computer, store, _, _ := f.writableComputer(t)
 			deps, journal, _ := chatMutationDependencies()
 			native := &mutationBarrierNative{entered: make(chan struct{}), release: make(chan struct{})}
-			deps.native = native
+			deps.Native = native
 			relay, err := chatComputerMutationIngress(f.ingress, computer, deps)
 			if err != nil {
 				t.Fatal(err)
@@ -136,7 +136,7 @@ func TestChatComputerMutationCrossedNativeResultNeverMintsRelayReceipt(t *testin
 			h := f.start(t, "crossed-mutation", chatComputerInput(true))
 			computer, store, _, _ := f.writableComputer(t)
 			deps, journal, _ := chatMutationDependencies()
-			deps.native = mutationReplyNative{change: change}
+			deps.Native = mutationReplyNative{change: change}
 			relay, err := chatComputerMutationIngress(f.ingress, computer, deps)
 			if err != nil {
 				t.Fatal(err)
@@ -171,7 +171,7 @@ func TestChatComputerMutationKnownRefusalIsSeparateFromUnknown(t *testing.T) {
 			if unknown {
 				failure = errors.New("unclassified native failure")
 			}
-			deps.native = mutationReplyNative{failure: failure}
+			deps.Native = mutationReplyNative{failure: failure}
 			relay, err := chatComputerMutationIngress(f.ingress, computer, deps)
 			if err != nil {
 				t.Fatal(err)

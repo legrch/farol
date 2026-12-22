@@ -410,19 +410,19 @@ func TestChatComputerCompositionRefusesAForeignHostOrPartialWriteOwners(t *testi
 		},
 		"repository port": func() (bool, error) {
 			partial := deps
-			partial.repository = nil
+			partial.Repository = nil
 			out, err := chatComputerMutationIngress(f.ingress, ingress, partial)
 			return out != nil, err
 		},
 		"native port": func() (bool, error) {
 			partial := deps
-			partial.native = nil
+			partial.Native = nil
 			out, err := chatComputerMutationIngress(f.ingress, ingress, partial)
 			return out != nil, err
 		},
 		"digester port": func() (bool, error) {
 			partial := deps
-			partial.digester = nil
+			partial.Digester = nil
 			out, err := chatComputerMutationIngress(f.ingress, ingress, partial)
 			return out != nil, err
 		},

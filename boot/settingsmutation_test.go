@@ -24,9 +24,9 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -241,7 +241,7 @@ func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
 	held := &settingsHeldMutation{entered: make(chan struct{}), release: make(chan struct{})}
 	release := sync.OnceFunc(func() { close(held.release) })
 	defer release()
-	s.dependencies.native = held
+	s.dependencies.Native = held
 	methods := s.computer.Methods()
 	maps.Copy(methods, root.Methods())
 	p := taskWireTestConnectMethods(t, methods, s.computer.peer)
@@ -409,6 +409,11 @@ func (s *ComputerIngress) rootState() publication.Fixture { return publication.F
 // withRenewalCurrent runs inspect while scope is current, as a refresh does.
 func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
 	return s.rootState().WithRenewalCurrent(ctx, scope, inspect)
+}
+
+// poison marks the root unknown, as a Store effect of unknown outcome does.
+func (s *ComputerIngress) poison() {
+	_, _ = s.root.Poison(context.Background(), publication.PoisonCommand{})
 }
 
 // revoked reads the root's revocation as its claim set does.
@@ -703,9 +708,9 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 		"profile":    func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).peer.ProfileId = "" },
 		"owner":      func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).ownerID = "" },
 		"computer":   func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).computerID = "" },
-		"repository": func(_ **ComputerIngress, d *computerMutationDependencies) { d.repository = nil },
-		"native":     func(_ **ComputerIngress, d *computerMutationDependencies) { d.native = nil },
-		"digester":   func(_ **ComputerIngress, d *computerMutationDependencies) { d.digester = nil },
+		"repository": func(_ **ComputerIngress, d *computerMutationDependencies) { d.Repository = nil },
+		"native":     func(_ **ComputerIngress, d *computerMutationDependencies) { d.Native = nil },
+		"digester":   func(_ **ComputerIngress, d *computerMutationDependencies) { d.Digester = nil },
 	} {
 		root, deps := identified(), complete
 		edit(&root, &deps)

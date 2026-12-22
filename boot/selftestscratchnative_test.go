@@ -51,7 +51,7 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 	}
 	owner := runtime.mutations.computer
 	creationID := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: id, OwnerID: owner.ownerID, ProfileID: owner.peer.ProfileId, ComputerID: owner.computerID}
-	creation, err := runtime.mutations.dependencies.repository.Load(context.Background(), creationID)
+	creation, err := runtime.mutations.dependencies.Repository.Load(context.Background(), creationID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := port.Root{Path: workspace, Device: strconv.FormatUint(uint64(rootStat.Dev), 10), Inode: strconv.FormatUint(rootStat.Ino, 10)}
-	native, ok := runtime.mutations.dependencies.native.(port.ScratchBoundMutableWorkspace)
+	native, ok := runtime.mutations.dependencies.Native.(port.ScratchBoundMutableWorkspace)
 	if !ok {
 		t.Fatal("scratch native unavailable")
 	}
@@ -84,7 +84,7 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admission, err := runtime.mutations.dependencies.repository.Admit(context.Background(), prepared)
+	admission, err := runtime.mutations.dependencies.Repository.Admit(context.Background(), prepared)
 	if err != nil || admission.Status != port.MutationAdmitted {
 		t.Fatal("admit file", err)
 	}
@@ -92,13 +92,13 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runtime.mutations.dependencies.repository.Save(context.Background(), terminal); err != nil {
+	if err := runtime.mutations.dependencies.Repository.Save(context.Background(), terminal); err != nil {
 		t.Fatal(err)
 	}
 	editRun(run, func(f *selftestsvc.RunFixture) {
 		f.FixtureWriteStarted, f.FixtureCustody, f.FixtureFileIdentity, f.FixtureFileHash, f.FixtureOperation = true, receipt.ScratchFileHold, receipt.ScratchFile, receipt.AfterSHA256, fileID.OperationID
 	})
-	loaded, err := runtime.mutations.dependencies.repository.Load(context.Background(), fileID)
+	loaded, err := runtime.mutations.dependencies.Repository.Load(context.Background(), fileID)
 	if err != nil || loaded == nil {
 		t.Fatal("load file", err)
 	}
@@ -106,11 +106,11 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 	if err != nil || witness == nil {
 		t.Fatal("file witness", err)
 	}
-	if _, ok := runtime.mutations.dependencies.native.(port.ScratchFileCleanupWorkspace); !ok {
-		t.Fatalf("missing file cleanup port: %T", runtime.mutations.dependencies.native)
+	if _, ok := runtime.mutations.dependencies.Native.(port.ScratchFileCleanupWorkspace); !ok {
+		t.Fatalf("missing file cleanup port: %T", runtime.mutations.dependencies.Native)
 	}
-	if _, ok := runtime.mutations.dependencies.repository.(port.ScratchFileCleanupRepository); !ok {
-		t.Fatalf("missing file cleanup repository: %T", runtime.mutations.dependencies.repository)
+	if _, ok := runtime.mutations.dependencies.Repository.(port.ScratchFileCleanupRepository); !ok {
+		t.Fatalf("missing file cleanup repository: %T", runtime.mutations.dependencies.Repository)
 	}
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err != nil || cleaned == nil || cleaned.Phase != "completed" || cleaned.Publication != "durable" || runtime.mutations.staging().Run() != nil {
@@ -119,7 +119,7 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(workspace, created.Scratch.Leaf)); !os.IsNotExist(err) {
 		t.Fatal("scratch remains", err)
 	}
-	if observed, err := runtime.mutations.dependencies.repository.Load(context.Background(), fileID); err != nil || observed == nil || observed.Phase() != state.Completed || observed.Receipt().AfterSHA256 != receipt.AfterSHA256 {
+	if observed, err := runtime.mutations.dependencies.Repository.Load(context.Background(), fileID); err != nil || observed == nil || observed.Phase() != state.Completed || observed.Receipt().AfterSHA256 != receipt.AfterSHA256 {
 		t.Fatal("original history changed", err)
 	}
 	if _, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication); err == nil {
@@ -384,7 +384,7 @@ func TestNativeScratchCleanupPersistsUnknownWhenCustodyCloseFails(t *testing.T) 
 		t.Fatalf("close failure lost %#v %v", out, err)
 	}
 	identity := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: id, OwnerID: runtime.mutations.computer.ownerID, ProfileID: runtime.mutations.computer.peer.ProfileId, ComputerID: runtime.mutations.computer.computerID}
-	creation, err := runtime.mutations.dependencies.repository.Load(context.Background(), identity)
+	creation, err := runtime.mutations.dependencies.Repository.Load(context.Background(), identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +392,7 @@ func TestNativeScratchCleanupPersistsUnknownWhenCustodyCloseFails(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := runtime.mutations.dependencies.repository.(port.ScratchCleanupRepository)
+	journal := runtime.mutations.dependencies.Repository.(port.ScratchCleanupRepository)
 	stored, err := journal.LoadScratchCleanup(context.Background(), prepared.Binding())
 	if err != nil || stored == nil || stored.Phase() != state.OutcomeUnknown {
 		t.Fatal("unknown not retained in journal", stored, err)
@@ -488,7 +488,7 @@ func TestNativeScratchRunRetainsFileWithoutCustodyProof(t *testing.T) {
 		t.Fatal("unqualified cleanup released fence")
 	}
 	identity := state.Identity{Scope: state.ScopeOwnerSettings, OperationID: id, OwnerID: runtime.mutations.computer.ownerID, ProfileID: runtime.mutations.computer.peer.ProfileId, ComputerID: runtime.mutations.computer.computerID}
-	creation, err := runtime.mutations.dependencies.repository.Load(context.Background(), identity)
+	creation, err := runtime.mutations.dependencies.Repository.Load(context.Background(), identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,7 +496,7 @@ func TestNativeScratchRunRetainsFileWithoutCustodyProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, ok := runtime.mutations.dependencies.repository.(port.ScratchCleanupRepository)
+	journal, ok := runtime.mutations.dependencies.Repository.(port.ScratchCleanupRepository)
 	if !ok {
 		t.Fatal("cleanup journal unavailable")
 	}
@@ -830,7 +830,7 @@ func TestNativeScratchPreclaimedIDSettlesTheClaimRefusal(t *testing.T) {
 		t.Fatal("preclaim", err)
 	}
 	claims := operationClaims(root)
-	journal, err := mutationsvc.NewOwnerObserver(runtime.mutations.selection(id, generation), runtime.mutations.dependencies.repository)
+	journal, err := mutationsvc.NewOwnerObserver(runtime.mutations.selection(id, generation), runtime.mutations.dependencies.Repository)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -124,6 +124,14 @@ func (k *Known) CurrentApproval() authority.Approval {
 	return k.Approval.Clone()
 }
 
+// Carried is the selection the record carries, nil without a record.
+func (k *Known) Carried() any {
+	if k == nil {
+		return nil
+	}
+	return k.Task
+}
+
 // Renewal joins one live connector slot to the publication it renews: the
 // slot's owner admission, the publication and host the slot is bound to and
 // its execution ceiling. Its pointer identity is the attached renewal.

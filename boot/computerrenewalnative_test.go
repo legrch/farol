@@ -155,7 +155,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		repositoryClosed = true
 	})
-	s.mutations, err = settingsMutationIngress(root, computerMutationDependencies{repository: repo, native: fileOwners, digester: filesystem.Digester{}})
+	s.mutations, err = settingsMutationIngress(root, computerMutationDependencies{Repository: repo, Native: fileOwners, Digester: filesystem.Digester{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,6 +26,9 @@ import (
 	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 )
 
+// computerMutationDependencies is the write owners a test composes over.
+type computerMutationDependencies = computerport.RelayMutations
+
 type chatMutationJournal struct {
 	records               map[mutation.Identity]mutation.State
 	admits, saves, loads  int
@@ -136,7 +139,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input computerport.Muta
 func chatMutationDependencies() (computerMutationDependencies, *chatMutationJournal, *chatMutationNative) {
 	journal := &chatMutationJournal{records: map[mutation.Identity]mutation.State{}}
 	native := &chatMutationNative{}
-	return computerMutationDependencies{repository: journal, native: native, digester: filesystem.Digester{}}, journal, native
+	return computerMutationDependencies{Repository: journal, Native: native, Digester: filesystem.Digester{}}, journal, native
 }
 func (f *chatComputerFixture) writableComputer(t *testing.T) (*ComputerIngress, *chatComputerStore, *computerWorkspaceFixture, *computerClockFixture) {
 	t.Helper()
@@ -445,7 +448,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 		t.Fatal(err)
 	}
 	deps, journal, native := chatMutationDependencies()
-	deps.native = lostMutationReceipt{native}
+	deps.Native = lostMutationReceipt{native}
 	s.mutations, err = settingsMutationIngress(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
