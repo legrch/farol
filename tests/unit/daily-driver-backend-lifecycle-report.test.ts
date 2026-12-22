@@ -18,9 +18,17 @@ import {
 // Execute the actual desktop diagnostic sink and its selected callback values.
 // Child/native mechanics are covered separately with controlled producers;
 // this fixture is not an installed process or durable diagnostic witness.
-const main = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
+const status = fs.readFileSync("apps/desktop/boot/status.ts", "utf8");
+const owners = fs.readFileSync("apps/desktop/boot/owners.ts", "utf8");
 const host = fs.readFileSync("apps/desktop/go-core-host.ts", "utf8");
-const mainTree = parse(main, { sourceType: "module", plugins: ["typescript"] });
+const statusTree = parse(status, {
+  sourceType: "module",
+  plugins: ["typescript"],
+});
+const ownersTree = parse(owners, {
+  sourceType: "module",
+  plugins: ["typescript"],
+});
 const hostTree = parse(host, { sourceType: "module", plugins: ["typescript"] });
 
 function selected(
@@ -121,11 +129,12 @@ it("isolates a closed diagnostic sink from original child settlement", () => {
   expect(() => sink(true).report(backend)).not.toThrow();
 });
 
-// Main builds the sinks once and hands the same binding to both launches.
+// The status step builds the sinks once; startup hands the same binding to both
+// launches.
 it("builds the sinks once and hands the same binding to the Go and connector launches", () => {
   const builders = selected(
-    main,
-    mainTree,
+    status,
+    statusTree,
     (node) =>
       node.type === "VariableDeclarator" &&
       (node.init as { callee?: { name?: string } } | null)?.callee?.name ===
@@ -133,8 +142,8 @@ it("builds the sinks once and hands the same binding to the Go and connector lau
   );
   expect(builders).toMatch(/reportOwnedBackendLifecycle/);
   const goCall = selected(
-    main,
-    mainTree,
+    owners,
+    ownersTree,
     (node) =>
       node.type === "CallExpression" &&
       (node.callee as { name?: string }).name === "startGoCore",
@@ -150,11 +159,13 @@ it("builds the sinks once and hands the same binding to the Go and connector lau
       node.type === "ObjectProperty" &&
       (node.key as { name?: string }).name === "reportOwnedBackendLifecycle",
   );
-  // Shorthand: the property names the very binding built above.
-  expect(goSink).toBe("reportOwnedBackendLifecycle");
+  // The property names the very binding built above, handed on by the step.
+  expect(goSink).toBe(
+    "reportOwnedBackendLifecycle: done.reportOwnedBackendLifecycle",
+  );
   const connectorCall = selected(
-    main,
-    mainTree,
+    owners,
+    ownersTree,
     (node) =>
       node.type === "NewExpression" &&
       (node.callee as { name?: string }).name === "SecureMcpConnectorRuntime",
@@ -173,7 +184,7 @@ it("builds the sinks once and hands the same binding to the Go and connector lau
   const report = sink().report;
   const selectedCallback = vm.runInNewContext(
     `({${stripTypeScriptTypes(callback)}}).onLifecycleObservation`,
-    { reportOwnedBackendLifecycle: report },
+    { done: { reportOwnedBackendLifecycle: report } },
   );
   expect(selectedCallback).toBe(report);
 });
@@ -253,7 +264,7 @@ it.each([false, true])(
   },
 );
 
-// The Go start, driven through the module main calls, over scripted ports.
+// The Go start, driven through the module startup calls, over scripted ports.
 function startPorts(
   options: {
     launch?: (selection: DesktopCoreSelection) => Promise<DesktopGoCore>;
@@ -311,19 +322,19 @@ async function launched(
 }
 
 it("passes the shell-owning directory and executable through the actual desktop caller", () => {
-  // Main hands the module its own directory, update host and environment.
+  // Startup hands the module the directory, update host and environment.
   const call = selected(
-    main,
-    mainTree,
+    owners,
+    ownersTree,
     (node) =>
       node.type === "CallExpression" &&
       (node.callee as { name?: string }).name === "startGoCore",
   );
   for (const shorthand of [
     "directory,",
-    "installedUpdates,",
+    "installedUpdates: done.installedUpdates,",
     "runtimeEnvironment,",
-    "compiledShell: compiledGoShell,",
+    "compiledShell: declarations.compiledGoShell,",
   ])
     expect(call).toContain(shorthand);
 });

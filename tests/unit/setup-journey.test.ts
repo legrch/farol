@@ -86,16 +86,22 @@ describe("persisted startup entry", () => {
               },
             };
       const text = fs.readFileSync(
-        new URL("../../src/apps/desktop/main.ts", import.meta.url),
+        new URL("../../apps/desktop/boot/present.ts", import.meta.url),
         "utf8",
       );
-      // Main hands the entry its saved settings and assigns all three results.
+      // The presentation step hands the entry its saved settings and the whole
+      // result to the one function that assigns all three.
       expect([...text.matchAll(/startupEntry\(\{/gu)]).toHaveLength(1);
       expect(text).toMatch(/settings: initialSettings,/u);
-      expect(text).toMatch(/section = entry\.section;/u);
-      expect(text).toMatch(/setupOpen = entry\.setupOpen;/u);
-      expect(text).toMatch(
-        /if \(entry\.sidebarMode !== null\) sidebarMode = entry\.sidebarMode;/u,
+      expect(text).toMatch(/applyStartupEntry\(cells\.surface, entry\);/u);
+      const assigner = fs.readFileSync(
+        new URL("../../apps/desktop/shell/entry.ts", import.meta.url),
+        "utf8",
+      );
+      expect(assigner).toMatch(/surface\.section\.set\(entry\.section\);/u);
+      expect(assigner).toMatch(/surface\.setupOpen\.set\(entry\.setupOpen\);/u);
+      expect(assigner).toMatch(
+        /if \(entry\.sidebarMode !== null\) surface\.sidebarMode\.set\(entry\.sidebarMode\);/u,
       );
       const result = startupEntry({
         environment: "preview",

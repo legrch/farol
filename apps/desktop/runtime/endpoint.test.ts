@@ -4,6 +4,7 @@ import type {
   FarolModelTurnHandler,
 } from "../../../src/apps/desktop/farol-model-endpoint";
 import {
+  openModelEndpoint,
   createModelEndpoint,
   startModelEndpoint,
   type ModelEndpointOptions,
@@ -123,5 +124,48 @@ describe("model endpoint startup", () => {
     release();
     await started;
     expect(settled).toBe(true);
+  });
+});
+
+describe("openModelEndpoint", () => {
+  function fixture(env: Record<string, string>, enabled = true) {
+    const calls: string[] = [];
+    const lifecycle = { start: async () => calls.push("start") };
+    const ports = {
+      enabled,
+      env,
+      stateRoot: "/state",
+      model: "model",
+      createLifecycle: () => lifecycle,
+      publish: (value: unknown) => calls.push(`publish:${value !== null}`),
+      recordTurn: (handler: unknown) => handler,
+      recordCompaction: (handler: unknown) => handler,
+      syntheticTurn: () => calls.push("synthetic"),
+      routeBTurn: () => calls.push("routeB"),
+      routeBCompaction: () => "compaction",
+    } as never;
+    return { calls, ports };
+  }
+
+  it("publishes the owner before the start is awaited", async () => {
+    const { calls, ports } = fixture({});
+    await openModelEndpoint(ports);
+    expect(calls).toEqual(["routeB", "publish:true", "start"]);
+  });
+
+  it("answers synthetically only with both E2E variables", async () => {
+    const reply = { FAROL_MODEL_E2E_SYNTHETIC_REPLY: "ok" };
+    const off = fixture(reply);
+    await openModelEndpoint(off.ports);
+    expect(off.calls).toContain("routeB");
+    const on = fixture({ ...reply, FAROL_E2E: "1" });
+    await openModelEndpoint(on.ports);
+    expect(on.calls).toContain("synthetic");
+  });
+
+  it("publishes an absent endpoint and starts nothing when disabled", async () => {
+    const { calls, ports } = fixture({}, false);
+    await openModelEndpoint(ports);
+    expect(calls).toEqual(["publish:false"]);
   });
 });

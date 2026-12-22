@@ -1,0 +1,142 @@
+import { app } from "electron";
+import { promises as rawFs } from "original-fs";
+import { cleanupChatGptAttachmentStaging } from "../../../src/apps/desktop/chatgpt-attachment-staging";
+import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";
+import { waitForInstalledUpdateRelaunch } from "../../../src/apps/desktop/installed-update-runtime";
+import type { GracefulQuitSignals } from "../../../src/apps/desktop/quit-signal";
+import { settleAttachmentStaging } from "../chat/staging";
+import { createConfigurationService } from "../configuration/service";
+import { admissionLease } from "../host/lease";
+import { createStartup } from "../host/startup";
+import { traceStartupQuit } from "../quit/listen";
+import { presentLaunch } from "../shell/present";
+import { withInstalledStartupFence } from "../update/host";
+import { createUpdateRelaunchObserver } from "../update/relaunch";
+import type { DesktopBase } from "./base";
+import type { Admission, DesktopSteps } from "./steps";
+import { startOwners } from "./owners";
+import { followWindow, presentDesktop } from "./present";
+import { recoverChat } from "./recover";
+import { armQuit, resumeConnector } from "./quit";
+
+// The primary instance's startup, in order: admission behind the promotion
+// lease, settings and the owners over them, recovery, the window, then Quit.
+
+async function admitStartup(
+  base: DesktopBase,
+  done: DesktopSteps,
+  primaryInstanceLock: () => boolean,
+): Promise<Admission> {
+  const { cells } = base;
+  const { buildIdentity, statePaths } = base.environment;
+  const observeUpdateRelaunch = createUpdateRelaunchObserver({
+    wait: waitForInstalledUpdateRelaunch,
+    args: process.argv,
+    directory: base.directory,
+    userData: () => app.getPath("userData"),
+    build: buildIdentity,
+    files: rawFs,
+  });
+  const stateRoot = statePaths().state;
+  const startup = createStartup({
+    app,
+    stateRoot,
+    compiledGoCore: base.declarations.compiledGoCore,
+    installedUpdates: done.installedUpdates,
+    desktopAdmission: done.desktopAdmission,
+    primaryInstanceLock,
+    runtimeStopping: cells.run.stopping.get,
+    startupStage: done.startupStage,
+  });
+
+  const previousHostAdmissionReady = await withInstalledStartupFence(
+    process.argv,
+    app.getPath("userData"),
+    buildIdentity.buildId,
+    observeUpdateRelaunch,
+    startup.admit,
+  );
+  return {
+    stateRoot,
+    freshStartup: startup.freshStartup(),
+    previousHostAdmissionReady,
+  };
+}
+
+async function openConfiguration(base: DesktopBase) {
+  const { cells } = base;
+  const { buildIdentity, statePaths } = base.environment;
+  const configuration = createConfigurationService({
+    root: statePaths().state,
+    desktopGoCore: cells.desk.goCore.get,
+    promotionLease: admissionLease(
+      () => app.getPath("userData"),
+      buildIdentity.buildId,
+    ),
+  });
+  cells.desk.configuration.set(configuration);
+  await runDesktopStartupBoundary("configuration", () =>
+    configuration.initialize(),
+  );
+  return configuration;
+}
+
+export async function startDesktop(
+  base: DesktopBase,
+  done: DesktopSteps,
+  quitSignals: GracefulQuitSignals,
+  primaryInstanceLock: () => boolean,
+): Promise<void> {
+  const { cells } = base;
+  const { statePaths } = base.environment;
+  // First listener of the process, so startup and recovery Quits are traced
+  // too. Observational: it never prevents, delays or changes a Quit.
+  traceStartupQuit({
+    stateDirectory: () => statePaths().state,
+    pid: process.pid,
+    app,
+    trace: cells.quit.trace,
+    phase: cells.quit.tracePhase.get,
+  });
+  done.instance().listenForSecondInstance();
+  const admission = await admitStartup(base, done, primaryInstanceLock);
+  presentLaunch({
+    platform: process.platform,
+    setDockIcon: () => {
+      app.dock?.setIcon(done.desktopBrandImage());
+    },
+    showStartupSplash: done.showStartupSplash,
+  });
+  // N03/D2: the run marker is this generation's first durable runtime obligation and the
+  // last thing it removes — only after a quit whose drain was confirmed (see
+  // the quit drain's `record` below and `run-marker.ts`). A promotion that
+  // finds it decides between "still running" (a live pid on this boot) and
+  // "stopped without confirming its drain" (a dead pid, or another boot)
+  // instead of trusting the previous quit's clean receipt after a crash. A
+  // marker that cannot be written fails startup like any other state-root
+  // failure would: an unmarked generation is one whose crash would go
+  // unnoticed.
+  // The startup lease has been released before configuration and ordinary
+  // admission take the same lease. No nested owner or second lock is used.
+  await settleAttachmentStaging(
+    () => cleanupChatGptAttachmentStaging(statePaths().attachmentStaging),
+    () => cells.chatTask.stagingReady.set(false),
+  );
+  const configuration = await openConfiguration(base);
+  const credentialStore = await startOwners(
+    base,
+    done,
+    admission,
+    configuration,
+  );
+  await recoverChat(base, done, admission, configuration, credentialStore);
+  const disposeMenuBarOnQuit = await presentDesktop(base, done, configuration);
+  followWindow(base, done);
+  armQuit(base, done, quitSignals, disposeMenuBarOnQuit);
+  // A reboot can renumber the startup volume; with path-bound approval that no
+  // longer refuses calls, so the connector resumes normally. A folder that is
+  // gone has its check withdrawn first; if that withdrawal fails, do not
+  // resume at all.
+  const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();
+  resumeConnector(base, done, admission, configuration, driftSettled);
+}

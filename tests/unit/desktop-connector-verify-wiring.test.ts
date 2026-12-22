@@ -1,85 +1,114 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The connector verification lives in apps/desktop/connector/verify.ts and is
 // tested there with injected ports. Nothing else checks which main-process
 // state each port reads, that the wrappers main keeps still reach the one
 // owner, or that every consumer still gets them by their old names, so a swapped
 // getter or a port left on a stale copy would pass every other test. This
-// asserts the wiring as text; it executes nothing from main.ts.
+// asserts the wiring as text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
+const connectorAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
+  "../../apps/desktop/connector/assembly.ts",
+);
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
 );
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
+  const source = await readFile(connectorAssemblySource, "utf8");
   const begin = source.indexOf("function connectorVerify() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = source
-    .slice(begin, source.indexOf("\n}\n", begin) + 2)
+    .slice(begin, source.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
   return { source, flat: source.replace(/\s+/g, " "), body };
 }
 
+async function lentTo(assembly: string): Promise<string> {
+  const source = composition("services");
+  const begin = source.indexOf(` = ${assembly}({`);
+  expect(begin).toBeGreaterThanOrEqual(0);
+  return source
+    .slice(begin, source.indexOf("\n});\n", begin) + 1)
+    .replace(/\s+/g, " ");
+}
+
 describe("connector verify wiring in main", () => {
-  it("lends each main let as a late getter and keeps every let declared", async () => {
-    const { source, body } = await read();
+  it("lends each cell as a late getter", async () => {
+    const { body } = await read();
+    const lent = await lentTo("assembleConnector");
     for (const name of [
       "configuration",
       "chatGptRoute",
-      "secureMcpConnectorRuntime",
       "desktopGoCore",
       "window",
       "selectedTaskId",
-    ]) {
-      expect(body).toContain(`${name}: () => ${name},`);
-      // A lent variable stays a `let` main owns, not a copy taken at creation.
-      expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
+    ] as const) {
+      expect(body).toContain(`${name}: ports.${name},`);
+      expect(lent).toContain(lends(name));
     }
+    expect(body).toContain("secureMcpConnectorRuntime: state.runtime.get,");
+    expect(lent).toContain(" state: cells.connector,");
   });
 
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
+    const lent = await lentTo("assembleConnector");
     expect(body).toContain(
-      " desktopAdmission, buildIdentity, runtimeEnvironment, randomUUID, statePaths,",
-    );
-    expect(body).toContain(
-      " randomUUID, statePaths, configurationFailure, embeddedBrowserEnabled, chatGptTaskAdmissionReady,",
+      " desktopAdmission, buildIdentity, runtimeEnvironment: ports.runtimeEnvironment, randomUUID, statePaths,",
     );
     expect(body).toContain(
-      " connectorCheck, connectorConnection, currentConnectionStatus, connectorVerificationProof, connectorAppVerificationAttemptExists, confirmSeparateAppVerificationAttempt, prepareConnectorAppVerificationAttempt, prepareConnectorCheckDocument, waitForConnectorAppReceipt, }",
+      " randomUUID, statePaths, configurationFailure, embeddedBrowserEnabled, chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,",
     );
-    expect(source).toMatch(/\nconst desktopAdmission\b/);
-    expect(source).toMatch(/\nconst \{\n  buildIdentity,/);
-    // The boot identity fixes the runtime environment once, at import time.
-    expect(source).toMatch(
-      /\nconst \{[^}]*\bruntimeEnvironment,[^}]*\} = readDesktopEnvironment\(/,
+    expect(body).toContain(
+      " connectorCheck, connectorConnection: supervisor.connectorConnection, currentConnectionStatus: supervisor.currentConnectionStatus, connectorVerificationProof, connectorAppVerificationAttemptExists, confirmSeparateAppVerificationAttempt, prepareConnectorAppVerificationAttempt, prepareConnectorCheckDocument, waitForConnectorAppReceipt, }",
     );
-    expect(source).toMatch(
-      /\n  statePaths,\n[^}]*\} = readDesktopEnvironment\(/,
-    );
-    for (const fn of [
+    for (const name of [
+      "desktopAdmission",
+      "buildIdentity",
+      "runtimeEnvironment",
+      "statePaths",
+    ])
+      expect(lent).toContain(` ${name},`);
+    for (const name of [
       "configurationFailure",
       "embeddedBrowserEnabled",
       "chatGptTaskAdmissionReady",
-      "connectorCheck",
     ])
-      expect(source).toMatch(new RegExp(`\\nfunction ${fn}\\(`));
-    // The effectful steps are the modules' own, never a copy in main.
+      expect(lent).toContain(` ${name}: base.${name},`);
+    const services = composition("services");
+    expect(services).toContain(
+      "const desktopAdmission = new DesktopAdmission({",
+    );
+    // The boot identity fixes the runtime environment once, at import time.
+    expect(services).toMatch(
+      /\n {2}buildIdentity,\n[^}]*\bruntimeEnvironment,[^}]*\bstatePaths,[^}]*\} = base\.environment;/,
+    );
+    const base = composition("base");
+    for (const fn of ["embeddedBrowserEnabled", "chatGptTaskAdmissionReady"])
+      expect(base).toMatch(new RegExp(`\\nfunction ${fn}\\(`));
+    expect(base).toContain(
+      "...configurationFailures(cells.desk.configuration.get),",
+    );
+    expect(source).toMatch(/\n {2}function connectorCheck\(/);
+    // The effectful steps are the modules' own, never a copy in the assembly.
     expect(source).toContain(
-      'import { connectorVerificationProof } from "./connector-verification-proof";',
+      'import { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";',
     );
     expect(source).toContain(
-      'import { prepareConnectorCheckDocument } from "../../../apps/desktop/bridge/connector-check-readiness";',
+      'import { prepareConnectorCheckDocument } from "../bridge/connector-check-readiness";',
     );
   });
 
   it("reaches the dialog through main's own module and no longer takes stderr or the environment", async () => {
     const { body } = await read();
-    expect(body).toContain(
+    expect(body).toContain("showMessageBox: ports.showMessageBox,");
+    expect(await lentTo("assembleConnector")).toContain(
       "showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),",
     );
     // The startup maintenance report and its stderr and environment ports
@@ -102,7 +131,7 @@ describe("connector verify wiring in main", () => {
   });
 
   it("no longer owns the verification's sequence, its refusals or its report", async () => {
-    const { source } = await read();
+    const source = (await read()).source + everyStep();
     for (const moved of [
       '"FAROL_STARTUP_MAINTENANCE:"',
       "FAROL_CONNECTOR_CHECK_PREFLIGHT",
@@ -120,11 +149,15 @@ describe("connector verify wiring in main", () => {
   });
 
   it("still lends the wrappers to every consumer by their old names", async () => {
-    const { flat } = await read();
+    const configuration = (
+      await readFile(configurationAssemblySource, "utf8")
+    ).replace(/\s+/g, " ");
     // The configuration connector takes the verification.
-    expect(flat).toContain(" verifySecureMcpApp,");
+    expect(configuration).toContain(
+      " verifySecureMcpApp: connector.verifySecureMcpApp,",
+    );
     // Startup no longer runs a preserving maintenance, so nothing in main
     // reports its observations.
-    expect(flat).not.toContain("reportMaintenanceObservation");
+    expect(everyStep()).not.toContain("reportMaintenanceObservation");
   });
 });
