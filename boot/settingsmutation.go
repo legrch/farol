@@ -129,6 +129,24 @@ func (s *SettingsMutationIngress) freezeForRetirement() error {
 	return settingsdesktop.Retire(context.Background(), s.selftest, s.Records)
 }
 
+// stopSelfTest, joinSelfTest and joinCollectors are this owner's steps of the
+// runtime close: before the stage owner closes, after it, and after the
+// connector has shut down.
+func (s *SettingsMutationIngress) stopSelfTest() error {
+	_, err := s.selftest.StopAdmission(context.Background(), selftestsvc.StopAdmissionCommand{})
+	return err
+}
+
+func (s *SettingsMutationIngress) joinSelfTest() error {
+	_, err := s.selftest.JoinCustody(context.Background(), selftestsvc.JoinCustodyCommand{})
+	return err
+}
+
+func (s *SettingsMutationIngress) joinCollectors() error {
+	_, err := s.selftest.JoinCollectors(context.Background(), selftestsvc.JoinCollectorsCommand{})
+	return err
+}
+
 // newSettingsDelivery composes pending edit delivery over the sole mutation
 // owner. NativeRuntime exposes this route instead of the raw owner edit methods.
 func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {

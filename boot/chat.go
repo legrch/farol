@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -14,6 +15,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
+	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -23,6 +25,8 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	inspectionpeer "github.com/legrch/farol/modules/chat/infra/peer/inspection"
+	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
+	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	computerinspection "github.com/legrch/farol/modules/computer/app/services/inspection"
 	inspectionct "github.com/legrch/farol/modules/computer/contracts/inspection"
@@ -60,6 +64,46 @@ func chatInspection() inspectioncommand.Dependencies {
 // Chat-owned ports and the Computer inspection peer.
 func chatPreservation() *preservation.Service {
 	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.PreservedJournals{}, Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: emptyrecovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
+}
+
+// composeSession builds the one close of this fresh session.
+func (r *NativeRuntime) composeSession() {
+	r.session = chatsession.New(chatsession.Dependencies{Gate: new(sync.Mutex), Claim: r.fresh, Drain: r.drainSession})
+}
+
+// composeRetirement builds the one retirement of this backend generation.
+// Composition retains the actual owner receipt; the Chat handoff service owns
+// publication, ACK, terminal and successor policy. No journal projection is
+// promoted to a proof here. Completed Chat turns require exact durable results,
+// explicit delivery ACK, and independently confirmed browser settlement.
+func (r *NativeRuntime) composeRetirement(owner *chathandoff.Service, binding chatport.HandoffBinding) {
+	r.retirement = chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Owner: owner, Binding: binding, Freeze: r.freezeForRetirement, Release: r.closeCodexRead})
+}
+
+// composeHandoff builds this backend's handoff owner and its retirement, then
+// opens the journal through the owner's rule and keeps the history origin of a
+// consumed predecessor. The repository is kept from its construction, so a
+// later failure still closes it.
+func (r *NativeRuntime) composeHandoff(ctx context.Context, launch NativeLaunch, generation string, chat NativeRoot, root chatrepo.Root, limits chatrepo.Limits) error {
+	roots := handoffrepo.RootsOf(launch.Profile, chat)
+	var err error
+	r.handoffRepo, err = handoffrepo.New(ctx, roots)
+	if err != nil {
+		return err
+	}
+	owner, err := chathandoff.New(r.handoffRepo)
+	if err != nil {
+		return err
+	}
+	binding := chatport.HandoffBinding{ProfileID: roots.ProfileID, BackendGeneration: generation, BuildID: BuildID, HostLifetimeID: launch.HostLifetimeID, ChildLaunchID: launch.ChildLaunchID, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
+	r.composeRetirement(owner, binding)
+	journal := &chatrepo.Opening{Root: root, Limits: limits}
+	opened, err := owner.Open(ctx, chathandoff.OpenCommand{Mode: chatport.StoreMode(launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: launch.PreviousHostDrainConfirmed, NewAttempt: desktop.NewID, Journal: journal})
+	if err != nil {
+		return err
+	}
+	r.historyOrigin, r.journal = opened.History, journal.Journal
+	return nil
 }
 
 // composeChat builds the browser exchange, result store, lifecycle service and
@@ -108,7 +152,7 @@ func (r *NativeRuntime) composeEmptyHistory(scope chatport.JournalScope) error {
 // composeRecordedHistory reads the sessions the retirement owner recorded.
 func (r *NativeRuntime) composeRecordedHistory() error {
 	var err error
-	r.history, err = chathandoff.NewHistoryReader(r.retirement.history, chathandoff.HistoryDependencies{Authority: r.historyAuthority, Results: r.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit})
+	r.history, err = chathandoff.NewHistoryReader(r.historyOrigin, chathandoff.HistoryDependencies{Authority: r.historyAuthority, Results: r.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit})
 	return err
 }
 

@@ -62,3 +62,13 @@ func Guard(methods map[string]Method, admitted func() bool, unavailable func() *
 	}
 	return guarded
 }
+
+// GuardWhen guards the methods only when enabled and otherwise leaves them as
+// they are. admitted is never called for a disabled guard, so it may read what
+// only the enabled case guarantees.
+func GuardWhen(enabled bool, methods map[string]Method, admitted func() bool, unavailable func() *Outcome) map[string]Method {
+	if !enabled {
+		return methods
+	}
+	return Guard(methods, admitted, unavailable)
+}

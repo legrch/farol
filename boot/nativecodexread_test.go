@@ -393,11 +393,17 @@ func TestNativeCodexReadUnknownOpeningRetainsOriginalAndBlocksPrepareAndACK(t *t
 	}
 	// Real retirement handlers with CPU retained state. All later Chat/repository
 	// dependencies are nil: reaching one would fail, proving the cleanup gate wins.
-	f.run.retirement = &nativeRetirement{publication: &chatport.HandoffPublication{HandoffID: "handoff-1", ReceiptDigest: [32]byte{1}}}
+	f.run.composeRetirement(nil, chatport.HandoffBinding{})
 	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
-	ack := retirementCall(t, f.run, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "handoff-1", ReceiptDigest: "0100000000000000000000000000000000000000000000000000000000000000"})
-	if prepared.Status != "unknown" || ack.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" || ack.Code != "NATIVE_RETIREMENT_UNKNOWN" {
-		t.Fatal("unknown original cleanup reached Chat prepare/ACK", prepared, ack)
+	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
+		t.Fatal("unknown original cleanup reached Chat prepare", prepared)
+	}
+	// A publication that exists is not acknowledged over that same reader either.
+	published, store, publication := nativeReadPublished(t)
+	published.run.codexRead = f.run.codexRead
+	ack := retirementCall(t, published.run, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest})
+	if ack.Status != "unknown" || ack.Code != "NATIVE_RETIREMENT_UNKNOWN" || store.publishes != 1 {
+		t.Fatal("unknown original cleanup reached Chat ACK", ack, store.publishes)
 	}
 }
 
@@ -562,12 +568,16 @@ func TestNativeCodexReadRefusedACKDoesNotCloseActiveRead(t *testing.T) {
 			if out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{}); out == nil || err != nil {
 				t.Fatal("CPU original reader did not become active", out, err)
 			}
-			publication := &chatport.HandoffPublication{HandoffID: "handoff-exact", ReceiptDigest: [32]byte{1}}
-			input := wire.CoreRetirementACK{HandoffId: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:])}
-			f.run.retirement = &nativeRetirement{publication: publication}
+			// The retirement that is asked releases f's active reader.
+			asked, store, publication := nativeReadPublished(t)
+			if reason == "before-prepare" {
+				asked = newNativeCodexReadFixture(t)
+				_, store = nativeReadEmptyRetirement(t, asked)
+			}
+			asked.run.codexRead = f.run.codexRead
+			published := store.publishes
+			input := wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest}
 			switch reason {
-			case "before-prepare":
-				f.run.retirement.publication = nil
 			case "stale-handoff":
 				input.HandoffId = "handoff-stale"
 			case "zero-digest":
@@ -576,8 +586,8 @@ func TestNativeCodexReadRefusedACKDoesNotCloseActiveRead(t *testing.T) {
 				digest := [32]byte{2}
 				input.ReceiptDigest = hex.EncodeToString(digest[:])
 			}
-			outcome := retirementCall(t, f.run, "core.retirement.ack", input)
-			if outcome.Status != "refused" || outcome.Code != string(chathandoff.Refused) {
+			outcome := retirementCall(t, asked.run, "core.retirement.ack", input)
+			if outcome.Status != "refused" || outcome.Code != string(chathandoff.Refused) || store.publishes != published {
 				t.Fatal("unselected ACK was not refused", outcome)
 			}
 			if nativeReadRetention(f.scratch).Released {
@@ -684,8 +694,28 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 		t.Fatal(err)
 	}
 	f.run.ingress = f.source.publication.ingress
-	f.run.retirement = &nativeRetirement{service: service, binding: chatport.HandoffBinding{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, BuildID: "cpu-build", HostLifetimeID: "cpu-host", ChildLaunchID: "cpu-child", ParentRoot: chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: root}}
+	f.run.composeRetirement(service, nativeReadBinding(f))
 	return journal, store
+}
+
+// nativeReadBinding is the binding of the CPU handoff of f's backend.
+func nativeReadBinding(f *nativeCodexReadFixture) chatport.HandoffBinding {
+	peer := f.source.publication.ingress.peer
+	return chatport.HandoffBinding{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration, BuildID: "cpu-build", HostLifetimeID: "cpu-host", ChildLaunchID: "cpu-child", ParentRoot: chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}}
+}
+
+// nativeReadPublished is a backend that has published its retirement over a
+// reader of its own, with what it published.
+func nativeReadPublished(t *testing.T) (*nativeCodexReadFixture, *nativeReadHandoffStore, wire.CoreRetirementPrepared) {
+	t.Helper()
+	f := newNativeCodexReadFixture(t)
+	_, store := nativeReadEmptyRetirement(t, f)
+	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-exact"})
+	var publication wire.CoreRetirementPrepared
+	if prepared.Status != "ok" || json.Unmarshal(prepared.Data, &publication) != nil {
+		t.Fatal("CPU retirement not published", prepared)
+	}
+	return f, store, publication
 }
 
 func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.T) {
@@ -862,7 +892,10 @@ func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
 // opened for it even while the read service itself is still open.
 func TestNativeCodexReadWithdrawnRuntimeRefusesBeforeItsRead(t *testing.T) {
 	f := newNativeCodexReadFixture(t)
-	f.run.closed.Store(true)
+	// A close with no steps only marks the runtime; the read service stays open.
+	if err := f.run.lifetime.Close(); err != nil {
+		t.Fatal(err)
+	}
 	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	var absent *NativeRuntime

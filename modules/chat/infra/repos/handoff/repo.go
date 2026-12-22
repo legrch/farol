@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Normal boot's entire lifecycle journal is bounded to 1 MiB. A known native
@@ -36,6 +37,16 @@ type Root struct {
 type Roots struct {
 	ProfileID    string
 	Parent, Chat Root
+}
+
+// RootsOf maps a qualified profile and its Chat directory: the profile root is
+// the parent, and both directories have the owner that was qualified for Chat.
+func RootsOf(binding profile.Binding, chat profile.Root) Roots {
+	return Roots{
+		ProfileID: binding.ProfileID,
+		Parent:    Root{Path: binding.Root, Identity: port.JournalRoot{Device: binding.Device, Inode: binding.Inode, OwnerUID: chat.OwnerUID}},
+		Chat:      Root{Path: chat.Path, Identity: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
+	}
 }
 
 type Code string

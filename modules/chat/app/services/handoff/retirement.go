@@ -9,14 +9,11 @@ import (
 )
 
 // RetirementDependencies are one backend's handoff owner and the parts of its
-// lifetime. The lifetime owns the gate and both cells, so the one claim and its
-// publication outlive any route built over them.
+// lifetime.
 type RetirementDependencies struct {
-	Gate        port.Gate
-	Attempted   *bool
-	Publication **port.HandoffPublication
-	Owner       *Service
-	Binding     port.HandoffBinding
+	Gate    port.Gate
+	Owner   *Service
+	Binding port.HandoffBinding
 	// Freeze joins and freezes every owner of the lifetime in its order and
 	// returns the clean retirement of the retiring one.
 	Freeze func(context.Context) (port.CleanRetirement, error)
@@ -27,9 +24,22 @@ type RetirementDependencies struct {
 // Retirement is the one retirement of a backend generation: at most one
 // prepare, and the ACK of exactly what that prepare published. It publishes
 // through the handoff owner and judges no journal or store state itself.
-type Retirement struct{ deps RetirementDependencies }
+type Retirement struct {
+	deps RetirementDependencies
+	*retirementAttempt
+}
 
-func NewRetirement(deps RetirementDependencies) *Retirement { return &Retirement{deps: deps} }
+// retirementAttempt is the one claim and its publication, read and written
+// under the gate only. Every copy of a Retirement shares it, so a copy is never
+// a second attempt; composition builds the original once.
+type retirementAttempt struct {
+	attempted   bool
+	publication *port.HandoffPublication
+}
+
+func NewRetirement(deps RetirementDependencies) *Retirement {
+	return &Retirement{deps: deps, retirementAttempt: &retirementAttempt{}}
+}
 
 type PrepareCommand struct{ HandoffID string }
 
@@ -41,7 +51,7 @@ func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	d := r.deps
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
-	if *d.Attempted {
+	if r.attempted {
 		return nil, Refused
 	}
 	// Capture's own rule, asked before the claim: a handoff it can never
@@ -49,7 +59,7 @@ func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	if !opaque.Valid(cmd.HandoffID) {
 		return nil, Invalid
 	}
-	*d.Attempted = true
+	r.attempted = true
 	origin, err := d.Freeze(ctx)
 	if err != nil {
 		return nil, err
@@ -58,7 +68,7 @@ func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	if err != nil {
 		return nil, err
 	}
-	*d.Publication = publication
+	r.publication = publication
 	return &PrepareResult{Publication: *publication}, nil
 }
 
@@ -74,7 +84,7 @@ func (r *Retirement) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
 	digest, err := domainhandoff.Digest(cmd.ReceiptDigest)
-	published := *d.Publication
+	published := r.publication
 	if err != nil || published == nil || published.HandoffID != cmd.HandoffID || published.ReceiptDigest != digest {
 		return nil, Refused
 	}
