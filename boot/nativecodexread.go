@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/modules/task/infra/scratch"
 )
 
 // NativeCodexReadSelection is optional trusted launcher input. HostID names the
@@ -34,7 +35,7 @@ type nativeCodexRead struct {
 	lifetime              context.Context
 	cancel                context.CancelFunc
 	source                PublishedCodexReadSource
-	scratch               *TaskReadScratch
+	scratch               *scratch.Resource
 	openProfile           func() (*TaskProfile, error)
 	profile               *TaskProfile
 	reader                selectedthread.Reader
@@ -49,13 +50,13 @@ type nativeCodexRead struct {
 	closeErr              error
 }
 
-func newNativeCodexRead(ctx context.Context, scratch *TaskReadScratch, source PublishedCodexReadSource, open func() (*TaskProfile, error)) *nativeCodexRead {
+func newNativeCodexRead(ctx context.Context, scratch *scratch.Resource, source PublishedCodexReadSource, open func() (*TaskProfile, error)) *nativeCodexRead {
 	lifetime, cancel := context.WithCancel(ctx)
 	return &nativeCodexRead{lifetime: lifetime, cancel: cancel, scratch: scratch, source: source, openProfile: open, drained: make(chan struct{})}
 }
 
 func (r *NativeRuntime) selectNativeCodexRead(ctx context.Context, input NativeCodexReadSelection) {
-	r.codexRead = newNativeCodexRead(ctx, NewTaskReadScratch(input.TrustedTemp), PublishedCodexReadSource{
+	r.codexRead = newNativeCodexRead(ctx, scratch.New(input.TrustedTemp), PublishedCodexReadSource{
 		Current: r.ingress, HostID: input.HostID, Verifier: codexclient.NativeBoundary(), Now: time.Now,
 	}, func() (*TaskProfile, error) {
 		return OpenTaskProfile(r.profile, r.conversations.peer, r.conversations.owner, r.conversations)
@@ -165,7 +166,7 @@ func (n *nativeCodexRead) initialize(ctx context.Context) {
 			err = task.ErrUnavailable
 		}
 		if err == nil {
-			var root TaskReadScratchRoot
+			var root scratch.Root
 			root, err = n.scratch.Open(ctx)
 			if err == nil {
 				input := n.source
@@ -256,7 +257,7 @@ func (n *nativeCodexRead) cleanup(ctx context.Context, cancel context.CancelFunc
 	if profile != nil {
 		clientErr = profile.Close(ctx)
 	}
-	joined := TaskReadScratchJoined{OriginalClientExit: clientErr == nil && (profile != nil || initialization == nil)}
+	joined := scratch.Joined{OriginalClientExit: clientErr == nil && (profile != nil || initialization == nil)}
 	select {
 	case <-n.drained:
 		joined.ReadHandlersDrained = true
