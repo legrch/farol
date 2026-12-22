@@ -80,6 +80,7 @@ type Handle struct {
 	readPromoted                                   bool // known promotion receipt; ordinary Create is not promotion replay
 	sendAuthorization                              port.SendAuthorization
 	retained                                       *port.RetainReceipt
+	staged                                         *stagedConversation // protected by owner's gate
 
 	// Bounded original source is separate from cleared one-shot Send input.
 	contextPrompt    string
@@ -87,6 +88,14 @@ type Handle struct {
 }
 
 var _ port.BoundTurn = (*Handle)(nil)
+
+// stagedConversation is a promotion its consumer has not confirmed: the turn is
+// still a bare admission, outside the queue, and nothing about it is journaled.
+type stagedConversation struct {
+	conversation *Conversation
+	digest       string
+	frames       *stream.Buffer
+}
 
 // New claims one fresh empty journal before exposing a live owner. It does not
 // restore admission from durable history. Trusted boot supplies the incarnation
@@ -364,6 +373,11 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	defer s.deps.Gate.Unlock()
 	if s.handles[h.fixed.OperationID] != h {
 		return nil, Mismatch
+	}
+	// Refused ahead of any closure: an Enqueue here would reserve and Send the
+	// turn past its check, and a Cancel would settle what its consumer holds.
+	if h.staged != nil {
+		return nil, turn.Transition
 	}
 	if h.observing && ctx.Value(observationKey{}) != h {
 		if closing {

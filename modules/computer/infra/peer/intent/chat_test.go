@@ -31,7 +31,7 @@ func (f *facadeDouble) AdmitReadIntent(_ context.Context, b conversation.Binding
 	f.owner = &conversation.ReadIntent{}
 	return f.owner, nil
 }
-func (f *facadeDouble) PromoteReadIntentAuthorized(_ context.Context, owner *conversation.ReadIntent, in conversation.Input, authorize conversation.SendAuthorization) (*conversation.Handle, error) {
+func (f *facadeDouble) StageReadIntent(_ context.Context, owner *conversation.ReadIntent, in conversation.Input, authorize conversation.SendAuthorization) (*conversation.Handle, error) {
 	f.promoted, f.input, f.authorize = owner, in, authorize
 	if f.promote != nil || f.absent {
 		return nil, f.promote

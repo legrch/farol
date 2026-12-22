@@ -19,13 +19,31 @@ func (s *Service) PromoteConversation(ctx context.Context, h *Handle, input port
 	return s.promoteConversation(ctx, h, input, nil)
 }
 
-// PromoteConversationAuthorized captures the final disclosure check together
-// with this same turn's promotion. Even direct Handle.Send cannot bypass it.
-func (s *Service) PromoteConversationAuthorized(ctx context.Context, h *Handle, input port.ConversationInput, authorization port.SendAuthorization) (*Conversation, error) {
-	if authorization == nil {
+// StageConversationCommand names the bare admission to promote, its input and
+// the consumer's check of every Send, which is required.
+type StageConversationCommand struct {
+	Admission     *Handle
+	Input         port.ConversationInput
+	Authorization port.SendAuthorization
+}
+
+// StageConversationResult is the staged conversation, which Confirm queues.
+type StageConversationResult struct{ Conversation *Conversation }
+
+// StageConversation is the first of two steps of a promotion whose consumer
+// still has checks of its own to pass. It captures the final disclosure check
+// with this same turn, which even a direct Handle.Send cannot bypass, and writes
+// nothing: the turn stays a bare admission, so no preparation can reserve it.
+// Only Conversation.Confirm queues it; until then it takes no other transition.
+func (s *Service) StageConversation(ctx context.Context, cmd StageConversationCommand) (*StageConversationResult, error) {
+	if cmd.Authorization == nil {
 		return nil, Invalid
 	}
-	return s.promoteConversation(ctx, h, input, authorization)
+	c, err := s.promoteConversation(ctx, cmd.Admission, cmd.Input, cmd.Authorization)
+	if err != nil {
+		return nil, err
+	}
+	return &StageConversationResult{Conversation: c}, nil
 }
 
 func (s *Service) promoteConversation(ctx context.Context, h *Handle, input port.ConversationInput, authorization port.SendAuthorization) (*Conversation, error) {
@@ -73,14 +91,16 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input port
 		s.deps.Gate.Unlock()
 		return c, nil
 	}
-	before, err := s.queue.Snapshot(identity(h.fixed))
-	if err != nil || h.closed || h.observing || h.unresolvedCallID != "" || h.caller != nil || !bareReadAdmission(before) {
+	if staged := h.staged; staged != nil {
+		// Only a stage with an authorization is ever left unconfirmed.
+		if staged.digest != digest || staged.conversation.target != target || authorization == nil {
+			s.deps.Gate.Unlock()
+			return nil, turn.Conflict
+		}
 		s.deps.Gate.Unlock()
-		return nil, turn.Transition
+		return staged.conversation, nil
 	}
-	candidate := s.queue.Clone()
-	after, err := candidate.Enqueue(identity(h.fixed))
-	if err != nil {
+	if _, err := s.bare(h); err != nil {
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
@@ -91,13 +111,81 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input port
 	}
 	c := &Conversation{owner: s, input: input, target: target, handle: h, sendAuthorization: authorization}
 	c.root = c
-	m := s.begin(candidate, h, port.JournalEntry{Binding: h.fixed, Kind: "promote-conversation", Before: before, After: after, IntentDigest: digest})
-	m.conversation, m.frames = c, frames
+	staged := &stagedConversation{conversation: c, digest: digest, frames: frames}
+	if authorization != nil {
+		h.staged = staged
+		s.deps.Gate.Unlock()
+		return c, nil
+	}
+	// Without a consumer check both steps share this one hold of the gate.
+	m, err := s.queueConversation(h, staged)
 	s.deps.Gate.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err
 	}
 	return c, nil
+}
+
+// Confirm queues a staged conversation with its one promotion write. Repeating
+// it after a known write does nothing, and a lost write is never repeated. It
+// asks its consumer nothing: the consumer finishes its own checks first, because
+// its locks come before Chat's gate.
+func (c *Conversation) Confirm(ctx context.Context) error {
+	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
+		return Invalid
+	}
+	s, h := c.owner, c.handle
+	s.deps.Gate.Lock()
+	if s.handles[h.fixed.OperationID] != h {
+		s.deps.Gate.Unlock()
+		return Mismatch
+	}
+	if err := s.available(ctx); err != nil {
+		s.deps.Gate.Unlock()
+		return err
+	}
+	if h.conversation == c && h.readPromoted {
+		s.deps.Gate.Unlock()
+		return nil
+	}
+	if h.staged == nil || h.staged.conversation != c {
+		s.deps.Gate.Unlock()
+		return turn.Transition
+	}
+	m, err := s.queueConversation(h, h.staged)
+	s.deps.Gate.Unlock()
+	if err != nil {
+		return err
+	}
+	return s.commit(ctx, m, true)
+}
+
+// bare reads an admission that nothing has moved yet. The caller holds Gate.
+func (s *Service) bare(h *Handle) (turn.Snapshot, error) {
+	view, err := s.queue.Snapshot(identity(h.fixed))
+	if err != nil || h.closed || h.observing || h.unresolvedCallID != "" || h.caller != nil || !bareReadAdmission(view) {
+		return turn.Snapshot{}, turn.Transition
+	}
+	return view, nil
+}
+
+// queueConversation stages the promotion write. The caller holds Gate.
+func (s *Service) queueConversation(h *Handle, staged *stagedConversation) (*mutation, error) {
+	before, err := s.bare(h)
+	if err != nil {
+		return nil, err
+	}
+	candidate := s.queue.Clone()
+	after, err := candidate.Enqueue(identity(h.fixed))
+	if err != nil {
+		return nil, err
+	}
+	m := s.begin(candidate, h, port.JournalEntry{Binding: h.fixed, Kind: "promote-conversation", Before: before, After: after, IntentDigest: staged.digest})
+	m.conversation, m.frames = staged.conversation, staged.frames
+	return m, nil
 }
 
 // WithdrawReadIntent closes only the actual bare, never-dispatched admission.
@@ -118,7 +206,7 @@ func (s *Service) WithdrawReadIntent(ctx context.Context, h *Handle) error {
 		return err
 	}
 	before, err := s.queue.Snapshot(identity(h.fixed))
-	if err != nil || h.conversation != nil || h.observing || h.unresolvedCallID != "" || h.caller != nil {
+	if err != nil || h.conversation != nil || h.staged != nil || h.observing || h.unresolvedCallID != "" || h.caller != nil {
 		s.deps.Gate.Unlock()
 		return turn.Transition
 	}
@@ -179,6 +267,7 @@ func validIntentDigest(digest string) bool {
 func (m *mutation) publishPromotion() {
 	c, h := m.conversation, m.handle
 	h.conversation, h.target, h.digest = c, c.target, m.entry.IntentDigest
+	h.staged = nil
 	h.contextPrompt = c.input.Prompt
 	h.prompt, c.input.Prompt = c.input.Prompt, ""
 	h.frames, h.output = m.frames, output.New(OutputBytesLimit, c.target.PreviousUserTurnID, c.target.PreviousReplyID)

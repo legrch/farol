@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -77,5 +78,54 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 	facade.withdraw = failure
 	if err := owner.Withdraw(ctx); err != failure {
 		t.Fatal(err)
+	}
+}
+
+// queueDouble is a labelled double of a staged handle's queue steps.
+type queueDouble struct {
+	confirm, cancel error
+	confirmed       context.Context
+	cancelled       context.Context
+	open            bool
+}
+
+func (q *queueDouble) Confirm(ctx context.Context) error { q.confirmed = ctx; return q.confirm }
+func (q *queueDouble) Cancel(ctx context.Context) error {
+	q.cancelled, q.open = ctx, ctx.Err() == nil
+	return q.cancel
+}
+
+func TestPromotedTurnQueuesOnTheCallerAndCancelsWithinABound(t *testing.T) {
+	ctx := context.Background()
+	facade := &facadeDouble{}
+	chat := New(nil, nil, gate)
+	chat.facade = facade
+	owner, err := chat.Admit(ctx, binding, "digest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	promoted, err := owner.Promote(ctx, port.IntentPromotion{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged := promoted.(*turn)
+	// The queue steps are those of the very handle that is registered.
+	if staged.live != facade.handle || staged.queue != queued(facade.handle) {
+		t.Fatal("another handle would be queued")
+	}
+	queue := &queueDouble{confirm: errors.New("confirm"), cancel: errors.New("cancel")}
+	staged.queue = queue
+	caller, stop := context.WithCancel(ctx)
+	defer stop()
+	if err := promoted.Confirm(caller); err != queue.confirm || queue.confirmed != caller {
+		t.Fatal(err)
+	}
+	before := time.Now()
+	if err := promoted.Cancel(ctx); err != queue.cancel || !queue.open {
+		t.Fatal(err)
+	}
+	deadline, bounded := queue.cancelled.Deadline()
+	if !bounded || deadline.Before(before) || deadline.After(time.Now().Add(cleanupBound)) || queue.cancelled.Err() == nil {
+		t.Fatal("unbounded or unreleased cleanup", deadline, bounded)
 	}
 }

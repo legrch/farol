@@ -10,8 +10,10 @@ import (
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -833,14 +835,17 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 	})
 }
 
-// A caller that left, or an authority withdrawn, while the journal committed the
-// promotion or while the turn was being registered gets no handle, and the turn
-// that may already be registered can never send.
+// A caller that left, or an authority withdrawn, while the turn was being
+// registered or while its queueing was committed gets no handle, and that turn
+// takes no preparation: every prepare that follows returns the handle of the
+// conversation that was queued for it.
 func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
-	for _, wait := range []string{"journal", "registry"} {
+	for _, wait := range []string{"registry", "journal"} {
 		for _, interrupt := range []string{"cancel", "deactivate"} {
 			t.Run(wait+" "+interrupt, func(t *testing.T) {
+				ctx := context.Background()
 				f := newChatComputerFixture(t)
+				f.physical.distinctViews = true
 				computer, _, _, _ := f.computer(t)
 				computer.known().Publication.SettingsRevision = "1"
 				computer.known().Publication.PublishOperationID = "publication"
@@ -852,60 +857,100 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 					registered = h.ID
 					if wait == "registry" {
 						during()
+					} else {
+						// The next write is the queueing of this turn.
+						f.journal.hook = during
 					}
 					return h.ID, h.Binding
 				})
-				if _, err := computer.intents.Share(context.Background(), intentsvc.ShareCommand{Chat: shared}); err != nil {
+				if _, err := computer.intents.Share(ctx, intentsvc.ShareCommand{Chat: shared}); err != nil {
 					t.Fatal(err)
 				}
-				a, err := computer.Admit(context.Background(), "admission", wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
+				a, err := computer.Admit(ctx, "admission", wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
 				if err != nil {
 					t.Fatal(err)
 				}
 				approveReadAccountFixture(t, computer, *a)
 				resolveReadSelectionFixture(t, computer, *a)
 				f.physical.account = accountSendSnapshot()
-				ctx, cancel := context.WithCancel(context.Background())
+				conversations := turndesktop.FixtureOf(f.ingress.Ingress)
+				earlier, err := conversations.Create(ctx, "earlier", chatComputerInput(false))
+				if err != nil {
+					t.Fatal(err)
+				}
+				call, cancel := context.WithCancel(ctx)
 				defer cancel()
 				during = func() {
 					if interrupt == "cancel" {
 						cancel()
-					} else if _, err := computer.Deactivate(context.Background(), "interrupt"); err != nil {
+					} else if _, err := computer.Deactivate(ctx, "interrupt"); err != nil {
 						t.Error(err)
 					}
 				}
-				if wait == "journal" {
-					f.journal.hook = during
-				}
 				in := readIntentPromotion(*a)
-				h, err := computer.promoteRead(ctx, "promote", in)
-				if h != nil || readIntentClass(h, err) != "unknown read_intent_promotion_unconfirmed" || !computer.rootState().Unknown() {
+				h, err := computer.promoteRead(call, "promote", in)
+				if h != nil || readIntentClass(h, err) != "unknown read_intent_promotion_unconfirmed" || !computer.rootState().Unknown() || registered == "" {
 					t.Fatal("interrupted promotion", h, err)
 				}
 				admits := f.count("admit")
-				if again, err := computer.promoteRead(context.Background(), "replay", in); again != nil || readIntentClass(again, err) != "unknown read_intent_unavailable" || f.count("admit") != admits {
+				if again, err := computer.promoteRead(ctx, "replay", in); again != nil || readIntentClass(again, err) != "unknown read_intent_unavailable" || f.count("admit") != admits {
 					t.Fatal("unconfirmed promotion replayed or replaced", again, err)
 				}
-				// A caller that left during the commit never reaches the registry.
-				if (registered == "") != (wait == "journal" && interrupt == "cancel") {
-					t.Fatal("registration", registered)
+				// Only a turn whose checks passed is queued; only a queued one
+				// whose write is known can be withdrawn again.
+				queued, withdrawn := 0, 0
+				if wait == "journal" {
+					queued = 1
+					if interrupt == "deactivate" {
+						withdrawn = 1
+					}
 				}
-				if registered == "" {
-					return
+				if f.count("promote-conversation") != queued || f.count("cancel") != withdrawn {
+					t.Fatal("queue writes", f.count("promote-conversation"), f.count("cancel"))
 				}
-				if _, err := f.ingress.Facade().PrepareNext(context.Background(), 10000); err != nil {
-					t.Fatal(err)
+				prepare := func(operation string) (*desktop.Outcome, error) {
+					deadline := desktop.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli()))
+					return f.ingress.Methods()["chat.conversation.prepare"].Handle(ctx, desktop.Request{RequestID: operation, OperationID: operation, Body: []byte(chatComputerWireJSON(t, wire.ChatDeadline{DeadlineMillis: deadline}))})
 				}
 				actual, err := f.ingress.Get(registered)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err = actual.Conversation.Send(context.Background(), 10000); err != nil || f.physical.sends != 0 {
-					t.Fatal("unconfirmed promotion sent", err, f.physical.sends)
+				if wait == "journal" && interrupt == "cancel" {
+					// A caller that left during the write leaves Chat fenced.
+					var failure *conversation.Failure
+					if out, err := prepare("prepare"); out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_UNSETTLED" || f.physical.prepares+f.physical.sends != 0 {
+						t.Fatal("unknown queueing", out, err)
+					}
+					return
 				}
-				result, err := actual.Conversation.Result(context.Background())
-				if err != nil || result.Code != "SEND_NOT_SENT" {
-					t.Fatal("refusal lost", result, err)
+				later, err := conversations.Create(ctx, "later", chatComputerInput(false))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for n, own := range []*wire.ChatHandle{earlier, later} {
+					out, err := prepare("prepare-" + strconv.Itoa(n))
+					if err != nil || out == nil || out.Status != "ok" {
+						t.Fatal("prepare", out, err)
+					}
+					var prepared wire.ChatPrepared
+					if err := json.Unmarshal(out.Data, &prepared); err != nil || prepared.Handle != *own {
+						t.Fatal("preparation taken by another turn", n, prepared.Handle, *own)
+					}
+				}
+				var failure *conversation.Failure
+				if out, err := prepare("prepare-none"); out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_NOT_FOUND" {
+					t.Fatal("the unconfirmed turn was still queued", out, err)
+				}
+				if wait == "registry" {
+					if err := actual.Conversation.Send(ctx, 10000); !errors.As(err, &failure) || failure.Code != "CHAT_TRANSITION" {
+						t.Fatal("staged turn sent", err)
+					}
+				} else if result, err := actual.Conversation.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" || result.Outcome != "cancelled" {
+					t.Fatal("queued turn kept", result, err)
+				}
+				if f.physical.sends != 0 {
+					t.Fatal("unconfirmed promotion sent", f.physical.sends)
 				}
 			})
 		}

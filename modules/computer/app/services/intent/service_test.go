@@ -139,6 +139,8 @@ type ownerFake struct {
 	promotion port.IntentPromotion
 	authorize func(context.Context, port.IntentSend) error
 	before    func(context.Context) error
+	// cancelled is the context state the last Cancel was given.
+	cancelled error
 }
 
 func (o *ownerFake) Current() (port.CurrentTaskAdmission, error) {
@@ -172,6 +174,11 @@ func (o *ownerFake) Retain(id string, before func(context.Context) error) port.I
 	_ = o.w.at("retain")
 	o.before = before
 	return port.IntentHandle{ID: id, Binding: o.binding}
+}
+func (o *ownerFake) Confirm(context.Context) error { return o.w.at("chat-confirm") }
+func (o *ownerFake) Cancel(ctx context.Context) error {
+	o.cancelled = ctx.Err()
+	return o.w.at("chat-cancel")
 }
 func (o *ownerFake) Withdraw(context.Context) error { return o.w.at("chat-withdraw") }
 

@@ -2,6 +2,7 @@ package intent
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -38,10 +39,10 @@ func (o *owner) Account(clock port.IntentClock) (port.IntentAccount, error) {
 	return &account{scope: scope, owner: approvals}, nil
 }
 
-// Promote keeps this exact admission and handle; authorize guards every Send,
+// Promote stages this exact admission and handle; authorize guards every Send,
 // including those that bypass the registry.
 func (o *owner) Promote(ctx context.Context, in port.IntentPromotion, authorize func(context.Context, port.IntentSend) error) (port.IntentTurn, error) {
-	h, err := o.chat.facade.PromoteReadIntentAuthorized(ctx, o.actual, conversation.Input{
+	h, err := o.chat.facade.StageReadIntent(ctx, o.actual, conversation.Input{
 		Binding: o.binding, Prompt: in.Prompt, Selection: selection(in.Selection), Resolution: resolution(in.Resolution),
 		Required: conversation.RequiredControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector},
 	}, func(ctx context.Context, current *conversation.SendCurrent) error {
@@ -54,7 +55,7 @@ func (o *owner) Promote(ctx context.Context, in port.IntentPromotion, authorize 
 	if err != nil || h == nil {
 		return nil, err
 	}
-	return &turn{owner: o, live: h}, nil
+	return &turn{owner: o, live: h, queue: h}, nil
 }
 
 // Withdraw closes the never-dispatched admission.
@@ -62,10 +63,31 @@ func (o *owner) Withdraw(ctx context.Context) error {
 	return o.chat.facade.WithdrawReadIntent(ctx, o.actual)
 }
 
-// turn is a promoted conversation handle awaiting registration.
+// cleanupBound bounds the Cancel of an unshown turn, which outlives its caller.
+const cleanupBound = 5 * time.Second
+
+// queued is what a staged handle does to the Chat queue.
+type queued interface {
+	Confirm(context.Context) error
+	Cancel(context.Context) error
+}
+
+// turn is a staged conversation handle. live is registered, queue is the same
+// handle as the queue steps see it.
 type turn struct {
 	owner *owner
 	live  *conversation.Handle
+	queue queued
+}
+
+// Confirm queues the staged turn.
+func (t *turn) Confirm(ctx context.Context) error { return t.queue.Confirm(ctx) }
+
+// Cancel withdraws the queued turn within the cleanup bound.
+func (t *turn) Cancel(ctx context.Context) error {
+	bounded, stop := context.WithTimeout(ctx, cleanupBound)
+	defer stop()
+	return t.queue.Cancel(bounded)
 }
 
 // Retain registers the handle with the check that precedes every Send.

@@ -124,6 +124,43 @@ only the test's existing capability factory; no Computer read or ordinary typed
 Create endpoint is exercised. Normal UI/account/profile and native Send evidence
 remain higher-boundary requirements.
 
+## Read-intent promotion
+
+A read intent is a bare admission that a Computer preview reads through before
+anything is sent. Its promotion takes two steps, because the consumer still has
+checks of its own left after Chat has returned the turn:
+
+1. `StageConversation` captures the immutable input, selection and final Send
+   check on the exact admitted handle. It writes nothing and the turn stays
+   `Admitted`, outside the queue. An exact repeat returns the same staged
+   conversation; changed input conflicts.
+2. `Conversation.Confirm` writes the one `promote-conversation` entry and queues
+   the turn. Repeating it after a known write does nothing. A refused or lost
+   write is never repeated.
+
+A staged turn cannot be reserved, so `PrepareNext` serves the other queued turns
+in their order. It refuses Send, Cancel, withdrawal, every other transition and
+delivery reads with `CHAT_TRANSITION`, keeps its admission, so nothing is
+admitted in its place, and keeps retirement `Unsettled`. It has no expiry and
+never becomes refused or cancelled by itself. It is not durable: the journal
+holds only the admission, and a restart restores no queue.
+`PromoteConversation`, for a consumer without checks of its own, does both steps
+under one hold of the Chat gate.
+
+The consumer finishes its checks before `Confirm` and never runs them under the
+Chat gate: the lock order is Computer, then Chat. Computer's read intent stages,
+registers the handle, checks its caller and authority, then confirms. A failed
+check leaves the turn staged. It checks both once more after `Confirm`; if either
+was lost while the write waited, it poisons its root and cancels the queued,
+never dispatched turn through the ordinary `Cancel` on a context detached from
+the caller and bounded in time. Each of these outcomes is reported as
+`read_intent_promotion_unconfirmed`.
+
+That cleanup is an ordinary `Cancel`. A preparation can reserve the turn between
+`Confirm` and the cleanup: a settled reservation keeps its slot until the usual
+disposal evidence, and a `Cancel` that overtakes a preparation still in flight
+fences the owner, as for any other turn.
+
 ## Candidate publication and failure windows
 
 The owner keeps one committed queue and bounded handle registry. Every change

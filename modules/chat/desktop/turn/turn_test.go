@@ -455,9 +455,12 @@ func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input convers
 	if err != nil {
 		t.Fatal("private Chat admission", err)
 	}
-	h, err := f.ingress.facade.PromoteReadIntentAuthorized(ctx, r, input, a)
+	h, err := f.ingress.facade.StageReadIntent(ctx, r, input, a)
 	if err != nil || h == nil {
 		t.Fatal("capture final Send authorization", h, err)
+	}
+	if err := h.Confirm(ctx); err != nil {
+		t.Fatal("queue the captured turn", err)
 	}
 	if f.physical.prepares != 0 || f.physical.sends != 0 || f.physical.observes != 0 {
 		t.Fatal("capability factory performed a browser effect")

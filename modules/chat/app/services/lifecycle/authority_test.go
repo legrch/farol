@@ -18,7 +18,28 @@ func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i por
 	if direct {
 		return s.CreateConversationAuthorized(ctx, i, a)
 	}
-	return s.PromoteConversationAuthorized(ctx, admit(t, s, "1"), i, a)
+	return promoteAuthorized(ctx, s, admit(t, s, "1"), i, a)
+}
+
+// stageConversation is the first step with its result unwrapped.
+func stageConversation(ctx context.Context, s *Service, h *Handle, i port.ConversationInput, a port.SendAuthorization) (*Conversation, error) {
+	staged, err := s.StageConversation(ctx, StageConversationCommand{Admission: h, Input: i, Authorization: a})
+	if err != nil {
+		return nil, err
+	}
+	return staged.Conversation, nil
+}
+
+// promoteAuthorized is a consumer with no check of its own left: both steps.
+func promoteAuthorized(ctx context.Context, s *Service, h *Handle, i port.ConversationInput, a port.SendAuthorization) (*Conversation, error) {
+	c, err := stageConversation(ctx, s, h, i, a)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.Confirm(ctx); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 func TestSendAuthorizationIsScopedToFinalKnownDispatch(t *testing.T) {
@@ -285,7 +306,7 @@ func TestAuthorizationTypedNilRefusedBeforeAdmission(t *testing.T) {
 				if direct {
 					c, err = s.CreateConversationAuthorized(ctx, i, a)
 				} else {
-					c, err = s.PromoteConversationAuthorized(ctx, h, i, a)
+					c, err = stageConversation(ctx, s, h, i, a)
 				}
 				if c != nil || err != Invalid || j.count() != writes || len(s.handles) != handles || len(b.prepares) != 0 || len(b.sent) != 0 {
 					t.Fatal("typed nil guard admitted or made effects", c, err)

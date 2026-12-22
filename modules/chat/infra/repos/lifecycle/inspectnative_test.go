@@ -14,6 +14,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -441,4 +445,115 @@ func TestNativeLifecycleInspectionDiagnosticClaimRoute(t *testing.T) {
 		t.Fatal("actual classified route-check cause lost", err)
 	}
 	assertNativeInspectionInventory(t, before, nativeInspectionInventory(t, root.Path+".retained"))
+}
+
+// slotBrowser gives every slot its own view, so two turns can be bound.
+type slotBrowser struct{ providerCodecBrowser }
+
+func (b *slotBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
+	response, err := b.providerCodecBrowser.Prepare(r)
+	if response != nil {
+		response.Binding.ViewID += "-" + r.Lease.Identity.OperationID
+	}
+	return response, err
+}
+
+// The production Repository on a real disposable root, ungated because it only
+// writes its own temporary directory: every preparation is validated against the
+// journal, which a queue that skipped an earlier waiting turn would not pass.
+// The reopening is the read-only one of a closed journal.
+func TestNativeStagedPromotionJournalReopens(t *testing.T) {
+	for name, c := range map[string]struct {
+		confirm, withdraw bool
+		prepared          []string
+		promotions        int
+	}{
+		"stage without confirm":  {false, false, []string{"operation-b"}, 0},
+		"confirm":                {true, false, []string{"operation", "operation-b"}, 1},
+		"confirm then cancelled": {true, true, []string{"operation-b"}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			path, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+			var stat unix.Stat_t
+			if err := unix.Lstat(path, &stat); err != nil {
+				t.Fatal(err)
+			}
+			root := Root{Path: path, ProfileID: scope.ProfileID, Device: uint64(stat.Dev), Inode: uint64(stat.Ino), OwnerUID: stat.Uid}
+			limits := Limits{Bytes: 1 << 20, Records: 64}
+			r, err := New(ctx, root, limits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = r.Close() }()
+			s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &slotBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+			h, err := s.Admit(ctx, i.Binding, digest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stage, err := s.StageConversation(ctx, app.StageConversationCommand{Admission: h, Input: i, Authorization: func(context.Context, port.SendCurrent) error { return nil }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			staged := stage.Conversation
+			if c.confirm {
+				if err := staged.Confirm(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			other := i
+			other.Binding.OperationID, other.Binding.TurnID, other.Binding.TaskID = "operation-b", "turn-b", "task-b"
+			if _, err := s.CreateConversation(ctx, other); err != nil {
+				t.Fatal(err)
+			}
+			if c.withdraw {
+				if err := staged.Cancel(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, operation := range c.prepared {
+				prepared, err := s.PrepareNext(ctx, 100)
+				if err != nil || prepared.Lease.Identity.OperationID != operation {
+					t.Fatal("preparation", operation, prepared, err)
+				}
+			}
+			if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, turn.NotFound) {
+				t.Fatal("an unqueued turn was reserved", err)
+			}
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+			inspection, err := Inspect(ctx, root, limits)
+			if err != nil || inspection.TurnCount != 2 {
+				t.Fatal("reopen", inspection, err)
+			}
+			raw, err := os.ReadFile(filepath.Join(path, snapshotName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored, err := decode(raw, limits)
+			if err != nil || len(stored.Writes) != inspection.WriteCount {
+				t.Fatal("stored journal", err)
+			}
+			promotions := 0
+			for _, w := range stored.Writes {
+				if w.Entry.Kind == "promote-conversation" {
+					promotions++
+				}
+			}
+			if promotions != c.promotions {
+				t.Fatal("promotion writes", promotions)
+			}
+		})
+	}
 }
