@@ -58,7 +58,7 @@ func TestProcessBudgetOnlyRootScopedShellGetsTenMinutes(t *testing.T) {
 					}
 				})
 			}
-			catalogue, err := f.service.AdmitCatalogue(context.Background())
+			catalogue, err := admitCatalogue(f.service, context.Background())
 			if err != nil || catalogue == nil {
 				t.Fatalf("catalogue admission: %v", err)
 			}
