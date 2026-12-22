@@ -29,7 +29,7 @@ func connectorScopeDouble() ConnectorReservationScope {
 		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
 }
 
-func connectorPreparedDouble(t *testing.T) (*Service, *preparerDouble, *clock, *execution, *reservation, PrepareRequest) {
+func connectorPreparedDouble(t *testing.T) (*Service, *preparerDouble, *clock, *execution, *reservation, PrepareCommand) {
 	t.Helper()
 	_, builder, c, original, r, request := prepareSetup(t)
 	scope := connectorScopeDouble()

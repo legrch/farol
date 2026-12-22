@@ -180,7 +180,7 @@ type watchdogBoundary struct {
 func (*watchdogBoundary) Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error) {
 	return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy} // Only the original lease can select time.
 }
-func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, request processsvc.SpawnRequest, stdout, stderr io.Writer) (owned, error) {
+func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, request processsvc.Spawn, stdout, stderr io.Writer) (owned, error) {
 	budget := authority.OrdinaryExecutionLifetime
 	if b.strategy != nil {
 		budget = authority.ProcessExecutionLifetime

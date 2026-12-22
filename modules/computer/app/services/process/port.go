@@ -20,7 +20,7 @@ import (
 type (
 	Execution       = port.Execution
 	Seal            = port.Seal
-	SpawnRequest    = port.Spawn
+	Spawn           = port.Spawn
 	Prepared        = port.Prepared
 	RootState       = port.RootState
 	Cleanup         = port.Cleanup

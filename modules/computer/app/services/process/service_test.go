@@ -93,7 +93,7 @@ type prepared struct {
 }
 
 func (p *prepared) Seal() Seal { return p.seal }
-func (p *prepared) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
+func (p *prepared) Spawn(ctx context.Context, r Spawn) (Child, error) {
 	if p.e.inCallback {
 		panic("spawn under authority gate")
 	}

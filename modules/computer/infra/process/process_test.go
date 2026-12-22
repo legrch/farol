@@ -117,7 +117,7 @@ func fixture(t *testing.T) (*Prepared, *boundaryDouble, *testClock, *timers) {
 }
 func spawn(t *testing.T, p *Prepared, c *testClock, check func(context.Context) error) *Child {
 	t.Helper()
-	out, err := p.Spawn(context.Background(), processsvc.SpawnRequest{Deadline: c.Now().Add(15 * time.Second), Check: check})
+	out, err := p.Spawn(context.Background(), processsvc.Spawn{Deadline: c.Now().Add(15 * time.Second), Check: check})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestNativeOwningHandleSeparatesRootWaitAndCohort(t *testing.T) {
 	if err != nil || receipt.Status != processsvc.AlreadyTerminal || b.root.killCount() != 0 {
 		t.Fatal("reaped root did not retain a no-effect cancel acknowledgement")
 	}
-	if _, err := p.Spawn(context.Background(), processsvc.SpawnRequest{Deadline: c.Now().Add(time.Hour), Check: func(context.Context) error { return nil }}); err == nil || b.calls != 1 {
+	if _, err := p.Spawn(context.Background(), processsvc.Spawn{Deadline: c.Now().Add(time.Hour), Check: func(context.Context) error { return nil }}); err == nil || b.calls != 1 {
 		t.Fatal("redispatch after Wait")
 	}
 }
@@ -252,7 +252,7 @@ func TestNativeAttemptFailureDoesNotReissueAndInputsAreCopied(t *testing.T) {
 	original.Environment[0] = "PATH=/changed"
 	original.Input[0] = 'X'
 	b.err = &processsvc.NativeFailure{Unknown: true}
-	req := processsvc.SpawnRequest{Deadline: c.Now().Add(15 * time.Second), Check: func(context.Context) error { return nil }}
+	req := processsvc.Spawn{Deadline: c.Now().Add(15 * time.Second), Check: func(context.Context) error { return nil }}
 	if _, err := p.Spawn(context.Background(), req); err == nil {
 		t.Fatal("lost ACK accepted")
 	}

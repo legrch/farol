@@ -87,7 +87,7 @@ func (n *taskClaudeNative) Reserve(_ context.Context, i processsvc.Intent) (*pro
 	}
 	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: i}, nil
 }
-func (n *taskClaudeNative) Spawn(ctx context.Context, q processsvc.SpawnRequest) (processsvc.Child, error) {
+func (n *taskClaudeNative) Spawn(ctx context.Context, q processsvc.Spawn) (processsvc.Child, error) {
 	n.deadline = q.Deadline
 	if n.beforeSpawn != nil {
 		n.beforeSpawn()

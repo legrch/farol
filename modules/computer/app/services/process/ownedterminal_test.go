@@ -71,7 +71,7 @@ type ownedLaunchDouble struct {
 }
 
 func (p *ownedLaunchDouble) Seal() Seal { return p.seal }
-func (p *ownedLaunchDouble) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
+func (p *ownedLaunchDouble) Spawn(ctx context.Context, r Spawn) (Child, error) {
 	if err := r.Check(ctx); err != nil {
 		return nil, err
 	}

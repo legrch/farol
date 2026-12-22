@@ -60,7 +60,7 @@ type terminalLaunchDouble struct {
 }
 
 func (p *terminalLaunchDouble) Seal() Seal { return p.seal }
-func (p *terminalLaunchDouble) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
+func (p *terminalLaunchDouble) Spawn(ctx context.Context, r Spawn) (Child, error) {
 	if err := r.Check(ctx); err != nil {
 		return nil, err
 	}

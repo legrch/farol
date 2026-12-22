@@ -25,7 +25,7 @@ func (c *Contract) Prepare(ctx context.Context, request PrepareRequest) (*Prepar
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
 	v := request.Invocation
-	out, err := c.service.Prepare(ctx, processsvc.PrepareRequest{OperationID: request.OperationID, Invocation: processsvc.Invocation{RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Arguments: append([]string(nil), v.Arguments...), Input: append([]byte(nil), v.Input...)}})
+	out, err := c.service.Prepare(ctx, processsvc.PrepareCommand{OperationID: request.OperationID, Invocation: processsvc.Invocation{RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Arguments: append([]string(nil), v.Arguments...), Input: append([]byte(nil), v.Input...)}})
 	if err != nil {
 		return nil, failure(err)
 	}
