@@ -7,6 +7,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
@@ -216,13 +217,14 @@ type ChatIngress struct {
 }
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
+	consents := consent.New(model.Browser{})
 	starts := start.New(start.Dependencies{
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() chatport.Gate { return gate.New() }},
-		Models:   model.Browser{},
+		Consent:  consents,
 		NewID:    desktop.NewID,
 	})
-	conversations, err := turndesktop.New(turndesktop.Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Clock: systemclock.System{}})
+	conversations, err := turndesktop.New(turndesktop.Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Consent: consents, Clock: systemclock.System{}})
 	if err != nil {
 		return nil, err
 	}

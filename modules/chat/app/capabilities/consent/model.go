@@ -5,13 +5,20 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+)
+
+var (
+	errCaptureInvalid  = errors.New("chat_model_capture_invalid")
+	errApprovalCrossed = errors.New("chat_model_approval_crossed")
+	errModelCrossed    = errors.New("chat_model_selection_crossed")
 )
 
 // Model is the Browser route's detached policy capture, not a catalogue
 // discovery result or SIWC entitlement. The private account grant remains the
 // authority; no model value can reconstruct it.
 type Model struct {
-	models      port.BrowserModels
+	owner       *Capability
 	clock       port.AccountClock
 	capture     port.ModelSelectionCapture
 	approval    port.AccountApproval
@@ -20,23 +27,25 @@ type Model struct {
 }
 
 // Capture correlates the resolved selection with the account model policy under
-// the account gate, so the approval it keeps is the current one.
-func Capture(ctx context.Context, models port.BrowserModels, account *port.ApprovedAccount, capture port.ModelSelectionCapture, scope port.AccountScope, observation port.AccountObservation, clock port.AccountClock) (*Model, error) {
-	if ctx == nil || models == nil || account == nil || account.Grant == nil || clock == nil {
-		return nil, errors.New("chat_model_capture_invalid")
+// the account gate, so the approval it keeps is the current one. A failure
+// returns a nil interface.
+func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
+	account := cmd.Account
+	if ctx == nil || c == nil || c.models == nil || account == nil || account.Grant == nil || cmd.Clock == nil {
+		return nil, errCaptureInvalid
 	}
-	model := &Model{models: models, clock: clock, capture: capture, observation: observation}
-	err := account.Grant.WithCurrent(ctx, scope, account.ApprovalID, observation, func(approval port.AccountApproval) error {
+	model := &Model{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
+	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval port.AccountApproval) error {
 		var err error
 		model.approval = approval
-		model.original, err = models.Correlate(capture, approval, observation, clock.NowMillis())
+		model.original, err = c.models.Correlate(cmd.Capture, approval, cmd.Observation, cmd.Clock.NowMillis())
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	if model.original == nil {
-		return nil, errors.New("chat_model_capture_invalid")
+		return nil, errCaptureInvalid
 	}
 	return model, nil
 }
@@ -54,11 +63,11 @@ func (m *Model) Original() port.BrowserModel { return m.original }
 // admission. The returned check is the final one, inside the Chat guard.
 func (m *Model) Dispatch(approval port.AccountApproval, observation port.AccountObservation) (func() error, error) {
 	if m == nil || m.clock == nil || approval != m.approval {
-		return nil, errors.New("chat_model_approval_crossed")
+		return nil, errApprovalCrossed
 	}
-	dispatch, err := m.models.Correlate(m.capture, approval, observation, m.clock.NowMillis())
+	dispatch, err := m.owner.models.Correlate(m.capture, approval, observation, m.clock.NowMillis())
 	if err != nil || dispatch == nil || dispatch.Resolved().Pin() != m.original.Resolved().Pin() || dispatch.Resolved().Capabilities() != m.original.Resolved().Capabilities() {
-		return nil, errors.New("chat_model_selection_crossed")
+		return nil, errModelCrossed
 	}
 	// No IO or owner reentry. The final check runs account -> exact Chat guard,
 	// so gate wait consumes this original observation's freshness interval.
