@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // In-memory reciprocal transport and canonical mapping only. Host storage,
@@ -473,5 +475,206 @@ func TestSettingsStoreExchangeOutlivesFormerLifetimeCallBudget(t *testing.T) {
 	}
 	if _, err := s.Load(context.Background()); err == nil || len(s.queue.State().Waiting) != 0 {
 		t.Fatal("unknown answer stopped fencing the exchange")
+	}
+}
+
+func TestSettingsStoreExchangeRefusesInvalidConstruction(t *testing.T) {
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	id := "00000000-0000-4000-8000-000000000001"
+	for name, attempt := range map[string]struct {
+		ctx  context.Context
+		peer wire.Context
+	}{
+		"nil-context":   {nil, wire.Context{ProfileId: id, BackendGeneration: "backend"}},
+		"ended-context": {ended, wire.Context{ProfileId: id, BackendGeneration: "backend"}},
+		"profile":       {context.Background(), wire.Context{BackendGeneration: "backend"}},
+		"backend":       {context.Background(), wire.Context{ProfileId: id}},
+	} {
+		if s, err := NewSettingsStoreExchange(attempt.ctx, attempt.peer); s != nil || err == nil || err.Error() != "settings_store_exchange_unavailable" {
+			t.Fatalf("%s: %v %v", name, s, err)
+		}
+	}
+}
+
+// A replace that is refused before it is queued still reports an unknown
+// publication, and it leaves the exchange usable.
+func TestSettingsStoreExchangeUnsentReplaceStaysUnknownWithoutFence(t *testing.T) {
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, variant := range []string{"crossed-profile", "ended-caller", "nil-caller"} {
+		t.Run(variant, func(t *testing.T) {
+			s, _, before, pending := settingsStoreExchangeFixture(t)
+			ctx := context.Context(context.Background())
+			switch variant {
+			case "crossed-profile":
+				before.Current.ProfileID = "00000000-0000-4000-8000-000000000009"
+			case "ended-caller":
+				ctx = ended
+			case "nil-caller":
+				ctx = nil
+			}
+			result, err := s.CompareAndSet(ctx, delivery.Change{Expected: before, Next: &pending})
+			if err == nil || result.Publication != delivery.PublicationUnknown || result.Readback != nil {
+				t.Fatalf("unsent replace: %+v %v", result, err)
+			}
+			if state := s.queue.State(); state.Issued != 0 || state.Fenced {
+				t.Fatalf("unsent replace reached the queue: %+v", state)
+			}
+		})
+	}
+}
+
+func TestSettingsStoreExchangeBoundsEveryCallByFourteenSeconds(t *testing.T) {
+	for _, variant := range []string{"no-deadline", "later-deadline"} {
+		t.Run(variant, func(t *testing.T) {
+			s, _, before, pending := settingsStoreExchangeFixture(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			if variant == "later-deadline" {
+				ctx, cancel = context.WithTimeout(context.Background(), time.Hour)
+			}
+			defer cancel()
+			started := time.Now()
+			done := startSettingsSave(s, ctx, delivery.Change{Expected: before, Next: &pending})
+			call := nextSettingsStoreCall(t, s)
+			var body wire.SettingsStoreReplace
+			if json.Unmarshal(call.Body, &body) != nil {
+				t.Fatal("bad command")
+			}
+			got := wireUint(body.DeadlineMillis)
+			if got < uint64(started.Add(14*time.Second).UnixMilli()) || got > uint64(time.Now().Add(14*time.Second).UnixMilli()) {
+				t.Fatalf("deadline %d is not 14s after admission", got)
+			}
+			if err := finishSettingsStoreCall(t, s, call, wire.SettingsStoreReplaceResult{Status: "not_written"}); err != nil {
+				t.Fatal(err)
+			}
+			awaitSettingsSave(t, done)
+		})
+	}
+}
+
+// A read the host answered without a snapshot is a known answer: it fails the
+// load and leaves the exchange open.
+func TestSettingsStoreExchangeUnavailableReadDoesNotFence(t *testing.T) {
+	for _, status := range []string{"unavailable", "unsupported"} {
+		t.Run(status, func(t *testing.T) {
+			s, _, _, _ := settingsStoreExchangeFixture(t)
+			done := make(chan error, 1)
+			go func() { _, err := s.Load(context.Background()); done <- err }()
+			call := nextSettingsStoreCall(t, s)
+			if err := finishSettingsStoreCall(t, s, call, wire.SettingsStoreReadResult{Status: status}); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err == nil {
+				t.Fatal("answer without a snapshot loaded")
+			}
+			if err := s.QuiescePolling(); err != nil {
+				t.Fatal("known answer fenced the exchange", err)
+			}
+		})
+	}
+}
+
+func TestSettingsStoreExchangeRefusesUnboundedReadbackNumbers(t *testing.T) {
+	for _, variant := range []string{"revision", "generation", "pending-generation", "pending-profile"} {
+		t.Run(variant, func(t *testing.T) {
+			s, _, before, pending := settingsStoreExchangeFixture(t)
+			before.Pending = &pending
+			done := make(chan error, 1)
+			go func() { _, err := s.Load(context.Background()); done <- err }()
+			call := nextSettingsStoreCall(t, s)
+			snapshot := settingsSnapshotToWire(before)
+			switch variant {
+			case "revision":
+				snapshot.Revision = "0"
+			case "generation":
+				snapshot.Current.Generation = "0"
+			case "pending-generation":
+				snapshot.Pending.ComputerGeneration = "9007199254740992"
+			case "pending-profile":
+				snapshot.Pending.ProfileId = "00000000-0000-4000-8000-000000000009"
+			}
+			if finishSettingsStoreCall(t, s, call, wire.SettingsStoreReadResult{Status: "ok", Snapshot: &snapshot}) == nil {
+				t.Fatal("unbounded readback accepted")
+			}
+			if err := <-done; err == nil {
+				t.Fatal("unbounded readback loaded")
+			}
+			if !s.queue.State().Fenced {
+				t.Fatal("invalid reply left the exchange open")
+			}
+		})
+	}
+}
+
+func TestSettingsStoreExchangeMethodsKeepStatusesAndCodes(t *testing.T) {
+	s, _, _, _ := settingsStoreExchangeFixture(t)
+	methods := s.Methods()
+	if len(methods) != 2 || !methods["computer.settings.store.next"].Concurrent || !methods["computer.settings.store.reply"].Concurrent {
+		t.Fatalf("methods %+v", methods)
+	}
+	call := func(ctx context.Context, method, operation, body string) string {
+		t.Helper()
+		out, err := methods[method].Handle(ctx, desktop.Request{OperationID: operation, Body: json.RawMessage(body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Status + " " + out.Code + " " + string(out.Data)
+	}
+	const next, reply = "computer.settings.store.next", "computer.settings.store.reply"
+	const invalid = "refused invalid_ingress_request "
+	poll := func(after time.Duration) string {
+		return `{"deadlineMillis":"` + strconv.FormatInt(time.Now().Add(after).UnixMilli(), 10) + `"}`
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	live := context.Background()
+	for name, got := range map[string]string{
+		"next with operation": call(live, next, "00000000-0000-4000-8000-000000000005", poll(time.Second)),
+		"next shape":          call(live, next, "", `{}`),
+		"next duplicate key":  call(live, next, "", `{"deadlineMillis":"1","deadlineMillis":"2"}`),
+	} {
+		if got != invalid {
+			t.Fatalf("%s: %q", name, got)
+		}
+	}
+	for name, got := range map[string]string{
+		"expired poll": call(live, next, "", `{"deadlineMillis":"1"}`),
+		"ended poll":   call(ended, next, "", poll(time.Second)),
+	} {
+		if got != "unavailable settings_store_exchange_unavailable " {
+			t.Fatalf("%s: %q", name, got)
+		}
+	}
+	if got := call(live, next, "", poll(20*time.Millisecond)); got != "ok  {}" {
+		t.Fatalf("empty poll: %q", got)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Load(context.Background()); done <- err }()
+	var polled wire.SettingsStoreNextResult
+	out, err := methods[next].Handle(live, desktop.Request{Body: json.RawMessage(poll(3 * time.Second))})
+	if err != nil || out.Status != "ok" || json.Unmarshal(out.Data, &polled) != nil || polled.Command == nil || polled.Command.Kind != "read" {
+		t.Fatalf("command poll %+v %v", out, err)
+	}
+	id := polled.Command.CommandId
+	answer := `{"commandId":"` + id + `","kind":"read","body":{"status":"unavailable"}}`
+	for name, got := range map[string]string{
+		"reply without operation": call(live, reply, "", answer),
+		"reply crossed operation": call(live, reply, "00000000-0000-4000-8000-000000000005", answer),
+		"reply ended caller":      call(ended, reply, id, answer),
+		"reply shape":             call(live, reply, id, `{}`),
+	} {
+		if got != invalid {
+			t.Fatalf("%s: %q", name, got)
+		}
+	}
+	if got := call(live, reply, id, answer); got != "ok  {}" {
+		t.Fatalf("reply: %q", got)
+	}
+	if err := <-done; err == nil {
+		t.Fatal("unavailable read loaded")
+	}
+	if got := call(live, reply, id, answer); got != "refused settings_store_reply_refused " {
+		t.Fatalf("repeated reply: %q", got)
 	}
 }
