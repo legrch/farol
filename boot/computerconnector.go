@@ -53,12 +53,12 @@ type computerConnector struct {
 }
 
 // connectorParts are the boot parts of one slot the session service never
-// inspects: the concrete host guard and owner, the route with its socket
+// inspects: the host guard and concrete owner, the route with its socket
 // methods and built renewal scope, and the renewal scope once the slot
 // started. Open's ports write each field once, in that order. They move with
 // the adapters (P6).
 type connectorParts struct {
-	guard   *connectorHostGuard
+	guard   *publication.Guard
 	owner   *connectorsvc.Service
 	route   *ComputerRoute
 	methods map[string]desktop.Method
@@ -66,30 +66,6 @@ type connectorParts struct {
 	renewal *publication.Renewal
 }
 type connectorSlot = session.Slot[*connectorParts]
-type connectorHostGuard struct {
-	mu          sync.Mutex
-	root        *ComputerIngress
-	lifetime    context.Context
-	host        port.ConnectorHost
-	publication connectordomain.Publication
-	fence       uint64
-	closed      bool
-}
-
-func (g *connectorHostGuard) WithConnectorCurrent(ctx context.Context, host port.ConnectorHost, inspect func(bool) error) error {
-	if ctx == nil || inspect == nil {
-		return computerUnavailable()
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.root.withCurrent(func(held publication.Current) error {
-		current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
-			!held.Unknown && !held.Exhausted && held.Revision == g.fence &&
-			held.Known != nil && held.Known.Publication == g.publication
-		return inspect(current)
-	})
-}
-func (g *connectorHostGuard) Close() { g.mu.Lock(); g.closed = true; g.mu.Unlock() }
 
 // The one connector admission is constructed here, once per backend lifetime.
 // A nil originalStop or restriction refuses the Close that needs it.
@@ -222,8 +198,8 @@ func (s *computerConnector) WithSnapshot(ctx context.Context, participantID stri
 }
 
 // Guard builds the slot's host guard; the slot's parts hold it from here on.
-func (s *computerConnector) Guard(host port.ConnectorHost, publication connectordomain.Publication, fence uint64) (*connectorParts, port.ConnectorRevocation) {
-	guard := &connectorHostGuard{root: s.root, lifetime: s.lifetime, host: host, publication: publication, fence: fence}
+func (s *computerConnector) Guard(host port.ConnectorHost, bound connectordomain.Publication, fence uint64) (*connectorParts, port.ConnectorRevocation) {
+	guard := publication.NewGuard(s.root.root, &sync.Mutex{}, s.lifetime, host, bound, fence)
 	return &connectorParts{guard: guard}, guard
 }
 func (s *computerConnector) Owner(parts *connectorParts, launch port.ConnectorLaunch) (port.ConnectorParticipant, error) {
@@ -244,7 +220,7 @@ func (s *computerConnector) Route(parts *connectorParts, slot *connectorSlot, ce
 	}
 	parts.route = route
 	methods := route.Methods(s.root.peer)
-	renewal := &publication.Renewal{Owner: parts.owner, Publication: parts.guard.publication, Host: parts.guard.host, Seal: ceiling}
+	renewal := &publication.Renewal{Owner: parts.owner, Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.beforeAdmission = func(ctx context.Context) error { return s.root.refreshApproval(ctx, renewal) }
 	maps.Copy(methods, s.sessionMethods().SlotMethods(slot))
 	readSeal := s.codexReadSeal(slot)

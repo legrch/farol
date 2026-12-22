@@ -36,7 +36,7 @@
 // never takes E. The retiring flag is read and written only under E.
 //
 // A renewal's connector currentness check runs inside the slot owner's
-// WithCurrent, whose host guard already holds F and then R; it reads the
+// WithCurrent, whose host Guard already holds F and then R; it reads the
 // record, the uncertainty and the attached renewal there without taking a
 // gate again.
 package publication

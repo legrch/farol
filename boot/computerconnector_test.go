@@ -148,14 +148,14 @@ type connectorEndpointFixture struct {
 }
 
 type connectorKeptGuardOf struct {
-	guard *connectorHostGuard
+	guard *publication.Guard
 	start int64
 }
 
 // connectorKeptGuard is the host guard of s's last slot opened through the
 // fixtures, or nil when there is none. A guard kept from an earlier start
 // than the endpoint's latest fails the test and reads nil.
-func connectorKeptGuard(s *computerConnector) *connectorHostGuard {
+func connectorKeptGuard(s *computerConnector) *publication.Guard {
 	v, ok := connectorEndpoints.Load(s)
 	if !ok {
 		return nil
@@ -178,11 +178,17 @@ func connectorGuardFree(s *computerConnector) bool {
 	if guard == nil {
 		return true
 	}
-	if !guard.mu.TryLock() {
+	gate := connectorGuardGate(s, guard)
+	if !gate.TryLock() {
 		return false
 	}
-	guard.mu.Unlock()
+	gate.Unlock()
 	return true
+}
+
+// connectorGuardGate is the slot's own gate of guard.
+func connectorGuardGate(s *computerConnector, guard *publication.Guard) *sync.Mutex {
+	return s.root.rootState().GuardGate(guard).(*sync.Mutex)
 }
 
 // connectorEndpoints maps each fixture connector to its endpoint double, so
@@ -1067,10 +1073,10 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testing.T) {
 	s, j, _, endpoint, in := newConnectorFixture(t)
 	connectorOpen(t, s, "open", in)
-	guard := connectorSlotHandle(t, s).Attachment().guard
+	guard, host := connectorSlotHandle(t, s).Attachment().guard, connectorSlotHandle(t, s).Host()
 	current := func() bool {
 		var live bool
-		if err := guard.WithConnectorCurrent(context.Background(), guard.host, func(value bool) error { live = value; return nil }); err != nil {
+		if err := guard.WithConnectorCurrent(context.Background(), host, func(value bool) error { live = value; return nil }); err != nil {
 			t.Fatal(err)
 		}
 		return live
@@ -1838,125 +1844,6 @@ func TestComputerConnectorOpenHoldsRootPublicationLockFromRefreshToReturn(t *tes
 		t.Fatal("Open kept the root publication lock after it returned")
 	}
 	s.root.effects.Unlock()
-}
-
-// P10b pin. WithConnectorCurrent joins the slot's host guard to the root in
-// one fixed order: host guard, root activation fence, root state. With the
-// root state lock held elsewhere it waits holding the other two; with the
-// fence held elsewhere it waits holding the host guard. Its callback runs
-// with all three held.
-func TestConnectorHostGuardJoinsTheRootLocksInOrder(t *testing.T) {
-	root, _, _, request := settingsFixture(t)
-	ctx := context.Background()
-	host := port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-	g := &connectorHostGuard{root: root, lifetime: ctx, host: host, publication: connectordesktop.PublicationFromWire(request.Publication), fence: 1}
-	join := func() (<-chan [3]bool, <-chan error) {
-		inside, done := make(chan [3]bool, 1), make(chan error, 1)
-		go func() {
-			done <- g.WithConnectorCurrent(ctx, host, func(current bool) error {
-				inside <- [3]bool{mutexHeld(&g.mu), mutexHeld(&root.guard.mu), mutexHeld(&root.mu)}
-				if !current {
-					return errors.New("not current")
-				}
-				return nil
-			})
-		}()
-		return inside, done
-	}
-	root.mu.Lock()
-	inside, done := join()
-	heldEventually(t, "the host guard and the root fence before the root state", func() bool { return mutexHeld(&g.mu) && mutexHeld(&root.guard.mu) })
-	root.mu.Unlock()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	if got := <-inside; got != [3]bool{true, true, true} {
-		t.Fatal("callback outside the joined locks", got)
-	}
-	root.guard.mu.Lock()
-	inside, done = join()
-	heldEventually(t, "the host guard before the root fence", func() bool { return mutexHeld(&g.mu) })
-	root.guard.mu.Unlock()
-	if err := <-done; err != nil || <-inside != [3]bool{true, true, true} {
-		t.Fatal(err)
-	}
-}
-
-// P10b pin. What WithConnectorCurrent reports current: an open host guard,
-// live call and lifetime contexts, the exact host, a known root, an
-// unexhausted fence at the guard's revision and the exact publication. The
-// fence's active bit is not part of it. Each other change reports false; a
-// nil context or callback refuses.
-func TestConnectorHostGuardCurrentness(t *testing.T) {
-	cases := map[string]func(g *connectorHostGuard, root *ComputerIngress, host *port.ConnectorHost, end, endLifetime context.CancelFunc) bool{
-		"current": func(*connectorHostGuard, *ComputerIngress, *port.ConnectorHost, context.CancelFunc, context.CancelFunc) bool {
-			return true
-		},
-		"active fence": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			return root.rootState().Activate(1) == nil
-		},
-		"closed": func(g *connectorHostGuard, _ *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			g.Close()
-			return false
-		},
-		"ended call": func(_ *connectorHostGuard, _ *ComputerIngress, _ *port.ConnectorHost, end, _ context.CancelFunc) bool {
-			end()
-			return false
-		},
-		"ended lifetime": func(_ *connectorHostGuard, _ *ComputerIngress, _ *port.ConnectorHost, _, endLifetime context.CancelFunc) bool {
-			endLifetime()
-			return false
-		},
-		"other host": func(_ *connectorHostGuard, _ *ComputerIngress, host *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			host.RuntimeID = "other"
-			return false
-		},
-		"unknown root": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			root.rootState().SetUnknown(true)
-			return false
-		},
-		"exhausted fence": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			root.rootState().SetExhausted(true)
-			return false
-		},
-		"moved fence": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			_, _ = root.rootState().Withdraw()
-			return false
-		},
-		"no publication": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			root.setKnown(nil)
-			return false
-		},
-		"other publication": func(_ *connectorHostGuard, root *ComputerIngress, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
-			root.known().Publication.SettingsRevision = "9"
-			return false
-		},
-	}
-	for name, change := range cases {
-		t.Run(name, func(t *testing.T) {
-			root, _, _, request := settingsFixture(t)
-			ctx, end := context.WithCancel(context.Background())
-			defer end()
-			lifetime, endLifetime := context.WithCancel(context.Background())
-			defer endLifetime()
-			host := port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-			g := &connectorHostGuard{root: root, lifetime: lifetime, host: host, publication: connectordesktop.PublicationFromWire(request.Publication), fence: 1}
-			want := change(g, root, &host, end, endLifetime)
-			var got *bool
-			if err := g.WithConnectorCurrent(ctx, host, func(current bool) error { got = &current; return nil }); err != nil || got == nil || *got != want {
-				t.Fatal("currentness", got, want, err)
-			}
-		})
-	}
-	root, _, _, request := settingsFixture(t)
-	g := &connectorHostGuard{root: root, lifetime: context.Background(), publication: connectordesktop.PublicationFromWire(request.Publication), fence: 1}
-	var none context.Context
-	if err := g.WithConnectorCurrent(none, port.ConnectorHost{}, func(bool) error { return nil }); !reflect.DeepEqual(err, computerUnavailable()) {
-		t.Fatal("nil context", err)
-	}
-	if err := g.WithConnectorCurrent(context.Background(), port.ConnectorHost{}, nil); !reflect.DeepEqual(err, computerUnavailable()) {
-		t.Fatal("nil callback", err)
-	}
 }
 
 // P10b pin. The root renewal scope is one pointer. Attach makes the started
