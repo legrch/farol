@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +18,9 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -174,18 +175,18 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 			if in.Mutations == nil {
 				in.Mutations = []chatport.ComputerOwnerRecord{}
 			}
-			profile := in.Profile
+			hosted := in.Profile
 			in.Profile = chatport.RecoveryProfile{}
 			in.Selection.HandoffDigest, in.Selection.LifecycleDigest, in.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 			fixture := struct {
 				Input                                   preservedProfileInspectionInput
-				Profile                                 ProfileBinding
+				Profile                                 profile.Binding
 				ExpectedRunSha256, ExpectedConfigSha256 string
 				ExpectedQuitSha256                      string `json:",omitempty"`
 				PreservedProfile, PreviousConfirmedQuit bool
 				QuitAbsent                              bool `json:",omitempty"`
 			}{
-				Input: in, Profile: ProfileBinding(profile),
+				Input: in, Profile: profile.Binding(hosted),
 				ExpectedRunSha256: hex.EncodeToString(sumFixture(run)), ExpectedConfigSha256: hex.EncodeToString(sumFixture(config)),
 				ExpectedQuitSha256: expectedQuitSha256, PreservedProfile: true,
 				PreviousConfirmedQuit: scenario.previousConfirmedQuit, QuitAbsent: scenario.quitAbsent,
@@ -207,7 +208,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 			cmd := exec.CommandContext(ctx, node, filepath.Join(repo, "tests/e2e/closed-empty-chat-host.e2e.mjs"), inputPath)
 			cmd.Dir = repo
 			out, err := cmd.CombinedOutput()
-			archive := filepath.Join(profile.Root, "chat-retired-"+in.Selection.OperationID)
+			archive := filepath.Join(hosted.Root, "chat-retired-"+in.Selection.OperationID)
 			if scenario.refusalCode != "" {
 				exit, exited := err.(*exec.ExitError)
 				if !exited || exit.ExitCode() <= 0 || ctx.Err() != nil || !strings.Contains(string(out), scenario.refusalCode) {
@@ -227,7 +228,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 						t.Fatal("refused recovery created archive, pending or Quit", path, err)
 					}
 				}
-				unchangedPreservedObservationTree(t, profile.Root, refusedProfile)
+				unchangedPreservedObservationTree(t, hosted.Root, refusedProfile)
 				unchangedPreservedObservationTree(t, filepath.Join(state, "running.json"), refusedRun)
 				unchangedPreservedObservationTree(t, filepath.Join(state, "config.json"), refusedConfig)
 				if activeMarker != "" {
@@ -275,11 +276,11 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 			}
 			maintenance := completed.Publication
 			binding := maintenance.Binding
-			if maintenance.HandoffID != in.Selection.OperationID || maintenance.ReceiptDigest == ([32]byte{}) || binding.ProfileID != profile.ProfileID || binding.BuildID != BuildID || binding.BackendGeneration != in.Selection.Next.BackendGeneration || binding.HostLifetimeID != in.Selection.HostLifetimeID || binding.ChildLaunchID != in.Selection.ChildLaunchID || binding.ParentRoot != in.Selection.Current.ParentRoot || binding.ChatRoot == in.Selection.Current.ChatRoot {
+			if maintenance.HandoffID != in.Selection.OperationID || maintenance.ReceiptDigest == ([32]byte{}) || binding.ProfileID != hosted.ProfileID || binding.BuildID != BuildID || binding.BackendGeneration != in.Selection.Next.BackendGeneration || binding.HostLifetimeID != in.Selection.HostLifetimeID || binding.ChildLaunchID != in.Selection.ChildLaunchID || binding.ParentRoot != in.Selection.Current.ParentRoot || binding.ChatRoot == in.Selection.Current.ChatRoot {
 				t.Fatal("maintenance publication crossed selected identity")
 			}
 			var fresh unix.Stat_t
-			if err := unix.Lstat(filepath.Join(profile.Root, "chat"), &fresh); err != nil || binding.ChatRoot != (chatport.JournalRoot{Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid}) {
+			if err := unix.Lstat(filepath.Join(hosted.Root, "chat"), &fresh); err != nil || binding.ChatRoot != (chatport.JournalRoot{Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid}) {
 				t.Fatal("maintenance publication did not name actual fresh Chat root", err)
 			}
 			ack := completed.Acknowledgement
@@ -365,7 +366,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 			// All old files retain original bytes/identity after the known root
 			// rename; only host-owned completion/marker/intent files were added.
 			for oldPath, version := range beforeArchive.versions {
-				rel, err := filepath.Rel(filepath.Join(profile.Root, "chat"), oldPath)
+				rel, err := filepath.Rel(filepath.Join(hosted.Root, "chat"), oldPath)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -386,13 +387,13 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 			}
 			unchangedPreservedObservationTree(t, workspace, beforeWorkspace)
 			retainedArchive := snapshotPreservedObservationTree(t, archive)
-			launch := NativeLaunch{Profile: ProfileBinding(profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: base, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-preserved-cold-host", ChildLaunchID: "qualified-preserved-cold-child", PreviousHostDrainConfirmed: true}
+			launch := NativeLaunch{Profile: profile.Binding(hosted), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: base, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-preserved-cold-host", ChildLaunchID: "qualified-preserved-cold-child", PreviousHostDrainConfirmed: true}
 			next, err := NewNativeRuntime(ctx, launch, "qualified-preserved-cold")
 			if err != nil {
 				t.Fatal("new real terminal handoff did not admit cold Go", err)
 			}
 			defer next.Close()
-			withDeliveryStore(t, next, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Generation: 1}}})
+			withDeliveryStore(t, next, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: hosted.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Generation: 1}}})
 			publication := nativeSettingsPublication(t, next, workspace, 1)
 			before, err := os.ReadFile(filepath.Join(workspace, "note.md"))
 			if err != nil {
@@ -412,7 +413,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				t.Fatal("fresh File effect missing", err)
 			}
 			peer := &retainedNativePeer{t: t, runtime: next}
-			chatInput := chatport.ConversationInput{Binding: chatport.TurnBinding{ProfileID: profile.ProfileID, BackendGeneration: "qualified-preserved-cold", OwnerID: in.OwnerID, SessionID: "cold-session", TaskID: "cold-task", TaskEpoch: 1, ParticipantID: "cold-participant", OperationID: freshEmptyRecoveryFixtureUUID(t), TurnID: freshEmptyRecoveryFixtureUUID(t), TurnGeneration: 1}, Selection: chatport.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: chatport.RequiredControls{Model: true}, Prompt: "Synthetic fresh recovered Chat"}
+			chatInput := chatport.ConversationInput{Binding: chatport.TurnBinding{ProfileID: hosted.ProfileID, BackendGeneration: "qualified-preserved-cold", OwnerID: in.OwnerID, SessionID: "cold-session", TaskID: "cold-task", TaskEpoch: 1, ParticipantID: "cold-participant", OperationID: freshEmptyRecoveryFixtureUUID(t), TurnID: freshEmptyRecoveryFixtureUUID(t), TurnGeneration: 1}, Selection: chatport.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: chatport.RequiredControls{Model: true}, Prompt: "Synthetic fresh recovered Chat"}
 			created, err := next.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: chatInput})
 			if err != nil {
 				t.Fatal("fresh Chat unavailable", err)

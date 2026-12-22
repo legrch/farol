@@ -140,6 +140,9 @@ export const unknownCodes = [
   // published a receipt before it did.
   "NATIVE_RETIREMENT_UNKNOWN",
   "FRESH_SESSION_DRAIN_UNCONFIRMED",
+  // A fresh start that could not read its retained process history did not
+  // establish that no earlier write is still running.
+  "FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED",
   // A preview admission that failed after Chat or the Store was asked may be
   // recorded there; its Task and Turn IDs are never reused.
   "CHAT_ADMISSION_UNKNOWN",

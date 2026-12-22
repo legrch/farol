@@ -14,6 +14,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // The family's operations under their former boot names, for the native and
@@ -24,7 +25,7 @@ type (
 )
 
 // inspectNativeState runs the composed native state inspection.
-func inspectNativeState(ctx context.Context, binding ProfileBinding) (*chatinspection.StateResult, error) {
+func inspectNativeState(ctx context.Context, binding profile.Binding) (*chatinspection.StateResult, error) {
 	return chatInspection().State(ctx, chatinspection.StateQuery{Profile: chatport.RecoveryProfile(binding)})
 }
 
@@ -75,7 +76,7 @@ func TestTerminatedInspectionCommandRunRefusesMissingFlags(t *testing.T) {
 // inspect-native-state never touches standard input. A valid binding of a root
 // that does not exist reaches qualification and exits 1 with
 // NATIVE_STATE_INSPECTION_UNAVAILABLE, nothing on stdout. A missing or
-// cancelled context refuses as ProfileInvalid before qualification.
+// cancelled context refuses as profile.Invalid before qualification.
 func TestInspectionCommandRunLeavesStdinAndRefusesAnAbsentProfile(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "absent")
 	args := append([]string{"inspect-native-state"}, inspectionArgs()...)
@@ -87,9 +88,9 @@ func TestInspectionCommandRunLeavesStdinAndRefusesAnAbsentProfile(t *testing.T) 
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, ctx := range []context.Context{nil, cancelled} {
-		value, err := inspectNativeState(ctx, ProfileBinding{ProfileID: "profile", Root: root, Device: 1, Inode: 1})
-		var failure *ProfileFailure
-		if value != nil || !errors.As(err, &failure) || failure.Code != ProfileInvalid {
+		value, err := inspectNativeState(ctx, profile.Binding{ProfileID: "profile", Root: root, Device: 1, Inode: 1})
+		var failure *profile.Failure
+		if value != nil || !errors.As(err, &failure) || failure.Code != profile.Invalid {
 			t.Fatalf("context refusal changed: %v %v", value, err)
 		}
 	}

@@ -96,3 +96,16 @@ func TestEncodedLaunchNeverCarriesShell(t *testing.T) {
 		t.Fatal(l, err)
 	}
 }
+
+func TestSettingsComposesOnlyForAMutableProfile(t *testing.T) {
+	composed, failed := 0, errors.New("composition failed")
+	compose := func() error { composed++; return failed }
+	l := checkedLaunch()
+	if err := l.Settings(compose); err != nil || composed != 0 {
+		t.Fatal("unqualified profile composed Settings", err)
+	}
+	l.SettingsMutations = true
+	if err := l.Settings(compose); err != failed || composed != 1 {
+		t.Fatal("composition answer lost", err, composed)
+	}
+}

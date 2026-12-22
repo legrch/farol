@@ -7,9 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"strings"
 	"testing"
+
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/infra/responses"

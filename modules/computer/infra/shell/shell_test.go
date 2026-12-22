@@ -82,3 +82,14 @@ func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 	var _ port.ShellSelection = f.Select
 	_ = authority.RootIdentity{}
 }
+
+// Neither an absent nor a refused selection composes a shell. A qualified one
+// needs real pinned support, which no unit test supplies.
+func TestSelectionIsNoneWithoutQualifiedSupport(t *testing.T) {
+	root := port.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
+	for name, config := range map[string]*Config{"absent": nil, "unsupported": {RuntimeID: "runtime", Home: "/Users/owner"}} {
+		if Selection(context.Background(), config, fixedClock{}, root, validID) != nil {
+			t.Fatal(name, "composed a shell")
+		}
+	}
+}

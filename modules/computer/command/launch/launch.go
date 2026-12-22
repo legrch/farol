@@ -61,3 +61,12 @@ func (l Launch[R, S]) Check(ctx context.Context, generation string, valid func(s
 	}
 	return nil
 }
+
+// Settings composes the Settings mutation route of this launch. A launch whose
+// profile was not qualified for mutation storage composes none.
+func (l Launch[R, S]) Settings(compose func() error) error {
+	if !l.SettingsMutations {
+		return nil
+	}
+	return compose()
+}

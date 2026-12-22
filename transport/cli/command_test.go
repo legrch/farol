@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -179,6 +180,26 @@ func TestDispatchRunsExactlyOneCommandOnce(t *testing.T) {
 	}
 	if first.calls != 0 || second.calls != 1 || third.calls != 0 {
 		t.Fatalf("calls %d %d %d; want 0 1 0", first.calls, second.calls, third.calls)
+	}
+}
+
+func TestRunAnswersAnUnownedArgumentWithTheUsageLine(t *testing.T) {
+	var got recorded
+	commands := table(t, got.command("go", 7))
+	var diagnostics bytes.Buffer
+	closes := 0
+	out := opaque{&closes}
+	if code := commands.Run([]string{"go", "x"}, nil, out, &diagnostics, "usage: line"); code != 7 || got.calls != 1 || got.out != out || diagnostics.Len() != 0 {
+		t.Fatal("owned argument", code, got.calls, diagnostics.String())
+	}
+	for _, args := range [][]string{nil, {"stop"}} {
+		diagnostics.Reset()
+		if code := commands.Run(args, nil, nil, &diagnostics, "usage: line"); code != 2 || diagnostics.String() != "usage: line\n" {
+			t.Fatal("unowned argument", args, code, diagnostics.String())
+		}
+	}
+	if got.calls != 1 {
+		t.Fatal("a command ran for an unowned argument")
 	}
 }
 

@@ -48,6 +48,7 @@ import (
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/modules/task/infra/scratch"
 	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -197,7 +198,7 @@ type TaskProfile struct {
 // OpenTaskProfile uses only the selected profile's already qualified fixed Task
 // child. It never creates a missing profile child or restores active admissions.
 // Physical storage qualification/exclusive old-writer handoff are separate gates.
-func OpenTaskProfile(qualified *QualifiedProfile, peer wire.Context, owner string, chat *ChatIngress) (*TaskProfile, error) {
+func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress) (*TaskProfile, error) {
 	journal, err := delegation.OpenChild(delegation.Bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected)
 	if err != nil {
 		return nil, err
@@ -297,6 +298,15 @@ func newTaskReads(current *ComputerIngress, read codexclient.ProfileRead, open f
 			p, err := open()
 			return p.service(), func(root port.SelectedScratch) profilesvc.ClaimCommand { return p.claimRead(current, read.Over(root)) }, err
 		}}
+}
+
+// composeCodexRead composes the selected read and offers it to the root's
+// connector, when the launch selected one.
+func (r *NativeRuntime) composeCodexRead(lifetime context.Context, selected *delegation.ReadLaunch) {
+	selected.Compose(func(read delegation.ReadLaunch) {
+		r.selectNativeCodexRead(lifetime, read)
+		r.ingress.codexRead = selectedRead(read.HostID, selectedthread.ReaderFunc(r.ReadSelectedCodex))
+	})
 }
 
 // selectNativeCodexRead composes the launcher's selected read. Native startup

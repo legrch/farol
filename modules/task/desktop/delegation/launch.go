@@ -42,3 +42,11 @@ func DecodeReadLaunch(host, temp LaunchFlag, native bool) (*ReadLaunch, error) {
 	}
 	return &selected, nil
 }
+
+// Compose composes the launcher's selected read. A launch that selected none
+// composes nothing.
+func (r *ReadLaunch) Compose(compose func(ReadLaunch)) {
+	if r != nil {
+		compose(*r)
+	}
+}

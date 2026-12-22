@@ -10,9 +10,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"github.com/legrch/farol/modules/chat/infra/gate"
-	chatintent "github.com/legrch/farol/modules/chat/infra/intent"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	continuitysvc "github.com/legrch/farol/modules/computer/app/services/continuity"
@@ -21,6 +18,8 @@ import (
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
@@ -34,14 +33,17 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/infra/admission"
-	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
-	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	processinfra "github.com/legrch/farol/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -230,7 +232,7 @@ func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wi
 // effects and state gates, publication service, claim set and Store.
 func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
 	return intentsvc.New(intentsvc.Dependencies{Effects: &root.effects, State: &root.mu, Root: publication.Borrow(root.root), Claim: root.claim,
-		Store: heldStore(root), Identity: root.publicationIdentity, Clock: accessrepo.Clock{}, Approvals: browserClock{},
+		Store: heldStore(root), Identity: root.publicationIdentity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
 		NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: root.intentRoute})
 }
 
@@ -251,24 +253,6 @@ func (s *ComputerIngress) relayRoute(current computerport.CurrentTaskAdmission, 
 		return nil, err
 	}
 	return &relaydesktop.Route{Contract: route.Contract, Issuer: route.Issuer, Clock: route.Clock, Failure: connectordesktop.RouteFailure}, nil
-}
-
-func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
-	return intentpeer.New(facade, retain, func() conversation.AccountGate { return gate.New() })
-}
-
-// shareChat installs the one Chat facade and turn registry the read intents
-// promote into, before the first admission.
-func (s *ComputerIngress) shareChat(chat *ChatIngress) error {
-	_, err := s.intents.Share(context.Background(), intentsvc.ShareCommand{Chat: intentChat(chat.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
-		h := chat.Retain(id, binding, live, beforeSend)
-		return h.ID, h.Binding
-	})})
-	return err
-}
-
-func intentCatalogue(policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (computerport.IntentCatalogue, error) {
-	return intentpeer.Catalogue(conversation.NewModelCatalogues(chatintent.SHA256{}).Read(turndesktop.ModelPolicy(policy, profiles)))
 }
 
 func (s *ComputerIngress) intentDesktop() *intentdesktop.Adapter {
@@ -331,7 +315,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal co
 			return root.codexMethods(connector.Lifetime, slot)
 		},
 		Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
-		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: validProfilePath,
+		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath,
 	})
 	return connector, err
 }
@@ -358,42 +342,50 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	return methods
 }
 
-// NewChatComputerIngress serves the one existing Chat/Computer join to the Chat
-// host. The join owns neither an executor nor a queue.
-func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*relaydesktop.Adapter, error) {
-	return newChatComputerIngress(chat, computer, computerport.RelayMutations{})
-}
-
-// newChatComputerIngress builds the relay over the Chat turn registry and
-// serves it to the Chat host.
-func newChatComputerIngress(chat *ChatIngress, computer *ComputerIngress, mutations computerport.RelayMutations) (*relaydesktop.Adapter, error) {
-	if err := connectordesktop.Owned(chat != nil, computer != nil); err != nil {
-		return nil, err
-	}
-	host := relaydesktop.Host{Facade: chat.Facade() != nil, Peer: chat.Peer(), Owner: chat.Owner()}
-	if err := host.Serves(computer.peer, computer.ownerID); err != nil {
-		return nil, err
-	}
-	// Trusted composition shares the same facade before the first read admission.
-	// Promotion and subsequent Follow must retain the original facade identity.
-	if err := computer.shareChat(chat); err != nil {
-		return nil, err
-	}
-	turns := relaypeer.New(func(id string) (conversation.Binding, *conversation.Handle, error) {
-		h, err := chat.Get(id)
-		return h.Binding, h.Conversation, err
-	}, workspacect.StoreUnavailable)
-	owner, err := computer.relayOwner(turns, mutations)
-	if err != nil {
-		return nil, err
-	}
-	return relaydesktop.New(owner, chat.Peer()), nil
-}
-
 // relayOwner builds the relay owner over the root's gates, claim set and Store.
 func (s *ComputerIngress) relayOwner(turns computerport.RelayChat, mutations computerport.RelayMutations) (*relaysvc.Service, error) {
 	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: &s.effects, State: &s.mu, Root: publication.Borrow(s.root),
 		Claim: s.claim, Store: heldStore(s), Identity: s.publicationIdentity, Clock: s.publicationClock,
 		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable,
 		Invalid: relaydesktop.Invalid, Chat: turns, Routes: s.relayRoute, Mutations: mutations})
+}
+
+// composeSettings builds the Settings mutation route of a mutable profile: the
+// mutation journal, the stage owner, the mutation owner, pending edit delivery
+// and the Shell selection. External MCP and Settings share that journal, native
+// owner, retained attempt map and retirement fence; no second executor opens.
+func (r *NativeRuntime) composeSettings(ctx, lifetime context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], computer profile.Root, peer wire.Context, files *filesystem.Policies) (err error) {
+	r.mutationStore, err = mutationrepo.New(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
+	if err != nil {
+		return err
+	}
+	selection := mutationrepo.SettledSelection{OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID}
+	r.historicalProcessUnknown, err = r.mutationStore.FreshHistory(ctx, r.fresh != nil, selection)
+	if err != nil {
+		return err
+	}
+	baseline := r.mutationStore.StagingBaseline(ctx, selection)
+	r.stageOwner, err = stageinfra.New(r.profile)
+	if err != nil {
+		return err
+	}
+	r.mutations, err = settingsMutations(r.ingress, computerport.RelayMutations{Repository: r.mutationStore, Native: files, Digester: filesystem.Digester{}})
+	if err != nil {
+		return err
+	}
+	_, _ = r.mutations.SelfTest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: baseline, Owner: r.stageOwner, Lifetime: lifetime})
+	r.settingsStore, err = settingsdesktop.NewExchange(lifetime, peer)
+	if err != nil {
+		return err
+	}
+	r.settingsDelivery, err = r.mutations.Delivery(r.settingsStore)
+	if err != nil {
+		return err
+	}
+	if _, _, err := r.profile.Roots(); err != nil {
+		return err
+	}
+	r.ingress.mutations = r.mutations
+	r.ingress.processes = shellinfra.Selection(lifetime, launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
+	return nil
 }

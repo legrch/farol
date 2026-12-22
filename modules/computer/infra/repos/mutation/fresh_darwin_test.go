@@ -1087,3 +1087,45 @@ func TestFreshInventoryLowDescriptorLimitStreamsHistory(t *testing.T) {
 		})
 	}
 }
+
+// A retained write reservation is reported to a fresh start and withholds the
+// staging baseline; a read reservation does neither. A closed writer refuses the
+// start and withholds the baseline.
+func TestFreshHistoryAndStagingBaselineFollowRetainedWrites(t *testing.T) {
+	for _, write := range []bool{false, true} {
+		t.Run(fmt.Sprint("write-", write), func(t *testing.T) {
+			_, _, scope, intent := processFixture()
+			selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+			intent.OperationID, intent.Seal.Write = "retained-baseline", write
+			raw, err := encodeProcess(scope, intent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key, err := recordKey(processIdentity(scope, intent.OperationID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, []settledBytes{{key: key, raw: raw}})
+			r, err := New(context.Background(), root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			if unknown, err := r.FreshHistory(context.Background(), true, selection); err != nil || unknown != write {
+				t.Fatal("fresh history", unknown, err)
+			}
+			if baseline := r.StagingBaseline(context.Background(), selection); baseline == write {
+				t.Fatal("staging baseline", baseline)
+			}
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.FreshHistory(context.Background(), true, selection); err == nil {
+				t.Fatal("closed writer inspected")
+			}
+			if r.StagingBaseline(context.Background(), selection) {
+				t.Fatal("failed inspection gave a baseline")
+			}
+		})
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -406,4 +408,19 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 		return true, nil
 	}
 	return false, nil
+}
+
+// A nil repository cannot be inspected, so only a start that must not inspect
+// succeeds over it.
+func TestFreshHistoryInspectsOnlyForAFreshStart(t *testing.T) {
+	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	var absent *Repository
+	if unknown, err := absent.FreshHistory(context.Background(), false, selection); unknown || err != nil {
+		t.Fatal("a start that is not fresh inspected history", unknown, err)
+	}
+	unknown, err := absent.FreshHistory(context.Background(), true, selection)
+	var failure *Failure
+	if unknown || !errors.As(err, &failure) || !strings.HasPrefix(err.Error(), "FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED\n") {
+		t.Fatal("unreadable history did not refuse the fresh start", unknown, err)
+	}
 }

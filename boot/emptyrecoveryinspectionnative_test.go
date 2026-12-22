@@ -27,6 +27,7 @@ import (
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Real native stores/claims and original empty Retire/Capture. The previous
@@ -77,7 +78,7 @@ func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted 
 	if err := current.Close(); err != nil {
 		t.Fatal(err)
 	} // deliberately no next Retire
-	q, err := QualifyProfile(launch.Profile)
+	q, err := profile.Qualify(launch.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 type emptyRecoveryTestInput struct{ *bytes.Buffer }
@@ -32,7 +33,7 @@ func TestEmptyRecoveryPreparationCommandRejectsInvalidInputBeforeEffects(t *test
 func TestEmptyRecoveryPreparationDevScopeBeforeIO(t *testing.T) {
 	for _, name := range []string{"Farol Dev", "Farol DEV"} {
 		root := "/private/tmp/" + name + "/farol-state/go-core"
-		if !(validProfilePath(root) && recoverydomain.DevRoot(root)) {
+		if !(profile.ValidPath(root) && recoverydomain.DevRoot(root)) {
 			t.Fatal("qualified Dev namespace refused", name)
 		}
 	}
@@ -45,7 +46,7 @@ func TestEmptyRecoveryPreparationDevScopeBeforeIO(t *testing.T) {
 	} {
 		args := []string{"--profile", "synthetic", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
 		var diagnostics bytes.Buffer
-		if (validProfilePath(root) && recoverydomain.DevRoot(root)) || runEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
+		if (profile.ValidPath(root) && recoverydomain.DevRoot(root)) || runEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
 			t.Fatal("non-Dev root passed effectful CLI admission", root)
 		}
 	}
@@ -75,11 +76,11 @@ func TestInstalledEmptyRecoveryPreparationScopeBeforeIO(t *testing.T) {
 	} {
 		args := []string{"--profile", "synthetic", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
 		var diagnostics bytes.Buffer
-		if (validProfilePath(root) && recoverydomain.InstalledRoot(root)) || runInstalledEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
+		if (profile.ValidPath(root) && recoverydomain.InstalledRoot(root)) || runInstalledEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
 			t.Fatal("non-installed namespace reached IO", root)
 		}
 	}
-	if root := "/private/tmp/io.github.legrch.farol/farol-state/go-core"; !(validProfilePath(root) && recoverydomain.InstalledRoot(root)) {
+	if root := "/private/tmp/io.github.legrch.farol/farol-state/go-core"; !(profile.ValidPath(root) && recoverydomain.InstalledRoot(root)) {
 		t.Fatal("fixed installed namespace refused")
 	}
 }
@@ -220,7 +221,7 @@ func TestEmptyRecoveryPreparationRefusalBytesBeforeEffects(t *testing.T) {
 // first, they answer exactly as the original filepath-based predicates did.
 func TestEmptyRecoveryRootNamespacesMatchTheirFilepathOriginal(t *testing.T) {
 	originalDev := func(root string) bool {
-		if !validProfilePath(root) || filepath.Base(root) != "go-core" {
+		if !profile.ValidPath(root) || filepath.Base(root) != "go-core" {
 			return false
 		}
 		state := filepath.Dir(root)
@@ -231,7 +232,7 @@ func TestEmptyRecoveryRootNamespacesMatchTheirFilepathOriginal(t *testing.T) {
 		return name == "Farol Dev" || name == "Farol DEV"
 	}
 	originalInstalled := func(root string) bool {
-		if !validProfilePath(root) || filepath.Base(root) != "go-core" {
+		if !profile.ValidPath(root) || filepath.Base(root) != "go-core" {
 			return false
 		}
 		state := filepath.Dir(root)
@@ -249,10 +250,10 @@ func TestEmptyRecoveryRootNamespacesMatchTheirFilepathOriginal(t *testing.T) {
 	}
 	roots = append(roots, "", "/", "/go-core", "/farol-state/go-core", "//farol-state/go-core", "/Farol Dev/farol-state/go-core\x00")
 	for _, root := range roots {
-		if got, want := validProfilePath(root) && recoverydomain.DevRoot(root), originalDev(root); got != want {
+		if got, want := profile.ValidPath(root) && recoverydomain.DevRoot(root), originalDev(root); got != want {
 			t.Errorf("Dev %q = %v, original %v", root, got, want)
 		}
-		if got, want := validProfilePath(root) && recoverydomain.InstalledRoot(root), originalInstalled(root); got != want {
+		if got, want := profile.ValidPath(root) && recoverydomain.InstalledRoot(root), originalInstalled(root); got != want {
 			t.Errorf("installed %q = %v, original %v", root, got, want)
 		}
 	}

@@ -28,6 +28,7 @@ import (
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -36,8 +37,8 @@ import (
 // Every root here is newly allocated. No quarantined path or operation is used.
 type taskProfileNativeFixture struct {
 	root       string
-	binding    ProfileBinding
-	qualified  *QualifiedProfile
+	binding    profile.Binding
+	qualified  *profile.Qualified
 	chat       *chatComputerFixture
 	profiles   []*taskProfileNativeOwner
 	ancestors  map[string]os.FileInfo
@@ -98,8 +99,8 @@ func newTaskProfileNativeFixture(t *testing.T) *taskProfileNativeFixture {
 	if err := unix.Lstat(root, &st); err != nil {
 		t.Fatal(err)
 	}
-	f.binding = ProfileBinding{ProfileID: "profile", Root: root, Device: uint64(st.Dev), Inode: st.Ino}
-	f.qualified, err = QualifyProfile(f.binding) // Production Darwin qualification.
+	f.binding = profile.Binding{ProfileID: "profile", Root: root, Device: uint64(st.Dev), Inode: st.Ino}
+	f.qualified, err = profile.Qualify(f.binding) // Production Darwin qualification.
 	if err != nil || f.qualified == nil {
 		t.Fatalf("actual profile qualification: %v", err)
 	}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -138,7 +139,7 @@ func TestPreservedProfileObservationNativeCommandPublishesOnlyCompletedMetadata(
 			if fault == "short-output" || fault == "late-output" {
 				out = &preservedObservationOutput{short: fault == "short-output", late: fault == "late-output"}
 			}
-			code := runPreservedProfileInspectionDeadline(preservedCommandNativeArgs(ProfileBinding(in.Profile)), r, out, &diagnostic, until, discover)
+			code := runPreservedProfileInspectionDeadline(preservedCommandNativeArgs(profile.Binding(in.Profile)), r, out, &diagnostic, until, discover)
 			if fault == "exact" {
 				var reply preservedProfileObservationReply
 				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {
@@ -262,7 +263,7 @@ func TestPreservedProfileObservationNativeOriginalPipeDeadlines(t *testing.T) {
 			var diagnostic bytes.Buffer
 			fdsBefore, beforeErr := preservedDescriptors()
 			started := time.Now()
-			code := runPreservedProfileObservationDeadline(preservedCommandNativeArgs(ProfileBinding(in.Profile)), input, output, &diagnostic, started.Add(700*time.Millisecond))
+			code := runPreservedProfileObservationDeadline(preservedCommandNativeArgs(profile.Binding(in.Profile)), input, output, &diagnostic, started.Add(700*time.Millisecond))
 			elapsed := time.Since(started)
 			// The command closed every descriptor it opened, its stream
 			// duplicates included, and none it did not open; the originals
@@ -338,7 +339,7 @@ func TestPreservedProfileCommandTableTellsDiscoveryAndObservationApart(t *testin
 			r := &preservedTableInput{preservedCommandInput{Reader: bytes.NewReader(append(raw, '\n'))}}
 			var w preservedTableOutput
 			var diagnostic bytes.Buffer
-			code := Run(append([]string{c.command}, preservedCommandNativeArgs(ProfileBinding(in.Profile))...), r, &w, &diagnostic)
+			code := Run(append([]string{c.command}, preservedCommandNativeArgs(profile.Binding(in.Profile))...), r, &w, &diagnostic)
 			if c.confirmed {
 				var reply preservedProfileObservationReply
 				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {

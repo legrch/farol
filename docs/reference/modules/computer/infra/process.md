@@ -3,7 +3,7 @@
 ## Current product composition
 
 The packaged desktop host conditionally registers the root-scoped Shell producer
-through `modules/computer/infra/shell` and `boot/nativeruntime.go`. It requires compiled
+through `modules/computer/infra/shell` and `boot/computer.go`. It requires compiled
 support, resource/runtime qualification and mutation-capable profile storage.
 Version-1 profiles retain their readable Go route without Shell or migration;
 source Dev also retains the File route because it has no protected app bundle.

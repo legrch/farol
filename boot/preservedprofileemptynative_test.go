@@ -8,13 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/pkg/profile"
 
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
@@ -77,7 +79,7 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 			t.Fatal(err)
 		}
 	}
-	qualified, err := QualifyProfile(launch.Profile)
+	qualified, err := profile.Qualify(launch.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,13 +281,13 @@ func testPreservedEmptyPreparation(t *testing.T, retired bool) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			var oldChat NativeRoot
+			var oldChat profile.Root
 			var original map[string]emptyRecoveryFile
 			if err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(in), func(v preservedProfileInspection) error {
 				in.Selection = v.Plan.Selection
-				oldChat = NativeRoot(v.Chat)
+				oldChat = profile.Root(v.Chat)
 				var err error
-				original, err = emptyRecoveryArchiveFiles(ctx, NativeRoot(v.Chat))
+				original, err = emptyRecoveryArchiveFiles(ctx, profile.Root(v.Chat))
 				return err
 			}); err != nil {
 				t.Fatal(err)

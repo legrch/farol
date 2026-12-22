@@ -14,6 +14,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/boot"
+	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // The registered native desktop method set of each startup graph. A method that
@@ -22,6 +26,9 @@ import (
 // Electron host, provider, browser page or launched child process. The serve
 // path adds the Task catalogue, policy and settings methods; those are not
 // reachable through the exported runtime and are not claimed here.
+
+// nativeLaunch is the trusted launch the runtime composes.
+type nativeLaunch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
 
 func fixtureID(t *testing.T) string {
 	t.Helper()
@@ -37,7 +44,7 @@ func fixtureID(t *testing.T) string {
 // launchFixture creates a private profile root under the repository's
 // _output/tmp, which the native profile policy accepts, unlike a world-writable
 // system temp ancestor.
-func launchFixture(t *testing.T, mutations bool) boot.NativeLaunch {
+func launchFixture(t *testing.T, mutations bool) nativeLaunch {
 	t.Helper()
 	parent, err := filepath.Abs(filepath.Join("..", "..", "..", "_output", "tmp"))
 	if err != nil {
@@ -71,8 +78,8 @@ func launchFixture(t *testing.T, mutations bool) boot.NativeLaunch {
 	if err := syscall.Lstat(root, &stat); err != nil {
 		t.Fatal(err)
 	}
-	return boot.NativeLaunch{
-		Profile:    boot.ProfileBinding{ProfileID: fixtureID(t), Root: root, Device: uint64(stat.Dev), Inode: stat.Ino},
+	return nativeLaunch{
+		Profile:    profile.Binding{ProfileID: fixtureID(t), Root: root, Device: uint64(stat.Dev), Inode: stat.Ino},
 		OwnerID:    "owner",
 		ComputerID: fixtureID(t),
 		Home:       root,
@@ -80,7 +87,7 @@ func launchFixture(t *testing.T, mutations bool) boot.NativeLaunch {
 	}
 }
 
-func registeredMethods(t *testing.T, launch boot.NativeLaunch) []string {
+func registeredMethods(t *testing.T, launch nativeLaunch) []string {
 	t.Helper()
 	runtime, err := boot.NewNativeRuntime(context.Background(), launch, "startup-methods")
 	if err != nil {
@@ -109,16 +116,16 @@ func registeredMethods(t *testing.T, launch boot.NativeLaunch) []string {
 func TestRegisteredMethodSetMatchesTheGolden(t *testing.T) {
 	cases := []struct {
 		name   string
-		launch func(*testing.T) boot.NativeLaunch
+		launch func(*testing.T) nativeLaunch
 		want   []string
 	}{
-		{"launch without a host lifetime", func(t *testing.T) boot.NativeLaunch { return launchFixture(t, false) }, legacyMethods},
-		{"retiring session with settings mutations", func(t *testing.T) boot.NativeLaunch {
+		{"launch without a host lifetime", func(t *testing.T) nativeLaunch { return launchFixture(t, false) }, legacyMethods},
+		{"retiring session with settings mutations", func(t *testing.T) nativeLaunch {
 			launch := launchFixture(t, true)
 			launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "host-1", "child-1", true
 			return launch
 		}, retiringMethods},
-		{"fresh session with settings mutations", func(t *testing.T) boot.NativeLaunch {
+		{"fresh session with settings mutations", func(t *testing.T) nativeLaunch {
 			launch := launchFixture(t, true)
 			launch.StartupMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "fresh", "host-1", "child-1", true
 			return launch

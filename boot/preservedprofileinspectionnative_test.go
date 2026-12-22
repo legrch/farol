@@ -10,13 +10,15 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/pkg/profile"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
@@ -67,7 +69,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 	if err := unix.Lstat(root, &st); err != nil {
 		t.Fatal(err)
 	}
-	launch := NativeLaunch{Profile: ProfileBinding{ProfileID: freshEmptyRecoveryFixtureUUID(t), Root: root, Device: uint64(st.Dev), Inode: st.Ino}, OwnerID: "owner", ComputerID: freshEmptyRecoveryFixtureUUID(t), Home: base, StoreMode: "create", HostLifetimeID: "original-fixture-host", ChildLaunchID: "original-fixture-child", SettingsMutations: true}
+	launch := NativeLaunch{Profile: profile.Binding{ProfileID: freshEmptyRecoveryFixtureUUID(t), Root: root, Device: uint64(st.Dev), Inode: st.Ino}, OwnerID: "owner", ComputerID: freshEmptyRecoveryFixtureUUID(t), Home: base, StoreMode: "create", HostLifetimeID: "original-fixture-host", ChildLaunchID: "original-fixture-child", SettingsMutations: true}
 	runtime, err := NewNativeRuntime(context.Background(), launch, "original-generation")
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +156,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 	}
 	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	q, err := QualifyProfile(launch.Profile)
+	q, err := profile.Qualify(launch.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,11 +336,11 @@ func TestPreservedProfileNativePreparationArchivesUnknownWithoutOldRetirement(t 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var original map[string]emptyRecoveryFile
-	var oldChat NativeRoot
+	var oldChat profile.Root
 	if err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
-		oldChat = NativeRoot(v.Chat)
+		oldChat = profile.Root(v.Chat)
 		var err error
-		original, err = emptyRecoveryArchiveFiles(ctx, NativeRoot(v.Chat))
+		original, err = emptyRecoveryArchiveFiles(ctx, profile.Root(v.Chat))
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -403,14 +405,14 @@ func TestPreservedProfileNativeUnconfirmedInitiatingACKKeepsFence(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			var chat NativeRoot
+			var chat profile.Root
 			var original map[string]emptyRecoveryFile
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
-				chat = NativeRoot(v.Chat)
+				chat = profile.Root(v.Chat)
 				var err error
-				original, err = emptyRecoveryArchiveFiles(ctx, NativeRoot(v.Chat))
+				original, err = emptyRecoveryArchiveFiles(ctx, profile.Root(v.Chat))
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -439,7 +441,7 @@ func TestPreservedProfileNativeUnconfirmedInitiatingACKKeepsFence(t *testing.T) 
 				t.Fatal("lost permanent intent", err)
 			}
 			before := recoverySnapshot(t, in.Profile.Root)
-			unexpected, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: ProfileBinding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
+			unexpected, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: profile.Binding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
 			if unexpected != nil {
 				if closeErr := unexpected.Close(); closeErr != nil {
 					t.Error(closeErr)

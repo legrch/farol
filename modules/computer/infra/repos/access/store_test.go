@@ -893,3 +893,29 @@ func TestPublicationRefusalKindStaysARefusal(t *testing.T) {
 		t.Fatalf("nil publication refusal classified %v, want Unknown", got)
 	}
 }
+
+func TestOpenModeCreatesOnlyForCreateAndNeverFallsBack(t *testing.T) {
+	root, clock := privateAccessRoot(t), newClock()
+	open := func(mode string) error {
+		s, err := OpenMode(mode, root, testBinding, clock)
+		if err != nil {
+			if s != nil {
+				t.Fatal(mode, "a refused mode kept a store")
+			}
+			return err
+		}
+		return s.Close()
+	}
+	if open("open") == nil || open("") == nil {
+		t.Fatal("a missing store was created by opening it")
+	}
+	if err := open("create"); err != nil {
+		t.Fatal(err)
+	}
+	if open("create") == nil {
+		t.Fatal("create opened or replaced existing authority")
+	}
+	if err := open("open"); err != nil {
+		t.Fatal(err)
+	}
+}

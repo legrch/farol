@@ -25,6 +25,7 @@ import (
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -184,7 +185,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if _, err := nativeprocess.NewRootScopedPlatformStrategy(context.Background(), support, accessrepo.Clock{}); err != nil {
 		t.Fatal("native platform facts refused before any Shell admission", err)
 	}
-	q, err := QualifyProfile(f.Launch.Profile)
+	q, err := profile.Qualify(f.Launch.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}

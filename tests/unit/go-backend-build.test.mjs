@@ -268,7 +268,7 @@ async function fixture(options = {}) {
     "package main\n// committed production entry\n",
   );
   await fs.writeFile(
-    path.join(root, "boot/application.go"),
+    path.join(root, "boot/boot.go"),
     'package boot\nvar BuildID = "development"\n',
   );
   await fs.writeFile(path.join(root, "README.md"), "whole HEAD input\n");

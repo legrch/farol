@@ -2,7 +2,10 @@ package boot
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"io"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
@@ -11,11 +14,12 @@ import (
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
+	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
+	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
-	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
@@ -25,7 +29,6 @@ import (
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -37,14 +40,91 @@ import (
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	installcommand "github.com/legrch/farol/modules/release/command/install"
+	"github.com/legrch/farol/modules/release/command/launcher"
+	slotcommand "github.com/legrch/farol/modules/release/command/slot"
+	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 	"github.com/legrch/farol/modules/task/app/services/selection"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// NativeLaunch is the trusted launch with the Task and Shell selections it carries.
-type NativeLaunch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+// BuildID is set by the build via -ldflags; it cannot be overridden by a client.
+var BuildID = "development"
+
+// usage answers every argument no command owns.
+const usage = "usage: farol serve --profile <id>"
+
+func Serve(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
+	return serve(ctx, profileID, nil, in, out)
+}
+
+func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) error {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return err
+	}
+	generation := hex.EncodeToString(bytes[:])
+	tasks, err := taskMethods()
+	if err != nil {
+		return err
+	}
+	return launchcommand.Host(ctx, launch, generation, NewNativeRuntime, func(native map[string]desktop.Method) error {
+		methods, err := desktop.Merge(tasks, native)
+		if err != nil {
+			return errors.New("native_method_conflict")
+		}
+		server, err := desktop.New(desktop.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods})
+		if err != nil {
+			return err
+		}
+		return server.Serve(ctx, in, out)
+	})
+}
+
+// commandTable registers every command, serve included, by its exact first
+// argument. An entry with another stream signature is a plain forwarding
+// function that passes the same values on; no stream is wrapped.
+func commandTable() (cli.Table, error) {
+	return cli.NewTable(
+		launcher.New(releaseLauncher()),
+		updatercommand.NewClosed(releaseClosedHelper()),
+		updatercommand.NewLive(releaseLiveHelper()),
+		recoverycommand.NewDiscover(chatRecovery()),
+		recoverycommand.NewObserve(chatRecovery()),
+		recoverycommand.NewPreserve(chatRecovery()),
+		slotcommand.New(releaseSlot()),
+		recoverycommand.NewPrepare(chatRecovery()),
+		recoverycommand.NewInspect(chatRecovery()),
+		recoverycommand.NewInspectPrepared(chatRecovery()),
+		recoverycommand.NewPrepareInstalled(chatRecovery()),
+		inspectioncommand.NewState(chatInspection()),
+		inspectioncommand.NewTerminated(chatInspection()),
+		inspectioncommand.NewTerminal(chatInspection()),
+		installcommand.New(releaseInstall()),
+		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Serve: serve}),
+	)
+}
+
+// Run dispatches the exact first argument to its command; diagnostics never use
+// stdout. Anything else, and a table that cannot be built, answers with the
+// usage line and writes nothing to stdout.
+func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+	commands, err := commandTable()
+	if err != nil {
+		commands = cli.Table{}
+	}
+	return commands.Run(args, in, out, diagnostics, usage)
+}
+
+// decodeShellLaunch decodes the inherited Shell metadata against what the host
+// already fixed about this child.
+func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]) (*shellinfra.Config, error) {
+	return shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, ProfileID: launch.Profile.ProfileID, HostLifetimeID: launch.HostLifetimeID,
+		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, desktop.ValidID)
+}
 
 type NativeRuntime struct {
 	lifetime                 desktop.Lifetime
@@ -52,7 +132,7 @@ type NativeRuntime struct {
 	conversations            *ChatIngress
 	chatComputer             *relaydesktop.Adapter
 	results                  *results.Native
-	profile                  *QualifiedProfile
+	profile                  *profile.Qualified
 	store                    *accessrepo.Store
 	journal                  *chatrepo.Repository
 	chat                     *chatlifecycle.Service
@@ -75,185 +155,113 @@ type NativeRuntime struct {
 	codexRead                *selection.Service
 }
 
-func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation string) (*NativeRuntime, error) {
+// NewNativeRuntime composes the native application of one checked launch over
+// its qualified profile. A failed composition closes everything it built.
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (*NativeRuntime, error) {
 	if err := launch.Check(ctx, generation, desktop.ValidID); err != nil {
 		return nil, err
 	}
 	if err := recoverynative.RefusePending(launch.Profile); err != nil {
 		return nil, err
 	}
-	qualified, err := QualifyProfile(launch.Profile)
+	qualified, err := profile.Qualify(launch.Profile)
 	if err != nil {
 		return nil, err
 	}
 	runtime := &NativeRuntime{profile: qualified, lifetime: desktop.NewLifetime(ctx)}
-	lifetime := runtime.lifetime.Context()
-	fail := func(err error) (*NativeRuntime, error) { return nil, errors.Join(err, runtime.Close()) }
-	computer, chat, err := qualified.Roots()
+	if err := runtime.compose(ctx, launch, generation); err != nil {
+		return nil, errors.Join(err, runtime.Close())
+	}
+	return runtime, nil
+}
+
+// compose builds the owners in the order their custody requires. What a step
+// built stays in the runtime, so a later failure closes it.
+func (r *NativeRuntime) compose(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) error {
+	lifetime := r.lifetime.Context()
+	computer, chat, err := r.profile.Roots()
 	if err != nil {
-		return fail(err)
+		return err
 	}
-	binding := accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
-	if launch.StoreMode == "create" {
-		runtime.store, err = accessrepo.Create(computer.Path, binding, accessrepo.Clock{})
-	} else {
-		runtime.store, err = accessrepo.Open(computer.Path, binding, accessrepo.Clock{})
-	}
+	r.store, err = accessrepo.OpenMode(launch.StoreMode, computer.Path, accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, accessrepo.Clock{})
 	if err != nil {
-		return fail(err)
+		return err
 	}
-	if launch.StartupMode == "fresh" {
-		runtime.fresh, err = fresh.Acquire(ctx, chat, generation)
-		if err != nil {
-			return fail(err)
-		}
-		runtime.composeSession()
-		chat = runtime.fresh.Root()
-	}
-	journalRoot := chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
-	limits := chatrepo.Limits{Bytes: 1048576, Records: 4096}
-	if launch.StartupMode == "fresh" {
-		runtime.journal, err = chatrepo.New(ctx, journalRoot, limits)
-	} else if launch.HostLifetimeID != "" {
-		err = runtime.composeHandoff(ctx, launch, generation, chat, journalRoot, limits)
-	} else {
-		// Legacy/test launch without an exact host lifetime can create only the
-		// original strict owner. It receives no retirement or successor capability.
-		runtime.journal, err = chatrepo.New(ctx, journalRoot, limits)
-	}
+	r.fresh, chat, err = fresh.Start(ctx, launch.StartupMode, chat, generation)
 	if err != nil {
-		return fail(err)
+		return err
 	}
-	if _, _, err := qualified.Roots(); err != nil {
-		return fail(err)
+	r.composeSession()
+	err = r.composeJournal(ctx, launch, generation, chat)
+	if err != nil {
+		return err
+	}
+	if _, _, err := r.profile.Roots(); err != nil {
+		return err
 	}
 	scope := chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
-	resultsMode := launch.StoreMode
-	if runtime.fresh != nil {
-		resultsMode = "create"
-	}
-	err = runtime.composeChat(ctx, lifetime, launch, chat, scope, peer, resultsMode)
+	err = r.composeChat(ctx, lifetime, launch, chat, scope, peer, r.fresh.StoreMode(launch.StoreMode))
 	if err != nil {
-		return fail(err)
+		return err
 	}
-	fileOwners, err := filesystem.NewPolicies(launch.Home, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode))
+	files, err := r.composeComputer(lifetime, launch, computer, peer)
 	if err != nil {
-		return fail(err)
+		return err
 	}
-	runtime.ingress, err = newComputerIngress(runtime.store, runtime.chat, fileOwners, wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}, launch.OwnerID, launch.ComputerID)
+	err = launch.Settings(func() error { return r.composeSettings(ctx, lifetime, launch, computer, peer, files) })
 	if err != nil {
-		return fail(err)
+		return err
 	}
-	connectorJournal, err := accessrepo.NewConnectorJournal(runtime.store)
+	err = r.composeHistory(lifetime, launch, scope, chat)
 	if err != nil {
-		return fail(err)
+		return err
 	}
-	runtime.connector, err = newComputerConnector(lifetime, runtime.ingress, connectorJournal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerport.ConnectorTransport, error) {
+	r.composeCodexRead(lifetime, launch.CodexRead)
+	return r.fresh.Reverify()
+}
+
+// composeComputer builds the root's file owners, ingress, connector, the Stop
+// and connection check owners and the one Chat/Computer join.
+func (r *NativeRuntime) composeComputer(lifetime context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], computer profile.Root, peer wire.Context) (*filesystem.Policies, error) {
+	files, err := filesystem.NewPolicies(launch.Home, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode))
+	if err != nil {
+		return nil, err
+	}
+	r.ingress, err = newComputerIngress(r.store, r.chat, files, peer, launch.OwnerID, launch.ComputerID)
+	if err != nil {
+		return nil, err
+	}
+	journal, err := accessrepo.NewConnectorJournal(r.store)
+	if err != nil {
+		return nil, err
+	}
+	r.connector, err = newComputerConnector(lifetime, r.ingress, journal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerport.ConnectorTransport, error) {
 		listener, err := desktop.StartConnector(ctx, binding, methods)
 		return connectordesktop.NewListener(listener), err
-	}, runtime.store, runtime.store)
+	}, r.store, r.store)
 	if err != nil {
-		return fail(err)
+		return nil, err
 	}
 	// Root-selected Go owner and native boot reader. No renderer can construct
 	// a Stop admission; an unqualified empty host lifetime fails closed.
-	runtime.ingress.stopOwner = connectorsvc.NewOriginalStopOwner(
-		runtime.store, nativeboot.New(), runtime.connector,
+	r.ingress.stopOwner = connectorsvc.NewOriginalStopOwner(
+		r.store, nativeboot.New(), r.connector,
 		connectorsvc.StopScope{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID,
-			ComputerID: launch.ComputerID, BackendGeneration: generation,
+			ComputerID: launch.ComputerID, BackendGeneration: peer.BackendGeneration,
 			HostLifetimeID: launch.HostLifetimeID},
 	)
 	// One Go owner for the explicitly clicked connection check. It shares
 	// the existing Access Store lifetime lock and native connector instance;
 	// no startup/browser Send is performed by composition.
-	runtime.ingress.checkOwner = connectorsvc.NewConnectionCheckOwner(
-		runtime.store, runtime.connector, connectorsvc.ConnectionCheckScope{
+	r.ingress.checkOwner = connectorsvc.NewConnectionCheckOwner(
+		r.store, r.connector, connectorsvc.ConnectionCheckScope{
 			ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID,
 			ComputerID: launch.ComputerID,
 		},
 	)
-	runtime.chatComputer, err = NewChatComputerIngress(runtime.conversations, runtime.ingress)
-	if err != nil {
-		return fail(err)
-	}
-	if launch.SettingsMutations {
-		runtime.mutationStore, err = mutationrepo.New(ctx, mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
-		if err != nil {
-			return fail(err)
-		}
-		if runtime.fresh != nil {
-			runtime.historicalProcessUnknown, err = runtime.mutationStore.InspectFreshProcesses(ctx, mutationrepo.SettledSelection{OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID})
-			if err != nil {
-				return fail(errors.Join(errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED"), err))
-			}
-		}
-		// The baseline is captured under the original writer before any runtime
-		// methods are exposed. Failure withholds only the optional self-test.
-		stageBaseline, stageErr := runtime.mutationStore.InspectStagingProcesses(ctx, mutationrepo.SettledSelection{OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID})
-		if stageErr != nil {
-			stageBaseline = false
-		}
-		runtime.stageOwner, err = stageinfra.New(qualified.retained())
-		if err != nil {
-			return fail(err)
-		}
-		runtime.mutations, err = settingsMutations(runtime.ingress, computerport.RelayMutations{Repository: runtime.mutationStore, Native: fileOwners, Digester: filesystem.Digester{}})
-		if err != nil {
-			return fail(err)
-		}
-		_, _ = runtime.mutations.SelfTest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: stageBaseline, Owner: runtime.stageOwner, Lifetime: lifetime})
-		runtime.settingsStore, err = settingsdesktop.NewExchange(lifetime, peer)
-		if err != nil {
-			return fail(err)
-		}
-		runtime.settingsDelivery, err = runtime.mutations.Delivery(runtime.settingsStore)
-		if err != nil {
-			return fail(err)
-		}
-		if _, _, err := qualified.Roots(); err != nil {
-			return fail(err)
-		}
-		// External MCP and Settings share the same mutation journal, native owner,
-		// retained attempt map and retirement fence. No second executor is opened.
-		runtime.ingress.mutations = runtime.mutations
-		if launch.Shell != nil {
-			// Unsupported or changed native support withholds only Shell. The
-			// established file Computer keeps its own independently valid route.
-			factory, shellErr := shellinfra.New(lifetime, *launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
-			if shellErr == nil {
-				runtime.ingress.processes = factory.Select
-			}
-		}
-	}
-	if runtime.retirement != nil || runtime.fresh != nil {
-		err = runtime.composeHistoryAuthority(lifetime, launch, scope, qualified)
-		if err != nil {
-			return fail(err)
-		}
-		if launch.StoreMode == "create" || runtime.fresh != nil {
-			err = runtime.composeEmptyHistory(scope)
-		} else {
-			err = runtime.composeRecordedHistory()
-		}
-		if err != nil {
-			return fail(err)
-		}
-		err = runtime.composeRetiredArchive(launch, scope, chat)
-		if err != nil {
-			return fail(err)
-		}
-	}
-	if launch.CodexRead != nil {
-		runtime.selectNativeCodexRead(lifetime, *launch.CodexRead)
-		runtime.ingress.codexRead = selectedRead(launch.CodexRead.HostID, selectedthread.ReaderFunc(runtime.ReadSelectedCodex))
-	}
-	if runtime.fresh != nil {
-		if err := runtime.fresh.Verify(); err != nil {
-			return fail(err)
-		}
-	}
-	return runtime, nil
+	r.chatComputer, err = NewChatComputerIngress(r.conversations, r.ingress)
+	return files, err
 }
 
 // Close releases only this lifetime's descriptors once. It neither unlinks a
@@ -262,10 +270,9 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 // Previous-session successors retain their receipt/ACK/terminal requirements.
 // Fresh admission qualifies new owners separately and never reopens this session.
 // The order spans Task, Computer and Chat, so it stays with the runtime.
-func (r *NativeRuntime) Close() error {
-	if r == nil {
-		return nil
-	}
+func (r *NativeRuntime) Close() error { return desktop.Owned(r, (*NativeRuntime).release)() }
+
+func (r *NativeRuntime) release() error {
 	return r.lifetime.Close(
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
@@ -290,7 +297,7 @@ func (r *NativeRuntime) Close() error {
 		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close),
 		desktop.Owned(r.handoffRepo, (*handoffrepo.Repository).Close),
 		desktop.Owned(r.fresh, (*fresh.Session).Close),
-		desktop.Owned(r.profile, (*QualifiedProfile).Close),
+		desktop.Owned(r.profile, (*profile.Qualified).Close),
 	)
 }
 
@@ -339,25 +346,17 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.Clean
 	return origin, nil
 }
 
-// drainSession is the same sequence for a fresh session, which publishes no
-// receipt of its retirement.
-func (r *NativeRuntime) drainSession(ctx context.Context) error {
-	_, err := r.freezeForRetirement(ctx)
-	return err
-}
-
-func (r *NativeRuntime) retirementMethods() map[string]desktop.Method {
-	return retirementdesktop.Methods(r.retirement)
-}
-
-func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
-	return sessiondesktop.Methods(r.session, r.historicalProcessUnknown)
-}
-
+// Methods is the runtime's whole method set, offered only while it is open and
+// holds every owner the set needs.
 func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
-	if r == nil || r.lifetime.Closed() || r.ingress == nil || r.browser == nil || r.conversations == nil || r.chatComputer == nil {
-		return nil, errors.New("native_runtime_unavailable")
-	}
+	return launchcommand.Offer(r, (*NativeRuntime).ready, (*NativeRuntime).methods)
+}
+
+func (r *NativeRuntime) ready() bool {
+	return !r.lifetime.Closed() && r.ingress != nil && r.browser != nil && r.conversations != nil && r.chatComputer != nil
+}
+
+func (r *NativeRuntime) methods() (map[string]desktop.Method, error) {
 	// Every set is conflict-checked against every other, history and the retired
 	// archive included. The owner engine is reachable only through Go delivery
 	// policy: there is no second public edit/ACK path around durable pending

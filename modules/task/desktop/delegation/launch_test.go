@@ -50,3 +50,17 @@ func TestDecodeReadLaunchRefusesOtherHostsAndUncanonicalParents(t *testing.T) {
 		}
 	}
 }
+
+func TestReadLaunchComposesOnlyASelection(t *testing.T) {
+	var composed []ReadLaunch
+	compose := func(read ReadLaunch) { composed = append(composed, read) }
+	(*ReadLaunch)(nil).Compose(compose)
+	if composed != nil {
+		t.Fatal("an absent selection composed a read", composed)
+	}
+	selected := ReadLaunch{HostID: "codex", TrustedTemp: "/private/temp"}
+	selected.Compose(compose)
+	if len(composed) != 1 || composed[0] != selected {
+		t.Fatal("selection lost", composed)
+	}
+}

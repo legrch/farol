@@ -13,6 +13,7 @@ import (
 	"time"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Actual built CLI children through the TypeScript adapter, private filesystem
@@ -97,9 +98,9 @@ func TestNativePreservedProfileDiscoveryWithBuiltCore(t *testing.T) {
 				Schema   string                              `json:"schema"`
 				Input    preservedProfileInspectionInput     `json:"input"`
 				Expected chatport.PreservedRecoverySelection `json:"expected"`
-				Profile  ProfileBinding                      `json:"profile"`
+				Profile  profile.Binding                     `json:"profile"`
 				Home     string                              `json:"home"`
-			}{"farol.preserved-discovery-native/1", selected, in.Selection, ProfileBinding(in.Profile), base}
+			}{"farol.preserved-discovery-native/1", selected, in.Selection, profile.Binding(in.Profile), base}
 			raw, err := json.Marshal(fixture)
 			if err != nil {
 				t.Fatal(err)
