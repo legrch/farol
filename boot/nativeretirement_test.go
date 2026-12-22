@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1343,5 +1344,366 @@ func TestNativeLaunchWithoutHostLifetimeHasNoHandoffOrHistory(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, "chat", "chat-handoff.claim")); !os.IsNotExist(err) {
 		t.Fatal("legacy launch claimed the handoff", err)
+	}
+}
+
+// startProbe is a start context that sees which module constructor consults
+// it. It records the start as a trace and can act on, or end, exactly one
+// step, so a step with no file of its own to damage still has a position
+// without a production seam. The constructors are named by package and
+// function, which a move of the composition keeps.
+type startProbe struct {
+	context.Context
+	root   string
+	cancel string // the step whose consultations are answered as cancelled
+	on     string // the step whose first consultation runs act
+	act    func()
+	seen   map[string]bool
+	trace  []string
+}
+
+// startSteps names each constructor's trace entry and function.
+var startSteps = map[string]string{
+	"fresh claim":      "modules/chat/infra/native/fresh.Start",
+	"handoff store":    "modules/chat/infra/repos/handoff.New",
+	"handoff open":     "modules/chat/app/services/handoff.(*Service).Open",
+	"journal":          "modules/chat/infra/repos/lifecycle.New",
+	"results":          "modules/chat/infra/result.NewNative",
+	"chat lifecycle":   "modules/chat/app/services/lifecycle.New",
+	"mutation store":   "modules/computer/infra/repos/mutation.New",
+	"mutation history": "modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
+	"staging baseline": "modules/computer/infra/repos/mutation.(*Repository).StagingBaseline",
+}
+
+func newStartProbe(root string) *startProbe {
+	return &startProbe{Context: context.Background(), root: root, seen: map[string]bool{}}
+}
+
+// ignore keeps the files the profile already holds out of the trace.
+func (p *startProbe) ignore(t *testing.T) {
+	t.Helper()
+	for _, name := range stateFiles(t, p.root) {
+		p.seen[name] = true
+	}
+}
+
+// Done is nil, so no context derived from the probe watches it.
+func (p *startProbe) Done() <-chan struct{} { return nil }
+
+func (p *startProbe) Err() error {
+	var pcs [64]uintptr
+	frames := goruntime.CallersFrames(pcs[:goruntime.Callers(2, pcs[:])])
+	var stack []string
+	for {
+		frame, more := frames.Next()
+		for step, function := range startSteps {
+			if strings.HasSuffix(frame.Function, "/"+function) {
+				stack = append(stack, step)
+			}
+		}
+		if !more {
+			break
+		}
+	}
+	p.files()
+	cancelled := false
+	for _, step := range slices.Backward(stack) {
+		if !p.seen[step] {
+			p.seen[step] = true
+			p.trace = append(p.trace, step)
+			if step == p.on {
+				p.act()
+			}
+		}
+		cancelled = cancelled || step == p.cancel
+	}
+	if cancelled {
+		return context.Canceled
+	}
+	return nil
+}
+
+// files appends what appeared under the profile since the last look. It runs
+// inside the composition, so it reports nothing and ignores a vanished entry.
+func (p *startProbe) files() {
+	var found []string
+	_ = filepath.WalkDir(p.root, func(path string, entry os.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			if name, err := filepath.Rel(p.root, path); err == nil && !p.seen[name] {
+				found = append(found, stateName(name))
+				p.seen[name] = true
+			}
+		}
+		return nil
+	})
+	slices.Sort(found)
+	p.trace = append(p.trace, slices.Compact(found)...)
+}
+
+// stateName hides the per-run parts of a state file's path.
+func stateName(name string) string {
+	parts := strings.Split(name, string(filepath.Separator))
+	for i, part := range parts {
+		if i < len(parts)-1 && strings.HasPrefix(part, "fresh-") {
+			parts[i] = "fresh-*"
+		}
+		if strings.HasSuffix(part, ".tmp") {
+			parts[i] = "*.tmp"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+func stateFiles(t *testing.T, root string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		name, err := filepath.Rel(root, path)
+		out = append(out, name)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// emptyProfileLaunch is a first-provisioning launch with Settings mutations
+// over a never-used profile beside the seed's own.
+func emptyProfileLaunch(t *testing.T, seed NativeLaunch) NativeLaunch {
+	t.Helper()
+	root, err := os.MkdirTemp(filepath.Dir(seed.Profile.Root), "retirement-empty-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if !t.Failed() {
+			_ = os.RemoveAll(root)
+		}
+	})
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, child := range []string{"computer", "chat", "task", filepath.Join("computer", "mutations")} {
+		if err := os.Mkdir(filepath.Join(root, child), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(root, &st); err != nil {
+		t.Fatal(err)
+	}
+	launch := seed
+	launch.Profile.ProfileID, launch.ComputerID = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
+	launch.Profile.Root, launch.Home, launch.Profile.Device, launch.Profile.Inode = root, root, uint64(st.Dev), st.Ino
+	launch.SettingsMutations = true
+	return launch
+}
+
+// startTraceSeed warms the process once, so later descriptor counts compare
+// only what one composition owns.
+func startTraceSeed(t *testing.T) NativeLaunch {
+	t.Helper()
+	seed, warm := retirementStorageFixture(t, true)
+	if err := warm.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return seed
+}
+
+// requireOwnedRoutes requires the two routes with no other sign of their
+// wiring to reach the owner the start composed: without one, each refuses
+// every request as an unavailable store.
+func requireOwnedRoutes(t *testing.T, runtime *NativeRuntime) {
+	t.Helper()
+	methods, err := runtime.Methods()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The check of an unknown operation is refused by the owner itself.
+	for _, want := range []struct{ name, body, status, code string }{
+		{"computer.stop.status", `{}`, "ok", ""},
+		{"computer.check.observe", `{"operationId":"00000000-0000-4000-8000-000000000003"}`, "refused", "computer_connection_check_refused"},
+	} {
+		out, err := methods[want.name].Handle(context.Background(), desktop.Request{Body: []byte(want.body)})
+		if err != nil || out.Status != want.status || out.Code != want.code {
+			t.Error(want.name, out, err)
+		}
+	}
+}
+
+// The start of a host launch and of a fresh session, as the constructors and
+// their state files appear. The order is the custody order: a move that
+// changes it has to change this trace.
+func TestNativeRuntimeStartOpensItsOwnersInCustodyOrder(t *testing.T) {
+	seed := startTraceSeed(t)
+	for name, want := range map[string][]string{
+		"host": {
+			"computer/computer-access.json", "computer/computer-access.lock",
+			"handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim",
+			"results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json",
+			"mutation store", "computer/.mutation-writer.lock", "staging baseline",
+		},
+		"fresh": {
+			"computer/computer-access.json", "computer/computer-access.lock",
+			"fresh claim", "chat/fresh-session.claim", "journal", "chat/fresh-*/chat/chat-lifecycle.claim",
+			"results", "chat/fresh-*/chat/chat-results/chat-results.claim", "chat lifecycle", "chat/fresh-*/chat/chat-lifecycle.json",
+			"mutation store", "computer/.mutation-writer.lock", "mutation history", "staging baseline",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launch := emptyProfileLaunch(t, seed)
+			// A fresh session admits no selected Codex read.
+			if name == "fresh" {
+				launch.StartupMode = "fresh"
+			} else {
+				launch.CodexRead = &NativeCodexReadSelection{HostID: "codex", TrustedTemp: filepath.Join(launch.Profile.Root, "tmp")}
+			}
+			probe := newStartProbe(launch.Profile.Root)
+			probe.ignore(t)
+			before := openDescriptors()
+			composed, err := NewNativeRuntime(probe, launch, "generation-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			probe.files()
+			requireOwnedRoutes(t, composed)
+			// The selected read and its offer to the connector, only when selected.
+			if selected := launch.CodexRead != nil; (composed.codexRead != nil) != selected || (composed.ingress.codexRead != nil) != selected {
+				t.Error("selected Codex read", selected, composed.codexRead, composed.ingress.codexRead)
+			}
+			if err := composed.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if after := openDescriptors(); after != before {
+				t.Fatalf("descriptors %d -> %d", before, after)
+			}
+			if !slices.Equal(probe.trace, want) {
+				t.Fatalf("start trace:\n%q", probe.trace)
+			}
+		})
+	}
+}
+
+// A start that fails at any step releases every owner an earlier step opened,
+// opens nothing later and reports that step's own failure. Where two steps
+// are damaged at once, the reported one is the step that runs first.
+func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testing.T) {
+	seed := startTraceSeed(t)
+	chmod := func(t *testing.T, launch NativeLaunch, child string) {
+		if err := os.Chmod(filepath.Join(launch.Profile.Root, child), 0750); err != nil {
+			t.Error(err)
+		}
+	}
+	write := func(t *testing.T, path, data string, mode os.FileMode) {
+		if err := os.WriteFile(path, []byte(data), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending := func(t *testing.T, launch NativeLaunch) {
+		write(t, recoverynative.PendingPath(launch.Profile.Root), "{}", 0600)
+	}
+	fresh := func(launch *NativeLaunch) { launch.StartupMode = "fresh" }
+	loseClaim := func(t *testing.T, launch NativeLaunch) func() {
+		return func() {
+			claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+			if err := os.Rename(claim, claim+".retained"); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	for name, row := range map[string]struct {
+		fault func(*testing.T, *NativeLaunch, *startProbe)
+		want  string
+		trace []string
+	}{
+		"launch-before-pending-recovery": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			launch.OwnerID = ""
+			pending(t, *launch)
+		}, want: "PROFILE_BINDING_INVALID"},
+		"pending-recovery-before-profile": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			pending(t, *launch)
+			chmod(t, *launch, "chat")
+		}, want: "CHAT_HANDOFF_REFUSED"},
+		"profile-before-access-store": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			chmod(t, *launch, "task")
+			launch.StoreMode = "open"
+		}, want: "PROFILE_ROOT_REFUSED"},
+		"access-store-before-fresh-claim": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			fresh(launch)
+			launch.StoreMode = "open"
+			write(t, filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.claim"), "", 0644)
+		}, want: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)", trace: []string{"computer/computer-access.lock"}},
+		"fresh-claim": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			fresh(launch)
+			write(t, filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.claim"), "", 0644)
+		}, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim"}},
+		"fresh-journal": {fault: func(t *testing.T, launch *NativeLaunch, probe *startProbe) {
+			fresh(launch)
+			probe.cancel = "journal"
+		}, want: "CHAT_JOURNAL_CANCELLED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim", "journal"}},
+		"handoff-store": {fault: func(_ *testing.T, _ *NativeLaunch, probe *startProbe) { probe.cancel = "handoff store" }, want: "CHAT_HANDOFF_STORE_CANCELLED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store"}},
+		// The handoff store is recorded before it opens the journal.
+		"handoff-open": {fault: func(_ *testing.T, _ *NativeLaunch, probe *startProbe) { probe.cancel = "journal" }, want: "CHAT_JOURNAL_CANCELLED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal"}},
+		"profile-recheck-after-journal": {fault: func(t *testing.T, launch *NativeLaunch, probe *startProbe) {
+			probe.on, probe.act = "journal", func() { chmod(t, *launch, "task") }
+		}, want: "PROFILE_ROOT_REFUSED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim"}},
+		"results": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			write(t, filepath.Join(launch.Profile.Root, "chat", "chat-results"), "", 0600)
+		}, want: "CHAT_RESULT_STORAGE_REFUSED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results"}},
+		"chat-lifecycle": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			write(t, filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"), "{}", 0600)
+		}, want: "CHAT_LIFECYCLE_UNSETTLED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle"}},
+		"file-policies": {fault: func(_ *testing.T, launch *NativeLaunch, _ *startProbe) {
+			launch.Home = filepath.Join(launch.Profile.Root, `back\slash`)
+		}, want: "WORKSPACE_INVALID_REQUEST (native-workspace)", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json"}},
+		"mutation-store": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			if err := os.Remove(filepath.Join(launch.Profile.Root, "computer", "mutations")); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "COMPUTER_MUTATION_STORE_UNAVAILABLE", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json", "mutation store"}},
+		"mutation-history": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
+			fresh(launch)
+			write(t, filepath.Join(launch.Profile.Root, "computer", "mutations", strings.Repeat("a", 64)+".json"), "{}", 0600)
+		}, want: "FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED\nCOMPUTER_MUTATION_STORE_NOT_PRESERVED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim", "journal", "chat/fresh-*/chat/chat-lifecycle.claim", "results", "chat/fresh-*/chat/chat-results/chat-results.claim", "chat lifecycle", "chat/fresh-*/chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock", "mutation history"}},
+		"profile-recheck-after-settings": {fault: func(t *testing.T, launch *NativeLaunch, probe *startProbe) {
+			probe.on, probe.act = "staging baseline", func() { chmod(t, *launch, "task") }
+		}, want: "PROFILE_ROOT_REFUSED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock", "staging baseline"}},
+		"claim-lost-during-settings": {fault: func(t *testing.T, launch *NativeLaunch, probe *startProbe) {
+			fresh(launch)
+			probe.on, probe.act = "staging baseline", loseClaim(t, *launch)
+		}, want: "FRESH_SESSION_CLAIM_UNCONFIRMED\nFRESH_SESSION_CLAIM_UNCONFIRMED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim", "journal", "chat/fresh-*/chat/chat-lifecycle.claim", "results", "chat/fresh-*/chat/chat-results/chat-results.claim", "chat lifecycle", "chat/fresh-*/chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock", "mutation history", "staging baseline", "chat/fresh-session.claim.retained"}},
+		"claim-lost-without-settings": {fault: func(t *testing.T, launch *NativeLaunch, probe *startProbe) {
+			fresh(launch)
+			launch.SettingsMutations = false
+			probe.on, probe.act = "chat lifecycle", loseClaim(t, *launch)
+		}, want: "FRESH_SESSION_CLAIM_UNCONFIRMED\nFRESH_SESSION_CLAIM_UNCONFIRMED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim", "journal", "chat/fresh-*/chat/chat-lifecycle.claim", "results", "chat/fresh-*/chat/chat-results/chat-results.claim", "chat lifecycle", "chat/fresh-session.claim.retained", "chat/fresh-*/chat/chat-lifecycle.json"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launch := emptyProfileLaunch(t, seed)
+			probe := newStartProbe(launch.Profile.Root)
+			row.fault(t, &launch, probe)
+			probe.ignore(t)
+			before := openDescriptors()
+			failed, err := NewNativeRuntime(probe, launch, "generation-1")
+			if failed != nil {
+				_ = failed.Close()
+				t.Fatalf("faulted start admitted: %q", probe.trace)
+			}
+			probe.files()
+			if err == nil || err.Error() != row.want {
+				t.Errorf("failure %q", err)
+			}
+			if !slices.Equal(probe.trace, row.trace) {
+				t.Errorf("trace %q", probe.trace)
+			}
+			if after := openDescriptors(); after != before {
+				t.Errorf("descriptors %d -> %d after %v", before, after, err)
+			}
+		})
 	}
 }
