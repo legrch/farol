@@ -15,23 +15,16 @@ type SelectedAccountSource interface {
 	WithSelected(context.Context, inference.Selection, func(chatport.AccountObservation) error) error
 }
 
-// ConsentGrant is the retained private account grant the fence checks under.
-// Present reports a typed nil grant, which is an absent one.
-type ConsentGrant interface {
-	chatport.AccountGrant
-	Present() bool
-}
-
 // ConsentFence adapts the existing private Chat account grant, without minting
 // grants from token scopes or treating Computer renewal as OAuth consent.
 type ConsentFence struct {
-	grant     ConsentGrant
+	grant     chatport.ConsentGrant
 	scope     chatport.AccountScope
 	selection inference.Selection
 	source    SelectedAccountSource
 }
 
-func NewConsentFence(grant ConsentGrant, scope chatport.AccountScope, selected inference.Selection, source SelectedAccountSource) (*ConsentFence, error) {
+func NewConsentFence(grant chatport.ConsentGrant, scope chatport.AccountScope, selected inference.Selection, source SelectedAccountSource) (*ConsentFence, error) {
 	if grant == nil || !grant.Present() || source == nil || !inference.ValidSelection(selected) || scope.ProfileID == "" || scope.BackendGeneration == "" || scope.OwnerID == "" || scope.SessionID == "" {
 		return nil, inference.Invalid
 	}

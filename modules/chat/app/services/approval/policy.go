@@ -251,3 +251,5 @@ func (g *Grant) WithCurrent(ctx context.Context, scope port.AccountScope, approv
 	}
 	return nil
 }
+
+var _ port.ConsentGrant = (*Grant)(nil)
