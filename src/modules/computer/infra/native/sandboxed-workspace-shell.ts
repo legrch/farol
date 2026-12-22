@@ -760,13 +760,14 @@ export class SandboxedWorkspaceShell {
             try {
               process.kill(-child.pid, 0);
             } catch (error) {
-              if (
-                !record.signalRefused &&
-                (error as NodeJS.ErrnoException).code === "ESRCH"
-              ) {
+              const { code } = error as NodeJS.ErrnoException;
+              if (!record.signalRefused && code === "ESRCH") {
                 record.groupCleanup = "confirmed";
               }
-              break;
+              // macOS answers EPERM for a group whose last members ended but
+              // are not reaped yet. That proves nothing, so ask again; only a
+              // group that is gone is confirmed.
+              if (code !== "EPERM") break;
             }
             await new Promise((resolve) => setTimeout(resolve, 50));
           }
