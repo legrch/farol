@@ -45,8 +45,9 @@ func publicationUnknown(cause error) error {
 	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "authority-store"), cause)
 }
 
-// committedUnknown is for a failure after Admit returned success: the
-// participant is committed whatever the cause says, so it is always unknown.
+// committedUnknown is for a failure after the Store reported a participant
+// publication or withdrawal committed: the write stands whatever the cause
+// says, so it is always unknown.
 func committedUnknown(cause error) error {
 	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "authority-store"), cause)
 }
@@ -194,11 +195,20 @@ func (r *ConnectorJournal) WithdrawConnector(ctx context.Context, id string) err
 	if err = r.store.RevokeParticipant(ctx, before.Revision, id); err != nil {
 		return err
 	}
+	// From here the revocation has committed: every failure is unknown.
+	if err = r.readWithdrawal(ctx, before.Revision+1, id); err != nil {
+		return committedUnknown(err)
+	}
+	return nil
+}
+
+// readWithdrawal reads back a committed revocation at its exact revision.
+func (r *ConnectorJournal) readWithdrawal(ctx context.Context, revision uint64, id string) error {
 	after, err := r.store.Status(ctx)
 	if err != nil {
 		return err
 	}
-	if after.Revision != before.Revision+1 {
+	if after.Revision != revision {
 		return unavailable()
 	}
 	return r.store.WithSnapshot(ctx, id, func(v port.AccessSnapshot) error {

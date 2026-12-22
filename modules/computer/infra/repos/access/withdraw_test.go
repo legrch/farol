@@ -2,10 +2,14 @@ package access
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	stop "github.com/legrch/farol/modules/computer/domain/journal"
+	"golang.org/x/sys/unix"
 )
 
 // NATIVE TESTS: NOT RUN in the bounded connector writer task. These use the
@@ -53,5 +57,34 @@ func TestNativeConnectorJournalOriginalPublicationAndWithdrawal(t *testing.T) {
 	}
 	if out, err := r.PublishConnector(context.Background(), connectorInput(f)); err == nil || out.OriginalPublished {
 		t.Fatal("revoked participant restored")
+	}
+}
+
+// The original Stop withdrawal commits before it can notice that its caller is
+// gone. That is unknown, never a refusal, and the one withdrawal is consumed.
+func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T) {
+	f := fixtureState(t)
+	owner := publishedOwner(t, f)
+	original := admittedStop(t, f, 1)
+	entry, _ := f.store.stops.Find(original.OperationID)
+	entry.Phase = stop.StopEffectIntent
+	if err := f.store.AdvanceStop(context.Background(), original.OperationID, entry); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	commits := 0
+	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
+	_, err := owner.WithdrawOriginalStop(ctx, connectorsvc.WithdrawOriginalStopCommand{ParentID: original.OperationID})
+	requireUnknownAtTheDesktop(t, err)
+	var first *authority.Failure
+	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || !errors.Is(err, stop.ErrStopUnknown) {
+		t.Fatal("missing publication code or Stop cause", err)
+	}
+	if !f.store.current.Participants[f.participant.ParticipantID].Revoked || !f.store.poisoned {
+		t.Fatal("committed withdrawal or its fence was lost")
+	}
+	if _, err = owner.WithdrawOriginalStop(context.Background(), connectorsvc.WithdrawOriginalStopCommand{ParentID: original.OperationID}); err == nil || commits != 1 {
+		t.Fatal("original withdrawal was repeated", err, commits)
 	}
 }
