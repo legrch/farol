@@ -147,3 +147,101 @@ func TestReadPipeReportsACloseFailure(t *testing.T) {
 		t.Fatal("close failure not reported", err)
 	}
 }
+
+// open reports whether fd names an open descriptor.
+func open(fd int) bool { return syscall.Fstat(fd, &syscall.Stat_t{}) == nil }
+
+func closeOnExec(t *testing.T, fd int) bool {
+	t.Helper()
+	flags, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0)
+	if errno != 0 {
+		t.Fatal(errno)
+	}
+	return flags&syscall.FD_CLOEXEC != 0
+}
+
+// A claimed descriptor stays open and close-on-exec until its one read, which
+// releases it; a later read or close touches no number.
+func TestClaimReadsOnceAndReleases(t *testing.T) {
+	for _, socket := range []bool{false, true} {
+		fd, writer := pipeWriter(t, socket)
+		pipe, err := Claim(fd, "test-pipe")
+		if err != nil || !open(fd) || !closeOnExec(t, fd) {
+			t.Fatal("inherited stream not claimed", socket, err)
+		}
+		written := send(writer, []byte("payload"))
+		data, err := pipe.Read(time.Now().Add(2*time.Second), 64)
+		if writeErr := <-written; err != nil || writeErr != nil || string(data) != "payload" || open(fd) {
+			t.Fatal("claimed stream not read and released", socket, err, writeErr)
+		}
+		if data, err := pipe.Read(time.Now().Add(time.Second), 64); data != nil || err != io.ErrClosedPipe {
+			t.Fatal("released pipe read again", err)
+		}
+		if err := pipe.Close(); err != nil {
+			t.Fatal("close after read", err)
+		}
+	}
+}
+
+func TestClaimCloseReleasesUnreadOnce(t *testing.T) {
+	fd, writer := pipeWriter(t, false)
+	defer writer.Close()
+	pipe, err := Claim(fd, "test-pipe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pipe.Close(); err != nil || open(fd) {
+		t.Fatal("claimed stream not released", err)
+	}
+	if err := pipe.Close(); err != nil {
+		t.Fatal("second close", err)
+	}
+	if data, err := pipe.Read(time.Now().Add(time.Second), 8); data != nil || err != io.ErrClosedPipe {
+		t.Fatal("closed pipe read", err)
+	}
+}
+
+// A descriptor this process opened carries close-on-exec, so its number was
+// not inherited: it is refused and left as it is. A closed number is refused.
+func TestClaimRefusesWhatWasNotInherited(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	defer reader.Close()
+	raw, err := reader.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.Control(func(fd uintptr) {
+		if pipe, err := Claim(int(fd), "test-pipe"); pipe != nil || err != io.ErrUnexpectedEOF || !open(int(fd)) {
+			t.Error("this process's own descriptor was claimed or closed", err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fd, peer := pipeWriter(t, false)
+	defer peer.Close()
+	if err := syscall.Close(fd); err != nil {
+		t.Fatal(err)
+	}
+	if pipe, err := Claim(fd, "test-pipe"); pipe != nil || err != io.ErrUnexpectedEOF {
+		t.Fatal("closed number claimed", err)
+	}
+}
+
+func TestClaimRefusesAndClosesAnotherKind(t *testing.T) {
+	file, err := os.Create(filepath.Join(t.TempDir(), "ordinary-file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	fd, err := syscall.Dup(int(file.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pipe, err := Claim(fd, "test-pipe"); pipe != nil || err != io.ErrUnexpectedEOF || open(fd) {
+		t.Fatal("regular file claimed or left open", err)
+	}
+}

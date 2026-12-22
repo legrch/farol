@@ -14,9 +14,10 @@ type TerminalObservation struct {
 }
 
 // HandoffRecorder records one terminal observation of an acknowledged
-// publication.
+// publication as a provisional step, which the caller settles by whether the
+// host confirmed the reply.
 type HandoffRecorder interface {
-	ObserveTerminal(ctx context.Context, t HandoffTerminal) error
+	ObserveTerminal(ctx context.Context, t HandoffTerminal) (HandoffPreparation, error)
 }
 
 // HandoffRecorders opens the handoff owner over an open store as a recorder.

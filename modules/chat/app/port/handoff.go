@@ -98,6 +98,8 @@ type HandoffHead struct {
 // Load returns an empty head only for a qualified never-used store. Existing
 // incomplete/unknown records must fail closed across process boundaries.
 // Load and Publish derive EmptyRetirementChain from that same validated head.
+// The Terminated transition is published only through Prepare: Publish refuses
+// it, because it is complete only once the host has confirmed its reply.
 // Append and read independently refuse a cross-build consumption unless its
 // current receipt and every retirement in the preceding prefix are empty.
 // Boot injects the native adapter at the exact approved physical roots; a memory
@@ -112,4 +114,18 @@ type HandoffStore interface {
 	Fence(context.Context) error
 	Load(context.Context) (*HandoffHead, error)
 	Publish(context.Context, [32]byte, HandoffRecord) (*HandoffHead, error)
+	// Prepare compares exact prior bytes as Publish does and durably writes a
+	// Terminated transition as a provisional step, without completing it.
+	Prepare(context.Context, [32]byte, HandoffRecord) (HandoffPreparation, error)
+}
+
+// HandoffPreparation is one provisional Terminated step. Until it is finalized
+// every reader of the store, in this process or any later one, refuses it as
+// unknown. Exactly one of Finalize and Abandon settles it; neither is retried.
+type HandoffPreparation interface {
+	// Finalize completes the step over the still unchanged prefix and returns
+	// its durable head. Any failure leaves the store unknown.
+	Finalize(context.Context) (*HandoffHead, error)
+	// Abandon releases the step incomplete and fences the store.
+	Abandon(context.Context) error
 }
