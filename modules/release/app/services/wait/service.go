@@ -5,6 +5,7 @@ package wait
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -13,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 // Failure exposes a closed code and preserves observation uncertainty. Neither
@@ -258,20 +260,47 @@ func (op *operation) observe(probe client.ProcessProbe, running bool) (client.Pr
 	return observation, nil
 }
 
+// observationError reads the whole cause graph. A cancellation keeps its own
+// code. The failure is certain only when every branch ends in a probe failure
+// that is certain; anything else, or a graph too large to read, is not.
 func observationError(err error) error {
-	if errors.Is(err, context.Canceled) {
+	var first *release.ProcessProbeFailure
+	found, canceled, certain := false, false, true
+	complete := updaterdomain.Walk(err, func(e error) bool {
+		if matches(e, context.Canceled) {
+			canceled = true
+			return false
+		}
+		switch f := e.(type) {
+		case *release.ProcessProbeFailure:
+			if !found {
+				found, first = true, f
+			}
+			certain = certain && f != nil && (f.Kind == release.ProcessProbeUnknown || f.Kind == release.ProcessProbeInput)
+		case interface{ Unwrap() []error }:
+			children := f.Unwrap()
+			certain = certain && len(children) > 0 && !slices.Contains(children, nil)
+		case interface{ Unwrap() error }:
+			certain = certain && f.Unwrap() != nil
+		default:
+			certain = false
+		}
+		return true
+	})
+	if canceled || first != nil && first.Kind == release.ProcessProbeCanceled {
 		return failure("context_cancelled", true)
 	}
-	var probeFailure *release.ProcessProbeFailure
-	if errors.As(err, &probeFailure) && probeFailure != nil {
-		switch probeFailure.Kind {
-		case release.ProcessProbeUnknown, release.ProcessProbeInput:
-			return failure("process_unknown", false)
-		case release.ProcessProbeCanceled:
-			return failure("context_cancelled", true)
-		}
+	return failure("process_unknown", !complete || !certain || !found)
+}
+
+// matches is errors.Is for one node of a walk; errors.Is itself never returns
+// from a cyclic graph.
+func matches(err, target error) bool {
+	if err == target {
+		return true
 	}
-	return failure("process_unknown", true)
+	m, ok := err.(interface{ Is(error) bool })
+	return ok && m.Is(target)
 }
 
 func contextFailure(err error, started bool) error {
