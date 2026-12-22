@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { ReadConversationPromptSchema } from "../../../src/pkg/product-settings/chat-conversation";
+import { ReadConversationPromptSchema } from "../../../src/pkg/product-settings/conversation";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,

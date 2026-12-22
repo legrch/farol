@@ -2,7 +2,7 @@ import type { z } from "zod";
 import {
   updateOutcomeUnresolved,
   type InstalledUpdateView,
-} from "../../../src/modules/release/contract/installed-update";
+} from "../../../src/modules/release/contract/installed";
 import type { NoticePreferences } from "./record";
 
 // The pure decisions behind the update notice lane. Each takes the view and the

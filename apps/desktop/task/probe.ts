@@ -16,7 +16,7 @@ import type {
 } from "../../../src/modules/computer/domain/authority";
 import { deriveTaskGrant } from "../../../src/modules/computer/domain/authority";
 import { InMemoryAuthorityRepository } from "../../../src/modules/computer/infra/repo/in-memory-authorities";
-import { InMemoryComputerApprovalRepository } from "../../../src/modules/computer/infra/repo/in-memory-computer-approvals";
+import { InMemoryComputerApprovalRepository } from "../../../src/modules/computer/infra/repo/approvals";
 import {
   containsLexically,
   relativeBelow,

@@ -202,7 +202,7 @@ describe("originalPredecessorSettingsReadable", () => {
     );
     const continuity = readFileSync(
       new URL(
-        "../../../src/pkg/product-settings/workspace-continuity.ts",
+        "../../../src/pkg/product-settings/continuity.ts",
         import.meta.url,
       ),
       "utf8",

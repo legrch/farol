@@ -22,7 +22,7 @@ import {
 import { Sha256WorkspaceMutationDigester } from "../../src/modules/computer/infra/native/sha256-workspace-mutation-digester";
 import { MutableComputerContractHandler } from "../../src/modules/computer/infra/mutable-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
-import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/in-memory-computer-approvals";
+import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
 import { InMemoryWorkspaceMutationRepository } from "../../src/modules/computer/infra/repo/in-memory-workspace-mutations";
 import { rootIdentityOf } from "../fixtures/root-identity";
 

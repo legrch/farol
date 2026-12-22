@@ -664,7 +664,7 @@ async function attest(selected) {
       "src/ui/renderer/read-conversation-state.ts",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
-      "src/pkg/product-settings/chat-conversation.ts",
+      "src/pkg/product-settings/conversation.ts",
       "apps/desktop/chat/startup.ts",
       "apps/desktop/chat/model.ts",
       "apps/desktop/browser/chat.ts",
@@ -689,7 +689,7 @@ async function attest(selected) {
       ...(selected.chatHistoryReopen
         ? [
             "src/ui/renderer/history.tsx",
-            "src/pkg/ipc/chat-history.ts",
+            "src/pkg/ipc/history.ts",
             "apps/desktop/chat/history.ts",
             "apps/desktop/bridge/history.ts",
             "apps/desktop/core/host.ts",

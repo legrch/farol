@@ -1,4 +1,4 @@
-import type { ReadConversationView } from "../../../src/pkg/product-settings/chat-conversation";
+import type { ReadConversationView } from "../../../src/pkg/product-settings/conversation";
 import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,

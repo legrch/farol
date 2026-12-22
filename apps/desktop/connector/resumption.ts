@@ -2,7 +2,7 @@ import type {
   ProductConfigurationSnapshot,
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { identityBoundWorkspaces } from "../host/workspaces";
 
 /** Restore a confirmed, same-session update drain only after admission releases.

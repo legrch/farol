@@ -12,7 +12,7 @@ import { secureMcpCredentialChangeCompletable } from "./tunnel";
 import {
   connectorRuntimeUncertain,
   type CredentialRecovery,
-} from "../../../src/pkg/product-settings/connector-uncertainty";
+} from "../../../src/pkg/product-settings/uncertainty";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,

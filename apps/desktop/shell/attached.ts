@@ -1,6 +1,6 @@
 import type { ConnectionStatusView } from "../renderer/status";
 import type { ConnectionStatusCapture } from "../connector/capture";
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { currentConnectorAttachment } from "../connector/wait";
 import type { ProductConfigurationService } from "../configuration/product";
 

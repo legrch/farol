@@ -24,7 +24,7 @@ import {
   type InstalledUpdateCommand,
   type AutomaticUpdatePreferenceResult,
   type InstallOnQuitPreferenceResult,
-} from "../../../src/modules/release/contract/installed-update";
+} from "../../../src/modules/release/contract/installed";
 import {
   acquirePromotionLease,
   verifyPromotionLease,

@@ -2,7 +2,7 @@ import {
   NormalQuitApplyContextSchema,
   type NormalQuitUpdateReceipt,
   type NormalQuitUpdateRequest,
-} from "../../../src/modules/release/contract/installed-update";
+} from "../../../src/modules/release/contract/installed";
 import type { QuitPreparationContext } from "./drain";
 
 type QuitUpdateOwner = Readonly<{

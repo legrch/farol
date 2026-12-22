@@ -4,7 +4,7 @@ import {
   isConfirmedBrowserBlock,
   updateVersionLabel,
 } from "./update-eligibility";
-import { updateOutcomeUnresolved } from "../../modules/release/contract/installed-update";
+import { updateOutcomeUnresolved } from "../../modules/release/contract/installed";
 import { updateBlockMessage } from "../update-block-message";
 
 // The shell can remount this component while an update changes phase. A

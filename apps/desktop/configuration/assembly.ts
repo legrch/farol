@@ -53,7 +53,7 @@ import type {
 } from "../../../src/pkg/product-settings/contract";
 import type { WorkspaceConfigurationCommand } from "./quiesce";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import { createConfigurationChatgpt } from "./chatgpt";
 import { createConfigurationComputer } from "./computer";

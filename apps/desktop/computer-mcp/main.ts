@@ -27,7 +27,7 @@ import {
   renewingReadonlyComputerContract,
   renewingMutableComputerContract,
 } from "../../../src/modules/computer/infra/mcp/renewing-computer-contracts";
-import { InMemoryComputerApprovalRepository } from "../../../src/modules/computer/infra/repo/in-memory-computer-approvals";
+import { InMemoryComputerApprovalRepository } from "../../../src/modules/computer/infra/repo/approvals";
 import { PrivateWorkspaceMutationStore } from "../../../src/modules/computer/infra/repo/private-workspace-mutation-store";
 import {
   loadReadonlyComputerLaunchContract,

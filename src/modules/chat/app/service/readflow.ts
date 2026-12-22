@@ -15,9 +15,9 @@ import {
   validWorkspace,
 } from "./handoffvalidation";
 import { historyVerdict } from "./projectresult";
-import { readCodexTaskHistory, historyCursor } from "./read-codex-task-history";
+import { readCodexTaskHistory, historyCursor } from "./history";
 import { readCodexThreadRuntime } from "./read-codex-thread-runtime";
-import { resolveCodexProjectCatalogue } from "./resolve-codex-project-catalogue";
+import { resolveCodexProjectCatalogue } from "./projects";
 import {
   observedModel,
   observedNameInvalid,

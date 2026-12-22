@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
   ProductSettingsSchema,
   type ProductSettings,

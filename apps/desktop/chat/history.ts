@@ -3,7 +3,7 @@ import {
   ChatHistoryReplySchema,
   sameHistoryContext,
   type ChatHistoryContext,
-} from "../../../src/pkg/ipc/chat-history";
+} from "../../../src/pkg/ipc/history";
 import type { ChatHistoryBridge } from "../bridge/history.ts";
 import type { ChatHistorySummary } from "../bridge/wire.ts";
 

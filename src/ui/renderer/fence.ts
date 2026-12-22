@@ -4,11 +4,11 @@ import {
   type ChatHistoryContext,
   type ChatHistoryQuery,
   type ChatHistoryReply,
-} from "../../pkg/ipc/chat-history";
+} from "../../pkg/ipc/history";
 import type {
   RetiredReplyQuerySchema,
   RetiredReplyResponseSchema,
-} from "../../../apps/desktop/renderer/retired-replies-contract";
+} from "../../../apps/desktop/renderer/replies";
 import type { WindowSnapshot } from "./contract";
 
 type RetiredQuery = z.infer<typeof RetiredReplyQuerySchema>;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ChatHistoryContextSchema } from "../../../src/pkg/ipc/chat-history";
+import { ChatHistoryContextSchema } from "../../../src/pkg/ipc/history";
 import {
   RecoveryReadRequestSchema,
   RecoveryReadResultSchema,

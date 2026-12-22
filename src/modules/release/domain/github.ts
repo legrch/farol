@@ -1,4 +1,4 @@
-import type { ReleaseChannel } from "./github-version";
+import type { ReleaseChannel } from "./version";
 
 export const GITHUB_RELEASE_REPOSITORY = "legrch/farol";
 // Historical manifests are local recovery evidence, never a second feed.

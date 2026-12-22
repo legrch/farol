@@ -3,7 +3,7 @@ import {
   canRecheckUpdateAdmission,
   updateOutcomeUnresolved,
   type InstalledUpdateView,
-} from "../../modules/release/contract/installed-update";
+} from "../../modules/release/contract/installed";
 
 const confirmedBrowserBlocks = new Set([
   "UPDATE_BROWSER_OPEN",

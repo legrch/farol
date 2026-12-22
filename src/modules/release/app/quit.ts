@@ -3,8 +3,8 @@ import type {
   InstallOnQuitPreference,
   InstalledUpdateView,
   NormalQuitUpdateReceipt,
-} from "../domain/installed-update";
-import { updateOutcomeUnresolved } from "../domain/installed-update";
+} from "../domain/installed";
+import { updateOutcomeUnresolved } from "../domain/installed";
 
 /** A request is exactly the ordinary Quit kind and a safe absolute deadline. */
 export function quitRequestValid(request: unknown): boolean {

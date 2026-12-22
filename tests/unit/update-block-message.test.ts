@@ -6,11 +6,11 @@ import {
 import {
   unresolvedStageCodes,
   updateOutcomeUnresolved,
-} from "../../src/modules/release/contract/installed-update";
+} from "../../src/modules/release/contract/installed";
 import {
   unresolvedStageCodes as domainStageCodes,
   updateOutcomeUnresolved as domainUnresolved,
-} from "../../src/modules/release/domain/installed-update";
+} from "../../src/modules/release/domain/installed";
 
 describe("update block messages", () => {
   it("tells the owner a build without the Go core cannot update itself", () => {

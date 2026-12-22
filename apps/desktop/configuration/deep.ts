@@ -20,7 +20,7 @@ import {
   MAX_DEEP_TEST_HISTORY_RECORDS,
   MAX_DEEP_TEST_OUTSTANDING,
 } from "../../../src/apps/desktop/chatgpt/record";
-import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { currentConnectorAttachment } from "../connector/wait";
