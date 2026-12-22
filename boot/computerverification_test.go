@@ -878,3 +878,108 @@ func (s *verifiedProbeStore) AdvanceConnectionCheck(ctx context.Context, id stri
 	}
 	return s.ConnectionCheckStore.AdvanceConnectionCheck(ctx, id, phase, receipt)
 }
+
+// The inspection's failure reaches the wire only through the allowlisted
+// refusal: an unclassified native error and an unlisted code are the opaque
+// helper failure.
+func TestComputerConnectorVerificationHidesUnlistedInspectionFailures(t *testing.T) {
+	for name, code := range map[string]string{"unclassified": "", "unlisted code": "PRIVATE_NATIVE_DETAIL"} {
+		t.Run(name, func(t *testing.T) {
+			s, _, _, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+				return &verificationFailedNative{settingsNativeFixture: native, fail: true, code: code}
+			})
+			out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original"})
+			if err != nil || out == nil || out.Status != "refused" || out.Code != "WORKSPACE_HELPER_FAILED" || len(out.Data) != 0 {
+				t.Fatalf("native detail escaped or changed class: %+v %v", out, err)
+			}
+		})
+	}
+}
+
+// An exact repeat of a verification whose inspection failed stays unknown and
+// inspects nothing again.
+func TestComputerConnectorVerificationRepeatAfterFailureStaysUnknown(t *testing.T) {
+	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+		return &verificationFailedNative{settingsNativeFixture: native, fail: true}
+	})
+	method := connectorEndpointOf(t, s).methods["computer.connector.verify"]
+	input := wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original"}
+	if out, err := verificationInvoke(t, method, input); err != nil || out == nil || out.Status != "refused" {
+		t.Fatal("first inspection", out, err)
+	}
+	out, err := verificationInvoke(t, method, input)
+	if err != nil || out == nil || out.Status != "unknown" || out.Code != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" || len(out.Data) != 0 || native.calls != 1 {
+		t.Fatal("exact repeat", out, err, native.calls)
+	}
+}
+
+// A new verification renews the approval twice, before the attempt and again
+// at the lease admission; an exact repeat does the same, an observation once.
+func TestComputerConnectorVerificationRenewsTwice(t *testing.T) {
+	s, journal, _, opened := verificationOpen(t)
+	refreshes := 0
+	journal.after = func() { refreshes++ }
+	input := wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "call"}
+	for _, test := range []struct {
+		name   string
+		method desktop.Method
+		body   any
+		want   int
+	}{
+		{"verification", connectorEndpointOf(t, s).methods["computer.connector.verify"], input, 2},
+		{"exact repeat", connectorEndpointOf(t, s).methods["computer.connector.verify"], input, 2},
+		{"observation", s.Methods()["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding}, 1},
+	} {
+		refreshes = 0
+		out, err := verificationInvoke(t, test.method, test.body)
+		verificationState(t, out, err)
+		if refreshes != test.want {
+			t.Fatal(test.name, "approval refreshes", refreshes)
+		}
+	}
+}
+
+// verificationSnapshots counts the journal snapshots and runs at, once, before
+// the one it names.
+type verificationSnapshots struct {
+	*connectorJournalFixture
+	calls, at int
+	before    func()
+}
+
+func (j *verificationSnapshots) WithSnapshot(ctx context.Context, participantID string, inspect func(port.AccessSnapshot) error) error {
+	j.calls++
+	if j.calls == j.at {
+		j.before()
+	}
+	return j.connectorJournalFixture.WithSnapshot(ctx, participantID, inspect)
+}
+
+// The last two journal reads of a verification are its disclosure's: the
+// proof the owner holds and the lease's final check. A withdrawal before
+// either, after the proof was recorded, discloses nothing.
+func TestComputerConnectorVerificationWithdrawnBeforeDisclosureDisclosesNothing(t *testing.T) {
+	verify := func(t *testing.T, last int) (*desktop.Outcome, error, int, int) {
+		s, journal, native, _, input := newConnectorFixture(t)
+		snapshots := &verificationSnapshots{connectorJournalFixture: journal}
+		s.journal = snapshots
+		hash := sha256.Sum256([]byte("visible-challenge"))
+		value := hex.EncodeToString(hash[:])
+		input.ChallengeSha256 = &value
+		connectorOpen(t, s, "open", input)
+		start := snapshots.calls
+		snapshots.at, snapshots.before = start+last, func() { _, _ = s.root.rootState().Withdraw() }
+		out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "call"})
+		return out, err, snapshots.calls - start, native.calls
+	}
+	out, err, total, _ := verify(t, 0)
+	verificationState(t, out, err)
+	for name, last := range map[string]int{"proof read": total - 1, "final lease check": total} {
+		t.Run(name, func(t *testing.T) {
+			out, err, _, calls := verify(t, last)
+			if err == nil && out != nil && (out.Status == "ok" || len(out.Data) != 0) || calls != 1 {
+				t.Fatal("withdrawn verification disclosed", out, err, calls)
+			}
+		})
+	}
+}
