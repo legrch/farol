@@ -1,7 +1,7 @@
 import {
   allowedChatGptPageUrl,
   canonicalChatGptConversationUrl,
-} from "../../../src/apps/desktop/chatgpt-page-policy";
+} from "../../../src/apps/desktop/chatgpt/policy";
 import {
   cancelBindScript,
   cancelBindingPath,

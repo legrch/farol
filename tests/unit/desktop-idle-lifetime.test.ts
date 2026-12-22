@@ -11,8 +11,8 @@ import type {
   ComputerConnectorHealthRequest,
   Request,
 } from "../../apps/desktop/bridge/wire.ts";
-import { SettingsStorePump } from "../../apps/desktop/bridge/settings-store.ts";
-import { GoComputerAuthority } from "../../apps/desktop/go-computer-authority.ts";
+import { SettingsStorePump } from "../../apps/desktop/bridge/settings.ts";
+import { GoComputerAuthority } from "../../apps/desktop/core/authority.ts";
 
 const healthBody = {
   binding: {

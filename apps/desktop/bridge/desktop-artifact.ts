@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   parseCoreArtifactDeclaration,
   type CoreArtifactDeclaration,
-} from "./attested-core.ts";
+} from "./attested.ts";
 import { BridgeError } from "./client.ts";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 

@@ -1,8 +1,8 @@
 import type { ProductSettings } from "../pkg/product-settings/contract";
 import { connectorRuntimeUncertain } from "../pkg/product-settings/connector-uncertainty";
 import { selectedConnectorApp } from "../pkg/product-settings/connector-app-selection";
-import { allFoldersChecked } from "./folder-access-state";
-import { onboardingFacts } from "./guided-onboarding";
+import { allFoldersChecked } from "./access";
+import { onboardingFacts } from "./onboarding";
 
 type SignInBinding = Readonly<{
   documentGeneration: number;

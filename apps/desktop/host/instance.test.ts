@@ -4,8 +4,8 @@ import {
   type InstanceAcknowledgement,
   type InstanceRequest,
   type LaunchIdentity,
-} from "../../../src/apps/desktop/single-instance";
-import { PrimaryStartup } from "../../../src/apps/desktop/primary-startup";
+} from "./peer";
+import { PrimaryStartup } from "./single";
 import {
   createInstance,
   secondInstanceAcknowledgementPrefix,

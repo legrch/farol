@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { ChatGptPageObservation } from "../../../src/apps/desktop/chatgpt-page-policy";
+import type { ChatGptPageObservation } from "../../../src/apps/desktop/chatgpt/policy";
 import { appBindingFailureCode } from "./policy";
 import type {
   activatedTaskSchema,

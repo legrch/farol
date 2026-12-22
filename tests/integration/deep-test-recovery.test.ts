@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt-task-journal";
+import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal";
 import { recoverDeepTestAttempts } from "../../src/apps/desktop/deep-test-recovery";
 
 const roots: string[] = [];

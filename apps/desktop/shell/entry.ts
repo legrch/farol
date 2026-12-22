@@ -1,4 +1,4 @@
-import type { SurfaceSection } from "../../../src/pkg/ipc/shell-state";
+import type { SurfaceSection } from "../../../src/pkg/ipc/shell";
 import type {
   ProductGeneralSettings,
   SetupStepId,

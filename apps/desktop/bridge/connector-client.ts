@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { createConnection } from "node:net";
 import { BridgeError, RequestNotSentError } from "./client.ts";
-import { connectorProcessMethods } from "./connector-process.ts";
+import { connectorProcessMethods } from "./process.ts";
 import { Decoder, frame } from "./frame.ts";
 import {
   maxFrameBytes,

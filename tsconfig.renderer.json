@@ -6,5 +6,10 @@
     "src/ui/**/*.tsx",
     "apps/desktop/renderer/**/*.tsx"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    "src/ui/**/*.test.ts",
+    "src/ui/**/*.test.tsx",
+    "apps/desktop/renderer/**/*.test.tsx"
+  ]
 }

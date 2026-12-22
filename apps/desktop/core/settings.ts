@@ -1,5 +1,5 @@
-import type { DesktopGoCore } from "../go-core-host";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { DesktopGoCore } from "./host";
+import type { ProductConfigurationService } from "../configuration/product";
 
 // The Go core's settings store boundary at startup: the computer authority is
 // bound to the core's withdrawal, then the core's store is attached to the one

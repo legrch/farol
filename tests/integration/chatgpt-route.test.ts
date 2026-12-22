@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { StagedChatGptAttachment } from "../../src/apps/desktop/chatgpt-attachment-staging";
+import type { StagedChatGptAttachment } from "../../src/apps/desktop/chatgpt/staging";
 import { channels } from "../../src/pkg/ipc/channels";
 import { WindowController } from "../../src/ui/renderer/controller";
 import type { PreloadApi } from "../../src/ui/renderer/contract";
@@ -26,7 +26,7 @@ vi.mock("electron", () => ({
   },
 }));
 
-vi.mock("../../src/apps/desktop/chatgpt-attachment-upload", () => ({
+vi.mock("../../src/apps/desktop/chatgpt/upload", () => ({
   uploadChatGptAttachments: attachmentMock.upload,
 }));
 
@@ -41,7 +41,7 @@ import {
   type ChatGptRouteOptions,
   type ChatGptUpdateAdmissionDiagnostic,
   type ChatGptUpdateIdleEffectGuard,
-} from "../../src/apps/desktop/chatgpt-route";
+} from "../../src/apps/desktop/chatgpt/route";
 import {
   activateTaskScript,
   bindChatGptAppScript,

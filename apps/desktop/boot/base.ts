@@ -1,5 +1,5 @@
 import { ROUTE_B_MODEL } from "../../../src/apps/desktop/route-b-runtime";
-import { embeddedBrowserSelected } from "../../../src/pkg/product-settings/browser-presentation";
+import { embeddedBrowserSelected } from "../../../src/pkg/product-settings/browser";
 import { chatGptAdmissionReady } from "../chat/outcome";
 import type {
   readCompiledDeclarations,

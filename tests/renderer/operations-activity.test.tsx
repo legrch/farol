@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { OperationsActivity } from "../../apps/desktop/renderer/operations-view";
 import { activityGroupResult } from "../../apps/desktop/renderer/activity-presentation";
 import { activityResult } from "../../apps/desktop/renderer/activity-presentation";
-import { unresolvedActions } from "../../apps/desktop/renderer/unresolved-actions";
+import { unresolvedActions } from "../../apps/desktop/renderer/actions";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { fixture } from "./fixture";
 import type {

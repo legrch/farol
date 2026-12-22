@@ -1,7 +1,7 @@
 import {
   readConnectorHealth,
   connectorHealthWire,
-} from "../../apps/desktop/connector-health.ts";
+} from "../../apps/desktop/connector/health.ts";
 import { expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";

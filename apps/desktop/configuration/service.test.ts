@@ -8,7 +8,7 @@ const captured = vi.hoisted(() => ({
   root: "",
   options: null as null | Record<string, (...args: never[]) => unknown>,
 }));
-vi.mock("../../../src/apps/desktop/product-configuration", () => ({
+vi.mock("./product", () => ({
   ProductSettingsStore: class {
     constructor(options: { root: string }) {
       captured.root = options.root;

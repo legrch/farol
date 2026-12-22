@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { StartupStage } from "../../../src/apps/desktop/primary-startup";
+import type { StartupStage } from "./single";
 import { runPrimaryStartup, type PrimaryStartupPorts } from "./primary";
 
 // The primary-instance startup over recording owners. The lock answer is a

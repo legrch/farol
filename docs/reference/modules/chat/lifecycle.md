@@ -60,14 +60,30 @@ published guard throughout one qualified Computer operation and final disclosure
 This is membership evidence; Computer still owns permission and execution leases.
 
 `modules/chat/app/capabilities/consent` holds the account-only final Send guard
-for ordinary typed Chat. Trusted composition supplies an existing private
-explicit account grant, the original conversation binding and its selected
-account ID. The guard checks a fresh observation from the actual dispatch,
-requires its approved principal to match that selected account, then checks the
-original conversation or its exact current successor under account -> Chat
-gates. Follow may change turn, operation and generation while retaining the
-same profile/backend/owner/session/task/epoch/participant. A replaced or revoked
-grant cannot be restored from a copied receipt.
+for ordinary typed Chat. The start scenario and the conversation adapter name it
+only through `modules/chat/app/ports/capability`: `ModelConsent.Capture` records
+the account-scoped model before admission and `ConversationConsent.Bind` builds
+the guard of one conversation. Trusted composition makes the one implementation
+with `consent.New`; it keeps no conversation, grant or capture.
+
+A captured model is opaque. `Bind` accepts only a capture made by the same
+instance that binds it, and a nil capability binds nothing. To `Bind`, the absence
+of a capture means no model recheck. The adapter's admission of an approved
+account refuses that absence, and refuses a `Bind` that answers neither a guard
+nor an error, both with `chat_account_authorization_invalid`. A follow-up turn
+keeps the guard of its conversation. A start composed without consent fails at the
+capture with `chat_model_capture_invalid`, which the desktop reports as
+`chat_start_model_capture_invalid`, and admits nothing. The adapter is not
+constructed without consent.
+
+Composition supplies an existing private explicit account grant, the original
+conversation binding and its selected account ID. The guard checks a fresh
+observation from the actual dispatch, requires its approved principal to match
+that selected account, then checks the original conversation or its exact current
+successor under account -> Chat gates. Follow may change turn, operation and
+generation while retaining the same profile, backend, owner, session, task, epoch
+and participant. A replaced or revoked grant cannot be restored from a copied
+receipt.
 
 This guard grants no Computer access and creates no read intent, model engine or
 registry. File-derived conversations retain their existing Computer/disclosure
@@ -112,7 +128,7 @@ account/profile qualification remains open.
 | M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatStartRevokeAnyHandleHasNoBrowserIOAndPreventsSend`, `TestChatStartOutlivesFormerLifetimeAdmissionBudget` in `modules/chat/desktop/turn/{start,revoke}_test.go` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
 | M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `modules/chat/desktop/turn/start_test.go`                                                                                                                              | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
 | M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `modules/chat/desktop/turn/start_test.go`; authorized-start cases in `tests/unit/read-conversation.test.ts`                                           | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
-| Explicit confirmation                  | `tests/unit/account-observation-confirmation.test.ts` and `tests/unit/read-account-confirmation.test.ts`                                                                                                                                     | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
+| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `tests/unit/read-account-confirmation.test.ts`                                                                                                                                                  | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The assembled M07 and known-command-repeat M09 subsets use
 `go-core-startup.e2e.mjs --chat-two-turn --chat-typed --chat-history-reopen --run-native`
@@ -571,7 +587,7 @@ more names and could write the `chat-handoff.unknown` fence for that reason
 alone. The fence does not record its cause, so an existing one stays: only a
 store that is not fenced yet benefits.
 
-The host (`apps/desktop/bridge/terminal-recorder.ts`) adds a fourth stdio pipe.
+The host (`apps/desktop/bridge/recorder.ts`) adds a fourth stdio pipe.
 When the child's standard output ends, it requires exactly one LF-terminated
 strict UTF-8 line carrying the expected acknowledgement. Only for such a line
 from a child that has neither failed nor been killed does it write the received

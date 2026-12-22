@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { desktopIdentity } from "../../../src/apps/desktop/desktop-environment";
+import { desktopIdentity } from "./settings";
 import {
   BuildIdentitySchema,
   canonicalBuildIdentityPayload,

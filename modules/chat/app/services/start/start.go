@@ -4,15 +4,15 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 )
 
 // Account is what one authorized admission carries into the conversation.
 type Account struct {
 	Approved port.ApprovedAccount
 	Owner    port.AccountOwner
-	Model    *consent.Model
+	Model    capability.CapturedModel
 }
 
 // Admission admits one captured conversation. The owner of the handle registry
@@ -64,6 +64,9 @@ var ErrUnconfirmed = errors.New("chat_start_unconfirmed")
 // is reported only before admission, so nothing was admitted.
 var ErrUnanswered = errors.New("chat_start_port_unanswered")
 
+// errNoConsent reports a start composed without consent: no model is captured.
+var errNoConsent = errors.New("chat_model_capture_invalid")
+
 // Start resolves the captured model configuration, mints the private approval,
 // and then admits the ordinary conversation. There is no Computer admission,
 // browser IO or separate grant registry. The order is fixed: nothing is admitted
@@ -95,9 +98,16 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		return nil, ErrUnanswered
 	}
 	account := &Account{Approved: port.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, Owner: owner}
-	account.Model, err = consent.Capture(ctx, s.models, &account.Approved, *capture, cmd.Scope, cmd.Observation, cmd.Clock)
+	if s.consent == nil {
+		return nil, &Failure{Stage: Capturing, Err: errNoConsent}
+	}
+	account.Model, err = s.consent.Capture(ctx, capability.CaptureModelCommand{Account: &account.Approved, Capture: *capture, Scope: cmd.Scope, Observation: cmd.Observation, Clock: cmd.Clock})
 	if err != nil {
 		return nil, &Failure{Stage: Capturing, Err: err}
+	}
+	// An admission without a captured model would skip the model recheck.
+	if account.Model == nil {
+		return nil, ErrUnanswered
 	}
 	if ctx.Err() != nil {
 		return nil, ErrUnconfirmed

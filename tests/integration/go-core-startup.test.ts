@@ -6,13 +6,13 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
-} from "../../apps/desktop/go-core-host";
+} from "../../apps/desktop/core/host";
 import type { SettingsStorePending } from "../../apps/desktop/bridge/wire";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 
 // Real host composition, serialized pipes, Go process and disposable stores.

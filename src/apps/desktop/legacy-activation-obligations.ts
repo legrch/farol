@@ -72,7 +72,7 @@ import {
 export const PROMOTION_OBLIGATIONS_SCHEMA = "farol.promotion-obligations/1";
 
 // `config.json`'s decode bound. `ProductSettingsStore`
-// (`src/apps/desktop/product-configuration.ts`) keeps its `MAXIMUM_BYTES`
+// (`apps/desktop/configuration/product.ts`) keeps its `MAXIMUM_BYTES`
 // private and that file is not this change's to edit, so the bound is
 // restated here — the one bound in this file that is not imported from its
 // owner. The parity test holds the store and this reader to the same

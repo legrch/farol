@@ -21,7 +21,7 @@ import {
   PromotionPendingRefusal,
 } from "../../src/apps/desktop/chatgpt-journal-lease";
 import { desktopStatePaths } from "../../apps/desktop/host/paths";
-import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt-task-journal";
+import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal";
 import type {
   ProductTask,
   ProductTaskAgent,

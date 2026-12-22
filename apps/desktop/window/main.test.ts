@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { WindowOpenCoordinator } from "../../../src/apps/desktop/lifecycle-policy";
+import { WindowOpenCoordinator } from "./policy";
 
 import { windowAdmission, type WindowAdmissionState } from "./main";
 

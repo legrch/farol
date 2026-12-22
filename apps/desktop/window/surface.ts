@@ -10,12 +10,12 @@ import {
   ClientEventSchema,
   type ClientEventDto,
 } from "../../../src/modules/chat/contract/client-event";
-import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/task-surface-status";
+import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,
-} from "../../../src/apps/desktop/chatgpt-route";
-import type { NativeViewVisibility } from "../bridge/native-view-visibility";
+} from "../../../src/apps/desktop/chatgpt/route";
+import type { NativeViewVisibility } from "../bridge/visibility";
 import type { OperationsStore } from "../operations/store";
 import { chatTerminalOperationCode } from "../renderer/operations-vocabulary";
 

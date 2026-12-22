@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
-} from "../../src/apps/desktop/chatgpt-route";
+} from "../../src/apps/desktop/chatgpt/route";
 import { createCodexContextController } from "../../src/apps/desktop/codex-context-runtime";
 import {
   LiveTaskRegistry,

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createGoChatResponses,
   type GoChatResponsesOptions,
-} from "../../apps/desktop/go-chat-responses.ts";
+} from "../../apps/desktop/chat/responses.ts";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import type {
   ChatCreate,

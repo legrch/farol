@@ -1,8 +1,8 @@
 import { admissionFixture } from "../support/desktop-admission";
 import { expect, it, vi } from "vitest";
 import { connectorTransport } from "../../apps/desktop/connector/supervisor.ts";
-import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition.ts";
-import { ConnectorTransportWatch } from "../../apps/desktop/connector-transport-watch.ts";
+import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition.ts";
+import { ConnectorTransportWatch } from "../../apps/desktop/connector/watch.ts";
 import { createConnectorStart } from "../../apps/desktop/connector/start.ts";
 import { connectorHost } from "../support/connector-host.ts";
 import { connectorStartHost } from "../support/connector-start-ports.ts";

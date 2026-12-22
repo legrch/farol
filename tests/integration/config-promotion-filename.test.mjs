@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import { activationObligations } from "../../tooling/promotion-obligations.mjs";
 
 it("promotion cannot ignore an older filename and its pending obligations", async () => {

@@ -5,7 +5,7 @@ import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
 import {
   FAROL_BACKED_PRODUCT_AGENT_ENABLED,
   farolBackedProductAgentRoute,
-} from "../../../src/apps/desktop/foundation-feature-gates";
+} from "../host/features";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import { runProductAgentAssignment } from "../../../src/apps/desktop/product-agent-assignment";
 import type { ProductAgentContext } from "../../../src/apps/desktop/product-agent-context";

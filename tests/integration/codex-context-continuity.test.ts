@@ -6,8 +6,8 @@ import path from "node:path";
 import {
   ChatGptContextSummaryDriver,
   type ChatGptContextSummaryRoute,
-} from "../../src/apps/desktop/chatgpt-context-summary";
-import type { ChatGptReadonlyTaskResult } from "../../src/apps/desktop/chatgpt-route";
+} from "../../src/apps/desktop/chatgpt/summary";
+import type { ChatGptReadonlyTaskResult } from "../../src/apps/desktop/chatgpt/route";
 import {
   CodexContextContinuity,
   type CodexContextSummaryDriver,

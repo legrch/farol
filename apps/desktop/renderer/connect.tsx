@@ -5,8 +5,8 @@ import {
   SeparateAppVerificationScopeSchema,
   type ProductConfigurationCommand,
 } from "../../../src/pkg/product-settings/contract";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/connector-workspace-selection";
-import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/separate-app-verification";
+import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
+import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import type {
   Destination,
@@ -14,7 +14,7 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
-import { ConnectionTestButton, useConnectionTest } from "./connection-test";
+import { ConnectionTestButton, useConnectionTest } from "./probe";
 import {
   intention,
   retainedSetupIntents,

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { canonicalChatGptConversationUrl } from "../../src/apps/desktop/chatgpt-page-policy";
+import { canonicalChatGptConversationUrl } from "../../src/apps/desktop/chatgpt/policy";
 import {
   PersistentChatGptHandoff,
   type SavedChatBrowser,

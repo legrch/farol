@@ -1,8 +1,5 @@
 import type { readLaunchArguments } from "../host/launch";
-import type {
-  StartupSplash,
-  StartupSplashOptions,
-} from "../../../src/apps/desktop/startup-splash";
+import type { StartupSplash, StartupSplashOptions } from "../window/splash";
 
 // The startup splash open: an ordinary owner launch shows a window at once
 // while the Go core, settings, journals and task state start. Hidden windows,

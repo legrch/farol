@@ -11,16 +11,17 @@ import (
 
 func TestIngressRefusesAnIncompleteConfiguration(t *testing.T) {
 	f := newChatFixture(t)
-	valid := Config{Facade: f.ingress.facade, Peer: f.ingress.peer, Owner: "owner", Starts: f.ingress.starts, Clock: f.ingress.clock}
+	valid := Config{Facade: f.ingress.facade, Peer: f.ingress.peer, Owner: "owner", Starts: f.ingress.starts, Consent: f.ingress.consent, Clock: f.ingress.clock}
 	if s, err := New(valid); err != nil || s.Facade() != valid.Facade || s.Peer() != valid.Peer || s.Owner() != "owner" {
 		t.Fatal("valid configuration", err)
 	}
 	for name, breakIt := range map[string]func(*Config){
-		"facade": func(c *Config) { c.Facade = (*conversation.Facade)(nil) },
-		"peer":   func(c *Config) { c.Peer = wire.Context{} },
-		"owner":  func(c *Config) { c.Owner = "" },
-		"starts": func(c *Config) { c.Starts = nil },
-		"clock":  func(c *Config) { c.Clock = nil },
+		"facade":  func(c *Config) { c.Facade = (*conversation.Facade)(nil) },
+		"peer":    func(c *Config) { c.Peer = wire.Context{} },
+		"owner":   func(c *Config) { c.Owner = "" },
+		"starts":  func(c *Config) { c.Starts = nil },
+		"consent": func(c *Config) { c.Consent = nil },
+		"clock":   func(c *Config) { c.Clock = nil },
 	} {
 		c := valid
 		breakIt(&c)

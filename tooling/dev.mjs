@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createOwnerLaunchResultCollector } from "./owner-launch-result.mjs";
 import { ownerLaunchEnvironment } from "./launch-snapshot.mjs";
 import { readGoBuildInputs } from "./go-build-inputs.mjs";
-import { parseDevDisplay } from "../src/apps/desktop/window-placement.ts";
+import { parseDevDisplay } from "../apps/desktop/window/placement.ts";
 import {
   DevRuntimeSignatureError,
   DEV_CORE_EXECUTABLE_SUFFIX,
