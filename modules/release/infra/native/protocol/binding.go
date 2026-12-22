@@ -15,10 +15,10 @@ var _ port.HelperSlotBindingCodec = JSONCodec{}
 func (JSONCodec) SlotBinding(value port.HelperSlotBinding) ([]byte, error) {
 	for _, text := range []string{value.OperationID, value.InstallLocation, value.Source.Digest, value.Source.Version, value.Source.BuildID, value.Target.Digest, value.Target.Version, value.Target.BuildID} {
 		if !utf8.ValidString(text) {
-			return nil, errEncoding
+			return nil, port.ErrHelperEncoding
 		}
 		if len(text) > 8192 {
-			return nil, errSize
+			return nil, port.ErrHelperSize
 		}
 	}
 	type orderedBuild struct {
@@ -39,7 +39,7 @@ func (JSONCodec) SlotBinding(value port.HelperSlotBinding) ([]byte, error) {
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
 	if encoder.Encode(wire) != nil {
-		return nil, errEncoding
+		return nil, port.ErrHelperEncoding
 	}
 	return pythonASCII(buffer.String(), 8192)
 }

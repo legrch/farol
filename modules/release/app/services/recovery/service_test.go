@@ -427,7 +427,7 @@ func TestWrappedUnknownAndConcurrentDeadlineKeepBothCauses(t *testing.T) {
 func TestBindingRetainsDependencyAndConcurrentCancellation(t *testing.T) {
 	for _, code := range []string{"input", "acceptance", "opaque"} {
 		ctx, cancel := context.WithCancel(context.Background())
-		cause := errors.New(code)
+		cause := error(&inputapp.Failure{Code: code})
 		_, err := Bind(ctx, []byte("captured"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
 			cancel()
 			return port.HelperRequest{}, cause
@@ -888,7 +888,7 @@ func TestMalformedDependenciesAndBoundaryErrorsStayClosed(t *testing.T) {
 		requireFailure(t, err, "input", "refused", false, false)
 	}
 	for _, code := range []string{"input", "acceptance", "canceled", "unavailable", "private detail"} {
-		cause := errors.New(code)
+		cause := error(&inputapp.Failure{Code: code})
 		_, err := Bind(context.Background(), []byte("x"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return port.HelperRequest{}, cause }), &runtimeFixture{})
 		want, internal := code, false
 		if code == "unavailable" || code == "private detail" {

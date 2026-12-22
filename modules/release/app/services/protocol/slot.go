@@ -34,7 +34,7 @@ func (s *Service) BuildSlotBinding(ctx context.Context, _ BuildSlotBindingQuery)
 		return nil, failure("canceled")
 	}
 	if err != nil {
-		if err.Error() == "helper_protocol_size" {
+		if err == port.ErrHelperSize {
 			return nil, failure("slot_binding_invalid")
 		}
 		return nil, internal()

@@ -204,7 +204,7 @@ func TestContinuationComparesEveryOriginalField(t *testing.T) {
 func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 	for _, code := range []string{"input", "acceptance", "canceled", "unavailable", "private adapter detail"} {
 		_, err := Bind(context.Background(), []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
-			return port.HelperRequest{}, errors.New(code)
+			return port.HelperRequest{}, &inputapp.Failure{Code: code}
 		}), Codecs{Protocol: codecFixture{}})
 		if code == "input" || code == "acceptance" || code == "canceled" {
 			requireFailure(t, err, code, false)
@@ -222,21 +222,21 @@ func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 		}), Codecs{Protocol: codecFixture{}})
 		requireFailure(t, err, "input", false)
 	}
-	for _, code := range []string{"helper_protocol_size", "helper_protocol_encoding", "other detail"} {
-		s := bindFixture(t, requestFixture(), codecFixture{handoff: func(port.HelperHandoffFrame) ([]byte, error) { return nil, errors.New(code) }})
+	for _, cause := range []error{port.ErrHelperSize, port.ErrHelperEncoding, errors.New("other detail")} {
+		s := bindFixture(t, requestFixture(), codecFixture{handoff: func(port.HelperHandoffFrame) ([]byte, error) { return nil, cause }})
 		_, err := handoff(s, context.Background(), ClosedPredecessorReady, nil)
-		if code == "helper_protocol_size" {
+		if cause == port.ErrHelperSize {
 			requireFailure(t, err, "handoff_size", false)
 		} else {
 			requireFailure(t, err, "internal", true)
 		}
 	}
-	for _, code := range []string{"helper_protocol_size", "helper_protocol_input", "other detail"} {
-		s := bindFixture(t, requestFixture(), codecFixture{continuation: func([]byte) (port.HelperContinueFrame, error) { return port.HelperContinueFrame{}, errors.New(code) }})
+	for _, cause := range []error{port.ErrHelperSize, port.ErrHelperInput, errors.New("other detail")} {
+		s := bindFixture(t, requestFixture(), codecFixture{continuation: func([]byte) (port.HelperContinueFrame, error) { return port.HelperContinueFrame{}, cause }})
 		err := continuation(s, context.Background(), []byte("frame"))
-		if code == "helper_protocol_size" {
+		if cause == port.ErrHelperSize {
 			requireFailure(t, err, "continue_size", false)
-		} else if code == "helper_protocol_input" {
+		} else if cause == port.ErrHelperInput {
 			requireFailure(t, err, "continue_invalid", false)
 		} else {
 			requireFailure(t, err, "internal", true)
@@ -467,11 +467,13 @@ type codecRow struct {
 // the site recognises to its refusal code. An empty code is internal.
 func codecRows(known map[string]string) []codecRow {
 	rows := []codecRow{}
-	for _, text := range []string{"helper_protocol_size", "helper_protocol_input", "helper_protocol_encoding"} {
-		rows = append(rows, codecRow{text, errors.New(text), known[text]})
+	for _, sentinel := range []error{port.ErrHelperSize, port.ErrHelperInput, port.ErrHelperEncoding} {
+		rows = append(rows, codecRow{sentinel.Error(), sentinel, known[sentinel.Error()]})
 	}
-	size := errors.New("helper_protocol_size")
+	size := port.ErrHelperSize
 	return append(rows,
+		// Another value with a known text is not the codec's failure.
+		codecRow{"same text", errors.New("helper_protocol_size"), ""},
 		codecRow{"unknown", errors.New("private adapter detail"), ""},
 		codecRow{"wrapped", fmt.Errorf("private: %w", size), ""},
 		codecRow{"joined", errors.Join(size, errors.New("private")), ""},

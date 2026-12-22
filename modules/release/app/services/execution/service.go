@@ -79,10 +79,15 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 	}
 	r, err := parser.Parse(ctx, append([]byte(nil), input...))
 	if err != nil {
+		// Direct assertion: a wrapped or joined parser failure stays internal.
+		var parsed string
+		if refusal, ok := err.(port.UpdaterRefusal); ok {
+			_, parsed, _ = refusal.UpdaterRefusal()
+		}
 		code, internal := "internal", true
-		switch err.Error() {
+		switch parsed {
 		case "input", "acceptance", "canceled":
-			code, internal = err.Error(), false
+			code, internal = parsed, false
 		}
 		return bad(code, internal, errors.Join(err, ctx.Err()))
 	}

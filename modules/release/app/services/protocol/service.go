@@ -75,9 +75,15 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, co
 		return nil, failure("canceled")
 	}
 	if err != nil {
-		switch err.Error() {
+		// The assertion is direct: a wrapped or joined parser failure may
+		// conceal another cause and stays internal.
+		var code string
+		if refusal, ok := err.(port.UpdaterRefusal); ok {
+			_, code, _ = refusal.UpdaterRefusal()
+		}
+		switch code {
 		case "input", "acceptance":
-			return nil, failure(err.Error())
+			return nil, failure(code)
 		case "canceled":
 			return nil, failure("canceled")
 		default:
@@ -181,7 +187,9 @@ func (s *Service) BuildHandoff(ctx context.Context, query BuildHandoffQuery) (*B
 		return nil, failure("canceled")
 	}
 	if err != nil {
-		if err.Error() == "helper_protocol_size" {
+		// Identity, not errors.Is: only the codec's bare value is a known
+		// refusal; wrapped and joined ones stay internal at every codec site.
+		if err == port.ErrHelperSize {
 			return nil, failure("handoff_size")
 		}
 		return nil, internal()
@@ -227,10 +235,10 @@ func (s *Service) ValidateContinuation(ctx context.Context, query ValidateContin
 		return nil, failure("canceled")
 	}
 	if err != nil {
-		if err.Error() == "helper_protocol_size" {
+		if err == port.ErrHelperSize {
 			return nil, failure("continue_size")
 		}
-		if err.Error() == "helper_protocol_input" {
+		if err == port.ErrHelperInput {
 			return nil, failure("continue_invalid")
 		}
 		return nil, internal()

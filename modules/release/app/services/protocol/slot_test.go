@@ -61,7 +61,7 @@ func TestSlotBindingRefusalsAndFinalCancellation(t *testing.T) {
 	}{
 		{nil, nil, "slot_binding_invalid", false},
 		{[]byte(strings.Repeat("x", 8193)), nil, "slot_binding_invalid", false},
-		{nil, errors.New("helper_protocol_size"), "slot_binding_invalid", false},
+		{nil, port.ErrHelperSize, "slot_binding_invalid", false},
 		{nil, errors.New("private codec detail"), "internal", true},
 	} {
 		_, err := slotBinding(s, context.Background(), slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) { return tc.data, tc.err }))

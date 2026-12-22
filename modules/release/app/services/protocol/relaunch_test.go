@@ -78,8 +78,8 @@ func TestRelaunchRefusalsAndCancellation(t *testing.T) {
 	}{
 		{nil, nil, "launch_hint_bound", false},
 		{[]byte(strings.Repeat("x", 2049)), nil, "launch_hint_bound", false},
-		{nil, errors.New("helper_protocol_size"), "launch_hint_bound", false},
-		{nil, errors.New("helper_protocol_encoding"), "internal", true},
+		{nil, port.ErrHelperSize, "launch_hint_bound", false},
+		{nil, port.ErrHelperEncoding, "internal", true},
 		{nil, errors.New("private adapter details"), "internal", true},
 	} {
 		_, err := relaunch(s, context.Background(), "completed", helper, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return failureCase.raw, failureCase.err }))
