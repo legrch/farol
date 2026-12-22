@@ -1,23 +1,23 @@
 import type { BrowserWindow, MessageBoxOptions, PowerMonitor } from "electron";
 import { randomUUID } from "node:crypto";
-import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { AuthorityTransitionReservation } from "../host/transition";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   confirmSeparateAppVerificationAttempt,
   connectorAppVerificationAttemptExists,
   prepareConnectorAppVerificationAttempt,
-} from "../../../src/apps/desktop/connector-app-verification-attempt";
-import { waitForConnectorAppReceipt } from "../../../src/apps/desktop/connector-app-receipt-wait";
-import { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+} from "./attempt";
+import { waitForConnectorAppReceipt } from "./wait";
+import { connectorVerificationProof } from "./proof";
+import type { ProductConfigurationService } from "../configuration/product";
 import type { SummaryFenceRecovery } from "../../../src/apps/desktop/summary-fence-recovery";
-import { verifySelectedTunnelClient } from "../../../src/apps/desktop/tunnel-client-probe";
+import { verifySelectedTunnelClient } from "./executable";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
 import { prepareConnectorCheckDocument } from "../bridge/readiness";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { connectorCells } from "../host/state";
 import type { OperationsStore } from "../operations/store";

@@ -2,7 +2,7 @@ import { app, dialog } from "electron";
 import {
   startupNoticeAllowed,
   terminateDesktopStartup,
-} from "./desktop-startup-failure";
+} from "../../../apps/desktop/host/reason";
 
 // Keep main.ts behind a handled dynamic import. A synchronous failure while
 // its build/configuration contracts are evaluated is therefore a classified

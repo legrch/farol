@@ -446,8 +446,8 @@ describe("first-import E2E window bootstrap", () => {
     expect(dependencies).toEqual([
       "electron",
       "node:fs",
-      "../../../src/apps/desktop/desktop-environment.ts",
-      "../../../src/apps/desktop/window-placement.ts",
+      "../host/settings.ts",
+      "../window/placement.ts",
       "./e2e-window-observer.ts",
     ]);
     const pure = fs.readFileSync(

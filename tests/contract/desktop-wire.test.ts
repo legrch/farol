@@ -24,11 +24,11 @@ import {
   currentTaskSettingsFixture,
   taskSettingsChanges,
 } from "../fixtures/task-settings-cases.ts";
-import { resolveOwnerTaskModel } from "../../src/apps/desktop/owner-config.ts";
+import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner.ts";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration.ts";
+} from "../../apps/desktop/configuration/product.ts";
 import { taskPolicy } from "../fixtures/task-policy.ts";
 import {
   maxFrameBytes,

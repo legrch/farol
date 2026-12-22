@@ -8,7 +8,7 @@ import type {
 import type {
   PhysicalSelection,
   PhysicalSelectionEvidence,
-} from "../chatgpt-physical-api.ts";
+} from "../physical/api.ts";
 import { fail, validControlLiteral, validId } from "./check.ts";
 
 export const controls = ["model", "effort", "mode", "connector"] as const;

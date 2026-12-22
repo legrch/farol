@@ -632,7 +632,7 @@ async function checkHealthStatus(run, mode, expected) {
   await save();
 }
 
-// Product contract this scenario measures (apps/desktop/connector-transport-watch.ts):
+// Product contract this scenario measures (apps/desktop/connector/watch.ts):
 // the 30 s transport timer starts one observation ladder of /readyz probes at
 // delays 0, 1 s, 5 s and 15 s after the previous one, then at most one recovery
 // per original runtime. The same timer also samples /health for the status.

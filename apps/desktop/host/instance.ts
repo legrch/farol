@@ -8,12 +8,9 @@ import {
   type LaunchIdentity,
   type waitForInstanceAcknowledgement,
   type writeInstanceAcknowledgement,
-} from "../../../src/apps/desktop/single-instance";
-import { containWindowOpenFailure } from "../../../src/apps/desktop/lifecycle-policy";
-import {
-  primaryStartupReady,
-  type PrimaryStartup,
-} from "../../../src/apps/desktop/primary-startup";
+} from "./peer";
+import { containWindowOpenFailure } from "../window/policy";
+import { primaryStartupReady, type PrimaryStartup } from "./single";
 import type { DesktopAdmission } from "./admission";
 
 // The single-instance host: what the primary does when a second launch reaches

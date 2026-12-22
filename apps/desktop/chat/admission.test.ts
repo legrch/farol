@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { chatGptUpdateIdleProbe } from "../../../src/apps/desktop/chatgpt-update-idle";
+import { chatGptUpdateIdleProbe } from "../../../src/apps/desktop/chatgpt/idle";
 import {
   UPDATE_CLOSE_CONFIRMATION_MS,
   createUpdateAdmission,

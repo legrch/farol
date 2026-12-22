@@ -1,15 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";
+import { connectorVerificationProof } from "./proof";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../../tests/fixtures/guided-onboarding";
 import { connectorCheckHost } from "../../../tests/support/connector-check-ports";
-import {
-  ConnectionCheckRefusal,
-  connectionCheckDigest,
-} from "../connection-check-command";
+import { ConnectionCheckRefusal, connectionCheckDigest } from "./connection";
 import { DesktopAdmission } from "../host/admission";
 import {
   connectorAppBindingCurrent,
@@ -29,7 +26,7 @@ type RunArguments = [
 const run = vi.hoisted(() => ({
   impl: null as null | ((...values: unknown[]) => Promise<unknown>),
 }));
-vi.mock("../connection-check-command", async (original) => ({
+vi.mock("./connection", async (original) => ({
   ...(await original<object>()),
   runExplicitConnectionCheck: (...values: unknown[]) => run.impl!(...values),
 }));

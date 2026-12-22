@@ -1,8 +1,5 @@
-import { recordInterruptedCommand } from "./interrupted-command";
-import {
-  ProcessAuditCollector,
-  ProcessAuditObserver,
-} from "./process-audit-collector";
+import { recordInterruptedCommand } from "./interrupted";
+import { ProcessAuditCollector, ProcessAuditObserver } from "./collector";
 import type { OperationsStore } from "./store";
 
 // The Go core's operations observation at startup: the interrupted-command

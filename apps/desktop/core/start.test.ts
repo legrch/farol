@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
-import type { DesktopCoreSelection, DesktopGoCore } from "../go-core-host";
+import type { DesktopCoreSelection, DesktopGoCore } from "./host";
 import { startGoCore, type GoCoreStartPorts } from "./start";
 
 // The core start over scripted ports. Every late port reads the fixture when

@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt-context-summary";
-import type { ChatGptReadonlyTaskResult } from "../../src/apps/desktop/chatgpt-route";
+import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
+import type { ChatGptReadonlyTaskResult } from "../../src/apps/desktop/chatgpt/route";
 import { createCodexContextController } from "../../src/apps/desktop/codex-context-runtime";
 import {
   startRouteBRuntime,

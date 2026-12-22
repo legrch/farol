@@ -1,11 +1,11 @@
 import type { ReadAccountConfirmation } from "../read-account-confirmation";
-import { MAX_CHATGPT_CONTEXT_CHARACTERS } from "../../../src/apps/desktop/chatgpt-readonly-task";
+import { MAX_CHATGPT_CONTEXT_CHARACTERS } from "../../../src/apps/desktop/chatgpt/readonly";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
 } from "../configuration/chatgpt";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 
 // The two pending ChatGPT tasks the owner can still send, as the preview each
 // one shows, and how a read-only preview is withdrawn from Go and discarded.

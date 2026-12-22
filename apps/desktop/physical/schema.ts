@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ChatGptAccountObservationSchema } from "../chatgpt-account-probe";
+import { ChatGptAccountObservationSchema } from "../chat/account";
 
 // Validate the serialization boundary before putting anything in page code.
 export const idSchema = z

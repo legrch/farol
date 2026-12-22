@@ -181,7 +181,7 @@ operation, query its historic PID/PGID or erase its evidence.
 
 The current source now persists the owner-selected File policy through the
 existing configuration owner and generation transition in
-[`product-configuration.ts`](../src/apps/desktop/product-configuration.ts).
+[`configuration/product.ts`](../apps/desktop/configuration/product.ts).
 The Computer filesystem adapter selects matching legacy or root-scoped read and
 mutation owners in [`policy.go`](../modules/computer/infra/filesystem/policy.go),
 assembled by [`boot.go`](../boot/boot.go). The selected policy

@@ -1,11 +1,11 @@
-import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import type { AuthorityTransitionReservation } from "../host/transition";
 import type { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-workspace-probe";
 import type { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
 import type { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
-import type { FarolBackedProductAgentRoute } from "../../../src/apps/desktop/foundation-feature-gates";
+import type { FarolBackedProductAgentRoute } from "../host/features";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { runProductAgentAssignment } from "../../../src/apps/desktop/product-agent-assignment";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import type {
   PrivateProductAgentStore,
   ProductAgentInput,

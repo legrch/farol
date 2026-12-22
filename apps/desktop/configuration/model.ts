@@ -16,7 +16,7 @@ import type {
   FarolModelLifecycle,
   FarolModelLifecycleStatus,
 } from "../../../src/apps/desktop/farol-model-lifecycle";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "./product";
 
 export type ModelConfigurationCommand = Extract<
   ProductConfigurationCommand,

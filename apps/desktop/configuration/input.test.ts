@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import * as productConfiguration from "../../../src/apps/desktop/product-configuration";
+import * as productConfiguration from "./product";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import * as input from "./input";
 

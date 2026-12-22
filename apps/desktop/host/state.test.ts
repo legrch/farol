@@ -11,7 +11,7 @@ import {
   signInCells,
   taskCells,
 } from "./state";
-import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt-page-policy";
+import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
 import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 

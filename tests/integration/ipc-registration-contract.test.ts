@@ -9,7 +9,7 @@ import { defaultNavigationShortcuts } from "../../src/pkg/ipc/shortcuts";
 // registration makes.
 //
 // What the predicate does when it runs is covered by the eight cases in
-// `tests/unit/ipc-sender.test.ts`, which call `isTrustedIpcSender` directly.
+// `apps/desktop/window/sender.test.ts`, which call `isTrustedIpcSender` directly.
 // What that cannot cover is the handler nobody wrote yet, or one that never
 // asked. The registrations live in `createIpc(ports).install()` in
 // `apps/desktop/shell/ipc.ts`, which takes its ports as arguments, so this
@@ -36,16 +36,16 @@ const trust = vi.hoisted(() => ({
   real: undefined as unknown,
 }));
 
-vi.mock("../../src/apps/desktop/ipc-sender", async (importOriginal) => {
+vi.mock("../../apps/desktop/window/sender", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../src/apps/desktop/ipc-sender")>();
+    await importOriginal<typeof import("../../apps/desktop/window/sender")>();
   trust.real = actual.isTrustedIpcSender;
   trust.spy = vi.fn(actual.isTrustedIpcSender);
   return { isTrustedIpcSender: trust.spy };
 });
 
 type Predicate =
-  typeof import("../../src/apps/desktop/ipc-sender").isTrustedIpcSender;
+  typeof import("../../apps/desktop/window/sender").isTrustedIpcSender;
 
 function spy(): Mock<Predicate> {
   if (!trust.spy) throw new Error("PREDICATE_SPY_MISSING");
@@ -266,11 +266,11 @@ describe("privileged IPC registration contract", () => {
     // nothing.
     const source = await fs.readFile(tableSource, "utf8");
     expect(source).toContain(
-      'import { isTrustedIpcSender } from "../../../src/apps/desktop/ipc-sender";',
+      'import { isTrustedIpcSender } from "../window/sender";',
     );
     const module = await vi.importActual<
-      typeof import("../../src/apps/desktop/ipc-sender")
-    >("../../src/apps/desktop/ipc-sender");
+      typeof import("../../apps/desktop/window/sender")
+    >("../../apps/desktop/window/sender");
     expect(typeof module.isTrustedIpcSender).toBe("function");
   });
 });

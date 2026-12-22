@@ -1,4 +1,4 @@
-import type { GoChatResponses } from "../../../apps/desktop/go-chat-responses.ts";
+import type { GoChatResponses } from "../../../apps/desktop/chat/responses.ts";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { CHATGPT_MODEL_ID as ROUTE_B_MODEL } from "../../pkg/model-route/contract";
@@ -6,7 +6,7 @@ import { CHATGPT_MODEL_ID as ROUTE_B_MODEL } from "../../pkg/model-route/contrac
 import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
-} from "./chatgpt-route";
+} from "./chatgpt/route";
 import type { CodexCallerRelayRuntime } from "./codex-caller-relay";
 import {
   startCodexChatGptProvider,

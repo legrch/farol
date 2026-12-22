@@ -4,7 +4,7 @@ import * as scripts from "./scripts";
 
 // The page scripts are source text injected into the ChatGPT page. These
 // digests were taken from the scripts as they were defined inside
-// chatgpt-route.ts, so they pin the text byte for byte across the move. A
+// route.ts, so they pin the text byte for byte across the move. A
 // deliberate script change updates the digest in the same commit.
 const digest = (text: string): string =>
   crypto.createHash("sha256").update(text).digest("hex");

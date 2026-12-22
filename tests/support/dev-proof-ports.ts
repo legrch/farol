@@ -6,8 +6,8 @@ import type {
   DevProofReceipt,
 } from "../../apps/desktop/dev/proof";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
-import { configurationAdmission } from "../../src/apps/desktop/configuration-admission";
-import { isolatedDevMcpProofAllowed } from "../../src/apps/desktop/desktop-environment";
+import { configurationAdmission } from "../../apps/desktop/configuration/admission";
+import { isolatedDevMcpProofAllowed } from "../../apps/desktop/host/settings";
 import { workspaceDescriptor } from "../../src/apps/desktop/workspace-descriptor";
 import {
   fixtureBuildId,

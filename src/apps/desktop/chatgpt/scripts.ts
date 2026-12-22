@@ -1,10 +1,7 @@
 // Page scripts injected into the ChatGPT page as source text. Pure string
-// builders: no Electron, no state. Moved verbatim from chatgpt-route.ts.
-import { publicMarkdownBlock } from "../chatgpt-public-markdown";
-import {
-  readPublicAssistantMessages,
-  publicContentVisible,
-} from "../chatgpt-public-turn";
+// builders: no Electron, no state. Moved verbatim from route.ts.
+import { publicMarkdownBlock } from "./markdown";
+import { readPublicAssistantMessages, publicContentVisible } from "./turn";
 
 export const MAX_PREPARED_COMPOSER_CHARACTERS = 128 * 1_024;
 

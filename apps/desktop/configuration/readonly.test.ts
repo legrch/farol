@@ -9,8 +9,8 @@ import { BridgeError } from "../bridge/client";
 import { ReadConversationClient } from "../bridge/read-conversation";
 import { ReadIntentBridge } from "../bridge/intent";
 import type { Json, Outcome } from "../bridge/wire";
-import { ConnectorSetupReplies } from "../connector-setup-host";
-import { ReadAccountCommands } from "../read-account-commands";
+import { ConnectorSetupReplies } from "../connector/setup";
+import { ReadAccountCommands } from "../chat/commands";
 import {
   createConfigurationObserved,
   type ConfigurationObservedPorts,

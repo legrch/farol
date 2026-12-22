@@ -578,7 +578,7 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
     "modules/release/domain/update.go",
   );
   expect(declared.get("chat_browser_send_reply_unknown")).toContain(
-    "apps/desktop/go-chat-browser.ts",
+    "apps/desktop/browser/chat.ts",
   );
   expect(declared.get("refused")).toContain("apps/desktop/bridge/wire.ts");
 });

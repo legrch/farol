@@ -41,7 +41,7 @@ import {
   createDesktopHelperLifetime,
 } from "../../modules/release/infra/native/desktop-helper-lifetime";
 import { app } from "electron";
-import { guardDiagnosticPipes } from "./diagnostic-pipes";
+import { guardDiagnosticPipes } from "../../../apps/desktop/host/pipes";
 
 // The process entry: the pipes are guarded, the build identity and profile are
 // read, the host is composed with the module classes application code does not
