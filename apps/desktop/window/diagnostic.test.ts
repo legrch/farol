@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { runSelfTestCommand } from "./diagnostic";
 import type { DesktopGoCore } from "../core/host";
-import { SelfTestResponseSchema } from "../renderer/self-test-contract";
+import { SelfTestResponseSchema } from "../renderer/diagnostic";
 
 const selection = {
   operationId: "00000000-0000-4000-8000-000000000001",

@@ -19,7 +19,7 @@ import {
   verifyPromotionLease,
   type PromotionLeaseHandle,
 } from "../../apps/desktop/update/lease";
-import { LEGACY_PREPARATION_ARCHIVE_NAME } from "../../src/apps/desktop/chatgpt-task-journal-record";
+import { LEGACY_PREPARATION_ARCHIVE_NAME } from "../../src/apps/desktop/chatgpt/record";
 import { retainEmptyArchive } from "../../apps/desktop/recovery/retained";
 import { withStartupPromotionLease } from "../../apps/desktop/update/promotion";
 

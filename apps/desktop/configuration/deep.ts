@@ -4,10 +4,8 @@ import {
   type ProductConfigurationResult,
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import {
-  journalUnderPromotionLease,
-  type PromotionLeaseRegistry,
-} from "../../../src/apps/desktop/chatgpt-journal-lease";
+import { journalUnderPromotionLease } from "../../../src/apps/desktop/chatgpt/lease";
+import type { PromotionFence } from "../host/fence";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   PrivateChatGptTaskJournal,
@@ -19,12 +17,12 @@ import {
   MAX_DEEP_TEST_HISTORY_BYTES,
   MAX_DEEP_TEST_HISTORY_RECORDS,
   MAX_DEEP_TEST_OUTSTANDING,
-} from "../../../src/apps/desktop/chatgpt-task-journal-record";
-import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+} from "../../../src/apps/desktop/chatgpt/record";
+import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { currentConnectorAttachment } from "../connector/wait";
-import { readFlatDeepTestRecords } from "../../../src/apps/desktop/legacy-activation-obligations";
+import { readFlatDeepTestRecords } from "../update/obligations";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type {
@@ -57,7 +55,7 @@ export type ConnectorAppVerificationBinding = Readonly<{
 // module copies no state and constructs no owner of its own. `selectedTaskId`,
 // `section` and `shellOverlay` are read afresh on every use, including each
 // iteration of the layout wait, so a change made while a check waits is seen.
-// `liveTaskRoutes` and `liveTaskRegistry` are `const` in main and are shared by
+// `liveTaskRoutes` and `promotionFence` are `const` in main and are shared by
 // reference.
 export type ConfigurationDeepPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
@@ -89,7 +87,7 @@ export type ConfigurationDeepPorts = Readonly<{
     DesktopAdmission,
     "closed" | "occupied" | "reserveAdmitted"
   >;
-  liveTaskRegistry: PromotionLeaseRegistry;
+  promotionFence: PromotionFence;
   buildIdentity: Readonly<{ buildId: string }>;
   statePaths: () => Readonly<{ state: string }>;
   configurationFailure: (
@@ -130,7 +128,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     connectorStartInFlight,
     summaryFenceRecovery,
     desktopAdmission,
-    liveTaskRegistry,
+    promotionFence,
     buildIdentity,
     statePaths,
     configurationFailure,
@@ -347,7 +345,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
         root: statePaths().state,
         deepTestOperationId: operationId,
       });
-      await journalUnderPromotionLease(liveTaskRegistry, async () => {
+      await journalUnderPromotionLease(promotionFence, async () => {
         if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
         const scan = await readFlatDeepTestRecords(statePaths().state);
         if (
@@ -381,7 +379,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
           onDispatchIntent: async () => {
             if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
             if (!intent) {
-              await journalUnderPromotionLease(liveTaskRegistry, () =>
+              await journalUnderPromotionLease(promotionFence, () =>
                 journal.markDispatchIntent(operationId),
               );
               intent = true;
@@ -470,7 +468,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       deepTestOperationId: record.operationId,
     });
     try {
-      await journalUnderPromotionLease(liveTaskRegistry, () =>
+      await journalUnderPromotionLease(promotionFence, () =>
         journal.acknowledgeDelivery(record.operationId),
       );
       setRecoverableDeepTests(

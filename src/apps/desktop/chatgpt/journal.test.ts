@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PrivateChatGptTaskJournal } from "./journal";
-import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "../chatgpt-task-journal-record";
+import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "./record";
 
 const roots: string[] = [];
 

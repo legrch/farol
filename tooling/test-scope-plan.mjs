@@ -23,6 +23,7 @@ export const integrationUnitFiles = Object.freeze([
   "tests/unit/renderer-foundation.test.mjs",
   "tests/unit/farol-model-report-identity.test.mjs",
   "apps/desktop/bridge/attested.test.ts",
+  "src/apps/desktop/chatgpt/lease.test.ts",
   "tests/unit/go-core-artifact.test.mjs",
   "tests/unit/github-release-transport.test.ts",
   "tests/unit/desktop-environment.test.ts",

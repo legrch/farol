@@ -211,7 +211,7 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTermin
 			return nil, err
 		}
 		if !validObservation(observed, selected.handle, w) || observed.Root != RootExited ||
-			completedState(*observed) == Unknown {
+			observed.Completed() == Unknown {
 			return nil, s.terminalCaptureUnknown()
 		}
 		if captured == nil {

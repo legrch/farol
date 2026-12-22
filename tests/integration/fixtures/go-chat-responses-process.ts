@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { Client } from "../../../apps/desktop/bridge/client.ts";
 import { ChatBridge } from "../../../apps/desktop/bridge/chat.ts";
-import { ChatCallerBridge } from "../../../apps/desktop/bridge/chat-caller.ts";
+import { ChatCallerBridge } from "../../../apps/desktop/bridge/caller.ts";
 import {
   protocolMajor,
   type BrowserSelection,

@@ -127,8 +127,8 @@ account/profile qualification remains open.
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatStartRevokeAnyHandleHasNoBrowserIOAndPreventsSend`, `TestChatStartOutlivesFormerLifetimeAdmissionBudget` in `modules/chat/desktop/turn/{start,revoke}_test.go` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
 | M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `modules/chat/desktop/turn/start_test.go`                                                                                                                              | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
-| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `modules/chat/desktop/turn/start_test.go`; authorized-start cases in `tests/unit/read-conversation.test.ts`                                           | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
-| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `tests/unit/read-account-confirmation.test.ts`                                                                                                                                                  | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
+| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `modules/chat/desktop/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/conversation.test.ts`                                       | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
+| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                                        | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The assembled M07 and known-command-repeat M09 subsets use
 `go-core-startup.e2e.mjs --chat-two-turn --chat-typed --chat-history-reopen --run-native`
@@ -467,7 +467,7 @@ snapshot. Canonical Go discovery and the later separately fenced observation
 and preparation still own journal qualification and maintenance policy.
 
 The existing legacy Desktop record reader is shared as typed
-`src/apps/desktop/legacy-activation-obligations.ts`; its CLI import remains a
+`apps/desktop/update/obligations.ts`; its CLI import remains a
 compatibility entry. Both consumers use the same original writer schemas,
 decode limits, two-read comparison and pending-work policy. Native Go journal
 policy is unchanged. The startup handoff retains the original full verifier

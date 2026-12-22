@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
 import { BridgeError } from "../bridge/client";
-import type { ConnectorTerminal } from "../bridge/connector-client";
+import type { ConnectorTerminal } from "../bridge/connector";
 import {
   protocolMajor,
   protocolMinor,
@@ -81,7 +81,7 @@ vi.mock("../bridge/connector-launch", () => ({
     },
   }),
 }));
-vi.mock("../bridge/connector-client", () => ({
+vi.mock("../bridge/connector", () => ({
   SocketConnectorClient: class {
     verifiedContext = { profileId: "profile", backendGeneration: "backend" };
     connect = ports.connect;

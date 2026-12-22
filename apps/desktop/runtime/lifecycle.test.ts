@@ -11,11 +11,12 @@ import type {
   ChatGptTaskObserver,
 } from "../../../src/apps/desktop/chatgpt/route";
 import { createCodexContextController } from "../provider/context";
+import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import {
-  LiveTaskRegistry,
   PromotionLeaseLost,
+  createPromotionFence,
   type PromotionLeaseGuard,
-} from "../../../src/apps/desktop/live-task-registry";
+} from "../host/fence";
 import {
   acquirePromotionLease,
   promotionLeasePath,
@@ -203,8 +204,8 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       // Refuses `markRunning` for these tasks, as the product does while a
       // live promotion holds the cross-process lease.
       markRunningRefused?: Set<string>;
-      // S35-H1-1: runs `markRunning` through the registry's real
-      // `withPromotionLease` under this guard, in the exact shape
+      // S35-H1-1: runs `markRunning` through the registry's real promotion
+      // fence under this guard, in the exact shape
       // `main.ts`'s `markLiveTaskRunningDurable` uses — the running mark,
       // then the fence, then the durable persist — so a lease lost between
       // the entry check and that persist is observable end to end.
@@ -221,7 +222,8 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       stateRoot: path.join(root, "context-continuity"),
       summaryRoutes: { retained: () => null, createFallback: vi.fn() },
     });
-    const registry = new LiveTaskRegistry(5, hooks.markRunningLease);
+    const promotion = createPromotionFence(hooks.markRunningLease);
+    const registry = new LiveTaskRegistry(5, promotion);
     const routes = new Map<string, TaskSurface>();
     const persist = vi.fn(async () => undefined);
     const agentInputRemovals: string[] = [];
@@ -266,7 +268,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
             registry.setLifecycle(taskId, "running");
             return true;
           }
-          const outcome = await registry.withPromotionLease(async (fence) => {
+          const outcome = await promotion.withPromotionLease(async (fence) => {
             const before = registry.snapshot();
             if (!registry.setLifecycle(taskId, "running")) return;
             const mutated = registry.snapshot();

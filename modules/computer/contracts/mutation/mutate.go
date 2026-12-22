@@ -29,29 +29,39 @@ func Unsettled(err error) bool {
 	return errors.As(err, &unsettled)
 }
 
-// AppConnectorRequest is the request in the operations' terms.
-func AppConnectorRequest(r ConnectorRequest) app.ConnectorCommand {
-	return app.ConnectorCommand{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}
-}
+// What this contract asks of one connector mutation: the command it fills and
+// the result its operations answer with.
+type (
+	connectorCommand interface{ Select(string, app.Operation) }
+	connectorAnswer  interface {
+		Answer() (*app.ConnectorResult, bool)
+	}
+)
 
-// AppConnectorObservation is the observation in the operations' terms.
-func AppConnectorObservation(r ConnectorObservation) app.ConnectorObservation {
-	return app.ConnectorObservation{WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath}
+// FillConnectorCommand puts the request into command in the operations' terms.
+func FillConnectorCommand(command connectorCommand, r ConnectorRequest) {
+	command.Select(r.WorkspaceID, toAppOperation(r.Operation))
 }
 
 // ConnectorMutate maps one connector mutation at the contract boundary.
-func ConnectorMutate(out *app.MutateResult, err error) (*ConnectorResponse, error) {
-	if err != nil || out == nil {
-		return nil, ConnectorFailure(err)
-	}
-	return connectorResult(out.Response)
+func ConnectorMutate(out connectorAnswer, err error) (*ConnectorResponse, error) {
+	return connectorAnswered(out, err)
 }
 
 // ConnectorObserve maps one connector mutation observation at the contract
 // boundary.
-func ConnectorObserve(out *app.ObserveResult, err error) (*ConnectorResponse, error) {
+func ConnectorObserve(out connectorAnswer, err error) (*ConnectorResponse, error) {
+	return connectorAnswered(out, err)
+}
+
+// An absent result without an error stays an absent response.
+func connectorAnswered(out connectorAnswer, err error) (*ConnectorResponse, error) {
 	if err != nil || out == nil {
 		return nil, ConnectorFailure(err)
 	}
-	return connectorResult(out.Response)
+	result, present := out.Answer()
+	if !present {
+		return nil, ConnectorFailure(nil)
+	}
+	return connectorResult(result)
 }

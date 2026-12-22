@@ -113,8 +113,8 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 			// exit can precede supervisor Wait/output drain; keep it observable
 			// without claiming completion or converting progress into UNKNOWN.
 			state = Running
-		} else if completedState(out) != Unknown {
-			state = completedState(out)
+		} else if out.Completed() != Unknown {
+			state = out.Completed()
 		} else if out.Root == RootExited || out.GroupCleanup == CleanupUnverified || out.DescendantCleanup == CleanupUnverified {
 			state = Unknown
 		}
@@ -131,22 +131,4 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 	}
 	s.gate.Unlock()
 	return response, nil
-}
-
-// Completion of the execution owner and cleanup of descendants are independent.
-// Only the old positive cohort witness yields Terminal. Exited preserves actual
-// code/output after known supervisor exit, leaving cleanup explicitly unverified.
-func completedState(o Observation) State {
-	if o.Root != RootExited || !o.Waited || !o.OutputDrained ||
-		o.Supervisor == SupervisorRunning || o.Supervisor == SupervisorUnknown {
-		return Unknown
-	}
-	if o.GroupCleanup == CleanupConfirmed && o.DescendantCleanup == CleanupConfirmed {
-		return Terminal
-	}
-	final := func(c Cleanup) bool { return c == CleanupConfirmed || c == CleanupUnverified }
-	if o.Supervisor == SupervisorExited && final(o.GroupCleanup) && final(o.DescendantCleanup) {
-		return Exited
-	}
-	return Unknown
 }

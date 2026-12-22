@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal";
-import type { ChatGptTaskJournalRecord } from "../../src/apps/desktop/chatgpt-task-journal-record";
+import type { ChatGptTaskJournalRecord } from "../../src/apps/desktop/chatgpt/record";
 import { recoverChatGptTaskJournal } from "../../apps/desktop/chat/recover";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";

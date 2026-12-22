@@ -167,7 +167,7 @@ func newConnectorHarness(t *testing.T) *connectorHarness {
 	t.Helper()
 	owned := newOwnedFixture(t, nil, nil, false)
 	l := newLedgerDouble()
-	d := ConnectorDependencies{Ledger: l, Claim: func(id string) error { l.claims = append(l.claims, id); return l.claim },
+	d := ConnectorDependencies{Codec: measured{}, Ledger: l, Claim: func(id string) error { l.claims = append(l.claims, id); return l.claim },
 		OwnerID: "owner", ComputerID: "computer", ProfileID: "profile", Clock: owned.clock, Timers: timersDouble{},
 		Gate: func() Gate { return &sync.Mutex{} }, Lifetime: context.Background(), Slots: make(chan struct{}, 2), Valid: identifier}
 	return &connectorHarness{l: l, c: NewConnector(d), d: d, owned: owned,

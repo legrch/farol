@@ -8,7 +8,7 @@ import {
   qualificationMetrics,
   type QualificationObserver,
   type QualificationResult,
-} from "./qualification-metrics.ts";
+} from "./metrics.ts";
 
 // One startup budget bounds resource and Shell qualification together. It is
 // liveness only: integrity comes from the digests and the final stat recheck,

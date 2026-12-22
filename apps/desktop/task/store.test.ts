@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_LIVE_TASK_BYTES } from "../../../src/apps/desktop/live-task-record";
+import { MAX_LIVE_TASK_BYTES } from "./record";
 import { PrivateLiveTaskStore } from "./store";
 
 const roots: string[] = [];

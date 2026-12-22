@@ -1,4 +1,4 @@
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import {
   ContinuityWriteIntentSchema,

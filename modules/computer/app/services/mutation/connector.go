@@ -29,6 +29,11 @@ type ConnectorCommand struct {
 	Operation   Operation
 }
 
+// Select names the workspace and operation of this command.
+func (c *ConnectorCommand) Select(workspaceID string, operation Operation) {
+	c.WorkspaceID, c.Operation = workspaceID, operation
+}
+
 type ConnectorResult struct {
 	OperationID, WorkspaceID, RelativePath string
 	ComputerGeneration                     uint64

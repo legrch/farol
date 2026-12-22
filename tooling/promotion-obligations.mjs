@@ -5,4 +5,4 @@ export {
   promotionUserData,
   PRODUCT_SETTINGS_MAX_BYTES,
   PROMOTION_OBLIGATIONS_SCHEMA,
-} from "../src/apps/desktop/legacy-activation-obligations.ts";
+} from "../apps/desktop/update/obligations.ts";

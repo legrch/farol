@@ -124,6 +124,14 @@ type MutateCommand struct {
 // MutateResult is the attempt's retained result.
 type MutateResult struct{ Response *ConnectorResult }
 
+// Answer is the mutation's result; present is false for an absent result.
+func (r *MutateResult) Answer() (result *ConnectorResult, present bool) {
+	if r == nil {
+		return nil, false
+	}
+	return r.Response, true
+}
+
 // Mutate joins the current connector, its execution route, the shared
 // operation ledger and the mutation engine for ONE attempt. The ledger
 // admits it and the root's claim set claims its ID; any later error keeps

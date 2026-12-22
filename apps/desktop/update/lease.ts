@@ -39,7 +39,7 @@ import path from "node:path";
 // state, which is already outside this product's local integrity model: a
 // process with that reach can rewrite the app's state directly. The fence
 // every durable write takes (`verifyPromotionLease`, and
-// `live-task-registry.ts`'s `PromotionLeaseLost`) is therefore defence in
+// `host/fence.ts`'s `PromotionLeaseLost`) is therefore defence in
 // depth, not the boundary: it turns "two holders wrote" into "the second
 // holder refused" even in that case, and costs one `lstat` per write.
 

@@ -7,7 +7,7 @@ import {
   type TaskAdmission,
 } from "../../modules/computer/domain/authority";
 import { InMemoryAuthorityRepository } from "../../modules/computer/infra/repo/in-memory-authorities";
-import { InMemoryComputerApprovalRepository } from "../../modules/computer/infra/repo/in-memory-computer-approvals";
+import { InMemoryComputerApprovalRepository } from "../../modules/computer/infra/repo/approvals";
 import type { VerificationWorkspaceAction } from "../../../apps/desktop/configuration/computer";
 import type {
   ApprovedProductWorkspace,

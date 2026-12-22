@@ -12,10 +12,10 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
 import { BridgeError } from "../bridge/client";
-import type { ReadConversationClient } from "../bridge/read-conversation";
+import type { ReadConversationClient } from "../bridge/conversation";
 import { DesktopAdmission } from "../host/admission";
 // <task-import>
-import type { ReadAccountConfirmation } from "../read-account-confirmation";
+import type { ReadAccountConfirmation } from "../chat/verification";
 // </task-import>
 import {
   createConfigurationChatgpt,
@@ -506,7 +506,7 @@ function scene(options: { legacy?: boolean } = {}) {
     ReadConversationClient:
       FakeClient as unknown as typeof ReadConversationClient,
     // <task-ports>
-    liveTaskRegistry: {
+    promotionFence: {
       withPromotionLease: (async (
         work: (fence: () => Promise<void>) => Promise<unknown>,
       ) => {

@@ -9,7 +9,7 @@ import {
   type InstalledUpdateView,
   type NormalQuitUpdateRequest,
   type NormalQuitUpdateReceipt,
-} from "../../../src/modules/release/contract/installed-update";
+} from "../../../src/modules/release/contract/installed";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import {
   createInstalledUpdateHost,

@@ -22,7 +22,7 @@ func TestCancelMapsTheAcknowledgementOfTheOwnedHandleOnly(t *testing.T) {
 	if out, err := absent.Cancel(context.Background(), CancelRequest{Handle: "child"}); out != nil || !errors.As(err, &failure) || failure.Code != "PROCESS_UNAVAILABLE" {
 		t.Fatal("missing service accepted", out, err)
 	}
-	if Cancelled(nil) != nil {
+	if cancelled(nil) != nil {
 		t.Fatal("absence became an acknowledgement")
 	}
 }

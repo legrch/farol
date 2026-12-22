@@ -2,10 +2,7 @@ import { EventEmitter } from "node:events";
 import { Client as McpClient } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  SocketConnectorClient,
-  type ConnectorSocket,
-} from "./connector-client.ts";
+import { SocketConnectorClient, type ConnectorSocket } from "./connector.ts";
 import { ComputerBridge } from "./computer.ts";
 import { createGoComputerMcpServer } from "./mcp.ts";
 import { frame, parseJSON } from "./frame.ts";

@@ -20,12 +20,12 @@ import type { UpdatesProjection } from "./contract";
 import {
   UpdateDownloadProgress,
   updateDownloadMessage,
-} from "../../../../src/ui/renderer/update-download";
+} from "../../../../src/ui/renderer/download";
 import {
   updateBlockMessage,
   updateResultMessage,
 } from "../../../../src/ui/update-block-message";
-import { updateOutcomeUnresolved } from "../../../../src/modules/release/contract/installed-update";
+import { updateOutcomeUnresolved } from "../../../../src/modules/release/contract/installed";
 
 /** Attach once to the existing shell owner, outside React's mount lifecycle. */
 export function attachUpdatesOwner(

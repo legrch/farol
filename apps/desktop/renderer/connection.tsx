@@ -9,7 +9,7 @@ import { AddToChatGPT } from "./connect";
 import { connectionPresentation } from "./connection-presentation";
 import { retainedSetupIntents, useSettingsFeedback } from "./intents";
 import { Command, type PageProps } from "./page";
-import { SetupWalkthrough } from "./setup-walkthrough";
+import { SetupWalkthrough } from "./walkthrough";
 
 export function Connection(props: PageProps) {
   if (props.setupStep === "signin") return <SignInStep {...props} />;

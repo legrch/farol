@@ -12,10 +12,7 @@ import (
 // minted by trusted root for a Computer execution lifetime, NOT membership in a
 // coding task, Farol Chat, browser conversation or provider thread/turn.
 // Request-body IDs are correlation, never proof. No Task/Chat lifecycle is added.
-type TaskBinding struct {
-	authority.Identity
-	ParticipantID, TurnID string
-}
+type TaskBinding = authority.Binding
 
 // CurrentTaskAdmission is injected by trusted composition for this route's
 // current admitted execution correlation, for Task/Chat consumers as well.

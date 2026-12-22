@@ -18,6 +18,14 @@ type CancelCommand struct {
 // CancelResult is the cancellation acknowledgement.
 type CancelResult struct{ Response *StopResult }
 
+// Stopped is the child's cancel acknowledgement; an absent result has none.
+func (r *CancelResult) Stopped() *StopResult {
+	if r == nil {
+		return nil
+	}
+	return r.Response
+}
+
 // Cancel is cleanup of the SAME live owner, not a fresh execution admission.
 // A different connector lifetime may observe, but cannot recover a control
 // handle from stored bytes. The engine keeps its one-shot cancellation ACK.

@@ -3,7 +3,7 @@ import {
   type ProductSettings,
   type SeparateAppVerificationScope,
 } from "./contract";
-import { connectorRuntimeUncertain } from "./connector-uncertainty";
+import { connectorRuntimeUncertain } from "./uncertainty";
 import { connectorWorkspaceSelection } from "./choice";
 import { selectedConnectorApp } from "./connector-app-selection";
 

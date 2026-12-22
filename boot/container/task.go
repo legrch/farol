@@ -139,7 +139,7 @@ func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, er
 	if err != nil {
 		return nil, err
 	}
-	return processct.NewReservation(published), nil
+	return published, nil
 }
 
 // TaskProfile joins one backend's trusted values to Task's profile lifetime,

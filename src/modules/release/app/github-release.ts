@@ -25,7 +25,7 @@ import {
   parseReleaseVersion,
   versionBelongsToChannel,
   type ReleaseChannel,
-} from "../domain/github-version.ts";
+} from "../domain/version.ts";
 
 const SHA256 = /^[a-f0-9]{64}$/u;
 const SHA1 = /^[a-f0-9]{40}$/u;

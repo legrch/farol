@@ -55,7 +55,7 @@ const defaults: ConfigurationChatgptPorts = {
   desktopAdmission: trap("desktopAdmission"),
   chatGptSignInBlocked: trap("chatGptSignInBlocked"),
   liveTaskRoutes: trap("liveTaskRoutes"),
-  liveTaskRegistry: trap("liveTaskRegistry"),
+  promotionFence: trap("promotionFence"),
   readonlyAccountConfirmations: trap("readonlyAccountConfirmations"),
   buildIdentity: trap("buildIdentity"),
   activeDesktopIdentity: trap("activeDesktopIdentity"),

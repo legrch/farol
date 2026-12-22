@@ -3,7 +3,7 @@ import {
   ReadConversationHandleSchema,
   ReadConversationCursorSchema,
   ReadConversationPromptSchema,
-} from "./chat-conversation.ts";
+} from "./conversation.ts";
 import {
   CanonicalAbsolutePathSchema,
   IdentifierSchema,

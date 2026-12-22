@@ -28,8 +28,10 @@ func (c Connector) MutateFixture(ctx context.Context, run *selftestsvc.Run, oper
 		},
 		Invalid: invalid, Unavailable: storeUnavailable,
 		Mutate: func(ctx context.Context, operation, call string, request client.SelfTestFileInput, run selftestsvc.FileRun) (any, *client.SelfTestOutcome, error) {
+			var command mutationsvc.ConnectorCommand
+			mutationct.FillConnectorCommand(&command, c.Bridge.FileRequest(request))
 			out, err := mutationct.ConnectorMutate(c.Mutations().Mutate(ctx, mutationsvc.MutateCommand{Slot: c.Slot, OperationID: operation, CallID: call,
-				Request: mutationct.AppConnectorRequest(c.Bridge.FileRequest(request)),
+				Request: command,
 				Run:     &mutationsvc.Run{Workspace: run.Workspace, OperationID: run.OperationID, Owner: run.Owner, Native: run.Native, Generation: run.Generation, Bound: run.Bound, Owns: run.Owns}}))
 			return out, c.Bridge.Outcome(out), err
 		}})

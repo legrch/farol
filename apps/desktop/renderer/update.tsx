@@ -3,8 +3,8 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
-import { AutomaticUpdateChoice } from "../../../src/ui/renderer/automatic-update-choice";
-import { acknowledgeUpdateNotice } from "../../../src/ui/renderer/update-notice";
+import { AutomaticUpdateChoice } from "../../../src/ui/renderer/choice";
+import { acknowledgeUpdateNotice } from "../../../src/ui/renderer/notice";
 import {
   confirmedRestartAllowed,
   isConfirmedBrowserBlock,
@@ -13,7 +13,7 @@ import {
 import {
   UpdateDownloadProgress,
   updateDownloadMessage,
-} from "../../../src/ui/renderer/update-download";
+} from "../../../src/ui/renderer/download";
 import {
   updateBlockMessage,
   updateResultMessage,

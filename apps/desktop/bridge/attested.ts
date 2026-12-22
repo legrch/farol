@@ -2,12 +2,12 @@ import {
   createCoreArtifactVerifier,
   type CoreArtifactDeclaration,
   type CoreArtifactExpectation,
-} from "../../../src/pkg/kernel/infra/core-artifact.ts";
+} from "../../../src/pkg/kernel/infra/artifact.ts";
 export type {
   CoreBuildBinding,
   CoreBinaryBinding,
   CoreArtifactDeclaration,
-} from "../../../src/pkg/kernel/infra/core-artifact.ts";
+} from "../../../src/pkg/kernel/infra/artifact.ts";
 import {
   BridgeError,
   spawnCore,

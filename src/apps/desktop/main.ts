@@ -1,4 +1,4 @@
-import "../../../apps/desktop/bridge/e2e-window-bootstrap.ts";
+import "../../../apps/desktop/bridge/bootstrap.ts";
 import { composeDesktopHost } from "../../../apps/desktop/boot/host";
 import {
   readCompiledDeclarations,

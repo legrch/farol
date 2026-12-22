@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { CodexProxyWebSocket } from "./codex-proxy-websocket";
+import { CodexProxyWebSocket } from "./websocket";
 
 import {
   HandoffNotSubmittedError,
