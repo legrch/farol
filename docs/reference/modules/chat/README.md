@@ -425,6 +425,13 @@ already confirmed is published even then, and a quiescent event whose release
 found the journal held is read again without a second settlement. A write that was
 started and not confirmed stays unknown.
 
+The reads that follow an observation meet the same pending write and change
+nothing. The desktop adapter answers a busy event read as an empty batch, so the
+cursor stays where it was, and a busy state or result read as a refusal with
+`CHAT_LIFECYCLE_BUSY`. A desktop poll asks such a read again at its own pace,
+within its step deadline. Sends, cancellations and acknowledgements are never
+asked again.
+
 After K0, the application owner must freeze mappings with Desktop, validate every
 unknown boundary response, reject stale/gap events, require durable intent before
 Send and retained result before delivery, and classify IO errors without retry.

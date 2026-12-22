@@ -2,10 +2,8 @@ package turn
 
 import (
 	"context"
-	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -20,8 +18,7 @@ func (s *Ingress) serveObserve(ctx context.Context, r desktop.Request) (*desktop
 		// served again. The caller is answered like one that found no news and
 		// asks again at its own pace; a refusal would end its response.
 		err := h.Conversation.Observe(ctx, deadline)
-		var failed *conversation.Failure
-		if errors.As(err, &failed) && failed.Code == conversation.BusyCode {
+		if busy(err) {
 			return nil
 		}
 		return err

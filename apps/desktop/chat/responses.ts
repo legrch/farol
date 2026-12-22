@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { isDeepStrictEqual } from "node:util";
-import type { ChatBridge } from "../bridge/chat.ts";
+import { readWhileBusy, type ChatBridge } from "../bridge/chat.ts";
 import type { ChatCallerBridge } from "../bridge/caller.ts";
 import { BridgeError } from "../bridge/client.ts";
 import {
@@ -378,7 +378,14 @@ export function createGoChatResponses(
           if (terminal) {
             // Result is published only at a terminal Go frame; pending/running
             // Result reads return Unsettled, not an observable request state.
-            const result = await options.chat.result(handle.handleId);
+            const result = await readWhileBusy(
+              () => options.chat.result(handle.handleId),
+              async () => {
+                await pause(c);
+                if (!current(c)) fail("FAROL_HOST_DELIVERY_LOST");
+              },
+              Number(deadline()),
+            );
             if (!isDeepStrictEqual(result.handle, handle))
               fail("FAROL_GO_HANDLE_CROSSED");
             if (result.complete) c.completed?.();

@@ -249,9 +249,9 @@ func fromSelection(s selection.Selection) Selection {
 	return Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
 }
 
-// BusyCode is the Failure code with which StageReadIntent, Confirm and Observe
-// say that work in flight holds them off. StageReadIntent and Confirm answer it
-// before they write or change anything. Observe may have written part of the
+// BusyCode is the Failure code with which StageReadIntent, Confirm, Observe and
+// a Handle's reads say that work in flight holds them off. All but Observe answer
+// it before they write or change anything. Observe may have written part of the
 // event, which the next observation reads again and finishes.
 const BusyCode = string(lifecycle.Busy)
 

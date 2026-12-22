@@ -16,6 +16,7 @@ import type {
   ChatHandle,
   ChatCallerBegin,
   ChatCallerHandle,
+  ChatResult,
 } from "../bridge/wire.ts";
 import { canonicalJson } from "../provider/registry.ts";
 
@@ -102,13 +103,15 @@ function fixture(
       return handle;
     }),
     // Capacity refusal retains a pending owner handle without pumping/timers.
-    prepare: vi.fn(async () => {
+    prepare: vi.fn<GoChatResponsesOptions["chat"]["prepare"]>(async () => {
       created.resolve();
       throw new BridgeError("refused", "CHAT_CAPACITY");
     }),
     send: vi.fn(async () => ({})),
     observe: vi.fn(async () => ({})),
-    events: vi.fn(async () => ({ frames: [] })),
+    events: vi.fn<GoChatResponsesOptions["chat"]["events"]>(async () => ({
+      frames: [],
+    })),
     result: vi.fn<GoChatResponsesOptions["chat"]["result"]>(),
     cancel: vi.fn(async () => ({})),
   } satisfies GoChatResponsesOptions["chat"];
@@ -584,6 +587,59 @@ describe("impossible caller receipt", () => {
     );
     expect(f.chat.cancel).toHaveBeenCalledTimes(1);
     f.unsettled();
+    await f.transport.close();
+  });
+});
+describe("a read that meets another journal write", () => {
+  const completed = {
+    sequence: "1",
+    kind: "response.completed",
+    data: { type: "response.completed", sequence_number: 1 },
+  };
+  const busy = () => new BridgeError("refused", "CHAT_LIFECYCLE_BUSY");
+  function prepared() {
+    const f = fixture();
+    f.chat.prepare.mockImplementation(async () => ({
+      handle,
+      providerState: "home",
+      slotOrdinal: 0,
+      slotGeneration: "1",
+      viewId: "view",
+      viewGeneration: "1",
+      documentGeneration: "1",
+      conversationId: "",
+    }));
+    // The owner answers a busy event read as an empty batch.
+    f.chat.events
+      .mockResolvedValueOnce({ frames: [] })
+      .mockResolvedValueOnce({ frames: [] })
+      .mockResolvedValue({ frames: [completed] });
+    return f;
+  }
+
+  it("asks a busy result read again and delivers the event once", async () => {
+    const f = prepared();
+    f.chat.result
+      .mockRejectedValueOnce(busy())
+      .mockRejectedValueOnce(busy())
+      .mockResolvedValue({ handle, complete: true } as ChatResult);
+    const run = f.serve(f.request());
+    expect(await run.done).toBeUndefined();
+    expect(f.chat.result).toHaveBeenCalledTimes(3);
+    expect(run.response.write).toHaveBeenCalledTimes(1);
+    expect(f.chat.send).toHaveBeenCalledTimes(1);
+    expect(f.chat.cancel).not.toHaveBeenCalled();
+    await f.transport.close();
+  });
+
+  it("withdraws at once on an uncertain read", async () => {
+    const f = prepared();
+    const lost = new BridgeError("unknown", "owner_outcome_unknown");
+    f.chat.result.mockRejectedValue(lost);
+    const run = f.serve(f.request());
+    expect(await run.done).toBe(lost);
+    expect(f.chat.result).toHaveBeenCalledTimes(1);
+    expect(f.chat.cancel).toHaveBeenCalledTimes(1);
     await f.transport.close();
   });
 });

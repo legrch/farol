@@ -234,7 +234,60 @@ function fixture() {
     client: new ReadConversationClient(owner, chat, () => 1),
   };
 }
+// What the wire answers a read that met another journal write.
+const busy = () => new BridgeError("refused", "CHAT_LIFECYCLE_BUSY");
 describe("normal read conversation mechanical client", () => {
+  it("asks a busy state or result read again without repeating Send or an acknowledgement", async () => {
+    const f = fixture();
+    await f.client.start(input, "Explain.");
+    f.states.set(handle.handleId, {
+      ...state(handle),
+      hasResult: true,
+      followReady: true,
+    });
+    f.chat.state.mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy());
+    f.chat.result.mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy());
+    const shown = await f.client.progress(handle.handleId, "0");
+    expect(shown.result?.resultId).toBe(`result-${handle.handleId}`);
+    f.chat.result.mockRejectedValueOnce(busy());
+    await f.client.acknowledge(handle.handleId, shown.result!.resultId);
+    expect(f.chat.acknowledgeResult).toHaveBeenCalledTimes(1);
+    f.chat.state.mockRejectedValueOnce(busy());
+    expect((await f.client.follow(handle.handleId, "Next.")).handle).toEqual(
+      second,
+    );
+    expect(f.chat.create).toHaveBeenCalledTimes(1);
+    expect(f.chat.send).toHaveBeenCalledTimes(2);
+  });
+  it("gives a read that stays busy up after the step deadline", async () => {
+    const f = fixture();
+    let now = 0;
+    const client = new ReadConversationClient(
+      f.owner,
+      f.chat,
+      () => (now += 5000),
+    );
+    await client.start(input, "Explain.");
+    f.chat.state.mockClear();
+    f.chat.state.mockRejectedValue(busy());
+    await expect(client.snapshot(handle.handleId, "0")).rejects.toMatchObject({
+      state: "refused",
+      code: "CHAT_LIFECYCLE_BUSY",
+    });
+    expect(f.chat.state.mock.calls.length).toBeGreaterThan(1);
+    expect(f.chat.state.mock.calls.length).toBeLessThan(5);
+  });
+  it.each([
+    new BridgeError("unknown", "owner_outcome_unknown"),
+    new BridgeError("refused", "CHAT_LIFECYCLE_UNSETTLED"),
+  ])("never asks again after $code", async (error) => {
+    const f = fixture();
+    await f.client.start(input, "Explain.");
+    f.chat.state.mockClear();
+    f.chat.state.mockRejectedValue(error);
+    await expect(f.client.snapshot(handle.handleId, "0")).rejects.toBe(error);
+    expect(f.chat.state).toHaveBeenCalledTimes(1);
+  });
   it.each(["refused", "unknown", "transport"] as const)(
     "allows exact admission withdrawal only after known resolution refusal: %s",
     async (outcome) => {

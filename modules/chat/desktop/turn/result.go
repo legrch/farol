@@ -37,6 +37,9 @@ func (s *Ingress) serveResult(ctx context.Context, r desktop.Request) (*desktop.
 		return desktop.InvalidRequest()
 	}
 	v, e := h.Conversation.Result(ctx)
+	if busy(e) {
+		return busyRead()
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -52,8 +55,10 @@ func (s *Ingress) serveEvents(ctx context.Context, r desktop.Request) (*desktop.
 	if e != nil {
 		return desktop.InvalidRequest()
 	}
+	// A busy read is answered like one that found no news, so the caller keeps
+	// its cursor and asks again; a refusal would end its response.
 	v, e := h.Conversation.Events(ctx, desktop.Uint(in.AfterSequence))
-	if e != nil {
+	if e != nil && !busy(e) {
 		return nil, e
 	}
 	frames := make([]wire.ChatFrame, 0, len(v))
