@@ -321,26 +321,6 @@
     },
     {
       "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/ports/repo/inspection.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/services/connector/check.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/services/connector/check.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/services/mutation/mutate.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
       "file": "modules/computer/app/services/process/filter.go",
       "detail": "Imports encoding/json"
     },
@@ -348,16 +328,6 @@
       "code": "GO_APP_FORMAT",
       "file": "modules/computer/app/services/process/filter.go",
       "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/services/session/check.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/services/workspace/read.go",
-      "detail": "Imports encoding/json"
     },
     {
       "code": "GO_BOOT_TEST",

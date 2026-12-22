@@ -12,6 +12,13 @@
 - [Process infrastructure](infra/process.md)
 - [Mutation repository](infra/repos/mutation.md)
 
+The application names what a digest or a size means and its adapter encodes the
+bytes: `desktop/connector` digests the connection check's scope and the
+verification proof, `infra/filesystem` binds a read diagnostic and measures a
+mutation request. The one exception is the audit entry limit of
+`app/services/process`, measured there until the pinned process files are next
+qualified.
+
 `contracts/publication` is the one value per root through which a neighbor
 checks the current publication: `WithCurrent` runs one inspection under the
 root's fence and state gates, and `Identity` names the backend context and owner
