@@ -70,6 +70,8 @@ func (d *disk) Mutate(_ context.Context, in store.MutationRequest) (*store.Mutat
 
 type digest struct{}
 
+func (digest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+
 func (digest) Digest(client.MutationDigestInput) (string, error) { return strings.Repeat("c", 64), nil }
 
 // route is a Route over a real sealed ceiling of one write participant.

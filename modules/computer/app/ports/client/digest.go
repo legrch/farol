@@ -22,4 +22,6 @@ type MutationDigestInput struct {
 
 type MutationDigester interface {
 	Digest(MutationDigestInput) (string, error)
+	// RequestSize is the encoded length the connector request limit counts.
+	RequestSize(MutationDigestInput) (int, error)
 }

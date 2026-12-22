@@ -87,3 +87,70 @@ func TestRemoveDigestBindsWorkspacePathAndPreimage(t *testing.T) {
 		t.Fatal("remove digest ignored path")
 	}
 }
+
+// The bytes of the request the limit counts, for every operation.
+func TestRequestGoldenBytes(t *testing.T) {
+	sha, empty := "digest", ""
+	for _, tc := range []struct {
+		name      string
+		operation mutation.Operation
+		want      string
+	}{
+		{"WriteNew", mutation.Write{RelativePath: "a<b>&c\u2028ж.md", Content: "<&>\n"}, `{"WorkspaceID":"work","Operation":{"RelativePath":"a\u003cb\u003e\u0026c\u2028ж.md","Content":"\u003c\u0026\u003e\n","ExpectedSHA256":null}}`},
+		{"WriteExpected", mutation.Write{RelativePath: "note.md", ExpectedSHA256: &sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":"digest"}}`},
+		{"WriteEmptyExpected", mutation.Write{RelativePath: "note.md", ExpectedSHA256: &empty}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":""}}`},
+		{"Edit", mutation.Edit{RelativePath: "note.md", Edits: []mutation.TextEdit{{OldText: "<", NewText: "&"}}, ExpectedSHA256: sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Edits":[{"OldText":"\u003c","NewText":"\u0026"}],"ExpectedSHA256":"digest"}}`},
+		{"EditNil", mutation.Edit{}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","Edits":null,"ExpectedSHA256":""}}`},
+		{"EditEmpty", mutation.Edit{Edits: []mutation.TextEdit{}}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","Edits":[],"ExpectedSHA256":""}}`},
+		{"Remove", mutation.Remove{RelativePath: "note.md", ExpectedSHA256: sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","ExpectedSHA256":"digest"}}`},
+		{"RemoveEmpty", mutation.Remove{}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","ExpectedSHA256":""}}`},
+	} {
+		got, err := requestBytes(client.MutationDigestInput{WorkspaceID: "work", Operation: tc.operation})
+		if err != nil || string(got) != tc.want {
+			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
+		}
+	}
+}
+
+// The request limit counts these encoded bytes, HTML escapes included: "<"
+// costs six. Each frame is the request around its content.
+func TestRequestSizeCountsEncodedBytes(t *testing.T) {
+	size := func(op mutation.Operation) int {
+		t.Helper()
+		got, err := (Digester{}).RequestSize(client.MutationDigestInput{WorkspaceID: "work", Operation: op})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	const frame = `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":null}}`
+	room := 512*1024 - len(frame)
+	content := strings.Repeat("<", room/6) + strings.Repeat("x", room%6)
+	if got := size(mutation.Write{RelativePath: "note.md", Content: content}); got != 512*1024 {
+		t.Error("write", got)
+	}
+	hash := strings.Repeat("a", 64)
+	editFrame := `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Edits":[{"OldText":"a","NewText":""}],"ExpectedSHA256":"` + hash + `"}}`
+	room = 512*1024 - len(editFrame)
+	content = strings.Repeat("<", room/6) + strings.Repeat("x", room%6)
+	edit := mutation.Edit{RelativePath: "note.md", ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "a", NewText: content}}}
+	if got := size(edit); got != 512*1024 {
+		t.Error("edit", got)
+	}
+	// Every field has its own length, so a dropped or repeated one shows.
+	for _, tc := range []struct {
+		op   mutation.Operation
+		want string
+	}{
+		{mutation.Write{RelativePath: "p", Content: "cc", ExpectedSHA256: &hash}, `{"WorkspaceID":"work","Operation":{"RelativePath":"p","Content":"cc","ExpectedSHA256":"` + hash + `"}}`},
+		{mutation.Edit{RelativePath: "p", ExpectedSHA256: "hhh", Edits: []mutation.TextEdit{{OldText: "oooo", NewText: "nnnnn"}, {OldText: "a", NewText: "bb"}}}, `{"WorkspaceID":"work","Operation":{"RelativePath":"p","Edits":[{"OldText":"oooo","NewText":"nnnnn"},{"OldText":"a","NewText":"bb"}],"ExpectedSHA256":"hhh"}}`},
+		{mutation.Remove{RelativePath: "p", ExpectedSHA256: "hhh"}, `{"WorkspaceID":"work","Operation":{"RelativePath":"p","ExpectedSHA256":"hhh"}}`},
+	} {
+		if got := size(tc.op); got != len(tc.want) {
+			t.Error(tc.op.Kind(), got, len(tc.want))
+		}
+	}
+	if _, err := (Digester{}).RequestSize(client.MutationDigestInput{WorkspaceID: "work"}); err == nil {
+		t.Error("measured no operation")
+	}
+}

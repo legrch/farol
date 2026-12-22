@@ -2,17 +2,18 @@ package mutation
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"strings"
+	"reflect"
 	"sync"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
+	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // mutationLedger is one root's operation ledger for mutation attempts.
@@ -215,70 +216,54 @@ func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
 	}
 }
 
-// The request limit counts the encoded bytes, HTML escapes included: "<" costs
-// six. The frame below is the request around its content.
-func TestMutateRequestLimitCountsEncodedBytes(t *testing.T) {
-	const frame = `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":null}}`
-	room := 512*1024 - len(frame)
-	content := strings.Repeat("<", room/6) + strings.Repeat("x", room%6)
-	h := newMutationHarness(t)
-	over := h.command("over")
-	over.Request.Operation = Write{RelativePath: "note.md", Content: content + "x"}
-	_, err := h.c.Mutate(context.Background(), over)
-	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
-	exact := h.command("exact")
-	exact.Request.Operation = Write{RelativePath: "note.md", Content: content}
-	if _, err := h.c.Mutate(context.Background(), exact); err != nil || len(h.l.claims) != 1 {
-		t.Fatal("the exact limit was refused", err)
-	}
-}
-
-// The bytes of the request Mutate encodes, for every operation.
-func TestMutateRequestGoldenBytes(t *testing.T) {
-	sha, empty := "digest", ""
+// The request limit is what the digester measures: its last byte is admitted,
+// the next one is refused, and so is a request it cannot measure. A refusal
+// claims no operation ID.
+func TestMutateRequestLimit(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		operation Operation
-		want      string
+		name    string
+		size    int
+		failed  error
+		refused bool
 	}{
-		{"WriteNew", Write{RelativePath: "a<b>&c\u2028ж.md", Content: "<&>\n"}, `{"WorkspaceID":"work","Operation":{"RelativePath":"a\u003cb\u003e\u0026c\u2028ж.md","Content":"\u003c\u0026\u003e\n","ExpectedSHA256":null}}`},
-		{"WriteExpected", Write{RelativePath: "note.md", ExpectedSHA256: &sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":"digest"}}`},
-		{"WriteEmptyExpected", Write{RelativePath: "note.md", ExpectedSHA256: &empty}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":""}}`},
-		{"Edit", Edit{RelativePath: "note.md", Edits: []TextEdit{{OldText: "<", NewText: "&"}}, ExpectedSHA256: sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Edits":[{"OldText":"\u003c","NewText":"\u0026"}],"ExpectedSHA256":"digest"}}`},
-		{"EditNil", Edit{}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","Edits":null,"ExpectedSHA256":""}}`},
-		{"EditEmpty", Edit{Edits: []TextEdit{}}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","Edits":[],"ExpectedSHA256":""}}`},
-		{"Remove", Remove{RelativePath: "note.md", ExpectedSHA256: sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","ExpectedSHA256":"digest"}}`},
-		{"RemoveEmpty", Remove{}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","ExpectedSHA256":""}}`},
+		{name: "exact", size: 512 * 1024},
+		{name: "over", size: 512*1024 + 1, refused: true},
+		{name: "unmeasured", failed: errors.New("size"), refused: true},
+		{name: "no digester", refused: true},
 	} {
-		got, err := json.Marshal(ConnectorCommand{WorkspaceID: "work", Operation: tc.operation})
-		if err != nil || string(got) != tc.want {
-			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
+		h := newMutationHarness(t)
+		var measured client.MutationDigestInput
+		if tc.name == "no digester" {
+			h.d.Digester = nil
+		} else {
+			h.d.Digester = sizedDigest{size: tc.size, err: tc.failed, measured: &measured}
+		}
+		c := NewConnector(h.d)
+		// The route denies after admission, so no engine runs.
+		h.slot.denied = errors.New("route")
+		_, err := c.Mutate(context.Background(), h.command(tc.name))
+		if tc.refused {
+			boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
+			if len(h.l.claims) != 0 {
+				t.Fatal(tc.name, "claimed its ID")
+			}
+			continue
+		}
+		want := client.MutationDigestInput{WorkspaceID: "work", Operation: domain.Write{RelativePath: "note.md", Content: "new"}}
+		if err != h.slot.denied || len(h.l.claims) != 1 || !reflect.DeepEqual(measured, want) {
+			t.Fatal(tc.name, "refused or measured another request", err, measured)
 		}
 	}
 }
 
-// An edit is measured by the same limit, its text escaped the same way.
-func TestMutateRequestLimitCountsEncodedEditBytes(t *testing.T) {
-	hash := strings.Repeat("a", 64)
-	frame := `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Edits":[{"OldText":"a","NewText":""}],"ExpectedSHA256":"` + hash + `"}}`
-	room := 512*1024 - len(frame)
-	content := strings.Repeat("<", room/6) + strings.Repeat("x", room%6)
-	h := newMutationHarness(t)
-	edit := func(text string) Edit {
-		return Edit{RelativePath: "note.md", Edits: []TextEdit{{OldText: "a", NewText: text}}, ExpectedSHA256: hash}
-	}
-	over := h.command("over")
-	over.Request.Operation = edit(content + "x")
-	_, err := h.c.Mutate(context.Background(), over)
-	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
-	if len(h.l.claims) != 0 {
-		t.Fatal("a refused request claimed its ID")
-	}
-	exact := h.command("exact")
-	exact.Request.Operation = edit(content)
-	// The route denies after admission, so the double never runs the edit.
-	h.slot.denied = errors.New("route")
-	if _, err := h.c.Mutate(context.Background(), exact); err != h.slot.denied || len(h.l.claims) != 1 {
-		t.Fatal("the exact limit was refused", err)
-	}
+type sizedDigest struct {
+	testDigest
+	size     int
+	err      error
+	measured *client.MutationDigestInput
+}
+
+func (d sizedDigest) RequestSize(in client.MutationDigestInput) (int, error) {
+	*d.measured = in
+	return d.size, d.err
 }

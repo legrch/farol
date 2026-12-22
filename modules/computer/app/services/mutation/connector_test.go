@@ -115,6 +115,8 @@ func TestConnectorMutationAtMostOnceAndOriginalOrigin(t *testing.T) {
 
 type removeTestDigest struct{}
 
+func (removeTestDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+
 func (removeTestDigest) Digest(client.MutationDigestInput) (string, error) {
 	return strings.Repeat("a", 64), nil
 }
