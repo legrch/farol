@@ -34,6 +34,35 @@ import (
 )
 
 // mutations is the root's mutation owner as the connector reads it now.
+// computerConnector is these composition tests' view of the module connector
+// beside its root.
+type computerConnector struct {
+	*connectordesktop.Connector
+	root *ComputerIngress
+}
+
+func composeConnector(ctx context.Context, root *ComputerIngress, journal port.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (port.ConnectorTransport, error), originalStop port.OriginalStopValidator, restriction port.StopRestriction) (*computerConnector, error) {
+	connector, err := newComputerConnector(ctx, root, journal, clock, start, originalStop, restriction)
+	if err != nil {
+		return nil, err
+	}
+	return &computerConnector{Connector: connector, root: root}, nil
+}
+
+// Methods are the host-pipe methods the runtime registers for this connector.
+func (s *computerConnector) Methods() map[string]desktop.Method {
+	if s == nil {
+		return nil
+	}
+	return s.root.selfTest(s.Connector).Beside(s.Connector.Methods())
+}
+
+// HoldPublication serializes publication IO with this root's host admission
+// paths.
+func (s *computerConnector) HoldPublication(fn func() error) error {
+	return connectordesktop.Gate{Publications: s.root.root}.HoldPublication(fn)
+}
+
 func (s *computerConnector) mutations() *SettingsMutationIngress {
 	return viewMutations(s.root.mutations)
 }
@@ -485,7 +514,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	e := &connectorEndpointFixture{t: t}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, err := newComputerConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s, err := composeConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 		e.starts.Add(1)
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods
@@ -709,7 +738,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s.root.guard.mu.Unlock()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
-	runtime := &NativeRuntime{ingress: s.root, connector: s}
+	runtime := &NativeRuntime{ingress: s.root, connector: s.Connector}
 	done := make(chan error, 1)
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing
@@ -1134,7 +1163,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 		}
 		return live
 	}
-	if !current() || s.lifetime.Err() != nil {
+	if !current() || s.Lifetime.Err() != nil {
 		t.Fatal("fixture slot is not current")
 	}
 	// While the admission is held only the ports can be read; once it is free,
@@ -1153,7 +1182,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 		})
 		// Blocked in the admission, yet the lifetime is already cancelled and
 		// the slot is no longer current; nothing is retired.
-		if s.lifetime.Err() == nil || current() || retired() {
+		if s.Lifetime.Err() == nil || current() || retired() {
 			t.Fatalf("%s: shutdown did not cancel first and leave the slot for the admission", mode)
 		}
 		if mode == "context ends" {
@@ -1743,7 +1772,7 @@ func TestComputerConnectorProductionShutdownIsBoundedWhileOpenHoldsTheAdmission(
 		go func() { result <- connectorGateErr(s.Settle(ctx)) }()
 		return result
 	})
-	if s.lifetime.Err() == nil {
+	if s.Lifetime.Err() == nil {
 		t.Fatal("shutdown waited before cancelling the lifetime")
 	}
 	if class := connectorGateClass(connectorGateResultOf(t, "shutdown behind open", done)); class != "failure COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {

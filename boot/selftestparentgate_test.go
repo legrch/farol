@@ -381,7 +381,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeLogCustody{log: f.log} })
 		state.SetRun(held)
 	})
-	f.rt = &NativeRuntime{mutations: ledger.Owner, stageOwner: f.owner, connector: connector}
+	f.rt = &NativeRuntime{mutations: ledger.Owner, stageOwner: f.owner, connector: connector.Connector}
 	return f
 }
 
@@ -680,7 +680,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 		t.Fatal("retirement settled")
 	}
 
-	rt := &NativeRuntime{mutations: ledger.Owner, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector, chat: unsettled,
+	rt := &NativeRuntime{mutations: ledger.Owner, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector.Connector, chat: unsettled,
 		journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}
 	closed := rt.Close()
 	want := strings.Join([]string{

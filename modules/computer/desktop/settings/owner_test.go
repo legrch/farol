@@ -202,3 +202,16 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 		t.Fatal("delivery", out, err)
 	}
 }
+
+func TestApprovalKeepsTheAuthoritysAnswer(t *testing.T) {
+	refusal := errors.New("refused")
+	want := wire.ComputerAuthorityPublication{Fence: "1"}
+	var asked wire.ComputerAuthorityPublication
+	approval := Approval(func(_ context.Context, requested wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+		asked = requested
+		return nil, refusal
+	})
+	if out, err := approval(context.Background(), want); out != nil || err != refusal || asked != want {
+		t.Fatal(out, err, asked)
+	}
+}

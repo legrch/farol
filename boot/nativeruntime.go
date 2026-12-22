@@ -58,7 +58,7 @@ type NativeRuntime struct {
 	journal                  *chatrepo.Repository
 	chat                     *chatlifecycle.Service
 	ingress                  *ComputerIngress
-	connector                *computerConnector
+	connector                *connectordesktop.Connector
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	settingsStore            *settingsdesktop.Exchange
@@ -279,7 +279,7 @@ func (r *NativeRuntime) Close() error {
 			_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
 			return err
 		}),
-		desktop.Owned(r.connector, (*computerConnector).Shutdown),
+		desktop.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
 		desktop.Owned(r.mutations, (*settingsdesktop.Owner).JoinCollectors),
 		desktop.Owned(r.chat, func(s *chatlifecycle.Service) error { return s.FreezeAdmissions(context.Background()) }),
 		desktop.Owned(r.results, (*results.Native).Close),
@@ -314,7 +314,7 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.Clean
 	if _, err := r.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{}); err != nil {
 		return nil, err
 	}
-	if err := r.connector.drainProcessesForRetirement(ctx); err != nil {
+	if err := r.connector.DrainProcesses(ctx); err != nil {
 		return nil, err
 	}
 	if err := r.mutations.Retire(); err != nil {
@@ -363,7 +363,7 @@ func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), r.connector.Methods(), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		r.ingress.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),

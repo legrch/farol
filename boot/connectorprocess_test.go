@@ -517,7 +517,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 			}
 			if tc.name == "native-filesystem" {
 				awaitProcessCollection(t, s, "preparation-operation")
-				if s.drainProcessesForRetirement(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
+				if s.DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
 					t.Fatal("known pre-reservation refusal blocked clean retirement")
 				}
 			}

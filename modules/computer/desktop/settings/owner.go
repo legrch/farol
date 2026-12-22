@@ -216,3 +216,10 @@ func (o *Owner) Delivery(store delivery.Store) (*delivery.Delivery, error) {
 		Gate:     new(sync.Mutex), ServiceGate: new(sync.Mutex),
 		Store: store, Outcomes: Outcomes{Edit: o.Edit, Read: o.Observe}, Clock: cmp.Or(o.Clock(), o.Fallback), NewID: desktop.NewID})
 }
+
+// Approval narrows the root's authority lease to the approval the ledger reads.
+func Approval[L port.CurrentOwnerApproval](authority func(context.Context, wire.ComputerAuthorityPublication) (L, error)) func(context.Context, wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+	return func(ctx context.Context, publication wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+		return authority(ctx, publication)
+	}
+}

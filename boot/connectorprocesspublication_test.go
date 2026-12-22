@@ -103,7 +103,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 				t.Fatal("private retention bypassed current authority or physical root", out, err)
 			}
 			if publisher.publishes != 1 || child.reads != 1 || child.spawns != 1 || journal.reserves != 1 ||
-				s.drainProcessesForRetirement(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
+				s.DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
 				t.Fatal("publication settled unverified cleanup or READ refusal repeated an effect")
 			}
 		})

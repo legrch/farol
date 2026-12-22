@@ -12,10 +12,35 @@ import (
 	"strings"
 	"testing"
 
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// NewChatComputerMutationIngress binds already qualified concrete owners. It
+// does not open/create storage, migrate an old TS writer, or add write approval.
+// Runtime activation requires the exclusive handoff independently of this join.
+func NewChatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress, journal *mutationrepo.Repository, native *filesystem.Mutable) (*relaydesktop.Adapter, error) {
+	if err := connectordesktop.Owned(journal != nil, native != nil); err != nil {
+		return nil, err
+	}
+	return chatComputerMutationIngress(chat, computer, computerport.RelayMutations{Repository: journal, Native: native, Digester: filesystem.Digester{}})
+}
+
+// The write owners are existing Computer ports selected by trusted Root. Neither
+// a relay request nor a Task process reservation can select them.
+func chatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress, owners computerport.RelayMutations) (*relaydesktop.Adapter, error) {
+	if err := relaydesktop.Qualified(owners); err != nil {
+		return nil, err
+	}
+	return newChatComputerIngress(chat, computer, owners)
+}
 
 func chatMutationWireFixture(t *testing.T) (*chatComputerFixture, turndesktop.Handle, *chatComputerStore, *chatMutationJournal, *chatMutationNative, *taskWireTestPeer) {
 	t.Helper()

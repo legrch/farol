@@ -156,3 +156,33 @@ func TestRouteOverSelectsTheRouteOfTheMomentOverTheChecksWorkspace(t *testing.T)
 		t.Fatal(selections, calls)
 	}
 }
+
+func TestIdentityOfReadsTheRootWhenCalled(t *testing.T) {
+	owner := "early"
+	identity := IdentityOf(func() port.PublicationIdentity {
+		return port.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
+	})
+	owner = "owner"
+	if got := identity(); got != (selftestsvc.Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestJoinBesideKeepsTheConnectorsMethods(t *testing.T) {
+	host := &joinHost{handle: &handle{guardedSlot()}}
+	methods := Join[*handle, *slotFake]{Sessions: host, Host: host}.Beside(map[string]desktop.Method{"connector": {}})
+	if _, kept := methods["connector"]; !kept || len(methods) != 7 {
+		t.Fatal(methods)
+	}
+}
+
+func TestRoutesReadTheSlotAskedFor(t *testing.T) {
+	asked := []string{}
+	routes := Routes(func(slot string) (port.Workspace, func() *routeFake) {
+		asked = append(asked, slot)
+		return namedWorkspace{name: slot}, func() *routeFake { return &routeFake{} }
+	})
+	if len(asked) != 0 || routes("first").Native != port.Workspace(namedWorkspace{name: "first"}) || !slices.Equal(asked, []string{"first"}) {
+		t.Fatal(asked)
+	}
+}

@@ -29,7 +29,7 @@ func TestConnectorSupervisedResultPreservesFactsWithoutSettlingUnknownGroup(t *t
 		string(publisher.result.Observation.Stdout) != "saved" || child.spawns != 1 || journal.reserves != 1 || child.probes != 0 {
 		t.Fatal("original supervised result was lost, replayed or promoted")
 	}
-	if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
+	if s.DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
 		t.Fatal("known supervisor publication settled unverified group cleanup")
 	}
 }
@@ -60,7 +60,7 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh read erased an unknown original result")
 			}
-			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
+			if s.DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
 				t.Fatal("unknown completion retired or replayed")
 			}
 		})
@@ -179,7 +179,7 @@ func TestConnectorSupervisedConfirmedGroupAllowsCurrentDrain(t *testing.T) {
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
 	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.DescendantCleanup != processsvc.CleanupUnverified ||
-		s.drainProcessesForRetirement(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
+		s.DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
 		t.Fatal("confirmed group could not drain, or escaped descendants were promoted")
 	}
 }

@@ -69,7 +69,7 @@ func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing
 	if out, err := s.observeProcess(context.Background(), originalSlot, start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("private retention restored old disclosure authority")
 	}
-	if s.drainProcessesForRetirement(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
+	if s.DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
 		t.Fatal("known result cannot retire")
 	}
 }
@@ -152,7 +152,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh live read erased collection uncertainty")
 			}
-			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
+			if s.DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
 				t.Fatal("unknown retried, retired or repeated execution")
 			}
 		})
@@ -181,7 +181,7 @@ func TestConnectorProcessLifecycleRetirementWaitsForKnownPublication(t *testing.
 	<-entered
 	ctx := &processDrainContext{Context: context.Background(), entered: make(chan struct{})}
 	drained := make(chan error, 1)
-	go func() { drained <- s.drainProcessesForRetirement(ctx) }()
+	go func() { drained <- s.DrainProcesses(ctx) }()
 	<-ctx.entered
 	if _, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "another-process", "another-call", child.selectLaunch); err == nil || child.spawns != 1 {
 		t.Error("retirement allowed another process")
@@ -208,14 +208,14 @@ func TestConnectorProcessLifecycleUncompletedQuitRemainsFenced(t *testing.T) {
 	start := startConnectorProcessFixture(t, s, child)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if s.drainProcessesForRetirement(ctx) == nil || s.mutations().freezeForRetirement() == nil || child.spawns != 1 {
+	if s.DrainProcesses(ctx) == nil || s.mutations().freezeForRetirement() == nil || child.spawns != 1 {
 		t.Fatal("uncompleted child retired or was replayed")
 	}
 	child.terminal = true
 	collectionDone := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
-	if publisher.publishes != 0 || s.drainProcessesForRetirement(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
+	if publisher.publishes != 0 || s.DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
 		t.Fatal("late terminal facts erased original failed retirement")
 	}
 }
@@ -288,10 +288,10 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				t.Fatal("original control outcome changed or repeated", result.err)
 			}
 			if unknown {
-				if publisher.publishes != 0 || s.mutations().fixture().Records()[start.OperationId].Settled || s.drainProcessesForRetirement(context.Background()) == nil {
+				if publisher.publishes != 0 || s.mutations().fixture().Records()[start.OperationId].Settled || s.DrainProcesses(context.Background()) == nil {
 					t.Fatal("unknown cancel was upgraded by terminal output")
 				}
-			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != processct.CancelRequested || s.drainProcessesForRetirement(context.Background()) != nil {
+			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != processct.CancelRequested || s.DrainProcesses(context.Background()) != nil {
 				t.Fatal("known original cancel failed terminal retention")
 			}
 		})

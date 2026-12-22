@@ -137,7 +137,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := newComputerConnector(ctx, root, j, clock, func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
+	s, err := composeConnector(ctx, root, j, clock, func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
 		listener, err := desktop.StartConnector(ctx, b, m)
 		return connectordesktop.NewListener(listener), err
 	}, store, store)

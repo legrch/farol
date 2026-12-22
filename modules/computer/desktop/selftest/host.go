@@ -2,6 +2,7 @@ package selftest
 
 import (
 	"context"
+	"maps"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
@@ -51,6 +52,21 @@ type Join[S session.SlotHandle, P Attachment] struct {
 	Root     *Root[S]
 }
 
+// IdentityOf is the self-test owner identity of the root's publication
+// identity, read when called.
+func IdentityOf(identity func() port.PublicationIdentity) func() selftestsvc.Owner {
+	return func() selftestsvc.Owner {
+		root := identity()
+		return selftestsvc.Owner{OwnerID: root.OwnerID, ProfileID: root.ProfileID, ComputerID: root.ComputerID}
+	}
+}
+
+// Beside adds the self-test methods to the connector's own host-pipe methods.
+func (j Join[S, P]) Beside(methods map[string]desktop.Method) map[string]desktop.Method {
+	maps.Copy(methods, j.Methods())
+	return methods
+}
+
 // Over is the self-test over slot. Everything is read from the root when called;
 // a connector without its root has only the slot, which refuses.
 func (j Join[S, P]) Over(slot S) Connector {
@@ -89,6 +105,12 @@ type Selectable[R any] interface {
 	Over(port.Workspace) R
 	Contract(context.Context, port.TaskBinding, authority.Capability) (*workspacect.Contract, error)
 	Catalogue(context.Context, port.TaskBinding) (*workspacect.Contract, error)
+}
+
+// Routes is each slot's route as RouteOver serves it, read from parts when
+// that slot is asked.
+func Routes[S any, R Selectable[R]](parts func(S) (port.Workspace, func() R)) func(S) Route {
+	return func(slot S) Route { return RouteOver(parts(slot)) }
 }
 
 // RouteOver is a slot's route as it is now, over its native workspace. Each

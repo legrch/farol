@@ -158,3 +158,20 @@ func TestDrainRefusesAnUnreadableLedger(t *testing.T) {
 		t.Fatal("an unreadable ledger was reported drained", err)
 	}
 }
+
+type observedFake struct {
+	processsvc.ObservationWorkspace
+	original processsvc.ObservedWorkspace
+}
+
+func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
+	refusal := errors.New("unobservable")
+	observe := Observer(func(original processsvc.ObservedWorkspace) (*observedFake, error) {
+		return &observedFake{original: original}, refusal
+	})
+	out, err := observe(processsvc.Seal{WorkspaceID: "work", Root: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}})
+	got := out.(*observedFake).original
+	if err != refusal || got.WorkspaceID != "work" || got.Root != "/work" || got.RootIdentity != (authority.RootIdentity{Device: "1", Inode: "2"}) {
+		t.Fatal(got, err)
+	}
+}

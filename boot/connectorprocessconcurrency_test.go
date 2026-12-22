@@ -97,7 +97,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			awaitProcessCollectionDone(t, collectionDone)
 			record := s.mutations().fixture().Records()[start.OperationId]
 			if !processsvc.Inspect(record.Process).CancelUnknown || record.Settled || processsvc.Inspect(record.Process).CollectionErr == nil || child.reads != 0 ||
-				child.spawns != 1 || journal.reserves != 1 || s.drainProcessesForRetirement(context.Background()) == nil {
+				child.spawns != 1 || journal.reserves != 1 || s.DrainProcesses(context.Background()) == nil {
 				t.Fatal("later root completion erased uncertainty or repeated execution")
 			}
 		})

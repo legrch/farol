@@ -385,7 +385,7 @@ func TestConnectorProcessWirePreservesPreparationAcrossAllWrappers(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			s, journal, native, _ := processWireFixtureWithPolicy(t, authority.RootScopedFiles)
 			f := newShellFactoryFixture(t)
-			f.factory.seam.Clock, f.factory.seam.Lifetime = s.Clock, s.lifetime
+			f.factory.seam.Clock, f.factory.seam.Lifetime = s.Clock, s.Lifetime
 			f.factory.seam.Scratch = func(context.Context) (shellinfra.Scratch, error) {
 				return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 			}
@@ -475,7 +475,7 @@ func TestConnectorNoOpCancelBeforeExitPublicationDrainsWithoutRewritingResult(t 
 	done := processCollectionDone(s, "wire-process")
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.GroupCleanup != processsvc.CleanupConfirmed || s.drainProcessesForRetirement(context.Background()) != nil {
+	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.GroupCleanup != processsvc.CleanupConfirmed || s.DrainProcesses(context.Background()) != nil {
 		t.Fatal("original exit and cleanup did not close the operation exactly once")
 	}
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-after-publication", processWireCancel(t, s)); out.Status != "refused" || child.cancels != 1 || publisher.publishes != 1 {
@@ -716,7 +716,7 @@ func TestConnectorProcessWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			if journal.reserves != reserves || n.spawns != spawns || n.reads != 0 || ledgerSize(s.mutations()) != 1 {
 				t.Fatal("unknown outcome was retried", journal.reserves, n.spawns, n.reads)
 			}
-			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
+			if s.DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
 				t.Fatal("unknown outcome retired")
 			}
 		})

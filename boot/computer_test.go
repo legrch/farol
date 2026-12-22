@@ -9,10 +9,13 @@ import (
 	"testing"
 	"time"
 
+	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/modules/computer/app/port"
+	execution "github.com/legrch/farol/modules/computer/app/services/execution"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -26,6 +29,33 @@ import (
 
 // ComputerRoute names the selected route as these tests hold it.
 type ComputerRoute = connectordesktop.Route
+
+// ComputerForChat takes the actual admitted handle's published facade and the
+// already qualified native state owner. The immutable seal comes from its
+// original admission, never decoded startup metadata or request correlation.
+func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal execution.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
+		return nil, err
+	}
+	peer, err := admissionpeer.NewChat(current)
+	if err != nil {
+		return nil, connectordesktop.RouteFailure(err)
+	}
+	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+}
+
+// ComputerForTask selects the exact delegated task facade once, independently
+// of every desktop request. Boot keeps this route for that owner's lifetime.
+func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal execution.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
+		return nil, err
+	}
+	peer, err := admissionpeer.NewTask(current)
+	if err != nil {
+		return nil, connectordesktop.RouteFailure(err)
+	}
+	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+}
 
 // Aggregate port doubles only: real Computer policy/leases and transport run,
 // but no native Store, filesystem, Task/Chat journal or normal app is qualified.

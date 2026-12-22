@@ -48,6 +48,12 @@ func (p *Parts) ReadLease(ctx context.Context) (time.Time, func(context.Context)
 	}, nil
 }
 
+// SlotRoute is the native workspace a slot's route serves now, and the read of
+// that route.
+func SlotRoute[S interface{ Attachment() *Parts }](slot S) (port.Workspace, func() *Route) {
+	return slot.Attachment().Route.Workspace, func() *Route { return slot.Attachment().Route }
+}
+
 // Slot is one connector incarnation. Its pointer is its identity.
 type Slot = session.Slot[*Parts]
 

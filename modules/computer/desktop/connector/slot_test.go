@@ -72,3 +72,20 @@ func TestPartsLendTheirGateAndLeaseOnlyWhenLive(t *testing.T) {
 		t.Fatal("refused admission lent a lease", deadline, err)
 	}
 }
+
+type attachedSlot struct{ parts *Parts }
+
+func (s attachedSlot) Attachment() *Parts { return s.parts }
+
+func TestSlotRouteReadsTheSlotsRouteOfTheMoment(t *testing.T) {
+	native := &routeWorkspace{}
+	parts := &Parts{Route: &Route{Workspace: native}}
+	over, selected := SlotRoute(attachedSlot{parts})
+	if over != port.Workspace(native) || selected() != parts.Route {
+		t.Fatal("route", over)
+	}
+	parts.Route = &Route{}
+	if selected() != parts.Route {
+		t.Fatal("a stale route")
+	}
+}

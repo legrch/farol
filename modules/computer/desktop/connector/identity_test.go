@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/port"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
@@ -288,5 +290,30 @@ func TestSelectedReadIsReportedOnlyForASelection(t *testing.T) {
 	selected := wire.TaskSelectedCodexReadSelection{Binding: wire.TaskBinding{Provider: "codex", HostId: "codex"}, Reference: wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}}
 	if got := SelectedRead(&selected); got == nil || *got != CodexReadFromWire(selected) {
 		t.Fatal("selection", got)
+	}
+}
+
+func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
+	build, owner := "early", "early"
+	identity := IdentityOf(func() string { return build }, func() port.PublicationIdentity {
+		return port.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
+	})
+	build, owner = "build", "owner"
+	want := port.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	if got := identity(); got != want {
+		t.Fatal(got)
+	}
+}
+
+func TestApprovalAsksTheAuthorityForTheWirePublication(t *testing.T) {
+	want := domain.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
+	refusal := errors.New("refused")
+	var asked wire.ComputerAuthorityPublication
+	approval := Approval(func(_ context.Context, requested wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+		asked = requested
+		return nil, refusal
+	})
+	if out, err := approval(context.Background(), want); out != nil || err != refusal || asked != PublicationToWire(want) {
+		t.Fatal(out, err, asked)
 	}
 }
