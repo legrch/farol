@@ -29,10 +29,10 @@ existing full runner; other scopes and their deadlines are unchanged.
 Some deferred integration files mix portable policy with physical host
 requirements. Their portable cases are also NOT RUN in this profile unless a
 mixed-file selector explicitly includes them. The selected build-provenance,
-promotion flow and CLI, installed update runtime and response-schema cases
-remain in Cloud. Do not describe this partial selection as full native coverage
-or as proof that every deferred failure is native. Existing full CI still runs
-those files without these selectors.
+promotion flow and CLI, installed update runtime, response-schema and connector
+launch loader cases remain in Cloud. Do not describe this partial selection as
+full native coverage or as proof that every deferred failure is native. Existing
+full CI still runs those files without these selectors.
 
 ## Kernel locks on Linux
 

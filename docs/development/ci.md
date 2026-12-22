@@ -184,6 +184,23 @@ also built for Linux so that `portable_core` can test them there, and nothing
 ships from that build. Where the Linux call gives less than the Darwin one, the
 adapter says so beside the call and its Darwin test remains required.
 
+Chat's native recovery, the connector socket (`transport/desktop`) and the
+composed core's tests differ in these rows only; the file producer lists its own
+in [file mutation](../reference/modules/computer/mutation.md). Other platforms
+refuse.
+
+| Platform row          | Darwin                                        | Linux (tests only)                                                    |
+| --------------------- | --------------------------------------------- | --------------------------------------------------------------------- |
+| Chat archive rename   | `RenameatxNp`, `RENAME_EXCL` and no links     | `renameat2` with `RENAME_NOREPLACE`, one-component names; no fallback |
+| Connector peer        | `LOCAL_PEERCRED`, current user only           | `SO_PEERCRED`, current user only; a failed or short read refuses      |
+| Connector root parent | `/private/tmp`, protected by macOS            | `/tmp`, required to be root's sticky directory; `TMPDIR` is not read  |
+| Socket path           | under 104 bytes                               | under the same 104 bytes, though the kernel admits 108                |
+| Refused creation      | retirement faults set the owner's `uchg` flag | the same faults withdraw the owner's write permission                 |
+
+A missing rename flag refuses the rename itself. The preservation around it has
+already written its durable intent, so it stays unknown, as any failed rename
+does on macOS. The Shell stays macOS only: its tests skip or are not built.
+
 ## Linux checks in cloud shards
 
 Full suites do not need a developer Mac. Check in this order:
