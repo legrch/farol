@@ -78,7 +78,7 @@ func (d *memoryDisk) prepare(_ context.Context, index int, raw []byte) (staged, 
 	}
 	return d.staged, nil
 }
-func (a *memoryAttempt) verify() error {
+func (a *memoryAttempt) verify(context.Context) error {
 	a.disk.events = append(a.disk.events, "verify")
 	if a.disk.fault == "verify" || a.disk.staged != a {
 		return errors.New("attempt changed")

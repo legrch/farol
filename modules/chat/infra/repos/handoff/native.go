@@ -24,6 +24,9 @@ import (
 const claimName = "chat-handoff.claim"
 const unknownName = "chat-handoff.unknown"
 
+// scanBatch bounds the memory of a directory scan, not its length.
+const scanBatch = 256
+
 type disk struct {
 	roots                          Roots
 	parent, dir, claim             int
@@ -32,6 +35,9 @@ type disk struct {
 	closeErr                       error
 	poisonAttempted                bool
 	poisonErr                      error
+	// batch returns the next names of a directory scan. Tests replace it to
+	// choose the batch a name arrives in and to fail a scan midway.
+	batch func(*os.File, int) ([]string, error)
 }
 
 func qualified(s unix.Stat_t, r port.JournalRoot) bool {
@@ -48,7 +54,7 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	if err != nil || canonical != roots.Parent.Path {
 		return nil, fail(Refused, false)
 	}
-	d := &disk{roots: roots, parent: -1, dir: -1, claim: -1}
+	d := &disk{roots: roots, parent: -1, dir: -1, claim: -1, batch: (*os.File).Readdirnames}
 	failure := func(c Code) (storage, error) {
 		if d.close() != nil {
 			return nil, fail(Unknown, true)
@@ -90,8 +96,15 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	}
 	var namedClaim unix.Stat_t
 	if e := unix.Fstatat(d.dir, claimName, &namedClaim, unix.AT_SYMLINK_NOFOLLOW); errors.Is(e, unix.ENOENT) {
-		if d.inventory(1) != nil {
+		if err := d.inventory(ctx, 1); err != nil && ctx.Err() == nil {
 			return unclaimed()
+		}
+		// A cancelled scan proves nothing, so it never creates the claim.
+		if ctx.Err() != nil {
+			if d.unresolved() {
+				return failure(Unknown)
+			}
+			return failure(Cancelled)
 		}
 	} else if e != nil {
 		return unclaimed()
@@ -184,7 +197,7 @@ func (d *disk) read(ctx context.Context, index int) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	if !attempt && !commit {
-		if d.inventory(index) != nil {
+		if d.inventory(ctx, index) != nil {
 			return nil, false, fail(Unknown, true)
 		}
 		return nil, false, nil
@@ -269,7 +282,7 @@ func (d *disk) prepare(ctx context.Context, index int, raw []byte) (staged, erro
 	n, e := f.Write(raw)
 	ok := e == nil && n == len(raw) && f.Sync() == nil
 	a.meta, err = descriptor.Stat(int(f.Fd()))
-	if !ok || err != nil || d.settle(ctx, name, raw) != nil || a.verify() != nil {
+	if !ok || err != nil || d.settle(ctx, name, raw) != nil || a.verify(ctx) != nil {
 		f.Close()
 		return nil, fail(Unknown, true)
 	}
@@ -279,9 +292,9 @@ func (d *disk) prepare(ctx context.Context, index int, raw []byte) (staged, erro
 // verify requires the name to be still the held file, private and unchanged
 // since it was synced, with exactly the prepared bytes; no commit; and no
 // handoff artifact after this step.
-func (a *attempt) verify() error {
+func (a *attempt) verify(ctx context.Context) error {
 	d := a.disk
-	if a.file == nil || d.check() != nil || d.inventory(a.index+1) != nil {
+	if a.file == nil || d.check() != nil || d.inventory(ctx, a.index+1) != nil {
 		return fail(Unknown, true)
 	}
 	var named unix.Stat_t
@@ -392,27 +405,41 @@ func (d *disk) named(name string) bool {
 	return unix.Fstatat(d.dir, name, &meta, unix.AT_SYMLINK_NOFOLLOW) == nil
 }
 
-// inventory bounds names and refuses gaps, orphan commits, unexpected handoff
-// artifacts, or a removed claim followed by retained evidence. Unrelated Chat
-// files are not decoded, modified or treated as retirement evidence.
-func (d *disk) inventory(firstMissing int) error {
+// each visits every name of the open directory, in batches and to its end. The
+// total has no limit: Chat keeps unrelated files, and a limit that counts them
+// fences a healthy store. A finished context stops it between batches.
+func (d *disk) each(ctx context.Context, f *os.File, visit func(string) error) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		names, err := d.batch(f, scanBatch)
+		for _, name := range names {
+			if err := visit(name); err != nil {
+				return err
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// inventory refuses gaps, orphan commits, unexpected handoff artifacts, or a
+// removed claim followed by retained evidence. Unrelated Chat files are not
+// decoded, modified, counted or treated as retirement evidence.
+func (d *disk) inventory(ctx context.Context, firstMissing int) error {
 	fd, err := unix.Openat(d.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return fail(Unknown, true)
 	}
 	f := os.NewFile(uintptr(fd), "chat-handoff-directory")
-	entries, err := f.ReadDir(2*maxSteps + 128)
-	closed := f.Close()
-	if err != nil && err != io.EOF || closed != nil || len(entries) >= 2*maxSteps+128 {
-		return fail(Unknown, true)
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasPrefix(name, "chat-handoff") {
-			continue
-		}
-		if name == claimName {
-			continue
+	err = d.each(ctx, f, func(name string) error {
+		if !strings.HasPrefix(name, "chat-handoff") || name == claimName {
+			return nil
 		}
 		if name == unknownName {
 			return fail(Unknown, true)
@@ -426,6 +453,11 @@ func (d *disk) inventory(firstMissing int) error {
 		if err != nil || index < 1 || index > maxSteps || name != stepName(index, parts[1]) || index >= firstMissing {
 			return fail(Unknown, true)
 		}
+		return nil
+	})
+	closed := f.Close()
+	if err != nil || closed != nil {
+		return fail(Unknown, true)
 	}
 	return nil
 }
