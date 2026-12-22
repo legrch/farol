@@ -23,9 +23,23 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+)
+
+// The whole-graph tests keep composition's names for the adapter's values.
+type (
+	TaskIngress                   = delegation.Ingress
+	TaskIngressCreateRequest      = delegation.CreateRequest
+	TaskIngressContinueRequest    = delegation.ContinueRequest
+	TaskIngressResumeRequest      = delegation.ResumeRequest
+	TaskIngressMessageRequest     = delegation.MessageRequest
+	TaskIngressDispatchRequest    = delegation.DispatchRequest
+	TaskIngressOperationRequest   = delegation.OperationRequest
+	TaskIngressObservationRequest = delegation.ObservationRequest
+	TaskIngressFailure            = delegation.Failure
 )
 
 type taskIngressTestRPC struct {

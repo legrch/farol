@@ -1,4 +1,4 @@
-package boot
+package delegation
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 // Methods binds one already selected Task/turn facade. Root owns selection and
 // lifetime; these bodies cannot supply an Owner, route, epoch, model or grant.
 // This is not NativeRuntime registration or native provider qualification.
-func (g *TaskIngress) Methods() map[string]desktop.Method {
+func (g *Ingress) Methods() map[string]desktop.Method {
 	if g == nil {
 		return nil
 	}
@@ -29,62 +29,62 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 	add("task.resolve", "Empty", func(ctx context.Context, _ desktop.Request) (*desktop.Outcome, error) {
 		value, err := g.Resolve(ctx)
 		if err != nil {
-			return taskWireFailure(err)
+			return wireFailure(err)
 		}
-		return taskWireOutcome("TaskResolution", taskWireResolution(value))
+		return WireOutcome("TaskResolution", wireResolution(value))
 	})
 	add("task.create", "TaskCreate", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskCreate
 		if json.Unmarshal(r.Body, &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		value, err := g.Create(ctx, r.OperationID, TaskIngressCreateRequest{Message: in.Message})
+		value, err := g.Create(ctx, r.OperationID, CreateRequest{Message: in.Message})
 		if err != nil {
-			return taskWireFailure(err)
+			return wireFailure(err)
 		}
-		return taskWireMutation(value)
+		return wireMutation(value)
 	})
 	add("task.continue", "TaskContinue", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskContinue
 		if json.Unmarshal(r.Body, &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		value, err := g.Continue(ctx, r.OperationID, TaskIngressContinueRequest{DispatchID: in.DispatchId, Message: in.Message})
+		value, err := g.Continue(ctx, r.OperationID, ContinueRequest{DispatchID: in.DispatchId, Message: in.Message})
 		if err != nil {
-			return taskWireFailure(err)
+			return wireFailure(err)
 		}
-		return taskWireMutation(value)
+		return wireMutation(value)
 	})
 	add("task.resume", "TaskResume", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskResume
 		if json.Unmarshal(r.Body, &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		value, err := g.Resume(ctx, r.OperationID, TaskIngressResumeRequest{DispatchID: in.DispatchId, Message: in.Message})
+		value, err := g.Resume(ctx, r.OperationID, ResumeRequest{DispatchID: in.DispatchId, Message: in.Message})
 		if err != nil {
-			return taskWireFailure(err)
+			return wireFailure(err)
 		}
-		return taskWireMutation(value)
+		return wireMutation(value)
 	})
 	add("task.message", "TaskMessage", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskMessage
 		if json.Unmarshal(r.Body, &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		value, err := g.Message(ctx, r.OperationID, TaskIngressMessageRequest{DispatchID: in.DispatchId, Message: in.Message})
+		value, err := g.Message(ctx, r.OperationID, MessageRequest{DispatchID: in.DispatchId, Message: in.Message})
 		if err != nil {
-			return taskWireFailure(err)
+			return wireFailure(err)
 		}
-		return taskWireMutation(value)
+		return wireMutation(value)
 	})
 	// Explicit provider observation is a read: it cannot issue a new provider turn.
 	// Its selected owner may retain observed state; unknown never becomes dispatch.
 	add("task.observe", "Empty", func(ctx context.Context, _ desktop.Request) (*desktop.Outcome, error) {
 		value, err := g.Observe(ctx)
 		if err != nil {
-			return taskWireFailure(err)
+			return wireFailure(err)
 		}
-		return taskWireOutcome("TaskStatus", taskWireStatus(value))
+		return WireOutcome("TaskStatus", wireStatus(value))
 	})
 	for _, name := range []string{"task.status", "task.result"} {
 		add(name, "TaskDispatchRequest", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
@@ -92,17 +92,17 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 			if json.Unmarshal(r.Body, &in) != nil {
 				return desktop.InvalidRequest()
 			}
-			var value *TaskIngressDispatchResponse
+			var value *DispatchResponse
 			var err error
 			if name == "task.result" {
-				value, err = g.Result(ctx, TaskIngressDispatchRequest{DispatchID: in.DispatchId})
+				value, err = g.Result(ctx, DispatchRequest{DispatchID: in.DispatchId})
 			} else {
-				value, err = g.Status(ctx, TaskIngressDispatchRequest{DispatchID: in.DispatchId})
+				value, err = g.Status(ctx, DispatchRequest{DispatchID: in.DispatchId})
 			}
 			if err != nil {
-				return taskWireFailure(err)
+				return wireFailure(err)
 			}
-			return taskWireOutcome("TaskDispatch", taskWireDispatch(value))
+			return WireOutcome("TaskDispatch", wireDispatch(value))
 		})
 	}
 	add("task.operation.status", "TaskOperationRequest", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
@@ -110,20 +110,20 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 		if json.Unmarshal(r.Body, &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		value, err := g.Operation(ctx, TaskIngressOperationRequest{OperationID: in.OperationId})
+		value, err := g.Operation(ctx, OperationRequest{OperationID: in.OperationId})
 		if err != nil {
-			return taskWireFailure(err)
+			return wireFailure(err)
 		}
-		return taskWireOutcome("TaskOperation", taskWireOperation(value))
+		return WireOutcome("TaskOperation", wireOperation(value))
 	})
 	add("task.observation.read", "TaskObservationRequest", func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.TaskObservationRequest
 		if json.Unmarshal(r.Body, &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		req := TaskIngressObservationRequest{DispatchID: in.DispatchId}
+		req := ObservationRequest{DispatchID: in.DispatchId}
 		if in.Cursor != nil {
-			req.Cursor = TaskIngressCursor{StreamID: in.Cursor.StreamId, Generation: wireUint(in.Cursor.Generation), Sequence: wireUint(in.Cursor.Sequence)}
+			req.Cursor = Cursor{StreamID: in.Cursor.StreamId, Generation: desktop.Uint(in.Cursor.Generation), Sequence: desktop.Uint(in.Cursor.Sequence)}
 		}
 		if in.Limit != nil {
 			req.Limit = int(*in.Limit)
@@ -133,15 +133,15 @@ func (g *TaskIngress) Methods() map[string]desktop.Method {
 		}
 		value, err := g.Observation(ctx, req)
 		if err != nil {
-			return taskWireFailure(err)
+			return wireFailure(err)
 		}
-		return taskWireOutcome("TaskObservation", taskWireObservation(value))
+		return WireOutcome("TaskObservation", wireObservation(value))
 	})
 	return methods
 }
 
-func taskWireFailure(err error) (*desktop.Outcome, error) {
-	var failure *TaskIngressFailure
+func wireFailure(err error) (*desktop.Outcome, error) {
+	var failure *Failure
 	if !errors.As(err, &failure) {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func taskWireFailure(err error) (*desktop.Outcome, error) {
 	// Cancellation can follow a possible effect. It does not establish refusal.
 	return &desktop.Outcome{Status: status, Code: code}, nil
 }
-func taskWireOutcome(shape string, value any) (*desktop.Outcome, error) {
+func WireOutcome(shape string, value any) (*desktop.Outcome, error) {
 	raw, err := json.Marshal(value)
 	if err != nil || ipc.ValidateJSON(raw) != nil || wire.Validate(shape, raw) != nil {
 		return nil, errors.New("task_response_invalid")

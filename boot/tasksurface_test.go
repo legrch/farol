@@ -6,13 +6,13 @@ package boot
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"strconv"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -248,39 +248,8 @@ func TestTaskSurfaceDeadlineRejectsBeforeQualificationOrAdmission(t *testing.T) 
 	}
 }
 
-func TestTaskSurfaceDeadlineIsAbsoluteAndEarlierParentKeepsReserve(t *testing.T) {
-	now := time.Now().Truncate(time.Millisecond)
-	for _, parentBudget := range []time.Duration{time.Minute, 10 * time.Second} {
-		parent, parentCancel := context.WithDeadline(context.Background(), now.Add(parentBudget))
-		original := now.Add(29 * time.Second)
-		// Seven seconds of prior work/queue time has already consumed the budget.
-		ctx, cancel, err := taskEffectContext(parent, strconv.FormatInt(original.UnixMilli(), 10), now.Add(7*time.Second))
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := original
-		if parentBudget < 29*time.Second {
-			want = now.Add(parentBudget)
-		}
-		actual, _ := ctx.Deadline()
-		execution, leave := taskProviderContext(ctx)
-		exec, _ := execution.Deadline()
-		wantExecution := original.Add(-2 * time.Second)
-		if now.Add(parentBudget).Before(wantExecution) {
-			wantExecution = now.Add(parentBudget)
-		}
-		if !actual.Equal(want) || !exec.Equal(wantExecution) || ctx.Value(taskExecutionDeadlineKey{}) != original.Add(-2*time.Second) {
-			t.Fatal("deadline was renewed or reserve lost", actual, exec, want)
-		}
-		leave()
-		cancel()
-		parentCancel()
-	}
-	parent, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, _, err := taskEffectContext(parent, strconv.FormatInt(now.Add(29*time.Second).UnixMilli(), 10), now); !errors.Is(err, context.Canceled) {
-		t.Fatal("cancellation was reclassified as input refusal", err)
-	}
+func taskEffectContext(parent context.Context, millis string, now time.Time) (context.Context, context.CancelFunc, error) {
+	return budget.New(func() time.Time { return now }, context.WithDeadline).Effect(parent, millis)
 }
 
 type taskDeadlineCodexBoundary struct {
