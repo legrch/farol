@@ -756,7 +756,6 @@ func TestContinueRetainedAuthorizedKeepsTheHandleOfARefusedQueueing(t *testing.T
 // never queued from a completed one, so the conversation continues from the
 // same predecessor.
 func TestContinueRetainedAfterASuccessorThatWasNeverQueued(t *testing.T) {
-	var queued []string
 	f := newRetainedFixtureAfter(t, false, func(old *lifecycle.Service, gate *unlockHook, j *retainedJournal, c *lifecycle.Conversation, i capability.ConversationInput) {
 		lose := func(operation, turnID string) *lifecycle.Conversation {
 			t.Helper()
@@ -778,20 +777,14 @@ func TestContinueRetainedAfterASuccessorThatWasNeverQueued(t *testing.T) {
 			if out == nil || err != lifecycle.Cancelled || j.revision != admitted {
 				t.Fatal("the Follow was not left unqueued", out, err)
 			}
-			queued = append(queued, operation)
 			return out.Conversation
 		}
-		for _, lost := range []*lifecycle.Conversation{lose("lost-operation", "lost-turn"), lose("again-operation", "again-turn")} {
-			if err := lost.Cancel(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			// The acknowledgement is recorded and the release that follows it
-			// finds no view, which this turn never had.
-			if err := lost.Acknowledge(context.Background(), queued[0]); err != turn.NotFound {
-				t.Fatal(err)
-			}
-			queued = queued[1:]
+		// One is given up by its caller, the other is left as it is: retirement
+		// records both.
+		if err := lose("lost-operation", "lost-turn").Cancel(context.Background()); err != nil {
+			t.Fatal(err)
 		}
+		lose("again-operation", "again-turn")
 	})
 	h, err := f.facade.ContinueRetainedAuthorized(context.Background(), f.history, "conversation", f.input, retainedGuard)
 	if err != nil || h == nil {

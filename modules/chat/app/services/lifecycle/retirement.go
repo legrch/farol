@@ -3,7 +3,9 @@ package lifecycle
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -43,9 +45,9 @@ type RetireCommand struct{}
 
 type RetireResult struct{ Retirement repo.CleanRetirement }
 
-// Retire freezes admission before checking the actual live registry. Busy or
-// incomplete cleanup performs no retirement IO; the frozen owner can finish only
-// its existing settlement. Once publication starts, every failed/late reply is
+// Retire freezes admission, records the turns that were never queued, then
+// checks the actual live registry. Busy or incomplete cleanup performs no
+// retirement IO; the frozen owner can finish only its existing settlement. Once publication starts, every failed/late reply is
 // sticky uncertainty and cannot be retried or replaced by a new incarnation.
 func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, error) {
 	if s == nil || ctx == nil {
@@ -55,8 +57,10 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 	if !ok {
 		return nil, Unavailable
 	}
+	if err := s.settleNeverQueued(ctx); err != nil {
+		return nil, err
+	}
 	s.deps.Gate.Lock()
-	s.frozen = true
 	if err := s.settlementAvailable(ctx); err != nil {
 		s.deps.Gate.Unlock()
 		return nil, err
@@ -124,6 +128,64 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 	s.revision, s.retiring = write.Revision, false
 	s.retired = &retirementProof{owner: s, receipt: known}
 	return &RetireResult{Retirement: s.retired}, nil
+}
+
+// settleNeverQueued freezes the owner and records as cancelled and acknowledged
+// every conversation turn whose creator was refused the queueing: nothing will
+// start it, so that outcome is known. A turn whose creator is still at it is
+// left alone. Each step is one durable write, in operation ID order, and a write
+// that is not confirmed leaves the owner unknown, so none is repeated.
+func (s *Service) settleNeverQueued(ctx context.Context) error {
+	type never struct {
+		h    *Handle
+		view turn.Snapshot
+	}
+	s.deps.Gate.Lock()
+	s.frozen = true
+	err := s.settlementAvailable(ctx)
+	var turns []never
+	for _, h := range s.handles {
+		if err != nil {
+			break
+		}
+		if h.conversation == nil || h.unqueued == nil || h.unqueued == Busy {
+			continue
+		}
+		var view turn.Snapshot
+		view, err = s.queue.Snapshot(identity(h.fixed))
+		turns = append(turns, never{h, view})
+	}
+	s.deps.Gate.Unlock()
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(turns, func(a, b never) int { return strings.Compare(a.h.fixed.OperationID, b.h.fixed.OperationID) })
+	for _, item := range turns {
+		h, resultID := item.h, item.view.Result.ID
+		if !item.view.HasResult {
+			resultID = h.fixed.OperationID
+			// Not staged as a closing transition: one that meets another write
+			// closes Chat, and this one can wait for a later retirement.
+			m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+				after, err := q.Cancel(identity(h.fixed), resultID)
+				h.closed = h.closed || err == nil
+				return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+			})
+			if err != nil {
+				return err
+			}
+			if err := s.commit(ctx, m, true); err != nil {
+				return err
+			}
+		}
+		// The turn never had a view, so no release follows.
+		if !item.view.DeliveryAcknowledged {
+			if _, err := s.transition(ctx, h, Change{Action: Acknowledge, ResultID: resultID}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 type retirementResult struct {

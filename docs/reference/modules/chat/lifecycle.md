@@ -102,9 +102,15 @@ unsettled.
 A Follow that was admitted and never queued does not keep its conversation:
 another Follow of the same predecessor takes its place, and the replaced turn can
 no longer be queued. Its exact replay keeps the creator's error. A restart holds
-no latest turn of its own and continues from the last completed predecessor. The
-replaced turn stays registered without a result, so it still blocks a clean
-retirement of its owner.
+no latest turn of its own and continues from the last completed predecessor.
+
+Nothing will start a conversation turn whose creator was refused the queueing,
+replaced or not, so `Retire` records it as cancelled with `NOT_DISPATCHED` before
+it checks the registry: a `cancel` and an `acknowledge` entry, one durable write
+each in operation ID order, and no release, since the turn never had a view.
+`FreezeAdmissions` alone records nothing, and a turn whose creator is still
+queueing it is left alone and keeps retirement `Unsettled`. A write that is not
+confirmed leaves the owner unknown: no receipt, and no write is repeated.
 
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `CreateAuthorized`.
