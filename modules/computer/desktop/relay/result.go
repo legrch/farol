@@ -1,6 +1,8 @@
 package relay
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 
@@ -40,12 +42,15 @@ func mutationResult(attempted capability.RelayOperation, outcome capability.Rela
 		switch input := in.Operation.(type) {
 		case mutationct.Write:
 			kind, path, before = "write", input.RelativePath, input.ExpectedSHA256
-			if receipt.Replacements != 0 {
+			digest := sha256.Sum256([]byte(input.Content))
+			if receipt.Replacements != 0 || receipt.Bytes != uint64(len(input.Content)) || receipt.AfterSHA256 != hex.EncodeToString(digest[:]) {
 				return invalid()
 			}
 		case mutationct.Edit:
 			kind, path, before = "edit", input.RelativePath, &input.ExpectedSHA256
-			if receipt.Replacements < 1 {
+			// The size and hash of an edited file depend on the old text, which
+			// this adapter never sees; the count is what the request fixes.
+			if len(input.Edits) == 0 || uint64(receipt.Replacements) != uint64(len(input.Edits)) {
 				return invalid()
 			}
 		default:

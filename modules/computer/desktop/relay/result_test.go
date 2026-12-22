@@ -14,7 +14,7 @@ func TestMutationResultRefusesAnAnswerOfAnotherAttempt(t *testing.T) {
 	before := strings.Repeat("a", 64)
 	write := mutationct.Write{RelativePath: "note.md", Content: "test"}
 	guarded := mutationct.Write{RelativePath: "note.md", Content: "test", ExpectedSHA256: &before}
-	edit := mutationct.Edit{RelativePath: "note.md", ExpectedSHA256: before}
+	edit := mutationct.Edit{RelativePath: "note.md", ExpectedSHA256: before, Edits: []mutationct.TextEdit{{OldText: "a", NewText: "b"}}}
 	editReceipt := func(r *mutationct.ExecuteResponse) {
 		r.Receipt.Operation, r.Receipt.Replacements = "edit", 1
 		value := before
@@ -65,6 +65,10 @@ func TestMutationResultRefusesAnAnswerOfAnotherAttempt(t *testing.T) {
 		"write replaced":    {write, func(r *mutationct.ExecuteResponse) { r.Receipt.Replacements = 1 }},
 		"edit unreplaced":   {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Replacements = 0 })},
 		"edit over limit":   {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Replacements = 257 })},
+		"edit count":        {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Replacements = 2 })},
+		"edit size":         {edit, then(editReceipt, func(r *mutationct.ExecuteResponse) { r.Receipt.Bytes = 8*1024*1024 + 1 })},
+		"write count":       {write, func(r *mutationct.ExecuteResponse) { r.Receipt.Bytes = 3 }},
+		"write hash":        {write, func(r *mutationct.ExecuteResponse) { r.Receipt.AfterSHA256 = before }},
 		"removal":           {mutationct.Remove{RelativePath: "note.md"}, func(*mutationct.ExecuteResponse) {}},
 		"kind":              {write, func(r *mutationct.ExecuteResponse) { r.Receipt.Operation = "edit" }},
 		"path":              {write, func(r *mutationct.ExecuteResponse) { r.Receipt.RelativePath = "other.md" }},
