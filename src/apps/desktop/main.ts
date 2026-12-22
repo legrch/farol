@@ -73,7 +73,7 @@ import {
 import { createProductTasksState } from "../../../apps/desktop/shell/demo";
 import { createShellChrome } from "../../../apps/desktop/shell/chrome";
 import { menuBarAttached } from "../../../apps/desktop/shell/attached";
-import { quitCollect } from "../../../apps/desktop/host/collect";
+import { assembleQuit } from "../../../apps/desktop/host/quit";
 import {
   quitCells,
   recoveryCells,
@@ -285,26 +285,11 @@ import {
   createConfigurationReplyFault,
   e2eBudget,
 } from "./configuration-reply-fault";
-import { createQuitDrain, type QuitDrainReceipt } from "./quit-drain";
 import {
   createGracefulQuitSignals,
   type GracefulQuitSignals,
 } from "./quit-signal";
-import { writeQuitReceipt } from "./quit-receipt-store";
 import { createQuitTrace } from "../../../apps/desktop/quit/trace";
-import {
-  QUIT_PANEL_SIZE,
-  createQuitProgressWindow,
-} from "../../../apps/desktop/quit/panel";
-import { createForceQuit } from "../../../apps/desktop/quit/force";
-import { createQuitExit } from "../../../apps/desktop/quit/exit";
-import { createStorageFlush } from "../../../apps/desktop/quit/flush";
-import { createBeforeQuit } from "../../../apps/desktop/quit/before";
-import { createQuitTerminal } from "../../../apps/desktop/quit/terminal";
-import { createRecordGate } from "../../../apps/desktop/quit/gate";
-import { removeRunMarker } from "./run-marker";
-import { quitClaim } from "../../../apps/desktop/host/claim";
-import { recordQuit } from "../../../apps/desktop/host/record";
 import { computerConnectorAdmission } from "./summary-fence-recovery";
 import { deleteTaskContext } from "./task-context-cleanup";
 import { createRouteBTaskLifecycle } from "./route-b-task-lifecycle";
@@ -1271,36 +1256,7 @@ const contextHost = createContextHost({
   startRouteBRuntime,
 });
 
-// Includes the bounded Go retirement/ACK, exact child exit and terminal recorder.
-const QUIT_DRAIN_DEADLINE_MS = 60_000;
-const QUIT_PREPARATION_MS = 10_000;
-const QUIT_RECORD_RESERVE_MS = 2_000;
-// Leave at least 40 seconds of the normal post-preparation drain for Go core
-// and recording. This bounds the whole dependent close, not a renewed budget.
-const CONNECTOR_START_QUIT_BUDGET_MS = 8_000;
-
-// The outcome of the last quit's drain: F3-3's reader (the tooling-side
-// `promotion-obligations.mjs` and its `promotion-lease.ts` counterpart) both
-// insist on a private regular file with no symlink standing in for it.
-//
-// S35-TA-8: that discipline now lives in `quit-receipt-store.ts`, where it
-// can be tested. The version here claimed parity with `live-task-store.ts`
-// in a comment while skipping three of the things the store does — the
-// private-root check, the replaceable-target check and the directory sync
-// after the rename — and nothing could catch that, because `main.ts` exports
-// nothing and no test loads it. The bytes still come from the shared
-// `quit-receipt.ts` contract, so writer and reader cannot disagree about a
-// field the way they once did about `at`.
 const quit = quitCells();
-// Whether the whole record phase of a drained Quit succeeded in time (record-end
-// "recorded" and the run marker removed); the hard exit needs it, not just
-// `quitDrained`.
-const quitRecordGate = createRecordGate();
-
-async function recordQuitReceipt(receipt: QuitDrainReceipt): Promise<void> {
-  await writeQuitReceipt(statePaths().state, receipt, new Date().toISOString());
-}
-
 async function initializeLiveTaskState(): Promise<void> {
   return taskPersist().initialize();
 }
@@ -2989,187 +2945,73 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   screen.on("display-removed", reconcileVisibleTestDisplay);
   screen.on("display-metrics-changed", reconcileVisibleTestDisplay);
   app.on("activate", reopenWindow);
-  // Ends this process now without any teardown. Force Quit uses it like a Force
-  // Quit from the Dock (no receipt, the run marker stays, the next start checks
-  // what was left); a fully recorded drained Quit uses it to skip Electron's
-  // exit teardown.
-  const terminateNow = () => {
-    try {
-      process.kill(process.pid, "SIGKILL");
-    } catch {
-      app.exit(1);
-    }
-  };
-  // Browser storage held in memory is written first, within the same bound.
-  const flushStorage = createStorageFlush({
-    sessions: () => [
-      // The main window's default session holds renderer preferences.
-      () => session.defaultSession,
-      () => session.fromPartition(activeDesktopIdentity.chatGptPartition),
-      () => session.fromPartition(activeDesktopIdentity.runtimePartition),
-    ],
-  });
-  // The one terminal owner: the drained hard exit and Force Quit both end the
-  // process through it, once; the graceful exit stands down after it starts.
-  const quitTerminal = createQuitTerminal({
+  assembleQuit({
+    app,
+    process,
+    session,
+    activeDesktopIdentity,
+    statePaths,
+    windowMode,
+    selectedVisibleTestPlacement,
     trace: quit.trace.get,
-    drained: quit.drained.get,
-    flushStorage,
-    // The drained hard exit skips Electron's quit and Node's exit events, so
-    // the E2E window observer (when installed) is told here; Force Quit is not
-    // a clean end and publishes nothing.
-    beforeTerminate: (reason) => {
-      if (reason === "drained-exit") e2eDrainedExitObservation()?.();
-    },
-    terminate: terminateNow,
-  });
-  const forceQuit = createForceQuit({ terminal: quitTerminal });
-  // Set when the drain hands over to the final exit; further quits are prevented.
-  let quitExiting = false;
-  // A fully recorded drained Quit ends at once when the launcher was told,
-  // instead of entering Electron's exit teardown, which can hang.
-  const quitExit = createQuitExit({
-    trace: quit.trace.get,
-    drained: quit.drained.get,
-    recorded: () => quitRecordGate.complete(),
+    drained: quit.drained,
     announce: () => announceDrainedQuit(),
-    gracefulExit: () => app.exit(0),
-    terminal: quitTerminal,
-  });
-  const quitProgress = createQuitProgressWindow({
-    onForce: forceQuit,
-    visible: () => windowMode !== "hidden",
-    ...(windowMode === "secondary-visible"
-      ? {
-          placement: () =>
-            selectedVisibleTestPlacement({ ...QUIT_PANEL_SIZE }).bounds,
-        }
-      : {}),
-  });
-  // Quit waits, up to one deadline, for every owned child to confirm it
-  // stopped, then quits for real; what did not confirm is recorded instead
-  // of being reported as drained.
-  const quitDrain = createQuitDrain({
-    deadlineMs: QUIT_DRAIN_DEADLINE_MS,
-    observe: (stage) => {
-      quit.trace.get()?.record(stage);
-      quitRecordGate.observe(stage);
-      quitProgress.observe(stage);
+    drainedExit: () => e2eDrainedExitObservation()?.(),
+    disposeMenuBar: () => disposeMenuBarOnQuit?.(),
+    desktopAdmission,
+    cancelConnectorResume: () => {
+      startupConnectorResumeCancelled = true;
     },
-    // Latched once, after the attempt is claimed and before the first
-    // synchronous preparation step: the updater's effect fence and every
-    // closer then see Quit in progress. A throwing step is an unconfirmed
-    // stop, never a skipped drain.
-    onClaim: quitClaim({
-      desktopAdmission,
-      cancelConnectorResume: () => {
-        startupConnectorResumeCancelled = true;
-      },
-      connectorStartCancellation: () => connectorStartCancellation,
-      processAuditObserver: () => processAuditObserver,
-      connectorTransportWatch,
-      connectorTransportTimer,
-      connectorConnection,
-      isolatedE2EHome,
-      process,
-      connectorStatusTimer,
-      installedUpdates,
-    }),
-    preparationMs: QUIT_PREPARATION_MS,
-    recordReserveMs: QUIT_RECORD_RESERVE_MS,
-    prepare: installedUpdates.quitPreparation.prepare,
-    // The receipt first, then — only for a confirmed drain — the run marker
-    // written at start (N03/D2); see apps/desktop/host/record.
-    record: recordQuit({
-      operationsLog: openedOperationsStore,
-      processAuditCollector: () => processAuditCollector,
-      recordReserveMs: QUIT_RECORD_RESERVE_MS,
-      warn: (message) => console.warn(message),
-      recordQuitReceipt,
-      setQuitDrained: quit.drained.set,
-      setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
-      removeMarker: () => removeRunMarker(statePaths().state, process.pid),
-      quitTrace: quit.trace.get,
-    }),
-    // QuitDrain has already waited for owned children and recorded the result.
-    // A second soft Quit can remain held by Electron windows/native handlers;
-    // finish this exact attempt without reopening the drain or another update.
-    quit: () => {
-      try {
-        // app.exit skips will-quit; release the owned tray explicitly. The
-        // progress window is destroyed by the terminal exit itself.
-        disposeMenuBarOnQuit?.();
-      } finally {
-        quitExiting = true;
-        quitExit();
-      }
+    connectorStartCancellation: () => connectorStartCancellation,
+    processAuditObserver: () => processAuditObserver,
+    connectorTransportWatch,
+    connectorTransportTimer,
+    connectorConnection,
+    isolatedE2EHome,
+    connectorStatusTimer,
+    installedUpdates,
+    operationsLog: openedOperationsStore,
+    processAuditCollector: () => processAuditCollector,
+    takeAttachmentTask: () => {
+      const task = pendingChatGptAttachmentTask;
+      pendingChatGptAttachmentTask = null;
+      return task;
     },
-    collect: quitCollect({
-      installedUpdates,
-      statePaths,
-      takeAttachmentTask: () => {
-        const task = pendingChatGptAttachmentTask;
-        pendingChatGptAttachmentTask = null;
-        return task;
-      },
-      takeAgentCheck: () => {
-        const check = activeCodexAgentCheck;
-        activeCodexAgentCheck = null;
-        return check;
-      },
-      takeProductAgent: () => {
-        const session = activeProductAgentSession;
-        activeProductAgentSession = null;
-        return session;
-      },
-      takePersistedProductAgentExpiry: () => {
-        const expiry = persistedProductAgentExpiry;
-        persistedProductAgentExpiry = null;
-        return expiry;
-      },
-      hostCheckClients,
-      secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-      desktopGoCore: () => desktopGoCore,
-      savedBridge: bridge.saved,
-      connectorStartInFlight: () => connectorStartInFlight,
-      startupConnectionChecking: () => startupConnectionChecking,
-      connectorStartCancellation: () => connectorStartCancellation,
-      connectorStartQuitBudgetMs: CONNECTOR_START_QUIT_BUDGET_MS,
-      stopAndConfirmComputerMcp,
-      operationsStore,
-      takeModelLifecycle: () => {
-        const model = modelLifecycle;
-        modelLifecycle = null;
-        return model;
-      },
-      takeRouteB: () => {
-        const routeB = contextHost.routeB.get();
-        contextHost.routeB.set(null);
-        return routeB;
-      },
-      takeRelay: () => {
-        const relay = bridge.relay.get();
-        bridge.relay.set(null);
-        return relay;
-      },
-      disposeChatGptRoutes,
-      disposeRuntimeTaskViews: () => disposeTaskViews("runtime"),
-      ownedLocalRuntimes,
-      stopRuntime,
-      now: () => Date.now(),
-    }),
+    takeAgentCheck: () => {
+      const check = activeCodexAgentCheck;
+      activeCodexAgentCheck = null;
+      return check;
+    },
+    takeProductAgent: () => {
+      const session = activeProductAgentSession;
+      activeProductAgentSession = null;
+      return session;
+    },
+    takePersistedProductAgentExpiry: () => {
+      const expiry = persistedProductAgentExpiry;
+      persistedProductAgentExpiry = null;
+      return expiry;
+    },
+    hostCheckClients,
+    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
+    desktopGoCore: () => desktopGoCore,
+    savedBridge: bridge.saved,
+    connectorStartInFlight: () => connectorStartInFlight,
+    startupConnectionChecking: () => startupConnectionChecking,
+    stopAndConfirmComputerMcp,
+    operationsStore,
+    takeModelLifecycle: () => {
+      const model = modelLifecycle;
+      modelLifecycle = null;
+      return model;
+    },
+    routeB: contextHost.routeB,
+    relay: bridge.relay,
+    disposeChatGptRoutes,
+    disposeRuntimeTaskViews: () => disposeTaskViews("runtime"),
+    ownedLocalRuntimes,
+    stopRuntime,
   });
-  // The pre-drain steps run once as the drain's claim steps, before
-  // preparation can wait (see onClaim above). Abort is idempotent;
-  // re-entrant Quit cannot create a new start, Stop, drain or cancellation.
-  app.on(
-    "before-quit",
-    createBeforeQuit({
-      drain: quitDrain,
-      terminalStarted: () => quitTerminal.started(),
-      exiting: () => quitExiting,
-    }),
-  );
   quit.tracePhase.set("running");
   app.on("window-all-closed", () => {
     if (windowAllClosedAction(process.platform) === "quit") app.quit();
