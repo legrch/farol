@@ -15,7 +15,7 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 			s, _, child, _ := processWireFixture(t)
 			start := processWireStarted(t, s)
 			s.mutations.fixture().Gate().Lock()
-			p := s.mutations.fixture().Records()[start.OperationId].process
+			p := s.mutations.fixture().Records()[start.OperationId].Process
 			processsvc.Edit(p, func(f *processsvc.Fixture) { f.Capturing, f.Cancelling = busy == "capture", busy == "cancel" })
 			s.mutations.fixture().Gate().Unlock()
 			out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-busy", start.OperationId, start.Handle)
@@ -96,7 +96,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
 			record := s.mutations.fixture().Records()[start.OperationId]
-			if !processsvc.Inspect(record.process).CancelUnknown || record.settled || processsvc.Inspect(record.process).CollectionErr == nil || child.reads != 0 ||
+			if !processsvc.Inspect(record.Process).CancelUnknown || record.Settled || processsvc.Inspect(record.Process).CollectionErr == nil || child.reads != 0 ||
 				child.spawns != 1 || journal.reserves != 1 || s.drainProcessesForRetirement(context.Background()) == nil {
 				t.Fatal("later root completion erased uncertainty or repeated execution")
 			}

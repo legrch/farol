@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -16,9 +15,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// The shell request and selection names stay for the self-test shell
-// check and the connector's shell producer; each is temporary until P10.
-type connectorShellRequest = port.ShellInput
+// The shell selection name stays for the connector's shell producer; it is
+// temporary until P10.
 type connectorShellSelection = port.ShellSelection
 
 // connectorSlotPort is one live connector slot of this root as the
@@ -32,6 +30,12 @@ type connectorSlotPort struct {
 func (s *computerConnector) processSlot(slot *connectorSlot) port.Slot {
 	return connectorSlotPort{slot: slot, s: s}
 }
+
+// Present, Guarded and Attached are the slot's presence facts the self-test
+// reads.
+func (p connectorSlotPort) Present() bool  { return p.slot != nil }
+func (p connectorSlotPort) Guarded() bool  { return p.slot != nil && p.slot.Attachment().guard != nil }
+func (p connectorSlotPort) Attached() bool { return p.slot != nil && p.slot.Attachment().route != nil }
 
 func (p connectorSlotPort) Host() port.ConnectorHost                 { return p.slot.Host() }
 func (p connectorSlotPort) Publication() connectordomain.Publication { return p.slot.Publication() }
@@ -68,12 +72,7 @@ func (s *computerConnector) processDependencies() processsvc.ConnectorDependenci
 	if s == nil || s.root == nil || s.mutations == nil {
 		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
 	}
-	view, err := operationsvc.NewView(s.mutations.ledger, operationsvc.Access[*settingsMutationOperation, *processsvc.Attempt]{
-		Attempt: func(r *settingsMutationOperation) *processsvc.Attempt { return r.process },
-		New: func(p *processsvc.Attempt, run *port.RunToken) *settingsMutationOperation {
-			return &settingsMutationOperation{generation: p.Generation(), pending: true, connectorScope: true, run: run, process: p}
-		},
-		Owner: recordOwner, Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
+	view, err := s.mutations.Processes()
 	if err != nil {
 		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
 	}
@@ -87,12 +86,6 @@ func (s *computerConnector) processDependencies() processsvc.ConnectorDependenci
 		Clock: s.clock, Timers: systemclock.System{}, Gate: func() processsvc.Gate { return &sync.Mutex{} },
 		Lifetime: s.lifetime, Filter: s.auditFilter, Slots: s.auditSlots, Valid: desktop.ValidID, Retirement: processRetirement}
 }
-
-// The ledger record accessors every connector attempt kind shares.
-func recordOwner(r *settingsMutationOperation) *port.RunToken { return r.run }
-func recordFailure(r *settingsMutationOperation) error        { return r.failure }
-func failRecord(r *settingsMutationOperation, err error)      { r.failure = err }
-func settleRecord(r *settingsMutationOperation, settled bool) { r.settled = settled }
 
 func nativeProcessObservation(seal processsvc.Seal) (processsvc.ObservationWorkspace, error) {
 	return processinfra.NewObservationWorkspace(processsvc.ObservedWorkspace{

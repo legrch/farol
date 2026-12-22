@@ -30,7 +30,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
 	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Scope != scope || publisher.result.Intent != intent ||
-		s.mutations.fixture().Records()[start.OperationID].settled || connectorEndpointOf(t, s).current(t).Endpoint.Binding.RuntimeId != "publication-successor" {
+		s.mutations.fixture().Records()[start.OperationID].Settled || connectorEndpointOf(t, s).current(t).Endpoint.Binding.RuntimeId != "publication-successor" {
 		t.Fatal("connector replacement lost original publication or provenance")
 	}
 	request := processct.ReadRequest{Handle: start.Handle}
@@ -96,7 +96,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
 			if publisher.result == nil || publisher.result.Scope != scope || publisher.result.Intent != intent ||
-				string(publisher.result.Observation.Stdout) != "saved" || s.mutations.fixture().Records()[start.OperationID].settled {
+				string(publisher.result.Observation.Stdout) != "saved" || s.mutations.fixture().Records()[start.OperationID].Settled {
 				t.Fatal("late READ fence discarded private original output")
 			}
 			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {

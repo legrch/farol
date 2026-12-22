@@ -127,8 +127,8 @@ func TestSelfTestCollectorJoinWaitsForOriginalOnly(t *testing.T) {
 	ids, _ := selfTestIDsV1("00000000-0000-4000-8000-000000000001")
 	known, unrelated := make(chan struct{}), make(chan struct{})
 	ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
-		ids.Quick:   {process: processsvc.Fixture{CollectionDone: known}.Attempt()},
-		"unrelated": {process: processsvc.Fixture{CollectionDone: unrelated}.Attempt()},
+		ids.Quick:   {Process: processsvc.Fixture{CollectionDone: known}.Attempt()},
+		"unrelated": {Process: processsvc.Fixture{CollectionDone: unrelated}.Attempt()},
 	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -156,7 +156,7 @@ func TestSelfTestCollectorJoinWaitsForVersionTwo(t *testing.T) {
 	ids, _ := selfTestIDsV2("00000000-0000-4000-8000-000000000001")
 	done := make(chan struct{})
 	ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
-		ids.Cancel: {process: processsvc.Fixture{CollectionDone: done}.Attempt()},
+		ids.Cancel: {Process: processsvc.Fixture{CollectionDone: done}.Attempt()},
 	})
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -238,7 +238,7 @@ func TestRuntimeCloseJoinsEverySelfTestCollectorOfTheOriginalParent(t *testing.T
 			synctest.Test(t, func(t *testing.T) {
 				done := make(chan struct{})
 				ledger := withLedger(&SettingsMutationIngress{}, map[string]*settingsMutationOperation{
-					scenario.child: {process: processsvc.Fixture{CollectionDone: done}.Attempt()},
+					scenario.child: {Process: processsvc.Fixture{CollectionDone: done}.Attempt()},
 				})
 				parent, cancel := context.WithCancel(context.Background())
 				defer cancel()
@@ -346,7 +346,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 	endpoint.closing, endpoint.release = f.shutdownEntered, f.shutdownRelease
 	ledger := connector.mutations
 	underLedgerGate(ledger, func() {
-		ledger.fixture().Records()[ids.Quick] = &settingsMutationOperation{process: processsvc.Fixture{CollectionDone: f.collector}.Attempt()}
+		ledger.fixture().Put(ids.Quick, &settingsMutationOperation{Process: processsvc.Fixture{CollectionDone: f.collector}.Attempt()})
 	})
 	if !ledger.beginSelfTestParent(run, func() { f.log.add("parent cancel") }) {
 		t.Fatal("parent refused")
