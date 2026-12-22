@@ -1,10 +1,13 @@
 package boot
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"strings"
 	"testing"
+
+	processct "github.com/legrch/farol/modules/computer/contracts/process"
 )
 
 func shellLaunchFixture(t *testing.T) (json.RawMessage, NativeLaunch) {
@@ -131,5 +134,22 @@ func TestShellLaunchSharedGitRuntimeProjection(t *testing.T) {
 	if r.Git.Path != "/Library/Developer/CommandLineTools/usr/bin/git" || len(r.Files) != 2 || len(r.Directories) != 1 ||
 		r.Directories[0].Entries[0] != "description" {
 		t.Fatal("cross-language data resource mapping changed")
+	}
+}
+
+// Every refusal is the same settled process failure, and the size bound is
+// inclusive: JSON padding is the only way to reach it with a valid payload.
+func TestShellLaunchRefusalAndSizeBoundAreExact(t *testing.T) {
+	raw, launch := shellLaunchFixture(t)
+	padded := func(size int) []byte {
+		return append(append([]byte(nil), raw...), bytes.Repeat([]byte(" "), size-len(raw))...)
+	}
+	if config, err := decodeShellLaunch(padded(shellLaunchMaximumBytes), launch); err != nil || config == nil {
+		t.Fatal("payload at the bound refused", err)
+	}
+	config, err := decodeShellLaunch(padded(shellLaunchMaximumBytes+1), launch)
+	failure, ok := err.(*processct.Failure)
+	if config != nil || !ok || *failure != (processct.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID", Outcome: "refused", Retry: "never"}) {
+		t.Fatal("oversize refusal changed", config, err)
 	}
 }
