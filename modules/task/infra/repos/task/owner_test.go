@@ -88,9 +88,20 @@ func TestAnotherBindingCannotFenceTheActiveRoute(t *testing.T) {
 // uncertain, an already admitted route stops answering positively at once, by the
 // journal's flag alone.
 func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
-	for name, fail := range map[string]func(*filesystemMemory){
-		"unreadable": func(m *filesystemMemory) { m.data = []byte("{") },
-		"uncertain":  func(m *filesystemMemory) { m.uncertain = true },
+	for name, fail := range map[string]func(*testing.T, *Filesystem, *filesystemMemory, *Route){
+		"unreadable": func(_ *testing.T, _ *Filesystem, m *filesystemMemory, other *Route) {
+			m.data = []byte("{")
+			_, _ = other.Lookup(filesystemCtx, "missing")
+		},
+		"uncertain": func(_ *testing.T, _ *Filesystem, m *filesystemMemory, other *Route) {
+			m.uncertain = true
+			_, _ = other.Lookup(filesystemCtx, "missing")
+		},
+		"closed": func(t *testing.T, j *Filesystem, _ *filesystemMemory, _ *Route) {
+			if err := j.Close(); err != nil {
+				t.Fatal(err)
+			}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
@@ -106,8 +117,7 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fail(m)
-			_, _ = other.Lookup(filesystemCtx, "missing")
+			fail(t, j, m, other)
 			if !j.Fenced() {
 				t.Fatal("the shared journal is not fenced")
 			}

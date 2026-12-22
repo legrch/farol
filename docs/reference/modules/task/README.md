@@ -141,7 +141,9 @@ turn (`app/services/profile` `Select`, and a `Selector` follow-up) with
 
 One journal serves several tasks. Once any of them leaves it uncertain, or it is
 closed, an admitted route of every other task answers `WithCurrent` with
-unavailable at once, by the journal's flag and without a read.
+unavailable, by the journal's flag and without a read. An inspection that had
+already passed this check completes; the next one refuses. A fence never waits
+for the inspections of other tasks.
 
 All journal writes fence inspection before IO. The state gate is released during
 persistence; an unsettled write exposes unavailable. Completion and revoke
