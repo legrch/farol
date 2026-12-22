@@ -6812,7 +6812,8 @@
       "type": "object",
       "fields": {
         "stop": { "type": "ChatRouteStop", "optional": true },
-        "ended": { "type": "ChatRouteEnded", "optional": true }
+        "ended": { "type": "ChatRouteEnded", "optional": true },
+        "changed": { "type": "boolean", "optional": true }
       }
     },
     "ChatRouteStop": {

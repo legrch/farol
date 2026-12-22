@@ -31,9 +31,11 @@ import {
 } from "./wire.ts";
 
 /**
- * One call's answer. `refused` certainly did nothing. `lost` may have: the call
- * is never sent again, and modules/chat/desktop/route says what Go still holds.
- * `reason` says why a continuation was refused.
+ * One call's answer. `refused` left nothing that is not proven. `lost` may have:
+ * the call is never sent again, and modules/chat/desktop/route says what Go then
+ * still holds. A turn code can be either: it is `lost` when the turn is refused
+ * and its record or task write is not proven. `reason` says why a continuation
+ * was refused.
  */
 export type RouteAnswer<T> =
   | Readonly<{ status: "done"; value: T }>
@@ -49,7 +51,7 @@ export type RouteTurnCallbacks = Readonly<{
   // A turn's lifetime passed or the owner closed: the response of the round
   // fails with the code and its pending call is rejected.
   ended(turn: number, round: number, code: string): void;
-  // Go may have changed the task file.
+  // Go may have changed the task file, also with no call of this process out.
   tasksChanged(): void;
   // The channel is gone. Called once; nothing more is sent.
   lost(): void;
@@ -114,7 +116,9 @@ export class RouteTurnBridge {
   private dead = false;
   private stopped = false;
   private polling = false;
-  private readonly stops = new Set<string>();
+  // Go numbers its Stops in order and hands them out in that order, so the
+  // highest one answered for says which are not new.
+  private asked = 0;
   // The report of a turn that is still out: its settle waits for it.
   private readonly reports = new Map<number, Promise<unknown>>();
 
@@ -487,11 +491,16 @@ export class RouteTurnBridge {
     }
   }
 
-  private take({ stop, ended }: ChatRouteNext): void {
-    if (stop !== undefined && !this.stops.has(stop.request)) {
-      this.stops.add(stop.request);
-      void this.answer(stop, count(stop.epoch));
+  private take({ stop, ended, changed }: ChatRouteNext): void {
+    if (stop !== undefined) {
+      const request = count(stop.request);
+      if (request > this.asked) {
+        const epoch = count(stop.epoch);
+        this.asked = request;
+        void this.answer(stop, epoch);
+      }
     }
+    if (changed === true) this.tell(() => this.callbacks.tasksChanged());
     if (ended !== undefined) {
       const turn = count(ended.turn);
       const round = count(ended.round);

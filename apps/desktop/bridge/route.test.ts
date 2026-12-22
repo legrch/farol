@@ -379,6 +379,36 @@ describe("route turn bridge polling", () => {
     expect(seen.filter((item) => item === "lost")).toHaveLength(1);
   });
 
+  it("reads the tasks again for a change no call announced", async () => {
+    const { client } = polled([{ changed: true }, { changed: true }], true);
+    const { set, seen } = callbacks();
+    void new RouteTurnBridge(client, set).poll();
+    await settled();
+    expect(seen).toEqual(["tasksChanged", "tasksChanged"]);
+  });
+
+  it("keeps nothing for a long run of Stops and answers each once", async () => {
+    const stops = Array.from({ length: 2_000 }, (_, i) => ({
+      stop: { request: String(i + 1), thread: "t", epoch: "1" },
+    }));
+    // Each is handed out twice.
+    const { client, sent } = polled(
+      stops.flatMap((item) => [item, item]),
+      true,
+    );
+    const bridge = new RouteTurnBridge(client, callbacks().set);
+    void bridge.poll();
+    await expect.poll(() => answered(sent).length).toBe(stops.length);
+    await settled();
+    expect(answered(sent)).toHaveLength(stops.length);
+    // No collection of the bridge grows with the Stops.
+    for (const field of Object.values(bridge)) {
+      if (field instanceof Set || field instanceof Map) {
+        expect(field.size).toBe(0);
+      }
+    }
+  });
+
   it("answers outcome_unknown for a Stop that throws", async () => {
     const { client, sent } = polled(
       [{ stop: { request: "2", thread: "t", epoch: "1" } }],
