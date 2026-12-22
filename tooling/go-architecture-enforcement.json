@@ -1543,6 +1543,11 @@
     },
     {
       "code": "GO_OPERATION_SHAPE",
+      "file": "modules/computer/app/services/process/port.go",
+      "detail": "Application type SpawnRequest uses a wire suffix; use Command, Query or Result"
+    },
+    {
+      "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/process/terminal.go",
       "detail": "Service.CaptureTerminal must take (context.Context, CaptureTerminalCommand or CaptureTerminalQuery) and return (*CaptureTerminalResult, error)"
     },
