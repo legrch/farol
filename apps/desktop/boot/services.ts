@@ -133,7 +133,7 @@ export function composeServices(
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),
     ],
-    persistence: () => cells.taskState.persistence.get(),
+    drain: () => done.taskOwner.drain(),
     launchRoot: () => statePaths().secureMcpLaunch,
     stopConnector: connectorHost.stopAndConfirmComputerMcp,
     startConnector: (...args) =>

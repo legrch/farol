@@ -60,15 +60,8 @@ describe("task routes wiring in main", () => {
 
   it("shares each const owner and main helper by reference", async () => {
     const { owner, body, lent } = await factoryBody();
-    for (const name of [
-      "managedChatGptRoutes",
-      "liveTaskRegistry",
-      "liveTaskConversationUrls",
-      "channels",
-      "persistLiveTaskState",
-      "surfaceLiveTaskPersistenceFailure",
-      "setLiveTaskLifecycle",
-    ]) {
+    expect(body).toContain(" owner: taskOwner,");
+    for (const name of ["managedChatGptRoutes", "channels"]) {
       expect(body).toContain(` ${name},`);
       // A shared owner must stay a const, not become a lent `let`.
       expect(owner).not.toMatch(new RegExp(`\\blet ${name}\\b`));

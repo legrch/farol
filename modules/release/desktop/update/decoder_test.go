@@ -2,9 +2,12 @@ package update
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"maps"
+	"math"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -262,6 +265,8 @@ type replay struct {
 	download    string
 	calls, done []any
 	completed   chan completion
+	// tape is set while the exchange of a row is being recorded.
+	tape *tape
 }
 
 func (r *replay) next(port string) (any, bool) {
@@ -280,11 +285,15 @@ func (r *replay) next(port string) (any, bool) {
 // issue sends one command as its method and returns once it waits or answered.
 func (r *replay) issue(step map[string]any) {
 	name, body := r.command(step)
+	if r.tape != nil && !r.tape.send(r, step, name, body) {
+		return
+	}
 	request := r.f.request("release.update."+name, body)
 	go func() {
 		r.completed <- completion{fmt.Sprint(step["do"]), r.f.serve("release.update."+name, request)}
 	}()
 	synctest.Wait()
+	r.observe()
 }
 
 // command is the method and the body of one scripted command.
@@ -313,11 +322,17 @@ func (r *replay) command(step map[string]any) (string, map[string]any) {
 		body["kind"] = request["kind"]
 		body["deadlineAt"] = fmt.Sprintf("%.0f", request["deadlineAt"])
 		body["eligibility"] = "eligible"
-		if answer, ok := r.next(eligibilityQuery); ok && r.eligibility {
+		if r.tape != nil && r.tape.unasked(r) {
+			body["eligibility"] = "unconfirmed"
+		} else if answer, ok := r.next(eligibilityQuery); ok && r.eligibility {
 			body["eligibility"] = "relaunch"
 			if _, thrown := answer.(map[string]any); thrown {
 				body["eligibility"] = "unconfirmed"
 			}
+		}
+		// The driver asks first and then tells Go it may not apply.
+		if r.tape != nil && late(r, step) {
+			body["eligibility"] = "unconfirmed"
 		}
 	}
 	return name, body
@@ -401,6 +416,10 @@ func body(kind string, scripted any) map[string]any {
 }
 
 func (r *replay) answer(effect wire.ReleaseUpdateEffect, scripted any) {
+	if r.tape != nil {
+		r.tape.answer(r, effect, scripted)
+		return
+	}
 	if fields, ok := scripted.(map[string]any); ok && fields["throws"] == "notice-timeout" {
 		r.bounds[value(effect.Effect)] <- time.Time{}
 		synctest.Wait()
@@ -430,6 +449,10 @@ func (r *replay) take() {
 			r.bounds[value(effect.Effect)] = timers[made]
 		}
 		r.calls = append(r.calls, call(r.f.t, *effect))
+		if r.tape != nil {
+			r.tape.add(r.f.t, "effect", plain(r.f.t, effect))
+			r.observe()
+		}
 		if effect.Kind == string(rules.CancelPending) {
 			continue
 		}
@@ -631,10 +654,18 @@ func (r *replay) step(step map[string]any, label string) {
 			}
 			report[name] = field
 		}
+		if r.tape != nil {
+			r.tape.add(t, "progress", report)
+		}
 		r.f.call("release.update.progress", report)
 		synctest.Wait()
+		r.observe()
 	}
 	r.take()
+	if r.tape != nil {
+		r.tape.completions(r)
+		return
+	}
 	for len(r.completed) != 0 {
 		r.done = append(r.done, entry(t, <-r.completed))
 		synctest.Wait()
@@ -772,6 +803,251 @@ func (loaded table) uncarried(t *testing.T, row scenario) string {
 		}
 	}
 	return why
+}
+
+// The exchange of each row, as the desktop's driver is to have it with this
+// adapter. Its TypeScript replay answers the driver from this file, so the
+// rules behind those answers are the real ones. `-record` writes it again.
+const wireExchange = "../../../../tests/fixtures/release-update-wire.json"
+
+var record = flag.Bool("record", false, "write the recorded wire exchange")
+
+// tape is the exchange of one row, step by step. Each value is written once.
+type tape struct {
+	values *[]string
+	index  map[string]int
+	steps  [][][]any
+	state  int
+}
+
+func (p *tape) ref(t *testing.T, value any) int {
+	text := canonical(t, value)
+	found, ok := p.index[text]
+	if !ok {
+		found = len(*p.values)
+		p.index[text] = found
+		*p.values = append(*p.values, text)
+	}
+	return found
+}
+
+func (p *tape) write(event ...any) {
+	last := len(p.steps) - 1
+	p.steps[last] = append(p.steps[last], event)
+}
+
+func (p *tape) add(t *testing.T, kind string, value any) {
+	p.write(kind, p.ref(t, value))
+}
+
+// observe records the state the adapter shows whenever it changed.
+func (r *replay) observe() {
+	if r.tape == nil || r.f.adapter.current() == nil {
+		return
+	}
+	state := r.tape.ref(r.f.t, plain(r.f.t, r.f.state()))
+	if state != r.tape.state {
+		r.tape.state = state
+		r.tape.write("state", state)
+	}
+}
+
+// request is whether a Quit request is one the driver sends.
+func request(value any) bool {
+	fields, ok := value.(map[string]any)
+	at, number := fields["deadlineAt"].(float64)
+	return ok && len(fields) == 2 && fields["kind"] == rules.OrdinaryQuit && number &&
+		at >= 0 && at == math.Trunc(at) && at <= maximumBytes
+}
+
+// send records one command. It is false for one the driver refuses itself.
+func (p *tape) send(r *replay, step map[string]any, name string, body map[string]any) bool {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		r.f.t.Fatal(err)
+	}
+	if wire.Validate(requestShape(name), raw) != nil || name == "quit" && !request(step["request"]) {
+		return false
+	}
+	sent := maps.Clone(body)
+	delete(sent, "deadlineMillis")
+	p.write("send", name, p.ref(r.f.t, sent))
+	return true
+}
+
+// unasked is whether the driver sends a Quit without asking the host what it
+// can install: Go is busy or not yet initialized, so it cannot apply.
+func (p *tape) unasked(r *replay) bool {
+	busy := r.f.adapter.current() == nil || r.f.state().Initializing
+	for _, kind := range []rules.EffectKind{
+		rules.WriteAutomatic, rules.WriteQuitPreference, rules.RecoverRetained, rules.Discover, rules.Transfer,
+		rules.Import, rules.Retain, rules.SkipBuild, rules.DeferBuild, rules.Apply, rules.RestorePrevious,
+	} {
+		busy = busy || len(r.held[string(kind)]) != 0
+	}
+	return busy
+}
+
+// late is whether the driver has no time left to wait for a Quit.
+func late(r *replay, step map[string]any) bool {
+	fields, _ := step["request"].(map[string]any)
+	at, ok := fields["deadlineAt"].(float64)
+	now, readable := r.f.clock.Milliseconds()
+	return !readable || ok && float64(now) >= at
+}
+
+var spelled = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,100}$`)
+
+// closedChoice is whether the desktop's closed schema takes a port's choice: a
+// confirmed one names its scope, a read one that is off says so, and neither has
+// another field. It is true for an answer that is no choice.
+func closedChoice(kind string, scripted any) bool {
+	var fenced, scope string
+	switch rules.EffectKind(kind) {
+	case rules.ReadAutomatic:
+		fenced, scope = "blocked", "download-and-install"
+	case rules.WriteAutomatic:
+		fenced, scope = "refused", "download-and-install"
+	case rules.ReadQuitPreference:
+		fenced, scope = "blocked", "install-on-normal-quit"
+	case rules.WriteQuitPreference:
+		fenced, scope = "refused", "install-on-normal-quit"
+	default:
+		return true
+	}
+	fields, ok := scripted.(map[string]any)
+	only := func(names ...string) bool {
+		for name := range fields {
+			if !slices.Contains(names, name) {
+				return false
+			}
+		}
+		return ok
+	}
+	_, boolean := fields["enabled"].(bool)
+	code, _ := fields["code"].(string)
+	switch fields["status"] {
+	case "confirmed":
+		named := fields["scope"] == scope || fields["scope"] == nil && scope == "download-and-install"
+		return boolean && named && only("status", "enabled", "scope")
+	case fenced, "unknown":
+		off := fenced == "refused" && only("status", "code") || fields["enabled"] == false && only("status", "enabled", "code")
+		return spelled.MatchString(code) && off
+	}
+	return false
+}
+
+// answer replies as the driver does: with what the port gave, and lost, or no
+// consent, for what the closed answer cannot hold. A notice write that timed out
+// is lost to the driver, which remembers it itself.
+func (p *tape) answer(r *replay, effect wire.ReleaseUpdateEffect, scripted any) {
+	fields, _ := scripted.(map[string]any)
+	sent := map[string]any{"result": "lost"}
+	if fields["throws"] == nil {
+		sent = body(effect.Kind, scripted)
+		code, coded := sent["code"].(string)
+		raw, err := json.Marshal(sent)
+		if err != nil {
+			r.f.t.Fatal(err)
+		}
+		_, ok := decodeAnswer(rules.EffectKind(effect.Kind), raw)
+		switch {
+		case effect.Kind == string(rules.ReadQuitPreference) && !closedChoice(effect.Kind, scripted):
+			sent = map[string]any{"result": "blocked", "code": "UPDATE_QUIT_PREFERENCE_INVALID"}
+		case effect.Kind == string(rules.WriteQuitPreference) && !closedChoice(effect.Kind, scripted):
+			sent = map[string]any{"result": "unknown", "code": "UPDATE_QUIT_PREFERENCE_ACK_MISMATCH"}
+		case !ok, coded && !spelled.MatchString(code), !closedChoice(effect.Kind, scripted):
+			sent = map[string]any{"result": "lost"}
+		}
+	}
+	p.write("answer", p.ref(r.f.t, map[string]any{"effect": value(effect.Effect), "kind": effect.Kind, "body": sent}))
+	if outcome := r.f.reply(effect, sent); outcome.Status != "ok" {
+		r.f.t.Fatalf("answer of %s %v: %s %s", effect.Kind, sent, outcome.Status, outcome.Code)
+	}
+	synctest.Wait()
+	r.observe()
+}
+
+// completions records how the commands of one step ended, in a stable order.
+func (p *tape) completions(r *replay) {
+	ended := [][]string{}
+	for len(r.completed) != 0 {
+		done := <-r.completed
+		outcome := map[string]any{"status": done.outcome.Status}
+		if done.outcome.Code != "" {
+			outcome["code"] = done.outcome.Code
+		}
+		if done.outcome.Data != nil {
+			outcome["data"] = done.outcome.Data
+		}
+		ended = append(ended, []string{methodNames[done.command], canonical(r.f.t, outcome)})
+		synctest.Wait()
+	}
+	slices.SortFunc(ended, slices.Compare)
+	for _, done := range ended {
+		p.write("done", done[0], p.ref(r.f.t, json.RawMessage(done[1])))
+	}
+}
+
+// recorded runs one row and returns its exchange.
+func recorded(t *testing.T, loaded table, row scenario, values *[]string, index map[string]int) [][][]any {
+	p := &tape{values: values, index: index, state: -1}
+	t.Run(row.Name, func(t *testing.T) {
+		names, given := row.Ports, loaded.Givens[row.Given]
+		if row.Given != "" {
+			names = given.Ports
+		}
+		bubble(t, func(f *fixture) {
+			r := &replay{
+				f: f, ports: ported(), held: map[string][]wire.ReleaseUpdateEffect{},
+				bounds: map[string]chan time.Time{}, completed: make(chan completion, 64), tape: p,
+			}
+			for _, name := range names {
+				if name == eligibilityQuery {
+					r.eligibility = true
+					continue
+				}
+				r.ports[portFields[name]] = true
+			}
+			for index, step := range slices.Concat(given.Steps, row.Steps) {
+				p.steps = append(p.steps, [][]any{})
+				r.step(loaded.resolve(f.t, step).(map[string]any), fmt.Sprintf("step %d", index))
+			}
+		})
+	})
+	return p.steps
+}
+
+func TestTheRecordedWireExchangeIsCurrent(t *testing.T) {
+	loaded := loadTable(t)
+	values, index := []string{}, map[string]int{}
+	rows := []string{}
+	for _, row := range loaded.Cases {
+		// Nothing crosses the wire before open, and the differing rows are not
+		// held twice.
+		if unwired[row.Name] == unopened || slices.Contains(changed, row.Name) {
+			continue
+		}
+		steps := recorded(t, loaded, row, &values, index)
+		rows = append(rows, canonical(t, row.Name)+":"+canonical(t, steps))
+	}
+	if t.Failed() {
+		return
+	}
+	written := "{\n\"schema\":\"farol.release-update-wire/1\",\n\"values\":[\n" + strings.Join(values, ",\n") +
+		"\n],\n\"rows\":{\n" + strings.Join(rows, ",\n") + "\n}\n}\n"
+	if *record {
+		if err := os.WriteFile(wireExchange, []byte(written), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, err := os.ReadFile(wireExchange)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(current) != written {
+		t.Error("the recorded exchange is stale: run this test with -record")
+	}
 }
 
 func TestTheScenarioTableThroughTheMethods(t *testing.T) {

@@ -1,6 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RouteBSurfaceAdmission } from "../runtime/route";
-import { createTurnLifecycle } from "./turns";
+import type { RegistryAnswer, TaskOwner, TaskRef } from "./owner";
+import { createTurnLifecycle, type TurnLifecyclePorts } from "./turns";
+import { turnOwner } from "../../../tests/support/tasks";
+
+// The lifecycle over a turn table, as the local owner holds it: `launch` opens a
+// turn and puts it in flight, `settle` ends it and writes what the table says. A
+// Cancel reads the route's epoch for the table, as the command and the owner do.
+function overTable(
+  ports: Omit<TurnLifecyclePorts, "owner"> & Parameters<typeof turnOwner>[0],
+) {
+  const { owner, table } = turnOwner(ports);
+  const lifecycle = createTurnLifecycle({
+    surfaceFor: ports.surfaceFor,
+    epoch: ports.epoch,
+    endAdmission: ports.endAdmission,
+    owner,
+  });
+  return {
+    ...lifecycle,
+    startCancel: (taskId: string) =>
+      table.startCancel(taskId, ports.epoch(taskId)),
+    finishCancel: (
+      ticket: ReturnType<typeof table.startCancel>,
+      result: "cancelled" | "outcome_unknown",
+    ) => table.finishCancel(ticket, ports.epoch(ticket.taskId), result),
+    forget: table.forget,
+  };
+}
 
 function build() {
   const written: string[] = [];
@@ -10,7 +37,7 @@ function build() {
   const gone = new Set<string>();
   const ended: string[] = [];
   const flights: string[] = [];
-  const lifecycle = createTurnLifecycle({
+  const lifecycle = overTable({
     surfaceFor: async (threadId) => {
       epochs.set(threadId, (epochs.get(threadId) ?? 0) + 1);
       return { ok: true, surface: {} as never };
@@ -190,7 +217,7 @@ describe("turn lifecycle", () => {
   });
 
   it("ends the route's wait for a turn when its admission is refused or the turn settles", async () => {
-    const refused = createTurnLifecycle({
+    const refused = overTable({
       surfaceFor: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
       apply: () => undefined,
       epoch: () => 0,
@@ -263,7 +290,7 @@ describe("turn lifecycle at Quit", () => {
           admissions.push(resolve);
         }),
     );
-    const lifecycle = createTurnLifecycle({
+    const lifecycle = overTable({
       surfaceFor,
       apply: (taskId, value) => written.push(`${taskId}:${value}`),
       epoch: () => (route ? epoch : null),
@@ -377,5 +404,160 @@ describe("turn lifecycle at Quit", () => {
     broken.close();
     await broken.flush();
     expect(broken.ended).toHaveBeenCalledOnce();
+  });
+});
+
+describe("what the lifecycle names to the owner", () => {
+  // `launch` is what the owner answers for one; `taskless` holds no task.
+  function named(
+    options: Readonly<{
+      launch?: () => Promise<RegistryAnswer<never>>;
+      taskless?: boolean;
+    }> = {},
+  ) {
+    const calls: string[] = [];
+    const ended: string[] = [];
+    let turnId = "first";
+    let epoch: number | null = 0;
+    let admit!: (value: RouteBSurfaceAdmission) => void;
+    const answer = async () => ({ status: "done", value: {} }) as never;
+    const call = (name: string, task: TaskRef, at: number, rest = "") => {
+      calls.push(`${name} ${task.turnId} ${at}${rest}`);
+      return answer();
+    };
+    const owner: Pick<TaskOwner, "ref" | "launch" | "settle"> = {
+      ref: (taskId) => (options.taskless ? null : { taskId, turnId }),
+      launch: (task, at) => {
+        const answered = call("launch", task, at);
+        return options.launch?.() ?? answered;
+      },
+      settle: (task, at, result) => call("settle", task, at, ` ${result}`),
+    };
+    const lifecycle = createTurnLifecycle({
+      surfaceFor: () =>
+        new Promise((resolve) => {
+          epoch = 3;
+          admit = resolve;
+        }),
+      owner,
+      epoch: () => epoch,
+      endAdmission: (taskId) => ended.push(taskId),
+    });
+    return {
+      calls,
+      ended,
+      lifecycle,
+      replace: (next: string) => (turnId = next),
+      disposeRoute: () => (epoch = null),
+      admit: () => admit({ ok: true, surface: {} as never }),
+    };
+  }
+
+  it("names the task as it was held before the admission was awaited", async () => {
+    const h = named();
+    const turn = h.lifecycle.surfaces.surfaceFor("t");
+    h.replace("second");
+    h.admit();
+    await turn;
+    await h.lifecycle.surfaces.settled?.("t", "outcome_unknown");
+    expect(h.calls).toEqual([
+      "launch first 3",
+      "settle first 3 outcome_unknown",
+    ]);
+  });
+
+  it("settles with the epoch it launched with once the route is gone", async () => {
+    const h = named();
+    const turn = h.lifecycle.surfaces.surfaceFor("t");
+    h.admit();
+    await turn;
+    h.disposeRoute();
+    await h.lifecycle.surfaces.settled?.("t", "failed_before_submit");
+    expect(h.calls).toEqual(["launch first 3", "settle first 3 completed"]);
+  });
+
+  const notSubmitted = { ok: false, code: "TASK_ROUTE_UNAVAILABLE" };
+  const done = { status: "done", value: undefined as never } as const;
+  // The owner's answer to a launch, given when the test says.
+  function pending() {
+    let give!: (answer: RegistryAnswer<never>) => void;
+    const answer = new Promise<RegistryAnswer<never>>((yes) => (give = yes));
+    return { launch: () => answer, give };
+  }
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+  async function closes(h: ReturnType<typeof named>): Promise<boolean> {
+    let closed = false;
+    void h.lifecycle.close().then(() => (closed = true));
+    await flush();
+    return closed;
+  }
+
+  it("submits the turn only once its launch is answered", async () => {
+    const owner = pending();
+    const h = named({ launch: owner.launch });
+    let admitted: RouteBSurfaceAdmission | undefined;
+    const turn = h.lifecycle.surfaces
+      .surfaceFor("t")
+      .then((value) => (admitted = value));
+    h.admit();
+    await flush();
+    expect(admitted).toBeUndefined();
+    owner.give(done);
+    await turn;
+    expect(admitted).toMatchObject({ ok: true });
+    expect(h.ended).toEqual([]);
+  });
+
+  it.each<[string, () => Promise<RegistryAnswer<never>>]>([
+    ["refused", async () => ({ status: "refused", code: "TASK_TURN_STALE" })],
+    [
+      "unavailable",
+      async () => ({ status: "unavailable", code: "TASK_STATE_UNAVAILABLE" }),
+    ],
+    [
+      "unknown",
+      async () => ({
+        status: "unknown",
+        code: "TASK_STATE_UNCONFIRMED",
+        seen: null as never,
+      }),
+    ],
+    [
+      "rejected",
+      async () => {
+        throw new Error("GONE");
+      },
+    ],
+  ])("never submits a turn whose launch is %s", async (_, launch) => {
+    const h = named({ launch });
+    const turn = h.lifecycle.surfaces.surfaceFor("t");
+    h.admit();
+    await expect(turn).resolves.toEqual(notSubmitted);
+    expect(h.calls).toEqual(["launch first 3", "settle first 3 completed"]);
+    expect(h.ended).toEqual(["t"]);
+    expect(await closes(h)).toBe(true);
+  });
+
+  it("never submits a turn of no task", async () => {
+    const h = named({ taskless: true });
+    const turn = h.lifecycle.surfaces.surfaceFor("t");
+    h.admit();
+    await expect(turn).resolves.toEqual(notSubmitted);
+    expect(h.calls).toEqual([]);
+    expect(h.ended).toEqual(["t"]);
+    expect(await closes(h)).toBe(true);
+  });
+
+  it("never submits a turn Quit began on while its launch was out", async () => {
+    const owner = pending();
+    const h = named({ launch: owner.launch });
+    const turn = h.lifecycle.surfaces.surfaceFor("t");
+    h.admit();
+    await flush();
+    expect(await closes(h)).toBe(false);
+    owner.give(done);
+    await expect(turn).resolves.toEqual(notSubmitted);
+    expect(h.calls).toEqual(["launch first 3", "settle first 3 completed"]);
+    expect(await closes(h)).toBe(true);
   });
 });

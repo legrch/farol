@@ -2,6 +2,7 @@ import type {
   RouteBConversationSurface,
   RouteBSurfaceAdmission,
 } from "./route";
+import type { RegistryAnswer } from "../task/owner";
 
 export type TaskContextDeletion = "deleted" | "failed" | "none";
 export type AgentInputRemoval = "removed" | "failed";
@@ -27,7 +28,7 @@ export type TaskCloseResult =
 // routes and the private stores stay where they are; the lifecycle only fixes
 // the order in which they are consulted and the states that exclude each
 // other.
-export type RouteBTaskLifecyclePorts<Snapshot> = Readonly<{
+export type RouteBTaskLifecyclePorts = Readonly<{
   // True while the Route B runtime is preparing, admitting, running or
   // summarizing a turn of the task's thread, so its private context is in use.
   owns(taskId: string): boolean;
@@ -51,10 +52,8 @@ export type RouteBTaskLifecyclePorts<Snapshot> = Readonly<{
   // the task and opens its surface.
   admitTask(threadId: string): Promise<RouteBSurfaceAdmission>;
   removeAgentInput(taskId: string): Promise<void>;
-  snapshotTasks(): Snapshot;
-  removeTask(taskId: string): boolean;
-  rollbackTasks(before: Snapshot, mutated: Snapshot): void;
-  persist(): Promise<void>;
+  // Removes the task and saves that; anything but `done` keeps it.
+  removeTask(taskId: string): Promise<RegistryAnswer<null>>;
   deleteContext(taskId: string): Promise<TaskContextDeletion>;
   disposeRoute(taskId: string): void;
 }>;
@@ -82,8 +81,8 @@ export type RouteBTaskLifecycle = Readonly<{
  * starts only on a clean private context: the residue of a closed task whose
  * deletion failed is removed before admission, or the admission is refused.
  */
-export function createRouteBTaskLifecycle<Snapshot>(
-  ports: RouteBTaskLifecyclePorts<Snapshot>,
+export function createRouteBTaskLifecycle(
+  ports: RouteBTaskLifecyclePorts,
 ): RouteBTaskLifecycle {
   const closing = new Set<string>();
   return {
@@ -137,21 +136,20 @@ export function createRouteBTaskLifecycle<Snapshot>(
       }
       closing.add(taskId);
       try {
-        const before = ports.snapshotTasks();
-        if (!ports.removeTask(taskId)) {
-          return { ok: false, code: "TASK_NOT_FOUND" };
-        }
-        const mutated = ports.snapshotTasks();
-        try {
-          await ports.persist();
-        } catch {
-          ports.rollbackTasks(before, mutated);
-          return { ok: false, code: "TASK_STATE_UNAVAILABLE" };
+        const removed = await ports.removeTask(taskId);
+        if (removed.status !== "done") {
+          return {
+            ok: false,
+            code:
+              removed.code === "TASK_NOT_FOUND"
+                ? "TASK_NOT_FOUND"
+                : "TASK_STATE_UNAVAILABLE",
+          };
         }
         // Only once the removal is saved is private state removed: a removal
         // or deletion that fails then leaves private state of a task that is
         // already gone, never a live task without its Agent input or its
-        // context. A close that did not save is rolled back whole.
+        // context. A close that did not save keeps the whole task.
         let agentInput: AgentInputRemoval;
         try {
           await ports.removeAgentInput(taskId);

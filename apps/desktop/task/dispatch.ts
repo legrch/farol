@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { FAROL_BACKED_PRODUCT_AGENT_ENABLED } from "../host/features";
 import {
   ProductTaskCommandSchema,
   type ProductTaskCommandResult,
 } from "../../../src/modules/chat/contract/product-task";
-import type { agentCells, taskCells } from "../host/state";
+import type { agentCells } from "../host/state";
 import { observeOperation } from "../operations/observe";
 import { createTaskCommands } from "./command";
 import type { assembleProductAgent } from "./native";
@@ -23,9 +24,8 @@ export type DispatchAssemblyPorts = Pick<
   | "taskSuccess"
   | "demoMode"
   | "taskMutations"
-  | "liveTaskRegistry"
-  | "liveTaskRoutes"
-  | "liveTaskConversationUrls"
+  | "owner"
+  | "writable"
   | "selectedTaskId"
   | "setSelectedTaskId"
   | "setSection"
@@ -34,19 +34,22 @@ export type DispatchAssemblyPorts = Pick<
   | "configuration"
   | "chatGptRoute"
   | "routeBTaskLifecycle"
-  | "turnLifecycle"
   | "applyLayout"
   | "publishLayout"
   | "publishTasksState"
   | "openLiveTaskSurface"
-  | "persistLiveTaskState"
-  | "surfaceLiveTaskPersistenceFailure"
   | "chatGptTaskAdmissionReady"
   | "createLiveChatGptRoute"
 > &
   Readonly<{
     desktopAdmission: () => CommandPorts["desktopAdmission"];
-    taskState: ReturnType<typeof taskCells>;
+    liveTaskRoutes: Map<
+      string,
+      Pick<
+        ChatGptRoute,
+        "setTitle" | "cancelActiveTask" | "holdSend" | "pageTurnEpoch"
+      >
+    >;
     agent: ReturnType<typeof agentCells>;
     buildIdentity: Readonly<{ buildId: string }>;
     native: ReturnType<typeof assembleProductAgent>;
@@ -54,7 +57,7 @@ export type DispatchAssemblyPorts = Pick<
   }>;
 
 export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
-  const { taskState, agent, native } = ports;
+  const { agent, native } = ports;
 
   function taskCommands() {
     return (taskCommandsCache ??= createTaskCommands<ProductTaskCommandResult>({
@@ -64,16 +67,16 @@ export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
       desktopAdmission: ports.desktopAdmission(),
       demoMode: ports.demoMode,
       taskMutations: ports.taskMutations,
-      liveTaskRegistry: ports.liveTaskRegistry,
+      owner: ports.owner,
+      writable: ports.writable,
+      turnEpoch: (taskId) =>
+        ports.liveTaskRoutes.get(taskId)?.pageTurnEpoch() ?? null,
       liveTaskRoutes: ports.liveTaskRoutes,
-      liveTaskConversationUrls: ports.liveTaskConversationUrls,
       selectedTaskId: ports.selectedTaskId,
       setSelectedTaskId: ports.setSelectedTaskId,
       setSection: ports.setSection,
       setShellOverlay: ports.setShellOverlay,
       setSetupOpen: ports.setSetupOpen,
-      liveTaskStore: taskState.store.get,
-      setLiveTaskStore: taskState.store.set,
       productAgentEnabled: FAROL_BACKED_PRODUCT_AGENT_ENABLED,
       activeProductAgentSession: agent.session.get,
       persistedProductAgentExpiry: agent.expiry.get,
@@ -82,7 +85,6 @@ export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
       productAgentStore: agent.store.get,
       chatGptRoute: ports.chatGptRoute,
       routeBTaskLifecycle: ports.routeBTaskLifecycle,
-      turnLifecycle: ports.turnLifecycle,
       buildId: ports.buildIdentity.buildId,
       randomUUID,
       now: () => Date.now(),
@@ -90,9 +92,6 @@ export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
       publishLayout: ports.publishLayout,
       publishTasksState: ports.publishTasksState,
       openLiveTaskSurface: ports.openLiveTaskSurface,
-      persistLiveTaskState: ports.persistLiveTaskState,
-      surfaceLiveTaskPersistenceFailure:
-        ports.surfaceLiveTaskPersistenceFailure,
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       createLiveChatGptRoute: ports.createLiveChatGptRoute,
       pendingProductAgentTaskId: native.pendingProductAgentTaskId,

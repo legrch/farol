@@ -292,6 +292,9 @@ export function localOwner(
       return { acknowledge, host: turn.open ? verdict : ENDED };
     },
 
+    // Responses are not counted here: the adapter closes its own.
+    finish: async () => undefined,
+
     end: async (ref, cause) => {
       const turn = turns.get(ref);
       if (!turn) return;
@@ -322,5 +325,8 @@ export function localOwner(
     summarized: async (thread) => threads.endSummary(thread),
 
     held: (thread) => threads.owns(thread),
+
+    // It ends a turn only when the adapter asks it to.
+    watch: () => undefined,
   };
 }

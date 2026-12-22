@@ -3,9 +3,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The live-task persistence lives in apps/desktop/task/persist.ts and is tested
-// there with injected ports. Nothing else checks which main-process state each
-// port reads or writes, so a swapped getter or setter would pass every other
+// The live-task persistence lives in apps/desktop/task/persist.ts, behind the
+// task owner of task/local.ts, and both are tested there with injected ports.
+// Nothing else checks which main-process state each port reads or writes, so a swapped getter or setter would pass every other
 // test. This asserts the wiring as text; it executes nothing from the composition.
 
 const assemblySource = path.resolve(
@@ -18,10 +18,10 @@ const assemblySource = path.resolve(
 async function factoryBody() {
   const source = composition("tasks");
   const owner = await readFile(assemblySource, "utf8");
-  const begin = owner.indexOf("function taskPersist() {");
+  const begin = owner.indexOf("const taskOwner = createLocalTaskOwner({");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = owner
-    .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
+    .slice(begin, owner.indexOf("\n  });\n", begin) + 6)
     .replace(/\s+/g, " ");
   const from = source.indexOf("const tasks = assembleTasks({");
   expect(from).toBeGreaterThanOrEqual(0);
@@ -61,23 +61,20 @@ describe("task persist wiring in main", () => {
       "homeUrl: createCell<string>(CHATGPT_HOME),",
     ])
       expect(state).toContain(declaration);
-    // Installed updates wait on the same write chain.
+    // Installed updates wait on the same owner's writes.
     expect(composition("services")).toContain(
-      "persistence: () => cells.taskState.persistence.get()",
+      "drain: () => done.taskOwner.drain()",
     );
-    expect(owner).toContain("let taskPersistCache");
+    expect(owner.match(/createLocalTaskOwner\(/g)).toHaveLength(1);
   });
 
   it("shares each const owner and function by reference and builds the real store", async () => {
     const { body, lent } = await factoryBody();
     for (const name of [
-      "liveTaskRegistry",
       "liveTaskRoutes",
-      "liveTaskConversationUrls",
       "statePaths",
       "createLiveChatGptRoute",
       "publishTasksState",
-      "surfaceLiveTaskPersistenceFailure",
       "env",
     ])
       expect(body).toContain(` ${name},`);
@@ -95,24 +92,16 @@ describe("task persist wiring in main", () => {
       expect(owner, header).toContain(text);
     };
     wrapper(
-      "function persistLiveTaskState(): Promise<void> {",
-      "return taskPersist().persist()",
-    );
-    wrapper(
-      "async function markLiveTaskRunningDurable(taskId: string): Promise<boolean> {",
-      "return taskPersist().markRunningDurable(taskId)",
-    );
-    wrapper(
       "async function initializeLiveTaskState(): Promise<void> {",
-      "return taskPersist().initialize()",
+      "await taskOwner.open()",
     );
     expect(owner).not.toMatch(/function storedLiveTaskState\(/);
     // None of the moved bodies is left behind.
     for (const fragment of [
       "LIVE_TASK_STATE_UNAVAILABLE",
       "LIVE_TASK_E2E_SAVE_FAULT",
-      "liveTaskRegistry.markRunningDurable(",
-      "liveTaskRegistry.restore(",
+      "registry.markRunningDurable(",
+      "registry.restore(",
     ]) {
       expect(source).not.toContain(fragment);
       expect(owner).not.toContain(fragment);

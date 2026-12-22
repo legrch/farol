@@ -19,6 +19,9 @@ import {
   surfaceLayout,
 } from "../shell/navigation";
 import { navigationHost } from "../../../tests/support/navigation-host";
+import { localOwner } from "../../../tests/support/tasks";
+import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import { taskOf } from "../task/owner";
 
 // Native-interface fakes and extracted production callbacks only. These tests
 // prove attachment/focus calls, not Electron pixels, macOS AX, or provider state.
@@ -349,6 +352,7 @@ function desktopFixture() {
   const f = fixture();
   const taskViews = new Map([["page", f.view]]);
   const taskViewKinds = new Map([["page", "chatgpt"]]);
+  const registry = new LiveTaskRegistry(5);
   const context = {
     window: f.host as Host | null,
     nativeViewVisibility: f.owner,
@@ -374,10 +378,8 @@ function desktopFixture() {
       string,
       { open(): Promise<{ status: "opened" }> }
     >(),
-    liveTaskRegistry: new Map<
-      string,
-      { taskId: string; sessionId: string; turnId: string; lifecycle: string }
-    >(),
+    owner: localOwner({ registry }).owner,
+    taskOf,
     checkFeedbackVisible: false,
     runtimeEnvironment: "dev",
     demoMode: false,
@@ -465,7 +467,7 @@ function desktopFixture() {
     writeError: () => undefined,
   }).onLoadStateChanged!;
   windows.bindWindowLifetime(context.window as unknown as BrowserWindow);
-  return { ...f, context, api, taskViews, taskViewKinds };
+  return { ...f, context, api, registry, taskViews, taskViewKinds };
 }
 
 // Integration of the actual main.ts callbacks with the shared layout function.
@@ -798,10 +800,18 @@ describe("desktop layout attachment integration (source callbacks + fake host)",
     f.context.liveTaskRoutes.set("background", {
       open: async () => ({ status: "opened" }),
     });
-    f.context.liveTaskRegistry.set("background", {
+    f.registry.admit({
       taskId: "background",
       sessionId: "session",
       turnId: "turn",
+      label: "Background",
+      provider: "chatgpt",
+      requestedModel: "Account default",
+      observedModel: null,
+      requestedMode: "Account default",
+      observedMode: null,
+      hasComputer: false,
+      pinned: false,
       lifecycle: "idle",
     });
     expect(await f.api.openLiveTaskSurface("background")).toBe(true);

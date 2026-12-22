@@ -6,7 +6,7 @@ import {
   FAROL_BACKED_PRODUCT_AGENT_ENABLED,
   farolBackedProductAgentRoute,
 } from "../host/features";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import { tasksOf, type TaskRef } from "./owner";
 import { runProductAgentAssignment } from "../../../src/apps/desktop/product-agent-assignment";
 import type { ProductAgentContext } from "./background";
 import type { ProductAgentInput } from "./inputs";
@@ -31,7 +31,7 @@ export type NativeAssemblyPorts = Pick<
   HostPorts,
   | "taskFailure"
   | "taskSuccess"
-  | "persistLiveTaskState"
+  | "owner"
   | "publishTasksState"
   | "buildIdentity"
   | "configuration"
@@ -48,13 +48,12 @@ export type NativeAssemblyPorts = Pick<
 > &
   Readonly<{
     agent: ReturnType<typeof agentCells>;
-    liveTaskRegistry: LiveTaskRegistry;
     taskMutations: TaskMutationGate;
     authorityTransitions: () => HostPorts["authorityTransitions"];
   }>;
 
 export function assembleProductAgent(ports: NativeAssemblyPorts) {
-  const { agent, liveTaskRegistry } = ports;
+  const { agent, owner } = ports;
 
   function productAgentHost() {
     return (productAgentHostCache ??=
@@ -66,14 +65,13 @@ export function assembleProductAgent(ports: NativeAssemblyPorts) {
         buildIdentity: ports.buildIdentity,
         configuration: ports.configuration,
         productAgentStore: agent.store.get,
-        liveTaskRegistry,
+        owner,
         taskMutations: ports.taskMutations,
         authorityTransitions: ports.authorityTransitions(),
         activeProductAgentSession: agent.session.get,
         setActiveProductAgentSession: agent.session.set,
         persistedProductAgentExpiry: agent.expiry.get,
         setPersistedProductAgentExpiry: agent.expiry.set,
-        persistLiveTaskState: ports.persistLiveTaskState,
         publishTasksState: ports.publishTasksState,
         statePaths: ports.statePaths,
         nativeWorkspace: ports.nativeWorkspace,
@@ -103,14 +101,12 @@ export function assembleProductAgent(ports: NativeAssemblyPorts) {
 
   function pendingProductAgentTaskId(): string | null {
     return (
-      liveTaskRegistry
-        .snapshot()
-        .tasks.find(
-          (task) =>
-            task.agent?.phase === "running" ||
-            (task.agent?.phase === "completed" &&
-              task.agent.parentDelivery !== "acknowledged"),
-        )?.taskId ?? null
+      tasksOf(owner).tasks.find(
+        (task) =>
+          task.agent?.phase === "running" ||
+          (task.agent?.phase === "completed" &&
+            task.agent.parentDelivery !== "acknowledged"),
+      )?.taskId ?? null
     );
   }
 
@@ -127,10 +123,10 @@ export function assembleProductAgent(ports: NativeAssemblyPorts) {
       return productAgentHost().productAgentCapabilityAvailable();
     },
     persistProductAgentSummary(
-      taskId: string,
+      task: TaskRef,
       summary: ProductTaskAgent,
     ): Promise<boolean> {
-      return productAgentHost().persistProductAgentSummary(taskId, summary);
+      return productAgentHost().persistProductAgentSummary(task, summary);
     },
     productAgentUnknownSummaryFromTask(
       value: ProductTaskAgent,

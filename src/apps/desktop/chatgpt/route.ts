@@ -159,12 +159,16 @@ import {
   createManualTargets,
   createRouteReset,
   createTaskCanceller,
+  createTurnGrants,
   routeOwnsContents,
   routeTitle,
   type ConnectionCheckDocument,
   type ConversationUrls,
   type ManualTargets,
+  type OwnerEpoch,
+  type SendGrant,
   type TaskCancelOutcome,
+  type TurnGrants,
 } from "../../../../apps/desktop/chat/conversation";
 import {
   createSavedChatFollowUp,
@@ -422,6 +426,8 @@ export type ChatGptTaskObserver = Readonly<{
   // one turn, never both. Items describe visible output, not tool execution.
   onVisibleItem?: (item: VisibleOutputItem) => void | Promise<void>;
   onDispatchIntent?: () => void | Promise<void>;
+  // The turn's owner is elsewhere and permits each press: see `SendGrant`.
+  grant?: SendGrant;
   // Explicit Go-owned check: one activation attempt, exact prepared text fence.
   // This flag is supplied only by trusted Main, never a page or renderer.
   connectionCheck?: boolean;
@@ -493,6 +499,7 @@ export class ChatGptRoute {
     correlatedConversationUrl: string | null;
     dispatched: boolean;
     admitted: boolean;
+    grants?: TurnGrants;
   } | null = null;
   // Set when a local Cancel ended the turn in flight before it was sent, so
   // that the turn reports the cancellation and not an unrelated failure.
@@ -508,10 +515,17 @@ export class ChatGptRoute {
   // page, and stamps the value into the page; a Cancel captures it, and every
   // effect of that Cancel requires it unchanged. "No turn" is not a value.
   private turnEpoch = 0;
+  // The owner's number of the turn admitted as `epoch`, when it gave one.
+  private ownerTurn: Readonly<{ epoch: number; owner: number }> | null = null;
   // An admission advanced the epoch and its turn has not begun running yet:
   // a Cancel in this window has no turn to bind and is refused.
   private admittedEpochUnused = false;
   private taskObservationGeneration = 0;
+  // The Sends held back (see `holdSend`): each release, with its epoch.
+  private readonly heldSends = new Map<
+    Promise<void>,
+    Readonly<{ epoch: number; open: () => void }>
+  >();
   private opening: Promise<ChatGptOpenResult> | null = null;
   private entryUrl: string;
   private displayTitle: string;
@@ -673,6 +687,9 @@ export class ChatGptRoute {
       supersedeObservation: (generation) => {
         if (this.taskObservationGeneration === generation) {
           ++this.taskObservationGeneration;
+          // A held Send ends now: the Cancel that holds it may wait for its
+          // turn to report, and it lets go only after that.
+          for (const { open } of this.heldSends.values()) open();
           // An unsent turn is ended by this; it reports the cancellation. The
           // turn itself keeps the task and the route until every step it
           // started has settled, so nothing overlaps its successor.
@@ -685,6 +702,8 @@ export class ChatGptRoute {
       observedRunning: () => this.activity.running() === true,
       admittedAsRouteB: () => this.routeBAdmitted,
       epoch: () => this.turnEpoch,
+      ownerEpoch: () =>
+        this.ownerTurn?.epoch === this.turnEpoch ? this.ownerTurn.owner : null,
       documentGeneration: () => this.chatPhysicalDocumentGeneration,
       admitting: () => this.admittedEpochUnused,
       turn: () => (this.activeTurn === null ? null : { ...this.activeTurn }),
@@ -1613,14 +1632,28 @@ export class ChatGptRoute {
     appTarget?: Readonly<{ name: string }>,
   ): Promise<ChatGptConnectorCheckResult | ChatGptSubmissionResult> {
     const local = { cancelled: false };
-    const result = await this.runReadonlyTurn(
+    const grants = observer.grant
+      ? createTurnGrants(observer.grant)
+      : undefined;
+    const ran = await this.runReadonlyTurn(
       prompt,
       attachments,
       observer,
       profile,
       appTarget,
       local,
+      grants,
     );
+    // The owner is told nothing was submitted only when it took the outcome of
+    // every grant.
+    const result =
+      grants?.unproven() && ran.state === "failed_before_submit"
+        ? {
+            ...ran,
+            state: "outcome_unknown" as const,
+            code: "CHATGPT_TASK_ERROR" as const,
+          }
+        : ran;
     // A turn a local Cancel ended before it was sent reports the cancellation,
     // whichever step noticed it and however that step classifies its failure.
     return local.cancelled && result.state === "failed_before_submit"
@@ -1635,6 +1668,7 @@ export class ChatGptRoute {
     profile: "ordinary" | "temporary-instant" | "connector-instant",
     appTarget: Readonly<{ name: string }> | undefined,
     local: { cancelled: boolean },
+    grants: TurnGrants | undefined,
   ): Promise<ChatGptConnectorCheckResult | ChatGptSubmissionResult> {
     // Capture this operation's explicit target before any navigation. Never
     // mutate the route's default/manual-message binding for a one-shot check.
@@ -1728,6 +1762,7 @@ export class ChatGptRoute {
       // Set when the Send script is about to leave, the first moment the turn
       // may have sent.
       dispatched: false,
+      ...(grants === undefined ? {} : { grants }),
     };
     this.activeTurn = activeTurn;
     this.activeTurnLocal = local;
@@ -1784,6 +1819,9 @@ export class ChatGptRoute {
     let sequence = 0;
     let correlatedUserId: string | null = null;
     let correlatedAssistantId: string | null = null;
+    // The Send script of the latest press, to tell a grant left unused from
+    // one whose press is not known.
+    let pressed: TaskScriptDispatchGate | null = null;
     const correlation = () =>
       correlatedUserId === null && correlatedAssistantId === null
         ? {}
@@ -2156,6 +2194,27 @@ export class ChatGptRoute {
         // The script then compares the page's own location once more,
         // in-page, before it clicks.
         await observer.onDispatchIntent?.();
+        // One permission for each press, asked in the same step as the intent.
+        // Every way from here that does not press leaves through the report
+        // below.
+        if (grants !== undefined) {
+          pressed = null;
+          throwIfCancelled();
+          const permit = await grants.ask();
+          if (permit !== "go") {
+            return {
+              state:
+                permit === "lost" ? "outcome_unknown" : "failed_before_submit",
+              code:
+                permit === "lost"
+                  ? "CHATGPT_TASK_ERROR"
+                  : "CHATGPT_SUBMIT_UNAVAILABLE",
+              deltaCount,
+              observedCharacters,
+              outputText: observedText,
+            };
+          }
+        }
         const beforeAppVerification = dispatchReadinessRefusal();
         if (beforeAppVerification) return beforeAppVerification;
         if (dispatchIdentityLost()) {
@@ -2194,6 +2253,22 @@ export class ChatGptRoute {
               outputText: observedText,
             };
           }
+        }
+        // A Cancel waiting for its owner holds the Send back (see `holdSend`).
+        // Nothing is awaited from here to the dispatch, so no hold is missed,
+        // and every check below is made after the wait, the window's included.
+        while (monotonicNow() < submitDeadline) {
+          const held = [...this.heldSends].filter(
+            ([, { epoch }]) => epoch === activeTurn.epoch,
+          );
+          if (held.length === 0) break;
+          await raceDeadline(
+            Promise.all(held.map(([released]) => released)),
+            submitDeadline,
+            monotonicClock,
+            () => null,
+          );
+          throwIfCancelled();
         }
         // App verification above awaits the browser. Recheck cancellation and
         // identity after that final await, immediately before dispatching Send.
@@ -2255,35 +2330,38 @@ export class ChatGptRoute {
           dispatched: false,
           notAfter: submitDeadline,
         };
-        const activated = activatedTaskSchema.safeParse(
-          await raceDeadline<unknown, null>(
-            execute(
-              candidate.webContents,
-              activateTaskScript(
-                targetHref(),
-                requiredAppName,
-                profile === "temporary-instant" && !ping,
-                profile === "connector-instant",
-                observer.manualDeepTest || observer.connectionCheck
-                  ? preparedTask.preparedComposerText
-                  : undefined,
-                observer.connectionCheck === true,
-              ),
-              true,
-              true,
-              sendGate,
+        pressed = sendGate;
+        const answer = await raceDeadline<unknown, null>(
+          execute(
+            candidate.webContents,
+            activateTaskScript(
+              targetHref(),
+              requiredAppName,
+              profile === "temporary-instant" && !ping,
+              profile === "connector-instant",
+              observer.manualDeepTest || observer.connectionCheck
+                ? preparedTask.preparedComposerText
+                : undefined,
+              observer.connectionCheck === true,
             ),
-            submitDeadline,
-            monotonicClock,
-            () => {
-              sendGate.revoked = true;
-              if (!sendGate.dispatched)
-                throw new TaskScriptNotDispatchedError("deadline");
-              return null;
-            },
+            true,
+            true,
+            sendGate,
           ),
+          submitDeadline,
+          monotonicClock,
+          () => {
+            sendGate.revoked = true;
+            if (!sendGate.dispatched)
+              throw new TaskScriptNotDispatchedError("deadline");
+            return null;
+          },
         );
+        const activated = activatedTaskSchema.safeParse(answer);
         if (!activated.success) {
+          if (grants !== undefined) {
+            await grants.report(answer === null ? "lost" : "unreadable");
+          }
           return {
             state: "outcome_unknown",
             code: "CHATGPT_TASK_ERROR",
@@ -2297,6 +2375,7 @@ export class ChatGptRoute {
         const activation = activationDecision(activated.data);
         if (activation.kind === "refused") {
           submissionPhase = "not_attempted";
+          if (grants !== undefined) await grants.report("declined");
           return {
             state: "failed_before_submit",
             code: activation.code,
@@ -2307,6 +2386,7 @@ export class ChatGptRoute {
         }
         if (activation.kind === "activated") {
           submissionPhase = "submitted";
+          if (grants !== undefined) await grants.report("pressed");
           timing("send_acknowledged");
           await observer.onSendAcknowledged?.();
           break;
@@ -2315,6 +2395,7 @@ export class ChatGptRoute {
         // The page found nothing to click: nothing was sent, so until the next
         // Send script leaves a Cancel ends this turn locally again.
         activeTurn.dispatched = false;
+        if (grants !== undefined) await grants.report("nothing");
         await delay(100);
       }
       if (submissionPhase !== "submitted") {
@@ -2766,6 +2847,10 @@ export class ChatGptRoute {
         ...correlation(),
       };
     } finally {
+      // A grant still open here was left by an earlier return or by a throw.
+      if (grants !== undefined) {
+        await grants.report(pressed?.dispatched ? "lost" : "withheld");
+      }
       timing("finished");
       // The epoch is not touched: it names this turn for good, so nothing
       // that ends or follows it can look like the absence of a turn.
@@ -2783,9 +2868,13 @@ export class ChatGptRoute {
    * holds an earlier one. A route restored from saved state is Route B only
    * from here, while a thread's turn runs on it.
    */
-  admitRouteBTurn(): void {
+  admitRouteBTurn(ownerEpoch?: number): void {
     this.routeBAdmitted = true;
     ++this.turnEpoch;
+    this.ownerTurn =
+      ownerEpoch === undefined
+        ? null
+        : { epoch: this.turnEpoch, owner: ownerEpoch };
     this.admittedEpochUnused = true;
   }
 
@@ -2800,6 +2889,23 @@ export class ChatGptRoute {
   /** The page-turn epoch of this route (0 until a turn was admitted or run). */
   pageTurnEpoch(): number {
     return this.turnEpoch;
+  }
+
+  /**
+   * Holds back the Send of the turn of `epoch` until the release this returns.
+   * A Cancel that has to ask its owner takes it in the tick it reads the epoch,
+   * so that the turn is not sent while the answer is out. Only a Send not yet
+   * dispatched waits, and an epoch that is not the current one holds nothing.
+   */
+  holdSend(epoch: number): () => void {
+    if (epoch !== this.turnEpoch) return () => undefined;
+    let open: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => (open = resolve));
+    this.heldSends.set(released, { epoch, open });
+    return () => {
+      this.heldSends.delete(released);
+      open();
+    };
   }
 
   // The epoch a turn that begins now runs as: the one its admission advanced,
@@ -3062,13 +3168,17 @@ export class ChatGptRoute {
     return this.conversationUrls.retained();
   }
 
-  // `expectedEpoch` is the page-turn epoch the caller's ticket was taken for;
-  // without it the Cancel is for the turn of this very tick.
-  cancelActiveTask(expectedEpoch?: number): Promise<TaskCancelOutcome> {
+  // `expectedEpoch` is the page-turn epoch the caller's ticket was taken for, or
+  // the epoch the turn's owner gave it; without it the Cancel is for the turn of
+  // this very tick. `bound` ends the caller's wait.
+  cancelActiveTask(
+    expectedEpoch?: number | OwnerEpoch,
+    bound?: AbortSignal,
+  ): Promise<TaskCancelOutcome> {
     // Counted from the call, before the Cancel captures anything, so a turn
     // that begins while its page scripts are pending marks the page.
     this.cancelsInFlight += 1;
-    return this.cancelTask(expectedEpoch).finally(() => {
+    return this.cancelTask(expectedEpoch, bound).finally(() => {
       this.cancelsInFlight -= 1;
     });
   }

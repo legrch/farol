@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -8,11 +7,7 @@ import type {
   createCodexContextController,
 } from "../provider/context";
 import { reconcileTaskContexts, toProductTaskContext } from "./state";
-import type {
-  LiveTaskAdmission,
-  LiveTaskRegistry,
-} from "../../../src/apps/desktop/live-task-registry";
-import type { PrivateLiveTaskStore } from "./store";
+import { FIRST_TURN_EPOCH, taskOf, tasksOf, type TaskOwner } from "./owner";
 import type {
   RouteBRuntime,
   RouteBSurfaceAdmission,
@@ -47,8 +42,6 @@ import { createCell } from "../host/cell";
 
 export type ContextBinding = Parameters<typeof deleteTaskContext>[1];
 
-type ProductTask = Parameters<LiveTaskRegistry["admitDurable"]>[0];
-
 // What the controller's summary fence, the restart recovery, the task cleanup
 // and the saved-chat bridge each need from the connector's execution fence.
 export type ExecutionFence = SummaryFenceRecoveryPorts["fence"] &
@@ -69,14 +62,12 @@ export type ContextHostPorts = Readonly<{
   contextProviderProfileId: string;
   contextModel: ContextBinding["modelId"];
   taskMutations: TaskMutationGate;
-  liveTaskRegistry: LiveTaskRegistry;
+  owner: Pick<TaskOwner, "state" | "ref" | "admit" | "observe">;
+  // The stored tasks were read, so a task that is not held is gone.
+  tasksLoaded: () => boolean;
   liveTaskRoutes: Map<string, ChatGptRoute>;
-  liveTaskConversationUrls: Map<string, string | null>;
-  liveTaskStore: () => PrivateLiveTaskStore | null;
-  liveTaskRegistryRestored: () => boolean;
   routeBTaskSurfaces: RouteBTaskSurfaces;
   callerRelay: () => RouteBToolRelay | null;
-  persistLiveTaskState: () => Promise<void>;
   publishTasksState: () => void;
   openLiveTaskSurface: (taskId: string) => Promise<boolean>;
   createLiveChatGptRoute: (
@@ -100,14 +91,11 @@ export function createContextHost(ports: ContextHostPorts) {
     contextProviderProfileId,
     contextModel,
     taskMutations,
-    liveTaskRegistry,
+    owner,
+    tasksLoaded,
     liveTaskRoutes,
-    liveTaskConversationUrls,
-    liveTaskStore,
-    liveTaskRegistryRestored,
     routeBTaskSurfaces,
     callerRelay,
-    persistLiveTaskState,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,
@@ -150,50 +138,29 @@ export function createContextHost(ports: ContextHostPorts) {
       taskMutations,
       () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
       async () => {
-        const before = liveTaskRegistry.snapshot();
-        const labels = new Set(
-          before.tasks.map((candidate) => candidate.label),
-        );
-        let ordinal = 1;
-        while (labels.has(`Codex task ${ordinal}`)) ordinal += 1;
-        const task: ProductTask = {
-          taskId: threadId,
-          sessionId: threadId,
-          turnId: randomUUID(),
-          label: `Codex task ${ordinal}`,
-          provider: "chatgpt",
-          requestedModel: "Account default",
-          observedModel: null,
-          requestedMode: "Account default",
-          observedMode: null,
-          hasComputer: false,
-          pinned: false,
-          lifecycle: "running",
-        };
-        // S35-03/2: admits and persists under the same cross-process lease a
-        // promotion holds, so this cannot land in the gap after a promotion's
-        // drain check validated nothing running and before its placement.
-        let admitted: LiveTaskAdmission;
-        try {
-          admitted = await liveTaskRegistry.admitDurable(
-            task,
-            persistLiveTaskState,
-          );
-        } catch {
-          return { ok: false, code: "TASK_STATE_UNAVAILABLE" };
+        const admitted = await owner.admit({
+          origin: "thread",
+          threadId,
+          epoch: FIRST_TURN_EPOCH,
+        });
+        if (admitted.status !== "done") {
+          const { code } = admitted;
+          return {
+            ok: false,
+            code:
+              admitted.status === "refused" &&
+              (code === "TASK_CAPACITY_REACHED" ||
+                code === "TASK_ROUTE_UNAVAILABLE")
+                ? code
+                : "TASK_STATE_UNAVAILABLE",
+          };
         }
-        if (admitted.status === "capacity") {
-          return { ok: false, code: "TASK_CAPACITY_REACHED" };
-        }
-        if (admitted.status !== "admitted") {
-          return { ok: false, code: "TASK_ROUTE_UNAVAILABLE" };
-        }
+        const task = admitted.value;
         const route = createLiveChatGptRoute(task.taskId, task.label);
         // Farol submits this thread's turns, so a Cancel binds the turn. The
         // route is Route B, and its epoch advanced, from this admission and
         // before anything opens a page: not from its creation.
         route.admitRouteBTurn();
-        liveTaskConversationUrls.set(task.taskId, null);
         liveTaskRoutes.set(task.taskId, route);
         publishTasksState();
         if (!(await openLiveTaskSurface(task.taskId))) {
@@ -252,7 +219,7 @@ export function createContextHost(ports: ContextHostPorts) {
         ownerId: contextOwnerId,
         providerProfileId: contextProviderProfileId,
         stateRoot: statePaths().contextContinuity,
-        liveTask: (taskId) => liveTaskRegistry.get(taskId) !== null,
+        liveTask: (taskId) => owner.ref(taskId) !== null,
         summaryFence: {
           raise: (input) =>
             fence.raise({
@@ -268,15 +235,14 @@ export function createContextHost(ports: ContextHostPorts) {
             createContextSummaryFallbackRoute(binding, conversationUrl),
         },
         onContextStateChanged: async (session) => {
-          if (
-            !liveTaskRegistry.setContext(
-              session.binding.taskId,
-              toProductTaskContext(session),
-            )
-          ) {
-            return;
-          }
-          await persistLiveTaskState();
+          const ref = owner.ref(session.binding.taskId);
+          if (!ref) return;
+          const written = await owner.observe(ref, {
+            context: toProductTaskContext(session),
+          });
+          // A task that is gone has nothing to show.
+          if (written.status === "refused") return;
+          if (written.status !== "done") throw new Error(written.code);
           publishTasksState();
         },
       }),
@@ -288,32 +254,37 @@ export function createContextHost(ports: ContextHostPorts) {
   async function reconcileContextAfterRestart(): Promise<void> {
     const controller = contextController.get();
     if (!controller) return;
+    // Each task is named before the store is read, so that what was read for
+    // one cannot be written to another.
+    const restored = tasksOf(owner).tasks.map((task) => task.taskId);
+    const refs = new Map(restored.map((id) => [id, owner.ref(id)]));
     const reconciled = await reconcileTaskContexts(
-      liveTaskRegistry.snapshot().tasks.map((task) => task.taskId),
+      restored,
       controller.store,
       contextBinding,
     );
-    let changed = false;
+    // Each context that changed is saved on its own.
+    const written = [];
     for (const entry of reconciled) {
-      const current = liveTaskRegistry.get(entry.taskId)?.context ?? null;
-      if (isDeepStrictEqual(current, entry.context)) continue;
-      changed =
-        liveTaskRegistry.setContext(entry.taskId, entry.context) || changed;
+      const current = taskOf(owner, entry.taskId)?.context ?? null;
+      const ref = refs.get(entry.taskId);
+      if (!ref || isDeepStrictEqual(current, entry.context)) continue;
+      written.push(owner.observe(ref, { context: entry.context }));
     }
-    if (changed) {
-      await persistLiveTaskState().catch(() => undefined);
+    // A save that failed leaves the context shown and is not repeated: the next
+    // start reads the store again.
+    const answers = await Promise.all(written);
+    if (answers.some((answer) => answer.status !== "refused")) {
       publishTasksState();
     }
     // Context a closed task left behind is removed only when the registry was
     // really read; an unreadable registry sweeps nothing.
     await sweepOrphanTaskContexts(
       controller.store,
-      liveTaskStore() && liveTaskRegistryRestored()
+      tasksLoaded()
         ? {
             status: "loaded",
-            taskIds: liveTaskRegistry
-              .snapshot()
-              .tasks.map((task) => task.taskId),
+            taskIds: tasksOf(owner).tasks.map((task) => task.taskId),
           }
         : { status: "unavailable" },
       contextBinding,

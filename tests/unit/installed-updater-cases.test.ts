@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   InstalledUpdater,
-  UPDATE_IDLE_CHECK_MS,
   UPDATE_NOTICE_TIMEOUT_MS,
   UPDATE_RECHECK_MS,
   UpdateNoticeTimeoutError,
   type InstalledUpdaterPorts,
 } from "../../src/modules/release/app/installed";
+import { UPDATE_IDLE_CHECK_MS } from "../../src/modules/release/contract/updater";
 import {
   InstalledUpdateViewSchema,
   canRecheckUpdateAdmission,

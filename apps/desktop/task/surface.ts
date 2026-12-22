@@ -1,19 +1,15 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
+import { taskOf, tasksOf, type TaskOwner } from "./owner";
 
 // The live-task surface: publishing the task list to the window, the command
-// results every task command returns, the lifecycle a settled route sets and
-// the load of a task's surface. Main keeps every owner, the persistence, the
-// layout and the window; the window is a late getter here, so a change made
-// while a surface loads is seen at the next publish. The registry, the route
-// and failure maps and the admission are the owners' own objects, shared by
-// reference. The result is parsed by the caller's schema and its type is the
-// caller's: nothing here knows that contract. Nothing here retries: a failed
-// save is surfaced as an unknown outcome, never repeated, and a surface that
-// cannot be loaded is classified once.
-
-type Lifecycle = Parameters<LiveTaskRegistry["setLifecycle"]>[1];
+// results every task command returns and the load of a task's surface. Main
+// keeps every owner, the layout and the window; the window is a late getter
+// here, so a change made while a surface loads is seen at the next publish. The
+// task owner and the route and failure maps are the owners' own objects, shared
+// by reference. The result is parsed by the caller's schema and its type is the
+// caller's: nothing here knows that contract. Nothing here retries, and a
+// surface that cannot be loaded is classified once.
 
 export type TaskSurfacePorts<Result> = Readonly<{
   currentWindow: () => Readonly<{
@@ -24,11 +20,10 @@ export type TaskSurfacePorts<Result> = Readonly<{
   demoMode: boolean;
   channels: Readonly<{ tasksState: string }>;
   desktopAdmission: Readonly<{ closed: () => boolean }>;
-  liveTaskRegistry: Pick<LiveTaskRegistry, "get" | "snapshot" | "setLifecycle">;
+  owner: Pick<TaskOwner, "state" | "ref" | "observe">;
   liveTaskRoutes: Map<string, Pick<ChatGptRoute, "open">>;
   taskSurfaceFailures: Map<string, string>;
   parseResult: (candidate: unknown) => Result;
-  persistLiveTaskState: () => Promise<void>;
   publishTaskSurfaceStatus: (status: TaskSurfaceStatus) => void;
   applyLayout: () => void;
   focusForLayoutAfterRendererCommit: () => void;
@@ -40,11 +35,10 @@ export function createTaskSurface<Result>(ports: TaskSurfacePorts<Result>) {
     demoMode,
     channels,
     desktopAdmission,
-    liveTaskRegistry,
+    owner,
     liveTaskRoutes,
     taskSurfaceFailures,
     parseResult,
-    persistLiveTaskState,
     publishTaskSurfaceStatus,
     applyLayout,
     focusForLayoutAfterRendererCommit,
@@ -52,50 +46,29 @@ export function createTaskSurface<Result>(ports: TaskSurfacePorts<Result>) {
 
   function publishTasksState(): void {
     if (demoMode) return;
-    currentWindow()?.webContents.send(
-      channels.tasksState,
-      liveTaskRegistry.snapshot(),
-    );
+    currentWindow()?.webContents.send(channels.tasksState, tasksOf(owner));
   }
 
   function taskFailure(error: string): Result {
-    return parseResult({
-      ok: false,
-      error,
-      state: liveTaskRegistry.snapshot(),
-    });
+    return parseResult({ ok: false, error, state: tasksOf(owner) });
   }
 
   function taskSuccess(taskId: string | null): Result {
     return parseResult({
       ok: true,
-      state: liveTaskRegistry.snapshot(),
+      state: tasksOf(owner),
       selectedTaskId: taskId,
     });
-  }
-
-  function surfaceLiveTaskPersistenceFailure(taskId: string): void {
-    if (!liveTaskRegistry.get(taskId)) return;
-    liveTaskRegistry.setLifecycle(taskId, "outcome_unknown");
-    publishTasksState();
-  }
-
-  function setLiveTaskLifecycle(taskId: string, lifecycle: Lifecycle): void {
-    if (liveTaskRegistry.get(taskId)?.lifecycle === lifecycle) return;
-    if (!liveTaskRegistry.setLifecycle(taskId, lifecycle)) return;
-    publishTasksState();
-    void persistLiveTaskState().catch(() =>
-      surfaceLiveTaskPersistenceFailure(taskId),
-    );
   }
 
   async function openLiveTaskSurface(taskId: string): Promise<boolean> {
     if (desktopAdmission.closed()) return false;
     const route = liveTaskRoutes.get(taskId);
-    const task = liveTaskRegistry.get(taskId);
-    if (!route || !task) return false;
+    const task = taskOf(owner, taskId);
+    const ref = owner.ref(taskId);
+    if (!route || !task || !ref) return false;
     const currentTask = () => {
-      const current = liveTaskRegistry.get(taskId);
+      const current = taskOf(owner, taskId);
       return liveTaskRoutes.get(taskId) === route &&
         current?.sessionId === task.sessionId &&
         current.turnId === task.turnId
@@ -111,21 +84,14 @@ export function createTaskSurface<Result>(ports: TaskSurfacePorts<Result>) {
       } catch {
         // An unavailable observer cannot replace the classified load failure.
       }
-      const current = currentTask();
-      // Loading a surface does not resolve an existing Task obligation or
-      // replace a completion already observed by the activity owner.
-      if (
-        !current ||
-        current.lifecycle === "running" ||
-        current.lifecycle === "outcome_unknown" ||
-        current.lifecycle === "completed"
-      )
-        return;
+      if (!currentTask()) return;
       try {
-        setLiveTaskLifecycle(taskId, "failed");
+        // The owner keeps a running, unknown or completed task as it is, and
+        // surfaces its own failed save.
+        void owner.observe(ref, { window: "failed" });
       } catch {
         // Keep the original route outcome and recorded surface failure when
-        // the existing lifecycle owner's synchronous publication cannot finish.
+        // the owner's synchronous publication cannot finish.
       }
     };
     try {
@@ -139,11 +105,10 @@ export function createTaskSurface<Result>(ports: TaskSurfacePorts<Result>) {
       // this, renderer controls requiring a ready selected page never appear.
       taskSurfaceFailures.delete(taskId);
       publishTaskSurfaceStatus({ taskId, state: "ready", error: null });
-      const current = currentTask();
-      if (!current) return false;
-      if (current.lifecycle === "failed") {
-        setLiveTaskLifecycle(taskId, "idle");
-      }
+      if (!currentTask()) return false;
+      // A task shown as failed is shown as idle again. The owner surfaces its
+      // own failed save.
+      void owner.observe(ref, { window: "opened" });
       if (!currentTask()) return false;
       applyLayout();
       if (!currentTask()) return false;
@@ -159,8 +124,6 @@ export function createTaskSurface<Result>(ports: TaskSurfacePorts<Result>) {
     publishTasksState,
     taskFailure,
     taskSuccess,
-    surfaceLiveTaskPersistenceFailure,
-    setLiveTaskLifecycle,
     openLiveTaskSurface,
   };
 }

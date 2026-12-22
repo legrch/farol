@@ -84,7 +84,7 @@ describe("product agent host wiring in main", () => {
   it("shares each const owner and main helper by reference", async () => {
     const { owner, body, lent, passed } = await factoryBody();
     for (const name of [
-      "liveTaskRegistry",
+      "owner",
       "probeCodexHost",
       "launchCodexAppServer",
       "runProductAgentAssignment",
@@ -100,7 +100,6 @@ describe("product agent host wiring in main", () => {
       "taskSuccess",
       "buildIdentity",
       "taskMutations",
-      "persistLiveTaskState",
       "publishTasksState",
       "statePaths",
       "nativeWorkspace",
@@ -115,11 +114,12 @@ describe("product agent host wiring in main", () => {
       "taskSuccess",
       "buildIdentity",
       "taskMutations",
-      "persistLiveTaskState",
       "publishTasksState",
       "statePaths",
     ])
       expect(passed).toContain(` ${name},`);
+    // The one task owner, under the name the hosts take it by.
+    expect(passed).toContain(" owner: taskOwner,");
     // The agent module's classes are imported by main and lent through.
     for (const name of [
       "CodexNativeAgentHost",
@@ -164,7 +164,7 @@ describe("product agent host wiring in main", () => {
     const flat = owner.replace(/\s+/g, " ");
     for (const [name, args] of [
       ["productAgentCapabilityAvailable", ""],
-      ["persistProductAgentSummary", "taskId, summary"],
+      ["persistProductAgentSummary", "task, summary"],
       ["productAgentUnknownSummaryFromTask", "value"],
       ["productAgentAssignmentBinding", "input"],
       ["productAgentAssignmentMatches", "value, input"],

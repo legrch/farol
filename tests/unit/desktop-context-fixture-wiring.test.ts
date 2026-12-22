@@ -29,14 +29,14 @@ describe("context fixture wiring in main", () => {
   it("shares the const owners and the context module's functions by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " env: process.env, demoMode, liveTaskRegistry: done.liveTaskRegistry, contextHost: done.contextHost, contextBinding: done.contextBinding, contextModel: base.contextModel, buildHostCompactionHandoff: parts.buildHostCompactionHandoff, }",
+      " env: process.env, demoMode, taskOwner: done.taskOwner, contextHost: done.contextHost, contextBinding: done.contextBinding, contextModel: base.contextModel, buildHostCompactionHandoff: parts.buildHostCompactionHandoff, }",
     );
     // The demo flag is fixed at launch by the launch host.
     expect(source).toMatch(
       /\nconst \{[^}]*\bdemoMode,[^}]*\} = base\.environment;/,
     );
     expect(composition("base")).toContain("contextModel: ROUTE_B_MODEL,");
-    // The registry, the context host and the binding are the task assembly's.
+    // The task owner, the context host and the binding are the task assembly's.
     expect(composition("tasks")).toContain("const tasks = assembleTasks({");
     expect(composition("tasks")).toContain("...tasks,");
     // The codec is the chat module's own, lent by the entry, never a copy.
@@ -92,7 +92,7 @@ describe("context fixture wiring in main", () => {
       " ",
     );
     expect(fixture).toContain(
-      '): Promise<unknown> { if (env.FAROL_E2E !== "1" || demoMode) { return { error: "IPC_CONTROL_INVALID" }; } const task = liveTaskRegistry.get(taskId);',
+      '): Promise<unknown> { if (env.FAROL_E2E !== "1" || demoMode) { return { error: "IPC_CONTROL_INVALID" }; } const task = taskOf(taskOwner, taskId);',
     );
   });
 });
