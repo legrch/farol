@@ -22,7 +22,8 @@ func WithTask(context.Context, profile.Root, func() error) error {
 	return profile.Fail(profile.Unsupported)
 }
 
-// Verify is refused: preservation is supported only on Darwin.
+// Verify is refused: preservation is supported on Darwin, and on Linux as a
+// test target.
 func Verify(context.Context, profile.Binding, profile.Root, profile.Root, *Preservation) error {
 	return handoff.Refused
 }
@@ -31,15 +32,18 @@ func Verify(context.Context, profile.Binding, profile.Root, profile.Root, *Prese
 // absent on this platform.
 func RefusePending(profile.Binding) error { return handoff.Refused }
 
-// pending is refused: a prepared recovery is inspected only on Darwin.
+// pending is refused: a prepared recovery is inspected on Darwin, and on Linux
+// as a test target.
 func pending(store.PreparedEmptyInput) (File, error) { return File{}, handoff.Refused }
 
-// archived is refused: a prepared recovery is inspected only on Darwin.
+// archived is refused: a prepared recovery is inspected on Darwin, and on Linux
+// as a test target.
 func archived(context.Context, store.PreparedEmptyInput, capability.HandoffRules) (map[string]File, error) {
 	return nil, handoff.Refused
 }
 
-// preserve is refused: preservation is supported only on Darwin.
+// preserve is refused: preservation is supported on Darwin, and on Linux as a
+// test target.
 func preserve(context.Context, store.EmptyRecoveryInput, store.EmptyRecoveryInspection, store.RecoveryRechecks) (*Preservation, error) {
 	return nil, handoff.Refused
 }
@@ -47,12 +51,14 @@ func preserve(context.Context, store.EmptyRecoveryInput, store.EmptyRecoveryInsp
 // preservedInventory cannot be captured on this platform.
 type preservedInventory struct{}
 
-// capturePreserved is refused: the inventory is supported only on Darwin.
+// capturePreserved is refused: the inventory is supported on Darwin, and on
+// Linux as a test target.
 func capturePreserved(context.Context, profile.Binding, string, profile.Root) (*preservedInventory, error) {
 	return nil, handoff.Refused
 }
 
-// Verify is refused: the inventory is supported only on Darwin.
+// Verify is refused: the inventory is supported on Darwin, and on Linux as a
+// test target.
 func (*preservedInventory) Verify(context.Context, *store.RecoveryPreservation) error {
 	return handoff.Refused
 }
@@ -62,7 +68,8 @@ func preservedNamespaces(context.Context, profile.Root, profile.Root, profile.Ro
 	return profile.Fail(profile.Unsupported)
 }
 
-// preserveNonempty is refused: preservation is supported only on Darwin.
+// preserveNonempty is refused: preservation is supported on Darwin, and on
+// Linux as a test target.
 func preserveNonempty(context.Context, store.PreservedRecoveryInput, store.PreservedRecoveryInspection, store.PreservedRechecks) (*Preservation, error) {
 	return nil, recovery.Refused
 }
