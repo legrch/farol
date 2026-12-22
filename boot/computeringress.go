@@ -37,10 +37,10 @@ import (
 // ordinary list/read intents; it performs no browser/provider dispatch.
 //
 // The root's four locks are constructed once here and injected into the
-// publication service, which owns the fence, the uncertainty and the
-// retirement they guard (see its lock order). Boot borrows the same
-// instances for the state it still keeps: the publication record, the
-// renewal scope, the route and the read intents.
+// publication service, which owns the fence, the uncertainty, the retirement,
+// the publication record and the attached renewal they guard (see its lock
+// order). Boot borrows the same instances for the state it still keeps: the
+// consumed Task and Turn IDs, the route and the read intents.
 type ComputerIngress struct {
 	effects            sync.Mutex   // serializes publication/admission IO, never current guards
 	approvalProjection sync.RWMutex // joins acknowledged time-only Store changes with Settings
