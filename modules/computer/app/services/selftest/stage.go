@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -52,7 +53,7 @@ func (v *Service) BeginStage(ctx context.Context, cmd BeginStageCommand) (*Begin
 	}
 	s := v.s
 	var held *Stage
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if !s.staging() || s.stagePending || s.closed(h.State()) || ctx.Err() != nil {
 			return
 		}
@@ -132,7 +133,7 @@ func (st *Stage) Release() {
 	}
 	l.stop()
 	l.cancel()
-	l.v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+	l.v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 		l.v.s.stagePending = false
 		l.v.s.stageDone = nil
 		close(l.gateDone)
@@ -153,7 +154,7 @@ func (v *Service) WaitStage(_ context.Context, _ WaitStageCommand) (*WaitStageRe
 	s := v.s
 	var done <-chan struct{}
 	var attempts []<-chan struct{}
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if s.stageDone != nil {
 			done = s.stageDone
 		}
@@ -189,7 +190,7 @@ type CloseStageAdmissionResult struct{}
 // it makes a later BeginStage impossible before WaitStage reads the held
 // stage, and it cancels the current run.
 func (v *Service) CloseStageAdmission(_ context.Context, _ CloseStageAdmissionCommand) (*CloseStageAdmissionResult, error) {
-	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 		v.s.stageClosed = true
 		if v.s.run != nil {
 			v.s.run.cancel()

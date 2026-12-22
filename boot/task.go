@@ -14,11 +14,16 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	reservationpeer "github.com/legrch/farol/modules/computer/infra/peer/reservation"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/app/services/selection"
@@ -40,9 +45,9 @@ import (
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
-	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
+	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/modules/task/infra/scratch"
@@ -59,7 +64,7 @@ func taskMethods() (map[string]desktop.Method, error) {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
 	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, settings.Policy(service)))
-	methods, err := desktop.Merge(model.Methods(modelct.New(service), modelct.NewCatalogue(service, decoder)), settings.Methods(current))
+	methods, err := desktop.Merge(model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder))), settings.Methods(current))
 	if err != nil {
 		return nil, errors.New("task_method_conflict")
 	}
@@ -82,26 +87,15 @@ func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
 func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
 	parts := slot.Attachment()
 	methods, selected := s.codexRead.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
-		carried := taskpublication.Carried[codexclient.AuthoritySnapshot](s.held(publication.HeldQuery{State: true, Known: true}).Known.Carried())
-		ref, err := taskpublication.Reference(carried.Read)
-		return carried.Codex, ref, err
+		return publicationpeer.Named(s.held(publication.HeldQuery{State: true, Known: true}).Known.Carried())
 	}), parts.ReadLease)
 	return methods, connectordesktop.SelectedRead(selected)
 }
 
-// publishedSelection is the Task selection one publication carries: the current
-// source joined with the grant of the same approval. The value spans Task and
-// Computer, so it is mapped here.
+// publishedSelection is what one publication carries for Task, from the request's
+// saved facts and Computer's projection of the approval published with them.
 func (s *ComputerIngress) publishedSelection(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
-	source, read, err := taskpublication.Derive(ctx, s.taskCurrentSource, in.TaskCurrentSettings)
-	if err != nil {
-		return nil, err
-	}
-	joined, currentTaskRead, err := taskpublication.Join(ctx, source, read, s.peer.ProfileId, publishedGrant(approval))
-	if err != nil {
-		return nil, err
-	}
-	return &taskpublication.Selection[codexclient.AuthoritySnapshot]{Codex: codexclient.Published(joined), Read: currentTaskRead}, nil
+	return publicationpeer.Carry(ctx, taskpublication.Joined(s.taskCurrentSource, s.peer.ProfileId), in.TaskCurrentSettings, approvalct.Project(approval))
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding
@@ -131,54 +125,20 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
 	recheck func(context.Context, claude.Selection) (task.Capabilities, error), output func(context.Context, task.Reference, string) error) claude.NativeHost {
 	return delegation.Host[claude.Selection, processsvc.Reservation]{Reservations: reservations, Durable: taskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
-		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (port.Provider, error) {
+		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (clientport.Provider, error) {
 			return claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: recheck, Output: output, Clock: clock.Now,
 				Admit: processpeer.Admit(processct.NewAdmission(operation, issuer, preparer, reservations, clock, &sync.Mutex{}))})
 		}}
 }
 
 // taskReservation is the durable launch reservation of the selected route.
-func taskReservation(route port.SelectedReservation) (processsvc.Reservation, error) {
+func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, error) {
 	selected, err := reservationct.New(route)
 	published, err := reservationpeer.New(selected, err, delegation.Refuse)
 	if err != nil {
 		return nil, err
 	}
 	return processct.NewReservation(published), nil
-}
-
-// publishedGrant is the grant a Task source is joined with, out of the approval
-// of the same publication.
-func publishedGrant(approval authority.Approval) port.TaskGrant {
-	return approvalpeer.Grant(approvalct.Project(approval))
-}
-
-// currentCodexPublication reads both projections of this root's publication in
-// one visit for Task.
-func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *wire.TaskCodexReadSelection, error) {
-	return taskpublication.Current(ctx, s != nil, hostID, scratch, func(inspect func(taskpublication.Found[codexclient.AuthoritySnapshot]) error) error {
-		return s.withCurrent(func(held publication.Current) error {
-			selected := taskpublication.Carried[codexclient.AuthoritySnapshot](held.Known.Carried())
-			fence, published := held.Known.Fence()
-			return inspect(taskpublication.Found[codexclient.AuthoritySnapshot]{Snapshot: selected.Codex, Read: selected.Read,
-				Visit: taskpublication.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Published: published, Fence: fence, Revision: held.Revision}})
-		})
-	})
-}
-
-// currentCodexReadAuthority returns only the exact pair in the same guarded
-// publication as the snapshot. This metadata does not prove native/provider
-// membership or authority and activates no external read route.
-func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, controlct.Reference, error) {
-	a, read, err := s.currentCodexPublication(ctx, hostID, scratch)
-	if err != nil {
-		return codexclient.AuthoritySnapshot{}, controlct.Reference{}, err
-	}
-	ref, err := taskpublication.Reference(read)
-	if err != nil {
-		return codexclient.AuthoritySnapshot{}, controlct.Reference{}, err
-	}
-	return a, ref, nil
 }
 
 // TaskProfile joins one backend's trusted values to Task's profile lifetime,
@@ -208,7 +168,7 @@ func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner stri
 
 // Private seam only for labelled CPU journal boundaries. The public constructor
 // always opens the qualified native repository above, once for the profile.
-func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal port.AdmissionJournal, closeJournal func() error) *TaskProfile {
+func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal repo.AdmissionJournal, closeJournal func() error) *TaskProfile {
 	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: codexclient.NativeProfileClients()}
 	chats := parentpeer.Chats(func(handle string) (parentpeer.Turn, error) {
 		h, err := p.chat.Get(handle)
@@ -226,8 +186,8 @@ func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal 
 
 // SelectCodex composes the selected turn's facade inside Task's selection. A
 // turn is trusted Root selection, never a renderer or wire body.
-func (p *TaskProfile) SelectCodex(ctx context.Context, turn port.ProfileTurn) (*delegation.Ingress, error) {
-	return delegation.Select(ctx, p != nil, p.service(), turn, func(route port.SelectedJournal, client port.ProfileClient, authority port.Authority) (*delegation.Ingress, error) {
+func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTurn) (*delegation.Ingress, error) {
+	return delegation.Select(ctx, p != nil, p.service(), turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*delegation.Ingress, error) {
 		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: codexclient.ProfileClient(client)}, controlct.Parent(turn.Parent))
 	})
 }
@@ -255,7 +215,7 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureComm
 			h, err := p.chat.Get(handle)
 			return parentpeer.Entry{ID: h.ID, Binding: h.Binding, Conversation: h.Conversation}, err
 		}),
-		Stores:   func() (port.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
+		Stores:   func() (repo.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
 		Controls: workflowrt.Controls{},
 		Runners:  workflowrt.Runners(workflow.NewEngine),
 	}, in)
@@ -263,40 +223,44 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureComm
 
 // NewTaskSelector joins Task's selector to a surface composed over the same
 // profile. No production code calls it yet.
-func NewTaskSelector(surface *delegation.Surface[port.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
+func NewTaskSelector(surface *delegation.Surface[capability.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
 	return delegation.NewSelector(surface, profile, profile.service(), &sync.Mutex{})
 }
 
-// publishes reports that a publication belongs to this backend and owner.
-func (p *TaskProfile) publishes(s *ComputerIngress) bool {
-	return p != nil && s != nil && s.peer == p.peer && s.ownerID == p.owner
+// taskPublication is Task's view of this root's publication; a missing root has
+// none.
+func (s *ComputerIngress) taskPublication() publicationpeer.Publication {
+	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), desktop.ValidID)
+}
+
+// backend is what a publication must belong to; a missing profile is none.
+func (p *TaskProfile) backend() *publicationpeer.Backend {
+	return delegation.Held(p, func(p *TaskProfile) *publicationpeer.Backend {
+		return &publicationpeer.Backend{ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration, OwnerID: p.owner}
+	})
 }
 
 // PublishedCodexTurn names the publication a Task turn is selected over. Whether
 // it belongs to this backend and owner is derived here, never supplied. No
 // production code selects a turn yet.
 func (p *TaskProfile) PublishedCodexTurn(current *ComputerIngress, turn codexclient.PublishedTurn) profilesvc.PublishedCommand {
-	turn.Current = func(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
-		snapshot, _, err := current.currentCodexPublication(ctx, hostID, scratch)
-		return snapshot, err
-	}
-	return profilesvc.PublishedCommand{Published: p.publishes(current), Source: turn}
+	published := current.taskPublication()
+	return profilesvc.PublishedCommand{Published: published.Belongs(p.backend()), Source: published.Turn(turn)}
 }
 
-// claimRead names the publication the lifetime's one read is claimed over. The
-// publication is a prerequisite, not native qualification.
+// claimRead names the publication the lifetime's one read is claimed over.
 func (p *TaskProfile) claimRead(current *ComputerIngress, read codexclient.ProfileRead) profilesvc.ClaimCommand {
-	read.Source, read.Current = current, current.currentCodexReadAuthority
-	return profilesvc.ClaimCommand{Published: p.publishes(current), Source: read}
+	published := current.taskPublication()
+	return profilesvc.ClaimCommand{Published: published.Belongs(p.backend()), Source: published.Read(read)}
 }
 
 // newTaskReads joins the selected read to the lifetime open returns and to this
 // publication, over the scratch of each selection.
 func newTaskReads(current *ComputerIngress, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
 	return &profilesvc.Reads{Published: current != nil, Port: codexclient.ClaimedPort,
-		Open: func() (*profilesvc.Service, func(port.SelectedScratch) profilesvc.ClaimCommand, error) {
+		Open: func() (*profilesvc.Service, func(store.SelectedScratch) profilesvc.ClaimCommand, error) {
 			p, err := open()
-			return p.service(), func(root port.SelectedScratch) profilesvc.ClaimCommand { return p.claimRead(current, read.Over(root)) }, err
+			return p.service(), func(root store.SelectedScratch) profilesvc.ClaimCommand { return p.claimRead(current, read.Over(root)) }, err
 		}}
 }
 
@@ -318,7 +282,7 @@ func (r *NativeRuntime) selectNativeCodexRead(ctx context.Context, input delegat
 	}))
 }
 
-func newCodexRead(ctx context.Context, directory port.SelectedDirectory, profiles port.SelectedProfiles) *selection.Service {
+func newCodexRead(ctx context.Context, directory store.SelectedDirectory, profiles capability.SelectedProfiles) *selection.Service {
 	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})
 }
 

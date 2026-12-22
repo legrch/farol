@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"testing"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
@@ -63,7 +63,7 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, err := journal.OpenFresh(context.Background(), chatport.JournalScope{ProfileID: "inspection-profile", BackendGeneration: "original-backend"}); err != nil {
+	if _, err := journal.OpenFresh(context.Background(), domainjournal.Scope{ProfileID: "inspection-profile", BackendGeneration: "original-backend"}); err != nil {
 		t.Fatal(err)
 	}
 	mutations, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: filepath.Join(root, "computer"), Device: uint64(m.Dev), Inode: m.Ino, OwnerUID: m.Uid})
@@ -154,7 +154,7 @@ func seamNativeStateFixture(t *testing.T) profile.Binding {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := journal.OpenFresh(context.Background(), chatport.JournalScope{ProfileID: "inspection-profile", BackendGeneration: "original-backend"}); err != nil {
+	if _, err := journal.OpenFresh(context.Background(), domainjournal.Scope{ProfileID: "inspection-profile", BackendGeneration: "original-backend"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := journal.Close(); err != nil {
@@ -241,7 +241,7 @@ func TestNativeSeamNativeStateCommandDescriptors(t *testing.T) {
 				}
 				// A held closed-inspection claim stands in for the live owner here;
 				// TestNativeStateInspectionCommand holds the owner itself.
-				lease, err := chatrepo.AcquireClosedInspection(context.Background(), chatrepo.Root{Path: filepath.Join(binding.Root, "chat"), ProfileID: binding.ProfileID, Device: uint64(c.Dev), Inode: c.Ino, OwnerUID: c.Uid}, chatport.JournalScope{ProfileID: binding.ProfileID, BackendGeneration: "original-backend"}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
+				lease, err := chatrepo.AcquireClosedInspection(context.Background(), chatrepo.Root{Path: filepath.Join(binding.Root, "chat"), ProfileID: binding.ProfileID, Device: uint64(c.Dev), Inode: c.Ino, OwnerUID: c.Uid}, domainjournal.Scope{ProfileID: binding.ProfileID, BackendGeneration: "original-backend"}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
 				if err != nil {
 					t.Fatal(err)
 				}

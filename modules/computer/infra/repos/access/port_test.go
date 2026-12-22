@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
 // The port adapter must hand the visitor every field of the store's own value
@@ -33,8 +33,8 @@ func TestInspectorMapsClosedInspectionAndKeepsTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	visits := 0
-	binding := port.ClosedAccessBinding{ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID}
-	err = Inspector{}.InspectAccess(context.Background(), f.root, binding, digest, func(v port.ClosedAccessInspection) error {
+	binding := repo.ClosedAccessBinding{ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID}
+	err = Inspector{}.InspectAccess(context.Background(), f.root, binding, digest, func(v repo.ClosedAccessInspection) error {
 		visits++
 		mapped, err := json.Marshal(v)
 		if err != nil || string(mapped) != string(direct) {
@@ -50,7 +50,7 @@ func TestInspectorMapsClosedInspectionAndKeepsTheLock(t *testing.T) {
 		t.Fatal(err, visits)
 	}
 	sentinel := errors.New("visitor refused")
-	got := Inspector{}.InspectAccess(context.Background(), f.root, binding, digest, func(port.ClosedAccessInspection) error { return sentinel })
+	got := Inspector{}.InspectAccess(context.Background(), f.root, binding, digest, func(repo.ClosedAccessInspection) error { return sentinel })
 	want := WithClosedInspection(context.Background(), f.root, testBinding, digest, func(ClosedInspection) error { return sentinel })
 	if !errors.Is(got, sentinel) || fmt.Sprintf("%T %v", got, got) != fmt.Sprintf("%T %v", want, want) {
 		t.Fatal("visitor error classification changed", got, want)
@@ -62,10 +62,10 @@ func TestInspectorRefusesExactlyLikeTheStore(t *testing.T) {
 	if err := f.store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	binding := port.ClosedAccessBinding{ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID}
+	binding := repo.ClosedAccessBinding{ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID}
 	for name, digest := range map[string][32]byte{"zero": {}, "mismatch": {1}} {
 		for _, nilVisitor := range []bool{false, true} {
-			visit := func(port.ClosedAccessInspection) error { t.Fatal("refused inspection reached the visitor"); return nil }
+			visit := func(repo.ClosedAccessInspection) error { t.Fatal("refused inspection reached the visitor"); return nil }
 			direct := func(ClosedInspection) error { return nil }
 			if nilVisitor {
 				visit, direct = nil, nil
@@ -82,7 +82,7 @@ func TestInspectorRefusesExactlyLikeTheStore(t *testing.T) {
 // Distinct values in every field make a swapped field (Revision for
 // Generation, OwnerID for ComputerID) visible without a store or native flag.
 func TestInspectorMappingCopiesEveryField(t *testing.T) {
-	binding := port.ClosedAccessBinding{ProfileID: "profile-1", OwnerID: "owner-2", ComputerID: "computer-3"}
+	binding := repo.ClosedAccessBinding{ProfileID: "profile-1", OwnerID: "owner-2", ComputerID: "computer-3"}
 	if got, want := portJSON(t, repoBinding(binding)), portJSON(t, binding); got != want {
 		t.Fatalf("binding mapping changed:\n got %s\nwant %s", got, want)
 	}
@@ -93,7 +93,7 @@ func TestInspectorMappingCopiesEveryField(t *testing.T) {
 	for _, approval := range []bool{true, false} {
 		source := ClosedInspection{Binding: Binding{ProfileID: "profile-4", OwnerID: "owner-5", ComputerID: "computer-6"}, Digest: digest, Status: Status{Revision: 7, Generation: 8, ApprovalPresent: approval}}
 		calls, want := 0, errors.New("visitor error")
-		err := accessVisitor(func(v port.ClosedAccessInspection) error {
+		err := accessVisitor(func(v repo.ClosedAccessInspection) error {
 			calls++
 			if got, expected := portJSON(t, v), portJSON(t, source); got != expected {
 				t.Fatalf("access mapping changed:\n got %s\nwant %s", got, expected)

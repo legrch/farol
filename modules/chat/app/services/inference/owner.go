@@ -3,7 +3,7 @@ package inference
 import (
 	"context"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
 )
 
@@ -11,7 +11,7 @@ import (
 type Owners struct{}
 
 // Open returns New's owner or its error, never a nil owner with nil error.
-func (Owners) Open(options chatport.InferenceOptions) (chatport.Inference, error) {
+func (Owners) Open(options capability.InferenceOptions) (capability.Inference, error) {
 	service, err := New(options)
 	if err != nil {
 		return nil, err
@@ -31,4 +31,4 @@ func (o owner) Infer(ctx context.Context, binding domaininference.Binding, input
 	return result.Outcome, nil
 }
 
-var _ chatport.InferenceOwners = Owners{}
+var _ capability.InferenceOwners = Owners{}

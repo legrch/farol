@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -16,8 +16,8 @@ func listedBinding(operation string, version uint8) state.SelfTestBinding {
 
 func TestHistoriesListEachSelectionWithItsPhase(t *testing.T) {
 	r := &rig{
-		markers: []port.SelfTestMarkerHistoryEntry{{Binding: listedBinding(testOperation, 4), Phase: state.SelfTestMarkerSelected}},
-		history: []port.SelfTestHistoryEntry{{Binding: listedBinding(testOperation, 2), Phase: state.Completed}},
+		markers: []repo.SelfTestMarkerHistoryEntry{{Binding: listedBinding(testOperation, 4), Phase: state.SelfTestMarkerSelected}},
+		history: []repo.SelfTestHistoryEntry{{Binding: listedBinding(testOperation, 2), Phase: state.Completed}},
 	}
 	got := r.call(t, "computer.selftest.marker.history", desktop.Request{Body: historyBody(t, "work")})
 	if got != `ok  {"workspaceId":"work","entries":[{"selection":{"operationId":"00000000-0000-4000-8000-000000000001","workspaceId":"work","computerGeneration":"3","planVersion":"4"},"phase":"selected"}]}` {
@@ -39,8 +39,8 @@ func TestHistoriesAreUnavailableWhenListingFailsOrLeavesTheSchema(t *testing.T) 
 			t.Fatal(method, got)
 		}
 		r = &rig{
-			markers: []port.SelfTestMarkerHistoryEntry{{Binding: listedBinding("", 4), Phase: state.SelfTestMarkerSelected}},
-			history: []port.SelfTestHistoryEntry{{Binding: listedBinding("", 4), Phase: state.Completed}},
+			markers: []repo.SelfTestMarkerHistoryEntry{{Binding: listedBinding("", 4), Phase: state.SelfTestMarkerSelected}},
+			history: []repo.SelfTestHistoryEntry{{Binding: listedBinding("", 4), Phase: state.Completed}},
 		}
 		if got := r.call(t, method, desktop.Request{Body: historyBody(t, "work")}); got != "unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE " {
 			t.Fatal(method, "entry outside the schema disclosed:", got)

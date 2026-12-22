@@ -8,13 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-type foreignSelection struct{ port.ProfileSelection }
+type foreignSelection struct{ clientport.ProfileSelection }
 
 func TestProfileSelectionKeepsTheExactSealedPair(t *testing.T) {
 	s := testSelection()
@@ -175,7 +177,7 @@ func TestPublishedReadNeedsACurrentOwnerAndACopiedGrant(t *testing.T) {
 		current bool
 		granted *AuthoritySnapshot
 	}{{false, granted}, {true, nil}} {
-		if out, err := PublishedRead(c.current, c.granted, ref); err != task.ErrUnavailable || out != (port.SelectedPublication{}) {
+		if out, err := PublishedRead(c.current, c.granted, ref); err != task.ErrUnavailable || out != (peer.SelectedPublication{}) {
 			t.Fatal(out, err)
 		}
 	}
@@ -193,7 +195,7 @@ func TestProfileCurrentNamesTheGrantOfItsAuthority(t *testing.T) {
 	snapshot := authoritySnapshot()
 	selection, authority := ProfileCurrent(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
 		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }})
-	if selection != port.ProfileSelection(ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup}) {
+	if selection != clientport.ProfileSelection(ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup}) {
 		t.Fatal(selection)
 	}
 	if a, err := authority(); err != nil || a == nil {
@@ -244,7 +246,7 @@ func TestPublishedTurnAsksTheLifetimeBeforeEveryPublicationRead(t *testing.T) {
 
 func TestProfileReadOverCarriesTheScratchIdentity(t *testing.T) {
 	read := ProfileRead{Source: "publication", HostID: "cpu-host"}
-	over := read.Over(port.SelectedScratch{Path: "/cpu/scratch", Device: 4, Inode: 5})
+	over := read.Over(store.SelectedScratch{Path: "/cpu/scratch", Device: 4, Inode: 5})
 	if over.ScratchRoot != "/cpu/scratch" || over.ScratchDevice != 4 || over.ScratchInode != 5 || over.Source != read.Source || over.HostID != read.HostID {
 		t.Fatal(over)
 	}
@@ -279,15 +281,15 @@ func TestPublishedOwnerReadsUnderItsGate(t *testing.T) {
 		t.Fatal(out, err, reads)
 	}
 	current = false
-	if out, err = owner(context.Background()); err != task.ErrUnavailable || out != (port.SelectedPublication{}) {
+	if out, err = owner(context.Background()); err != task.ErrUnavailable || out != (peer.SelectedPublication{}) {
 		t.Fatal("a slot without a binding published", out, err)
 	}
 	current, refused = true, task.ErrState
-	if out, err = owner(context.Background()); err != task.ErrState || out != (port.SelectedPublication{}) {
+	if out, err = owner(context.Background()); err != task.ErrState || out != (peer.SelectedPublication{}) {
 		t.Fatal("carried refusal", out, err)
 	}
 	gated = task.ErrUnknown
-	if out, err = owner(context.Background()); err != task.ErrUnknown || out != (port.SelectedPublication{}) || reads != 3 {
+	if out, err = owner(context.Background()); err != task.ErrUnknown || out != (peer.SelectedPublication{}) || reads != 3 {
 		t.Fatal("gate refusal", out, err, reads)
 	}
 }

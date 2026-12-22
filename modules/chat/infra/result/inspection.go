@@ -3,7 +3,7 @@ package result
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -12,8 +12,8 @@ import (
 // ClaimDigest identifies canonical profile/root/store claim bytes, never content.
 // This metadata grants no recovery, result publication or admission authority.
 type ClosedInspection struct {
-	Scope             port.JournalScope
-	Root, StorageRoot port.JournalRoot
+	Scope             journal.Scope
+	Root, StorageRoot journal.Root
 	ClaimDigest       [32]byte
 	ResultCount       int
 }
@@ -23,14 +23,14 @@ type ClosedInspection struct {
 // to retain that claim too. It never constructs a result owner, reads result
 // bodies, creates, writes, deletes, syncs or poisons storage. Metadata remains
 // provisional until nil return; inspect must not mutate inspected storage.
-func WithClosedInspection(ctx context.Context, root Root, scope port.JournalScope, inspect func(ClosedInspection) error) error {
+func WithClosedInspection(ctx context.Context, root Root, scope journal.Scope, inspect func(ClosedInspection) error) error {
 	if nilContext(ctx) || ctx.Err() != nil || inspect == nil || !opaque.Valid(root.ProfileID) || !opaque.Valid(scope.BackendGeneration) || scope.ProfileID != root.ProfileID || root.Identity.Device == 0 || root.Identity.Inode == 0 {
 		return Invalid
 	}
 	return withClosedInspection(ctx, root, scope, inspect)
 }
 
-func closedInspectionMetadata(root Root, scope port.JournalScope, storageRoot port.JournalRoot, digest [32]byte, keys []string) (ClosedInspection, error) {
+func closedInspectionMetadata(root Root, scope journal.Scope, storageRoot journal.Root, digest [32]byte, keys []string) (ClosedInspection, error) {
 	if !opaque.Valid(root.ProfileID) || !opaque.Valid(scope.BackendGeneration) || scope.ProfileID != root.ProfileID || !validRoots(root.Identity, storageRoot) || digest == ([32]byte{}) || len(keys) != 0 {
 		return ClosedInspection{}, resultFailure(Refused, false)
 	}

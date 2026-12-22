@@ -19,3 +19,13 @@ const (
 	MaxApprovalIDs      = 1024
 	MaxObservationAgeMs = uint64(5000)
 )
+
+// AccountObservation is snapshot evidence, never approval authority. Observed
+// requires provider-session-v1, a 64-character lowercase hex principal key, and
+// positive JavaScript-safe millisecond times. Unknown carries no principal or
+// time authority, even if those fields are populated. The trusted observer hashes
+// BOTH provider user and account identity outside this policy.
+type AccountObservation struct {
+	State, Source, PrincipalKey       string
+	ObservedAtMillis, ExpiresAtMillis uint64
+}

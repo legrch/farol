@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -19,17 +20,17 @@ import (
 type snapshotNative struct {
 	calls     int
 	inCurrent *bool
-	read      func(context.Context, port.ReadRequest) (*port.ReadResponse, error)
+	read      func(context.Context, store.ReadRequest) (*store.ReadResponse, error)
 }
 
-func (n *snapshotNative) Read(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *snapshotNative) Read(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	if *n.inCurrent {
 		panic("native IO inside current authority callback")
 	}
 	n.calls++
 	return n.read(ctx, r)
 }
-func (*snapshotNative) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (*snapshotNative) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	panic("snapshot must only read")
 }
 
@@ -42,7 +43,7 @@ type snapshotFixture struct {
 func newSnapshotFixture() *snapshotFixture {
 	f := &snapshotFixture{fixture: newFixture()}
 	f.approval.Capabilities = []authority.Capability{authority.Read}
-	f.reader = &snapshotNative{inCurrent: &f.inCurrent, read: func(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+	f.reader = &snapshotNative{inCurrent: &f.inCurrent, read: func(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 		return snapshotOutput("hello", false), nil
 	}}
 	f.service.native = f.reader
@@ -59,13 +60,13 @@ func newSnapshotFixture() *snapshotFixture {
 func snapshotRequest() SnapshotQuery {
 	return SnapshotQuery{WorkspaceID: "work", RelativePath: "selected/file.txt"}
 }
-func snapshotOutput(text string, bom bool) *port.ReadResponse {
+func snapshotOutput(text string, bom bool) *store.ReadResponse {
 	raw := text
 	if bom {
 		raw = "\ufeff" + raw
 	}
 	digest := sha256.Sum256([]byte(raw))
-	return &port.ReadResponse{Text: text, Bytes: uint64(len(raw)), SHA256: hex.EncodeToString(digest[:])}
+	return &store.ReadResponse{Text: text, Bytes: uint64(len(raw)), SHA256: hex.EncodeToString(digest[:])}
 }
 func snapshotFailure(t *testing.T, out *SnapshotResult, err error, code string) {
 	t.Helper()
@@ -86,7 +87,7 @@ func TestSnapshotFullReadMetadata(t *testing.T) {
 				before := f.approval.Clone()
 				nativeOut := snapshotOutput(text, bom)
 				wantBytes, wantHash := nativeOut.Bytes, nativeOut.SHA256
-				f.reader.read = func(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+				f.reader.read = func(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 					if ctx != context.Background() || r.Range != nil || r.RelativePath != snapshotRequest().RelativePath || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || r.Workspace.ExactFilePaths != nil || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"selected/secret"}) {
 						t.Fatalf("wrong full read: %+v", r)
 					}
@@ -121,7 +122,7 @@ func TestSnapshotPreservesNativeDigest(t *testing.T) {
 	output := snapshotOutput("decoded text", false)
 	// An opaque digest fixture proves delegation, not physical hash validity.
 	output.SHA256 = strings.Repeat("ab", 32)
-	f.reader.read = func(context.Context, port.ReadRequest) (*port.ReadResponse, error) { return output, nil }
+	f.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) { return output, nil }
 	out, err := f.service.Snapshot(context.Background(), snapshotRequest())
 	if err != nil || out == nil || out.SHA256 != output.SHA256 {
 		t.Fatalf("native digest replaced: %+v %v", out, err)
@@ -191,7 +192,7 @@ func TestSnapshotFinalPolicyChanges(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSnapshotFixture()
 			read := f.reader.read
-			f.reader.read = func(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+			f.reader.read = func(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 				out, err := read(ctx, r)
 				tc.change(f)
 				return out, err
@@ -255,7 +256,7 @@ func TestSnapshotFixedLease(t *testing.T) {
 					ctx = deadlineContext{context.Background(), start.Add(delay)}
 				}
 				read := f.reader.read
-				f.reader.read = func(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+				f.reader.read = func(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 					out, err := read(ctx, r)
 					f.clock.now = start.Add(delay)
 					if phase == "renewal cannot extend" || phase == "renewal cannot extend initial expiry" {
@@ -285,7 +286,7 @@ func TestSnapshotFixedLease(t *testing.T) {
 	t.Run("renewal within fixed lease", func(t *testing.T) {
 		f := newSnapshotFixture()
 		read := f.reader.read
-		f.reader.read = func(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+		f.reader.read = func(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 			out, err := read(ctx, r)
 			f.clock.now = f.clock.now.Add(time.Second)
 			f.approval.ExpiresAt = f.approval.ExpiresAt.Add(time.Hour)
@@ -300,29 +301,29 @@ func TestSnapshotFixedLease(t *testing.T) {
 func TestSnapshotMalformedOutput(t *testing.T) {
 	cases := []struct {
 		name   string
-		change func(*port.ReadResponse)
+		change func(*store.ReadResponse)
 	}{
-		{"page", func(r *port.ReadResponse) { r.Page = &port.Page{Size: r.Bytes} }},
-		{"missing hash", func(r *port.ReadResponse) { r.SHA256 = "" }},
-		{"short hash", func(r *port.ReadResponse) { r.SHA256 = strings.Repeat("a", 63) }},
-		{"nonhex hash", func(r *port.ReadResponse) { r.SHA256 = strings.Repeat("z", 64) }},
-		{"oversize", func(r *port.ReadResponse) { r.Bytes = 256*1024 + 1 }},
-		{"oversize text", func(r *port.ReadResponse) { r.Text = strings.Repeat("a", 256*1024+1); r.Bytes = 0 }},
-		{"less than text", func(r *port.ReadResponse) { r.Bytes = 4 }},
-		{"character count", func(r *port.ReadResponse) { r.Text = "é😀"; r.Bytes = 2 }},
-		{"extra byte", func(r *port.ReadResponse) { r.Bytes++ }},
-		{"extra two bytes", func(r *port.ReadResponse) { r.Bytes += 2 }},
-		{"extra four bytes", func(r *port.ReadResponse) { r.Bytes += 4 }},
-		{"invalid utf8", func(r *port.ReadResponse) { r.Text = "\xff"; r.Bytes = 1 }},
-		{"untrimmed initial BOM", func(r *port.ReadResponse) { r.Text = "\ufeffhello"; r.Bytes = uint64(len(r.Text)) }},
-		{"NUL", func(r *port.ReadResponse) { r.Text = "a\x00b"; r.Bytes = 3 }},
+		{"page", func(r *store.ReadResponse) { r.Page = &store.Page{Size: r.Bytes} }},
+		{"missing hash", func(r *store.ReadResponse) { r.SHA256 = "" }},
+		{"short hash", func(r *store.ReadResponse) { r.SHA256 = strings.Repeat("a", 63) }},
+		{"nonhex hash", func(r *store.ReadResponse) { r.SHA256 = strings.Repeat("z", 64) }},
+		{"oversize", func(r *store.ReadResponse) { r.Bytes = 256*1024 + 1 }},
+		{"oversize text", func(r *store.ReadResponse) { r.Text = strings.Repeat("a", 256*1024+1); r.Bytes = 0 }},
+		{"less than text", func(r *store.ReadResponse) { r.Bytes = 4 }},
+		{"character count", func(r *store.ReadResponse) { r.Text = "é😀"; r.Bytes = 2 }},
+		{"extra byte", func(r *store.ReadResponse) { r.Bytes++ }},
+		{"extra two bytes", func(r *store.ReadResponse) { r.Bytes += 2 }},
+		{"extra four bytes", func(r *store.ReadResponse) { r.Bytes += 4 }},
+		{"invalid utf8", func(r *store.ReadResponse) { r.Text = "\xff"; r.Bytes = 1 }},
+		{"untrimmed initial BOM", func(r *store.ReadResponse) { r.Text = "\ufeffhello"; r.Bytes = uint64(len(r.Text)) }},
+		{"NUL", func(r *store.ReadResponse) { r.Text = "a\x00b"; r.Bytes = 3 }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSnapshotFixture()
 			r := snapshotOutput("hello", false)
 			tc.change(r)
-			f.reader.read = func(context.Context, port.ReadRequest) (*port.ReadResponse, error) { return r, nil }
+			f.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) { return r, nil }
 			out, err := f.service.Snapshot(context.Background(), snapshotRequest())
 			snapshotFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
 			if f.reader.calls != 1 || f.currentCalls != 1 {
@@ -332,7 +333,7 @@ func TestSnapshotMalformedOutput(t *testing.T) {
 	}
 	t.Run("nil", func(t *testing.T) {
 		f := newSnapshotFixture()
-		f.reader.read = func(context.Context, port.ReadRequest) (*port.ReadResponse, error) { return nil, nil }
+		f.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) { return nil, nil }
 		out, err := f.service.Snapshot(context.Background(), snapshotRequest())
 		snapshotFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
 	})
@@ -428,7 +429,7 @@ func TestSnapshotNativeErrorsSanitized(t *testing.T) {
 	for i, tc := range cases {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			f := newSnapshotFixture()
-			f.reader.read = func(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+			f.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 				return snapshotOutput("private", false), tc.err
 			}
 			out, err := f.service.Snapshot(context.Background(), snapshotRequest())
@@ -451,7 +452,7 @@ func TestSnapshotCancellationAndDependencies(t *testing.T) {
 				cancel()
 			} else if phase == "during" {
 				read := f.reader.read
-				f.reader.read = func(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+				f.reader.read = func(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 					out, err := read(ctx, r)
 					cancel()
 					return out, err

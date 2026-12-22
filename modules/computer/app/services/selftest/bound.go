@@ -3,7 +3,7 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -15,16 +15,16 @@ import (
 // workspace.
 type BoundWorkspace struct{ w *boundWorkspace }
 
-var _ port.MutableWorkspace = BoundWorkspace{}
+var _ store.MutableWorkspace = BoundWorkspace{}
 
 type boundWorkspace struct {
-	native                 port.ScratchBoundMutableWorkspace
+	native                 store.ScratchBoundMutableWorkspace
 	binding                mutation.ScratchCleanupBinding
-	directory              port.ScratchDirectoryCustody
-	previous               port.ScratchFileCustody
+	directory              store.ScratchDirectoryCustody
+	previous               store.ScratchFileCustody
 	expected               *mutation.DirectoryIdentity
 	published              mutation.DirectoryIdentity
-	custody                port.ScratchFileCustody
+	custody                store.ScratchFileCustody
 	previousCloseAttempted bool
 	attempted              bool
 	unavailable            func() error
@@ -52,7 +52,7 @@ func (w BoundWorkspace) refusal() error {
 // the directory custody, and for an edit the previous file's custody and
 // identity. A result without a held published file, or a previous file
 // whose close is lost, is an unknown outcome.
-func (w BoundWorkspace) Mutate(ctx context.Context, request port.MutationRequest) (*port.MutationReceipt, error) {
+func (w BoundWorkspace) Mutate(ctx context.Context, request store.MutationRequest) (*store.MutationReceipt, error) {
 	s := w.w
 	if s == nil || s.native == nil || s.directory == nil || request.ScratchParent != nil || request.ScratchDirectoryHold != nil || request.ScratchExpectedFile != nil || request.ScratchPreviousFile != nil || request.HoldScratchFile || s.attempted {
 		return nil, w.refusal()

@@ -8,7 +8,7 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/transport/desktop"
@@ -63,6 +63,6 @@ func (a *Adapter) Methods() map[string]desktop.Method {
 }
 
 // receipt maps a wire receipt to the value its owner compares.
-func receipt(v wire.ChatComputerReceipt) port.RelayReceipt {
-	return port.RelayReceipt{ReceiptID: v.ReceiptId, HandleID: v.HandleId, CallID: v.CallId, RelayBinding: v.RelayBinding, RequestSHA256: v.RequestSHA256, OutputSHA256: v.OutputSHA256, OutputBytes: v.OutputBytes}
+func receipt(v wire.ChatComputerReceipt) capability.RelayReceipt {
+	return capability.RelayReceipt{ReceiptID: v.ReceiptId, HandleID: v.HandleId, CallID: v.CallId, RelayBinding: v.RelayBinding, RequestSHA256: v.RequestSHA256, OutputSHA256: v.OutputSHA256, OutputBytes: v.OutputBytes}
 }

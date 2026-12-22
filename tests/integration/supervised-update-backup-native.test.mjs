@@ -8,7 +8,7 @@ import {
   promotionLeasePath,
   releasePromotionLease,
   verifyPromotionLease,
-} from "../../src/apps/desktop/promotion-lease.ts";
+} from "../../apps/desktop/update/lease.ts";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { preserveClosedInstalledPair } from "../../tooling/supervised-update-backup.mjs";
 import { observeUpdateSlot } from "../../tooling/update-slot-observer.mjs";

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -18,19 +18,19 @@ var leasePublication = connector.Publication{Fence: "1", StoreRevision: "4", Set
 // that answers with the status and approval it holds.
 type leasing struct {
 	*harness
-	status   port.ApprovalStatus
+	status   repo.ApprovalStatus
 	approval authority.Approval
 }
 
 func newLeasing(t *testing.T) *leasing {
 	t.Helper()
-	h := &leasing{harness: newHarness(t), status: port.ApprovalStatus{Revision: 4, Generation: 3, ApprovalPresent: true}}
-	h.identity = port.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
+	h := &leasing{harness: newHarness(t), status: repo.ApprovalStatus{Revision: 4, Generation: 3, ApprovalPresent: true}}
+	h.identity = repo.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
 	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Capabilities: []authority.Capability{authority.List}, ExpiresAt: time.UnixMilli(1900000000000)}
 	h.svc.revision = 1
 	h.svc.known = &Known{Publication: leasePublication, Approval: h.approval.Clone()}
-	h.owner = func(int) (port.ApprovalStatus, *authority.Approval) { return h.status, &h.approval }
+	h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return h.status, &h.approval }
 	return h
 }
 
@@ -138,7 +138,7 @@ func TestLeaseRefusesEachCrossedFact(t *testing.T) {
 		"absent":         func(h *leasing) { h.status.ApprovalPresent = false },
 		"behind publish": func(h *leasing) { h.status.Revision = 3 },
 		"nil approval": func(h *leasing) {
-			h.owner = func(int) (port.ApprovalStatus, *authority.Approval) { return h.status, nil }
+			h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return h.status, nil }
 		},
 		"owner":            func(h *leasing) { h.identity.OwnerID = "other" },
 		"computer":         func(h *leasing) { h.identity.ComputerID = "other" },

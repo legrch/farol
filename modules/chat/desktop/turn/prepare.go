@@ -10,6 +10,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errPreparedOwnerUnknown = errors.New("chat_prepared_owner_unknown")
+
 func (s *Ingress) servePrepare(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 	var in wire.ChatDeadline
 	if r.OperationID == "" || desktop.DecodeBody(r, "ChatDeadline", &in) != nil {
@@ -42,7 +44,7 @@ func (s *Ingress) servePrepare(ctx context.Context, r desktop.Request) (*desktop
 	}
 	s.mu.Unlock()
 	if h.Conversation == nil {
-		return nil, errors.New("chat_prepared_owner_unknown")
+		return nil, errPreparedOwnerUnknown
 	}
 	return desktop.ShapedResult("ChatPrepared", wire.ChatPrepared{ProviderState: p.ProviderState, Handle: h.Wire(), SlotOrdinal: uint32(p.SlotOrdinal), SlotGeneration: desktop.Decimal(p.SlotGeneration), ViewId: p.ViewID, ViewGeneration: desktop.Decimal(p.ViewGeneration), DocumentGeneration: desktop.Decimal(p.DocumentGeneration), ConversationId: p.ConversationID}, nil)
 }

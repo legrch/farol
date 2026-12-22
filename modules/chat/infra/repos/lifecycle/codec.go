@@ -7,7 +7,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -15,13 +16,13 @@ import (
 // These storage records are private to the adapter, never root wire DTOs or
 // startup admission proof. No prompt/answer/raw error field exists.
 type record struct {
-	Root         port.JournalRoot      `json:"root"`
-	Incarnations []string              `json:"incarnations"`
-	Retirement   *port.RetirementWrite `json:"retirement"`
-	Version      int                   `json:"version"`
-	Scope        port.JournalScope     `json:"scope"`
-	Writes       []port.JournalWrite   `json:"writes"`
-	Plans        []planRecord          `json:"plans,omitempty"`
+	Root         journal.Root             `json:"root"`
+	Incarnations []string                 `json:"incarnations"`
+	Retirement   *journal.RetirementWrite `json:"retirement"`
+	Version      int                      `json:"version"`
+	Scope        journal.Scope            `json:"scope"`
+	Writes       []repo.JournalWrite      `json:"writes"`
+	Plans        []planRecord             `json:"plans,omitempty"`
 }
 
 func encode(value record, limits Limits) ([]byte, error) {
@@ -63,17 +64,17 @@ func validate(value record, limits Limits) error {
 	if err != nil {
 		return Invalid
 	}
-	bindings := make(map[string]port.TurnBinding)
+	bindings := make(map[string]turn.TurnBinding)
 	promoted := make(map[string]bool)
-	pending := port.JournalEntry{}
-	proofs := make(map[string]port.RetirementTurn)
+	pending := repo.JournalEntry{}
+	proofs := make(map[string]journal.RetirementTurn)
 	unresolvedCalls := make(map[string]string)
 	for n, w := range value.Writes {
 		if w.Scope != value.Scope || w.PreviousRevision != uint64(n) || w.Revision != uint64(n)+1 {
 			return Invalid
 		}
 		e := w.Entry
-		if p := e.ResultPublication; p != (port.ResultPublication{}) {
+		if p := e.ResultPublication; p != (journal.ResultPublication{}) {
 			if value.Version != 3 || !p.Valid() || p.Root != value.Root || (e.Kind != "finish" && e.Kind != "send-settled") || e.Before.HasResult || !e.After.HasResult {
 				return Invalid
 			}
@@ -94,7 +95,7 @@ func validate(value record, limits Limits) error {
 				return Invalid
 			}
 			bindings[i.OperationID] = e.Binding
-			proofs[i.OperationID] = port.RetirementTurn{Binding: e.Binding, Snapshot: after}
+			proofs[i.OperationID] = journal.RetirementTurn{Binding: e.Binding, Snapshot: after}
 			continue
 		}
 		if bindings[i.OperationID] != e.Binding || (e.Kind != "promote-conversation" && e.IntentDigest != "") {
@@ -159,7 +160,7 @@ func validate(value record, limits Limits) error {
 		if expectedEffect != "" {
 			pending = e
 		} else {
-			pending = port.JournalEntry{}
+			pending = repo.JournalEntry{}
 		}
 	}
 	if err := validatePlans(value, limits, bindings); err != nil {
@@ -168,7 +169,7 @@ func validate(value record, limits Limits) error {
 	return validateRetirement(value, limits, proofs, pending.Effect != "" || len(unresolvedCalls) != 0)
 }
 
-func transition(q *turn.Queue, e port.JournalEntry, before turn.Snapshot, pending port.JournalEntry) (turn.Snapshot, error) {
+func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pending repo.JournalEntry) (turn.Snapshot, error) {
 	i, b := before.Identity, before.Binding
 	switch e.Kind {
 	case "enqueue", "promote-conversation":
@@ -243,10 +244,10 @@ func validIntentDigest(digest string) bool {
 	return len(digest) == 64 && strings.IndexFunc(digest, func(c rune) bool { return !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) }) == -1
 }
 
-func identity(b port.TurnBinding) turn.Identity {
+func identity(b turn.TurnBinding) turn.Identity {
 	return turn.Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration}
 }
-func validBinding(b port.TurnBinding, s port.JournalScope) bool {
+func validBinding(b turn.TurnBinding, s journal.Scope) bool {
 	if b.ProfileID != s.ProfileID || b.BackendGeneration != s.BackendGeneration || b.TurnGeneration == 0 {
 		return false
 	}

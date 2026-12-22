@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	appmodel "github.com/legrch/farol/modules/chat/app/services/selection"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
@@ -21,7 +21,7 @@ type clock struct{ now uint64 }
 func (c *clock) NowMillis() uint64 { return c.now }
 
 type fixture struct {
-	capture port.ModelSelectionCapture
+	capture client.ModelSelectionCapture
 	source  modelruntime.BrowserSource
 	owner   *approval.Service
 	grant   *approval.Grant
@@ -33,33 +33,33 @@ func existingOwners(t *testing.T) fixture {
 	// Same declaration shape as the existing controlled startup profile, passed
 	// through the actual Browser app resolver. No native/provider qualification.
 	low := "low"
-	policy := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{
-		"browser": {DefaultModel: "chatgpt", Models: map[string]port.ConfiguredModel{
+	policy := client.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]client.ModelHarnessPolicy{
+		"browser": {DefaultModel: "chatgpt", Models: map[string]client.ConfiguredModel{
 			"chatgpt": {Model: "controlled-model", DefaultEffort: &low},
 		}},
 	}}
-	profiles := []port.BrowserModelProfile{{ID: "controlled-fixture-v1", Executor: "browser", RuntimeModel: "controlled-model",
-		ModelID: "controlled-model", DefaultEffort: "low", Efforts: []port.BrowserModelEffort{{Requested: "low", Resolved: "low"}},
-		Required: port.RequiredControls{Model: true, Effort: true}}}
+	profiles := []client.BrowserModelProfile{{ID: "controlled-fixture-v1", Executor: "browser", RuntimeModel: "controlled-model",
+		ModelID: "controlled-model", DefaultEffort: "low", Efforts: []client.BrowserModelEffort{{Requested: "low", Resolved: "low"}},
+		Required: selection.RequiredControls{Model: true, Effort: true}}}
 	principal := strings.Repeat("a", 64)
-	capture, err := appmodel.Resolve(intent.SHA256{}, policy, port.ModelRequest{Effort: &low}, profiles, principal)
+	capture, err := appmodel.Resolve(intent.SHA256{}, policy, client.ModelRequest{Effort: &low}, profiles, principal)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := &clock{now: 100}
-	scope := port.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+	scope := client.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
 	owner, err := approval.New(scope, gate.New(), c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	observation := port.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: principal, ObservedAtMillis: 90, ExpiresAtMillis: 9000}
+	observation := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: principal, ObservedAtMillis: 90, ExpiresAtMillis: 9000}
 	minted, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "approval", ExpectedRevision: 0, Observation: observation})
 	if err != nil {
 		t.Fatal(err)
 	}
 	grant := minted.Grant
 	source := modelruntime.BrowserSource{Observation: observation}
-	if err := grant.WithCurrent(context.Background(), scope, "approval", observation, func(a port.AccountApproval) error {
+	if err := grant.WithCurrent(context.Background(), scope, "approval", observation, func(a client.AccountApproval) error {
 		source.Approval = a
 		return nil
 	}); err != nil {
@@ -101,57 +101,57 @@ func TestBrowserCaptureConsumesExistingResolverAndOriginalAccountOwner(t *testin
 func TestExactBrowserOwnerAndMappingRecheck(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		edit func(*port.ModelSelectionCapture, *modelruntime.BrowserSource)
+		edit func(*client.ModelSelectionCapture, *modelruntime.BrowserSource)
 	}{
-		{"configuration", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"configuration", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Resolution.ConfigSHA256 = strings.Repeat("b", 64)
 		}},
-		{"profile", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"profile", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Resolution.TranslationID = "new-profile"
 		}},
-		{"model", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"model", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Selection.ModelID = "new-model"
 			c.Resolution.Resolved = c.Selection
 		}},
-		{"effort", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"effort", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Selection.Effort = "high"
 			c.Resolution.Resolved = c.Selection
 		}},
-		{"mode", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"mode", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Selection.Mode = "pro"
 			c.Resolution.Resolved = c.Selection
 			c.Required.Mode = true
 		}},
-		{"requested alias", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"requested alias", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Resolution.RequestedAlias = "new-alias"
 		}},
-		{"requested effort", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"requested effort", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Resolution.RequestedEffort = "high"
 		}},
-		{"required controls", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) { c.Required.Effort = false }},
-		{"account", func(c *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"required controls", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) { c.Required.Effort = false }},
+		{"account", func(c *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			c.Selection.AccountID = strings.Repeat("b", 64)
 			c.Resolution.Resolved = c.Selection
 			s.Approval.PrincipalKey = c.Selection.AccountID
 			s.Observation.PrincipalKey = c.Selection.AccountID
 		}},
-		{"profile owner", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"profile owner", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Approval.Scope.ProfileID = "new-profile"
 		}},
-		{"backend incarnation", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"backend incarnation", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Approval.Scope.BackendGeneration = "new-backend"
 		}},
-		{"owner", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"owner", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Approval.Scope.OwnerID = "new-owner"
 		}},
-		{"session", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"session", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Approval.Scope.SessionID = "new-session"
 		}},
-		{"approval", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"approval", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Approval.ApprovalID = "new-approval"
 		}},
-		{"epoch", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Approval.Revision++ }},
-		{"renewed observation", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"epoch", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Approval.Revision++ }},
+		{"renewed observation", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Observation.ObservedAtMillis++
 			s.Observation.ExpiresAtMillis++
 		}},
@@ -175,35 +175,37 @@ func TestExactBrowserOwnerAndMappingRecheck(t *testing.T) {
 func TestNoSourceDefaultsOrAuthorityFabrication(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		edit func(*port.ModelSelectionCapture, *modelruntime.BrowserSource)
+		edit func(*client.ModelSelectionCapture, *modelruntime.BrowserSource)
 	}{
-		{"empty mapping", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) { *c = port.ModelSelectionCapture{} }},
-		{"legacy no resolution", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
-			c.Resolution = port.ModelResolution{}
+		{"empty mapping", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+			*c = client.ModelSelectionCapture{}
 		}},
-		{"unknown account", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Observation.State = "unknown" }},
-		{"opaque nonprincipal", func(c *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"legacy no resolution", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+			c.Resolution = selection.ModelResolution{}
+		}},
+		{"unknown account", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Observation.State = "unknown" }},
+		{"opaque nonprincipal", func(c *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			c.Selection.AccountID = "opaque-account"
 			c.Resolution.Resolved = c.Selection
 			s.Approval.PrincipalKey = c.Selection.AccountID
 			s.Observation.PrincipalKey = c.Selection.AccountID
 		}},
-		{"foreign approval", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"foreign approval", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Approval.PrincipalKey = strings.Repeat("b", 64)
 		}},
-		{"foreign observation", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"foreign observation", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Observation.PrincipalKey = strings.Repeat("b", 64)
 		}},
-		{"no epoch", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Approval.Revision = 0 }},
-		{"no original owner", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Approval.Scope.OwnerID = "" }},
-		{"wrong observation source", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
+		{"no epoch", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Approval.Revision = 0 }},
+		{"no original owner", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Approval.Scope.OwnerID = "" }},
+		{"wrong observation source", func(_ *client.ModelSelectionCapture, s *modelruntime.BrowserSource) {
 			s.Observation.Source = "model/list"
 		}},
-		{"direct route", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"direct route", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Selection.Provider = "openai"
 			c.Resolution.Resolved = c.Selection
 		}},
-		{"tools", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
+		{"tools", func(c *client.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
 			c.Selection.ToolsEnabled = true
 			c.Selection.ConnectorID = "connector"
 			c.Selection.ConnectorGrantID = "grant"
@@ -219,7 +221,7 @@ func TestNoSourceDefaultsOrAuthorityFabrication(t *testing.T) {
 			}
 		})
 	}
-	if err := modelruntime.RecheckBrowser(modelruntime.BrowserCapture{}, port.ModelSelectionCapture{}, modelruntime.BrowserSource{}, 100); err != modelruntime.Invalid {
+	if err := modelruntime.RecheckBrowser(modelruntime.BrowserCapture{}, client.ModelSelectionCapture{}, modelruntime.BrowserSource{}, 100); err != modelruntime.Invalid {
 		t.Fatal("empty original accepted")
 	}
 }
@@ -250,7 +252,7 @@ func TestModelsCaptureNeverReplacesPrivateAccountGrant(t *testing.T) {
 	}
 	called := false
 	err := f.grant.WithCurrent(context.Background(), f.source.Approval.Scope, f.source.Approval.ApprovalID, f.source.Observation,
-		func(port.AccountApproval) error { called = true; return nil })
+		func(client.AccountApproval) error { called = true; return nil })
 	if err != domainapproval.Stale || called {
 		t.Fatal("detached models pin replaced original revoked account authority")
 	}
@@ -313,16 +315,16 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 	// Models' generic catalogue can represent a no-effort model, but the actual
 	// current Browser app/port cannot produce such a capture. Keep that boundary
 	// explicit rather than widening the old producer through a consumer adapter.
-	policy := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{
-		"browser": {DefaultModel: "chatgpt", Models: map[string]port.ConfiguredModel{
+	policy := client.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]client.ModelHarnessPolicy{
+		"browser": {DefaultModel: "chatgpt", Models: map[string]client.ConfiguredModel{
 			"chatgpt": {Model: "controlled-model"},
 		}},
 	}}
-	profile := port.BrowserModelProfile{ID: "no-effort-profile", Executor: "browser", RuntimeModel: "controlled-model",
-		ModelID: "controlled-model", Required: port.RequiredControls{Model: true}}
-	for _, efforts := range [][]port.BrowserModelEffort{nil, {}} {
+	profile := client.BrowserModelProfile{ID: "no-effort-profile", Executor: "browser", RuntimeModel: "controlled-model",
+		ModelID: "controlled-model", Required: selection.RequiredControls{Model: true}}
+	for _, efforts := range [][]client.BrowserModelEffort{nil, {}} {
 		profile.Efforts = efforts
-		capture, err := appmodel.Resolve(intent.SHA256{}, policy, port.ModelRequest{}, []port.BrowserModelProfile{profile}, strings.Repeat("a", 64))
+		capture, err := appmodel.Resolve(intent.SHA256{}, policy, client.ModelRequest{}, []client.BrowserModelProfile{profile}, strings.Repeat("a", 64))
 		if capture != nil || err != appmodel.ProfileInvalid {
 			t.Fatalf("original Browser app manufactured an absent effort: capture=%v, error=%v", capture, err)
 		}
@@ -342,7 +344,7 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 
 func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
 	f := existingOwners(t)
-	var models port.BrowserModels = modelruntime.Browser{}
+	var models client.BrowserModels = modelruntime.Browser{}
 	model, err := models.Correlate(f.capture, f.source.Approval, f.source.Observation, 100)
 	if err != nil || model.Resolved() != prepare(t, f).Resolved() {
 		t.Fatal(model, err)
@@ -353,7 +355,7 @@ func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
 	if err := model.Recheck(f.source.Observation.ExpiresAtMillis); err != domainapproval.Stale {
 		t.Fatal("recheck renewed the observation", err)
 	}
-	refused, err := models.Correlate(port.ModelSelectionCapture{}, f.source.Approval, f.source.Observation, 100)
+	refused, err := models.Correlate(client.ModelSelectionCapture{}, f.source.Approval, f.source.Observation, 100)
 	if refused != nil || err != modelruntime.Invalid {
 		t.Fatal("refused correlation returned a model", refused, err)
 	}

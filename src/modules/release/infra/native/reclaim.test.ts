@@ -9,10 +9,10 @@ import {
   LEASE_SCHEMA,
   type ProcessRead,
 } from "./lease";
-import { captureInstalledProcessStart } from "./installed-update-helper";
+import { captureInstalledProcessStart } from "./helper";
 import { reclaimExtractions } from "./reclaim";
-import { createUpdatePackageVerifier } from "./update-package-verifier";
-import type { ReleaseManifest } from "../../domain/github-release-contract";
+import { createUpdatePackageVerifier } from "./verifier";
+import type { ReleaseManifest } from "../../domain/github";
 
 // Real directories in a disposable home; the process table is scripted, so no
 // `ps` runs. Each pid maps to what `ps -p <pid> -o lstart=` would answer.

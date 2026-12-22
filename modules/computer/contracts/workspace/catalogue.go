@@ -38,7 +38,7 @@ type CatalogueResponse struct {
 }
 
 func (c *Contract) Catalogue(ctx context.Context, request CatalogueRequest) (*CatalogueResponse, error) {
-	out, err := c.service.Catalogue(ctx, workspacesvc.CatalogueQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID})
+	out, err := c.app().Catalogue(ctx, workspacesvc.CatalogueQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID})
 	if err != nil {
 		return nil, failure(err)
 	}

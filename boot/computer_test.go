@@ -13,6 +13,8 @@ import (
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/modules/computer/app/port"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -62,11 +64,11 @@ type computerClockFixture struct{ now time.Time }
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
 type computerCurrentFixture struct {
-	binding *port.TaskBinding
+	binding *computerpeer.TaskBinding
 	calls   int
 }
 
-func (c *computerCurrentFixture) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (c *computerCurrentFixture) WithCurrent(ctx context.Context, inspect func(*computerpeer.TaskBinding) error) error {
 	c.calls++
 	return inspect(c.binding)
 }
@@ -76,23 +78,23 @@ type computerWorkspaceFixture struct {
 	after func()
 }
 
-func (w *computerWorkspaceFixture) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (w *computerWorkspaceFixture) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &port.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+	return &computerstore.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 }
-func (w *computerWorkspaceFixture) List(_ context.Context, in port.ListRequest) (*port.ListResponse, error) {
+func (w *computerWorkspaceFixture) List(_ context.Context, in computerstore.ListRequest) (*computerstore.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
+	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -143,7 +145,7 @@ func computerFixture(t *testing.T, capabilities ...authority.Capability) (*Compu
 func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authority.Capability) (*ComputerRoute, *accessrepo.Repository, *computerCurrentFixture, *computerWorkspaceFixture, *computerClockFixture, wire.ComputerReadRequest) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1700000000000)}
-	binding := port.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
+	binding := computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
 	approval := authority.Approval{OwnerID: binding.OwnerID, ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: capabilities, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
 	scopes := []authority.Scope{{WorkspaceID: "work", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}
 	if empty {
@@ -304,7 +306,7 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 	for name, compose := range map[string]struct {
 		store         *accessrepo.Store
 		chat          *chatlifecycle.Service
-		native        port.Workspace
+		native        computerstore.Workspace
 		owner, device string
 		peer          wire.Context
 	}{
@@ -377,17 +379,36 @@ func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
 	root := withClaims(&ComputerIngress{})
 	refused := func(step string) {
 		t.Helper()
-		if out, err := root.selectedRoute(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal(step, out, err)
 		}
 	}
 	refused("no route")
-	root.route = route
-	if out, err := root.selectedRoute(); out != route || err != nil {
+	root.route.Install(route)
+	if out, err := root.route.Selected(); out != route || err != nil {
 		t.Fatal(out, err)
 	}
 	root.poison()
 	refused("unknown root")
+}
+
+// A route is selected under the root state lock, the one its admission installs
+// it under, so a selection waits for a commit in progress.
+func TestComputerRootSelectsItsRouteUnderTheStateLock(t *testing.T) {
+	root := withClaims(&ComputerIngress{})
+	root.mu.Lock()
+	selected := make(chan struct{})
+	go func() {
+		_, _ = root.route.Selected()
+		close(selected)
+	}()
+	select {
+	case <-selected:
+		t.Fatal("selected without the state lock")
+	case <-time.After(50 * time.Millisecond):
+	}
+	root.mu.Unlock()
+	<-selected
 }
 
 // A runtime without a root has no publication to close and says so.

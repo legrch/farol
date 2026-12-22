@@ -9,6 +9,8 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -20,13 +22,13 @@ type Ceiling struct {
 	Approval    authority.Approval
 }
 type Service struct {
-	access  port.AccessRepository
-	tasks   port.CurrentTaskAdmission
+	access  repo.AccessRepository
+	tasks   peer.CurrentTaskAdmission
 	clock   port.Clock
 	ceiling Ceiling
 }
 
-func New(access port.AccessRepository, tasks port.CurrentTaskAdmission, clock port.Clock, ceiling Ceiling) (*Service, error) {
+func New(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock port.Clock, ceiling Ceiling) (*Service, error) {
 	if access == nil || tasks == nil || clock == nil {
 		return nil, unavailable()
 	}
@@ -55,7 +57,7 @@ func classified(err error) error {
 // The task projection is synchronous and performs no native IO on entry. Only
 // one workspace-parent mkdir or final file publication callback may run native
 // IO under the current owners. Shared activation must adopt this one access-before-task order.
-func (s *Service) withCurrent(ctx context.Context, expected *port.TaskBinding, inspect func(port.TaskBinding, port.AccessSnapshot) error) error {
+func (s *Service) withCurrent(ctx context.Context, expected *peer.TaskBinding, inspect func(peer.TaskBinding, port.AccessSnapshot) error) error {
 	if err := cancelled(ctx); err != nil {
 		return err
 	}
@@ -84,7 +86,7 @@ func (s *Service) withCurrent(ctx context.Context, expected *port.TaskBinding, i
 		}
 		calls := 0
 		var taskResult error
-		err := s.tasks.WithCurrent(ctx, func(binding *port.TaskBinding) (callbackErr error) {
+		err := s.tasks.WithCurrent(ctx, func(binding *peer.TaskBinding) (callbackErr error) {
 			defer func() { taskResult = callbackErr }()
 			calls++
 			if calls != 1 {
@@ -152,7 +154,7 @@ func (s *Service) AdmitCatalogue(ctx context.Context, _ AdmitCatalogueQuery) (*A
 
 func (s *Service) admit(ctx context.Context, kind authority.Capability, catalogue bool) (*Lease, error) {
 	var out *Lease
-	err := s.withCurrent(ctx, nil, func(binding port.TaskBinding, snapshot port.AccessSnapshot) error {
+	err := s.withCurrent(ctx, nil, func(binding peer.TaskBinding, snapshot port.AccessSnapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		emptyCatalogue := catalogue && a.NoAccess() && p.Grant.Policy.NoAccess() && p.MutationOwnership == authority.NoOwnership
 		if !emptyCatalogue && (!slices.Contains(p.Grant.Capabilities, kind) || kind == authority.NetworkUse) {

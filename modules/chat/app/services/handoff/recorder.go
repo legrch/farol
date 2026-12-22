@@ -1,6 +1,9 @@
 package handoff
 
-import "github.com/legrch/farol/modules/chat/app/port"
+import (
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+)
 
 // Recorder lends the handoff owner's terminal recording to the inspection
 // service, which takes it as its recorder port instead of importing this
@@ -8,7 +11,7 @@ import "github.com/legrch/farol/modules/chat/app/port"
 type Recorder struct{}
 
 // Open returns New's owner or its error, never a nil owner with nil error.
-func (Recorder) Open(store port.HandoffStore) (port.HandoffRecorder, error) {
+func (Recorder) Open(store repo.HandoffStore) (capability.HandoffRecorder, error) {
 	service, err := New(store)
 	if err != nil {
 		return nil, err
@@ -16,4 +19,4 @@ func (Recorder) Open(store port.HandoffStore) (port.HandoffRecorder, error) {
 	return owner{service}, nil
 }
 
-var _ port.HandoffRecorders = Recorder{}
+var _ capability.HandoffRecorders = Recorder{}

@@ -7,10 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
+	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
+	domainconversation "github.com/legrch/farol/modules/chat/domain/conversation"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	domainselection "github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -23,28 +27,28 @@ import (
 // controlled ports. No external Responses endpoint or real relay ACK is claimed.
 type relayBrowser struct{ browser }
 
-func (*relayBrowser) Observe(r port.ObserveRequest) (*port.ObserveResponse, error) {
-	event := port.BrowserObservation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
+func (*relayBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
+	event := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:
-		event.Kind = port.Accepted
+		event.Kind = domainbrowser.Accepted
 		event.ProviderConversationID = "conversation"
 	case 1:
-		event.Kind = port.AnswerDelta
+		event.Kind = domainbrowser.AnswerDelta
 		event.SegmentID = "before"
 		event.Text = "Inspecting fixture; "
 	case 2:
-		event.Kind = port.AnswerDelta
+		event.Kind = domainbrowser.AnswerDelta
 		event.SegmentID = "after"
 		event.Text = "read result explained."
 	case 3:
-		event.Kind = port.Completed
+		event.Kind = domainbrowser.Completed
 	case 4:
-		event.Kind = port.Quiescent
+		event.Kind = domainbrowser.Quiescent
 	default:
-		return &port.ObserveResponse{}, nil
+		return &domainbrowser.ObserveResponse{}, nil
 	}
-	return &port.ObserveResponse{Events: []port.BrowserObservation{event}}, nil
+	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
 func relayFacade(t *testing.T) (*conversation.Facade, *relayBrowser, *journal, *retained.Memory, conversation.Input) {
 	t.Helper()
@@ -54,11 +58,11 @@ func relayFacade(t *testing.T) (*conversation.Facade, *relayBrowser, *journal, *
 	input.Selection.ConnectorGrantID = "fixture-grant"
 	input.Required.Connector = true
 	b, j := &relayBrowser{}, &journal{}
-	memory, err := retained.NewMemory(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
+	memory, err := retained.NewMemory(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,11 +137,11 @@ func TestRelayContractUsefulDeltaToolReturnContinuesSameTurn(t *testing.T) {
 	if err != nil || !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != scope.Binding || result.ConversationID != scope.Physical.ConversationID || result.UserTurnID != scope.UserTurnID || result.ReplyID != scope.ReplyID {
 		t.Fatalf("result=%+v %v", result, err)
 	}
-	request := port.RetainRequest{Binding: toRetainBinding(scope.Binding), Result: turn.Result{ID: result.ResultID, Outcome: turn.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
-	selection := port.Selection(result.Requested)
+	request := store.RetainRequest{Binding: toRetainBinding(scope.Binding), Result: turn.Result{ID: result.ResultID, Outcome: turn.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
+	selection := domainselection.Selection(result.Requested)
 	observed := fixtureFacts(selection).Projection()
-	request.Conversation = port.RetainedConversation{ProviderConversationID: result.ConversationID, ProviderUserTurnID: result.UserTurnID, ProviderReplyID: result.ReplyID, Requested: selection, Observed: observed, Complete: true,
-		Evidence: port.SelectionEvidence{Requested: selection, Admitted: selection, Observed: observed, ResolutionSource: "unknown", AdmissionSource: "chat-policy", PinnedSource: "configured-pinned-scope", ObservationSource: "field-facts", EvidenceID: "witness"}}
+	request.Conversation = domainconversation.Retained{ProviderConversationID: result.ConversationID, ProviderUserTurnID: result.UserTurnID, ProviderReplyID: result.ReplyID, Requested: selection, Observed: observed, Complete: true,
+		Evidence: domainselection.Evidence{Requested: selection, Admitted: selection, Observed: observed, ResolutionSource: "unknown", AdmissionSource: "chat-policy", PinnedSource: "configured-pinned-scope", ObservationSource: "field-facts", EvidenceID: "witness"}}
 	if _, err := m.Retain(ctx, request); !errors.Is(err, retained.Conflict) {
 		t.Fatalf("actual bytes were not retained: %v", err)
 	}
@@ -253,6 +257,6 @@ func TestRelayContractRefusesMappingConflictsForeignHandlesAndDuplicateACK(t *te
 		t.Fatal("private answer in context")
 	}
 }
-func toRetainBinding(b conversation.Binding) port.TurnBinding {
-	return port.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func toRetainBinding(b conversation.Binding) turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }

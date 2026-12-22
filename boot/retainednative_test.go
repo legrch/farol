@@ -11,11 +11,13 @@ import (
 	"testing"
 	"time"
 
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -140,7 +142,7 @@ func (p *retainedNativePeer) run(action func(uint64) error, kinds ...string) {
 	}
 }
 
-func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *NativeRuntime) []port.ResultRead {
+func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *NativeRuntime) []store.ResultRead {
 	t.Helper()
 	prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-" + runtime.conversations.Peer().BackendGeneration})
 	if prepared.Status != "ok" {
@@ -157,9 +159,9 @@ func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *NativeRunt
 	if err != nil || head == nil || head.Record == nil {
 		t.Fatal("missing original retirement", err)
 	}
-	var reads []port.ResultRead
+	var reads []store.ResultRead
 	for _, v := range head.Record.Receipt.Write.Turns {
-		reads = append(reads, port.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication})
+		reads = append(reads, store.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication})
 	}
 	ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: p.HandoffId, ReceiptDigest: p.ReceiptDigest})
 	if ack.Status != "ok" {
@@ -180,7 +182,7 @@ func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *NativeRunt
 
 func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testing.T) {
 	launch, runtime := retirementFixture(t)
-	if _, ok := any(runtime.results).(port.DurableResults); !ok {
+	if _, ok := any(runtime.results).(store.DurableResults); !ok {
 		t.Fatal("normal Go startup still uses memory-only results")
 	}
 	ctx := context.Background()
@@ -188,13 +190,13 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 		t.Fatal("fresh profile lacks authorized empty history", err)
 	}
 	p := &retainedNativePeer{t: t, runtime: runtime}
-	i := port.ConversationInput{Binding: port.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: port.RequiredControls{Model: true}, Prompt: "Synthetic durable result test"}
+	i := capability.ConversationInput{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic durable result test"}
 	created, err := runtime.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: i})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := created.Conversation
-	want := make(map[string]port.ConversationResult)
+	want := make(map[string]capability.ConversationResult)
 	for n := 0; n < 2; n++ {
 		p.run(func(d uint64) error {
 			_, err := runtime.chat.PrepareNext(ctx, chatlifecycle.PrepareNextCommand{DeadlineMillis: d})
@@ -273,7 +275,7 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 		if turndesktop.FixtureOf(next.conversations.Ingress).Retained() != 0 || turndesktop.FixtureOf(next.conversations.Ingress).Claimed() != 0 {
 			t.Fatal("historical read reconstructed live handles")
 		}
-		store := any(next.results).(port.DurableResults)
+		store := any(next.results).(store.DurableResults)
 		for _, read := range reads {
 			got, err := store.Read(ctx, read)
 			w := want[read.Binding.OperationID]

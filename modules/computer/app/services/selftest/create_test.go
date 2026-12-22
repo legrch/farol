@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -27,12 +27,12 @@ func (e *scratchEngineDouble) authorize(context.Context) (ScratchEngines, error)
 	if e.authorizeErr != nil {
 		return nil, e.authorizeErr
 	}
-	return func(_ context.Context, _ uint64, native port.MutableWorkspace) (*ScratchEngine, error) {
+	return func(_ context.Context, _ uint64, native store.MutableWorkspace) (*ScratchEngine, error) {
 		e.builds++
 		if e.buildErr != nil {
 			return nil, e.buildErr
 		}
-		staged := native.(port.StagedMutableWorkspace)
+		staged := native.(store.StagedMutableWorkspace)
 		return &ScratchEngine{
 			Create: func(ctx context.Context, workspace string) (*ScratchOutcome, error) {
 				e.creates++
@@ -62,7 +62,7 @@ func createCommand(run *Run, native StagedNative, e *scratchEngineDouble) Create
 }
 
 func heldNative(hold *closingCustody) *stagedNativeDouble {
-	return &stagedNativeDouble{receipt: &port.MutationReceipt{Directory: identity, ScratchDirectory: hold}}
+	return &stagedNativeDouble{receipt: &store.MutationReceipt{Directory: identity, ScratchDirectory: hold}}
 }
 
 func TestCreateScratchRefusesBeforeAnyEffect(t *testing.T) {

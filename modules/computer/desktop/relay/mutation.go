@@ -6,7 +6,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -16,18 +16,18 @@ import (
 // own copy of the input, so a caller cannot change what was checked.
 type Mutation struct{ input mutationct.Operation }
 
-var _ port.RelayMutation = (*Mutation)(nil)
+var _ capability.RelayMutation = (*Mutation)(nil)
 
 // NewMutation copies input; an unknown kind becomes none, which Check refuses.
 func NewMutation(input mutationct.Operation) *Mutation { return &Mutation{input: clone(input)} }
 
-func (m *Mutation) request(r port.RelayInvocation) mutationct.ExecuteRequest {
+func (m *Mutation) request(r capability.RelayInvocation) mutationct.ExecuteRequest {
 	b := r.Binding
 	return mutationct.ExecuteRequest{OperationID: r.OperationID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.TurnGeneration, CallID: r.CallID, WorkspaceID: r.WorkspaceID, Operation: clone(m.input)}
 }
 
 // Check validates the whole request before any durable intent.
-func (m *Mutation) Check(ctx context.Context, r port.RelayInvocation) error {
+func (m *Mutation) Check(ctx context.Context, r capability.RelayInvocation) error {
 	request := m.request(r)
 	if _, err := mutationct.New(mutationsvc.New()).Check(ctx, mutationct.CheckRequest(request)); err != nil {
 		return err
@@ -72,10 +72,10 @@ type Operation struct {
 	request   mutationct.ExecuteRequest
 }
 
-var _ port.RelayOperation = (*Operation)(nil)
+var _ capability.RelayOperation = (*Operation)(nil)
 
 // Execute runs the attempt once.
-func (o *Operation) Execute(ctx context.Context) (port.RelayOutcome, error) {
+func (o *Operation) Execute(ctx context.Context) (capability.RelayOutcome, error) {
 	if o == nil || o.contract == nil || ctx == nil || ctx.Err() != nil {
 		return nil, invalid()
 	}
@@ -90,7 +90,7 @@ func (o *Operation) Execute(ctx context.Context) (port.RelayOutcome, error) {
 }
 
 // Read observes the same attempt and dispatches nothing.
-func (o *Operation) Read(ctx context.Context) (port.RelayOutcome, error) {
+func (o *Operation) Read(ctx context.Context) (capability.RelayOutcome, error) {
 	if o == nil || o.contract == nil || ctx == nil || ctx.Err() != nil {
 		return nil, invalid()
 	}
@@ -98,7 +98,7 @@ func (o *Operation) Read(ctx context.Context) (port.RelayOutcome, error) {
 	return outcome((*mutationct.ExecuteResponse)(response), err)
 }
 
-func outcome(response *mutationct.ExecuteResponse, err error) (port.RelayOutcome, error) {
+func outcome(response *mutationct.ExecuteResponse, err error) (capability.RelayOutcome, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func outcome(response *mutationct.ExecuteResponse, err error) (port.RelayOutcome
 // Outcome is the contract response of one attempt.
 type Outcome struct{ Response *mutationct.ExecuteResponse }
 
-var _ port.RelayOutcome = Outcome{}
+var _ capability.RelayOutcome = Outcome{}
 
 // Published reports the phase of the attempt and how far it was published.
 func (o Outcome) Published() (string, string) {
@@ -120,7 +120,7 @@ func (o Outcome) Published() (string, string) {
 
 // Qualified refuses write owners that lack one of the three ports. A relay
 // without write owners is composed with none at all, not with some of them.
-func Qualified(owners port.RelayMutations) error {
+func Qualified(owners capability.RelayMutations) error {
 	if owners.Repository == nil || owners.Native == nil || owners.Digester == nil {
 		return workspacect.StoreUnavailable()
 	}

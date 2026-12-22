@@ -16,10 +16,11 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatadmission "github.com/legrch/farol/modules/chat/app/services/admission"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
@@ -77,11 +78,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner, err := chatlifecycle.New(ctx, chatport.JournalScope{ProfileID: profile, BackendGeneration: backend}, chatlifecycle.Dependencies{Gate: gate.New(), Journal: repo})
+	owner, err := chatlifecycle.New(ctx, domainjournal.Scope{ProfileID: profile, BackendGeneration: backend}, chatlifecycle.Dependencies{Gate: gate.New(), Journal: repo})
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := chatport.TurnBinding{ProfileID: profile, BackendGeneration: backend, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "admit-turn", TurnGeneration: 11}
+	binding := turn.TurnBinding{ProfileID: profile, BackendGeneration: backend, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "admit-turn", TurnGeneration: 11}
 	intent := sha256.Sum256([]byte("bounded-native-fixture"))
 	opened, err := owner.Admit(ctx, chatlifecycle.AdmitCommand{Binding: binding, Digest: hex.EncodeToString(intent[:])})
 	if err != nil || opened.Admission == nil {

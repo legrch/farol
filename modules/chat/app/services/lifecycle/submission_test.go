@@ -7,7 +7,10 @@ import (
 	"math"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 )
 
 // Read-only CPU witnesses use the real owner and injected ports. They do not
@@ -94,10 +97,10 @@ func TestSubmissionReadNeverInvokesPortsOrRepairsCounters(t *testing.T) {
 				t.Fatal(err)
 			}
 			change(s, c)
-			s.deps.Journal = struct{ port.Journal }{}
-			s.deps.Browser = struct{ port.VerifiedBrowser }{}
-			s.deps.Results = struct{ port.ResultRetention }{}
-			s.deps.IntentDigests = struct{ port.IntentDigester }{}
+			s.deps.Journal = struct{ repo.Journal }{}
+			s.deps.Browser = struct{ client.VerifiedBrowser }{}
+			s.deps.Results = struct{ store.ResultRetention }{}
+			s.deps.IntentDigests = struct{ client.IntentDigester }{}
 			want := SubmissionUnknown
 			if name == "queued" || name == "freeze-only" {
 				want = SubmissionNotDispatched
@@ -118,14 +121,14 @@ func TestSubmissionPendingSendIntentAndEffectRemainUnknown(t *testing.T) {
 			c, _ := createPrepared(t, s)
 			entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 			if at == "journal" {
-				j.hook = func(w port.JournalWrite) {
+				j.hook = func(w repo.JournalWrite) {
 					if w.Entry.Effect == "send" {
 						close(entered)
 						<-release
 					}
 				}
 			} else {
-				b.verifyHook = func(*port.SendVerification) { close(entered); <-release }
+				b.verifyHook = func(*browser.SendVerification) { close(entered); <-release }
 			}
 			go func() { done <- c.Send(context.Background(), 100) }()
 			<-entered

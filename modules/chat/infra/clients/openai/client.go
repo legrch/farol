@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 )
 
@@ -35,7 +35,7 @@ const (
 
 type Client struct{ http http.Client }
 
-var _ port.InferenceTransport = (*Client)(nil)
+var _ client.InferenceTransport = (*Client)(nil)
 
 // New clones the caller's HTTP configuration. The endpoint and redirect refusal
 // are fixed even when a controlled RoundTripper is injected for source tests.

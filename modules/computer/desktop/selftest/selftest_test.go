@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -26,12 +26,12 @@ var testPublication = wire.ComputerAuthorityPublication{Fence: "1", StoreRevisio
 type rig struct {
 	calls      []string
 	slotErr    error
-	markers    []port.SelfTestMarkerHistoryEntry
-	history    []port.SelfTestHistoryEntry
+	markers    []repo.SelfTestMarkerHistoryEntry
+	history    []repo.SelfTestHistoryEntry
 	listErr    error
 	execution  *selftestsvc.Execution
 	selectErr  error
-	repo       port.SelfTestMarkerRepository
+	repo       repo.SelfTestMarkerRepository
 	report     selftestsvc.Report
 	observed   []state.SelfTestBinding
 	observeErr error
@@ -44,11 +44,11 @@ func (r *rig) adapter() SelfTest {
 			return nil, r.slotErr
 		}
 		return &Slot{
-			Markers: func(context.Context, string) ([]port.SelfTestMarkerHistoryEntry, error) {
+			Markers: func(context.Context, string) ([]repo.SelfTestMarkerHistoryEntry, error) {
 				r.calls = append(r.calls, "markers")
 				return r.markers, r.listErr
 			},
-			History: func(context.Context, string) ([]port.SelfTestHistoryEntry, error) {
+			History: func(context.Context, string) ([]repo.SelfTestHistoryEntry, error) {
 				r.calls = append(r.calls, "history")
 				return r.history, r.listErr
 			},
@@ -65,7 +65,7 @@ func (r *rig) adapter() SelfTest {
 				r.observed = append(r.observed, binding)
 				return r.report, r.observeErr
 			},
-			MarkerRepository: func() port.SelfTestMarkerRepository {
+			MarkerRepository: func() repo.SelfTestMarkerRepository {
 				r.calls = append(r.calls, "repository")
 				return r.repo
 			},

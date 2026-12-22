@@ -24,8 +24,8 @@ import {
   type HostCompactionEndpoint,
   type HostCompactionHandoff,
   type ParsedHostCompaction,
-} from "../../src/modules/chat/infra/client/host-compaction-codec";
-import { PrivateContextStore } from "../../src/modules/chat/infra/repo/private-context-store";
+} from "../../src/modules/chat/infra/client/codec";
+import { PrivateContextStore } from "../../src/modules/chat/infra/repo/context";
 
 // Synthetic store/codec evidence only. Restart means a new store instance,
 // never a new process, native host, browser, provider, or live model observation.

@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { withStartupPromotionLease } from "../../src/apps/desktop/startup-promotion-lease";
-import type { PromotionLeaseHandle } from "../../src/apps/desktop/promotion-lease";
+import { withStartupPromotionLease } from "../../apps/desktop/update/promotion";
+import type { PromotionLeaseHandle } from "../../apps/desktop/update/lease";
 
 // Execute the actual startup orchestration without loading Electron or touching
 // an installed profile. The lease itself uses disposable state and fake ports.

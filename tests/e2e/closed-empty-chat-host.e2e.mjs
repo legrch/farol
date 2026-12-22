@@ -90,7 +90,7 @@ try {
   await build({
     stdin: {
       contents:
-        'export { recoverClosedEmptyChat, recoverInterruptedEmptyChat, recoverUnacknowledgedEmptyDev, recoverInstalledEmptyChat, recoverInstalledPreservedChat } from "./src/apps/desktop/closed-empty-chat-recovery.ts"; export { recoverClosedPreservedChat } from "./apps/desktop/bridge/recovery.ts"; export { assertClosedConnectorProcesses } from "./src/apps/desktop/closed-computer-recovery.ts";',
+        'export { recoverClosedEmptyChat, recoverInterruptedEmptyChat, recoverUnacknowledgedEmptyDev, recoverInstalledEmptyChat, recoverInstalledPreservedChat } from "./src/apps/desktop/closed-empty-chat-recovery.ts"; export { recoverClosedPreservedChat } from "./apps/desktop/bridge/recovery.ts"; export { assertClosedConnectorProcesses } from "./apps/desktop/recovery/computer.ts";',
       resolveDir: root,
       loader: "ts",
     },

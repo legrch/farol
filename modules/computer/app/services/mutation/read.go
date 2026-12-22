@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -114,8 +114,8 @@ func recorded(record *state.State, err error, expected state.Binding) bool {
 	return err == nil
 }
 
-func digestInput(r CheckQuery) port.MutationDigestInput {
-	return port.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: convert(r.Operation)}
+func digestInput(r CheckQuery) client.MutationDigestInput {
+	return client.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: convert(r.Operation)}
 }
 func bindingFor(r CheckQuery, digest string) state.Binding {
 	return state.Binding{Identity: identity(r), WorkspaceID: r.WorkspaceID, RequestDigest: digest}

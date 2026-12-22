@@ -8,7 +8,9 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -43,15 +45,15 @@ type File struct {
 // Archive lends the preservation, its recheck and the prepared evidence reads
 // to the recovery service as its port. Rules are the handoff store's canonical
 // record rules, which the archived chain is judged by.
-type Archive struct{ rules port.HandoffRules }
+type Archive struct{ rules capability.HandoffRules }
 
 // NewArchive binds the record rules, so no composition can omit them.
-func NewArchive(rules port.HandoffRules) Archive { return Archive{rules: rules} }
+func NewArchive(rules capability.HandoffRules) Archive { return Archive{rules: rules} }
 
-var _ port.RecoveryArchive = Archive{}
+var _ store.RecoveryArchive = Archive{}
 
 // Preserve durably preserves the inspected empty Chat.
-func (Archive) Preserve(ctx context.Context, in port.EmptyRecoveryInput, v port.EmptyRecoveryInspection, rechecks port.RecoveryRechecks) (*port.RecoveryPreservation, error) {
+func (Archive) Preserve(ctx context.Context, in store.EmptyRecoveryInput, v store.EmptyRecoveryInspection, rechecks store.RecoveryRechecks) (*store.RecoveryPreservation, error) {
 	p, err := preserve(ctx, in, v, rechecks)
 	if err != nil {
 		return nil, err
@@ -60,16 +62,16 @@ func (Archive) Preserve(ctx context.Context, in port.EmptyRecoveryInput, v port.
 }
 
 // evidence copies a preservation into its port value.
-func evidence(p *Preservation) *port.RecoveryPreservation {
-	files := make(map[string]port.RecoveryFile, len(p.Files))
+func evidence(p *Preservation) *store.RecoveryPreservation {
+	files := make(map[string]store.RecoveryFile, len(p.Files))
 	for name, file := range p.Files {
-		files[name] = port.RecoveryFile(file)
+		files[name] = store.RecoveryFile(file)
 	}
-	return &port.RecoveryPreservation{Archive: port.RecoveryRoot(p.Archive), NewChat: port.RecoveryRoot(p.NewChat), Files: files, PendingDigest: p.PendingDigest, PendingIdentity: port.RecoveryFile(p.PendingIdentity)}
+	return &store.RecoveryPreservation{Archive: recovery.RecoveryRoot(p.Archive), NewChat: recovery.RecoveryRoot(p.NewChat), Files: files, PendingDigest: p.PendingDigest, PendingIdentity: store.RecoveryFile(p.PendingIdentity)}
 }
 
 // Verify applies Verify to the preserved evidence.
-func (Archive) Verify(ctx context.Context, binding port.RecoveryProfile, computer, task port.RecoveryRoot, p *port.RecoveryPreservation) error {
+func (Archive) Verify(ctx context.Context, binding recovery.RecoveryProfile, computer, task recovery.RecoveryRoot, p *store.RecoveryPreservation) error {
 	var preserved *Preservation
 	if p != nil {
 		preserved = &Preservation{Archive: profile.Root(p.Archive), NewChat: profile.Root(p.NewChat), Files: make(map[string]File, len(p.Files)), PendingDigest: p.PendingDigest, PendingIdentity: File(p.PendingIdentity)}
@@ -81,20 +83,20 @@ func (Archive) Verify(ctx context.Context, binding port.RecoveryProfile, compute
 }
 
 // Pending reads the prepared pending intent.
-func (Archive) Pending(in port.PreparedEmptyInput) (port.RecoveryFile, error) {
+func (Archive) Pending(in store.PreparedEmptyInput) (store.RecoveryFile, error) {
 	file, err := pending(in)
-	return port.RecoveryFile(file), err
+	return store.RecoveryFile(file), err
 }
 
 // Archived reads the original Chat archive of a prepared recovery.
-func (a Archive) Archived(ctx context.Context, in port.PreparedEmptyInput) (map[string]port.RecoveryFile, error) {
+func (a Archive) Archived(ctx context.Context, in store.PreparedEmptyInput) (map[string]store.RecoveryFile, error) {
 	files, err := archived(ctx, in, a.rules)
 	if err != nil {
 		return nil, err
 	}
-	converted := make(map[string]port.RecoveryFile, len(files))
+	converted := make(map[string]store.RecoveryFile, len(files))
 	for name, file := range files {
-		converted[name] = port.RecoveryFile(file)
+		converted[name] = store.RecoveryFile(file)
 	}
 	return converted, nil
 }
@@ -103,10 +105,10 @@ func (a Archive) Archived(ctx context.Context, in port.PreparedEmptyInput) (map[
 // the preservation service as its port.
 type PreservedArchive struct{}
 
-var _ port.PreservedArchive = PreservedArchive{}
+var _ store.PreservedArchive = PreservedArchive{}
 
 // Preserve durably preserves the inspected nonempty Chat.
-func (PreservedArchive) Preserve(ctx context.Context, in port.PreservedRecoveryInput, v port.PreservedRecoveryInspection, rechecks port.PreservedRechecks) (*port.RecoveryPreservation, error) {
+func (PreservedArchive) Preserve(ctx context.Context, in store.PreservedRecoveryInput, v store.PreservedRecoveryInspection, rechecks store.PreservedRechecks) (*store.RecoveryPreservation, error) {
 	p, err := preserveNonempty(ctx, in, v, rechecks)
 	if err != nil {
 		return nil, err
@@ -115,7 +117,7 @@ func (PreservedArchive) Preserve(ctx context.Context, in port.PreservedRecoveryI
 }
 
 // Verify applies Verify to the preserved evidence, as Archive does.
-func (PreservedArchive) Verify(ctx context.Context, binding port.RecoveryProfile, computer, task port.RecoveryRoot, p *port.RecoveryPreservation) error {
+func (PreservedArchive) Verify(ctx context.Context, binding recovery.RecoveryProfile, computer, task recovery.RecoveryRoot, p *store.RecoveryPreservation) error {
 	return Archive{}.Verify(ctx, binding, computer, task, p)
 }
 
@@ -123,11 +125,11 @@ func (PreservedArchive) Verify(ctx context.Context, binding port.RecoveryProfile
 // namespace inspection to the preservation service as its port.
 type PreservedInventory struct{}
 
-var _ port.PreservedInventory = PreservedInventory{}
+var _ store.PreservedInventory = PreservedInventory{}
 
 // Capture captures the preserved profile's inventory; the archive named by
 // operationID must not exist yet.
-func (PreservedInventory) Capture(ctx context.Context, p port.RecoveryProfile, operationID string, chat port.RecoveryRoot) (port.PreservedSnapshot, error) {
+func (PreservedInventory) Capture(ctx context.Context, p recovery.RecoveryProfile, operationID string, chat recovery.RecoveryRoot) (store.PreservedSnapshot, error) {
 	inventory, err := capturePreserved(ctx, profile.Binding(p), operationID, profile.Root(chat))
 	if err != nil {
 		return nil, err
@@ -137,6 +139,6 @@ func (PreservedInventory) Capture(ctx context.Context, p port.RecoveryProfile, o
 
 // Namespaces requires the exact inventory of the three roots for a handoff
 // chain of steps stage pairs, none included.
-func (PreservedInventory) Namespaces(ctx context.Context, computer, chat, task port.RecoveryRoot, steps int) error {
+func (PreservedInventory) Namespaces(ctx context.Context, computer, chat, task recovery.RecoveryRoot, steps int) error {
 	return preservedNamespaces(ctx, profile.Root(computer), profile.Root(chat), profile.Root(task), steps)
 }

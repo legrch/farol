@@ -22,12 +22,17 @@ type VerificationFailure struct {
 	cause    error
 }
 
+func closedCode(code string) bool {
+	switch code {
+	case "slot_binding_invalid", "slot_binding_directory", "slot_binding_missing", "slot_binding_type", "slot_binding_changed", "slot_binding_mismatch", "slot_binding_canceled", "slot_binding_deadline", "slot_binding_internal":
+		return true
+	}
+	return false
+}
+
 func (e *VerificationFailure) Error() string {
-	if e != nil {
-		switch e.Code {
-		case "slot_binding_invalid", "slot_binding_directory", "slot_binding_missing", "slot_binding_type", "slot_binding_changed", "slot_binding_mismatch", "slot_binding_canceled", "slot_binding_deadline", "slot_binding_internal":
-			return e.Code
-		}
+	if e != nil && closedCode(e.Code) {
+		return e.Code
 	}
 	return "slot_binding_internal"
 }
@@ -45,7 +50,7 @@ func (e *VerificationFailure) UpdaterUnknown() bool { return e == nil || e.Inter
 // UpdaterRefusal is an inspected refusal whose code is its own canonical
 // text, never slot_binding_internal (updaterdomain.ClassifiedRefusal).
 func (e *VerificationFailure) UpdaterRefusal() (phase, code string, ok bool) {
-	if e == nil || e.Internal || e.Error() != e.Code || e.Code == "slot_binding_internal" {
+	if e == nil || e.Internal || !closedCode(e.Code) || e.Code == "slot_binding_internal" {
 		return "", "", false
 	}
 	return "refused", e.Code, true
@@ -64,7 +69,7 @@ func verificationJoin(first, second error) error {
 	code, internal := "slot_binding_internal", false
 	for _, err := range []error{first, second} {
 		f, ok := err.(*VerificationFailure)
-		if !ok || f == nil || f.Error() != f.Code {
+		if !ok || f == nil || !closedCode(f.Code) {
 			internal = true
 			continue
 		}

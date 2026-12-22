@@ -2,17 +2,19 @@ package publication
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	sourcect "github.com/legrch/farol/modules/task/contracts/source"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-func publicationFixture() (wire.TaskCodexSource, port.TaskGrant) {
+func publicationFixture() (wire.TaskCodexSource, peer.TaskGrant) {
 	granted := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	effort := "high"
 	root := wire.TaskSourceRoot{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/project/.git"}
@@ -28,7 +30,7 @@ func publicationFixture() (wire.TaskCodexSource, port.TaskGrant) {
 		HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7",
 		VerifiedWorkspaceId: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
 	}
-	grant := port.TaskGrant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []port.TaskGrantWorkspace{
+	grant := peer.TaskGrant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []peer.TaskGrantWorkspace{
 		{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
 	}}
 	return source, grant
@@ -38,7 +40,7 @@ func TestJoinMapsTheWireSourceAndCopiesTheReadPair(t *testing.T) {
 	source, grant := publicationFixture()
 	read := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
 	got, exact, err := Join(context.Background(), &source, &read, "profile", grant)
-	if err != nil || got == nil || exact == nil || exact == &read || *exact != read {
+	if err != nil || got == nil || exact == nil || *exact != (peer.TaskPublicationRead{ThreadID: "thread", TurnID: "turn"}) {
 		t.Fatal(got, exact, err)
 	}
 	b := got.Binding
@@ -51,7 +53,7 @@ func TestJoinMapsTheWireSourceAndCopiesTheReadPair(t *testing.T) {
 		got.SchemaSHA256 != source.HandoffSchemaSha256 || got.Sandbox != source.Sandbox || got.ApprovalPolicy != source.ApprovalPolicy ||
 		got.ExpiresAt.Sub(got.GrantedAt) != time.Hour || got.HostGeneration != 3 || got.ComputerGeneration != 7 ||
 		got.VerifiedWorkspaceID != "workspace" || got.Access != "write" || got.Followup == nil ||
-		*got.Followup != (port.TaskPublicationFollowup{Kind: source.Followup.Kind, Protocol: source.Followup.Protocol, BaseSchemaSHA256: source.Followup.BaseSchemaSha256, SchemaSHA256: source.Followup.SchemaSha256}) {
+		*got.Followup != (peer.TaskPublicationFollowup{Kind: source.Followup.Kind, Protocol: source.Followup.Protocol, BaseSchemaSHA256: source.Followup.BaseSchemaSha256, SchemaSHA256: source.Followup.SchemaSha256}) {
 		t.Fatalf("joined %+v", got)
 	}
 	source.Effort, source.Followup = nil, nil
@@ -75,22 +77,59 @@ func TestJoinRefusesInvalidWireAndUnjoinedRead(t *testing.T) {
 	unnamed.ProjectId = ""
 	crossed := grant
 	crossed.Generation = 8
-	for name, call := range map[string]func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error){
-		"offset instant": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+	for name, call := range map[string]func() (*peer.TaskPublication, *peer.TaskPublicationRead, error){
+		"offset instant": func() (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 			return Join(context.Background(), &offset, nil, "profile", grant)
 		},
-		"invalid id": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"invalid id": func() (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 			return Join(context.Background(), &unnamed, nil, "profile", grant)
 		},
-		"owner refusal": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"owner refusal": func() (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 			return Join(context.Background(), &source, &read, "profile", crossed)
 		},
-		"read without source": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"read without source": func() (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 			return Join(context.Background(), nil, &read, "profile", grant)
 		},
 	} {
 		if got, exact, err := call(); !errors.Is(err, task.ErrUnavailable) || got != nil || exact != nil {
 			t.Fatal(name, got, exact, err)
 		}
+	}
+}
+
+func TestJoinedDerivesThenJoinsForItsProfile(t *testing.T) {
+	ctx := context.Background()
+	_, grant := publicationFixture()
+	absent := resolverFunc(func(context.Context, sourcect.Request) (*sourcect.Response, error) {
+		return &sourcect.Response{Status: "absent"}, nil
+	})
+	join := Joined(absent, "profile")
+	for name, facts := range map[string]*wire.TaskCurrentSourceFacts{"computer-only": nil, "absent": {Snapshot: "{}", NowMillis: "0"}} {
+		if got, read, err := join(ctx, facts, grant); err != nil || got != nil || read != nil {
+			t.Fatal(name, got, read, err)
+		}
+	}
+	// A refused derivation is never joined as an absent source.
+	if got, read, err := join(ctx, &wire.TaskCurrentSourceFacts{Snapshot: "{}", NowMillis: "-0"}, grant); err != task.ErrUnavailable || got != nil || read != nil {
+		t.Fatal("refused facts were joined", got, read, err)
+	}
+	// The resolver's answer is joined under this grant and for this profile.
+	source, _ := publicationFixture()
+	raw, err := json.Marshal(map[string]any{"status": "available", "source": source, "read": map[string]string{"threadId": "thread", "turnId": "turn"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answer sourcect.Response
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		t.Fatal(err)
+	}
+	available := resolverFunc(func(context.Context, sourcect.Request) (*sourcect.Response, error) { return &answer, nil })
+	got, read, err := Joined(available, "profile")(ctx, &wire.TaskCurrentSourceFacts{Snapshot: "{}", NowMillis: "0"}, grant)
+	if err != nil || got == nil || got.Binding.ProfileID != "profile" || read == nil || *read != (peer.TaskPublicationRead{ThreadID: "thread", TurnID: "turn"}) {
+		t.Fatal(got, read, err)
+	}
+	grant.Generation = 8
+	if got, read, err := Joined(available, "profile")(ctx, &wire.TaskCurrentSourceFacts{Snapshot: "{}", NowMillis: "0"}, grant); err != task.ErrUnavailable || got != nil || read != nil {
+		t.Fatal("crossed grant joined", got, read, err)
 	}
 }

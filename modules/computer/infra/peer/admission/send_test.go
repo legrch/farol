@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	peerport "github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 func TestChatSendNeverInspectsWithoutALiveDispatch(t *testing.T) {
@@ -20,7 +20,7 @@ func TestChatSendNeverInspectsWithoutALiveDispatch(t *testing.T) {
 	}
 	var nilPeer *ChatSend
 	for _, current := range []*ChatSend{peer, nilPeer, {}} {
-		requireFailure(t, current.WithCurrent(context.Background(), func(*port.TaskBinding) error {
+		requireFailure(t, current.WithCurrent(context.Background(), func(*peerport.TaskBinding) error {
 			t.Fatal("missing dispatch was inspected")
 			return nil
 		}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")

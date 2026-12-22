@@ -11,7 +11,8 @@ import (
 	"time"
 
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	admissioncontract "github.com/legrch/farol/modules/task/contracts/admission"
 	task "github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
@@ -19,18 +20,18 @@ import (
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
 
-func selection(epoch uint64, turn string) port.CurrentBinding {
-	return port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: epoch, ParticipantID: "coding-participant", TurnID: turn}
+func selection(epoch uint64, turn string) task.CurrentBinding {
+	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: epoch, ParticipantID: "coding-participant", TurnID: turn}
 }
 func ownedService(t *testing.T, r *taskrepo.Route, a *fakeAuthority, f *fakeProvider, d *fakeDelivery) *Service {
 	t.Helper()
-	s, err := NewOwned(r, a, map[task.Provider]port.Provider{a.binding.Provider: f}, d, intent.Fingerprint, providerclient.NewProgress)
+	s, err := NewOwned(r, a, map[task.Provider]client.Provider{a.binding.Provider: f}, d, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
-func ownerRoute(t *testing.T, j port.AdmissionJournal) (*taskrepo.Owner, *taskrepo.Route) {
+func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*taskrepo.Owner, *taskrepo.Route) {
 	t.Helper()
 	o, err := taskrepo.New(j, "task-1")
 	if err != nil {
@@ -42,9 +43,9 @@ func ownerRoute(t *testing.T, j port.AdmissionJournal) (*taskrepo.Owner, *taskre
 	}
 	return o, r
 }
-func current(r port.CurrentTaskAdmission) (*port.CurrentBinding, error) {
-	var out *port.CurrentBinding
-	err := r.WithCurrent(ctx, func(b *port.CurrentBinding) error {
+func current(r repo.CurrentTaskAdmission) (*task.CurrentBinding, error) {
+	var out *task.CurrentBinding
+	err := r.WithCurrent(ctx, func(b *task.CurrentBinding) error {
 		if b != nil {
 			copy := *b
 			out = &copy
@@ -53,7 +54,7 @@ func current(r port.CurrentTaskAdmission) (*port.CurrentBinding, error) {
 	})
 	return out, err
 }
-func requireAbsent(t *testing.T, r port.CurrentTaskAdmission, unavailable bool) {
+func requireAbsent(t *testing.T, r repo.CurrentTaskAdmission, unavailable bool) {
 	t.Helper()
 	b, err := current(r)
 	if b != nil || (unavailable && !errors.Is(err, task.ErrUnavailable)) || (!unavailable && err != nil) {
@@ -93,7 +94,7 @@ type blockedJournal struct {
 	revokeEntered, revokeRelease chan struct{}
 }
 
-func (j *blockedJournal) Admit(c context.Context, i task.Intent, v uint64, next task.Task) (*port.Admission, error) {
+func (j *blockedJournal) Admit(c context.Context, i task.Intent, v uint64, next task.Task) (*repo.Admission, error) {
 	if j.admit {
 		close(j.entered)
 		<-j.release
@@ -107,7 +108,7 @@ func (j *blockedJournal) Finish(c context.Context, id string, receipt task.Recei
 	}
 	return j.fakeJournal.Finish(c, id, receipt, next)
 }
-func (j *blockedJournal) Invalidate(c context.Context, before port.Snapshot) error {
+func (j *blockedJournal) Invalidate(c context.Context, before repo.Snapshot) error {
 	if j.invalidate {
 		close(j.revokeEntered)
 		<-j.revokeRelease
@@ -419,7 +420,7 @@ func TestPrelaunchRevokeAndUnownedConstructorCannotIssueAdmission(t *testing.T) 
 	}
 	requireAbsent(t, r, true)
 	_, other := ownerRoute(t, journal())
-	s := newService(other, a, map[task.Provider]port.Provider{task.Codex: f}, d)
+	s := newService(other, a, map[task.Provider]client.Provider{task.Codex: f}, d)
 	_, _ = s.Create(ctx, request(task.Codex))
 	if f.calls != 0 {
 		t.Fatal("unowned service used owning journal")
@@ -458,8 +459,8 @@ func ExampleNewOwned() {
 	o, _ := taskrepo.New(j, "task-1")
 	r, _ := o.Select(selection(1, "initiating-turn"))
 	a := &fakeAuthority{binding: binding(task.Codex)}
-	f := &fakeProvider{caps: task.Capabilities{Create: true}, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Running}, observation: port.Observation{Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Completed, Result: "final"}}
-	s, _ := NewOwned(r, a, map[task.Provider]port.Provider{task.Codex: f}, nil, intent.Fingerprint, providerclient.NewProgress)
+	f := &fakeProvider{caps: task.Capabilities{Create: true}, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Running}, observation: client.Observation{Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Completed, Result: "final"}}
+	s, _ := NewOwned(r, a, map[task.Provider]client.Provider{task.Codex: f}, nil, intent.Fingerprint, providerclient.NewProgress)
 	controller, _ := admissioncap.New(r, r.Selection())
 	contract := admissioncontract.New(controller)
 	show := func() {
@@ -485,13 +486,13 @@ type inspectionJournal struct {
 	forbidReads bool
 }
 
-func (j *inspectionJournal) Read(c context.Context, id string) (*port.Snapshot, error) {
+func (j *inspectionJournal) Read(c context.Context, id string) (*repo.Snapshot, error) {
 	if j.forbidReads {
 		return nil, task.ErrUnavailable
 	}
 	return j.fakeJournal.Read(c, id)
 }
-func (j *inspectionJournal) Lookup(c context.Context, id string) (*port.Operation, error) {
+func (j *inspectionJournal) Lookup(c context.Context, id string) (*repo.Operation, error) {
 	if j.forbidReads {
 		return nil, task.ErrUnavailable
 	}
@@ -508,7 +509,7 @@ func TestCurrentInspectionDoesNotUseJournalAndSerializesRevoke(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- r.WithCurrent(ctx, func(b *port.CurrentBinding) error {
+		done <- r.WithCurrent(ctx, func(b *task.CurrentBinding) error {
 			if b == nil {
 				return task.ErrState
 			}
@@ -552,10 +553,10 @@ func TestLostTerminalPublicationClosesCurrentAdmission(t *testing.T) {
 
 type corruptAdmissionJournal struct {
 	*fakeJournal
-	change func(*port.Admission)
+	change func(*repo.Admission)
 }
 
-func (j *corruptAdmissionJournal) Admit(c context.Context, i task.Intent, v uint64, next task.Task) (*port.Admission, error) {
+func (j *corruptAdmissionJournal) Admit(c context.Context, i task.Intent, v uint64, next task.Task) (*repo.Admission, error) {
 	out, err := j.fakeJournal.Admit(c, i, v, next)
 	if err == nil {
 		j.change(out)
@@ -565,13 +566,13 @@ func (j *corruptAdmissionJournal) Admit(c context.Context, i task.Intent, v uint
 func TestMalformedPersistenceAcknowledgementCannotAdmitProviderEffect(t *testing.T) {
 	for _, test := range []struct {
 		name   string
-		change func(*port.Admission)
+		change func(*repo.Admission)
 	}{
-		{"task", func(a *port.Admission) { a.Snapshot.Task.ID = "different-task" }},
-		{"binding", func(a *port.Admission) { a.Snapshot.Task.Binding.Model = "different-model" }},
-		{"pending", func(a *port.Admission) { a.Snapshot.Pending = "" }},
-		{"revision", func(a *port.Admission) { a.Snapshot.Revision = 0 }},
-		{"settled", func(a *port.Admission) { a.Operation.Settled = true }},
+		{"task", func(a *repo.Admission) { a.Snapshot.Task.ID = "different-task" }},
+		{"binding", func(a *repo.Admission) { a.Snapshot.Task.Binding.Model = "different-model" }},
+		{"pending", func(a *repo.Admission) { a.Snapshot.Pending = "" }},
+		{"revision", func(a *repo.Admission) { a.Snapshot.Revision = 0 }},
+		{"settled", func(a *repo.Admission) { a.Operation.Settled = true }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, j, a, f, d := setup(task.Codex)

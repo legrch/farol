@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -22,7 +22,7 @@ type OpenExecutionCommand struct {
 	Owner                              Owner
 	Valid                              func(string) bool
 	Confirm, Authority                 func(context.Context) error
-	Repository                         port.SelfTestRepository
+	Repository                         repo.SelfTestRepository
 	Steps                              Steps
 	Origin                             any
 	Invalid, Unavailable               func() error

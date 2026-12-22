@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	port "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 )
 
@@ -72,16 +72,16 @@ type heldObservation struct {
 	poisoned   error
 }
 
-var _ port.HeldObservation = (*heldObservation)(nil)
+var _ client.HeldObservation = (*heldObservation)(nil)
 
 type Holder struct{}
 
-var _ port.Holder = (*Holder)(nil)
+var _ client.ObservationHolder = (*Holder)(nil)
 
 // NewHolder has no boot, RPC, settings or grant registration.
 func NewHolder() *Holder { return &Holder{} }
 
-func hold(ctx context.Context, path string, ops retainedNativeOperations) (_ port.HeldObservation, err error) {
+func hold(ctx context.Context, path string, ops retainedNativeOperations) (_ client.HeldObservation, err error) {
 	if err = cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -187,7 +187,7 @@ func (h *heldObservation) Requalify(ctx context.Context) error {
 		// Only a classified cancellation may leave the holder reusable.
 		// If a native race/refusal and cancellation coincide, the observed
 		// unsafe result must remain an irreversible fence.
-		var f *port.Failure
+		var f *identity.Failure
 		if !errors.As(err, &f) || f.Code != "WORKSPACE_REQUEST_CANCELLED" {
 			h.poisoned = err
 		}

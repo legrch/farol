@@ -7,7 +7,8 @@ import (
 	"encoding/json"
 	"sort"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
 
@@ -20,11 +21,11 @@ type Failure struct{ Code string }
 func (f *Failure) Error() string { return f.Code }
 
 type Service struct {
-	decoder port.TaskCurrentSettingsDecoder
-	policy  port.TaskSettingsPolicyIdentityResolver
+	decoder client.TaskCurrentSettingsDecoder
+	policy  capability.TaskSettingsPolicyIdentityResolver
 }
 
-func New(decoder port.TaskCurrentSettingsDecoder, policy port.TaskSettingsPolicyIdentityResolver) *Service {
+func New(decoder client.TaskCurrentSettingsDecoder, policy capability.TaskSettingsPolicyIdentityResolver) *Service {
 	return &Service{decoder: decoder, policy: policy}
 }
 
@@ -88,16 +89,16 @@ func (s *Service) Compare(ctx context.Context, query CompareQuery) (*CompareResu
 
 type projection struct {
 	Status                         string
-	Policy                         port.TaskSettingsPolicyIdentity
-	NativeHosts                    port.TaskCurrentNativeHosts
+	Policy                         capability.TaskSettingsPolicyIdentity
+	NativeHosts                    client.TaskCurrentNativeHosts
 	ComputerID, ComputerGeneration string
 	SelectedWorkspaceID            *string
 	Unique                         bool
-	Workspaces                     []port.TaskCurrentWorkspace
-	Setup                          port.TaskCurrentSetup
+	Workspaces                     []client.TaskCurrentWorkspace
+	Setup                          client.TaskCurrentSetup
 }
 
-func (s *Service) project(f port.TaskCurrentSettingsFacts) (projection, error) {
+func (s *Service) project(f client.TaskCurrentSettingsFacts) (projection, error) {
 	if f.Status == "settings-invalid" {
 		return projection{Status: f.Status}, nil
 	}
@@ -109,11 +110,11 @@ func (s *Service) project(f port.TaskCurrentSettingsFacts) (projection, error) {
 		return projection{}, &Failure{Code: Unavailable}
 	}
 	switch identity.Kind {
-	case port.TaskSettingsPolicyValid:
+	case capability.TaskSettingsPolicyValid:
 		if !digest.Valid(identity.SHA256) {
 			return projection{}, &Failure{Code: Unavailable}
 		}
-	case port.TaskSettingsPolicyMissing, port.TaskSettingsPolicyInvalid:
+	case capability.TaskSettingsPolicyMissing, capability.TaskSettingsPolicyInvalid:
 		if identity.SHA256 != "" {
 			return projection{}, &Failure{Code: Unavailable}
 		}
@@ -122,8 +123,8 @@ func (s *Service) project(f port.TaskCurrentSettingsFacts) (projection, error) {
 	}
 	out := projection{Status: f.Status, Policy: identity, ComputerID: f.Computer.ComputerID,
 		ComputerGeneration: f.Computer.Generation, Setup: f.Setup,
-		NativeHosts: port.TaskCurrentNativeHosts{Generation: f.NativeHosts.Generation, Route: f.NativeHosts.Route},
-		Workspaces:  []port.TaskCurrentWorkspace{}}
+		NativeHosts: client.TaskCurrentNativeHosts{Generation: f.NativeHosts.Generation, Route: f.NativeHosts.Route},
+		Workspaces:  []client.TaskCurrentWorkspace{}}
 	if f.NativeHosts.Host != nil {
 		h := f.NativeHosts.Host
 		out.NativeHosts.Host = map[string]any{"executablePath": h["executablePath"],
@@ -149,7 +150,7 @@ func (s *Service) project(f port.TaskCurrentSettingsFacts) (projection, error) {
 	// All workspace values have bounded, JSON-compatible types. Sorting encoded
 	// values gives a deterministic multiset order while retaining duplicate facts.
 	type ordered struct {
-		value port.TaskCurrentWorkspace
+		value client.TaskCurrentWorkspace
 		key   string
 	}
 	items := make([]ordered, len(out.Workspaces))

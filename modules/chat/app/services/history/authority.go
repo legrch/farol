@@ -4,8 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/pkg/kernel/domain/id"
+)
+
+var (
+	errAuthorityInvalid     = errors.New("chat_history_authority_invalid")
+	errAuthorityUnavailable = errors.New("chat_history_authority_unavailable")
 )
 
 // Authority is the Chat history read authority. The inherited Desktop pipe has
@@ -22,9 +28,9 @@ import (
 // revokes all of them and every lease they issued.
 type Authority struct{ state *state }
 type state struct {
-	gate     port.Gate
+	gate     owner.Gate
 	lifetime context.Context
-	scope    port.HistoryReadScope
+	scope    capability.HistoryReadScope
 	qualify  func() error
 	closed   bool
 }
@@ -34,9 +40,9 @@ type lease struct{ owner *state }
 // adapter's physical qualification of the profile root; New runs it once and
 // every admission and inspection runs it again. The gate is dedicated to this
 // authority.
-func New(lifetime context.Context, scope port.HistoryReadScope, gate port.Gate, qualify func() error) (*Authority, error) {
+func New(lifetime context.Context, scope capability.HistoryReadScope, gate owner.Gate, qualify func() error) (*Authority, error) {
 	if lifetime == nil || lifetime.Err() != nil || !id.Valid(scope.ProfileID) || !id.Valid(scope.BackendGeneration) || !id.Valid(scope.OwnerID) || gate == nil || qualify == nil {
-		return nil, errors.New("chat_history_authority_invalid")
+		return nil, errAuthorityInvalid
 	}
 	if err := qualify(); err != nil {
 		return nil, err
@@ -46,7 +52,7 @@ func New(lifetime context.Context, scope port.HistoryReadScope, gate port.Gate, 
 
 func (a *state) current(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil || a.closed || a.lifetime.Err() != nil {
-		return errors.New("chat_history_authority_unavailable")
+		return errAuthorityUnavailable
 	}
 	// Physical qualification is an adapter operation, outside the app's pure
 	// inspection callback. The qualified profile owns its own descriptor lock.
@@ -54,13 +60,13 @@ func (a *state) current(ctx context.Context) error {
 		return err
 	}
 	if ctx.Err() != nil || a.lifetime.Err() != nil {
-		return errors.New("chat_history_authority_unavailable")
+		return errAuthorityUnavailable
 	}
 	return nil
 }
-func (h *Authority) AdmitHistoryRead(ctx context.Context) (port.HistoryReadLease, error) {
+func (h *Authority) AdmitHistoryRead(ctx context.Context) (capability.HistoryReadLease, error) {
 	if h == nil || h.state == nil {
-		return nil, errors.New("chat_history_authority_unavailable")
+		return nil, errAuthorityUnavailable
 	}
 	a := h.state
 	a.gate.Lock()
@@ -70,9 +76,9 @@ func (h *Authority) AdmitHistoryRead(ctx context.Context) (port.HistoryReadLease
 	}
 	return &lease{owner: a}, nil
 }
-func (l *lease) WithCurrent(ctx context.Context, inspect func(port.HistoryReadScope) error) error {
+func (l *lease) WithCurrent(ctx context.Context, inspect func(capability.HistoryReadScope) error) error {
 	if l == nil || l.owner == nil || inspect == nil {
-		return errors.New("chat_history_authority_invalid")
+		return errAuthorityInvalid
 	}
 	a := l.owner
 	a.gate.Lock()
@@ -97,5 +103,5 @@ func (h *Authority) Close() {
 	a.gate.Unlock()
 }
 
-var _ port.HistoryReadAuthority = (*Authority)(nil)
-var _ port.HistoryReadLease = (*lease)(nil)
+var _ capability.HistoryReadAuthority = (*Authority)(nil)
+var _ capability.HistoryReadLease = (*lease)(nil)

@@ -8,7 +8,7 @@ import {
   inspectCodexFollowupHostContract,
   inspectCodexTaskTitleHostContract,
   inspectCodexProjectTasksHostContract,
-} from "../../src/apps/desktop/codex-host-contract";
+} from "../../apps/desktop/provider/contract";
 
 const roots: string[] = [];
 

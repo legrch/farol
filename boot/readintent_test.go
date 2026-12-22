@@ -12,23 +12,22 @@ import (
 	"testing"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
-	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
-	"github.com/legrch/farol/pkg/ipc"
-
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -838,7 +837,7 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 			t.Fatal("Store failure", out, err, store.admits)
 		}
 		c, ok := computer.reads().Lookup("refused-store")
-		if !ok || c.Owner() == nil || c.Admitted() || c.Routed() || c.Activated() || computer.route != nil || !computer.rootState().Unknown() {
+		if !ok || c.Owner() == nil || c.Admitted() || c.Routed() || c.Activated() || heldRoute(computer) != nil || !computer.rootState().Unknown() {
 			t.Fatal("Chat owner not captured before the Store")
 		}
 	})
@@ -863,7 +862,7 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 		}
 		return h.ID, h.Binding
 	})
-	var installed computerport.IntentChat = shared
+	var installed computerpeer.IntentChat = shared
 	if asked != nil {
 		installed = askedChat{shared, asked}
 	}
@@ -882,23 +881,23 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 
 // askedChat puts asked around the live callback that the real Confirm calls.
 type askedChat struct {
-	computerport.IntentChat
+	computerpeer.IntentChat
 	asked func(func() bool) bool
 }
 type askedOwner struct {
-	computerport.IntentOwner
+	computerpeer.IntentOwner
 	asked func(func() bool) bool
 }
 type askedTurn struct {
-	computerport.IntentTurn
+	computerpeer.IntentTurn
 	asked func(func() bool) bool
 }
 
-func (c askedChat) Admit(ctx context.Context, binding computerport.IntentBinding, digest string) (computerport.IntentOwner, error) {
+func (c askedChat) Admit(ctx context.Context, binding computerpeer.IntentBinding, digest string) (computerpeer.IntentOwner, error) {
 	owner, err := c.IntentChat.Admit(ctx, binding, digest)
 	return askedOwner{owner, c.asked}, err
 }
-func (o askedOwner) Promote(ctx context.Context, in computerport.IntentPromotion, authorize func(context.Context, computerport.IntentSend) error) (computerport.IntentTurn, error) {
+func (o askedOwner) Promote(ctx context.Context, in computerpeer.IntentPromotion, authorize func(context.Context, computerpeer.IntentSend) error) (computerpeer.IntentTurn, error) {
 	turn, err := o.IntentOwner.Promote(ctx, in, authorize)
 	if turn == nil {
 		return nil, err
@@ -1079,7 +1078,7 @@ func TestReadIntentPromotionGivesUpOnAWriteThatNeverFinishes(t *testing.T) {
 func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	scope := chatport.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	peer := wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}
 	exchange, err := browserdesktop.New(ctx, peer)
 	if err != nil {
@@ -1323,9 +1322,9 @@ func readAccountOutcome(shape string, value any, err error) (*desktop.Outcome, e
 }
 func (s *ComputerIngress) reads() intentsvc.Fixture { return intentsvc.FixtureOf(s.intents) }
 func (s *ComputerIngress) capturedRead(a wire.ChatComputerAdmissionResponse) (intentsvc.Preview, error) {
-	return s.reads().Captured(computerport.IntentReceipt{OwnerID: a.OwnerId, SessionID: a.SessionId, TaskID: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantId, TurnID: a.TurnId, Generation: a.Generation, OperationID: a.AdmissionOperationId, StoreRevision: a.StoreRevision})
+	return s.reads().Captured(computerpeer.IntentReceipt{OwnerID: a.OwnerId, SessionID: a.SessionId, TaskID: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantId, TurnID: a.TurnId, Generation: a.Generation, OperationID: a.AdmissionOperationId, StoreRevision: a.StoreRevision})
 }
-func (s *ComputerIngress) setAccountClock(clock computerport.IntentClock) {
+func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
 	s.reads().SetApprovals(clock)
 }
 func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {

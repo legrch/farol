@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
-	"github.com/legrch/farol/modules/computer/app/port"
+	peerport "github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
 )
@@ -77,13 +77,13 @@ type control interface {
 	calls() int
 }
 type peerFixture struct {
-	peer                              port.CurrentTaskAdmission
+	peer                              peerport.CurrentTaskAdmission
 	owner                             control
 	mismatch, unsettled, cancellation error
 }
 
-func selected() port.TaskBinding {
-	return port.TaskBinding{Identity: authority.Identity{OwnerID: "owner",
+func selected() peerport.TaskBinding {
+	return peerport.TaskBinding{Identity: authority.Identity{OwnerID: "owner",
 		SessionID: "authority-session", TaskID: "selected-task", TaskEpoch: 9007199254740993},
 		ParticipantID: "participant", TurnID: "selected-turn"}
 }
@@ -125,7 +125,7 @@ func TestPublishedBindingCopiesEveryFieldUnderTheSelectedGate(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			f := peer(t, kind)
 			for range 2 {
-				err := f.peer.WithCurrent(context.Background(), func(b *port.TaskBinding) error {
+				err := f.peer.WithCurrent(context.Background(), func(b *peerport.TaskBinding) error {
 					if f.owner.mutex().TryLock() {
 						f.owner.mutex().Unlock()
 						t.Fatal("inspection escaped the source owner gate")
@@ -133,7 +133,7 @@ func TestPublishedBindingCopiesEveryFieldUnderTheSelectedGate(t *testing.T) {
 					if b == nil || *b != selected() {
 						t.Fatal("mapping lost owner/session/task/epoch/participant/turn", b)
 					}
-					*b = port.TaskBinding{}
+					*b = peerport.TaskBinding{}
 					return nil
 				})
 				if err != nil {
@@ -151,7 +151,7 @@ func TestKnownAbsenceAndUnsettledOwnerNeverReusePreviousPositive(t *testing.T) {
 	for _, kind := range []string{"chat", "task"} {
 		t.Run(kind, func(t *testing.T) {
 			f := peer(t, kind)
-			if err := f.peer.WithCurrent(context.Background(), func(b *port.TaskBinding) error {
+			if err := f.peer.WithCurrent(context.Background(), func(b *peerport.TaskBinding) error {
 				if b == nil {
 					t.Fatal("missing first fixture binding")
 				}
@@ -160,7 +160,7 @@ func TestKnownAbsenceAndUnsettledOwnerNeverReusePreviousPositive(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.owner.absent()
-			if err := f.peer.WithCurrent(context.Background(), func(b *port.TaskBinding) error {
+			if err := f.peer.WithCurrent(context.Background(), func(b *peerport.TaskBinding) error {
 				if b != nil {
 					t.Fatal("cached positive survived revocation")
 				}
@@ -169,7 +169,7 @@ func TestKnownAbsenceAndUnsettledOwnerNeverReusePreviousPositive(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.owner.fail(f.unsettled)
-			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*port.TaskBinding) error {
+			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*peerport.TaskBinding) error {
 				t.Fatal("unsettled owner became absent or positive")
 				return nil
 			}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
@@ -199,7 +199,7 @@ func TestOwnerFailuresUseExistingClosedComputerVocabulary(t *testing.T) {
 					}
 				}
 				f.owner.fail(fmt.Errorf("wrapped owner failure: %w", err))
-				requireFailure(t, f.peer.WithCurrent(context.Background(), func(*port.TaskBinding) error {
+				requireFailure(t, f.peer.WithCurrent(context.Background(), func(*peerport.TaskBinding) error {
 					t.Fatal("failed owner inspected")
 					return nil
 				}), code, source)
@@ -220,7 +220,7 @@ func TestConsumerRejectionsRemainOriginalIncludingUnknown(t *testing.T) {
 				f.owner.after(errors.New("later source failure"))
 				unknown := fmt.Errorf("retained uncertainty: %w",
 					authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"))
-				if got := f.peer.WithCurrent(context.Background(), func(*port.TaskBinding) error {
+				if got := f.peer.WithCurrent(context.Background(), func(*peerport.TaskBinding) error {
 					return unknown
 				}); got != unknown {
 					t.Fatal("original consumer unknown replaced", got)
@@ -237,7 +237,7 @@ func TestBrokenProtocolOrFailureAfterInspectionCannotBecomeSuccess(t *testing.T)
 				f := peer(t, kind)
 				f.owner.protocol(calls, true)
 				inspected := 0
-				requireFailure(t, f.peer.WithCurrent(context.Background(), func(*port.TaskBinding) error {
+				requireFailure(t, f.peer.WithCurrent(context.Background(), func(*peerport.TaskBinding) error {
 					inspected++
 					return nil
 				}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
@@ -249,7 +249,7 @@ func TestBrokenProtocolOrFailureAfterInspectionCannotBecomeSuccess(t *testing.T)
 		t.Run(kind+"/late owner failure", func(t *testing.T) {
 			f := peer(t, kind)
 			f.owner.after(errors.New("private post-inspection failure"))
-			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*port.TaskBinding) error {
+			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*peerport.TaskBinding) error {
 				return nil
 			}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 		})
@@ -269,7 +269,7 @@ func TestCancellationAndInvalidInspectionNeverAdmit(t *testing.T) {
 				if stage == "at owner entry" {
 					f.owner.onEntry(cancel)
 				}
-				requireFailure(t, f.peer.WithCurrent(ctx, func(*port.TaskBinding) error {
+				requireFailure(t, f.peer.WithCurrent(ctx, func(*peerport.TaskBinding) error {
 					if stage != "after inspection" {
 						t.Fatal("cancelled caller inspected")
 					}
@@ -282,7 +282,7 @@ func TestCancellationAndInvalidInspectionNeverAdmit(t *testing.T) {
 			})
 		}
 		f := peer(t, kind)
-		requireFailure(t, f.peer.WithCurrent(nil, func(*port.TaskBinding) error {
+		requireFailure(t, f.peer.WithCurrent(nil, func(*peerport.TaskBinding) error {
 			t.Fatal("nil context inspected")
 			return nil
 		}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
@@ -313,8 +313,8 @@ func TestProductionConstructorsRequirePublishedOwnersButCreateNoAdmission(t *tes
 	}
 	var nilChat *Chat
 	var nilTask *Task
-	for _, current := range []port.CurrentTaskAdmission{chat, task, nilChat, nilTask, &Chat{}, &Task{}} {
-		requireFailure(t, current.WithCurrent(context.Background(), func(*port.TaskBinding) error {
+	for _, current := range []peerport.CurrentTaskAdmission{chat, task, nilChat, nilTask, &Chat{}, &Task{}} {
+		requireFailure(t, current.WithCurrent(context.Background(), func(*peerport.TaskBinding) error {
 			t.Fatal("construction became positive authority")
 			return nil
 		}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")

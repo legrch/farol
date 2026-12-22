@@ -4,7 +4,13 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+)
+
+var (
+	errMutationUnknown   = errors.New("chat_computer_mutation_result_unknown")
+	errMutationUnsettled = errors.New("chat_computer_mutation_result_unsettled")
 )
 
 // MutateCommand asks for one mutation of one relay call. Verify maps the outcome
@@ -13,9 +19,9 @@ import (
 type MutateCommand struct {
 	OperationID, Handle string
 	CallID, WorkspaceID string
-	Mutation            port.RelayMutation
-	Verify              func(port.RelayOperation, port.RelayOutcome) error
-	Seal                func(string) (port.RelayReceipt, error)
+	Mutation            capability.RelayMutation
+	Verify              func(capability.RelayOperation, capability.RelayOutcome) error
+	Seal                func(string) (capability.RelayReceipt, error)
 }
 
 // MutateResult reports that the receipt Seal issued is now returnable.
@@ -36,7 +42,7 @@ func (s *Service) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	if err != nil {
 		return nil, err
 	}
-	joined, err := s.perform(ctx, selected, correlation, port.RelayInvocation{OperationID: cmd.OperationID, Binding: correlation.Binding(), CallID: cmd.CallID, WorkspaceID: cmd.WorkspaceID}, cmd.Mutation, route)
+	joined, err := s.perform(ctx, selected, correlation, capability.RelayInvocation{OperationID: cmd.OperationID, Binding: correlation.Binding(), CallID: cmd.CallID, WorkspaceID: cmd.WorkspaceID}, cmd.Mutation, route)
 	s.deps.Table.Lock()
 	if joined != nil {
 		entry.operation, entry.call, chain.route = joined.operation, joined.call, joined.route
@@ -47,7 +53,7 @@ func (s *Service) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, err
 	}
 	if joined == nil || joined.call == nil || ctx.Err() != nil {
-		return nil, errors.New("chat_computer_mutation_result_unknown")
+		return nil, errMutationUnknown
 	}
 	if err = cmd.Verify(joined.operation, joined.outcome); err != nil {
 		return nil, err
@@ -56,7 +62,7 @@ func (s *Service) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	// Publication-unknown, prepared and native-unknown stay closed without a
 	// receipt.
 	if phase, publication := joined.outcome.Published(); publication != "durable" || phase == "outcome_unknown" {
-		return nil, errors.New("chat_computer_mutation_result_unsettled")
+		return nil, errMutationUnsettled
 	}
 	receipt, err := cmd.Seal(id)
 	if err != nil {
@@ -70,17 +76,17 @@ func (s *Service) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 
 // attempt is what one mutation call reached, however far it got.
 type attempt struct {
-	operation port.RelayOperation
-	call      port.RelayCall
-	route     port.RelayRoute
-	outcome   port.RelayOutcome
+	operation capability.RelayOperation
+	call      peer.RelayCall
+	route     capability.RelayRoute
+	outcome   capability.RelayOutcome
 }
 
 // perform is the Computer join of one mutation call, distinct from the tools an
 // external caller executes. Chat intent, Computer admission, native effect,
 // terminal journal publication and the actual relay return are separate facts.
 // Nothing is returned before the Chat request is durable.
-func (s *Service) perform(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayInvocation, mutation port.RelayMutation, route port.RelayRoute) (*attempt, error) {
+func (s *Service) perform(ctx context.Context, selected peer.RelayTurn, correlation peer.RelayCorrelation, request capability.RelayInvocation, mutation capability.RelayMutation, route capability.RelayRoute) (*attempt, error) {
 	if ctx == nil || ctx.Err() != nil || selected == nil || !s.deps.ValidID(request.OperationID) || !s.deps.ValidID(request.CallID) || !s.deps.ValidID(request.WorkspaceID) || mutation == nil || !s.writable() {
 		return nil, s.deps.Invalid()
 	}

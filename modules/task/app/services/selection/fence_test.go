@@ -6,7 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -15,10 +16,10 @@ type grant struct{ generation int }
 // fenceFixture is a publication, a lease and a reader, logging every ask.
 type fenceFixture struct {
 	calls     []string
-	published port.SelectedPublication
+	published peer.SelectedPublication
 	ownerErr  error
 	leaseErr  error
-	answer    *port.SelectedThread
+	answer    *client.SelectedThread
 	readErr   error
 	during    func()
 }
@@ -29,17 +30,17 @@ func newFenceFixture() *fenceFixture {
 	sealed := binding
 	sealed.HostID = "codex"
 	return &fenceFixture{
-		published: port.SelectedPublication{Authority: grant{1}, Binding: binding, Reference: reference},
-		answer:    &port.SelectedThread{Binding: sealed, Reference: reference, Lifecycle: task.Completed, ResultEvidence: "provider_history"},
+		published: peer.SelectedPublication{Authority: grant{1}, Binding: binding, Reference: reference},
+		answer:    &client.SelectedThread{Binding: sealed, Reference: reference, Lifecycle: task.Completed, ResultEvidence: "provider_history"},
 	}
 }
 
-func (f *fenceFixture) owner(context.Context) (port.SelectedPublication, error) {
+func (f *fenceFixture) owner(context.Context) (peer.SelectedPublication, error) {
 	f.calls = append(f.calls, "owner")
 	return f.published, f.ownerErr
 }
 
-func (f *fenceFixture) ReadSelected(context.Context, bool) (*port.SelectedThread, error) {
+func (f *fenceFixture) ReadSelected(context.Context, bool) (*client.SelectedThread, error) {
 	f.calls = append(f.calls, "read")
 	if f.during != nil {
 		f.during()
@@ -47,8 +48,8 @@ func (f *fenceFixture) ReadSelected(context.Context, bool) (*port.SelectedThread
 	return f.answer, f.readErr
 }
 
-func (f *fenceFixture) lease() port.SelectedLease {
-	return port.SelectedLease{Current: func(context.Context) error {
+func (f *fenceFixture) lease() peer.SelectedLease {
+	return peer.SelectedLease{Current: func(context.Context) error {
 		f.calls = append(f.calls, "lease")
 		return f.leaseErr
 	}}
@@ -129,17 +130,17 @@ func TestFenceRefusesAChangedOwnerOrLapsedLease(t *testing.T) {
 }
 
 func TestFenceProvesNothingFromAnInconsistentAnswer(t *testing.T) {
-	for name, change := range map[string]func(*port.SelectedThread){
-		"host":             func(v *port.SelectedThread) { v.Binding.HostID = "published" },
-		"binding":          func(v *port.SelectedThread) { v.Binding.Model = "another" },
-		"thread":           func(v *port.SelectedThread) { v.Reference.ThreadID = "another" },
-		"session":          func(v *port.SelectedThread) { v.Reference.SessionID = "session" },
-		"invocation":       func(v *port.SelectedThread) { v.Reference.InvocationID = "invocation" },
-		"retained":         func(v *port.SelectedThread) { v.Retained = true },
-		"unasked-text":     func(v *port.SelectedThread) { v.Text = "result" },
-		"running-text":     func(v *port.SelectedThread) { v.Lifecycle, v.ResultEvidence, v.Text = task.Running, "", "result" },
-		"running-evidence": func(v *port.SelectedThread) { v.Lifecycle = task.Running },
-		"evidence":         func(v *port.SelectedThread) { v.ResultEvidence = "retained" },
+	for name, change := range map[string]func(*client.SelectedThread){
+		"host":             func(v *client.SelectedThread) { v.Binding.HostID = "published" },
+		"binding":          func(v *client.SelectedThread) { v.Binding.Model = "another" },
+		"thread":           func(v *client.SelectedThread) { v.Reference.ThreadID = "another" },
+		"session":          func(v *client.SelectedThread) { v.Reference.SessionID = "session" },
+		"invocation":       func(v *client.SelectedThread) { v.Reference.InvocationID = "invocation" },
+		"retained":         func(v *client.SelectedThread) { v.Retained = true },
+		"unasked-text":     func(v *client.SelectedThread) { v.Text = "result" },
+		"running-text":     func(v *client.SelectedThread) { v.Lifecycle, v.ResultEvidence, v.Text = task.Running, "", "result" },
+		"running-evidence": func(v *client.SelectedThread) { v.Lifecycle = task.Running },
+		"evidence":         func(v *client.SelectedThread) { v.ResultEvidence = "retained" },
 	} {
 		f := newFenceFixture()
 		fence := f.seal(t)

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	browserpolicy "github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/catalogue"
@@ -25,10 +25,10 @@ func browserPrepare(cache *catalogue.Cache, s selection.Scope, now uint64) (cata
 	return browserPrepareWithDigester(cache, s, now, digester{})
 }
 
-func browserPrepareWithDigester(cache *catalogue.Cache, s selection.Scope, now uint64, d port.IntentDigester) (catalogue.BrowserPrepared, error) {
-	p := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{"browser": {DefaultModel: "friendly", Models: map[string]port.ConfiguredModel{"friendly": {Model: "fixture-runtime"}}}}}
-	profiles := []port.BrowserModelProfile{{ID: "fixture-profile", Executor: "browser", RuntimeModel: "fixture-runtime", ModelID: "fixture-control", DefaultEffort: "deliberate", Efforts: []port.BrowserModelEffort{{Requested: "deliberate", Resolved: "deliberate"}}, Required: port.RequiredControls{Model: true}}}
-	return catalogue.PrepareBrowser(cache, s, now, browserpolicy.Resolver{Digests: d}, p, port.ModelRequest{}, profiles)
+func browserPrepareWithDigester(cache *catalogue.Cache, s selection.Scope, now uint64, d client.IntentDigester) (catalogue.BrowserPrepared, error) {
+	p := client.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]client.ModelHarnessPolicy{"browser": {DefaultModel: "friendly", Models: map[string]client.ConfiguredModel{"friendly": {Model: "fixture-runtime"}}}}}
+	profiles := []client.BrowserModelProfile{{ID: "fixture-profile", Executor: "browser", RuntimeModel: "fixture-runtime", ModelID: "fixture-control", DefaultEffort: "deliberate", Efforts: []client.BrowserModelEffort{{Requested: "deliberate", Resolved: "deliberate"}}, Required: selection.RequiredControls{Model: true}}}
+	return catalogue.PrepareBrowser(cache, s, now, browserpolicy.Resolver{Digests: d}, p, client.ModelRequest{}, profiles)
 }
 
 type changingDigester struct{ change func() }

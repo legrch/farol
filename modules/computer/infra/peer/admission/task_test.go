@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -65,21 +66,21 @@ func (f *workspaceFixture) observe() {
 		f.afterFirst()
 	}
 }
-func (f *workspaceFixture) Read(_ context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (f *workspaceFixture) Read(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	f.observe()
 	if r.Workspace.Root != "/work" {
 		f.t.Fatal("foreign descriptor")
 	}
-	return &port.ReadResponse{Text: "fixture rules", Bytes: 13, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+	return &store.ReadResponse{Text: "fixture rules", Bytes: 13, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 }
-func (f *workspaceFixture) List(_ context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (f *workspaceFixture) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
 	f.observe()
-	return &port.ListResponse{Binding: &port.DirectoryBinding{
+	return &store.ListResponse{Binding: &store.DirectoryBinding{
 		RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *workspaceFixture) Inspect(ctx context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+func (w *workspaceFixture) Inspect(ctx context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err

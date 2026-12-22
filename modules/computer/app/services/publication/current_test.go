@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -140,12 +140,12 @@ func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
 			h.svc.known.Approval.Capabilities = []authority.Capability{authority.List}
 			h.svc.known.Approval.Workspaces = []authority.ApprovedWorkspace{{WorkspaceID: "work", GitMetadata: &authority.GitMetadata{GitDirectory: "/work/.git"}}}
 			stored := h.svc.known.Approval.Clone()
-			h.owner = func(n int) (port.ApprovalStatus, *authority.Approval) {
+			h.owner = func(n int) (repo.ApprovalStatus, *authority.Approval) {
 				out := stored.Clone()
 				if n == 2 {
 					out = h.renewed[0].Clone()
 				}
-				return port.ApprovalStatus{Revision: uint64(3 + n), Generation: 3, ApprovalPresent: true}, &out
+				return repo.ApprovalStatus{Revision: uint64(3 + n), Generation: 3, ApprovalPresent: true}, &out
 			}
 			if _, err := h.svc.Refresh(context.Background(), RefreshCommand{}); err != nil {
 				t.Fatal(err)
@@ -174,5 +174,22 @@ func TestKnownFenceIsAbsentWithoutARecord(t *testing.T) {
 	}
 	if fence, published := (&Known{}).Fence(); !published || fence != "" {
 		t.Fatal("a record without a fence is still a record", fence, published)
+	}
+}
+
+// Identity is read from the root on each call and takes no gate, so a neighbor
+// may ask it while the root's gates are held.
+func TestIdentityReadsTheRootEachTimeWithoutAGate(t *testing.T) {
+	h := newHarness(t)
+	h.identity = repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	h.fence.Lock()
+	defer h.fence.Unlock()
+	h.state.Lock()
+	defer h.state.Unlock()
+	for _, owner := range []string{"owner", "changed"} {
+		h.identity.OwnerID = owner
+		if out, err := h.svc.Identity(context.Background(), IdentityQuery{}); err != nil || out.Identity != h.identity {
+			t.Fatal(out, err)
+		}
 	}
 }

@@ -6,15 +6,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
 )
 
-func ownerSelection() port.CurrentBinding {
-	return port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}
+func ownerSelection() task.CurrentBinding {
+	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}
 }
 
 func TestNewOwnerRefusesMissingStoreAndInvalidTaskID(t *testing.T) {
@@ -56,7 +56,7 @@ func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	}
 	reservationCurrent(t, r, true)
 	r.Fence()
-	if err := r.WithCurrent(filesystemCtx, func(*port.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+	if err := r.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal("fenced route still readable", err)
 	}
 	if err := r.WithCurrent(filesystemCtx, nil); !errors.Is(err, task.ErrUnavailable) {
@@ -64,7 +64,7 @@ func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(filesystemCtx)
 	cancel()
-	if err := r.WithCurrent(ctx, func(*port.CurrentBinding) error { return nil }); !errors.Is(err, context.Canceled) {
+	if err := r.WithCurrent(ctx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -82,6 +82,52 @@ func TestAnotherBindingCannotFenceTheActiveRoute(t *testing.T) {
 	reservationCurrent(t, active, true)
 	active.Fence()
 	reservationCurrent(t, active, false)
+}
+
+// One journal serves several tasks. When another task's operation leaves it
+// uncertain, an already admitted route stops answering positively at once, by the
+// journal's flag alone.
+func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
+	for name, fail := range map[string]func(*testing.T, *Filesystem, *filesystemMemory, *Route){
+		"unreadable": func(_ *testing.T, _ *Filesystem, m *filesystemMemory, other *Route) {
+			m.data = []byte("{")
+			_, _ = other.Lookup(filesystemCtx, "missing")
+		},
+		"uncertain": func(_ *testing.T, _ *Filesystem, m *filesystemMemory, other *Route) {
+			m.uncertain = true
+			_, _ = other.Lookup(filesystemCtx, "missing")
+		},
+		"closed": func(t *testing.T, j *Filesystem, _ *filesystemMemory, _ *Route) {
+			if err := j.Close(); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			j, m := filesystemFixture(t)
+			_, active, _, _ := reservationOwner(t, j)
+			reservationCurrent(t, active, true)
+			selection := ownerSelection()
+			selection.TaskID = "other"
+			o, err := New(j, "other")
+			if err != nil {
+				t.Fatal(err)
+			}
+			other, err := o.Select(selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fail(t, j, m, other)
+			if !j.Fenced() {
+				t.Fatal("the shared journal is not fenced")
+			}
+			reads, called := m.reads, false
+			err = active.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { called = true; return nil })
+			if err != task.ErrUnavailable || called || m.reads != reads {
+				t.Fatal("an uncertain journal still admits", err, called, m.reads-reads)
+			}
+		})
+	}
 }
 
 // blockingParent parks the last parent recheck of a Create, the one between the
@@ -106,7 +152,7 @@ type countingProvider struct {
 	sent *int
 }
 
-func (p countingProvider) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p countingProvider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	*p.sent++
 	return p.filesystemProvider.Dispatch(ctx, d, progress)
 }
@@ -136,7 +182,7 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 			r, _ := o.Select(ownerSelection())
 			authority := &blockingParent{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, entered: make(chan struct{}), release: make(chan struct{})}
 			sent := 0
-			providers := map[task.Provider]port.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
+			providers := map[task.Provider]client.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
 			service, err := tasksvc.NewOwned(r, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
@@ -148,7 +194,7 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 			done := make(chan answer, 1)
 			go func() {
 				out, err := service.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
-					Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
+					Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
 					Parent:    task.Parent{ThreadID: "parent", TurnID: "turn"}})
 				done <- answer{out, err}
 			}()
@@ -255,7 +301,7 @@ type cancellingProvider struct {
 func (cancellingProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Cancel: true}, nil
 }
-func (p cancellingProvider) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p cancellingProvider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if d.Intent.Action != task.Cancel {
 		return p.filesystemProvider.Dispatch(ctx, d, progress)
 	}
@@ -305,7 +351,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			if _, err := x.s.Status(expired, tasksvc.StatusQuery{TaskID: "task"}); err == nil {
 				t.Error("expired read answered")
 			}
-			if err := x.r.WithCurrent(filesystemCtx, func(*port.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+			if err := x.r.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
 				t.Error("expired read did not fence the route", err)
 			}
 		}, sent: true},
@@ -322,13 +368,13 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			r, _ := o.Select(ownerSelection())
 			authority := &cancelWait{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}}
 			cancels := 0
-			providers := map[task.Provider]port.Provider{task.Codex: cancellingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &cancels}}
+			providers := map[task.Provider]client.Provider{task.Codex: cancellingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &cancels}}
 			service, err := tasksvc.NewOwned(r, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := service.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "keep running",
-				Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
+				Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
 				Parent:    task.Parent{ThreadID: "parent", TurnID: "turn"}}); err != nil {
 				t.Fatal(err)
 			}
@@ -368,7 +414,7 @@ func TestSendableReturnsWhileTheGateIsHeld(t *testing.T) {
 	held, release, checked := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	holder := make(chan error, 1)
 	go func() {
-		holder <- r.WithCurrent(filesystemCtx, func(*port.CurrentBinding) error {
+		holder <- r.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error {
 			close(held)
 			<-release
 			return nil

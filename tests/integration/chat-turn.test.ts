@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ActivityRecord } from "../../src/modules/chat/app/port/activity-recorder";
-import type { ClientEvent } from "../../src/modules/chat/app/port/event-publisher";
+import type { ActivityRecord } from "../../src/modules/chat/app/port/recorder";
+import type { ClientEvent } from "../../src/modules/chat/app/port/events";
 import type {
   ChatProvider,
   ProviderEvent,

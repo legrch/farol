@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -274,8 +274,8 @@ func newFixture(t *testing.T) (*Client, *pipeFixture) {
 	})
 	return c, f
 }
-func dispatch(s Selection, id string) port.Dispatch {
-	return port.Dispatch{Intent: task.Intent{OperationID: id, TaskID: "task-exact", Digest: strings.Repeat("d", 64), Action: task.Create, Binding: s.Binding, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}, Message: "source-only bounded request"}
+func dispatch(s Selection, id string) clientport.Dispatch {
+	return clientport.Dispatch{Intent: task.Intent{OperationID: id, TaskID: "task-exact", Digest: strings.Repeat("d", 64), Action: task.Create, Binding: s.Binding, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}, Message: "source-only bounded request"}
 }
 func completeRef() task.Reference {
 	return task.Reference{ThreadID: "thread-exact", TurnID: "turn-exact"}

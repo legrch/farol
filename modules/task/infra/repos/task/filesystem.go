@@ -5,7 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -47,7 +47,7 @@ func (j *Filesystem) damaged() (*filesystemImage, error) {
 	return nil, task.ErrUnknown
 }
 
-var _ port.AdmissionJournal = (*Filesystem)(nil)
+var _ repo.AdmissionJournal = (*Filesystem)(nil)
 
 // OpenFilesystem takes one exclusive lease of the approved root. Existing
 // partial publication is inspected without repair; a valid canonical image may
@@ -153,7 +153,7 @@ func (j *Filesystem) update(ctx context.Context, change func(*filesystemImage) (
 	}
 	return nil
 }
-func (j *Filesystem) Lookup(ctx context.Context, id string) (*port.Operation, error) {
+func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !task.ID(id) {
@@ -172,7 +172,7 @@ func (j *Filesystem) Lookup(ctx context.Context, id string) (*port.Operation, er
 	}
 	return &op, nil
 }
-func (j *Filesystem) Read(ctx context.Context, id string) (*port.Snapshot, error) {
+func (j *Filesystem) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !task.ID(id) {
@@ -191,7 +191,7 @@ func (j *Filesystem) Read(ctx context.Context, id string) (*port.Snapshot, error
 	}
 	return &snapshot, nil
 }
-func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*port.Admission, error) {
+func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	image, err := j.load(ctx)
@@ -202,9 +202,9 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 		if op.Intent != i {
 			return nil, task.ErrConflict
 		}
-		return &port.Admission{Operation: op, Snapshot: image.Tasks[i.TaskID]}, nil
+		return &repo.Admission{Operation: op, Snapshot: image.Tasks[i.TaskID]}, nil
 	}
-	var admitted *port.Admission
+	var admitted *repo.Admission
 	err = j.update(ctx, func(image *filesystemImage) (bool, error) {
 		if !filesystemIntent(i) || prepared.ID != i.TaskID || prepared.Binding != i.Binding || prepared.Parent != i.Parent || prepared.Admission.Binding != i.Admission {
 			return false, task.ErrInvalid
@@ -213,7 +213,7 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 			if op.Intent != i {
 				return false, task.ErrConflict
 			}
-			admitted = &port.Admission{Operation: op, Snapshot: image.Tasks[i.TaskID]}
+			admitted = &repo.Admission{Operation: op, Snapshot: image.Tasks[i.TaskID]}
 			return false, nil
 		}
 		if len(image.Operations) >= filesystemMaxOperations {
@@ -247,11 +247,11 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 		if err := filesystemWorkflowCapacity(image, i); err != nil {
 			return false, err
 		}
-		op := port.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+		op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 		before.Task, before.Pending = prepared, i.OperationID
 		before.Revision++
 		image.Tasks[i.TaskID], image.Operations[i.OperationID] = before, op
-		admitted = &port.Admission{Operation: op, Snapshot: before, Claimed: true}
+		admitted = &repo.Admission{Operation: op, Snapshot: before, Claimed: true}
 		return true, nil
 	})
 	if err != nil {
@@ -305,7 +305,7 @@ func (j *Filesystem) Finish(ctx context.Context, id string, receipt task.Receipt
 		return true, nil
 	})
 }
-func (j *Filesystem) Observe(ctx context.Context, before port.Snapshot, next task.Task) error {
+func (j *Filesystem) Observe(ctx context.Context, before repo.Snapshot, next task.Task) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
@@ -343,7 +343,7 @@ func (j *Filesystem) Observe(ctx context.Context, before port.Snapshot, next tas
 		return true, nil
 	})
 }
-func (j *Filesystem) Invalidate(ctx context.Context, before port.Snapshot) error {
+func (j *Filesystem) Invalidate(ctx context.Context, before repo.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {

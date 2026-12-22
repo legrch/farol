@@ -8,8 +8,8 @@ import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 import {
   createQuitDrain,
   type QuitDrainReceipt,
-} from "../../src/apps/desktop/quit-drain";
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
+} from "../../apps/desktop/quit/drain";
+import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle";
 import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/runtime";
 
 // Record only the actual native handle; the production spawn still executes.

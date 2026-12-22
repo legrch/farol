@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
 func TestRecorderOpensTheOwnerOrRefuses(t *testing.T) {
@@ -17,10 +17,10 @@ func TestRecorderOpensTheOwnerOrRefuses(t *testing.T) {
 		t.Fatal("an open store refused", err)
 	}
 	step, err := owner.ObserveTerminal(context.Background(), terminal(p, d))
-	if err != nil || step == nil || m.head.Record.Stage != port.HandoffAcknowledged {
+	if err != nil || step == nil || m.head.Record.Stage != handoff.Acknowledged {
 		t.Fatal("the terminal was not held back as provisional", err)
 	}
-	if head, err := step.Finalize(context.Background()); err != nil || head.Record.Stage != port.HandoffTerminated || head.Digest != m.head.Digest {
+	if head, err := step.Finalize(context.Background()); err != nil || head.Record.Stage != handoff.Terminated || head.Digest != m.head.Digest {
 		t.Fatal("acknowledged publication not terminated", err)
 	}
 	if step, err := owner.ObserveTerminal(context.Background(), terminal(p, d)); step != nil || err != Refused {

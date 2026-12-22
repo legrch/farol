@@ -6,9 +6,9 @@ package selftest
 import (
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	mutationdomain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // Failure classifies one self-test effect's error: whether it is an
@@ -18,14 +18,14 @@ func Failure(err error) error {
 	if err == nil {
 		return nil
 	}
-	out := &port.SelfTestFailure{Unsettled: mutationct.Unsettled(err)}
+	out := &mutationdomain.SelfTestFailure{Unsettled: mutationct.Unsettled(err)}
 	var mutation *mutationct.Failure
 	if errors.As(err, &mutation) && mutation != nil {
-		out.Mutation = &port.SelfTestCode{Code: mutation.Code, Retry: mutation.Retry}
+		out.Mutation = &mutationdomain.SelfTestCode{Code: mutation.Code, Retry: mutation.Retry}
 	}
 	var workspace *workspacect.Failure
 	if errors.As(err, &workspace) && workspace != nil {
-		out.Workspace = &port.SelfTestCode{Code: workspace.Code, Retry: workspace.Retry}
+		out.Workspace = &mutationdomain.SelfTestCode{Code: workspace.Code, Retry: workspace.Retry}
 	}
 	return out
 }

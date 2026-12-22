@@ -6,13 +6,13 @@ import {
   type ExclusionRestrictionSource,
   type ParticipantAuthority,
   type WorkspaceRestrictionSource,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 
 // How a path denial reports the provenance of the restriction that denied
 // it. `deriveTaskGrant` and `narrowTaskGrant` never produce "unknown", so
 // the participants here are built by hand, the way an authority
 // reconstructed from an external record is (see
-// `codex-agent-workspace-probe.ts`'s `participant()`).
+// `task/probe.ts`'s `participant()`).
 
 function participant(
   input: Readonly<{

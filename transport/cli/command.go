@@ -22,6 +22,18 @@ type Command struct {
 	Run  func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int
 }
 
+// Defer is the command of one module constructor whose dependencies are built
+// only when it runs: each run asks root for them and builds the command over
+// them. The name stays the constructor's own; it is read from a command over
+// zero dependencies, which is never run, so a constructor must do no more than
+// capture them.
+func Defer[D any](command func(D) Command, root func() D) Command {
+	var none D
+	return Command{Name: command(none).Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		return command(root()).Run(args, in, out, diagnostics)
+	}}
+}
+
 // Table is an immutable set of commands selected by an exact first argument.
 // Its zero value matches nothing.
 type Table struct {

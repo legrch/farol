@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // CPU-only canonical fixtures and callback sequencing, not native lock/profile
@@ -25,9 +26,9 @@ func TestClosedInspectionPureLifecycleClassification(t *testing.T) {
 			case "empty-successor":
 				r.Incarnations = []string{"old", scope.BackendGeneration}
 			case "admitted":
-				r.Writes, accept = []port.JournalWrite{admissionWrite(t)}, false
+				r.Writes, accept = []repo.JournalWrite{admissionWrite(t)}, false
 			case "retirement":
-				r.Retirement = &port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+				r.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 				accept = false
 			case "unknown":
 				r, accept = inspectionUnknownRecord(t), false
@@ -46,7 +47,7 @@ func TestClosedInspectionPureLifecycleClassification(t *testing.T) {
 				if observed.Incarnations[0] != r.Incarnations[0] {
 					t.Fatal("metadata aliases canonical projection")
 				}
-				if _, ok := any(got).(port.CleanRetirement); ok {
+				if _, ok := any(got).(repo.CleanRetirement); ok {
 					t.Fatal("diagnostic became retirement proof")
 				}
 			} else if !errors.Is(err, Refused) {
@@ -123,7 +124,7 @@ func TestClosedInspectionPureLifecycleCallbackAndInput(t *testing.T) {
 
 func interruptedRetirementPureRecord() record {
 	r := inspectionEmptyRecord()
-	r.Retirement = &port.RetirementWrite{Scope: r.Scope, Root: r.Root, Revision: 1, Turns: []port.RetirementTurn{}}
+	r.Retirement = &journal.RetirementWrite{Scope: r.Scope, Root: r.Root, Revision: 1, Turns: []journal.RetirementTurn{}}
 	return r
 }
 
@@ -137,7 +138,7 @@ func TestInterruptedRetirementPureLifecycleExactWriteAndCopy(t *testing.T) {
 		}
 		raw := inspectionEncode(t, r)
 		got, err := interruptedRetirementInspectionMetadata(raw, inspectionFixtureRoot(), scope, inspectionLimits)
-		if err != nil || got.Scope != scope || got.Root != fixtureRoot || got.SnapshotDigest != sha256.Sum256(raw) || got.Version != version || got.Revision != 1 || got.Retirement == nil || !port.SameRetirement(*got.Retirement, *r.Retirement) {
+		if err != nil || got.Scope != scope || got.Root != fixtureRoot || got.SnapshotDigest != sha256.Sum256(raw) || got.Version != version || got.Revision != 1 || got.Retirement == nil || !journal.SameRetirement(*got.Retirement, *r.Retirement) {
 			t.Fatal("exact retired metadata differs", got, err)
 		}
 		observed, err := inspectRecord(raw, inspectionFixtureRoot(), inspectionLimits)
@@ -147,26 +148,26 @@ func TestInterruptedRetirementPureLifecycleExactWriteAndCopy(t *testing.T) {
 		if _, err := closedInspectionMetadata(observed, scope); !errors.Is(err, Refused) {
 			t.Fatal("retirement broadened ordinary closed inspection", err)
 		}
-		before := port.CopyRetirement(*got.Retirement)
+		before := journal.CopyRetirement(*got.Retirement)
 		l := &ClosedLease{value: got, verify: func() error { return nil }, close: func() error { return nil }}
 		v, err := l.Observation()
 		if err != nil {
 			t.Fatal(err)
 		}
 		v.Retirement.Scope.BackendGeneration = "changed"
-		v.Retirement.Turns = append(v.Retirement.Turns, port.RetirementTurn{})
+		v.Retirement.Turns = append(v.Retirement.Turns, journal.RetirementTurn{})
 		v.Incarnations[0] = "changed"
 		again, err := l.Observation()
-		if err != nil || !port.SameRetirement(*again.Retirement, before) || !reflect.DeepEqual(again.Incarnations, got.Incarnations) || again.Retirement == got.Retirement {
+		if err != nil || !journal.SameRetirement(*again.Retirement, before) || !reflect.DeepEqual(again.Incarnations, got.Incarnations) || again.Retirement == got.Retirement {
 			t.Fatal("lease observation aliases retained retirement", err)
 		}
 		if err := closedInspectionCallback(context.Background(), got, func() error { return nil }, func(v ClosedInspection) error {
 			v.Retirement.Root.Inode++
 			return nil
-		}); err != nil || !port.SameRetirement(*got.Retirement, before) {
+		}); err != nil || !journal.SameRetirement(*got.Retirement, before) {
 			t.Fatal("callback aliases retained retirement", err)
 		}
-		if _, ok := any(got).(port.CleanRetirement); ok {
+		if _, ok := any(got).(repo.CleanRetirement); ok {
 			t.Fatal("inspection manufactured CleanRetirement")
 		}
 		data, err := json.Marshal(got)
@@ -190,7 +191,7 @@ func TestInterruptedRetirementPureLifecycleRefusals(t *testing.T) {
 				r.Retirement = nil
 			case "admitted":
 				r = inspectionEmptyRecord()
-				r.Writes = []port.JournalWrite{admissionWrite(t)}
+				r.Writes = []repo.JournalWrite{admissionWrite(t)}
 			case "unknown":
 				r = inspectionUnknownRecord(t)
 			case "scope":
@@ -208,7 +209,7 @@ func TestInterruptedRetirementPureLifecycleRefusals(t *testing.T) {
 			case "nil-turns":
 				r.Retirement.Turns = nil
 			case "nonempty-retirement":
-				r.Retirement.Turns = []port.RetirementTurn{{}}
+				r.Retirement.Turns = []journal.RetirementTurn{{}}
 			}
 			raw, err := json.Marshal(r)
 			if err != nil {

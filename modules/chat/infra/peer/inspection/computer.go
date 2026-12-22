@@ -7,7 +7,8 @@ package inspection
 import (
 	"context"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	computer "github.com/legrch/farol/modules/computer/contracts/inspection"
 )
 
@@ -25,26 +26,26 @@ type contract interface {
 
 type Peer struct{ computer contract }
 
-var _ chatport.ComputerInspection = (*Peer)(nil)
+var _ peer.ComputerInspection = (*Peer)(nil)
 
 func New(owner *computer.Contract) *Peer { return &Peer{computer: owner} }
 
-func (p *Peer) InspectAccess(ctx context.Context, root string, binding chatport.ComputerAccessBinding, expected [32]byte, visit func(chatport.ComputerAccessInspection) error) error {
+func (p *Peer) InspectAccess(ctx context.Context, root string, binding recovery.ComputerAccessBinding, expected [32]byte, visit func(recovery.ComputerAccessInspection) error) error {
 	var visitor func(computer.AccessInspection) error
 	if visit != nil {
 		visitor = func(v computer.AccessInspection) error {
-			return visit(chatport.ComputerAccessInspection{Binding: chatport.ComputerAccessBinding{ProfileID: v.Binding.ProfileID, OwnerID: v.Binding.OwnerID, ComputerID: v.Binding.ComputerID}, Digest: v.Digest, Status: chatport.ComputerAccessStatus{Revision: v.Status.Revision, Generation: v.Status.Generation, ApprovalPresent: v.Status.ApprovalPresent}})
+			return visit(recovery.ComputerAccessInspection{Binding: recovery.ComputerAccessBinding{ProfileID: v.Binding.ProfileID, OwnerID: v.Binding.OwnerID, ComputerID: v.Binding.ComputerID}, Digest: v.Digest, Status: recovery.ComputerAccessStatus{Revision: v.Status.Revision, Generation: v.Status.Generation, ApprovalPresent: v.Status.ApprovalPresent}})
 		}
 	}
 	_, err := p.computer.InspectAccess(ctx, computer.InspectAccessRequest{Root: root, Binding: computer.AccessBinding{ProfileID: binding.ProfileID, OwnerID: binding.OwnerID, ComputerID: binding.ComputerID}, Expected: expected, Visit: visitor})
 	return err
 }
 
-func (p *Peer) InspectSettled(ctx context.Context, root chatport.ComputerRoot, selection chatport.ComputerSelection, expected []chatport.ComputerSettledRecord, visit func(chatport.ComputerSettledInspection) error) error {
+func (p *Peer) InspectSettled(ctx context.Context, root recovery.ComputerRoot, selection peer.ComputerSelection, expected []recovery.ComputerSettledRecord, visit func(recovery.ComputerSettledInspection) error) error {
 	var visitor func(computer.SettledInspection) error
 	if visit != nil {
 		visitor = func(v computer.SettledInspection) error {
-			out := chatport.ComputerSettledInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
+			out := recovery.ComputerSettledInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
 			for i, r := range v.Retained {
 				out.Retained[i] = chatRetained(r)
 			}
@@ -55,11 +56,11 @@ func (p *Peer) InspectSettled(ctx context.Context, root chatport.ComputerRoot, s
 	return err
 }
 
-func (p *Peer) InspectInterrupted(ctx context.Context, root chatport.ComputerRoot, selection chatport.ComputerSelection, expected []chatport.ComputerSettledRecord, visit func(chatport.ComputerInterruptedInspection) error) error {
+func (p *Peer) InspectInterrupted(ctx context.Context, root recovery.ComputerRoot, selection peer.ComputerSelection, expected []recovery.ComputerSettledRecord, visit func(recovery.ComputerInterruptedInspection) error) error {
 	var visitor func(computer.InterruptedInspection) error
 	if visit != nil {
 		visitor = func(v computer.InterruptedInspection) error {
-			out := chatport.ComputerInterruptedInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
+			out := recovery.ComputerInterruptedInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
 			for i, r := range v.Retained {
 				out.Retained[i] = chatRetained(r)
 			}
@@ -70,11 +71,11 @@ func (p *Peer) InspectInterrupted(ctx context.Context, root chatport.ComputerRoo
 	return err
 }
 
-func (p *Peer) InspectPreserved(ctx context.Context, root chatport.ComputerRoot, selection chatport.ComputerSelection, expected []chatport.ComputerPreservedRecord, beforeBootSession string, visit func(chatport.ComputerPreservedInspection) error) error {
+func (p *Peer) InspectPreserved(ctx context.Context, root recovery.ComputerRoot, selection peer.ComputerSelection, expected []recovery.ComputerPreservedRecord, beforeBootSession string, visit func(recovery.ComputerPreservedInspection) error) error {
 	var visitor func(computer.PreservedInspection) error
 	if visit != nil {
 		visitor = func(v computer.PreservedInspection) error {
-			return visit(chatport.ComputerPreservedInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode, Retained: chatRetainedList(v.Retained), ReservedProcesses: v.ReservedProcesses})
+			return visit(recovery.ComputerPreservedInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode, Retained: chatRetainedList(v.Retained), ReservedProcesses: v.ReservedProcesses})
 		}
 	}
 	var records []computer.PreservedRecord
@@ -88,7 +89,7 @@ func (p *Peer) InspectPreserved(ctx context.Context, root chatport.ComputerRoot,
 	return err
 }
 
-func (p *Peer) InspectClosedEmpty(ctx context.Context, root chatport.ComputerRoot, visit func(chatport.ComputerEmptyInspection) error) error {
+func (p *Peer) InspectClosedEmpty(ctx context.Context, root recovery.ComputerRoot, visit func(recovery.ComputerEmptyInspection) error) error {
 	var visitor func(computer.EmptyInspection) error
 	if visit != nil {
 		visitor = func(v computer.EmptyInspection) error { return visit(chatEmpty(v)) }
@@ -97,11 +98,11 @@ func (p *Peer) InspectClosedEmpty(ctx context.Context, root chatport.ComputerRoo
 	return err
 }
 
-func (p *Peer) InspectOwner(ctx context.Context, root chatport.ComputerRoot, selection chatport.ComputerSelection, expected []chatport.ComputerOwnerRecord, visit func(chatport.ComputerOwnerInspection) error) error {
+func (p *Peer) InspectOwner(ctx context.Context, root recovery.ComputerRoot, selection peer.ComputerSelection, expected []recovery.ComputerOwnerRecord, visit func(recovery.ComputerOwnerInspection) error) error {
 	var visitor func(computer.OwnerInspection) error
 	if visit != nil {
 		visitor = func(v computer.OwnerInspection) error {
-			return visit(chatport.ComputerOwnerInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode, Retained: chatRetainedList(v.Retained)})
+			return visit(recovery.ComputerOwnerInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode, Retained: chatRetainedList(v.Retained)})
 		}
 	}
 	var records []computer.OwnerRecord
@@ -115,7 +116,7 @@ func (p *Peer) InspectOwner(ctx context.Context, root chatport.ComputerRoot, sel
 	return err
 }
 
-func (p *Peer) InspectEmpty(ctx context.Context, root chatport.ComputerRoot) (*chatport.ComputerEmptyInspection, error) {
+func (p *Peer) InspectEmpty(ctx context.Context, root recovery.ComputerRoot) (*recovery.ComputerEmptyInspection, error) {
 	result, err := p.computer.InspectEmpty(ctx, computer.InspectEmptyRequest{Root: computerRoot(root)})
 	if err != nil {
 		return nil, err
@@ -124,27 +125,27 @@ func (p *Peer) InspectEmpty(ctx context.Context, root chatport.ComputerRoot) (*c
 	return &out, nil
 }
 
-func computerRoot(r chatport.ComputerRoot) computer.Root {
+func computerRoot(r recovery.ComputerRoot) computer.Root {
 	return computer.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
 }
 
-func chatRoot(r computer.Root) chatport.ComputerRoot {
-	return chatport.ComputerRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
+func chatRoot(r computer.Root) recovery.ComputerRoot {
+	return recovery.ComputerRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
 }
 
-func computerSelection(s chatport.ComputerSelection) computer.Selection {
+func computerSelection(s peer.ComputerSelection) computer.Selection {
 	return computer.Selection{OwnerID: s.OwnerID, ProfileID: s.ProfileID, ComputerID: s.ComputerID}
 }
 
-func computerIdentity(i chatport.ComputerMutationIdentity) computer.Identity {
+func computerIdentity(i recovery.ComputerMutationIdentity) computer.Identity {
 	return computer.Identity{OperationID: i.OperationID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch, ParticipantID: i.ParticipantID, Scope: i.Scope, ProfileID: i.ProfileID, ComputerID: i.ComputerID}
 }
 
-func chatIdentity(i computer.Identity) chatport.ComputerMutationIdentity {
-	return chatport.ComputerMutationIdentity{OperationID: i.OperationID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch, ParticipantID: i.ParticipantID, Scope: i.Scope, ProfileID: i.ProfileID, ComputerID: i.ComputerID}
+func chatIdentity(i computer.Identity) recovery.ComputerMutationIdentity {
+	return recovery.ComputerMutationIdentity{OperationID: i.OperationID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch, ParticipantID: i.ParticipantID, Scope: i.Scope, ProfileID: i.ProfileID, ComputerID: i.ComputerID}
 }
 
-func computerBinding(b chatport.ComputerMutationBinding) computer.Binding {
+func computerBinding(b recovery.ComputerMutationBinding) computer.Binding {
 	c, s := b.Connector, b.Scratch
 	return computer.Binding{Identity: computerIdentity(b.Identity), WorkspaceID: b.WorkspaceID, RequestDigest: b.RequestDigest, ComputerGeneration: b.ComputerGeneration, RelativePath: b.RelativePath,
 		Connector: computer.ConnectorOrigin{BuildID: c.BuildID, BackendGeneration: c.BackendGeneration, RuntimeID: c.RuntimeID, ConnectorGeneration: c.ConnectorGeneration, SessionID: c.SessionID, TaskID: c.TaskID, ParticipantID: c.ParticipantID, TurnID: c.TurnID, CallID: c.CallID, TaskEpoch: c.TaskEpoch, Generation: c.Generation, Operation: c.Operation},
@@ -152,7 +153,7 @@ func computerBinding(b chatport.ComputerMutationBinding) computer.Binding {
 }
 
 // A nil selection stays nil so each store keeps its own empty-set refusal.
-func settledRecords(expected []chatport.ComputerSettledRecord) []computer.SettledRecord {
+func settledRecords(expected []recovery.ComputerSettledRecord) []computer.SettledRecord {
 	if expected == nil {
 		return nil
 	}
@@ -163,21 +164,21 @@ func settledRecords(expected []chatport.ComputerSettledRecord) []computer.Settle
 	return out
 }
 
-func chatRetained(r computer.RetainedRecord) chatport.ComputerRetainedRecord {
-	return chatport.ComputerRetainedRecord{Key: r.Key, SHA256: r.SHA256, Identity: chatIdentity(r.Identity)}
+func chatRetained(r computer.RetainedRecord) recovery.ComputerRetainedRecord {
+	return recovery.ComputerRetainedRecord{Key: r.Key, SHA256: r.SHA256, Identity: chatIdentity(r.Identity)}
 }
 
-func chatRetainedList(records []computer.RetainedRecord) []chatport.ComputerRetainedRecord {
+func chatRetainedList(records []computer.RetainedRecord) []recovery.ComputerRetainedRecord {
 	if records == nil {
 		return nil
 	}
-	out := make([]chatport.ComputerRetainedRecord, len(records))
+	out := make([]recovery.ComputerRetainedRecord, len(records))
 	for i, r := range records {
 		out[i] = chatRetained(r)
 	}
 	return out
 }
 
-func chatEmpty(v computer.EmptyInspection) chatport.ComputerEmptyInspection {
-	return chatport.ComputerEmptyInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
+func chatEmpty(v computer.EmptyInspection) recovery.ComputerEmptyInspection {
+	return recovery.ComputerEmptyInspection{Root: chatRoot(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
 }

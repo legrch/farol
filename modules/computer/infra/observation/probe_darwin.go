@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	port "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 	"golang.org/x/sys/unix"
 )
@@ -55,7 +55,7 @@ func (darwinOperations) stat(fd int) (fileIdentity, error) {
 
 // Hold retains the original descriptor chain for future read-only requalification.
 // No approval, settings update, native tool, or authorization is performed.
-func (*Holder) Hold(ctx context.Context, path string) (port.HeldObservation, error) {
+func (*Holder) Hold(ctx context.Context, path string) (client.HeldObservation, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

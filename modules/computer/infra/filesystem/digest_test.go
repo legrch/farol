@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -17,13 +17,13 @@ func TestMutationDigestJSONStringifyUnicodeControlsAndOrderedEdits(t *testing.T)
 		{mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "a", NewText: "b"}, {OldText: "c", NewText: "d"}}}, "38da363f85bf46f1e30e222c4ac408fc9adfd33ba26ca95591ba3aaa03421033"},
 	}
 	for _, c := range cases {
-		got, err := (Digester{}).Digest(port.MutationDigestInput{WorkspaceID: "work", Operation: c.op})
+		got, err := (Digester{}).Digest(client.MutationDigestInput{WorkspaceID: "work", Operation: c.op})
 		if err != nil || got != c.want {
 			t.Fatalf("got %s %v; want %s", got, err, c.want)
 		}
 	}
 	op := mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "c", NewText: "d"}, {OldText: "a", NewText: "b"}}}
-	got, err := (Digester{}).Digest(port.MutationDigestInput{WorkspaceID: "work", Operation: op})
+	got, err := (Digester{}).Digest(client.MutationDigestInput{WorkspaceID: "work", Operation: op})
 	if err != nil || got == cases[1].want {
 		t.Fatal("lost edit order")
 	}
@@ -35,7 +35,7 @@ func TestScratchDigestBindsOriginalDirectoryIdentity(t *testing.T) {
 		RootIdentity: mutation.DirectoryIdentity{Device: "7", Inode: "42"}, ExpectedInventory: mutation.EmptyScratchInventory}
 	digest := func(workspace string, b mutation.ScratchBinding) string {
 		t.Helper()
-		got, err := (Digester{}).Digest(port.MutationDigestInput{WorkspaceID: workspace, Operation: mutation.Scratch{Binding: b}})
+		got, err := (Digester{}).Digest(client.MutationDigestInput{WorkspaceID: workspace, Operation: mutation.Scratch{Binding: b}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func TestRemoveDigestBindsWorkspacePathAndPreimage(t *testing.T) {
 	op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
 	digest := func(workspace string, op mutation.Remove) string {
 		t.Helper()
-		got, err := (Digester{}).Digest(port.MutationDigestInput{WorkspaceID: workspace, Operation: op})
+		got, err := (Digester{}).Digest(client.MutationDigestInput{WorkspaceID: workspace, Operation: op})
 		if err != nil {
 			t.Fatal(err)
 		}

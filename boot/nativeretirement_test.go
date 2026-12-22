@@ -23,10 +23,15 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
@@ -40,14 +45,14 @@ import (
 // recordNativeTerminal runs the composed terminal record under its former boot
 // name and signature; the native fixtures record their terminal facts with it.
 func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.CoreTerminalObservation, acknowledge func(wire.CoreRetirementAcknowledged) error) error {
-	var reply func(chatport.RecoveryAcknowledgement) error
+	var reply func(store.RecoveryAcknowledgement) error
 	if acknowledge != nil {
-		reply = func(a chatport.RecoveryAcknowledgement) error {
+		reply = func(a store.RecoveryAcknowledgement) error {
 			return acknowledge(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
 		}
 	}
-	_, err := chatInspection().Record(ctx, chatinspection.RecordCommand{Profile: chatport.RecoveryProfile(profile), Acknowledge: reply,
-		Observation: chatport.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
+	_, err := chatInspection().Record(ctx, chatinspection.RecordCommand{Profile: recovery.RecoveryProfile(profile), Acknowledge: reply,
+		Observation: capability.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
 			HostLifetimeID: in.HostLifetimeId, ChildLaunchID: in.ChildLaunchId, ExitCode: in.ExitCode, Signal: in.Signal, Forced: in.Forced}})
 	return err
 }
@@ -412,7 +417,7 @@ func terminalHead(t *testing.T, launch NativeLaunch, generation string) handoffr
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, chat), chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation})
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, chat), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation})
 	if err != nil {
 		t.Fatal("terminated head unavailable", err)
 	}
@@ -490,7 +495,7 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 				requireHandoffNames(t, launch, 3, "")
 				head := terminalHead(t, launch, exact.BackendGeneration)
 				terminal := head.Head.Record.Terminal
-				if head.HeadStage != chatport.HandoffTerminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != chatport.HandoffGracefulStop || terminal.Kind != chatport.HandoffNormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
+				if head.HeadStage != handoff.Terminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != handoff.GracefulStop || terminal.Kind != handoff.NormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
 					t.Fatal("terminal record not durable as observed", head.HeadStage)
 				}
 				replay := runTerminalCommand(t, launch, exact, "pipe", 0)
@@ -567,14 +572,14 @@ func terminalEntered() {
 
 type stoppingRecorders struct{ chathandoff.Recorder }
 
-func (r stoppingRecorders) Open(store chatport.HandoffStore) (chatport.HandoffRecorder, error) {
+func (r stoppingRecorders) Open(store repo.HandoffStore) (capability.HandoffRecorder, error) {
 	recorder, err := r.Recorder.Open(store)
 	return stoppingRecorder{recorder}, err
 }
 
-type stoppingRecorder struct{ chatport.HandoffRecorder }
+type stoppingRecorder struct{ capability.HandoffRecorder }
 
-func (stoppingRecorder) ObserveTerminal(context.Context, chatport.HandoffTerminal) (chatport.HandoffPreparation, error) {
+func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal) (repo.HandoffPreparation, error) {
 	terminalEntered()
 	return nil, chathandoff.Refused
 }
@@ -601,7 +606,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 	case "before-reply":
 		record := dependencies.Record
 		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordCommand) (*chatinspection.RecordResult, error) {
-			cmd.Acknowledge = func(chatport.RecoveryAcknowledgement) error { terminalEntered(); return io.ErrClosedPipe }
+			cmd.Acknowledge = func(store.RecoveryAcknowledgement) error { terminalEntered(); return io.ErrClosedPipe }
 			return record(ctx, cmd)
 		}
 	case "before-commit":
@@ -913,7 +918,7 @@ func requireTerminalUnknown(t *testing.T, launch NativeLaunch, observation wire.
 		qualified.Close()
 		t.Fatal(err)
 	}
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, root), chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, root), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
 	if lease != nil {
 		lease.Close()
 	}

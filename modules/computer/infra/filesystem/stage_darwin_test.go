@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -75,7 +76,7 @@ func TestNativeStagedScratchPublicationAndRefusal(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			guards, checks := 0, 0
-			r := port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Operation: op, BeforePublish: func(context.Context) error {
+			r := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Operation: op, BeforePublish: func(context.Context) error {
 				checks++
 				if (name == "cancel_before_mkdir" && checks == 1) || (name == "cancel_after_mkdir" && checks == 2) {
 					cancel()

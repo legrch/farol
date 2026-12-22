@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -23,13 +23,13 @@ func (f currentFunc) WithCurrent(ctx context.Context, cb func(*authority.Approva
 
 type nativeFixture struct {
 	calls int
-	list  func(context.Context, port.ListRequest) (*port.ListResponse, error)
+	list  func(context.Context, store.ListRequest) (*store.ListResponse, error)
 }
 
-func (n *nativeFixture) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (n *nativeFixture) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 	panic("owner list must never read")
 }
-func (n *nativeFixture) List(ctx context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (n *nativeFixture) List(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
 	n.calls++
 	return n.list(ctx, r)
 }
@@ -53,8 +53,8 @@ func newFixture() *fixture {
 		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: now.Add(time.Hour),
 	}}
-	f.native = &nativeFixture{list: func(_ context.Context, r port.ListRequest) (*port.ListResponse, error) {
-		return &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
+	f.native = &nativeFixture{list: func(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
+		return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
 	}}
 	f.service = New(currentFunc(func(_ context.Context, cb func(*authority.Approval) error) error {
 		f.currentCalls++

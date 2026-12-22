@@ -4,7 +4,7 @@ import (
 	"context"
 
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/infra/peer/admission"
 )
 
@@ -22,7 +22,7 @@ type current struct {
 
 // NewAdmission is the port view of a captured current-turn owner, nil without
 // one.
-func NewAdmission(actual *chatct.Current, unavailable func() error) port.RelayAdmission {
+func NewAdmission(actual *chatct.Current, unavailable func() error) peer.RelayAdmission {
 	if actual == nil {
 		return nil
 	}
@@ -31,7 +31,7 @@ func NewAdmission(actual *chatct.Current, unavailable func() error) port.RelayAd
 
 // Check returns the Chat owner's own failure unchanged; a turn that is absent or
 // is another one is unavailable.
-func (c *current) Check(ctx context.Context, expected port.IntentBinding) error {
+func (c *current) Check(ctx context.Context, expected peer.IntentBinding) error {
 	return c.owner.WithCurrent(ctx, func(v *chatct.TaskBinding) error {
 		if v == nil || v.OwnerID != expected.OwnerID || v.SessionID != expected.SessionID || v.TaskID != expected.TaskID || v.TaskEpoch != expected.TaskEpoch || v.ParticipantID != expected.ParticipantID || v.TurnID != expected.TurnID {
 			return c.unavailable()
@@ -40,7 +40,7 @@ func (c *current) Check(ctx context.Context, expected port.IntentBinding) error 
 	})
 }
 
-func (c *current) Guard() (port.CurrentTaskAdmission, error) {
+func (c *current) Guard() (peer.CurrentTaskAdmission, error) {
 	guard, err := admission.NewChat(c.source)
 	if err != nil {
 		return nil, err

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/services/inference"
 	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -12,11 +12,11 @@ import (
 
 func TestOwnersOpenTheServiceOverTheGivenPortsOnce(t *testing.T) {
 	// A refused composition is a nil owner, never a typed nil an adapter calls.
-	if owner, err := (inference.Owners{}).Open(chatport.InferenceOptions{}); owner != nil || err != domaininference.Invalid {
+	if owner, err := (inference.Owners{}).Open(capability.InferenceOptions{}); owner != nil || err != domaininference.Invalid {
 		t.Fatalf("empty options opened %v, %v", owner, err)
 	}
 	f := newFixture(t)
-	owner, err := (inference.Owners{}).Open(chatport.InferenceOptions{Clock: f.c, Deadline: controlledDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
+	owner, err := (inference.Owners{}).Open(capability.InferenceOptions{Clock: f.c, Deadline: controlledDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
 	if err != nil || owner == nil {
 		t.Fatal(err)
 	}

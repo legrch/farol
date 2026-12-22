@@ -6,6 +6,10 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/app/services/session"
@@ -30,27 +34,27 @@ type Dependencies struct {
 	// ingress operation ID in its one claim set.
 	Publications *publication.Service
 	Claims       func(string) error
-	Identify     func() port.ConnectorIdentity
-	Native       func() port.Workspace
+	Identify     func() client.ConnectorIdentity
+	Native       func() store.Workspace
 	// Status is the Access Store's current approval generation.
 	Status func(context.Context) (uint64, bool, error)
 	// Authority takes the Settings authority of one publication.
-	Authority func(context.Context, domain.Publication) (port.CurrentOwnerApproval, error)
+	Authority func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error)
 	// Writer is the root's mutation owner and Shell the selected shell
 	// producer, nil when none was composed.
 	Writer func() Writer
-	Shell  func() port.ShellSelection
+	Shell  func() capability.ShellSelection
 	// Reads adds the socket methods of one slot another module owns, with the
 	// selection the Open reports. It runs under the connector owner's current
 	// publication and nil adds nothing.
 	Reads func(*Slot) (map[string]desktop.Method, *domain.CodexRead)
 
-	Journal      port.ConnectorJournal
+	Journal      repo.ConnectorJournal
 	Clock        port.Clock
-	Dial         func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (port.ConnectorTransport, error)
-	Admission    port.Admission
-	OriginalStop port.OriginalStopValidator
-	Restriction  port.StopRestriction
+	Dial         func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (client.ConnectorTransport, error)
+	Admission    client.Admission
+	OriginalStop repo.OriginalStopValidator
+	Restriction  repo.StopRestriction
 	// AuditFilter is selected by trusted composition only; nil makes audit
 	// text unavailable.
 	AuditFilter processsvc.AuditScalarFilter
@@ -97,7 +101,7 @@ func (c *Connector) Claim(operation string) error { return c.Claims(operation) }
 
 // Resumable reports whether the journal can resume a released participant.
 func (c *Connector) Resumable() bool {
-	_, resumable := c.Journal.(port.ConnectorResumer)
+	_, resumable := c.Journal.(repo.ConnectorResumer)
 	return resumable
 }
 
@@ -128,10 +132,10 @@ func (c *Connector) WithApproval(ctx context.Context, publication domain.Publica
 }
 
 // Identity is the root identity as it is now.
-func (c *Connector) Identity() port.ConnectorIdentity { return c.Identify() }
+func (c *Connector) Identity() client.ConnectorIdentity { return c.Identify() }
 
 // Ledger is the composed mutation ledger of this root.
-func (c *Connector) Ledger() port.ConnectorLedger {
+func (c *Connector) Ledger() repo.ConnectorLedger {
 	w := c.writer()
 	if w.Records == nil || !w.Joined {
 		return nil
@@ -142,9 +146,9 @@ func (c *Connector) Ledger() port.ConnectorLedger {
 // Composition: the shared mutation owner preserves approved write access.
 // Shell requires an independently selected producer for the supported native
 // build. A ledger of another root refuses every Open.
-func (c *Connector) Composition() port.ConnectorComposition {
+func (c *Connector) Composition() client.ConnectorComposition {
 	w := c.writer()
-	return port.ConnectorComposition{Write: w.Records != nil, Shell: c.Shell() != nil && w.Records != nil,
+	return client.ConnectorComposition{Write: w.Records != nil, Shell: c.Shell() != nil && w.Records != nil,
 		Foreign: w.Records != nil && !w.Joined}
 }
 

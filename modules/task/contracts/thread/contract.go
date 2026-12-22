@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -72,14 +72,24 @@ func Classify(err error) *Failure {
 	return &Failure{Code: code}
 }
 
+// selected is what this contract asks of the owning Task read service.
+type selected interface {
+	Read(context.Context, selection.ReadQuery) (*selection.ReadResult, error)
+}
+
 // Contract publishes the owning Task read service; it adds no lifecycle.
-type Contract struct{ service *selection.Service }
+type Contract struct{ service selected }
 
 // New publishes service. A nil service refuses every read as unavailable.
-func New(service *selection.Service) *Contract { return &Contract{service: service} }
+func New(service selected) *Contract { return &Contract{service: service} }
 
 func (c *Contract) Read(ctx context.Context, request Request) (*Response, error) {
-	result, err := c.service.Read(ctx, selection.ReadQuery{IncludeResult: request.IncludeResult})
+	service := c.service
+	if service == nil {
+		// The nil service owns the refusal of an absent selection.
+		service = (*selection.Service)(nil)
+	}
+	result, err := service.Read(ctx, selection.ReadQuery{IncludeResult: request.IncludeResult})
 	if err != nil {
 		return nil, Classify(err)
 	}
@@ -89,7 +99,7 @@ func (c *Contract) Read(ctx context.Context, request Request) (*Response, error)
 	return response(result.Thread), nil
 }
 
-func response(t port.SelectedThread) *Response {
+func response(t client.SelectedThread) *Response {
 	root := func(r task.Root) control.Root {
 		return control.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}

@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
-import * as desktop from "../../src/apps/desktop/promotion-lease.ts";
+import * as desktop from "../../apps/desktop/update/lease.ts";
 import * as tooling from "../../tooling/promotion-lease.mjs";
 import {
   acquirePromotionLease,

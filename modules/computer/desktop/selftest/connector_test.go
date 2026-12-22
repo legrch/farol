@@ -4,7 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -26,11 +27,11 @@ func (s *slotFake) Attached() bool                  { return s.attached }
 func (s *slotFake) Publication() domain.Publication { return s.publication }
 func (s *slotFake) Execution() domain.Execution     { return s.execution }
 func (s *slotFake) Binding() domain.Binding         { return domain.Binding{} }
-func (s *slotFake) Host() port.ConnectorHost        { return port.ConnectorHost{} }
+func (s *slotFake) Host() repo.ConnectorHost        { return repo.ConnectorHost{} }
 func (s *slotFake) Sealed() authority.Approval      { return authority.Approval{} }
 func (s *slotFake) Routed() bool                    { return s.attached }
 func (s *slotFake) Ready() bool                     { return s.present }
-func (s *slotFake) Admit(context.Context, authority.Capability) (port.Execution, error) {
+func (s *slotFake) Admit(context.Context, authority.Capability) (capability.Execution, error) {
 	return nil, nil
 }
 func (s *slotFake) Current(context.Context, func(bool) error) error { return nil }

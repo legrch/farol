@@ -3,7 +3,7 @@ package connector
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 )
@@ -23,7 +23,7 @@ type Sessions interface {
 // session service decides every step.
 type Host struct {
 	Sessions Sessions
-	Home     port.ConnectorHome
+	Home     client.ConnectorHome
 }
 
 // CurrentStopBinding captures the active original Go connector before C7

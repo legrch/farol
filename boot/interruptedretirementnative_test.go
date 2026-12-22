@@ -13,8 +13,8 @@ import (
 	"reflect"
 	"testing"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -72,7 +72,7 @@ func TestNativeInterruptedRetirementPreparation(t *testing.T) {
 				}
 			}
 			calls := 0
-			_, err = prepareEmptyRecovery(context.Background(), in, func(publication chatport.HandoffPublication) error {
+			_, err = prepareEmptyRecovery(context.Background(), in, func(publication domainhandoff.Publication) error {
 				calls++
 				if publication.HandoffID == in.Interrupted.OriginalHandoffID || publication.Binding.ChatRoot == in.Selection.Current.ChatRoot {
 					t.Fatal("original retirement reused")
@@ -97,7 +97,7 @@ func TestNativeInterruptedRetirementPreparation(t *testing.T) {
 				if err != nil || !equalEmptyRecoveryFiles(before, after) {
 					t.Fatal("old ACK/absence/bytes changed", err)
 				}
-				if _, err := prepareEmptyRecovery(context.Background(), in, func(chatport.HandoffPublication) error { t.Fatal("replayed new ACK"); return nil }); err == nil {
+				if _, err := prepareEmptyRecovery(context.Background(), in, func(domainhandoff.Publication) error { t.Fatal("replayed new ACK"); return nil }); err == nil {
 					t.Fatal("replay accepted")
 				}
 			} else if scenario == "lost-new-ACK" || scenario == "late-archive-change" {

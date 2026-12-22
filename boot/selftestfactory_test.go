@@ -6,6 +6,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -86,11 +87,11 @@ func (s *computerConnector) reservedSelfTest(slot *connectordesktop.Slot, worksp
 	return s.selfTest(slot).Reserved(workspace, operation, publication)
 }
 
-func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, slot *connectordesktop.Slot, workspace string) ([]port.SelfTestMarkerHistoryEntry, error) {
+func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, slot *connectordesktop.Slot, workspace string) ([]computerrepo.SelfTestMarkerHistoryEntry, error) {
 	return s.selfTest(slot).Markers(ctx, workspace)
 }
 
-func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *connectordesktop.Slot, workspace string) ([]port.SelfTestHistoryEntry, error) {
+func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *connectordesktop.Slot, workspace string) ([]computerrepo.SelfTestHistoryEntry, error) {
 	return s.selfTest(slot).History(ctx, workspace)
 }
 

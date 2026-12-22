@@ -9,13 +9,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
-type knownRetirement struct{ receipt port.RetirementReceipt }
+type knownRetirement struct{ receipt journal.RetirementReceipt }
 
-func (k knownRetirement) WithRetirement(_ context.Context, inspect func(*port.RetirementReceipt) error) error {
+func (k knownRetirement) WithRetirement(_ context.Context, inspect func(*journal.RetirementReceipt) error) error {
 	r := k.receipt
 	return inspect(&r)
 }
@@ -37,7 +37,7 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 	limits := Limits{Bytes: 1048576, Records: 4096}
 
 	refused := &Opening{Root: root, Limits: limits}
-	if err := refused.Succeed(ctx, port.JournalScope{ProfileID: "profile", BackendGeneration: "two"}, nil); !errors.Is(err, Invalid) || refused.Journal != nil {
+	if err := refused.Succeed(ctx, journal.Scope{ProfileID: "profile", BackendGeneration: "two"}, nil); !errors.Is(err, Invalid) || refused.Journal != nil {
 		t.Fatal("succeeded without proof", err)
 	}
 
@@ -45,11 +45,11 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 	if err := first.Create(ctx); err != nil || first.Journal == nil {
 		t.Fatal("create", err)
 	}
-	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "one"}
+	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "one"}
 	if _, err := first.Journal.OpenFresh(ctx, scope); err != nil {
 		t.Fatal(err)
 	}
-	receipt, err := first.Journal.Retire(ctx, port.RetirementWrite{Scope: scope, Root: root.identity(), Revision: 1, Turns: []port.RetirementTurn{}})
+	receipt, err := first.Journal.Retire(ctx, journal.RetirementWrite{Scope: scope, Root: root.identity(), Revision: 1, Turns: []journal.RetirementTurn{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 	if err := second.Create(ctx); err == nil || second.Journal != nil {
 		t.Fatal("created over a claimed journal", err)
 	}
-	next := port.JournalScope{ProfileID: "profile", BackendGeneration: "two"}
+	next := journal.Scope{ProfileID: "profile", BackendGeneration: "two"}
 	if err := second.Succeed(ctx, next, knownRetirement{*receipt}); err != nil || second.Journal == nil {
 		t.Fatal("succeed", err)
 	}

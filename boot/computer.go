@@ -11,6 +11,11 @@ import (
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	continuitysvc "github.com/legrch/farol/modules/computer/app/services/continuity"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
@@ -21,6 +26,7 @@ import (
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
+	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -56,7 +62,7 @@ import (
 // publication service, which owns the fence, the uncertainty, the retirement,
 // the publication record and the attached renewal they guard (see its lock
 // order). The read intent service takes the same instances for the previews and
-// consumed Task and Turn IDs; boot borrows them for the route it still keeps.
+// consumed Task and Turn IDs; the connector's route holder takes the state lock.
 type ComputerIngress struct {
 	effects            sync.Mutex   // serializes publication/admission IO, never current guards
 	approvalProjection sync.RWMutex // joins acknowledged time-only Store changes with Settings
@@ -65,6 +71,8 @@ type ComputerIngress struct {
 		mu sync.Mutex // the activation fence
 	}
 	root *publication.Service
+	// published is the one contract a neighbor reads root through.
+	published *publicationct.Contract
 	// The interface keeps the root joins testable at the native storage
 	// boundary. Public construction still takes the concrete qualified Store;
 	// it cannot select a weaker authority owner.
@@ -73,24 +81,24 @@ type ComputerIngress struct {
 	checkOwner          *connectorsvc.ConnectionCheckOwner
 	continuityOwner     *continuitysvc.Service
 	intents             *intentsvc.Service // read intents over the root's gates
-	native              computerport.Workspace
+	native              computerstore.Workspace
 	clock               computerport.Clock
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *operationsvc.Service // claim set of this lifetime over mu
-	route               *connectordesktop.Route
+	route               *connectordesktop.Holder
 	taskCurrentSource   taskpublication.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
 	mutations *settingsdesktop.Owner
-	processes computerport.ShellSelection
+	processes computercapability.ShellSelection
 	codexRead *delegation.HostRead
 }
 
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
 // Settings queries use a real current publication, independently of that Chat
 // membership.
-func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native computerport.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
+func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native computerstore.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
 	if err := settingsdesktop.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -99,10 +107,11 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 		return nil, workspacect.StoreUnavailable()
 	}
 	s := &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
-	s.root, err = computerRoot(s)
+	root, err := computerRoot(s)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
+	s.bind(root)
 	s.intents, err = computerIntents(s)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
@@ -113,6 +122,13 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 		return nil, err
 	}
 	return s, nil
+}
+
+// bind gives the root its publication service, the contract over it and the
+// holder of its admitted route.
+func (s *ComputerIngress) bind(service *publication.Service) {
+	s.root, s.published = service, publicationct.New(service)
+	s.route = connectordesktop.NewHolder(&s.mu, publication.Borrow(service).Unknown)
 }
 
 // computerRoot builds the root's publication service over the root's lock
@@ -151,8 +167,8 @@ func (s *ComputerIngress) claim(operation string) error {
 }
 
 // publicationIdentity is the root identity a publication belongs to.
-func (s *ComputerIngress) publicationIdentity() computerport.PublicationIdentity {
-	return computerport.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
+func (s *ComputerIngress) publicationIdentity() computerrepo.PublicationIdentity {
+	return computerrepo.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
 }
 
 // publicationClock is the root's clock, or the Store's when none was
@@ -169,13 +185,6 @@ func (s *ComputerIngress) held(q publication.HeldQuery) publication.HeldResult {
 		return publication.HeldResult{}
 	}
 	return *out
-}
-
-// withCurrent runs inspect over the current root state under guard.mu, then
-// mu.
-func (s *ComputerIngress) withCurrent(inspect func(publication.Current) error) error {
-	_, err := s.root.WithCurrent(context.Background(), publication.WithCurrentQuery{Inspect: inspect})
-	return err
 }
 
 // refreshCurrentApproval refreshes the attached renewal, or the owner's own
@@ -238,16 +247,16 @@ func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
 
 // intentRoute selects the native route of one admission; Install publishes it
 // inside the admission's commit.
-func (s *ComputerIngress) intentRoute(current computerport.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computerport.IntentRoute, error) {
+func (s *ComputerIngress) intentRoute(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
 	route, err := connectordesktop.NewRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, accessrepo.Clock{})
 	if err != nil {
-		return computerport.IntentRoute{}, err
+		return computercapability.IntentRoute{}, err
 	}
-	return computerport.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route = route }}, nil
+	return computercapability.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route.Install(route) }}, nil
 }
 
 // relayRoute selects the native route of one Chat attachment.
-func (s *ComputerIngress) relayRoute(current computerport.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computerport.RelayRoute, error) {
+func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.RelayRoute, error) {
 	route, err := connectordesktop.NewRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, s.publicationClock())
 	if err != nil {
 		return nil, err
@@ -259,15 +268,9 @@ func (s *ComputerIngress) intentDesktop() *intentdesktop.Adapter {
 	return intentdesktop.ForOwner(s.intents, connectordesktop.PublicationFromWire, intentCatalogue)
 }
 
-func (s *ComputerIngress) selectedRoute() (*connectordesktop.Route, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return connectordesktop.Usable(s.held(publication.HeldQuery{State: true}).Unknown, s.route)
-}
-
 // settingsMutations composes the Settings mutation owner of this root over a
 // qualified exclusive journal/native owner.
-func settingsMutations(computer *ComputerIngress, writes computerport.RelayMutations) (*settingsdesktop.Owner, error) {
+func settingsMutations(computer *ComputerIngress, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
 	if err := connectordesktop.Owned(computer != nil); err != nil {
 		return nil, err
 	}
@@ -284,7 +287,7 @@ func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selfte
 		Owner:    func() selftestdesktop.Owner { return selftestdesktop.Owner(s.mutations.Scratch()) },
 		Joined:   func() bool { return s.mutations.Joined(s) },
 		Identity: selftestdesktop.IdentityOf(s.publicationIdentity),
-		Launch:   func() computerport.ShellSelection { return connectordesktop.SelectShell(s.processes) },
+		Launch:   func() computercapability.ShellSelection { return connectordesktop.SelectShell(s.processes) },
 		Route:    selftestdesktop.Routes(connectordesktop.SlotRoute[*connectordesktop.Slot]),
 		Bridge: selftestdesktop.Bridge{Failure: selftestinfra.Failure, FileRequest: selftestinfra.FileRequest, Outcome: selftestinfra.Outcome,
 			Checks: func(w selftestdesktop.Workspace) selftestdesktop.Checker { return selftestinfra.Workspace(w) },
@@ -296,21 +299,21 @@ func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selfte
 // newComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime, and the late parts are read from
 // the root when called.
-func newComputerConnector(ctx context.Context, root *ComputerIngress, journal computerport.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerport.ConnectorTransport, error), originalStop computerport.OriginalStopValidator, restriction computerport.StopRestriction) (connector *connectordesktop.Connector, err error) {
+func newComputerConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
 		return nil, err
 	}
 	connector, err = connectordesktop.New(ctx, connectordesktop.Dependencies{
 		Publications: root.root, Claims: root.claim,
 		Identify: connectordesktop.IdentityOf(func() string { return BuildID }, root.publicationIdentity),
-		Native:   func() computerport.Workspace { return root.native },
+		Native:   func() computerstore.Workspace { return root.native },
 		Status: func(ctx context.Context) (uint64, bool, error) {
 			status, err := root.store.Status(ctx)
 			return status.Generation, status.ApprovalPresent, err
 		},
 		Authority: connectordesktop.Approval(root.settingsAuthority),
 		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(root.mutations.Writer(root)) },
-		Shell:     func() computerport.ShellSelection { return root.processes },
+		Shell:     func() computercapability.ShellSelection { return root.processes },
 		Reads: func(slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
 			return root.codexMethods(connector.Lifetime, slot)
 		},
@@ -337,13 +340,13 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
 	maps.Copy(methods, stop.ForOwner(s.stopOwner).Methods())
 	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
-	maps.Copy(methods, connectordesktop.Selected(s.peer, s.selectedRoute))
+	maps.Copy(methods, connectordesktop.Selected(s.peer, s.route.Selected))
 	maps.Copy(methods, s.intentDesktop().Methods())
 	return methods
 }
 
 // relayOwner builds the relay owner over the root's gates, claim set and Store.
-func (s *ComputerIngress) relayOwner(turns computerport.RelayChat, mutations computerport.RelayMutations) (*relaysvc.Service, error) {
+func (s *ComputerIngress) relayOwner(turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
 	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: &s.effects, State: &s.mu, Root: publication.Borrow(s.root),
 		Claim: s.claim, Store: heldStore(s), Identity: s.publicationIdentity, Clock: s.publicationClock,
 		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable,
@@ -369,7 +372,7 @@ func (r *NativeRuntime) composeSettings(ctx, lifetime context.Context, launch la
 	if err != nil {
 		return err
 	}
-	r.mutations, err = settingsMutations(r.ingress, computerport.RelayMutations{Repository: r.mutationStore, Native: files, Digester: filesystem.Digester{}})
+	r.mutations, err = settingsMutations(r.ingress, computercapability.RelayMutations{Repository: r.mutationStore, Native: files, Digester: filesystem.Digester{}})
 	if err != nil {
 		return err
 	}

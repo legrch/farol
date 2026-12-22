@@ -187,6 +187,8 @@ or forwarding package remains, and its rules start to block there.
 4. The split by kind, one module at a time. Chat consent is the pilot for
    `ports/capability`.
 5. Formats, errors and contracts, module by module.
+   Two stored tags of Chat live in `domain/recovery/inspection.go` and
+   `domain/journal/retirement.go`, where no rule reports them.
 
 Two packets never touch the same module. One integrator owns `boot`, the checker
 and its baseline.
@@ -203,9 +205,15 @@ Each code reports everywhere and blocks in a module once that module is clean.
 | `GO_APP_FORMAT`        | The application layer imports `encoding/json` or declares a `json` struct tag.                                            |
 | `GO_ERROR_TEXT`        | A comparison or a switch on the text of an error.                                                                         |
 | `GO_ERROR_INLINE`      | `errors.New` inside a function.                                                                                           |
-| `GO_CONTRACT_SERVICE`  | A contract imports a service, capability or port of its module.                                                           |
+| `GO_CONTRACT_SERVICE`  | A contract holds a concrete service or capability, or publishes an app, domain or infra type of its module.               |
 
 The rules read tokens, not types. `GO_ERROR_TEXT` does not see a parenthesized or
 concatenated text, or a text stored by an earlier statement. A name that hides
 the stored text or the `errors` package, and a tag-shaped string inside the type
 of a field, can be reported although the code is correct. Rename the variable then.
+
+`GO_CONTRACT_SERVICE` counts a struct as a service or capability when an exported
+function of its package builds it, when it is called a `Service`, or when it has
+exported methods and nothing hands it out. An exported variable or constant
+without a declared type is judged by the first name of its initializer, so a
+value that passes through an unexported one is not seen.

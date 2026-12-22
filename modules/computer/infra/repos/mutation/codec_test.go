@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -400,7 +400,7 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 				t.Fatal("origin acquired another key", err)
 			}
 			a, err := r.Admit(context.Background(), changed)
-			if err != nil || a.Status != port.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != domain.Prepared {
+			if err != nil || a.Status != repo.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != domain.Prepared {
 				t.Fatal("changed origin admitted or replaced existing record", err)
 			}
 			recovery, err := a.Record.Recover(b)

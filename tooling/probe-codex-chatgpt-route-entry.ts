@@ -4,19 +4,19 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { launchCodexAppServer } from "../src/apps/desktop/codex-app-server-process";
-import { compactCodexHostThread } from "../src/apps/desktop/codex-host-compaction";
-import { probeCodexHost } from "../src/apps/desktop/codex-host-probe";
+import { launchCodexAppServer } from "../apps/desktop/provider/process";
+import { compactCodexHostThread } from "../apps/desktop/provider/checkpoint";
+import { probeCodexHost } from "../apps/desktop/provider/probe";
 import {
   continueCodexChatGptHostThread,
   runCodexChatGptHostRoute,
-} from "../src/apps/desktop/codex-chatgpt-host-route";
+} from "../apps/desktop/provider/route";
 import {
   startCodexChatGptProvider,
   type CodexChatGptConversation,
-} from "../src/apps/desktop/codex-chatgpt-provider";
-import { PrivateProviderTurnJournal } from "../src/apps/desktop/provider-turn-journal";
-import { createCodexContextController } from "../src/apps/desktop/codex-context-runtime";
+} from "../apps/desktop/provider/chatgpt";
+import { PrivateProviderTurnJournal } from "../apps/desktop/provider/journal";
+import { createCodexContextController } from "../apps/desktop/provider/context";
 import type { ContextBinding } from "../src/modules/chat/domain/context-continuity";
 import { CHATGPT_MODEL_ID } from "../src/pkg/model-route/contract";
 

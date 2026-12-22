@@ -6,7 +6,8 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	control "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/thread"
@@ -35,7 +36,7 @@ const SelectedReadMethod = "task.codex.selected.read"
 // native qualification. Normal startup leaves none.
 type HostRead struct {
 	HostID string
-	Reader port.SelectedReader
+	Reader client.SelectedReader
 }
 
 // SocketLease admits one read of a socket: the deadline of its lease and a
@@ -45,7 +46,7 @@ type SocketLease = func(context.Context) (time.Time, func(context.Context) error
 // Methods seals this read to what owner publishes now and serves it over one
 // host slot, naming what was sealed. An absent or unsealable read registers no
 // method and publishes no selection.
-func (h *HostRead) Methods(ctx context.Context, owner port.SelectedOwner, lease SocketLease) (map[string]desktop.Method, *wire.TaskSelectedCodexReadSelection) {
+func (h *HostRead) Methods(ctx context.Context, owner peer.SelectedOwner, lease SocketLease) (map[string]desktop.Method, *wire.TaskSelectedCodexReadSelection) {
 	if h == nil {
 		return nil, nil
 	}
@@ -54,12 +55,12 @@ func (h *HostRead) Methods(ctx context.Context, owner port.SelectedOwner, lease 
 		return nil, nil
 	}
 	selected := read.Selection()
-	return map[string]desktop.Method{SelectedReadMethod: read.Method(func(ctx context.Context) (port.SelectedLease, error) {
+	return map[string]desktop.Method{SelectedReadMethod: read.Method(func(ctx context.Context) (peer.SelectedLease, error) {
 		deadline, current, err := lease(ctx)
 		if err != nil {
-			return port.SelectedLease{}, err
+			return peer.SelectedLease{}, err
 		}
-		return port.SelectedLease{Deadline: deadline, Current: current}, nil
+		return peer.SelectedLease{Deadline: deadline, Current: current}, nil
 	})}, &selected
 }
 
@@ -72,7 +73,7 @@ type SealedRead struct {
 
 // SealRead captures the current publication for a host slot. A publication the
 // wire cannot name has no read.
-func SealRead(ctx context.Context, hostID string, reader port.SelectedReader, owner port.SelectedOwner) (*SealedRead, error) {
+func SealRead(ctx context.Context, hostID string, reader client.SelectedReader, owner peer.SelectedOwner) (*SealedRead, error) {
 	fence, err := selection.Seal(ctx, hostID, reader, owner)
 	if err != nil {
 		return nil, err
@@ -99,7 +100,7 @@ func (r *SealedRead) Selection() wire.TaskSelectedCodexReadSelection { return r.
 
 // Method serves the sealed read on one socket. A request chooses only whether
 // the result text is included.
-func (r *SealedRead) Method(admit port.SelectedAdmission) desktop.Method {
+func (r *SealedRead) Method(admit peer.SelectedAdmission) desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 		if ctx == nil || request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("TaskSelectedCodexReadRequest", request.Body) != nil {
 			return SelectedOutcome(task.ErrInvalid)

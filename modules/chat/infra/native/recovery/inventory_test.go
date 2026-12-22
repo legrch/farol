@@ -6,11 +6,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func TestInventoryHoldsTheTaskAndInventoriesTheRoots(t *testing.T) {
-	task := port.RecoveryRoot(recoveryRoot(t, "", "task"))
+	task := recovery.RecoveryRoot(recoveryRoot(t, "", "task"))
 	visits := 0
 	if err := (Inventory{}).WithTask(context.Background(), task, func() error { visits++; return nil }); err != nil || visits != 1 {
 		t.Fatal(err, visits)

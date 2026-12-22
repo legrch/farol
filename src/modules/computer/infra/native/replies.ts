@@ -5,13 +5,13 @@ import type {
   WorkspaceMutationReceipt,
   WorkspaceMutationRequest,
   WorkspaceMutationResult,
-} from "../../app/port/mutable-workspace";
+} from "../../app/port/mutable";
 import type {
   ReadonlyWorkspaceResult,
   WorkspaceMatch,
   WorkspaceReadRange,
   WorkspaceText,
-} from "../../app/port/readonly-workspace";
+} from "../../app/port/readonly";
 import { WorkspaceRefusal } from "./errors";
 import { MAX_MUTATION_BYTES } from "./limits";
 import {

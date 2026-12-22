@@ -3,7 +3,7 @@ import type {
   LiveTaskStoreRecord,
   PrivateLiveTaskStore,
   StoredLiveTask,
-} from "../../../src/apps/desktop/live-task-store";
+} from "./store";
 
 // The live tasks' durable state: how the registry becomes the stored record,
 // how saves are chained, how a task is marked running durably and how the

@@ -4,7 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -23,7 +24,7 @@ type ObserveVerificationQuery struct {
 // ObserveVerificationResult is the disclosed state the slot's edge built and
 // the check ID the observation reports, nil when none.
 type ObserveVerificationResult struct {
-	Disclosure port.VerificationDisclosure
+	Disclosure client.VerificationDisclosure
 	CheckID    *string
 }
 
@@ -72,7 +73,7 @@ type VerifyCommand struct {
 
 // VerifyResult is the disclosed state the slot's edge built.
 type VerifyResult struct {
-	Disclosure port.VerificationDisclosure
+	Disclosure client.VerificationDisclosure
 }
 
 // Verify proves the slot once: it renews the approval, preflights the
@@ -128,12 +129,12 @@ func (s *Service[A]) Verify(ctx context.Context, cmd VerifyCommand) (*VerifyResu
 		}
 		return s.disclose(ctx, slot, lease)
 	}
-	inspected, err := s.verifier.InspectVerification(ctx, slot.attachment, lease, port.VerificationInspection{Execution: slot.opened.Execution,
+	inspected, err := s.verifier.InspectVerification(ctx, slot.attachment, lease, capability.VerificationInspection{Execution: slot.opened.Execution,
 		WorkspaceID: cmd.WorkspaceID, CallID: cmd.CallID, Catalogue: cmd.Catalogue})
 	if err != nil {
 		return nil, err
 	}
-	observed := port.ConnectorVerification{Host: slot.host, Binding: lease.Binding(), ChallengeDigest: digest, CallID: inspected.CallID, Catalogue: cmd.Catalogue}
+	observed := capability.ConnectorVerification{Host: slot.host, Binding: lease.Binding(), ChallengeDigest: digest, CallID: inspected.CallID, Catalogue: cmd.Catalogue}
 	if !cmd.Catalogue {
 		observed.WorkspaceID = inspected.WorkspaceID
 	}
@@ -145,7 +146,7 @@ func (s *Service[A]) Verify(ctx context.Context, cmd VerifyCommand) (*VerifyResu
 
 // disclose has the slot's edge build and disclose its verification state
 // under lease.
-func (s *Service[A]) disclose(ctx context.Context, slot *Slot[A], lease port.VerificationLease) (*VerifyResult, error) {
+func (s *Service[A]) disclose(ctx context.Context, slot *Slot[A], lease capability.VerificationLease) (*VerifyResult, error) {
 	disclosure, err := s.verifier.Disclose(ctx, slot.attachment, lease, slot.opened.Endpoint.Binding, slot.opened.Execution)
 	if err != nil {
 		return nil, err

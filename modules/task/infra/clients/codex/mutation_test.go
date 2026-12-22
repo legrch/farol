@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -379,22 +379,22 @@ func newGuardFixture(t *testing.T, followup bool, check func(context.Context, ta
 	t.Cleanup(func() { _ = c.Close(context.Background()) })
 	return c, f, o
 }
-func guardDispatch(c *Client, followup bool, id string) port.Dispatch {
+func guardDispatch(c *Client, followup bool, id string) client.Dispatch {
 	if followup {
 		return followupDispatch(c.selection, id)
 	}
 	return dispatch(c.selection, id)
 }
-func guardInvoke(c *Client, ctx context.Context, observed bool, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func guardInvoke(c *Client, ctx context.Context, observed bool, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if observed {
 		return c.DispatchObserved(ctx, d, progress, func(context.Context, task.ExecutionEvent) error { return nil })
 	}
 	return c.Dispatch(ctx, d, progress)
 }
-func requireGuardNoRetry(t *testing.T, c *Client, f *pipeFixture, followup, observed bool, original port.Dispatch) {
+func requireGuardNoRetry(t *testing.T, c *Client, f *pipeFixture, followup, observed bool, original client.Dispatch) {
 	t.Helper()
 	threads, turns, launches := len(f.seen("thread/start")), len(f.seen("turn/start")), f.launches.Load()
-	for _, d := range []port.Dispatch{original, guardDispatch(c, followup, "different-operation")} {
+	for _, d := range []client.Dispatch{original, guardDispatch(c, followup, "different-operation")} {
 		r, err := guardInvoke(c, context.Background(), observed, d, func(task.Reference) error { return nil })
 		if err != nil || r.State != task.Uncertain || len(f.seen("thread/start")) != threads || len(f.seen("turn/start")) != turns || f.launches.Load() != launches {
 			t.Fatal("guard refusal became another effect/connection", r, err)

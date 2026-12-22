@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -78,7 +79,7 @@ func (p *observationChild) Cancel(context.Context) (*processsvc.CancelReceipt, e
 func retainedContract(t *testing.T) (*Contract, *observationClock, *observationLease, *observationPrepared, *preparationReservation) {
 	t.Helper()
 	j := &preparationReservation{}
-	binding := port.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
+	binding := peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
 	c := &observationClock{now: time.UnixMilli(1900000000000)}
 	policy := authority.Policy{ExpiresAt: c.now.Add(time.Hour), Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands}
 	l := &preparationLease{binding: binding, deadline: c.now.Add(15 * time.Second), p: authority.Participant{ParticipantID: "participant", Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 1, Policy: policy}},

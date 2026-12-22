@@ -34,12 +34,23 @@ func failure(err error) error {
 	return &Failure{Code: "CHAT_ADMISSION_UNAVAILABLE", Source: "task-admission", Retry: "never"}
 }
 
+// guard is what this contract asks of the owning admission.
+type guard interface {
+	WithCurrent(context.Context, admissionsvc.WithCurrentCommand) (*admissionsvc.WithCurrentResult, error)
+}
+
 // Current is captured from one successful owning admission by trusted assembly.
 // It has no body-ID lookup, latest-task lookup or method that creates authority.
 // Reuse it throughout one Computer operation and its final disclosure.
-type Current struct{ service *admissionsvc.Service }
+type Current struct{ service guard }
 
-func New(service *admissionsvc.Service) *Current { return &Current{service: service} }
+func New(service guard) *Current {
+	// A nil service must stay absent so that WithCurrent refuses it.
+	if service == (*admissionsvc.Service)(nil) {
+		return &Current{}
+	}
+	return &Current{service: service}
+}
 
 // WithCurrent calls inspect once under the live Chat owner's no-IO gate. nil is
 // absent; errors mean unavailable. Completion/revoke serializes with this entire
@@ -50,8 +61,12 @@ func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 	if c == nil || c.service == nil || inspect == nil {
 		return failure(admissionsvc.Invalid)
 	}
+	calls := 0
 	var inspected error
 	_, err := c.service.WithCurrent(ctx, admissionsvc.WithCurrentCommand{Inspect: func(binding *admissionsvc.TaskBinding) error {
+		if calls++; calls != 1 {
+			return admissionsvc.Unavailable
+		}
 		if binding == nil {
 			inspected = inspect(nil)
 			return inspected
@@ -67,6 +82,10 @@ func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 	}
 	if err != nil {
 		return failure(err)
+	}
+	// Success is one completed inspection, whatever the owner reports.
+	if calls != 1 {
+		return failure(admissionsvc.Unavailable)
 	}
 	return nil
 }

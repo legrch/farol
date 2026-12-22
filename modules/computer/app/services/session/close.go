@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -26,7 +26,7 @@ type CloseCommand struct {
 	OwnerStop          bool
 	OwnerID            string
 	ComputerID         string
-	Ledger             port.ConnectorLedger
+	Ledger             repo.ConnectorLedger
 	Acknowledge        func(recovery string) (digest string, err error)
 }
 

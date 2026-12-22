@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -20,13 +21,13 @@ type preparationClock struct{ now time.Time }
 func (c preparationClock) Now() time.Time { return c.now }
 
 type preparationLease struct {
-	binding  port.TaskBinding
+	binding  peer.TaskBinding
 	p        authority.Participant
 	a        authority.Approval
 	deadline time.Time
 }
 
-func (l *preparationLease) Binding() port.TaskBinding { return l.binding }
+func (l *preparationLease) Binding() peer.TaskBinding { return l.binding }
 func (l *preparationLease) Deadline() time.Time       { return l.deadline }
 func (l *preparationLease) WithSnapshot(_ context.Context, _ string, f func(port.AccessSnapshot) error) error {
 	p, a := l.p.Clone(), l.a.Clone()
@@ -80,7 +81,7 @@ func (n *preparationNative) Spawn(ctx context.Context, r processsvc.SpawnRequest
 func newPreparationContract(t *testing.T) (*Contract, *preparationNative, *preparationReservation, PrepareRequest) {
 	t.Helper()
 	now := time.UnixMilli(1900000000000)
-	binding := port.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
+	binding := peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
 	lease := &preparationLease{binding: binding, deadline: now.Add(15 * time.Second), p: authority.Participant{ParticipantID: "participant", Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 1, Policy: authority.Policy{ExpiresAt: now.Add(time.Hour), Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands}}}, a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, ExpiresAt: now.Add(time.Hour), Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/code", Access: authority.ReadAccess, ShellVerified: true, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}}}
 	native := &preparationNative{scope: processsvc.Scope{RuntimeID: "cli", WorkspaceID: "code", Root: "/code", Cwd: "/code", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	journal := &preparationReservation{}

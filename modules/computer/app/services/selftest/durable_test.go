@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	repoport "github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -22,31 +22,31 @@ type durableStore struct {
 	markerAdmissions     int
 }
 
-func (s *durableStore) AdmitSelfTestMarker(_ context.Context, marker *mutation.SelfTestMarker) (port.SelfTestMarkerAdmission, error) {
+func (s *durableStore) AdmitSelfTestMarker(_ context.Context, marker *mutation.SelfTestMarker) (repoport.SelfTestMarkerAdmission, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.markerAdmissions++
 	if s.marker != nil {
-		return port.SelfTestMarkerAdmission{Status: port.MutationExisting, Record: s.marker}, nil
+		return repoport.SelfTestMarkerAdmission{Status: repoport.MutationExisting, Record: s.marker}, nil
 	}
 	s.marker = marker
-	return port.SelfTestMarkerAdmission{Status: port.MutationAdmitted, Record: marker}, nil
+	return repoport.SelfTestMarkerAdmission{Status: repoport.MutationAdmitted, Record: marker}, nil
 }
 func (s *durableStore) LoadSelfTestMarker(context.Context, mutation.SelfTestBinding) (*mutation.SelfTestMarker, error) {
 	return s.marker, nil
 }
-func (s *durableStore) AdmitSelfTest(_ context.Context, v *mutation.SelfTestState) (port.SelfTestAdmission, error) {
+func (s *durableStore) AdmitSelfTest(_ context.Context, v *mutation.SelfTestState) (repoport.SelfTestAdmission, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.admits++
 	if s.admitErr != nil {
-		return port.SelfTestAdmission{}, s.admitErr
+		return repoport.SelfTestAdmission{}, s.admitErr
 	}
 	if s.record != nil {
-		return port.SelfTestAdmission{Status: port.MutationExisting, Record: s.record}, nil
+		return repoport.SelfTestAdmission{Status: repoport.MutationExisting, Record: s.record}, nil
 	}
 	s.record = v
-	return port.SelfTestAdmission{Status: port.MutationAdmitted, Record: v}, nil
+	return repoport.SelfTestAdmission{Status: repoport.MutationAdmitted, Record: v}, nil
 }
 func (s *durableStore) LoadSelfTest(context.Context, mutation.SelfTestBinding) (*mutation.SelfTestState, error) {
 	s.mu.Lock()
@@ -71,12 +71,12 @@ type blockingStore struct {
 	entered, release chan struct{}
 }
 
-func (s *blockingStore) AdmitSelfTestMarker(ctx context.Context, marker *mutation.SelfTestMarker) (port.SelfTestMarkerAdmission, error) {
+func (s *blockingStore) AdmitSelfTestMarker(ctx context.Context, marker *mutation.SelfTestMarker) (repoport.SelfTestMarkerAdmission, error) {
 	close(s.entered)
 	<-s.release
 	return s.durableStore.AdmitSelfTestMarker(ctx, marker)
 }
-func (s *blockingStore) AdmitSelfTest(ctx context.Context, v *mutation.SelfTestState) (port.SelfTestAdmission, error) {
+func (s *blockingStore) AdmitSelfTest(ctx context.Context, v *mutation.SelfTestState) (repoport.SelfTestAdmission, error) {
 	close(s.entered)
 	<-s.release
 	return s.durableStore.AdmitSelfTest(ctx, v)
@@ -93,7 +93,7 @@ var v1IDs, _ = DeriveIDs(original, 1, validID)
 
 // execution is a new durable parent of h's service over repo, running owner
 // at version one.
-func (h *harness) execution(t *testing.T, repo port.SelfTestRepository, preflight func(context.Context) error, owner PlanOwner, budget time.Duration) *Execution {
+func (h *harness) execution(t *testing.T, repo repoport.SelfTestRepository, preflight func(context.Context) error, owner PlanOwner, budget time.Duration) *Execution {
 	t.Helper()
 	out, err := h.v.NewExecution(context.Background(), NewExecutionCommand{Binding: testBinding(1), Repository: repo, Preflight: preflight, Owner: owner, Version: 1, Origin: "origin", Budget: budget})
 	if err != nil {

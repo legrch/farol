@@ -10,17 +10,21 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 type Service struct {
-	access    port.AccessRepository
-	workspace port.Workspace
+	access    repo.AccessRepository
+	workspace store.Workspace
 	clock     port.Clock
-	selected  *port.TaskBinding
+	selected  *peer.TaskBinding
 }
 
-func New(access port.AccessRepository, workspace port.Workspace, clock port.Clock) *Service {
+func New(access repo.AccessRepository, workspace store.Workspace, clock port.Clock) *Service {
 	return &Service{access: access, workspace: workspace, clock: clock}
 }
 
@@ -31,7 +35,7 @@ type caller struct {
 }
 type admission struct {
 	action                              authority.Action
-	descriptor                          port.Descriptor
+	descriptor                          store.Descriptor
 	mode                                authority.Mode
 	authorityID, computerID             string
 	computerGeneration                  uint64
@@ -111,15 +115,15 @@ func (s *Service) withAuthority(ctx context.Context, caller caller, inspect func
 	return nil
 }
 
-func descriptor(scope authority.Scope, p authority.Participant, a authority.Approval) (port.Descriptor, error) {
+func descriptor(scope authority.Scope, p authority.Participant, a authority.Approval) (store.Descriptor, error) {
 	if !p.Grant.FilePolicy.Valid() || !a.FilePolicy.Valid() || p.Grant.FilePolicy != a.FilePolicy {
-		return port.Descriptor{}, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+		return store.Descriptor{}, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 	}
 	approved, found := authority.FindApproved(a, scope.WorkspaceID)
 	if !found {
-		return port.Descriptor{}, authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
+		return store.Descriptor{}, authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 	}
-	d := port.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
+	d := store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
 	// Include current policy exclusions as well as inherited grant exclusions.
 	// Component comparison keeps aliases of excluded descendants visible to the
 	// native deny comparator even beneath a narrower root.
@@ -150,7 +154,7 @@ func descriptor(scope authority.Scope, p authority.Participant, a authority.Appr
 		}
 		for _, path := range scope.Paths {
 			if !authority.Within(scope.Root, path) {
-				return port.Descriptor{}, authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")
+				return store.Descriptor{}, authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")
 			}
 			relative := "."
 			if path != scope.Root {
@@ -257,7 +261,7 @@ func nativeFailure(err error) error {
 	}
 	return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 }
-func cloneDescriptor(d port.Descriptor) port.Descriptor {
+func cloneDescriptor(d store.Descriptor) store.Descriptor {
 	d.DeniedPaths = slices.Clone(d.DeniedPaths)
 	d.ExactFilePaths = slices.Clone(d.ExactFilePaths)
 	return d
@@ -265,7 +269,7 @@ func cloneDescriptor(d port.Descriptor) port.Descriptor {
 
 // NewForExecution binds composite discovery to an existing operation lease. It
 // neither admits nor renews authority; no request IDs select a current task.
-func NewForExecution(access port.ExecutionAccessRepository, workspace port.Workspace, clock port.Clock) (*Service, error) {
+func NewForExecution(access capability.ExecutionAccessRepository, workspace store.Workspace, clock port.Clock) (*Service, error) {
 	if access == nil || workspace == nil || clock == nil {
 		return nil, authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}
@@ -277,7 +281,7 @@ func NewForExecution(access port.ExecutionAccessRepository, workspace port.Works
 }
 
 type correlation struct {
-	port.TaskBinding
+	peer.TaskBinding
 	generation uint64
 	callID     string
 }
@@ -340,7 +344,7 @@ func (b correlation) contextQuery(workspaceID, relativePath string) ContextQuery
 	return ContextQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.generation, CallID: b.callID, WorkspaceID: workspaceID, RelativePath: relativePath}
 }
 func (b correlation) validContext(out *ContextResult, workspaceID, relativePath string) bool {
-	return out != nil && out.OwnerID == b.OwnerID && out.SessionID == b.SessionID && out.TaskID == b.TaskID && out.TaskEpoch == b.TaskEpoch && out.ParticipantID == b.ParticipantID && out.TurnID == b.TurnID && out.Generation == b.generation && out.CallID == b.callID && out.WorkspaceID == workspaceID && out.RelativePath == relativePath && out.Scope == "subtree" && validContextBinding(port.DirectoryBinding{RelativePath: out.RelativePath, Root: out.Root, ApprovedRoot: port.Root{Path: out.ApprovedRoot.Path, Device: out.ApprovedRoot.Device, Inode: out.ApprovedRoot.Inode}})
+	return out != nil && out.OwnerID == b.OwnerID && out.SessionID == b.SessionID && out.TaskID == b.TaskID && out.TaskEpoch == b.TaskEpoch && out.ParticipantID == b.ParticipantID && out.TurnID == b.TurnID && out.Generation == b.generation && out.CallID == b.callID && out.WorkspaceID == workspaceID && out.RelativePath == relativePath && out.Scope == "subtree" && validContextBinding(store.DirectoryBinding{RelativePath: out.RelativePath, Root: out.Root, ApprovedRoot: port.Root{Path: out.ApprovedRoot.Path, Device: out.ApprovedRoot.Device, Inode: out.ApprovedRoot.Inode}})
 }
 func contractInvalid(code string) error { return authority.Fail(code, "contract") }
 

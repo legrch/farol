@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 )
 
 // Every refusal is decided before the store is observed, so a stored reply that
@@ -17,12 +17,12 @@ func TestArchiveRefusesUnownedSelectionsBeforeObservation(t *testing.T) {
 	ctx := context.Background()
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	list := port.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}
+	list := store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}
 	page, err := a.ListStoredReplies(ctx, list)
 	if err != nil || len(page.Entries) != 1 {
 		t.Fatal("exact list refused", page, err)
 	}
-	read := port.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: page.Entries[0].Key, Digest: page.Entries[0].Digest}
+	read := store.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: page.Entries[0].Key, Digest: page.Entries[0].Digest}
 	if _, err := a.ReadStoredReply(ctx, read); err != nil {
 		t.Fatal("exact read refused", err)
 	}
@@ -30,14 +30,14 @@ func TestArchiveRefusesUnownedSelectionsBeforeObservation(t *testing.T) {
 	for name, tc := range map[string]struct {
 		archive *Archive
 		ctx     context.Context
-		change  func(*port.ArchiveListSelection)
+		change  func(*store.ArchiveListSelection)
 	}{
-		"nil archive": {absent, ctx, func(*port.ArchiveListSelection) {}},
-		"nil context": {a, nil, func(*port.ArchiveListSelection) {}},
-		"cancelled":   {a, cancelled, func(*port.ArchiveListSelection) {}},
-		"profile":     {a, ctx, func(s *port.ArchiveListSelection) { s.ProfileID = "other" }},
-		"owner":       {a, ctx, func(s *port.ArchiveListSelection) { s.OwnerID = "" }},
-		"cursor":      {a, ctx, func(s *port.ArchiveListSelection) { s.After = strings.Repeat("x", 64) }},
+		"nil archive": {absent, ctx, func(*store.ArchiveListSelection) {}},
+		"nil context": {a, nil, func(*store.ArchiveListSelection) {}},
+		"cancelled":   {a, cancelled, func(*store.ArchiveListSelection) {}},
+		"profile":     {a, ctx, func(s *store.ArchiveListSelection) { s.ProfileID = "other" }},
+		"owner":       {a, ctx, func(s *store.ArchiveListSelection) { s.OwnerID = "" }},
+		"cursor":      {a, ctx, func(s *store.ArchiveListSelection) { s.After = strings.Repeat("x", 64) }},
 	} {
 		s := list
 		tc.change(&s)
@@ -48,15 +48,15 @@ func TestArchiveRefusesUnownedSelectionsBeforeObservation(t *testing.T) {
 	for name, tc := range map[string]struct {
 		archive *Archive
 		ctx     context.Context
-		change  func(*port.ArchiveReadSelection)
+		change  func(*store.ArchiveReadSelection)
 	}{
-		"nil archive": {absent, ctx, func(*port.ArchiveReadSelection) {}},
-		"nil context": {a, nil, func(*port.ArchiveReadSelection) {}},
-		"cancelled":   {a, cancelled, func(*port.ArchiveReadSelection) {}},
-		"profile":     {a, ctx, func(s *port.ArchiveReadSelection) { s.ProfileID = "other" }},
-		"owner":       {a, ctx, func(s *port.ArchiveReadSelection) { s.OwnerID = "" }},
-		"key":         {a, ctx, func(s *port.ArchiveReadSelection) { s.Key = "x" }},
-		"digest":      {a, ctx, func(s *port.ArchiveReadSelection) { s.Digest = [32]byte{} }},
+		"nil archive": {absent, ctx, func(*store.ArchiveReadSelection) {}},
+		"nil context": {a, nil, func(*store.ArchiveReadSelection) {}},
+		"cancelled":   {a, cancelled, func(*store.ArchiveReadSelection) {}},
+		"profile":     {a, ctx, func(s *store.ArchiveReadSelection) { s.ProfileID = "other" }},
+		"owner":       {a, ctx, func(s *store.ArchiveReadSelection) { s.OwnerID = "" }},
+		"key":         {a, ctx, func(s *store.ArchiveReadSelection) { s.Key = "x" }},
+		"digest":      {a, ctx, func(s *store.ArchiveReadSelection) { s.Digest = [32]byte{} }},
 	} {
 		s := read
 		tc.change(&s)

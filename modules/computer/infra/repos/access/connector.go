@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
@@ -13,7 +14,7 @@ import (
 // mutable state, registry, liveness cache or second persistence mechanism.
 type ConnectorJournal struct{ store *Store }
 
-var _ port.ConnectorJournal = (*ConnectorJournal)(nil)
+var _ repo.ConnectorJournal = (*ConnectorJournal)(nil)
 
 func NewConnectorJournal(store *Store) (*ConnectorJournal, error) {
 	if store == nil {
@@ -52,8 +53,8 @@ func committedUnknown(cause error) error {
 	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "authority-store"), cause)
 }
 
-func (r *ConnectorJournal) PublishConnector(ctx context.Context, input port.ConnectorLaunch) (port.ConnectorPublication, error) {
-	var result port.ConnectorPublication
+func (r *ConnectorJournal) PublishConnector(ctx context.Context, input repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
+	var result repo.ConnectorPublication
 	if input.Host.ProfileID != r.store.binding.ProfileID {
 		return result, unavailable()
 	}
@@ -108,7 +109,7 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input port.Conn
 		return nil
 	})
 	if err != nil {
-		return port.ConnectorPublication{}, committedUnknown(err)
+		return repo.ConnectorPublication{}, committedUnknown(err)
 	}
 	err = r.store.WithSnapshot(ctx, p.ParticipantID, func(v port.AccessSnapshot) error {
 		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, *p) || !v.Participant.Grant.ExpiresAt.Equal(p.Grant.ExpiresAt) || !authority.SameApprovalPolicy(*v.Approval, result.Approval) {
@@ -118,21 +119,21 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input port.Conn
 		return nil
 	})
 	if err != nil {
-		return port.ConnectorPublication{}, committedUnknown(err)
+		return repo.ConnectorPublication{}, committedUnknown(err)
 	}
 	result.OriginalPublished = true
 	return result, nil
 }
 
-var _ port.ConnectorResumer = (*ConnectorJournal)(nil)
+var _ repo.ConnectorResumer = (*ConnectorJournal)(nil)
 
 // ResumeConnector writes nothing. It reads back the exact live participant an
 // earlier owner of this connector generation published, under the unchanged
 // current approval policy. Expiry is time only: execution reissues it from the
 // current approval for every operation. Revoked or missing participants are
 // absent from the snapshot and refuse; nothing is re-admitted or restored.
-func (r *ConnectorJournal) ResumeConnector(ctx context.Context, input port.ConnectorLaunch) (port.ConnectorPublication, error) {
-	var result port.ConnectorPublication
+func (r *ConnectorJournal) ResumeConnector(ctx context.Context, input repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
+	var result repo.ConnectorPublication
 	if input.Host.ProfileID != r.store.binding.ProfileID {
 		return result, unavailable()
 	}
@@ -164,12 +165,12 @@ func (r *ConnectorJournal) ResumeConnector(ctx context.Context, input port.Conne
 		return nil
 	})
 	if err != nil {
-		return port.ConnectorPublication{}, err
+		return repo.ConnectorPublication{}, err
 	}
 	// Bind the readback to one unchanged revision; a concurrent write refuses.
 	after, err := r.store.Status(ctx)
 	if err != nil || after.Revision != before.Revision {
-		return port.ConnectorPublication{}, unavailable()
+		return repo.ConnectorPublication{}, unavailable()
 	}
 	result.Revision = after.Revision
 	return result, nil

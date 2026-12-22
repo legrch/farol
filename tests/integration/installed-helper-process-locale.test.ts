@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { readInstalledProcess } from "../../src/apps/desktop/installed-update-runtime";
+import { readInstalledProcess } from "../../apps/desktop/update/runtime";
 
 it.skipIf(process.platform !== "darwin")(
   "observes a live update helper using the same locale as its captured identity",

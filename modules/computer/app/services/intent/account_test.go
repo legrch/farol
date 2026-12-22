@@ -5,18 +5,19 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
+	"github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 var confirmation = intentsvc.Approval{ConfirmedPrincipalKey: "principal", State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: "1", ExpiresAtMillis: "100"}
 
-func approveCommand(r port.IntentReceipt) intentsvc.ApproveCommand {
+func approveCommand(r peer.IntentReceipt) intentsvc.ApproveCommand {
 	return intentsvc.ApproveCommand{OperationID: "approve", Receipt: r, Approval: confirmation}
 }
 
 // approvedWorld is a committed preview with an approved account.
-func approvedWorld(t *testing.T) (*world, port.IntentReceipt, string) {
+func approvedWorld(t *testing.T) (*world, peer.IntentReceipt, string) {
 	t.Helper()
 	w, receipt := admitted(t)
 	out, err := w.service.Approve(context.Background(), approveCommand(receipt))
@@ -37,7 +38,7 @@ func TestApproveGrantsOnceAndReplaysExactly(t *testing.T) {
 	w.order(t, "active", "account-open", "id", "claim", "approve-0", "active")
 	p, _ := intentsvc.FixtureOf(w.service).Captured(receipt)
 	account := p.Account().(*accountFake)
-	if account.approved != (port.IntentObservation{State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}) || account.id != out.Approved.ApprovalID {
+	if account.approved != (peer.IntentObservation{State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}) || account.id != out.Approved.ApprovalID {
 		t.Fatal(account.approved)
 	}
 	w.log = nil
@@ -83,7 +84,7 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 			w.fail["claim"] = failure
 		}, "failure", true, false},
 		"policy": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
-			w.fail["approve-0"] = port.IntentRefusal("POLICY")
+			w.fail["approve-0"] = intent.Refusal("POLICY")
 		}, "refused POLICY", true, false},
 		"late cancel": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, stop context.CancelFunc) {
 			w.hooks["approve-0"] = stop

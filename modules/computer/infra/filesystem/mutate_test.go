@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -32,7 +32,7 @@ type testHeldMutation struct {
 	hold *testScratchFileHold
 }
 
-func (h testHeldMutation) holdScratchFile(int, fileVersion) (port.ScratchFileCustody, error) {
+func (h testHeldMutation) holdScratchFile(int, fileVersion) (store.ScratchFileCustody, error) {
 	return h.hold, nil
 }
 

@@ -3,7 +3,9 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
@@ -16,11 +18,11 @@ import (
 // import: composition passes them in, and these types are their shapes.
 
 // ShellStart starts one shell check's foreground process.
-type ShellStart = func(context.Context, port.ShellInput) (*processct.StartResponse, error)
+type ShellStart = func(context.Context, client.ShellInput) (*processct.StartResponse, error)
 
 // ShellConfig is one shell check's process over its connector slot.
 type ShellConfig struct {
-	Input       port.ShellInput
+	Input       client.ShellInput
 	Cancellable bool
 	Start       ShellStart
 	Confirm     func(context.Context) error
@@ -36,27 +38,27 @@ type Process interface {
 }
 
 // Select selects the workspace contract of one check over workspace.
-type Select = func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding, kind authority.Capability, catalogue bool) (*workspacect.Contract, error)
+type Select = func(ctx context.Context, workspace store.Workspace, binding peer.TaskBinding, kind authority.Capability, catalogue bool) (*workspacect.Contract, error)
 
 // Workspace is what the workspace checks of one slot are made over.
 type Workspace struct {
 	Execution func() domain.Execution
-	Native    port.Workspace
+	Native    store.Workspace
 	Select    Select
 }
 
 // Checker makes the workspace checks of one slot.
 type Checker interface {
-	Bound(port.SelfTestCheckKind) bool
-	Check(context.Context, port.SelfTestCheckInput) (*port.SelfTestCheck, error)
+	Bound(client.SelfTestCheckKind) bool
+	Check(context.Context, client.SelfTestCheckInput) (*client.SelfTestCheck, error)
 }
 
 // Bridge is every bridge the self-test's steps need.
 type Bridge struct {
 	// Failure classifies one effect's error.
 	Failure     func(error) error
-	FileRequest func(port.SelfTestFileInput) mutationct.ConnectorRequest
-	Outcome     func(*mutationct.ConnectorResponse) *port.SelfTestOutcome
+	FileRequest func(client.SelfTestFileInput) mutationct.ConnectorRequest
+	Outcome     func(*mutationct.ConnectorResponse) *client.SelfTestOutcome
 	Checks      func(Workspace) Checker
 	Shell       func(ShellConfig) Process
 }

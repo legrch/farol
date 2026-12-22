@@ -3,7 +3,7 @@ import { constants as fsConstants, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import type { QuitStage } from "../../../src/apps/desktop/quit-drain";
+import type { QuitStage } from "./drain";
 
 // A diagnostic trace of every Quit attempt, so a Quit that hangs leaves
 // evidence of the last stage it reached. It is never authority: it does not

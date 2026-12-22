@@ -10,8 +10,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -102,14 +103,14 @@ func TestPreservedInventoryVerifiesOnlyTheKnownRelocation(t *testing.T) {
 	if err := os.Mkdir(chat.Path, 0700); err != nil {
 		t.Fatal(err)
 	}
-	preserved := &port.RecoveryPreservation{Archive: port.RecoveryRoot(statRoot(t, archive))}
+	preserved := &store.RecoveryPreservation{Archive: recovery.RecoveryRoot(statRoot(t, archive))}
 	if err := inventory.Verify(context.Background(), preserved); err != nil {
 		t.Fatal("known relocation refused", err)
 	}
 	if err := inventory.Verify(context.Background(), nil); err == nil {
 		t.Fatal("a relocated Chat verified as the original")
 	}
-	other := &port.RecoveryPreservation{Archive: port.RecoveryRoot(statRoot(t, archive))}
+	other := &store.RecoveryPreservation{Archive: recovery.RecoveryRoot(statRoot(t, archive))}
 	other.Archive.Path = filepath.Join(binding.Root, archiveName(2))
 	if err := inventory.Verify(context.Background(), other); err != handoff.Refused {
 		t.Fatal("another archive name verified", err)
@@ -141,7 +142,7 @@ func TestCapturePreservedRefusesAnUnknownOrExcessiveRoot(t *testing.T) {
 	if inventory, err := capturePreserved(cancelled, binding, operation, chat); inventory != nil || err != handoff.Refused {
 		t.Fatal(inventory, err)
 	}
-	if snapshot, err := (PreservedInventory{}).Capture(cancelled, port.RecoveryProfile(binding), operation, port.RecoveryRoot(chat)); snapshot != nil || err != handoff.Refused {
+	if snapshot, err := (PreservedInventory{}).Capture(cancelled, recovery.RecoveryProfile(binding), operation, recovery.RecoveryRoot(chat)); snapshot != nil || err != handoff.Refused {
 		t.Fatal("a refused capture returned a snapshot", snapshot, err)
 	}
 }
@@ -164,7 +165,7 @@ func TestPreservedNamespacesAdmitAnEmptyChainUpTo1024Pairs(t *testing.T) {
 		}
 	}
 	computer, chat, task = statRoot(t, computer.Path), statRoot(t, chat.Path), statRoot(t, task.Path)
-	if err := (PreservedInventory{}).Namespaces(context.Background(), port.RecoveryRoot(computer), port.RecoveryRoot(chat), port.RecoveryRoot(task), 0); err != nil {
+	if err := (PreservedInventory{}).Namespaces(context.Background(), recovery.RecoveryRoot(computer), recovery.RecoveryRoot(chat), recovery.RecoveryRoot(task), 0); err != nil {
 		t.Fatal("an empty handoff chain refused", err)
 	}
 	for _, steps := range []int{-1, 1, 1025} {
@@ -185,24 +186,24 @@ func TestPreserveNonemptyRefusesBeforeAnyEffect(t *testing.T) {
 	ok := func() error { return nil }
 	started := false
 	start := func() { started = true }
-	rechecks := port.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: ok, Original: ok, Started: start}
-	in := port.PreservedRecoveryInput{Profile: port.RecoveryProfile{ProfileID: "p1", Root: filepath.Join(t.TempDir(), "absent")}, Selection: port.PreservedRecoverySelection{OperationID: operation}}
-	v := port.PreservedRecoveryInspection{Plan: port.PreservedRecoveryPlan{Selection: in.Selection}}
+	rechecks := store.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: ok, Original: ok, Started: start}
+	in := store.PreservedRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: filepath.Join(t.TempDir(), "absent")}, Selection: store.PreservedRecoverySelection{OperationID: operation}}
+	v := store.PreservedRecoveryInspection{Plan: store.PreservedRecoveryPlan{Selection: in.Selection}}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	changed := errors.New("changed")
 	for name, c := range map[string]struct {
 		ctx      context.Context
-		v        port.PreservedRecoveryInspection
-		rechecks port.PreservedRechecks
+		v        store.PreservedRecoveryInspection
+		rechecks store.PreservedRechecks
 	}{
 		"cancelled":         {cancelled, v, rechecks},
-		"no rechecks":       {context.Background(), v, port.PreservedRechecks{}},
-		"no start":          {context.Background(), v, port.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: ok, Original: ok}},
-		"other selection":   {context.Background(), port.PreservedRecoveryInspection{}, rechecks},
-		"handoff changed":   {context.Background(), v, port.PreservedRechecks{Handoff: func() error { return changed }, Lifecycle: ok, Results: ok, Original: ok, Started: start}},
-		"lifecycle changed": {context.Background(), v, port.PreservedRechecks{Handoff: ok, Lifecycle: func() error { return changed }, Results: ok, Original: ok, Started: start}},
-		"results changed":   {context.Background(), v, port.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: func() error { return changed }, Original: ok, Started: start}},
+		"no rechecks":       {context.Background(), v, store.PreservedRechecks{}},
+		"no start":          {context.Background(), v, store.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: ok, Original: ok}},
+		"other selection":   {context.Background(), store.PreservedRecoveryInspection{}, rechecks},
+		"handoff changed":   {context.Background(), v, store.PreservedRechecks{Handoff: func() error { return changed }, Lifecycle: ok, Results: ok, Original: ok, Started: start}},
+		"lifecycle changed": {context.Background(), v, store.PreservedRechecks{Handoff: ok, Lifecycle: func() error { return changed }, Results: ok, Original: ok, Started: start}},
+		"results changed":   {context.Background(), v, store.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: func() error { return changed }, Original: ok, Started: start}},
 	} {
 		if p, err := preserveNonempty(c.ctx, in, c.v, c.rechecks); p != nil || err != handoff.Refused {
 			t.Errorf("%s: preserve = %v, %v", name, p, err)

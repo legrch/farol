@@ -1,18 +1,12 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import type { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
+import type { PrivateLiveTaskStore } from "./store";
 import { admitProductAgentRejoin } from "../../../src/apps/desktop/product-agent-rejoin";
-import {
-  productAgentContext,
-  type ProductAgentContext,
-} from "../../../src/apps/desktop/product-agent-context";
-import { resolveProductAgentScope } from "../../../src/apps/desktop/product-agent-scope";
-import type {
-  PrivateProductAgentStore,
-  ProductAgentInput,
-} from "../../../src/apps/desktop/product-agent-store";
+import { productAgentContext, type ProductAgentContext } from "./background";
+import { resolveProductAgentScope } from "./scope";
+import type { PrivateProductAgentStore, ProductAgentInput } from "./inputs";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { RouteBTaskLifecycle } from "../../../src/apps/desktop/route-b-task-lifecycle";
+import type { RouteBTaskLifecycle } from "../runtime/lifecycle";
 import type { TurnLifecycle } from "./turns";
 import type {
   ShellOverlay,

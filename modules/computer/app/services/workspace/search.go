@@ -6,7 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -44,7 +45,7 @@ func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResul
 			return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 		}
 	}
-	binding := correlation{TaskBinding: port.TaskBinding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
+	binding := correlation{TaskBinding: peer.TaskBinding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
 	if err := s.withDiscovery(ctx, binding, func(*authority.Participant, *authority.Approval) error { return nil }); err != nil {
 		return nil, err
 	}
@@ -53,11 +54,11 @@ func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResul
 	if err != nil {
 		return nil, err
 	}
-	search, ok := s.workspace.(port.Search)
+	search, ok := s.workspace.(store.Search)
 	if !ok {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	result, err := search.Search(ctx, port.SearchRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath, Pattern: request.Pattern})
+	result, err := search.Search(ctx, store.SearchRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath, Pattern: request.Pattern})
 	if err != nil {
 		return nil, nativeFailure(err)
 	}
@@ -89,7 +90,7 @@ func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResul
 	return response, nil
 }
 
-func validSearchResult(result *port.SearchResponse, request SearchQuery, d port.Descriptor) bool {
+func validSearchResult(result *store.SearchResponse, request SearchQuery, d store.Descriptor) bool {
 	if result == nil || result.Binding == nil || !validContextBinding(*result.Binding) || result.Binding.RelativePath != request.RelativePath || result.Binding.Root != d.Root || result.Binding.ApprovedRoot != d.ApprovedRoot || len(result.Matches) > 100 {
 		return false
 	}

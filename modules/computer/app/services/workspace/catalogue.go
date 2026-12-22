@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -49,7 +49,7 @@ type CatalogueResult struct {
 // missing, unreadable) is reported on its own entry and no longer hides the
 // usable ones; any other failure still discards the whole collection.
 func (s *Service) Catalogue(ctx context.Context, request CatalogueQuery) (*CatalogueResult, error) {
-	binding := correlation{TaskBinding: port.TaskBinding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
+	binding := correlation{TaskBinding: peer.TaskBinding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
 	seal, err := s.captureDiscovery(ctx, binding)
 	if err != nil {
 		return nil, err

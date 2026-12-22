@@ -14,6 +14,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var errClaimUnconfirmed = errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
+
 // Session is the held claim of one fresh session. The current Computer owner is
 // held by the caller; these additional permanent claims also exclude standalone
 // old Chat writers. No old bytes, claim or marker is reset.
@@ -34,29 +36,29 @@ func (s *Session) Root() profile.Root { return s.root }
 // was claimed.
 func (s *Session) Verify() error {
 	if s == nil {
-		return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
+		return errClaimUnconfirmed
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if len(s.held) == 0 {
 		// Nothing was acquired, or everything was released.
-		return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
+		return errClaimUnconfirmed
 	}
 	return s.verifyHeld()
 }
 
 func (s *Session) verifyHeld() error {
 	if s.closed {
-		return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
+		return errClaimUnconfirmed
 	}
 	for n, f := range s.held {
 		canonical, err := filepath.EvalSymlinks(s.names[n])
 		if err != nil || canonical != s.names[n] {
-			return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
+			return errClaimUnconfirmed
 		}
 		var fd, named unix.Stat_t
 		if unix.Fstat(int(f.Fd()), &fd) != nil || unix.Lstat(s.names[n], &named) != nil || fd.Dev != s.identities[n].Dev || fd.Ino != s.identities[n].Ino || named.Dev != fd.Dev || named.Ino != fd.Ino || fd.Uid != uint32(os.Geteuid()) || fd.Mode != s.identities[n].Mode || (uint32(fd.Mode)&unix.S_IFMT == unix.S_IFREG && fd.Nlink != 1) {
-			return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
+			return errClaimUnconfirmed
 		}
 	}
 	return nil

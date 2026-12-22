@@ -3,7 +3,8 @@ package publication
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -13,7 +14,7 @@ import (
 // no state and no gate of its own.
 type Borrowed struct{ s *Service }
 
-var _ port.RelayRoot = Borrowed{}
+var _ capability.RelayRoot = Borrowed{}
 
 // Borrow returns the view of s.
 func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
@@ -55,7 +56,7 @@ func (b Borrowed) Active(fence uint64) bool {
 }
 
 // Admission is Service.Admission.
-func (b Borrowed) Admission(fence uint64, current port.CurrentTaskAdmission) port.CurrentTaskAdmission {
+func (b Borrowed) Admission(fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
 	out, err := b.s.Admission(context.Background(), AdmissionQuery{Fence: fence, Current: current})
 	if err != nil {
 		return nil

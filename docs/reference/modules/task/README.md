@@ -38,7 +38,10 @@ resolve, create, observation/result retention, supported control and parent
 delivery. Every `Service` method takes one `...Command` or `...Query` and
 returns `*...Result` (ADR-0002); the `contracts/control` and
 `contracts/observation` wire types keep `Request`/`Response` and map explicitly.
-Consumer-owned ports are in `app/port`. `infra/clients/provider` owns one
+Consumer-owned ports are in `app/ports` by kind: `repo` (the journal and its
+owners), `store` (read scratch), `peer` (Computer and Chat), `client`
+(providers, codecs, digesters) and `capability` (mechanisms of Task itself).
+`infra/clients/provider` owns one
 serialization gate per dispatch; `infra/intent` supplies the unchanged SHA-256
 intention fingerprint. Trusted composition must inject both. These adapters
 perform no provider calls and own no cross-operation singleton state. Chat
@@ -49,7 +52,7 @@ introduced.
 owner per Task ID, the original lazy clients, the recheck before a dispatch
 writes, the slot of the one selected read, turn selection with completed
 follow-up, and close. It reaches the journal, the client and the Chat parent
-through passive `app/port` values; composition only constructs it. It also owns
+through passive `app/ports` values; composition only constructs it. It also owns
 the [workflow](infra/workflow.md) captured over turns it already selected.
 
 ## Identity and effects
@@ -91,7 +94,7 @@ the same dispatch.
 
 `infra/repos/task.Owner` is the concrete lifecycle/persistence publisher for one
 selected coding task. It wraps the existing Task journal port and adds atomic
-admission revoke through `port.AdmissionJournal.Invalidate`. The same selected
+admission revoke through `repo.AdmissionJournal.Invalidate`. The same selected
 `Route` is injected into `app/services/task.NewOwned` and the published
 `contracts/admission` controller. There is one owner per TaskID and backend/profile
 lifetime; all writes for that task must pass through it. This is an owner of Task
@@ -135,6 +138,12 @@ by its native reservation on the route. Delivery to the parent
 A journal that failed a read also refuses every further profile selection of a
 turn (`app/services/profile` `Select`, and a `Selector` follow-up) with
 `TASK_RUNTIME_UNAVAILABLE`; earlier routes keep their retained reads.
+
+One journal serves several tasks. Once any of them leaves it uncertain, or it is
+closed, an admitted route of every other task answers `WithCurrent` with
+unavailable, by the journal's flag and without a read. An inspection that had
+already passed this check completes; the next one refuses. A fence never waits
+for the inspections of other tasks.
 
 All journal writes fence inspection before IO. The state gate is released during
 persistence; an unsettled write exposes unavailable. Completion and revoke
@@ -199,7 +208,7 @@ fence, even when a provider ignores its callback error.
 ## Provider adapter ownership
 
 The Codex App Server client and the Claude native-process host both implement
-`app/port.Provider`; the Claude host also implements `ObservedProvider` and
+`app/ports/client.Provider`; the Claude host also implements `ObservedProvider` and
 fixes exact-session Resume and supported Cancel through the accepted owning
 native-process seam. Both receive the retained provider/project/writer/model/
 effort/config binding and stable operation ID in the existing Task dispatch DTO.
@@ -210,7 +219,7 @@ including false for unsupported controls; versions/help are insufficient.
 
 Bounded adapter writers may own `infra/clients/codex/**` and
 `infra/clients/claude/**` separately after this shared port checkpoint is accepted.
-They implement `port.Provider` against their injected client/host and do not
+They implement `client.Provider` against their injected client/host and do not
 modify the common service, journal, intent, admission owner or shared schema.
 The Codex seam requires the selected already-running server, saved-project/model
 catalogue, approval handling and exact thread/turn correlation. The Claude seam

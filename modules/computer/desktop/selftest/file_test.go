@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 func TestMutateFixtureNeedsARootAndASlot(t *testing.T) {
 	rooted := func() Owner {
-		return Owner{Service: &selftestsvc.Service{}, Authority: func(context.Context, domain.Publication) (port.CurrentOwnerApproval, error) {
+		return Owner{Service: &selftestsvc.Service{}, Authority: func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, nil
 		}}
 	}

@@ -5,22 +5,24 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/observation"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // Scripted storage port: only Read is reachable before the contract refuses.
-type emptyJournal struct{ port.Journal }
+type emptyJournal struct{ repo.Journal }
 
-func (emptyJournal) Read(context.Context, string) (*port.Snapshot, error) { return nil, nil }
+func (emptyJournal) Read(context.Context, string) (*repo.Snapshot, error) { return nil, nil }
 
-type noAuthority struct{ port.Authority }
+type noAuthority struct{ peer.Authority }
 
 func service(t *testing.T) *tasksvc.Service {
 	t.Helper()
-	s, err := tasksvc.New(emptyJournal{}, noAuthority{}, nil, nil, func([]byte) string { return "digest" }, func(func(context.Context, task.Reference) error) port.Progress { return nil })
+	s, err := tasksvc.New(emptyJournal{}, noAuthority{}, nil, nil, func([]byte) string { return "digest" }, func(func(context.Context, task.Reference) error) client.Progress { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,5 +68,35 @@ func TestReadOnZeroContractIsUnavailable(t *testing.T) {
 	var contract *observation.Contract
 	if _, err := contract.Read(context.Background(), observation.Request{}); code(t, err) != "TASK_UNAVAILABLE" {
 		t.Fatal(err)
+	}
+}
+
+func TestNewRefusesTypedNilService(t *testing.T) {
+	var missing *tasksvc.Service
+	out, err := observation.New(missing)
+	if out != nil || code(t, err) != "TASK_UNAVAILABLE" {
+		t.Fatal(out, err)
+	}
+}
+
+type held struct{ result *tasksvc.ExecutionResult }
+
+func (h held) Execution(context.Context, tasksvc.ExecutionQuery) (*tasksvc.ExecutionResult, error) {
+	return h.result, nil
+}
+
+func TestChangedResponsesDoNotReachWhatTheServiceHolds(t *testing.T) {
+	owned := held{&tasksvc.ExecutionResult{Page: task.EventPage{Events: []task.ExecutionEvent{{EventID: "event"}}}}}
+	contract, err := observation.New(owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := contract.Read(context.Background(), observation.Request{})
+	if err != nil || len(out.Events) != 1 {
+		t.Fatal(out, err)
+	}
+	out.Events[0].EventID = "changed"
+	if owned.result.Page.Events[0].EventID != "event" {
+		t.Fatal("caller changed the held page")
 	}
 }

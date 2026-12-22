@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { ContextBinding } from "../../src/modules/chat/domain/context-continuity";
-import { PrivateContextStore } from "../../src/modules/chat/infra/repo/private-context-store";
+import { PrivateContextStore } from "../../src/modules/chat/infra/repo/context";
 
 const [stateRoot, crashPoint] = process.argv.slice(2);
 if (!stateRoot || (crashPoint !== "lease" && crashPoint !== "admission")) {

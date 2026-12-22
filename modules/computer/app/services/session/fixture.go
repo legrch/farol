@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 )
 
 // Fixture is a test seam over one Service; production code never constructs
@@ -54,17 +55,17 @@ func (f Fixture[A]) Renewal() (context.CancelFunc, <-chan struct{}) {
 
 // RecoveryDisposition classifies the recovery of one closed slot, as a Close
 // and the stopped health answer do.
-func (f Fixture[A]) RecoveryDisposition(ctx context.Context, origin port.ConnectorRecoveryOrigin) string {
+func (f Fixture[A]) RecoveryDisposition(ctx context.Context, origin client.ConnectorRecoveryOrigin) string {
 	return f.s.recoveryDisposition(ctx, origin, false)
 }
 
 // ReserveRecovery is a recovery Open's reservation on its own.
-func (f Fixture[A]) ReserveRecovery(ctx context.Context, origin port.ConnectorRecoveryOrigin) error {
+func (f Fixture[A]) ReserveRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
 	return f.s.reserveRecovery(ctx, origin)
 }
 
 // CheckRecovery is a recovery Open's recheck of its reservation on its own.
-func (f Fixture[A]) CheckRecovery(ctx context.Context, origin port.ConnectorRecoveryOrigin) error {
+func (f Fixture[A]) CheckRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
 	return f.s.recheckRecovery(ctx, origin)
 }
 

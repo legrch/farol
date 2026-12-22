@@ -5,7 +5,7 @@ package relay
 
 import (
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // Registry selects the registered turn of one handle ID. Composition supplies
@@ -18,7 +18,7 @@ type Chat struct {
 	unavailable func() error
 }
 
-var _ port.RelayChat = (*Chat)(nil)
+var _ peer.RelayChat = (*Chat)(nil)
 
 // New takes the registry and the refusal of a turn that is no longer current.
 func New(registry Registry, unavailable func() error) *Chat {
@@ -26,7 +26,7 @@ func New(registry Registry, unavailable func() error) *Chat {
 }
 
 // Select returns the registry's refusal unchanged.
-func (c *Chat) Select(id string) (port.RelayTurn, error) {
+func (c *Chat) Select(id string) (peer.RelayTurn, error) {
 	binding, live, err := c.registry(id)
 	if err != nil {
 		return nil, err
@@ -34,6 +34,6 @@ func (c *Chat) Select(id string) (port.RelayTurn, error) {
 	return NewTurn(binding, live, c.unavailable), nil
 }
 
-func portBinding(b conversation.Binding) port.IntentBinding {
-	return port.IntentBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func portBinding(b conversation.Binding) peer.IntentBinding {
+	return peer.IntentBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }

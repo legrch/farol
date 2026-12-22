@@ -14,6 +14,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -132,14 +134,14 @@ func TestDiscoveryFactoryRefusalsAndUnknownRemainDistinct(t *testing.T) {
 // provider, production owner or durable fixed lease is qualified by this fixture.
 type discoveryAccess struct {
 	*accessrepo.Repository
-	binding port.TaskBinding
+	binding peer.TaskBinding
 }
 
-func (a discoveryAccess) Binding() port.TaskBinding { return a.binding }
+func (a discoveryAccess) Binding() peer.TaskBinding { return a.binding }
 
 type discoveryWorkspace struct{ reads, lists int }
 
-func (n *discoveryWorkspace) Inspect(ctx context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+func (n *discoveryWorkspace) Inspect(ctx context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
 	out, err := n.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -147,15 +149,15 @@ func (n *discoveryWorkspace) Inspect(ctx context.Context, r port.ListRequest) (*
 	return out.Binding, nil
 }
 
-func (n *discoveryWorkspace) List(_ context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (n *discoveryWorkspace) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
 	n.lists++
-	return &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}}, nil
+	return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}}, nil
 }
-func (n *discoveryWorkspace) Read(_ context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *discoveryWorkspace) Read(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	n.reads++
 	switch r.RelativePath {
 	case "AGENTS.md":
-		return &port.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}, nil
+		return &store.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}, nil
 	case "a/AGENTS.md":
 		return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 	case "a/b/AGENTS.md":
@@ -180,7 +182,7 @@ func discoveryContract(t *testing.T) (*workspacect.Contract, *discoveryWorkspace
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := &discoveryWorkspace{}
-	selected := discoveryAccess{Repository: access, binding: port.TaskBinding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
+	selected := discoveryAccess{Repository: access, binding: peer.TaskBinding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
 	service, err := workspacesvc.NewForExecution(selected, native, fake.Clock{At: now})
 	if err != nil {
 		t.Fatal(err)

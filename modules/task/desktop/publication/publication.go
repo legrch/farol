@@ -8,15 +8,27 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	app "github.com/legrch/farol/modules/task/app/services/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// Joined derives the saved source of one publication and joins it with the grant
+// for this profile. A publication without source facts carries no metadata.
+func Joined(resolver Resolver, profile string) func(context.Context, *wire.TaskCurrentSourceFacts, peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+	return func(ctx context.Context, facts *wire.TaskCurrentSourceFacts, grant peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+		source, read, err := Derive(ctx, resolver, facts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return Join(ctx, source, read, profile, grant)
+	}
+}
+
 // Join validates the transported source and asks the Task owner to join it with
-// the grant. The returned exact read pair is the adapter's own wire copy.
-func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection, profile string, grant port.TaskGrant) (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+// the grant. The returned values are Task's own and name no wire type.
+func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection, profile string, grant peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 	query := app.JoinQuery{ProfileID: profile, Grant: grant}
 	if source != nil {
 		if desktop.ValidateValue("TaskCodexSource", *source) != nil {
@@ -25,24 +37,20 @@ func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCode
 		query.Source = publicationSource(source)
 	}
 	if read != nil {
-		query.Read = &port.TaskPublicationRead{ThreadID: read.ThreadId, TurnID: read.TurnId}
+		query.Read = &peer.TaskPublicationRead{ThreadID: read.ThreadId, TurnID: read.TurnId}
 	}
 	result, err := app.New().Join(ctx, query)
 	if err != nil {
 		return nil, nil, err
 	}
-	var exact *wire.TaskCodexReadSelection
-	if result.Read != nil {
-		exact = &wire.TaskCodexReadSelection{ThreadId: result.Read.ThreadID, TurnId: result.Read.TurnID}
-	}
-	return result.Selection, exact, nil
+	return result.Selection, result.Read, nil
 }
 
-func publicationSource(in *wire.TaskCodexSource) *port.TaskPublicationSource {
+func publicationSource(in *wire.TaskCodexSource) *peer.TaskPublicationSource {
 	root := func(r wire.TaskSourceRoot) task.Root {
 		return task.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}
-	out := &port.TaskPublicationSource{
+	out := &peer.TaskPublicationSource{
 		ProjectID: in.ProjectId, WorkspaceID: in.WorkspaceId, Project: root(in.Project), Writer: root(in.Writer),
 		ModelAlias: in.ModelAlias, Model: in.Model, ConfigDigest: in.ConfigDigest,
 		ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSha256, SocketPath: in.SocketPath, ExpectedCodexHome: in.ExpectedCodexHome,
@@ -57,7 +65,7 @@ func publicationSource(in *wire.TaskCodexSource) *port.TaskPublicationSource {
 		out.Effort = *in.Effort
 	}
 	if q := in.Followup; q != nil {
-		out.Followup = &port.TaskPublicationFollowup{Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSha256, SchemaSHA256: q.SchemaSha256}
+		out.Followup = &peer.TaskPublicationFollowup{Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSha256, SchemaSHA256: q.SchemaSha256}
 	}
 	return out
 }

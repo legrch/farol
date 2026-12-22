@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 )
 
-func planView(t *testing.T, f *fixture, p *cp.Prepared) (*cp.PlanMaterialization, port.PlanView) {
+func planView(t *testing.T, f *fixture, p *cp.Prepared) (*cp.PlanMaterialization, capability.PlanView) {
 	t.Helper()
 	m, err := planned(f.service, context.Background(), p, f.original.snapshot.Source.Binding)
 	if err != nil {
@@ -72,7 +72,7 @@ func TestPlanProjectionUnicodeIsStableAndDetached(t *testing.T) {
 }
 
 func TestPlanReceiptSeparatesSourceAccountOrderAndReservations(t *testing.T) {
-	makeView := func(change string) port.PlanView {
+	makeView := func(change string) capability.PlanView {
 		f := compose(t, 3)
 		b := binding()
 		pol := policy()

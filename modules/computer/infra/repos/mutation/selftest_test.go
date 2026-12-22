@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -128,7 +128,7 @@ func TestSelfTestRepositoryAdmitsOnlyOnceAndPreservesUnknown(t *testing.T) {
 	r, disk, _ := fixture()
 	b := domain.SelfTestBinding{Identity: domain.Identity{Scope: domain.ScopeOwnerSettings, OperationID: scratchTestRun, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 1}
 	prepared, _ := domain.RestoreSelfTest(b, domain.Prepared, nil)
-	results := make(chan port.SelfTestAdmission, 12)
+	results := make(chan repo.SelfTestAdmission, 12)
 	errs := make(chan error, 12)
 	var wg sync.WaitGroup
 	for range 12 {
@@ -144,9 +144,9 @@ func TestSelfTestRepositoryAdmitsOnlyOnceAndPreservesUnknown(t *testing.T) {
 	}
 	fresh := 0
 	for result := range results {
-		if result.Status == port.MutationAdmitted {
+		if result.Status == repo.MutationAdmitted {
 			fresh++
-		} else if result.Status != port.MutationExisting {
+		} else if result.Status != repo.MutationExisting {
 			t.Fatal("invalid result")
 		}
 	}
@@ -159,7 +159,7 @@ func TestSelfTestRepositoryAdmitsOnlyOnceAndPreservesUnknown(t *testing.T) {
 	}
 	observer := newRepository(disk)
 	out, err := observer.AdmitSelfTest(context.Background(), prepared)
-	if err != nil || out.Status != port.MutationExisting || out.Record.Phase() != domain.OutcomeUnknown || disk.creates != 1 {
+	if err != nil || out.Status != repo.MutationExisting || out.Record.Phase() != domain.OutcomeUnknown || disk.creates != 1 {
 		t.Fatal("unknown replayed", out, err)
 	}
 	if err := observer.SaveSelfTest(context.Background(), terminal); err == nil {
@@ -186,7 +186,7 @@ func TestSelfTestRepositoryLostAdmissionAndSaveFenceWriter(t *testing.T) {
 				}
 				disk.createErr = nil
 				out, err := newRepository(disk).AdmitSelfTest(context.Background(), prepared)
-				if err != nil || out.Status != port.MutationExisting || out.Record.Phase() != domain.Prepared || disk.creates != 1 {
+				if err != nil || out.Status != repo.MutationExisting || out.Record.Phase() != domain.Prepared || disk.creates != 1 {
 					t.Fatal("lost admission repeated", out, err)
 				}
 				return

@@ -7,10 +7,7 @@ import type {
   ClaudeRequest,
   ClaudeStatus,
 } from "../port/claude-handoff";
-import type {
-  HandoffAuthority,
-  HandoffMutationGate,
-} from "./persistent-codex-handoff";
+import type { HandoffAuthority, HandoffMutationGate } from "./codex";
 
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;

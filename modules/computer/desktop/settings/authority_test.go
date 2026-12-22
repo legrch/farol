@@ -12,6 +12,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -58,7 +59,7 @@ func TestAuthorityRefusesBeforeAnyRootEffect(t *testing.T) {
 
 // publisherStore is the access Store a publication writes, with its revision.
 type publisherStore struct {
-	port.PublicationStore
+	repo.PublicationStore
 	revision, generation uint64
 	updates              int
 }
@@ -71,8 +72,8 @@ func (s *publisherStore) UpdateApproval(_ context.Context, revision uint64, a au
 	s.revision, s.generation = s.revision+1, a.Generation
 	return nil
 }
-func (s *publisherStore) Status(context.Context) (port.ApprovalStatus, error) {
-	return port.ApprovalStatus{Revision: s.revision, Generation: s.generation, ApprovalPresent: true}, nil
+func (s *publisherStore) Status(context.Context) (repo.ApprovalStatus, error) {
+	return repo.ApprovalStatus{Revision: s.revision, Generation: s.generation, ApprovalPresent: true}, nil
 }
 
 type publisherCodec struct{}
@@ -85,14 +86,14 @@ type publisherClock struct{}
 
 func (publisherClock) Now() time.Time { return time.UnixMilli(1700000000000) }
 
-func publisherRoot(t *testing.T, store port.PublicationStore) *publicationsvc.Service {
+func publisherRoot(t *testing.T, store repo.PublicationStore) *publicationsvc.Service {
 	t.Helper()
 	root, err := publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
 			return publicationsvc.ClaimFunc(func(string) error { return nil }), nil
 		},
-		Store: store, Codec: publisherCodec{}, Identity: func() port.PublicationIdentity {
-			return port.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
+		Store: store, Codec: publisherCodec{}, Identity: func() repo.PublicationIdentity {
+			return repo.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
 		},
 		Clock: func() port.Clock { return publisherClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
 		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: PublicationUnknown})

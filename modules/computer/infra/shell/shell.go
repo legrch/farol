@@ -17,7 +17,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/process"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -51,7 +54,7 @@ type Factory struct {
 	protectedState *nativeprocess.ProtectedBundle
 	scratch        func(context.Context) (Scratch, error)
 	rootIdentity   func(string) (authority.RootIdentity, error)
-	prepare        func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, port.Invocation) (port.Selected, error)
+	prepare        func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, process.Invocation) (client.Selected, error)
 }
 
 func validProtectedState(state port.Root) bool {
@@ -93,7 +96,7 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 		return nil, ErrUnavailable
 	}
 	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, protectedState: &nativeprocess.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: nativeprocess.LiveRootIdentity}
-	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation port.Invocation) (port.Selected, error) {
+	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
 		preparer, err := nativeprocess.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, config.Watchdog, f.lifetime, clock)
 		if err != nil {
 			return nil, err
@@ -106,7 +109,7 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 // Selection is the shell selection of one launch, nil for none. A launch without
 // trusted shell metadata, and unsupported or changed native support, withhold
 // only the shell: the file Computer keeps its own independently valid route.
-func Selection(ctx context.Context, config *Config, clock port.Clock, state port.Root, valid func(string) bool) port.ShellSelection {
+func Selection(ctx context.Context, config *Config, clock port.Clock, state port.Root, valid func(string) bool) capability.ShellSelection {
 	if config == nil {
 		return nil
 	}
@@ -129,9 +132,9 @@ func bash(support nativeprocess.RootScopedPlatformSupport) (nativeprocess.Execut
 // Select consumes the SAME admitted lease. Native preparation happens outside
 // snapshot callbacks and within its original deadline. It neither reserves
 // nor dispatches; the connector process owner does both. Select is a
-// port.ShellSelection.
-func (f *Factory) Select(ctx context.Context, lease port.Execution, request port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
-	refuse := func(err error) (port.Prepared, port.ObservationWorkspace, error) {
+// capability.ShellSelection.
+func (f *Factory) Select(ctx context.Context, lease capability.Execution, request client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	refuse := func(err error) (client.Prepared, client.ObservationWorkspace, error) {
 		if err == nil {
 			err = ErrUnavailable
 		}
@@ -232,7 +235,7 @@ func (f *Factory) Select(ctx context.Context, lease port.Execution, request port
 		ProtectedImages:     []nativeprocess.ExecutablePin{f.config.Support.Backend, f.config.Support.Watchdog},
 		GitRuntimeResources: f.config.Support.GitRuntimeResources, ProtectedBundle: f.config.Support.ProtectedBundle, Network: authority.NoNetwork, Git: nativeprocess.RootScopedGit,
 		UserGitSettings: workspace.GitHistoryApproved, HostRuntime: hostRuntime, ProtectedState: f.protectedState}
-	invocation := port.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: "chatgpt",
+	invocation := process.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: "chatgpt",
 		AdmissionID: snapshot.Participant.Grant.AuthorityID, Arguments: []string{"--noprofile", "--norc", "-c", request.Command}, Input: []byte(request.Stdin)}
 	selected, err := f.prepare(preparation, command, policy, invocation)
 	if err != nil {
@@ -244,7 +247,7 @@ func (f *Factory) Select(ctx context.Context, lease port.Execution, request port
 	if selected == nil {
 		return refuse(nil)
 	}
-	bound, ok := selected.(port.PolicyBound)
+	bound, ok := selected.(client.PolicyBound)
 	if !ok {
 		return refuse(nil)
 	}
@@ -265,7 +268,7 @@ func (f *Factory) Select(ctx context.Context, lease port.Execution, request port
 	if seal.WorkspaceID != command.WorkspaceID || seal.Root != command.Root || seal.Cwd != command.Cwd || seal.RootIdentity != command.RootIdentity || seal.Write != command.Write {
 		return refuse(authority.Fail("PROCESS_PREPARATION_SCOPE_REFUSED", "computer-policy"))
 	}
-	observer, err := nativeprocess.NewObservationWorkspace(port.ObservedWorkspace{
+	observer, err := nativeprocess.NewObservationWorkspace(client.ObservedWorkspace{
 		WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
 	if err != nil {
 		return refuse(err)

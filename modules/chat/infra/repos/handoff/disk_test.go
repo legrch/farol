@@ -18,9 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/modules/chat/app/ports/repo"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	lifecycleapp "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"golang.org/x/sys/unix"
 )
@@ -46,13 +50,13 @@ func nativeRoots(t *testing.T) Roots {
 		if err := unix.Lstat(path, &s); err != nil {
 			t.Fatal(err)
 		}
-		return Root{Path: path, Identity: port.JournalRoot{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
+		return Root{Path: path, Identity: domainjournal.Root{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
 	}
 	return Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 }
 
-func nativeBinding(roots Roots) port.HandoffBinding {
-	return port.HandoffBinding{ProfileID: roots.ProfileID, BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
+func nativeBinding(roots Roots) handoff.Binding {
+	return handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
 }
 
 func openRepo(t *testing.T, roots Roots) *Repository {
@@ -89,12 +93,12 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { journal.Close() })
-	actual, err := lifecycleapp.New(ctx, port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycleapp.Dependencies{Gate: &sync.Mutex{}, Journal: journal})
+	actual, err := lifecycleapp.New(ctx, domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycleapp.Dependencies{Gate: &sync.Mutex{}, Journal: journal})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if withdrawRead {
-		fixed := port.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "read-turn", OperationID: "read-operation", TurnGeneration: 1}
+		fixed := turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "read-turn", OperationID: "read-operation", TurnGeneration: 1}
 		// Actual live admission and withdrawal; no Browser or provider is assembled.
 		h, err := admitOn(actual, ctx, fixed, strings.Repeat("a", 64))
 		if err != nil {
@@ -103,7 +107,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		if err := withdrawOn(actual, ctx, h); err != nil {
 			t.Fatal(err)
 		}
-		if err := h.WithCurrent(ctx, func(current *port.CurrentTurn) error {
+		if err := h.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
 			if current != nil {
 				t.Fatal("withdrawn read remains current")
 			}
@@ -137,7 +141,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if head.EmptyRetirementChain == withdrawRead {
 		t.Fatal("native scan misclassified retirement prefix")
 	}
-	ack, err := acked(service, ctx, port.HandoffACK{Publication: *publication})
+	ack, err := acked(service, ctx, handoff.ACK{Publication: *publication})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +153,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	recorder := openRepo(t, roots)
 	service, _ = policy.New(recorder)
 	zero := 0
-	step, err := observed(service, ctx, port.HandoffTerminal{Publication: *publication, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
+	step, err := observed(service, ctx, handoff.Terminal{Publication: *publication, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,8 +172,8 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	next.BackendGeneration = "generation-2"
 	next.HostLifetimeID = "host-2"
 	next.ChildLaunchID = "child-2"
-	nextScope := port.JournalScope{ProfileID: roots.ProfileID, BackendGeneration: next.BackendGeneration}
-	successor, err := consumeOnce(service, ctx, *publication, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"})
+	nextScope := domainjournal.Scope{ProfileID: roots.ProfileID, BackendGeneration: next.BackendGeneration}
+	successor, err := consumeOnce(service, ctx, *publication, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +181,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil || consumed.Record.Publication != *publication || consumed.Record.Consumption.NextBinding != next {
 		t.Fatal("native cross-build provenance changed", err)
 	}
-	if _, err = consumeOnce(service, ctx, *publication, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"}); err == nil {
+	if _, err = consumeOnce(service, ctx, *publication, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"}); err == nil {
 		t.Fatal("consumed successor replayed")
 	}
 	reopened, err := lifecyclerepo.NewAfterRetirement(ctx, chatRoot, successor.Scope, limits, successor.Proof)
@@ -185,7 +189,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		t.Fatal("existing lifecycle successor rejected retained actual origin", err)
 	}
 	t.Cleanup(func() { reopened.Close() })
-	if err := successor.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error {
+	if err := successor.Proof.WithRetirement(ctx, func(*domainjournal.RetirementReceipt) error {
 		t.Fatal("native constructor proof reused")
 		return nil
 	}); !errors.Is(err, policy.Refused) {
@@ -199,7 +203,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := nextOrigin.WithRetirement(ctx, func(r *port.RetirementReceipt) error {
+	if err := nextOrigin.WithRetirement(ctx, func(r *domainjournal.RetirementReceipt) error {
 		if r.Write.PreviousRevision != 0 || r.Write.Revision != 1 || r.Write.Turns == nil || len(r.Write.Turns) != 0 || r.Write.Scope != nextScope {
 			t.Fatal("native successor restored retired handles or history")
 		}
@@ -215,7 +219,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	}
 	final := openRepo(t, roots)
 	head, err = final.Load(ctx)
-	if err != nil || head.Record.Publication.Binding != next || head.Record.Stage != port.HandoffCaptured {
+	if err != nil || head.Record.Publication.Binding != next || head.Record.Stage != handoff.Captured {
 		t.Fatal("second-cycle continuity lost", err)
 	}
 }
@@ -375,7 +379,7 @@ func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
 
 // nativeAcknowledged publishes Captured and Acknowledged in one closed lifetime
 // and returns the Terminated record that may follow them.
-func nativeAcknowledged(t *testing.T, roots Roots) (*port.HandoffHead, port.HandoffRecord) {
+func nativeAcknowledged(t *testing.T, roots Roots) (*repoport.HandoffHead, handoff.Record) {
 	t.Helper()
 	ctx := context.Background()
 	repo := openRepo(t, roots)
@@ -399,7 +403,7 @@ func nativeAcknowledged(t *testing.T, roots Roots) (*port.HandoffHead, port.Hand
 }
 
 // nativePrepared prepares the Terminated step in an open recorder repository.
-func nativePrepared(t *testing.T, roots Roots) (*Repository, port.HandoffPreparation, port.HandoffRecord) {
+func nativePrepared(t *testing.T, roots Roots) (*Repository, repoport.HandoffPreparation, handoff.Record) {
 	t.Helper()
 	acknowledged, terminated := nativeAcknowledged(t, roots)
 	recorder := openRepo(t, roots)
@@ -423,7 +427,7 @@ func requireInspectionRefusal(t *testing.T, roots Roots, want Code) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	b := nativeBinding(roots)
-	scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+	scope := domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	type closer interface{ Close() error }
 	for name, acquire := range map[string]func() (closer, error){
 		"terminated":   func() (closer, error) { return AcquireTerminatedRetirementInspection(ctx, roots, scope) },
@@ -531,7 +535,7 @@ func TestNativeHandoffFinalizedTerminalReopens(t *testing.T) {
 	roots := nativeRoots(t)
 	recorder, step, terminated := nativePrepared(t, roots)
 	head, err := step.Finalize(ctx)
-	if err != nil || head.Record.Stage != port.HandoffTerminated {
+	if err != nil || head.Record.Stage != handoff.Terminated {
 		t.Fatal(err)
 	}
 	requireNames(t, roots, 3)
@@ -543,7 +547,7 @@ func TestNativeHandoffFinalizedTerminalReopens(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := nativeBinding(roots)
-	lease, err := AcquireTerminatedRetirementInspection(ctx, roots, port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration})
+	lease, err := AcquireTerminatedRetirementInspection(ctx, roots, domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration})
 	if err != nil {
 		t.Fatal("finalized terminal not inspectable", err)
 	}
@@ -751,7 +755,7 @@ func TestNativeHandoffUnrelatedNamesNeverFence(t *testing.T) {
 				t.Fatal(err)
 			}
 			b := nativeBinding(roots)
-			lease, err := AcquireTerminatedRetirementInspection(ctx, roots, port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration})
+			lease, err := AcquireTerminatedRetirementInspection(ctx, roots, domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration})
 			if err != nil {
 				t.Fatal("finalized terminal not inspectable", err)
 			}
@@ -929,7 +933,7 @@ func TestNativeHandoffScanFailureIsUnknown(t *testing.T) {
 // terminal and drain values are explicit fixtures. These tests supply no app,
 // current reader, actual journal successor, process, Electron or provider proof.
 // Names intentionally exclude the CPU-only -run '^TestHistory' lane.
-func historyNativeCycle(t *testing.T, repo *Repository, r port.HandoffRecord, next port.HandoffBinding) port.HistoryAnchor {
+func historyNativeCycle(t *testing.T, repo *Repository, r handoff.Record, next handoff.Binding) repoport.HistoryAnchor {
 	t.Helper()
 	ctx := context.Background()
 	head, err := repo.Load(ctx)
@@ -945,12 +949,12 @@ func historyNativeCycle(t *testing.T, repo *Repository, r port.HandoffRecord, ne
 			r = nextRecord(t, r)
 			if r.Consumption != nil {
 				r.Consumption.NextBinding = next
-				r.Consumption.Next = port.JournalScope{ProfileID: next.ProfileID, BackendGeneration: next.BackendGeneration}
+				r.Consumption.Next = domainjournal.Scope{ProfileID: next.ProfileID, BackendGeneration: next.BackendGeneration}
 				r.Consumption.AttemptID = "attempt-" + next.BackendGeneration
 			}
 		}
 	}
-	return port.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
+	return repoport.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
 }
 
 type historyNativeFile struct {
@@ -996,13 +1000,13 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 	}
 	repo = openRepo(t, roots)
 	key := historyKey(r.Receipt.Write.Turns[0])
-	check := func(a port.HistoryAnchor) {
+	check := func(a repoport.HistoryAnchor) {
 		t.Helper()
 		before := historyNativeFiles(t, roots)
-		want := port.HistoryMatch{Anchor: a, Origin: r.Publication,
+		want := repoport.HistoryMatch{Anchor: a, Origin: r.Publication,
 			PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: r.Receipt.Write.Turns[0]}
 		page, err := repo.HistoryPage(ctx, a, "owner", 0)
-		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []port.HistoryMatch{want}) {
+		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []repoport.HistoryMatch{want}) {
 			t.Fatal("native page lost exact ancestor", err)
 		}
 		match, err := repo.HistoryFind(ctx, a, "owner", key)
@@ -1020,7 +1024,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		if got, err := repo.HistoryFind(ctx, a, "other-owner", key); got != nil || err != nil {
 			t.Fatal("native wrong-owner leak", err)
 		}
-		if got, err := repo.HistoryFind(ctx, a, "owner", port.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}); got != nil || err != nil {
+		if got, err := repo.HistoryFind(ctx, a, "owner", repoport.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}); got != nil || err != nil {
 			t.Fatal("native missing lookup", err)
 		}
 		if got, err := repo.HistoryPage(ctx, a, "owner", 1); got == nil || err != nil || got.Entries == nil || len(got.Entries) != 0 {
@@ -1191,7 +1195,7 @@ func TestNativeHistoryTailIgnoresReversedFileWallTimes(t *testing.T) {
 	}
 }
 
-func admitOn(s *lifecycleapp.Service, ctx context.Context, b port.TurnBinding, digest string) (*lifecycleapp.Handle, error) {
+func admitOn(s *lifecycleapp.Service, ctx context.Context, b turn.TurnBinding, digest string) (*lifecycleapp.Handle, error) {
 	r, err := s.Admit(ctx, lifecycleapp.AdmitCommand{Binding: b, Digest: digest})
 	if r == nil {
 		return nil, err
@@ -1210,7 +1214,7 @@ func TestRootsWithoutRecordRulesOpenNothing(t *testing.T) {
 	ctx := context.Background()
 	roots := nativeRoots(t)
 	roots.Rules = nil
-	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "generation-1"}
+	scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "generation-1"}
 	if repo, err := New(ctx, roots); repo != nil || !errors.Is(err, Invalid) {
 		t.Fatal("owner opened", err)
 	}

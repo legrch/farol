@@ -8,14 +8,18 @@ package inspection
 import (
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // Rules are the pure admission rules the commands share with their adapter,
 // which refuses an inadmissible selection before any native effect.
 type Rules struct {
 	// Valid is the profile binding rule.
-	Valid func(port.RecoveryProfile) bool
+	Valid func(recovery.RecoveryProfile) bool
 	// ValidID is the desktop wire's identifier rule.
 	ValidID func(string) bool
 	// BuildID is the running build. A terminated selection must name it, and
@@ -25,15 +29,15 @@ type Rules struct {
 
 // Dependencies are the Chat-owned ports of the inspection service.
 type Dependencies struct {
-	Profiles   port.RecoveryProfiles
-	Namespaces port.RecoveryNamespaces
-	Journals   port.RecoveryJournals
-	Handoffs   port.TerminatedHandoffs
-	Stores     port.RecoveryStores
-	Recorders  port.HandoffRecorders
-	Records    port.EmptyRecoveryRecordValidator
+	Profiles   client.RecoveryProfiles
+	Namespaces client.RecoveryNamespaces
+	Journals   repo.RecoveryJournals
+	Handoffs   repo.TerminatedHandoffs
+	Stores     repo.RecoveryStores
+	Recorders  capability.HandoffRecorders
+	Records    capability.EmptyRecoveryRecordValidator
 	// Computers reaches Computer only through its published closed inspections.
-	Computers port.ComputerInspection
+	Computers peer.ComputerInspection
 	Rules     Rules
 	// Now is the clock the terminal record judges its reply's deadline on, the
 	// one the command started that deadline from. Without it the record is

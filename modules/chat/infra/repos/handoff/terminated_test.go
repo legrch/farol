@@ -10,12 +10,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // Memory fixtures exercise the canonical codec and full-chain scanner only.
 // They establish no filesystem, process, live ACK or clean-retirement proof.
-func terminatedInspectionPureFixture(t *testing.T, ancestor bool) (*memoryDisk, Roots, port.JournalScope, port.HandoffRecord) {
+func terminatedInspectionPureFixture(t *testing.T, ancestor bool) (*memoryDisk, Roots, journal.Scope, handoff.Record) {
 	t.Helper()
 	d := &memoryDisk{}
 	r := recordFixture()
@@ -25,10 +27,10 @@ func terminatedInspectionPureFixture(t *testing.T, ancestor bool) (*memoryDisk, 
 	}
 	r = terminatedInspectionPureAppend(t, d, r)
 	b := r.Publication.Binding
-	return d, repoFixture(d).owner.roots, port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, r
+	return d, repoFixture(d).owner.roots, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, r
 }
 
-func terminatedInspectionPureAppend(t *testing.T, d *memoryDisk, r port.HandoffRecord) port.HandoffRecord {
+func terminatedInspectionPureAppend(t *testing.T, d *memoryDisk, r handoff.Record) handoff.Record {
 	t.Helper()
 	for step := 0; step < 3; step++ {
 		raw, err := encode(r)
@@ -51,7 +53,7 @@ func TestTerminatedRetirementInspectionPureEntireEmptyChainAndCopy(t *testing.T)
 			t.Fatal(err)
 		}
 		got, err := terminatedRetirementInspectionValue(roots, scope, chain)
-		if err != nil || got.Scope != scope || got.Publication != terminal.Publication || got.ParentRoot != roots.Parent.Identity || got.ChatRoot != roots.Chat.Identity || got.HeadStage != port.HandoffTerminated || got.HeadDigest != sha256.Sum256(d.records[len(d.records)-1]) || len(got.Stages) != len(d.records) || got.NextBinding != (port.HandoffBinding{}) || got.AttemptID != "" {
+		if err != nil || got.Scope != scope || got.Publication != terminal.Publication || got.ParentRoot != roots.Parent.Identity || got.ChatRoot != roots.Chat.Identity || got.HeadStage != handoff.Terminated || got.HeadDigest != sha256.Sum256(d.records[len(d.records)-1]) || len(got.Stages) != len(d.records) || got.NextBinding != (handoff.Binding{}) || got.AttemptID != "" {
 			t.Fatal("terminated observation differs", got, err)
 		}
 		if got.Head == nil || !reflect.DeepEqual(*got.Head.Record, terminal) || got.Head == chain.head || got.Head.Record == chain.head.Record {
@@ -79,7 +81,7 @@ func TestTerminatedRetirementInspectionPureEntireEmptyChainAndCopy(t *testing.T)
 		if err != nil || strings.Contains(string(external), `"Head":`) || strings.Contains(string(external), `"Receipt":`) || strings.Contains(string(external), `"Terminal":`) || strings.Contains(string(external), `"ACK":`) || strings.Contains(string(external), `"Consumption":`) {
 			t.Fatal("private head entered external metadata", err)
 		}
-		if _, ok := any(got).(port.CleanRetirement); ok {
+		if _, ok := any(got).(repo.CleanRetirement); ok {
 			t.Fatal("observation became origin proof")
 		}
 		l := &ClosedLease{value: got, verify: func() error { return nil }, close: func() error { return nil }}
@@ -94,7 +96,7 @@ func TestTerminatedRetirementInspectionPureEntireEmptyChainAndCopy(t *testing.T)
 		v.Head.Record.Terminal.Publication.HandoffID = "changed"
 		v.Head.Record.Terminal.KnownACKDigest[0]++
 		*v.Head.Record.Terminal.ExitCode = 99
-		v.Head.Record.Receipt.Write.Turns = append(v.Head.Record.Receipt.Write.Turns, port.RetirementTurn{})
+		v.Head.Record.Receipt.Write.Turns = append(v.Head.Record.Receipt.Write.Turns, journal.RetirementTurn{})
 		v.Stages[0].Digest[0]++
 		again, err := l.Observation()
 		if err != nil || !reflect.DeepEqual(again, got) || again.Head == got.Head || again.Head.Record.ACK == got.Head.Record.ACK || again.Head.Record.Terminal.ExitCode == got.Head.Record.Terminal.ExitCode || d.fenced || d.calls != 0 {
@@ -216,7 +218,7 @@ func TestTerminatedRetirementInspectionPureRefusalsNeverPoison(t *testing.T) {
 			}
 		})
 	}
-	if _, err := terminatedRetirementInspectionValue(Roots{}, port.JournalScope{}, closedInspectionChain{}); !errors.Is(err, Refused) {
+	if _, err := terminatedRetirementInspectionValue(Roots{}, journal.Scope{}, closedInspectionChain{}); !errors.Is(err, Refused) {
 		t.Fatal("missing head accepted", err)
 	}
 }

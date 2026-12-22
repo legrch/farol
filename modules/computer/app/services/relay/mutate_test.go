@@ -6,22 +6,22 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 func mutateCommand(w *world, call string) MutateCommand {
 	return MutateCommand{OperationID: "operation", Handle: "handle", CallID: call, WorkspaceID: "work", Mutation: mutation{w},
-		Verify: func(o port.RelayOperation, out port.RelayOutcome) error {
+		Verify: func(o capability.RelayOperation, out capability.RelayOutcome) error {
 			w.step("verify")
 			if o == nil || out == nil {
 				w.t.Error("nothing to verify")
 			}
 			return w.verifyErr
 		},
-		Seal: func(id string) (port.RelayReceipt, error) {
+		Seal: func(id string) (capability.RelayReceipt, error) {
 			w.step("seal")
-			return port.RelayReceipt{ReceiptID: id, HandleID: "handle", CallID: call}, w.sealErr
+			return capability.RelayReceipt{ReceiptID: id, HandleID: "handle", CallID: call}, w.sealErr
 		}}
 }
 
@@ -53,7 +53,7 @@ func TestMutateChecksThenRecordsThenAttachesThenExecutesOnce(t *testing.T) {
 func TestMutateWithoutAWriteOwnerReachesNothing(t *testing.T) {
 	w := newWorld(t)
 	d := w.deps()
-	d.Mutations = port.RelayMutations{}
+	d.Mutations = capability.RelayMutations{}
 	s, err := New(d)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestMutateNeverIssuesAReceiptForAnUnsettledResult(t *testing.T) {
 			t.Fatal(outcome, err, w.trace)
 		}
 		entry := s.calls[key{"handle", "call"}]
-		if entry.receipt != (port.RelayReceipt{}) || entry.operation == nil {
+		if entry.receipt != (capability.RelayReceipt{}) || entry.operation == nil {
 			t.Fatal("unsettled attempt lost or receipted", entry)
 		}
 	}
@@ -102,7 +102,7 @@ func TestMutateRetainsWhatAFailureReached(t *testing.T) {
 				t.Fatal("mutated")
 			}
 			entry := s.calls[key{"handle", "call"}]
-			if entry == nil || entry.receipt != (port.RelayReceipt{}) || (entry.operation != nil) != c.operation || (entry.call != nil) != c.call || entry.correlation == nil {
+			if entry == nil || entry.receipt != (capability.RelayReceipt{}) || (entry.operation != nil) != c.operation || (entry.call != nil) != c.call || entry.correlation == nil {
 				t.Fatal("record", entry)
 			}
 			w.trace = nil
@@ -130,8 +130,8 @@ func TestMutateKeepsACancelledResultUnknown(t *testing.T) {
 func TestPerformRefusesAnUnusableRequestBeforeChat(t *testing.T) {
 	for i := range 4 {
 		w := newWorld(t)
-		request := port.RelayInvocation{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
-		var requested port.RelayMutation = mutation{w}
+		request := capability.RelayInvocation{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
+		var requested capability.RelayMutation = mutation{w}
 		switch i {
 		case 0:
 			request.OperationID = ""

@@ -3,7 +3,7 @@ package operation
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
@@ -36,12 +36,12 @@ type Fields[M targeted, P supervised, S targeted] struct {
 	Pending, Settled bool
 	ConnectorScope   bool
 	// Observer reads a finished Settings edit's retained outcome.
-	Observer port.SettingsObserver
+	Observer repo.SettingsObserver
 	Mutation M
 	Process  P
 	Stage    S // the self-test scratch creation, set only by its admission
 	// Run is the self-test run the record keeps.
-	Run     *port.RunToken
+	Run     *repo.RunToken
 	Failure error
 }
 
@@ -95,7 +95,7 @@ func NewRecords[M targeted, P supervised, S targeted](d LedgerDependencies, clai
 	out := &Records[M, P, S]{ledger: l}
 	out.mutations, err = NewView(l, access(claim,
 		func(r *row[M, P, S]) M { return r.Mutation },
-		func(a M, run *port.RunToken) *row[M, P, S] {
+		func(a M, run *repo.RunToken) *row[M, P, S] {
 			return &row[M, P, S]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Mutation: a}
 		}))
 	if err != nil {
@@ -103,7 +103,7 @@ func NewRecords[M targeted, P supervised, S targeted](d LedgerDependencies, clai
 	}
 	out.processes, err = NewView(l, access(claim,
 		func(r *row[M, P, S]) P { return r.Process },
-		func(a P, run *port.RunToken) *row[M, P, S] {
+		func(a P, run *repo.RunToken) *row[M, P, S] {
 			return &row[M, P, S]{Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Process: a}
 		}))
 	if err != nil {
@@ -111,7 +111,7 @@ func NewRecords[M targeted, P supervised, S targeted](d LedgerDependencies, clai
 	}
 	out.stages, err = NewView(l, access(claim,
 		func(r *row[M, P, S]) S { return r.Stage },
-		func(a S, run *port.RunToken) *row[M, P, S] {
+		func(a S, run *repo.RunToken) *row[M, P, S] {
 			return &row[M, P, S]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, Stage: a, Run: run}
 		}))
 	if err != nil {
@@ -122,10 +122,10 @@ func NewRecords[M targeted, P supervised, S targeted](d LedgerDependencies, clai
 
 // access is the record accessors every attempt kind shares, around the kind's
 // own attempt and pending record.
-func access[M targeted, P supervised, S targeted, A comparable](claim func(string) error, attempt func(*row[M, P, S]) A, pending func(A, *port.RunToken) *row[M, P, S]) Access[*row[M, P, S], A] {
+func access[M targeted, P supervised, S targeted, A comparable](claim func(string) error, attempt func(*row[M, P, S]) A, pending func(A, *repo.RunToken) *row[M, P, S]) Access[*row[M, P, S], A] {
 	return Access[*row[M, P, S], A]{
 		Attempt: attempt, New: pending, Claim: claim,
-		Owner:   func(r *row[M, P, S]) *port.RunToken { return r.Run },
+		Owner:   func(r *row[M, P, S]) *repo.RunToken { return r.Run },
 		Failure: func(r *row[M, P, S]) error { return r.Failure },
 		Fail:    func(r *row[M, P, S], err error) { r.Failure = err },
 		Settle:  func(r *row[M, P, S], settled bool) { r.Settled = settled },
@@ -133,7 +133,7 @@ func access[M targeted, P supervised, S targeted, A comparable](claim func(strin
 }
 
 // Mutations is the connector mutation view. A nil Records has none.
-func (r *Records[M, P, S]) Mutations() (port.Ledger[M], error) {
+func (r *Records[M, P, S]) Mutations() (repo.Ledger[M], error) {
 	if r == nil {
 		return nil, ErrDependencies
 	}
@@ -141,7 +141,7 @@ func (r *Records[M, P, S]) Mutations() (port.Ledger[M], error) {
 }
 
 // Processes is the connector process view. A nil Records has none.
-func (r *Records[M, P, S]) Processes() (port.Ledger[P], error) {
+func (r *Records[M, P, S]) Processes() (repo.Ledger[P], error) {
 	if r == nil {
 		return nil, ErrDependencies
 	}
@@ -149,7 +149,7 @@ func (r *Records[M, P, S]) Processes() (port.Ledger[P], error) {
 }
 
 // Stages is the self-test scratch view. A nil Records has none.
-func (r *Records[M, P, S]) Stages() (port.Ledger[S], error) {
+func (r *Records[M, P, S]) Stages() (repo.Ledger[S], error) {
 	if r == nil {
 		return nil, ErrDependencies
 	}
@@ -162,7 +162,7 @@ func (r *Records[M, P, S]) Freeze(ctx context.Context, cmd FreezeCommand) (*Free
 }
 
 // RecoveryDisposition, ReserveRecovery and ReleaseRecovery are the ledger as
-// a closed connector slot's recovery reaches it: port.ConnectorLedger.
+// a closed connector slot's recovery reaches it: repo.ConnectorLedger.
 func (r *Records[M, P, S]) RecoveryDisposition(ctx context.Context, reserved bool) (ledger.Disposition, error) {
 	out, err := r.ledger.RecoveryDisposition(ctx, RecoveryDispositionQuery{Reserved: reserved})
 	if err != nil {
@@ -185,7 +185,7 @@ func (r *Records[M, P, S]) ReleaseRecovery() {
 	_, _ = r.ledger.ReleaseRecovery(context.Background(), ReleaseRecoveryCommand{})
 }
 
-// CheckEdit, AdmitEdit, ReadEdit and SettleEdit are port.SettingsLedger.
+// CheckEdit, AdmitEdit, ReadEdit and SettleEdit are repo.SettingsLedger.
 func (r *Records[M, P, S]) CheckEdit(ctx context.Context) (ledger.Refusal, error) {
 	// A failed check or admission never reads as Admitted, the zero Refusal.
 	out, err := r.ledger.CheckSettingsEdit(ctx, CheckSettingsEditQuery{})
@@ -196,7 +196,7 @@ func (r *Records[M, P, S]) CheckEdit(ctx context.Context) (ledger.Refusal, error
 }
 
 // AdmitEdit inserts the pending record of one Settings edit and claims it.
-func (r *Records[M, P, S]) AdmitEdit(ctx context.Context, operation string, edit ledger.Edit) (ledger.Refusal, port.SettingsAdmission, error) {
+func (r *Records[M, P, S]) AdmitEdit(ctx context.Context, operation string, edit ledger.Edit) (ledger.Refusal, repo.SettingsAdmission, error) {
 	pending := &row[M, P, S]{Workspace: edit.Workspace, Path: edit.Path, Generation: edit.Generation, Pending: true}
 	out, err := r.ledger.AdmitSettingsEdit(ctx, AdmitSettingsEditCommand[*row[M, P, S]]{OperationID: operation, Record: pending})
 	if err != nil {
@@ -213,19 +213,19 @@ type admitted[M targeted, P supervised, S targeted] struct {
 	admission *Admission[*row[M, P, S]]
 }
 
-// Finish implements port.SettingsAdmission. A second Finish changes nothing.
-func (a admitted[M, P, S]) Finish(ctx context.Context, outcome ledger.Outcome, observer port.SettingsObserver) {
+// Finish implements repo.SettingsAdmission. A second Finish changes nothing.
+func (a admitted[M, P, S]) Finish(ctx context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
 	_, _ = a.admission.Finish(ctx, FinishCommand[*row[M, P, S]]{Outcome: outcome,
 		Retain: func(r *row[M, P, S]) { r.Observer = observer }})
 }
 
 // ReadEdit judges the operation's record for the observation of edit.
-func (r *Records[M, P, S]) ReadEdit(ctx context.Context, operation string, edit ledger.Edit) (port.SettingsRecord, error) {
-	var kept port.SettingsRecord
+func (r *Records[M, P, S]) ReadEdit(ctx context.Context, operation string, edit ledger.Edit) (repo.SettingsRecord, error) {
+	var kept repo.SettingsRecord
 	out, err := r.ledger.ReadSettingsEdit(ctx, ReadSettingsEditQuery[*row[M, P, S]]{OperationID: operation, Edit: edit,
 		Read: func(found *row[M, P, S]) { kept.Observer, kept.Failure = found.Observer, found.Failure }})
 	if err != nil {
-		return port.SettingsRecord{}, err
+		return repo.SettingsRecord{}, err
 	}
 	kept.Found, kept.Read = out.Found, out.Read
 	return kept, nil

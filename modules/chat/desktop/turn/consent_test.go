@@ -9,13 +9,14 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
-	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/model"
@@ -167,7 +168,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 				verified++
 				switch variant {
 				case "missing-observation":
-					f.physical.account = browserport.AccountObservation{}
+					f.physical.account = bridge.AccountObservation{}
 				case "unknown-observation":
 					f.physical.account.State = "unknown"
 				case "changed-principal":
@@ -480,7 +481,7 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := chatAccountAuthorizationCapture(t, &chatport.ApprovedAccount{Grant: grant.Grant, ApprovalID: "ordered-approval"}, input)
+	a := chatAccountAuthorizationCapture(t, &client.ApprovedAccount{Grant: grant.Grant, ApprovalID: "ordered-approval"}, input)
 	h := chatAccountAuthorizationPromote(t, f, input, conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
 		log = nil
 		err := a(ctx, current)
@@ -533,7 +534,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	f.ingress.consent = consents
 	f.ingress.starts = start.New(start.Dependencies{
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
-		Owners:   approval.Owners{Gate: func() chatport.Gate { return account }},
+		Owners:   approval.Owners{Gate: func() owner.Gate { return account }},
 		Consent:  consents,
 		NewID:    desktop.NewID,
 	})
@@ -566,7 +567,7 @@ type refusingModels struct {
 	refuse bool
 }
 
-func (m *refusingModels) Correlate(capture chatport.ModelSelectionCapture, approved chatport.AccountApproval, observed chatport.AccountObservation, now uint64) (chatport.BrowserModel, error) {
+func (m *refusingModels) Correlate(capture client.ModelSelectionCapture, approved client.AccountApproval, observed domainapproval.AccountObservation, now uint64) (client.BrowserModel, error) {
 	m.calls++
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")
@@ -583,7 +584,7 @@ func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
 			models := &refusingModels{}
 			consents := consent.New(models)
 			f.ingress.consent = consents
-			f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() chatport.Gate { return gate.New() }}, Consent: consents, NewID: desktop.NewID})
+			f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, Consent: consents, NewID: desktop.NewID})
 			started := f.startOrdinary(t, "recheck-start")
 			target := started.Handle
 			if turn == "follow" {

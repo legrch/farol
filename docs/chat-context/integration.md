@@ -23,7 +23,7 @@ wire schemas, contracts, existing journals, authority or release behavior.
 
 Construct `contextcheckpoint.New(Dependencies)` with an existing Chat-owned gate,
 source owner, SHA-256 digester and estimator. The service never performs provider
-dispatch. `ResultsSource` reuses `port.DurableResults.Read` for owner-qualified
+dispatch. `ResultsSource` reuses `store.DurableResults.Read` for owner-qualified
 completed answer publications and takes original prompt/tool events from
 `OriginalResults`; it does not turn retained answer text into recovered prompts.
 `OriginalResults.CheckOriginal` must pin the same live activation and disclosure
@@ -80,7 +80,7 @@ different representations and must not be substituted for one another.
    Bind full source/UNKNOWN identity and all reservations to the admitted
    operation; the current ContextSelection fields alone do not express these.
    Check the actual emitted bytes against ProviderHash/policy before IO.
-4. Keep `src/apps/desktop/codex-host-compaction.ts` under its current owner.
+4. Keep `apps/desktop/provider/checkpoint.ts` under its current owner.
    Its current one-shot RPC waits beyond immediate ACK. Any future Go adapter
    needs transferred schema qualification and explicit event/operation binding;
    this branch adds no second compaction engine.

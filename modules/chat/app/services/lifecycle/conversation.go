@@ -6,7 +6,10 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
@@ -21,21 +24,21 @@ const OutputBytesLimit = 8192
 // Earlier handles continue to read their own retained result and stream.
 type Conversation struct {
 	owner                  *Service
-	input                  port.ConversationInput
-	target                 port.ConversationTarget
+	input                  capability.ConversationInput
+	target                 conversation.Target
 	providerID             string
 	handle                 *Handle
 	root, previous, latest *Conversation
-	sendAuthorization      port.SendAuthorization
+	sendAuthorization      capability.SendAuthorization
 	retained               *retainedContinuation
 }
 
-var _ port.ConversationOwner = (*Conversation)(nil)
+var _ capability.ConversationOwner = (*Conversation)(nil)
 
 type observationKey struct{}
 
 // CreateConversationCommand is the first turn of a new saved conversation.
-type CreateConversationCommand struct{ Input port.ConversationInput }
+type CreateConversationCommand struct{ Input capability.ConversationInput }
 
 // CreateConversationResult accompanies an error too: a turn that was admitted
 // but not queued stays owned by its caller.
@@ -43,7 +46,7 @@ type CreateConversationResult struct{ Conversation *Conversation }
 
 func (s *Service) CreateConversation(ctx context.Context, cmd CreateConversationCommand) (*CreateConversationResult, error) {
 	input := cmd.Input
-	c, err := s.createConversation(ctx, input, port.ConversationTarget{Mode: port.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}, nil, nil)
+	c, err := s.createConversation(ctx, input, conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}, nil, nil)
 	if c == nil {
 		return nil, err
 	}
@@ -53,7 +56,7 @@ func (s *Service) CreateConversation(ctx context.Context, cmd CreateConversation
 // FollowConversationCommand is the next turn after a settled one.
 type FollowConversationCommand struct {
 	Previous *Conversation
-	Input    port.ConversationInput
+	Input    capability.ConversationInput
 }
 
 // FollowConversationResult accompanies an error too: a turn that was admitted
@@ -82,7 +85,7 @@ func (s *Service) FollowConversation(ctx context.Context, cmd FollowConversation
 		s.deps.Gate.Unlock()
 		return nil, Mismatch
 	}
-	target := port.ConversationTarget{Mode: port.OwnedSaved, Required: input.Required, ConversationID: previous.providerID, Selection: input.Selection, PreviousUserTurnID: h.output.UserID, PreviousReplyID: h.output.ReplyID, Resolution: input.Resolution}
+	target := conversation.Target{Mode: conversation.OwnedSaved, Required: input.Required, ConversationID: previous.providerID, Selection: input.Selection, PreviousUserTurnID: h.output.UserID, PreviousReplyID: h.output.ReplyID, Resolution: input.Resolution}
 	s.deps.Gate.Unlock()
 	// Follow keeps the original disclosure guard for each newly admitted turn.
 	c, err := s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization, previous.retained)
@@ -98,18 +101,18 @@ func followSettled(h *Handle, view turn.Snapshot) bool {
 	return !h.observing && view.HasResult && view.Result.Outcome == turn.Completed && h.output.Complete && view.DeliveryAcknowledged && view.LifecycleSettled && h.releasedRevision != 0 && view.OutstandingCallID == "" && h.unresolvedCallID == ""
 }
 
-func (s *Service) createConversation(ctx context.Context, input port.ConversationInput, target port.ConversationTarget, previous *Conversation, authorization port.SendAuthorization) (*Conversation, error) {
+func (s *Service) createConversation(ctx context.Context, input capability.ConversationInput, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization) (*Conversation, error) {
 	return s.createConversationFrom(ctx, input, target, previous, authorization, nil)
 }
 
-func (s *Service) createConversationFrom(ctx context.Context, input port.ConversationInput, target port.ConversationTarget, previous *Conversation, authorization port.SendAuthorization, retained *retainedContinuation) (*Conversation, error) {
+func (s *Service) createConversationFrom(ctx context.Context, input capability.ConversationInput, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *retainedContinuation) (*Conversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > PromptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, Invalid
 	}
 	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, Unavailable
 	}
-	if _, ok := s.deps.Browser.(port.VerifiedBrowser); !ok {
+	if _, ok := s.deps.Browser.(client.VerifiedBrowser); !ok {
 		return nil, Unavailable
 	}
 	if err := retained.current(ctx); err != nil {
@@ -162,7 +165,7 @@ func (s *Service) createConversationFrom(ctx context.Context, input port.Convers
 
 // replays reports whether an admission asks for exactly this handle's turn. The
 // owner's gate is held.
-func (h *Handle) replays(binding port.TurnBinding, digest string, c *Conversation) bool {
+func (h *Handle) replays(binding turn.TurnBinding, digest string, c *Conversation) bool {
 	return h.fixed == binding && h.digest == digest && h.conversation != nil && h.target == c.target &&
 		sameRetained(h.conversation.retained, c.retained) && (h.sendAuthorization == nil) == (c.sendAuthorization == nil)
 }
@@ -182,14 +185,14 @@ func (s *Service) keepUnqueued(h *Handle, err error) error {
 	}
 	return err
 }
-func (s *Service) intentDigest(binding port.TurnBinding, target port.ConversationTarget, prompt string) (string, error) {
+func (s *Service) intentDigest(binding turn.TurnBinding, target conversation.Target, prompt string) (string, error) {
 	if s.deps.IntentDigests == nil {
 		return "", Unavailable
 	}
 	bytes, err := json.Marshal(struct {
 		Version int
-		Binding port.TurnBinding
-		Target  port.ConversationTarget
+		Binding turn.TurnBinding
+		Target  conversation.Target
 		Prompt  string
 	}{1, binding, target, prompt})
 	if err != nil {
@@ -250,7 +253,7 @@ func (c *Conversation) Cancel(ctx context.Context) error {
 
 // WithConversation exposes only content-free live state under the owning gate.
 // Callbacks cannot perform IO/mutation/reentry or mint admission.
-func (c *Conversation) WithConversation(ctx context.Context, inspect func(port.ConversationState) error) error {
+func (c *Conversation) WithConversation(ctx context.Context, inspect func(capability.ConversationState) error) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || inspect == nil {
 		return Invalid
 	}
@@ -267,7 +270,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(port.C
 	if err != nil {
 		return err
 	}
-	if err := inspect(port.ConversationState{
+	if err := inspect(capability.ConversationState{
 		Binding: h.fixed, ProviderConversationID: c.providerID, Requested: h.target.Selection,
 		Prepared: view.Bound && h.releasedRevision == 0, Phase: string(view.Phase), Evidence: selectionEvidence(h),
 		HasResult:            view.HasResult,
@@ -282,7 +285,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(port.C
 	}
 	return nil
 }
-func (c *Conversation) Result(ctx context.Context) (*port.ConversationResult, error) {
+func (c *Conversation) Result(ctx context.Context) (*capability.ConversationResult, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
 		return nil, Invalid
 	}
@@ -302,7 +305,7 @@ func (c *Conversation) Result(ctx context.Context) (*port.ConversationResult, er
 	if !view.HasResult {
 		return nil, Unsettled
 	}
-	return &port.ConversationResult{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID, ProviderReplyID: h.output.ReplyID, ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: selectionEvidence(h), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete, Acknowledged: view.DeliveryAcknowledged}, nil
+	return &capability.ConversationResult{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID, ProviderReplyID: h.output.ReplyID, ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: selectionEvidence(h), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete, Acknowledged: view.DeliveryAcknowledged}, nil
 }
 func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 	if c == nil || c.owner == nil || c.handle == nil {
@@ -365,7 +368,7 @@ func (c *Conversation) AcknowledgeFrame(ctx context.Context, sequence uint64) (s
 	}
 	return h.frames.Acknowledge(streamScope(h.fixed), sequence)
 }
-func streamScope(b port.TurnBinding) stream.Scope {
+func streamScope(b turn.TurnBinding) stream.Scope {
 	return stream.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, TurnGeneration: b.TurnGeneration}
 }
 
@@ -390,9 +393,9 @@ func (c *Conversation) Resume(ctx context.Context) error {
 	return err
 }
 
-func selectionEvidence(h *Handle) port.SelectionEvidence {
-	e := port.SelectionEvidence{Requested: h.target.Selection, Resolution: h.target.Resolution, ResolutionSource: "unknown", AdmissionSource: "unknown", ObservationSource: "unknown", PinnedSource: "configured-pinned-scope", Observed: (port.SelectionFacts{}).Projection()}
-	if h.target.Resolution != (port.ModelResolution{}) {
+func selectionEvidence(h *Handle) selection.Evidence {
+	e := selection.Evidence{Requested: h.target.Selection, Resolution: h.target.Resolution, ResolutionSource: "unknown", AdmissionSource: "unknown", ObservationSource: "unknown", PinnedSource: "configured-pinned-scope", Observed: (selection.Facts{}).Projection()}
+	if h.target.Resolution != (selection.ModelResolution{}) {
 		e.ResolutionSource = "configured"
 	}
 	if h.verification.EvidenceID != "" {

@@ -13,8 +13,12 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -59,7 +63,7 @@ func nativeInspectionFixture(t *testing.T, value record) (Root, []byte) {
 	root := nativeInspectionRoot(t)
 	value.Root = root.identity()
 	if value.Retirement != nil {
-		w := port.CopyRetirement(*value.Retirement)
+		w := journal.CopyRetirement(*value.Retirement)
 		w.Root = root.identity()
 		value.Retirement = &w
 	}
@@ -125,11 +129,11 @@ func TestNativeLifecycleInspectionReadOnlyMetadataAndNoAuthority(t *testing.T) {
 			value := inspectionEmptyRecord()
 			switch name {
 			case "admitted":
-				value.Writes = []port.JournalWrite{admissionWrite(t)}
+				value.Writes = []repo.JournalWrite{admissionWrite(t)}
 			case "empty_successor":
 				value.Incarnations = []string{"old-backend", scope.BackendGeneration}
 			case "recorded_retirement":
-				value.Retirement = &port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+				value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 			case "unknown_send":
 				value = inspectionUnknownRecord(t)
 			}
@@ -151,7 +155,7 @@ func TestNativeLifecycleInspectionReadOnlyMetadataAndNoAuthority(t *testing.T) {
 			if r, err := New(context.Background(), root, inspectionLimits); r != nil || !errors.Is(err, Refused) {
 				t.Fatal("inspection relaxed generic construction", err)
 			}
-			next := port.JournalScope{ProfileID: root.ProfileID, BackendGeneration: "next"}
+			next := journal.Scope{ProfileID: root.ProfileID, BackendGeneration: "next"}
 			if r, err := NewAfterRetirement(context.Background(), root, next, inspectionLimits, nil); r != nil || !errors.Is(err, Invalid) {
 				t.Fatal("inspection replaced origin proof", err)
 			}
@@ -450,7 +454,7 @@ func TestNativeLifecycleInspectionDiagnosticClaimRoute(t *testing.T) {
 // slotBrowser gives every slot its own view, so two turns can be bound.
 type slotBrowser struct{ providerCodecBrowser }
 
-func (b *slotBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
+func (b *slotBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	response, err := b.providerCodecBrowser.Prepare(r)
 	if response != nil {
 		response.Binding.ViewID += "-" + r.Lease.Identity.OperationID
@@ -534,7 +538,7 @@ func TestNativePromotionCrashBeforeItsCancelReplaysAsQueued(t *testing.T) {
 		if e.Kind == "admit" {
 			after, err = queue.Admit(identity(e.Binding), e.IntentDigest)
 		} else {
-			after, err = transition(queue, e, e.Before, port.JournalEntry{})
+			after, err = transition(queue, e, e.Before, repo.JournalEntry{})
 		}
 		if err != nil {
 			t.Fatal(e.Kind, err)
@@ -567,7 +571,7 @@ type promotionJournal struct {
 	repository *Repository
 	service    *app.Service
 	staged     *app.Conversation
-	input      port.ConversationInput
+	input      capability.ConversationInput
 }
 
 func (n *promotionJournal) dependencies(r *Repository) app.Dependencies {
@@ -598,12 +602,12 @@ func newPromotionJournal(t *testing.T) *promotionJournal {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.input = port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	n.input = capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	h, err := admitOn(n.service, ctx, n.input.Binding, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage, err := n.service.StageConversation(ctx, app.StageConversationCommand{Admission: h, Input: n.input, Authorization: func(context.Context, port.SendCurrent) error { return nil }})
+	stage, err := n.service.StageConversation(ctx, app.StageConversationCommand{Admission: h, Input: n.input, Authorization: func(context.Context, capability.SendCurrent) error { return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,7 +627,7 @@ func (n *promotionJournal) admitOther(t *testing.T) {
 
 // reopen closes the repository and reads the stored writes through Inspect's and
 // the canonical decoder's checks.
-func (n *promotionJournal) reopen(t *testing.T) []port.JournalWrite {
+func (n *promotionJournal) reopen(t *testing.T) []repo.JournalWrite {
 	t.Helper()
 	if err := n.repository.Close(); err != nil {
 		t.Fatal(err)

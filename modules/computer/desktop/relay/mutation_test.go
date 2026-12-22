@@ -9,13 +9,17 @@ import (
 
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 )
 
-func relayed() port.RelayInvocation {
-	return port.RelayInvocation{OperationID: "operation", Binding: port.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", TurnGeneration: 2}, CallID: "call", WorkspaceID: "work"}
+func relayed() capability.RelayInvocation {
+	return capability.RelayInvocation{OperationID: "operation", Binding: peer.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", TurnGeneration: 2}, CallID: "call", WorkspaceID: "work"}
 }
 
 func TestMutationKeepsItsOwnCopyOfTheInput(t *testing.T) {
@@ -77,7 +81,7 @@ func TestOperationExecutesOnce(t *testing.T) {
 		o   *Operation
 		ctx context.Context
 	}{{nil, ctx}, {&Operation{}, ctx}, {fresh, nil}, {fresh, cancelled}} {
-		for _, call := range []func(context.Context) (port.RelayOutcome, error){c.o.Execute, c.o.Read} {
+		for _, call := range []func(context.Context) (capability.RelayOutcome, error){c.o.Execute, c.o.Read} {
 			if out, err := call(c.ctx); out != nil || err == nil || !strings.HasPrefix(err.Error(), "COMPUTER_INVALID_REQUEST") {
 				t.Fatal(out, err)
 			}
@@ -99,13 +103,13 @@ func TestOutcomeReportsPublication(t *testing.T) {
 }
 
 func TestQualifiedRefusesPartialWriteOwners(t *testing.T) {
-	complete := port.RelayMutations{Repository: struct{ port.MutationRepository }{}, Native: struct{ port.MutableWorkspace }{}, Digester: struct{ port.MutationDigester }{}}
+	complete := capability.RelayMutations{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 	if err := Qualified(complete); err != nil {
 		t.Fatal(err)
 	}
 	repository, native, digester := complete, complete, complete
 	repository.Repository, native.Native, digester.Digester = nil, nil, nil
-	for name, owners := range map[string]port.RelayMutations{"none": {}, "repository": repository, "native": native, "digester": digester} {
+	for name, owners := range map[string]capability.RelayMutations{"none": {}, "repository": repository, "native": native, "digester": digester} {
 		if err := Qualified(owners); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal(name, err)
 		}

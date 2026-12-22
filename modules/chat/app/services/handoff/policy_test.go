@@ -11,8 +11,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -20,7 +25,7 @@ import (
 type memoryStore struct {
 	guard  sync.Mutex
 	fenced bool
-	head   port.HandoffHead
+	head   repo.HandoffHead
 	fault  string
 	calls  int
 	// finalized counts completions of prepared steps.
@@ -28,7 +33,7 @@ type memoryStore struct {
 	inside    *bool
 }
 
-func (m *memoryStore) Load(context.Context) (*port.HandoffHead, error) {
+func (m *memoryStore) Load(context.Context) (*repo.HandoffHead, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -36,12 +41,12 @@ func (m *memoryStore) Load(context.Context) (*port.HandoffHead, error) {
 		return nil, Unknown
 	}
 	if m.head.Record == nil {
-		return &port.HandoffHead{}, nil
+		return &repo.HandoffHead{}, nil
 	}
-	r := port.CopyHandoff(*m.head.Record)
-	return &port.HandoffHead{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
+	r := handoff.CopyRecord(*m.head.Record)
+	return &repo.HandoffHead{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
 }
-func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r port.HandoffRecord) (*port.HandoffHead, error) {
+func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.Record) (*repo.HandoffHead, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -56,25 +61,25 @@ func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r port.Han
 }
 
 // commit makes r the head and answers with the configured reply fault.
-func (m *memoryStore) commit(ctx context.Context, r port.HandoffRecord) (*port.HandoffHead, error) {
+func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*repo.HandoffHead, error) {
 	digest, _ := Digest(r)
-	r = port.CopyHandoff(r)
+	r = handoff.CopyRecord(r)
 	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
-	m.head = port.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
+	m.head = repo.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
 	switch m.fault {
 	case "error":
 		return nil, errors.New("lost publication")
 	case "nil":
 		return nil, nil
 	case "digest":
-		return &port.HandoffHead{Record: &r, Digest: [32]byte{}}, nil
+		return &repo.HandoffHead{Record: &r, Digest: [32]byte{}}, nil
 	case "crossed-digest":
-		return &port.HandoffHead{Record: &r, Digest: [32]byte{5}}, nil
+		return &repo.HandoffHead{Record: &r, Digest: [32]byte{5}}, nil
 	case "record":
 		r.Origin = ""
-		return &port.HandoffHead{Record: &r, Digest: digest}, nil
+		return &repo.HandoffHead{Record: &r, Digest: digest}, nil
 	case "prefix":
-		return &port.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: !emptyChain}, nil
+		return &repo.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: !emptyChain}, nil
 	case "cancel":
 		if cancel, ok := ctx.Value(cancelKey{}).(context.CancelFunc); ok {
 			cancel()
@@ -85,18 +90,18 @@ func (m *memoryStore) commit(ctx context.Context, r port.HandoffRecord) (*port.H
 
 // Prepare holds the Terminated step back until Finalize publishes it; the
 // "prepare-" faults are its own reply, the others that of Finalize.
-func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r port.HandoffRecord) (port.HandoffPreparation, error) {
+func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r handoff.Record) (repo.HandoffPreparation, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
 	m.calls++
-	if expected != m.head.Digest || r.Stage != port.HandoffTerminated {
+	if expected != m.head.Digest || r.Stage != handoff.Terminated {
 		return nil, Refused
 	}
 	if err := ValidateTransition(m.head.Record, m.head.Digest, r); err != nil {
 		return nil, err
 	}
-	step := &memoryStep{store: m, expected: expected, record: port.CopyHandoff(r)}
+	step := &memoryStep{store: m, expected: expected, record: handoff.CopyRecord(r)}
 	switch m.fault {
 	case "prepare-error":
 		return step, errors.New("lost preparation")
@@ -113,10 +118,10 @@ func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r port.Han
 type memoryStep struct {
 	store    *memoryStore
 	expected [32]byte
-	record   port.HandoffRecord
+	record   handoff.Record
 }
 
-func (p *memoryStep) Finalize(ctx context.Context) (*port.HandoffHead, error) {
+func (p *memoryStep) Finalize(ctx context.Context) (*repo.HandoffHead, error) {
 	p.store.finalized++
 	if p.expected != p.store.head.Digest {
 		return nil, Refused
@@ -130,7 +135,7 @@ func (p *memoryStep) Abandon(context.Context) error {
 
 // observe records the terminal and completes it at once, as the recorder does
 // when the host confirms its reply.
-func observe(ctx context.Context, s *Service, t port.HandoffTerminal) error {
+func observe(ctx context.Context, s *Service, t handoff.Terminal) error {
 	step, err := observed(s, ctx, t)
 	if err != nil {
 		return err
@@ -141,87 +146,87 @@ func observe(ctx context.Context, s *Service, t port.HandoffTerminal) error {
 
 type cancelKey struct{}
 type fixtureOrigin struct {
-	receipt port.RetirementReceipt
+	receipt journal.RetirementReceipt
 	calls   int
 	inside  *bool
 }
 
-func (o *fixtureOrigin) WithRetirement(_ context.Context, f func(*port.RetirementReceipt) error) error {
+func (o *fixtureOrigin) WithRetirement(_ context.Context, f func(*journal.RetirementReceipt) error) error {
 	if o.inside != nil {
 		*o.inside = true
 		defer func() { *o.inside = false }()
 	}
 	o.calls++
 	r := o.receipt
-	r.Write = port.CopyRetirement(r.Write)
+	r.Write = journal.CopyRetirement(r.Write)
 	return f(&r)
 }
-func binding() port.HandoffBinding {
-	return port.HandoffBinding{ProfileID: "profile", BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: port.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}}
+func binding() handoff.Binding {
+	return handoff.Binding{ProfileID: "profile", BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
 }
-func receipt(b port.HandoffBinding) port.RetirementReceipt {
-	return port.RetirementReceipt{Write: port.RetirementWrite{Scope: port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, PreviousRevision: 0, Revision: 1, Turns: []port.RetirementTurn{}}, PublicationDigest: [32]byte{7}}
+func receipt(b handoff.Binding) journal.RetirementReceipt {
+	return journal.RetirementReceipt{Write: journal.RetirementWrite{Scope: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, PreviousRevision: 0, Revision: 1, Turns: []journal.RetirementTurn{}}, PublicationDigest: [32]byte{7}}
 }
 
 // Value fixture for hostile receipt sensitivity, not an actual retirement proof.
-func cancelledReceipt(b port.HandoffBinding) port.RetirementReceipt {
+func cancelledReceipt(b handoff.Binding) journal.RetirementReceipt {
 	r := receipt(b)
-	fixed := port.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
+	fixed := turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
 	identity := turn.Identity{ProfileID: fixed.ProfileID, OwnerID: fixed.OwnerID, SessionID: fixed.SessionID, TaskID: fixed.TaskID, TurnID: fixed.TurnID, OperationID: fixed.OperationID, Generation: fixed.TurnGeneration}
 	r.Write.PreviousRevision, r.Write.Revision = 3, 4
-	r.Write.Turns = []port.RetirementTurn{{Binding: fixed, AcknowledgedRevision: 3, Snapshot: turn.Snapshot{Identity: identity, Phase: turn.Cancelled, HasResult: true, Result: turn.Result{ID: "result", Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}, DeliveryAcknowledged: true, LifecycleSettled: true}}}
+	r.Write.Turns = []journal.RetirementTurn{{Binding: fixed, AcknowledgedRevision: 3, Snapshot: turn.Snapshot{Identity: identity, Phase: turn.Cancelled, HasResult: true, Result: turn.Result{ID: "result", Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}, DeliveryAcknowledged: true, LifecycleSettled: true}}}
 	return r
 }
 
 func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T) {
-	mutations := map[string]func(*port.RetirementTurn){
-		"profile":                 func(r *port.RetirementTurn) { r.Binding.ProfileID = "other" },
-		"backend":                 func(r *port.RetirementTurn) { r.Binding.BackendGeneration = "other" },
-		"owner":                   func(r *port.RetirementTurn) { r.Binding.OwnerID = ""; r.Snapshot.Identity.OwnerID = "" },
-		"session":                 func(r *port.RetirementTurn) { r.Binding.SessionID = ""; r.Snapshot.Identity.SessionID = "" },
-		"task":                    func(r *port.RetirementTurn) { r.Binding.TaskID = ""; r.Snapshot.Identity.TaskID = "" },
-		"participant":             func(r *port.RetirementTurn) { r.Binding.ParticipantID = "" },
-		"turn":                    func(r *port.RetirementTurn) { r.Binding.TurnID = ""; r.Snapshot.Identity.TurnID = "" },
-		"operation":               func(r *port.RetirementTurn) { r.Binding.OperationID = ""; r.Snapshot.Identity.OperationID = "" },
-		"generation":              func(r *port.RetirementTurn) { r.Binding.TurnGeneration = 0; r.Snapshot.Identity.Generation = 0 },
-		"identity-profile":        func(r *port.RetirementTurn) { r.Snapshot.Identity.ProfileID = "other" },
-		"identity-owner":          func(r *port.RetirementTurn) { r.Snapshot.Identity.OwnerID = "other" },
-		"identity-session":        func(r *port.RetirementTurn) { r.Snapshot.Identity.SessionID = "other" },
-		"identity-task":           func(r *port.RetirementTurn) { r.Snapshot.Identity.TaskID = "other" },
-		"identity-turn":           func(r *port.RetirementTurn) { r.Snapshot.Identity.TurnID = "other" },
-		"identity-operation":      func(r *port.RetirementTurn) { r.Snapshot.Identity.OperationID = "other" },
-		"identity-generation":     func(r *port.RetirementTurn) { r.Snapshot.Identity.Generation++ },
-		"not-closed-phase":        func(r *port.RetirementTurn) { r.Snapshot.Phase = turn.Admitted },
-		"unknown-phase":           func(r *port.RetirementTurn) { r.Snapshot.Phase = turn.Unknown },
-		"delivered-phase":         func(r *port.RetirementTurn) { r.Snapshot.Phase = turn.Delivered },
-		"reserved":                func(r *port.RetirementTurn) { r.Snapshot.Reserved = true },
-		"stale-reservation":       func(r *port.RetirementTurn) { r.Snapshot.Reservation.Ordinal = 1 },
-		"bound":                   func(r *port.RetirementTurn) { r.Snapshot.Bound = true },
-		"stale-binding":           func(r *port.RetirementTurn) { r.Snapshot.Binding.Reservation.Ordinal = 1 },
-		"provider-home":           func(r *port.RetirementTurn) { r.Snapshot.Binding.Document.ProviderState = turn.ProviderHome },
-		"provider-conversation":   func(r *port.RetirementTurn) { r.Snapshot.Binding.Document.ConversationID = "conversation" },
-		"send-intent":             func(r *port.RetirementTurn) { r.Snapshot.SendIntent = true },
-		"accepted":                func(r *port.RetirementTurn) { r.Snapshot.Accepted = true },
-		"delta":                   func(r *port.RetirementTurn) { r.Snapshot.DeltaCount = 1 },
-		"sequence":                func(r *port.RetirementTurn) { r.Snapshot.LastSequence = 1 },
-		"outstanding-call":        func(r *port.RetirementTurn) { r.Snapshot.OutstandingCallID = "call" },
-		"missing-result":          func(r *port.RetirementTurn) { r.Snapshot.HasResult = false },
-		"missing-result-id":       func(r *port.RetirementTurn) { r.Snapshot.Result.ID = "" },
-		"unknown-outcome":         func(r *port.RetirementTurn) { r.Snapshot.Result.Outcome = turn.UnknownOutcome },
-		"completed-outcome":       func(r *port.RetirementTurn) { r.Snapshot.Result.Outcome = turn.Completed },
-		"wrong-code":              func(r *port.RetirementTurn) { r.Snapshot.Result.Code = "CANCEL_AFTER_SEND" },
-		"unacknowledged":          func(r *port.RetirementTurn) { r.Snapshot.DeliveryAcknowledged = false },
-		"unsettled":               func(r *port.RetirementTurn) { r.Snapshot.LifecycleSettled = false },
-		"missing-ack-revision":    func(r *port.RetirementTurn) { r.AcknowledgedRevision = 0 },
-		"early-ack-revision":      func(r *port.RetirementTurn) { r.AcknowledgedRevision = 2 },
-		"retirement-ack-revision": func(r *port.RetirementTurn) { r.AcknowledgedRevision = 4 },
-		"settled-revision":        func(r *port.RetirementTurn) { r.SettledRevision = 1 },
-		"released-revision":       func(r *port.RetirementTurn) { r.ReleasedRevision = 2 },
-		"quiescence":              func(r *port.RetirementTurn) { r.Quiescence.Confirmed = true },
-		"stale-quiescence":        func(r *port.RetirementTurn) { r.Quiescence.ResultID = "result" },
-		"disposal":                func(r *port.RetirementTurn) { r.Disposal.Confirmed = true },
-		"stale-disposal":          func(r *port.RetirementTurn) { r.Disposal.ResultID = "result" },
-		"invented-publication": func(r *port.RetirementTurn) {
+	mutations := map[string]func(*journal.RetirementTurn){
+		"profile":                 func(r *journal.RetirementTurn) { r.Binding.ProfileID = "other" },
+		"backend":                 func(r *journal.RetirementTurn) { r.Binding.BackendGeneration = "other" },
+		"owner":                   func(r *journal.RetirementTurn) { r.Binding.OwnerID = ""; r.Snapshot.Identity.OwnerID = "" },
+		"session":                 func(r *journal.RetirementTurn) { r.Binding.SessionID = ""; r.Snapshot.Identity.SessionID = "" },
+		"task":                    func(r *journal.RetirementTurn) { r.Binding.TaskID = ""; r.Snapshot.Identity.TaskID = "" },
+		"participant":             func(r *journal.RetirementTurn) { r.Binding.ParticipantID = "" },
+		"turn":                    func(r *journal.RetirementTurn) { r.Binding.TurnID = ""; r.Snapshot.Identity.TurnID = "" },
+		"operation":               func(r *journal.RetirementTurn) { r.Binding.OperationID = ""; r.Snapshot.Identity.OperationID = "" },
+		"generation":              func(r *journal.RetirementTurn) { r.Binding.TurnGeneration = 0; r.Snapshot.Identity.Generation = 0 },
+		"identity-profile":        func(r *journal.RetirementTurn) { r.Snapshot.Identity.ProfileID = "other" },
+		"identity-owner":          func(r *journal.RetirementTurn) { r.Snapshot.Identity.OwnerID = "other" },
+		"identity-session":        func(r *journal.RetirementTurn) { r.Snapshot.Identity.SessionID = "other" },
+		"identity-task":           func(r *journal.RetirementTurn) { r.Snapshot.Identity.TaskID = "other" },
+		"identity-turn":           func(r *journal.RetirementTurn) { r.Snapshot.Identity.TurnID = "other" },
+		"identity-operation":      func(r *journal.RetirementTurn) { r.Snapshot.Identity.OperationID = "other" },
+		"identity-generation":     func(r *journal.RetirementTurn) { r.Snapshot.Identity.Generation++ },
+		"not-closed-phase":        func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Admitted },
+		"unknown-phase":           func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Unknown },
+		"delivered-phase":         func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Delivered },
+		"reserved":                func(r *journal.RetirementTurn) { r.Snapshot.Reserved = true },
+		"stale-reservation":       func(r *journal.RetirementTurn) { r.Snapshot.Reservation.Ordinal = 1 },
+		"bound":                   func(r *journal.RetirementTurn) { r.Snapshot.Bound = true },
+		"stale-binding":           func(r *journal.RetirementTurn) { r.Snapshot.Binding.Reservation.Ordinal = 1 },
+		"provider-home":           func(r *journal.RetirementTurn) { r.Snapshot.Binding.Document.ProviderState = turn.ProviderHome },
+		"provider-conversation":   func(r *journal.RetirementTurn) { r.Snapshot.Binding.Document.ConversationID = "conversation" },
+		"send-intent":             func(r *journal.RetirementTurn) { r.Snapshot.SendIntent = true },
+		"accepted":                func(r *journal.RetirementTurn) { r.Snapshot.Accepted = true },
+		"delta":                   func(r *journal.RetirementTurn) { r.Snapshot.DeltaCount = 1 },
+		"sequence":                func(r *journal.RetirementTurn) { r.Snapshot.LastSequence = 1 },
+		"outstanding-call":        func(r *journal.RetirementTurn) { r.Snapshot.OutstandingCallID = "call" },
+		"missing-result":          func(r *journal.RetirementTurn) { r.Snapshot.HasResult = false },
+		"missing-result-id":       func(r *journal.RetirementTurn) { r.Snapshot.Result.ID = "" },
+		"unknown-outcome":         func(r *journal.RetirementTurn) { r.Snapshot.Result.Outcome = turn.UnknownOutcome },
+		"completed-outcome":       func(r *journal.RetirementTurn) { r.Snapshot.Result.Outcome = turn.Completed },
+		"wrong-code":              func(r *journal.RetirementTurn) { r.Snapshot.Result.Code = "CANCEL_AFTER_SEND" },
+		"unacknowledged":          func(r *journal.RetirementTurn) { r.Snapshot.DeliveryAcknowledged = false },
+		"unsettled":               func(r *journal.RetirementTurn) { r.Snapshot.LifecycleSettled = false },
+		"missing-ack-revision":    func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 0 },
+		"early-ack-revision":      func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 2 },
+		"retirement-ack-revision": func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 4 },
+		"settled-revision":        func(r *journal.RetirementTurn) { r.SettledRevision = 1 },
+		"released-revision":       func(r *journal.RetirementTurn) { r.ReleasedRevision = 2 },
+		"quiescence":              func(r *journal.RetirementTurn) { r.Quiescence.Confirmed = true },
+		"stale-quiescence":        func(r *journal.RetirementTurn) { r.Quiescence.ResultID = "result" },
+		"disposal":                func(r *journal.RetirementTurn) { r.Disposal.Confirmed = true },
+		"stale-disposal":          func(r *journal.RetirementTurn) { r.Disposal.ResultID = "result" },
+		"invented-publication": func(r *journal.RetirementTurn) {
 			r.ResultPublication = completedReceipt(binding()).Write.Turns[0].ResultPublication
 		},
 	}
@@ -278,7 +283,7 @@ func TestNeverDispatchedReceiptIdentitySyntaxAndRevisionBounds(t *testing.T) {
 		})
 	}
 }
-func prepared(t *testing.T) (*Service, *memoryStore, port.HandoffPublication) {
+func prepared(t *testing.T) (*Service, *memoryStore, handoff.Publication) {
 	t.Helper()
 	m := &memoryStore{}
 	s, _ := New(m)
@@ -289,20 +294,20 @@ func prepared(t *testing.T) (*Service, *memoryStore, port.HandoffPublication) {
 	}
 	return s, m, *p
 }
-func acknowledged(t *testing.T) (*Service, *memoryStore, port.HandoffPublication, [32]byte) {
+func acknowledged(t *testing.T) (*Service, *memoryStore, handoff.Publication, [32]byte) {
 	t.Helper()
 	s, m, p := prepared(t)
-	d, err := acked(s, context.Background(), port.HandoffACK{Publication: p})
+	d, err := acked(s, context.Background(), handoff.ACK{Publication: p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, m, p, d
 }
-func terminal(p port.HandoffPublication, d [32]byte) port.HandoffTerminal {
+func terminal(p handoff.Publication, d [32]byte) handoff.Terminal {
 	zero := 0
-	return port.HandoffTerminal{Publication: p, KnownACKDigest: d, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero}
+	return handoff.Terminal{Publication: p, KnownACKDigest: d, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero}
 }
-func terminated(t *testing.T) (*Service, *memoryStore, port.HandoffPublication) {
+func terminated(t *testing.T) (*Service, *memoryStore, handoff.Publication) {
 	t.Helper()
 	s, m, p, d := acknowledged(t)
 	if err := observe(context.Background(), s, terminal(p, d)); err != nil {
@@ -310,12 +315,12 @@ func terminated(t *testing.T) (*Service, *memoryStore, port.HandoffPublication) 
 	}
 	return s, m, p
 }
-func consumption() port.HandoffConsumption {
+func consumption() handoff.Consumption {
 	b := binding()
 	b.BackendGeneration = "generation-2"
 	b.HostLifetimeID = "host-2"
 	b.ChildLaunchID = "child-2"
-	return port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: port.JournalScope{ProfileID: "profile", BackendGeneration: "generation-2"}, AttemptID: "attempt-2", NextBinding: b}
+	return handoff.Consumption{PreviousHostDrainConfirmed: true, Next: journal.Scope{ProfileID: "profile", BackendGeneration: "generation-2"}, AttemptID: "attempt-2", NextBinding: b}
 }
 
 func TestExactChainAndOneShotProof(t *testing.T) {
@@ -324,16 +329,16 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next.Scope != consumption().Next || m.head.Record.Stage != port.HandoffConsumed || m.calls != 4 {
+	if next.Scope != consumption().Next || m.head.Record.Stage != handoff.Consumed || m.calls != 4 {
 		t.Fatal("missing durable consumption")
 	}
 	if _, err = consumeOnce(s, context.Background(), p, consumption()); !errors.Is(err, Refused) {
 		t.Fatal("consumption replay", err)
 	}
 	calls := 0
-	if err = next.Proof.WithRetirement(context.Background(), func(r *port.RetirementReceipt) error {
+	if err = next.Proof.WithRetirement(context.Background(), func(r *journal.RetirementReceipt) error {
 		calls++
-		if !port.SameRetirement(r.Write, receipt(binding()).Write) || r.PublicationDigest != p.ReceiptDigest {
+		if !journal.SameRetirement(r.Write, receipt(binding()).Write) || r.PublicationDigest != p.ReceiptDigest {
 			t.Fatal("origin changed")
 		}
 		r.Write.Scope.ProfileID = "mutated"
@@ -341,7 +346,7 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err = next.Proof.WithRetirement(context.Background(), func(*port.RetirementReceipt) error { calls++; return nil }); !errors.Is(err, Refused) || calls != 1 {
+	if err = next.Proof.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { calls++; return nil }); !errors.Is(err, Refused) || calls != 1 {
 		t.Fatal("proof replay", err)
 	}
 }
@@ -352,10 +357,10 @@ func TestProofFailureCannotReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	sentinel := errors.New("constructor failed")
-	if err = next.Proof.WithRetirement(context.Background(), func(*port.RetirementReceipt) error { return sentinel }); err != sentinel {
+	if err = next.Proof.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return sentinel }); err != sentinel {
 		t.Fatal(err)
 	}
-	if err = next.Proof.WithRetirement(context.Background(), func(*port.RetirementReceipt) error { return nil }); err != Refused {
+	if err = next.Proof.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return nil }); err != Refused {
 		t.Fatal("failed launch replay", err)
 	}
 }
@@ -390,13 +395,13 @@ func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
 			s, _ := New(m)
 			b := binding()
 			r := receipt(b)
-			var o port.CleanRetirement
+			var o repo.CleanRetirement
 			switch name {
 			case "nil-origin":
 			case "nil-turns":
 				r.Write.Turns = nil
 			case "nonempty-turns":
-				r.Write.Turns = []port.RetirementTurn{{}}
+				r.Write.Turns = []journal.RetirementTurn{{}}
 			case "zero-digest":
 				r.PublicationDigest = [32]byte{}
 			case "scope":
@@ -419,18 +424,18 @@ func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
 	}
 }
 func TestCrossedACKAndTerminal(t *testing.T) {
-	mutations := map[string]func(*port.HandoffPublication){
-		"profile": func(p *port.HandoffPublication) { p.Binding.ProfileID = "other" }, "parent-device": func(p *port.HandoffPublication) { p.Binding.ParentRoot.Device++ }, "parent-inode": func(p *port.HandoffPublication) { p.Binding.ParentRoot.Inode++ }, "parent-uid": func(p *port.HandoffPublication) { p.Binding.ParentRoot.OwnerUID++ }, "chat-device": func(p *port.HandoffPublication) { p.Binding.ChatRoot.Device++ }, "chat-inode": func(p *port.HandoffPublication) { p.Binding.ChatRoot.Inode++ }, "chat-uid": func(p *port.HandoffPublication) { p.Binding.ChatRoot.OwnerUID++ }, "generation": func(p *port.HandoffPublication) { p.Binding.BackendGeneration = "other" }, "build": func(p *port.HandoffPublication) { p.Binding.BuildID = "other" }, "host": func(p *port.HandoffPublication) { p.Binding.HostLifetimeID = "other" }, "child": func(p *port.HandoffPublication) { p.Binding.ChildLaunchID = "other" }, "handoff": func(p *port.HandoffPublication) { p.HandoffID = "other" }, "digest": func(p *port.HandoffPublication) { p.ReceiptDigest[0]++ },
+	mutations := map[string]func(*handoff.Publication){
+		"profile": func(p *handoff.Publication) { p.Binding.ProfileID = "other" }, "parent-device": func(p *handoff.Publication) { p.Binding.ParentRoot.Device++ }, "parent-inode": func(p *handoff.Publication) { p.Binding.ParentRoot.Inode++ }, "parent-uid": func(p *handoff.Publication) { p.Binding.ParentRoot.OwnerUID++ }, "chat-device": func(p *handoff.Publication) { p.Binding.ChatRoot.Device++ }, "chat-inode": func(p *handoff.Publication) { p.Binding.ChatRoot.Inode++ }, "chat-uid": func(p *handoff.Publication) { p.Binding.ChatRoot.OwnerUID++ }, "generation": func(p *handoff.Publication) { p.Binding.BackendGeneration = "other" }, "build": func(p *handoff.Publication) { p.Binding.BuildID = "other" }, "host": func(p *handoff.Publication) { p.Binding.HostLifetimeID = "other" }, "child": func(p *handoff.Publication) { p.Binding.ChildLaunchID = "other" }, "handoff": func(p *handoff.Publication) { p.HandoffID = "other" }, "digest": func(p *handoff.Publication) { p.ReceiptDigest[0]++ },
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
 			s, m, p := prepared(t)
 			bad := p
 			mutate(&bad)
-			if _, err := acked(s, context.Background(), port.HandoffACK{Publication: bad}); err != Refused || m.calls != 1 {
+			if _, err := acked(s, context.Background(), handoff.ACK{Publication: bad}); err != Refused || m.calls != 1 {
 				t.Fatal("crossed ACK", err)
 			}
-			d, err := acked(s, context.Background(), port.HandoffACK{Publication: p})
+			d, err := acked(s, context.Background(), handoff.ACK{Publication: p})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -458,7 +463,7 @@ func TestTerminalRejectsUnknownSignalForcedAndBeforeKnownACK(t *testing.T) {
 			case "stop-missing":
 				event.StopMode = ""
 			case "forced":
-				event.StopMode = port.HandoffForcedStop
+				event.StopMode = handoff.ForcedStop
 			case "no-ACK":
 				event.KnownACKDigest = [32]byte{}
 			case "crossed-ACK":
@@ -501,7 +506,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				m := &memoryStore{}
 				s, _ := New(m)
 				b := binding()
-				p := port.HandoffPublication{}
+				p := handoff.Publication{}
 				d := [32]byte{}
 				if stage != "capture" {
 					v, e := captured(s, ctx, b, "handoff-1", &fixtureOrigin{receipt: receipt(b)})
@@ -512,7 +517,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				}
 				if stage == "terminal" || stage == "consume" {
 					var e error
-					d, e = acked(s, ctx, port.HandoffACK{Publication: p})
+					d, e = acked(s, ctx, handoff.ACK{Publication: p})
 					if e != nil {
 						t.Fatal(e)
 					}
@@ -528,7 +533,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				case "capture":
 					_, err = captured(s, ctx, b, "handoff-1", &fixtureOrigin{receipt: receipt(b)})
 				case "ACK":
-					_, err = acked(s, ctx, port.HandoffACK{Publication: p})
+					_, err = acked(s, ctx, handoff.ACK{Publication: p})
 				case "terminal":
 					err = observe(ctx, s, terminal(p, d))
 				case "consume":
@@ -566,7 +571,7 @@ func TestNextCaptureRequiresConsumedGeneration(t *testing.T) {
 		t.Fatal("old generation origin", err)
 	}
 	b.BackendGeneration = "generation-2"
-	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != nil || m.head.Record.Stage != port.HandoffCaptured {
+	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != nil || m.head.Record.Stage != handoff.Captured {
 		t.Fatal("matching actual successor refused", err)
 	}
 }
@@ -581,26 +586,26 @@ type trackingGate struct {
 func (g *trackingGate) Lock()   { g.Mutex.Lock(); g.inside = true }
 func (g *trackingGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
-type liveJournal struct{ root port.JournalRoot }
+type liveJournal struct{ root journal.Root }
 
-func (j liveJournal) OpenFresh(_ context.Context, s port.JournalScope) (*port.JournalHead, error) {
-	return &port.JournalHead{Root: j.root, Scope: s}, nil
+func (j liveJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Root: j.root, Scope: s}, nil
 }
-func (j liveJournal) Commit(context.Context, port.JournalWrite) (*port.JournalReceipt, error) {
+func (j liveJournal) Commit(context.Context, repo.JournalWrite) (*repo.JournalReceipt, error) {
 	return nil, errors.New("unused")
 }
-func (j liveJournal) Retire(_ context.Context, w port.RetirementWrite) (*port.RetirementReceipt, error) {
-	return &port.RetirementReceipt{Write: port.CopyRetirement(w), PublicationDigest: [32]byte{7}}, nil
+func (j liveJournal) Retire(_ context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+	return &journal.RetirementReceipt{Write: journal.CopyRetirement(w), PublicationDigest: [32]byte{7}}, nil
 }
 
 // Deterministic exact-reply journal, without native durability qualification.
 type withdrawalJournal struct {
 	liveJournal
-	writes       []port.JournalWrite
+	writes       []repo.JournalWrite
 	failRevision uint64
 }
 
-func (j *withdrawalJournal) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *withdrawalJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != uint64(len(j.writes)) || w.Revision != w.PreviousRevision+1 {
 		return nil, errors.New("crossed fixture revision")
 	}
@@ -608,7 +613,7 @@ func (j *withdrawalJournal) Commit(_ context.Context, w port.JournalWrite) (*por
 	if w.Revision == j.failRevision {
 		return nil, errors.New("lost fixture reply")
 	}
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
@@ -646,7 +651,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 				} else if err := withdrawOn(actual, ctx, h); err != nil {
 					t.Fatal(err)
 				}
-				if err := h.WithCurrent(ctx, func(c *port.CurrentTurn) error {
+				if err := h.WithCurrent(ctx, func(c *capability.CurrentTurn) error {
 					if c != nil {
 						t.Fatal("closed read remained current")
 					}
@@ -675,7 +680,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					t.Fatal("ACK revision is not exact original transition")
 				}
 			}
-			d, err := acked(s, ctx, port.HandoffACK{Publication: *p})
+			d, err := acked(s, ctx, handoff.ACK{Publication: *p})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -687,15 +692,15 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := next.Proof.WithRetirement(ctx, func(r *port.RetirementReceipt) error {
-				if !port.SameRetirement(r.Write, w) {
+			if err := next.Proof.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
+				if !journal.SameRetirement(r.Write, w) {
 					t.Fatal("consumed proof lost original receipt")
 				}
 				return nil
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := next.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, Refused) {
+			if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, Refused) {
 				t.Fatal("proof replay", err)
 			}
 			if _, err := consumeOnce(s, ctx, *p, consumption()); !errors.Is(err, Refused) {
@@ -749,11 +754,11 @@ func TestNeverDispatchedRegistryOrderUniquenessAndEveryTurn(t *testing.T) {
 	second.Snapshot.Identity.OperationID, second.Snapshot.Identity.TurnID = "z", "z"
 	second.AcknowledgedRevision = 6
 	r.Write.PreviousRevision, r.Write.Revision = 6, 7
-	r.Write.Turns = []port.RetirementTurn{first, second}
+	r.Write.Turns = []journal.RetirementTurn{first, second}
 	for _, name := range []string{"valid", "unordered", "duplicate-operation", "duplicate-logical-turn", "duplicate-ACK", "unsafe-second", "short-history"} {
 		t.Run(name, func(t *testing.T) {
 			bad := r
-			bad.Write = port.CopyRetirement(r.Write)
+			bad.Write = journal.CopyRetirement(r.Write)
 			switch name {
 			case "unordered":
 				bad.Write.Turns[0], bad.Write.Turns[1] = bad.Write.Turns[1], bad.Write.Turns[0]
@@ -789,7 +794,7 @@ func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
 	b := binding()
 	r := cancelledReceipt(b)
 	first := r.Write.Turns[0]
-	r.Write.Turns = make([]port.RetirementTurn, turn.MaxRequests+1)
+	r.Write.Turns = make([]journal.RetirementTurn, turn.MaxRequests+1)
 	for n := range r.Write.Turns {
 		actual := first
 		id := fmt.Sprintf("operation-%04d", n)
@@ -825,13 +830,13 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				}
 				return
 			}
-			d, err := acked(s, ctx, port.HandoffACK{Publication: *p})
+			d, err := acked(s, ctx, handoff.ACK{Publication: *p})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if name == "receipt-change" {
-				bad := port.CopyHandoff(*m.head.Record)
-				bad.Stage = port.HandoffTerminated
+				bad := handoff.CopyRecord(*m.head.Record)
+				bad.Stage = handoff.Terminated
 				event := terminal(*p, d)
 				bad.Terminal = &event
 				bad.Receipt.Write.Turns[0].Binding.TaskEpoch++
@@ -850,7 +855,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 			case "unknown-terminal":
 				event.Kind = "EOF"
 			case "forced-stop":
-				event.StopMode = port.HandoffForcedStop
+				event.StopMode = handoff.ForcedStop
 			}
 			if name == "crossed-ACK" || name == "unknown-terminal" || name == "forced-stop" {
 				if err := observe(ctx, s, event); err == nil || m.calls != 2 {
@@ -883,7 +888,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 	b := binding()
 	g := &trackingGate{}
-	actual, err := lifecycle.New(context.Background(), port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Dependencies{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
+	actual, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Dependencies{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -901,8 +906,8 @@ func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 	}
 }
 
-func (m *memoryStore) Guard() port.Gate { return &m.guard }
-func Digest(r port.HandoffRecord) ([32]byte, error) {
+func (m *memoryStore) Guard() domainowner.Gate { return &m.guard }
+func Digest(r handoff.Record) ([32]byte, error) {
 	if err := ValidateRecord(r); err != nil {
 		return [32]byte{}, err
 	}
@@ -910,7 +915,7 @@ func Digest(r port.HandoffRecord) ([32]byte, error) {
 	return sha256.Sum256(raw), e
 }
 
-func (m *memoryStore) Digest(r port.HandoffRecord) ([32]byte, error) { return Digest(r) }
+func (m *memoryStore) Digest(r handoff.Record) ([32]byte, error) { return Digest(r) }
 func TestSuccessorRequiresExactNewHostAndRoots(t *testing.T) {
 	for _, name := range []string{"missing-binding", "old-host", "old-child", "cross-parent", "cross-chat", "cross-generation"} {
 		t.Run(name, func(t *testing.T) {
@@ -918,7 +923,7 @@ func TestSuccessorRequiresExactNewHostAndRoots(t *testing.T) {
 			c := consumption()
 			switch name {
 			case "missing-binding":
-				c.NextBinding = port.HandoffBinding{}
+				c.NextBinding = handoff.Binding{}
 			case "old-host":
 				c.NextBinding.HostLifetimeID = p.Binding.HostLifetimeID
 			case "old-child":
@@ -941,21 +946,21 @@ func TestSuccessorRequiresExactNewHostAndRoots(t *testing.T) {
 // requirement alone makes its corresponding regression fail.
 func TestClosedRecordRequiresOriginAndACK(t *testing.T) {
 	_, m, _ := prepared(t)
-	r := port.CopyHandoff(*m.head.Record)
-	r.Stage = port.HandoffAcknowledged
-	r.ACK = &port.HandoffACK{Publication: r.Publication}
+	r := handoff.CopyRecord(*m.head.Record)
+	r.Stage = handoff.Acknowledged
+	r.ACK = &handoff.ACK{Publication: r.Publication}
 	if err := ValidateRecord(r); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("origin", func(t *testing.T) {
-		bad := port.CopyHandoff(r)
+		bad := handoff.CopyRecord(r)
 		bad.Origin = ""
 		if err := ValidateRecord(bad); err == nil {
 			t.Fatal("missing origin accepted")
 		}
 	})
 	t.Run("ACK", func(t *testing.T) {
-		bad := port.CopyHandoff(r)
+		bad := handoff.CopyRecord(r)
 		bad.ACK = nil
 		if err := ValidateRecord(bad); err == nil {
 			t.Fatal("missing initiating host ACK accepted")
@@ -983,14 +988,14 @@ func TestPersistedTerminalCannotReplaceIndependentHostDrainWitness(t *testing.T)
 	}
 }
 
-func terminateReceipt(t *testing.T, s *Service, b port.HandoffBinding, id string, value port.RetirementReceipt) port.HandoffPublication {
+func terminateReceipt(t *testing.T, s *Service, b handoff.Binding, id string, value journal.RetirementReceipt) handoff.Publication {
 	t.Helper()
 	ctx := context.Background()
 	p, err := captured(s, ctx, b, id, &fixtureOrigin{receipt: value})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ack, err := acked(s, ctx, port.HandoffACK{Publication: *p})
+	ack, err := acked(s, ctx, handoff.ACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1022,15 +1027,15 @@ func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
 		if !m.head.EmptyRetirementChain || m.head.Record.Publication != p || m.head.Record.Consumption.NextBinding != c.NextBinding || m.head.Record.Version != 1 {
 			t.Fatal("cross-build consumption changed provenance or format")
 		}
-		if err := successor.Proof.WithRetirement(ctx, func(got *port.RetirementReceipt) error {
-			if !port.SameRetirement(got.Write, original.Write) || got.PublicationDigest != original.PublicationDigest {
+		if err := successor.Proof.WithRetirement(ctx, func(got *journal.RetirementReceipt) error {
+			if !journal.SameRetirement(got.Write, original.Write) || got.PublicationDigest != original.PublicationDigest {
 				t.Fatal("successor rewrote original receipt")
 			}
 			return nil
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := successor.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != Refused {
+		if err := successor.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != Refused {
 			t.Fatal("cross-build proof replay", err)
 		}
 		calls := m.calls
@@ -1116,11 +1121,11 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 	ctx := context.Background()
 	s, m, p, d := acknowledged(t)
 	step, err := observed(s, ctx, terminal(p, d))
-	if err != nil || step == nil || m.head.Record.Stage != port.HandoffAcknowledged || m.finalized != 0 || m.fenced {
+	if err != nil || step == nil || m.head.Record.Stage != handoff.Acknowledged || m.finalized != 0 || m.fenced {
 		t.Fatal("the terminal was completed by its observation", err)
 	}
 	head, err := step.Finalize(ctx)
-	if err != nil || head.Record.Stage != port.HandoffTerminated || head.Digest != m.head.Digest || m.finalized != 1 {
+	if err != nil || head.Record.Stage != handoff.Terminated || head.Digest != m.head.Digest || m.finalized != 1 {
 		t.Fatal("the finalized terminal was not published", err)
 	}
 	if _, err := consumeOnce(s, ctx, p, consumption()); err != nil {
@@ -1134,7 +1139,7 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 			s, m, p, d := acknowledged(t)
 			m.fault = fault
 			step, err := observed(s, ctx, terminal(p, d))
-			if step != nil || err != Unknown || !m.fenced || m.head.Record.Stage != port.HandoffAcknowledged {
+			if step != nil || err != Unknown || !m.fenced || m.head.Record.Stage != handoff.Acknowledged {
 				t.Fatal("a lost preparation was not unknown and fenced", err)
 			}
 		})
@@ -1186,7 +1191,7 @@ func TestCancelledTerminalCompletionIsUnknown(t *testing.T) {
 	}
 }
 
-func admitOn(s *lifecycle.Service, ctx context.Context, b port.TurnBinding, digest string) (*lifecycle.Handle, error) {
+func admitOn(s *lifecycle.Service, ctx context.Context, b turn.TurnBinding, digest string) (*lifecycle.Handle, error) {
 	r, err := s.Admit(ctx, lifecycle.AdmitCommand{Binding: b, Digest: digest})
 	if r == nil {
 		return nil, err
@@ -1210,7 +1215,7 @@ func cancelOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle, re
 	return &r.Turn, err
 }
 
-func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
 	if r == nil {
 		return nil, err
@@ -1218,7 +1223,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*por
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -1226,7 +1231,7 @@ func createOn(s *lifecycle.Service, ctx context.Context, input port.Conversation
 	return r.Conversation, err
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err
@@ -1242,7 +1247,7 @@ func withdrawOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle) 
 // The helpers below keep each operation's value shape for the cases and hold the
 // operation contract: a refusal has no result, anything else has one.
 
-func captured(s *Service, ctx context.Context, binding port.HandoffBinding, id string, origin port.CleanRetirement) (*port.HandoffPublication, error) {
+func captured(s *Service, ctx context.Context, binding handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
 	out, err := s.Capture(ctx, CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
@@ -1253,7 +1258,7 @@ func captured(s *Service, ctx context.Context, binding port.HandoffBinding, id s
 	return &out.Publication, nil
 }
 
-func acked(s *Service, ctx context.Context, ack port.HandoffACK) ([32]byte, error) {
+func acked(s *Service, ctx context.Context, ack handoff.ACK) ([32]byte, error) {
 	out, err := s.Acknowledge(ctx, AcknowledgeCommand{ACK: ack})
 	if (out == nil) == (err == nil) {
 		panic("acknowledgement result disagrees with its refusal")
@@ -1264,7 +1269,7 @@ func acked(s *Service, ctx context.Context, ack port.HandoffACK) ([32]byte, erro
 	return out.Digest, nil
 }
 
-func observed(s *Service, ctx context.Context, terminal port.HandoffTerminal) (port.HandoffPreparation, error) {
+func observed(s *Service, ctx context.Context, terminal handoff.Terminal) (repo.HandoffPreparation, error) {
 	out, err := s.ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")
@@ -1275,7 +1280,7 @@ func observed(s *Service, ctx context.Context, terminal port.HandoffTerminal) (p
 	return out.Preparation, nil
 }
 
-func consumeOnce(s *Service, ctx context.Context, publication port.HandoffPublication, consumption port.HandoffConsumption) (*ConsumeResult, error) {
+func consumeOnce(s *Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*ConsumeResult, error) {
 	out, err := s.Consume(ctx, ConsumeCommand{Publication: publication, Consumption: consumption})
 	if (out == nil) == (err == nil) {
 		panic("consumption result disagrees with its refusal")
@@ -1284,7 +1289,7 @@ func consumeOnce(s *Service, ctx context.Context, publication port.HandoffPublic
 }
 
 // retired keeps the retirement operation's value shape for the cases.
-func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, error) {
+func retired(s *lifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
 	if err != nil {
 		return nil, err

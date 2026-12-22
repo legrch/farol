@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -75,7 +75,7 @@ func (s *Selected) Binding() task.Binding {
 	}
 	return s.binding
 }
-func (s *Selected) Build(d port.Dispatch) (*Invocation, error) {
+func (s *Selected) Build(d client.Dispatch) (*Invocation, error) {
 	if s == nil {
 		return nil, task.ErrUnavailable
 	}

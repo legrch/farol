@@ -3,7 +3,7 @@ package parent
 import (
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/task/app/port"
+	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -14,21 +14,21 @@ type Turn struct {
 }
 
 // Chats selects parents over the actual retained conversations of a registry.
-func Chats(registry func(handle string) (Turn, error)) port.ProfileChats {
-	return func(handle string) (port.ProfileChat, error) {
+func Chats(registry func(handle string) (Turn, error)) peerport.ProfileChats {
+	return func(handle string) (peerport.ProfileChat, error) {
 		turn, err := registry(handle)
 		if err != nil {
-			return port.ProfileChat{}, err
+			return peerport.ProfileChat{}, err
 		}
 		b := turn.Binding
-		return port.ProfileChat{
+		return peerport.ProfileChat{
 			Binding: chatBinding(b),
-			Admission: func() (func(task.Parent) (port.ProfileParent, error), error) {
+			Admission: func() (func(task.Parent) (peerport.ProfileParent, error), error) {
 				current, err := turn.Admission()
 				if err != nil {
 					return nil, err
 				}
-				return func(parent task.Parent) (port.ProfileParent, error) {
+				return func(parent task.Parent) (peerport.ProfileParent, error) {
 					peer, err := New(current, Selection{Parent: parent, Binding: Binding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}})
 					if err != nil {
 						return nil, err
@@ -40,8 +40,8 @@ func Chats(registry func(handle string) (Turn, error)) port.ProfileChats {
 	}
 }
 
-func chatBinding(b conversationct.Binding) port.ProfileChatBinding {
-	return port.ProfileChatBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID,
+func chatBinding(b conversationct.Binding) peerport.ProfileChatBinding {
+	return peerport.ProfileChatBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID,
 		TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
 
@@ -54,13 +54,13 @@ type Entry struct {
 }
 
 // Entries reads the registry entry a captured workflow is held to.
-func Entries(registry func(handle string) (Entry, error)) port.WorkflowChats {
-	return func(handle string) (port.WorkflowChat, error) {
+func Entries(registry func(handle string) (Entry, error)) peerport.WorkflowChats {
+	return func(handle string) (peerport.WorkflowChat, error) {
 		entry, err := registry(handle)
 		if err != nil {
-			return port.WorkflowChat{}, err
+			return peerport.WorkflowChat{}, err
 		}
-		out := port.WorkflowChat{ID: entry.ID, Binding: chatBinding(entry.Binding)}
+		out := peerport.WorkflowChat{ID: entry.ID, Binding: chatBinding(entry.Binding)}
 		// A typed nil would read as a present conversation.
 		if entry.Conversation != nil {
 			out.Conversation = entry.Conversation

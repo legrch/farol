@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { runProductAgentAssignment } from "../../../src/apps/desktop/product-agent-assignment";
-import type { ProductAgentInput } from "../../../src/apps/desktop/product-agent-store";
+import type { ProductAgentInput } from "./inputs";
 
 // Pure builders for the summary a task carries about its Product Agent, the
 // assignment binding digest and the identity handed to the assignment store.

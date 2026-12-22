@@ -6,7 +6,9 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // ModelConsent is what the start of a conversation asks of consent. A start
@@ -31,7 +33,7 @@ type ConversationConsent interface {
 // SendGuard is the final Send guard of one conversation. The Chat owner calls it
 // once per physical Send, before disclosure.
 type SendGuard interface {
-	Authorize(context.Context, port.SendCurrent) error
+	Authorize(context.Context, SendCurrent) error
 }
 
 // CapturedModel is the model captured under one approval. It is opaque: a
@@ -43,17 +45,17 @@ type CapturedModel interface{}
 
 // CaptureModelCommand is one capture under the account's retained grant.
 type CaptureModelCommand struct {
-	Account     *port.ApprovedAccount
-	Capture     port.ModelSelectionCapture
-	Scope       port.AccountScope
-	Observation port.AccountObservation
-	Clock       port.AccountClock
+	Account     *client.ApprovedAccount
+	Capture     client.ModelSelectionCapture
+	Scope       client.AccountScope
+	Observation approval.AccountObservation
+	Clock       client.AccountClock
 }
 
 // BindConversationCommand names the conversation a guard belongs to.
 type BindConversationCommand struct {
-	Account  *port.ApprovedAccount
-	Original port.TurnBinding
+	Account  *client.ApprovedAccount
+	Original turn.TurnBinding
 	Selected string
 	Model    CapturedModel
 }

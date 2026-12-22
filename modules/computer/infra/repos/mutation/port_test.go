@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -42,16 +42,16 @@ func TestInspectorMappingCopiesEveryField(t *testing.T) {
 	if got := portRoot(root); portTestJSON(t, got) != portTestJSON(t, root) || repoRoot(got) != root {
 		t.Fatal("root mapping lost a field")
 	}
-	selection := port.ClosedMutationSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	selection := repo.ClosedMutationSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
 	if portTestJSON(t, repoSelection(selection)) != portTestJSON(t, selection) {
 		t.Fatal("selection mapping lost a field")
 	}
-	settled := []port.ClosedSettledRecord{{Key: "a", SHA256: "b", Binding: portTestBinding()}}
-	if portTestJSON(t, settledRecords(settled)) != portTestJSON(t, settled) || settledRecords(nil) != nil || settledRecords([]port.ClosedSettledRecord{}) == nil {
+	settled := []repo.ClosedSettledRecord{{Key: "a", SHA256: "b", Binding: portTestBinding()}}
+	if portTestJSON(t, settledRecords(settled)) != portTestJSON(t, settled) || settledRecords(nil) != nil || settledRecords([]repo.ClosedSettledRecord{}) == nil {
 		t.Fatal("settled selection mapping changed")
 	}
-	preserved := []port.ClosedPreservedRecord{{Key: "a", SHA256: "b", OutputParent: "parent", Identity: portTestIdentity()}, {Key: "c", SHA256: "d", Identity: portTestIdentity()}}
-	if portTestJSON(t, preservedRecords(preserved)) != portTestJSON(t, preserved) || preservedRecords(nil) != nil || preservedRecords([]port.ClosedPreservedRecord{}) == nil {
+	preserved := []repo.ClosedPreservedRecord{{Key: "a", SHA256: "b", OutputParent: "parent", Identity: portTestIdentity()}, {Key: "c", SHA256: "d", Identity: portTestIdentity()}}
+	if portTestJSON(t, preservedRecords(preserved)) != portTestJSON(t, preserved) || preservedRecords(nil) != nil || preservedRecords([]repo.ClosedPreservedRecord{}) == nil {
 		t.Fatal("preserved selection mapping changed")
 	}
 	record := SettledRetainedRecord{Key: "a", SHA256: "b", Identity: portTestIdentity()}
@@ -65,7 +65,7 @@ func TestInspectorMappingCopiesEveryField(t *testing.T) {
 	for _, retained := range [][]SettledRetainedRecord{nil, {}, {record, record}} {
 		source := PreservedInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: retained, ReservedProcesses: 2}
 		calls := 0
-		err := preservedVisitor(func(v port.ClosedPreservedInspection) error {
+		err := preservedVisitor(func(v repo.ClosedPreservedInspection) error {
 			calls++
 			if portTestJSON(t, v) != portTestJSON(t, source) {
 				t.Fatal("preserved mapping changed", portTestJSON(t, v))
@@ -125,7 +125,7 @@ func TestInspectorVisitorsAndOwnerRecordsCopyEveryField(t *testing.T) {
 		portTestVisit(t, "owner", ownerVisitor, OwnerInspection{Root: root, MutationsDevice: 43, MutationsInode: 44, LockDevice: 45, LockInode: 46, Retained: retained})
 	}
 	visits := 0
-	if err := ownerVisitor(func(v port.ClosedOwnerInspection) error {
+	if err := ownerVisitor(func(v repo.ClosedOwnerInspection) error {
 		visits++
 		if v.Retained != nil {
 			t.Fatal("nil owner retained became non-nil")
@@ -135,20 +135,20 @@ func TestInspectorVisitorsAndOwnerRecordsCopyEveryField(t *testing.T) {
 		t.Fatal(err, visits)
 	}
 
-	selection := port.ClosedMutationSelection{OwnerID: "owner-1", ProfileID: "profile-2", ComputerID: "computer-3"}
+	selection := repo.ClosedMutationSelection{OwnerID: "owner-1", ProfileID: "profile-2", ComputerID: "computer-3"}
 	if portTestJSON(t, ownerSelection(selection)) != portTestJSON(t, selection) || portTestJSON(t, repoSelection(selection)) != portTestJSON(t, selection) {
 		t.Fatal("selection mapping changed")
 	}
 	first, second := portTestBinding(), portTestBinding()
 	second.Identity.OperationID, second.WorkspaceID, second.Scratch.RootIdentity = "operation-2", "workspace-2", domain.DirectoryIdentity{Device: "18", Inode: "19"}
-	owners := []port.ClosedOwnerRecord{{Key: "owner-key-1", SHA256: "owner-sha-1", Binding: first}, {Key: "owner-key-2", SHA256: "owner-sha-2", Binding: second}}
+	owners := []repo.ClosedOwnerRecord{{Key: "owner-key-1", SHA256: "owner-sha-1", Binding: first}, {Key: "owner-key-2", SHA256: "owner-sha-2", Binding: second}}
 	if got, want := portTestJSON(t, ownerRecords(owners)), portTestJSON(t, owners); got != want {
 		t.Fatalf("owner records changed:\n got %s\nwant %s", got, want)
 	}
-	if ownerRecords(nil) != nil || ownerRecords([]port.ClosedOwnerRecord{}) == nil {
+	if ownerRecords(nil) != nil || ownerRecords([]repo.ClosedOwnerRecord{}) == nil {
 		t.Fatal("owner records nil or empty identity changed")
 	}
-	settledRecs := []port.ClosedSettledRecord{{Key: "settled-key-1", SHA256: "settled-sha-1", Binding: first}, {Key: "settled-key-2", SHA256: "settled-sha-2", Binding: second}}
+	settledRecs := []repo.ClosedSettledRecord{{Key: "settled-key-1", SHA256: "settled-sha-1", Binding: first}, {Key: "settled-key-2", SHA256: "settled-sha-2", Binding: second}}
 	if got, want := portTestJSON(t, settledRecords(settledRecs)), portTestJSON(t, settledRecs); got != want {
 		t.Fatalf("settled records changed:\n got %s\nwant %s", got, want)
 	}
@@ -165,12 +165,12 @@ func TestInspectorRefusesExactlyLikeTheStore(t *testing.T) {
 	invalid := Root{Path: "relative", Device: 1, Inode: 2}
 	unopened := Root{Path: "/private/tmp/never-opened-by-port-test", Device: 1, Inode: 2}
 	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	pselection := port.ClosedMutationSelection(selection)
+	pselection := repo.ClosedMutationSelection(selection)
 	i := Inspector{}
 	for _, root := range []Root{invalid, unopened} {
 		proot := portRoot(root)
 		_, want := InspectSettled(ctx, root, selection, nil, func(SettledInspection) error { return nil })
-		if got := i.InspectSettled(ctx, proot, pselection, nil, func(port.ClosedSettledInspection) error { return nil }); !portTestSame(got, want) {
+		if got := i.InspectSettled(ctx, proot, pselection, nil, func(repo.ClosedSettledInspection) error { return nil }); !portTestSame(got, want) {
 			t.Fatal("settled", got, want)
 		}
 		_, want = InspectSettled(ctx, root, selection, nil, nil)
@@ -241,7 +241,7 @@ func TestInspectorEmptyRoundTrip(t *testing.T) {
 	}
 	sentinel := errors.New("visitor refused")
 	visits := 0
-	err = Inspector{}.InspectClosedEmpty(context.Background(), portRoot(root), func(v port.ClosedEmptyInspection) error {
+	err = Inspector{}.InspectClosedEmpty(context.Background(), portRoot(root), func(v repo.ClosedEmptyInspection) error {
 		visits++
 		if portTestJSON(t, v) != closed {
 			t.Fatal("closed empty mapping changed")
@@ -268,7 +268,7 @@ func TestInspectorRestartReachesTheRestartInspection(t *testing.T) {
 	ctx := context.Background()
 	root := Root{Path: "/private/tmp/never-opened-by-port-test", Device: 1, Inode: 2}
 	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	got := Inspector{}.InspectPreservedAfterRestart(ctx, portRoot(root), port.ClosedMutationSelection(selection), nil, session, func(port.ClosedPreservedInspection) error {
+	got := Inspector{}.InspectPreservedAfterRestart(ctx, portRoot(root), repo.ClosedMutationSelection(selection), nil, session, func(repo.ClosedPreservedInspection) error {
 		t.Fatal("unverified restart reached the visitor")
 		return nil
 	})

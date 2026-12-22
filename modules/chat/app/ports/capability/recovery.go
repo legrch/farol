@@ -1,0 +1,59 @@
+package capability
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/owner"
+)
+
+// EmptyRecoveryObservation is supplied only by bounded canonical inspectors
+// while their existing claims remain held. No prompt, result or handle crosses
+// this boundary. Process closure and unrelated owner settlement belong to the
+// enclosing trusted maintenance guard, not these journal projections.
+type EmptyRecoveryObservation struct {
+	Head                            repo.HandoffHead
+	Scope                           journal.Scope
+	Root                            journal.Root
+	LifecycleDigest                 [32]byte
+	Incarnations                    []string
+	WriteCount, TurnCount           int
+	RetirementPresent               bool
+	ResultsRoot, ResultsStorageRoot journal.Root
+	ResultCount                     int
+}
+
+// InterruptedRetirementSelection pins the original empty retirement whose host
+// ACK is known but whose terminal outcome remains unknown. It grants no retry,
+// terminal observation, restored owner or CleanRetirement proof.
+type InterruptedRetirementSelection struct {
+	store.EmptyRecoverySelection
+	OriginalHandoffID string
+	ExpectedACKDigest [32]byte
+}
+
+// InterruptedRetirementObservation comes from canonical bounded inspectors
+// while their existing claims remain held. Retirement is a copied persisted
+// write, never a live-owner proof. Enclosing composition owns process closure,
+// Computer settlement and preservation of the complete old unknown storage.
+type InterruptedRetirementObservation struct {
+	EmptyRecoveryObservation
+	Retirement *journal.RetirementWrite
+}
+
+// RecoveryRetirement retires a fresh lifecycle owner.
+type RecoveryRetirement interface {
+	Retire(ctx context.Context, scope journal.Scope, gate owner.Gate, journal repo.Journal) (repo.CleanRetirement, error)
+}
+
+// InterruptedRecoveryPlanner selects the plan of an interrupted retirement.
+type InterruptedRecoveryPlanner interface {
+	Select(InterruptedRetirementSelection, InterruptedRetirementObservation, EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error)
+}
+
+// EmptyRecoveryPlanner selects the plan of a consumed empty Chat.
+type EmptyRecoveryPlanner interface {
+	Select(store.EmptyRecoverySelection, EmptyRecoveryObservation, EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error)
+}

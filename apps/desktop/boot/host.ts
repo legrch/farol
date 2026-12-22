@@ -1,6 +1,6 @@
 import { app, dialog } from "electron";
-import { publishManualInstallStartupProof } from "../../../src/apps/desktop/manual-install-startup-proof";
-import { createGracefulQuitSignals } from "../../../src/apps/desktop/quit-signal";
+import { publishManualInstallStartupProof } from "../update/proof";
+import { createGracefulQuitSignals } from "../quit/signal";
 import { runPrimaryStartup } from "../host/primary";
 import { createBase, type DesktopBase, type DesktopInputs } from "./base";
 import { composeChat, type ChatStep } from "./chat";

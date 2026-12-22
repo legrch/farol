@@ -3,7 +3,7 @@ package checkpoint
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -21,7 +21,7 @@ type OriginalSnapshot struct {
 }
 type RetainedReply struct {
 	EventID string
-	Read    port.ResultRead
+	Read    store.ResultRead
 }
 
 // ResultsSource reuses the actual Chat DurableResults read port for completed
@@ -29,7 +29,7 @@ type RetainedReply struct {
 // It does not scan storage or qualify orphan records as accepted results.
 type ResultsSource struct {
 	Originals OriginalResults
-	Results   port.DurableResults
+	Results   store.DurableResults
 }
 
 func (a ResultsSource) Read(ctx context.Context, b budget.Binding) (budget.Source, error) {

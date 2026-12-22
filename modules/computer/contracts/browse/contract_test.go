@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	app "github.com/legrch/farol/modules/computer/app/services/browse"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -26,18 +26,18 @@ type clock struct{}
 func (clock) Now() time.Time { return time.UnixMilli(1800000000000) }
 
 type native struct {
-	output *port.ListResponse
+	output *store.ListResponse
 	err    error
 }
 
-func (*native) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (*native) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (n *native) List(_ context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (n *native) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
 	if n.err != nil {
 		return n.output, n.err
 	}
-	n.output.Binding = &port.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}
+	n.output.Binding = &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}
 	return n.output, nil
 }
 func contractFixture(n *native) *Contract {
@@ -79,6 +79,22 @@ func TestNilContract(t *testing.T) {
 		var f *Failure
 		if out != nil || !errors.As(err, &f) || f.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 			t.Fatalf("%+v %v", out, err)
+		}
+	}
+}
+
+func TestTypedNilServiceIsRefusedByEveryOperation(t *testing.T) {
+	var missing *app.Service
+	c, ctx := New(missing), context.Background()
+	for name, call := range map[string]func() error{
+		"inspect":  func() error { _, err := c.Inspect(ctx, InspectRequest{}); return err },
+		"list":     func() error { _, err := c.List(ctx, ListRequest{}); return err },
+		"search":   func() error { _, err := c.Search(ctx, SearchRequest{}); return err },
+		"snapshot": func() error { _, err := c.Snapshot(ctx, SnapshotRequest{}); return err },
+	} {
+		var f *Failure
+		if err := call(); !errors.As(err, &f) || f.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || f.Source != "authority-store" || f.Retry != "never" {
+			t.Fatal(name, err)
 		}
 	}
 }

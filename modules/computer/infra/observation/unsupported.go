@@ -4,7 +4,7 @@ package observation
 
 import (
 	"context"
-	port "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 )
 
@@ -17,7 +17,7 @@ func (*Probe) Observe(ctx context.Context, _ string) (identity.Observation, erro
 	return identity.Observation{}, fail("WORKSPACE_IDENTITY_UNSUPPORTED")
 }
 
-func (*Holder) Hold(ctx context.Context, _ string) (port.HeldObservation, error) {
+func (*Holder) Hold(ctx context.Context, _ string) (client.HeldObservation, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

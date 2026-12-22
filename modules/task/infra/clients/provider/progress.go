@@ -6,7 +6,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -17,10 +17,10 @@ type progress struct {
 	failure error
 }
 
-var _ port.ProgressFactory = NewProgress
-var _ port.Progress = (*progress)(nil)
+var _ client.ProgressFactory = NewProgress
+var _ client.Progress = (*progress)(nil)
 
-func NewProgress(record func(context.Context, task.Reference) error) port.Progress {
+func NewProgress(record func(context.Context, task.Reference) error) client.Progress {
 	return &progress{record: record}
 }
 

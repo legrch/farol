@@ -2,13 +2,13 @@
 
 Source-only Chat adapter. No wire/schema/method name is declared here.
 
-The protocol values and the consumer-owned Exchange interface live in
-`modules/chat/app/port/browser`:
+The protocol values live in `modules/chat/domain/bridge` and the consumer-owned
+Exchange interface in `modules/chat/app/ports/client`:
 
-    Exchange(context.Context, browser.Command) (browser.Reply, error)
+    Exchange(context.Context, bridge.Command) (bridge.Reply, error)
 
-Command and Reply are sealed interfaces with exactly six value variants; that
-package is the complete field contract. The Chat desktop adapter
+Command and Reply are sealed interfaces with exactly six value variants;
+`domain/bridge` is the complete field contract. The Chat desktop adapter
 `modules/chat/desktop/browser` implements the interface: it maps fields
 explicitly to/from canonical generated DTOs behind a type switch, keeps at most
 eight live one-shot calls and serves `chat.browser.next` and

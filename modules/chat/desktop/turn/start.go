@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/transport/desktop"
@@ -39,11 +39,11 @@ func (s *Ingress) start(ctx context.Context, operation string, in wire.ChatStart
 	requested, o := in.Requested, in.Observation
 	admission := &admission{ingress: s, operation: operation, session: in.SessionId, prompt: in.Prompt}
 	out, err := s.starts.Start(ctx, start.StartCommand{
-		Scope:  chatport.AccountScope{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.owner, SessionID: in.SessionId},
+		Scope:  client.AccountScope{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.owner, SessionID: in.SessionId},
 		Policy: policy, Profiles: profiles,
-		Request:      chatport.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode},
+		Request:      client.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode},
 		PrincipalKey: in.ConfirmedPrincipalKey,
-		Observation:  chatport.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: desktop.Uint(o.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(o.ExpiresAtMillis)},
+		Observation:  domainapproval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: desktop.Uint(o.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(o.ExpiresAtMillis)},
 		Clock:        s.clock,
 		Admission:    admission,
 	})
@@ -62,7 +62,7 @@ type admission struct {
 	handle                     wire.ChatHandle
 }
 
-func (a *admission) Admit(ctx context.Context, capture chatport.ModelSelectionCapture, account *start.Account) error {
+func (a *admission) Admit(ctx context.Context, capture client.ModelSelectionCapture, account *start.Account) error {
 	resolved, resolution, required := wireCapture(capture)
 	handle, err := a.ingress.admit(ctx, a.operation, wire.ChatCreate{SessionId: a.session, Prompt: a.prompt, Selection: resolved, Resolution: resolution, Required: required}, account)
 	if err != nil {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -15,7 +15,7 @@ func TestRefusalAfterDeltaRetainsIncompleteMessage(t *testing.T) {
 	c, _ := createPrepared(t, s)
 	ctx := context.Background()
 	events := observations("user-1", "reply-1", "partial")
-	events[2].Kind = port.Refused
+	events[2].Kind = browser.Refused
 	b.events = events
 	if err := c.Send(ctx, 100); err != nil {
 		t.Fatal(err)
@@ -66,11 +66,11 @@ func frameLines(t *testing.T, c *Conversation) string {
 func TestResponseFrameGoldenBytes(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		kind port.ObservationKind
+		kind browser.ObservationKind
 		want string
 	}{
-		{"FramesCompleted", port.Completed, `{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"type":"response.created"}~{"item":{"content":[],"id":"reply-1","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":3,"type":"response.content_part.added"}~{"content_index":0,"delta":"a\u003cb\u003e\u0026c\u2028ж","item_id":"reply-1","output_index":0,"sequence_number":4,"type":"response.output_text.delta"}~{"content_index":0,"item_id":"reply-1","output_index":0,"sequence_number":5,"text":"a\u003cb\u003e\u0026c\u2028ж","type":"response.output_text.done"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"},"sequence_number":6,"type":"response.content_part.done"}~{"item":{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"completed","type":"message"},"output_index":0,"sequence_number":7,"type":"response.output_item.done"}~{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"completed","type":"message"}],"status":"completed"},"sequence_number":8,"type":"response.completed"}`},
-		{"FramesRefused", port.Refused, `{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"type":"response.created"}~{"item":{"content":[],"id":"reply-1","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":3,"type":"response.content_part.added"}~{"content_index":0,"delta":"a\u003cb\u003e\u0026c\u2028ж","item_id":"reply-1","output_index":0,"sequence_number":4,"type":"response.output_text.delta"}~{"response":{"error":{"code":"PROVIDER_REFUSED","message":"PROVIDER_REFUSED"},"id":"resp-operation-1","model":"chatgpt","object":"response","output":[{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"incomplete","type":"message"}],"status":"failed"},"sequence_number":5,"type":"response.failed"}`},
+		{"FramesCompleted", browser.Completed, `{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"type":"response.created"}~{"item":{"content":[],"id":"reply-1","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":3,"type":"response.content_part.added"}~{"content_index":0,"delta":"a\u003cb\u003e\u0026c\u2028ж","item_id":"reply-1","output_index":0,"sequence_number":4,"type":"response.output_text.delta"}~{"content_index":0,"item_id":"reply-1","output_index":0,"sequence_number":5,"text":"a\u003cb\u003e\u0026c\u2028ж","type":"response.output_text.done"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"},"sequence_number":6,"type":"response.content_part.done"}~{"item":{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"completed","type":"message"},"output_index":0,"sequence_number":7,"type":"response.output_item.done"}~{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"completed","type":"message"}],"status":"completed"},"sequence_number":8,"type":"response.completed"}`},
+		{"FramesRefused", browser.Refused, `{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"type":"response.created"}~{"item":{"content":[],"id":"reply-1","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":3,"type":"response.content_part.added"}~{"content_index":0,"delta":"a\u003cb\u003e\u0026c\u2028ж","item_id":"reply-1","output_index":0,"sequence_number":4,"type":"response.output_text.delta"}~{"response":{"error":{"code":"PROVIDER_REFUSED","message":"PROVIDER_REFUSED"},"id":"resp-operation-1","model":"chatgpt","object":"response","output":[{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"incomplete","type":"message"}],"status":"failed"},"sequence_number":5,"type":"response.failed"}`},
 	} {
 		s, b, _, _ := conversationOwner(t)
 		c, _ := createPrepared(t, s)

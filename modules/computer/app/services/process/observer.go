@@ -5,6 +5,8 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
@@ -25,7 +27,7 @@ func (l *ReadLease) ConnectorScope() ConnectorReadScope { return l.scope }
 var _ ConnectorObservationAuthority = (*ReadLease)(nil)
 
 // LeaseQuery admits one READ lease on the live slot.
-type LeaseQuery struct{ Slot port.Slot }
+type LeaseQuery struct{ Slot capability.Slot }
 
 // LeaseResult is the admitted READ lease.
 type LeaseResult struct{ Lease *ReadLease }
@@ -49,7 +51,7 @@ func (c *Connector) Lease(ctx context.Context, query LeaseQuery) (*LeaseResult, 
 
 // ReadQuery reads one connector process's output window.
 type ReadQuery struct {
-	Slot        port.Slot
+	Slot        capability.Slot
 	OperationID string
 	Request     OutputCommand
 }
@@ -72,7 +74,7 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 	var service *Service
 	var workspace ObservationWorkspace
 	stored := false
-	c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, exists := held.Attempt(operation)
 		switch {
 		case !exists:
@@ -184,7 +186,7 @@ type guard struct {
 // current runs with the ledger Gate held. Only the original, still-running
 // publication has a wait witness. A finished attempt without its ACK stays
 // unknown.
-func (g *guard) current(held port.LedgerHeld[*Attempt]) (<-chan struct{}, error) {
+func (g *guard) current(held repo.LedgerHeld[*Attempt]) (<-chan struct{}, error) {
 	attempt, exists := held.Attempt(g.operation)
 	p := g.original
 	if p == nil && exists || p != nil && (attempt != p || held.Entry(g.operation).Phase == ledger.Pending || p.cancelUnknown || p.collectionErr != nil) {
@@ -205,7 +207,7 @@ func (g *guard) WithSnapshot(ctx context.Context, participant string, inspect fu
 		var pending <-chan struct{}
 		err := g.ReadLease.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
 			var err error
-			g.c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+			g.c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 				pending, fence = g.current(held)
 				switch {
 				case fence != nil:

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -31,7 +33,7 @@ type recordDouble struct {
 	attempt          *Attempt
 	pending, settled bool
 	failure          error
-	owner            *port.RunToken
+	owner            *repo.RunToken
 	process          *ledger.Process
 }
 
@@ -50,9 +52,9 @@ func (systemTimers) Ticker(d time.Duration) (<-chan time.Time, func()) {
 
 func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]*recordDouble{}} }
 
-func (l *ledgerDouble) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
+func (l *ledgerDouble) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held port.LedgerHeld[*Attempt]) {
+	l.With(func(held repo.LedgerHeld[*Attempt]) {
 		if l.decide != nil {
 			l.decide()
 		}
@@ -72,7 +74,7 @@ func (l *ledgerDouble) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]
 	return ledger.Admitted, l.claimErr
 }
 
-func (l *ledgerDouble) With(fn func(port.LedgerHeld[*Attempt])) {
+func (l *ledgerDouble) With(fn func(repo.LedgerHeld[*Attempt])) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
 	fn(ledgerHeld{l})
@@ -109,8 +111,8 @@ func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = 
 func (h ledgerHeld) State() *ledger.State           { return &h.l.state }
 func (h ledgerHeld) ScratchPending() bool           { return false }
 func (h ledgerHeld) Len() int                       { return len(h.l.records) }
-func (h ledgerHeld) Records() func(func(string, ledger.Entry, *port.RunToken) bool) {
-	return func(yield func(string, ledger.Entry, *port.RunToken) bool) {
+func (h ledgerHeld) Records() func(func(string, ledger.Entry, *repo.RunToken) bool) {
+	return func(yield func(string, ledger.Entry, *repo.RunToken) bool) {
 		for id, r := range h.l.records {
 			if !yield(id, h.Entry(id), r.owner) {
 				return
@@ -192,7 +194,7 @@ func (h *harness) begin(t *testing.T) *Run {
 
 // owns reports whether run owns admission, with the ledger gate held.
 func (h *harness) owns(run *Run) (owns bool) {
-	h.l.With(func(port.LedgerHeld[*Attempt]) {
+	h.l.With(func(repo.LedgerHeld[*Attempt]) {
 		out, _ := h.v.Owns(context.Background(), OwnsQuery{Run: run})
 		owns = out.Owns
 	})
@@ -201,7 +203,7 @@ func (h *harness) owns(run *Run) (owns bool) {
 
 // created is a run whose scratch creation completed durably, settled with
 // its engine, and whose scratch directory custody it keeps.
-func (h *harness) created(t *testing.T, custody port.ScratchDirectoryCustody) *Run {
+func (h *harness) created(t *testing.T, custody store.ScratchDirectoryCustody) *Run {
 	t.Helper()
 	run := h.begin(t)
 	call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
@@ -315,7 +317,7 @@ func TestRetireAbandonsAnIdleRunAndReportsHeldWork(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
 	held := true
-	h.l.With(func(l port.LedgerHeld[*Attempt]) { held = h.v.s.Retire(l.Entry) })
+	h.l.With(func(l repo.LedgerHeld[*Attempt]) { held = h.v.s.Retire(l.Entry) })
 	if held {
 		t.Fatal("idle run kept retirement busy")
 	}
@@ -329,7 +331,7 @@ func TestRetireAbandonsAnIdleRunAndReportsHeldWork(t *testing.T) {
 	if _, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original}); err != nil {
 		t.Fatal(err)
 	}
-	h.l.With(func(l port.LedgerHeld[*Attempt]) { held = h.v.s.Retire(l.Entry) })
+	h.l.With(func(l repo.LedgerHeld[*Attempt]) { held = h.v.s.Retire(l.Entry) })
 	if !held {
 		t.Fatal("held stage retired clean")
 	}
@@ -388,7 +390,7 @@ func TestStateCopiesShareOneState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.With(func(h port.LedgerHeld[*Attempt]) {
+	l.With(func(h repo.LedgerHeld[*Attempt]) {
 		if !state.Pending() {
 			t.Error("the original State missed the run its copy began")
 		}

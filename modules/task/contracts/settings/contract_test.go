@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	app "github.com/legrch/farol/modules/task/app/services/settings"
 	contract "github.com/legrch/farol/modules/task/contracts/settings"
@@ -21,7 +22,7 @@ type decoder struct {
 	err   error
 }
 
-func (d *decoder) Decode(raw []byte) (port.TaskCurrentSettingsFacts, error) {
+func (d *decoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) {
 	d.calls++
 	d.seen = append(d.seen, string(raw))
 	if d.hook != nil {
@@ -30,28 +31,28 @@ func (d *decoder) Decode(raw []byte) (port.TaskCurrentSettingsFacts, error) {
 	if len(raw) > 0 {
 		raw[0] = 'x'
 	}
-	return port.TaskCurrentSettingsFacts{Status: "settings-invalid"}, d.err
+	return client.TaskCurrentSettingsFacts{Status: "settings-invalid"}, d.err
 }
 
 type identityPolicy struct{ service *modelapp.Service }
 
-func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (port.TaskSettingsPolicyIdentity, error) {
+func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
 	identity, err := p.service.Identity(context.Background(), modelapp.IdentityQuery{Config: raw})
 	if err != nil {
-		return port.TaskSettingsPolicyIdentity{}, err
+		return capability.TaskSettingsPolicyIdentity{}, err
 	}
 	switch identity.Status {
 	case modelapp.Ready:
-		return port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyValid, SHA256: identity.ConfigSHA256}, nil
+		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: identity.ConfigSHA256}, nil
 	case modelapp.ConfigMissing:
-		return port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyMissing}, nil
+		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}, nil
 	case modelapp.ConfigInvalid:
-		return port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyInvalid}, nil
+		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyInvalid}, nil
 	default:
-		return port.TaskSettingsPolicyIdentity{}, errors.New("unavailable")
+		return capability.TaskSettingsPolicyIdentity{}, errors.New("unavailable")
 	}
 }
-func model() port.TaskSettingsPolicyIdentityResolver {
+func model() capability.TaskSettingsPolicyIdentityResolver {
 	return identityPolicy{modelapp.New(policy.JSONDecoder{}, policy.SHA256Digester{}, []string{"codex"})}
 }
 func failure(t *testing.T, c *contract.Contract, ctx context.Context, in contract.Request, code string) {
@@ -107,4 +108,10 @@ func TestContractRefusesWithoutResponse(t *testing.T) {
 	}
 	d = &decoder{err: errors.New("private settings path")}
 	failure(t, contract.New(app.New(d, model())), context.Background(), in, app.Invalid)
+}
+
+func TestContractRefusesTypedNilService(t *testing.T) {
+	var missing *app.Service
+	raw := []byte(`{"status":"settings-invalid"}`)
+	failure(t, contract.New(missing), context.Background(), contract.Request{Before: raw, Candidate: raw}, app.Unavailable)
 }

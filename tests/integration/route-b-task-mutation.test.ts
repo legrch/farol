@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import type {
   RouteBConversationSurface,
   RouteBSurfaceAdmission,
-} from "../../src/apps/desktop/route-b-runtime";
-import { createRouteBTaskLifecycle } from "../../src/apps/desktop/route-b-task-lifecycle";
+} from "../../apps/desktop/runtime/route";
+import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import {
   TaskMutationGate,
   underTaskMutation,
-} from "../../src/apps/desktop/task-mutation-gate";
+} from "../../apps/desktop/task/gate";
 
 // A promise the test settles by hand, so one mutation can be held open across
 // another the way two real ones interleave in the main process.

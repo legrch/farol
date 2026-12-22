@@ -8,7 +8,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -45,7 +45,7 @@ type Repository struct {
 	closeErr error
 }
 
-var _ port.MutationRepository = (*Repository)(nil)
+var _ repo.MutationRepository = (*Repository)(nil)
 
 func newRepository(d storage) *Repository { return &Repository{disk: d} }
 func (r *Repository) ready(ctx context.Context) error {
@@ -84,8 +84,8 @@ func (r *Repository) load(key string, id domain.Identity) (*domain.State, []byte
 // Admit serializes comparison and publication under this one storage owner.
 // Existing (including Prepared) is observation only. Changed payload/workspace
 // is returned as Existing, letting the owning app classify its exact conflict.
-func (r *Repository) Admit(ctx context.Context, state *domain.State) (port.MutationAdmission, error) {
-	var out port.MutationAdmission
+func (r *Repository) Admit(ctx context.Context, state *domain.State) (repo.MutationAdmission, error) {
+	var out repo.MutationAdmission
 	raw, err := encode(state)
 	if err != nil {
 		return out, err
@@ -114,7 +114,7 @@ func (r *Repository) Admit(ctx context.Context, state *domain.State) (port.Mutat
 		if err = r.ready(ctx); err != nil {
 			return out, err
 		}
-		return port.MutationAdmission{Status: port.MutationExisting, Record: existing}, nil
+		return repo.MutationAdmission{Status: repo.MutationExisting, Record: existing}, nil
 	}
 	if err = r.ready(ctx); err != nil {
 		return out, err
@@ -124,7 +124,7 @@ func (r *Repository) Admit(ctx context.Context, state *domain.State) (port.Mutat
 		// A racing publication is never this writer's fresh permit.
 		existing, _, err = r.load(key, id)
 		if err == nil && existing != nil && ctx.Err() == nil && r.disk.check() == nil {
-			return port.MutationAdmission{Status: port.MutationExisting, Record: existing}, nil
+			return repo.MutationAdmission{Status: repo.MutationExisting, Record: existing}, nil
 		}
 		// Even a nil-error missing observation cannot confirm this create.
 		// Do not fall through to a later read that could mint a fresh permit.
@@ -140,7 +140,7 @@ func (r *Repository) Admit(ctx context.Context, state *domain.State) (port.Mutat
 		r.fenced = true
 		return out, unknown()
 	}
-	return port.MutationAdmission{Status: port.MutationAdmitted, Record: observed}, nil
+	return repo.MutationAdmission{Status: repo.MutationAdmitted, Record: observed}, nil
 }
 
 // Load neither admits, writes, syncs, creates directories nor removes staging.

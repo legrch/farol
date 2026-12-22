@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // All children, completions, authorities and outputs are in-memory doubles.
@@ -88,7 +89,7 @@ type ownedExecutionDouble struct {
 	closed   bool
 }
 
-func (e *ownedExecutionDouble) Binding() port.TaskBinding {
+func (e *ownedExecutionDouble) Binding() peer.TaskBinding {
 	e.accesses++
 	return e.execution.Binding()
 }

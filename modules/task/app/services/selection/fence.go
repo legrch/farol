@@ -3,20 +3,21 @@ package selection
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // Fence holds one selected read to the publication and reader it was sealed to.
 type Fence struct {
-	published port.SelectedPublication
-	reader    port.SelectedReader
-	owner     port.SelectedOwner
+	published peer.SelectedPublication
+	reader    client.SelectedReader
+	owner     peer.SelectedOwner
 }
 
 // Seal captures the current publication for the named host slot. Only the Codex
 // slot has a selected read.
-func Seal(ctx context.Context, hostID string, reader port.SelectedReader, owner port.SelectedOwner) (*Fence, error) {
+func Seal(ctx context.Context, hostID string, reader client.SelectedReader, owner peer.SelectedOwner) (*Fence, error) {
 	if reader == nil || hostID != "codex" {
 		return nil, task.ErrUnavailable
 	}
@@ -29,10 +30,10 @@ func Seal(ctx context.Context, hostID string, reader port.SelectedReader, owner 
 }
 
 // Published is the sealed publication, with the host slot it was sealed for.
-func (f *Fence) Published() port.SelectedPublication { return f.published }
+func (f *Fence) Published() peer.SelectedPublication { return f.published }
 
 // current compares the whole grant and the exact pair, then the lease.
-func (f *Fence) current(ctx context.Context, lease port.SelectedLease) error {
+func (f *Fence) current(ctx context.Context, lease peer.SelectedLease) error {
 	now, err := f.owner(ctx)
 	if err != nil || now.Authority != f.published.Authority || now.Reference != f.published.Reference {
 		return task.ErrUnavailable
@@ -42,7 +43,7 @@ func (f *Fence) current(ctx context.Context, lease port.SelectedLease) error {
 
 // Read asks the sealed reader once, between two checks of the publication and
 // lease. An answer that does not match the seal or itself proves nothing.
-func (f *Fence) Read(ctx context.Context, lease port.SelectedLease, includeResult bool) (*port.SelectedThread, error) {
+func (f *Fence) Read(ctx context.Context, lease peer.SelectedLease, includeResult bool) (*client.SelectedThread, error) {
 	if err := f.current(ctx, lease); err != nil {
 		return nil, task.ErrUnavailable
 	}

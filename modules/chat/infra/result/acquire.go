@@ -13,12 +13,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )
 
-func withClosedInspection(ctx context.Context, root Root, scope port.JournalScope, inspect func(ClosedInspection) error) (err error) {
+func withClosedInspection(ctx context.Context, root Root, scope journal.Scope, inspect func(ClosedInspection) error) (err error) {
 	l, err := acquireClosedInspection(ctx, root, scope)
 	if err != nil {
 		return err
@@ -31,7 +31,7 @@ func withClosedInspection(ctx context.Context, root Root, scope port.JournalScop
 	return closedInspectionCallback(ctx, l.value, l.Verify, inspect)
 }
 
-func acquireClosedInspection(ctx context.Context, root Root, scope port.JournalScope) (_ *ClosedLease, err error) {
+func acquireClosedInspection(ctx context.Context, root Root, scope journal.Scope) (_ *ClosedLease, err error) {
 	// Fixed open mode in the existing helper never creates, syncs or poisons,
 	// including failures. Do not call NewNative/newResultOwner: their scan can
 	// poison on failed reads. Only the existing disk's read/check/close are used.
@@ -89,7 +89,7 @@ type preservationFile struct {
 	digest [32]byte
 }
 
-func acquirePreservationInspection(ctx context.Context, root Root, scope port.JournalScope, limits Limits) (_ *PreservationLease, err error) {
+func acquirePreservationInspection(ctx context.Context, root Root, scope journal.Scope, limits Limits) (_ *PreservationLease, err error) {
 	// This existing observation-only opener tolerates an UNKNOWN marker while
 	// retaining the original physical claim. Normal writer/empty policies stay
 	// unchanged; no mutable owner or poison path is constructed.
@@ -130,7 +130,7 @@ func acquirePreservationInspection(ctx context.Context, root Root, scope port.Jo
 	return &PreservationLease{lifetime: &ClosedLease{verify: recheck, close: a.d.close}, value: value, ctx: ctx}, nil
 }
 
-func scanPreservation(ctx context.Context, a *archiveDisk, scope port.JournalScope, limits Limits) (PreservationInspection, map[string]preservationFile, error) {
+func scanPreservation(ctx context.Context, a *archiveDisk, scope journal.Scope, limits Limits) (PreservationInspection, map[string]preservationFile, error) {
 	fail := func() (PreservationInspection, map[string]preservationFile, error) {
 		return PreservationInspection{}, nil, Refused
 	}
@@ -182,7 +182,7 @@ func scanPreservation(ctx context.Context, a *archiveDisk, scope port.JournalSco
 	digests := make([]digestEntry, 0, len(names))
 	value := PreservationInspection{Scope: scope, Root: d.root.Identity, StorageRoot: d.identity(), ClaimDigest: sha256.Sum256(a.claim), ResultCount: len(masks), Unresolved: a.unknown}
 	for _, name := range names {
-		limit := port.MaxResultRecordBytes
+		limit := journal.MaxResultRecordBytes
 		if name == resultClaim {
 			limit = len(a.claim)
 		} else if name == resultUnknown {

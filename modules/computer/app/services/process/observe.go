@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -20,15 +23,15 @@ import (
 // An existing issuer's Admit(Read) lease can implement this port; it must never
 // replace the process's original execution lease.
 type ObservationAuthority interface {
-	port.AccessRepository
-	Binding() port.TaskBinding
+	repo.AccessRepository
+	Binding() peer.TaskBinding
 	Deadline() time.Time
 }
 
 // ObservedWorkspace and ObservationWorkspace live in the process launch port.
 type (
-	ObservedWorkspace    = port.ObservedWorkspace
-	ObservationWorkspace = port.ObservationWorkspace
+	ObservedWorkspace    = client.ObservedWorkspace
+	ObservationWorkspace = client.ObservationWorkspace
 )
 
 // Observer retains one admitted service and its owning child. It exposes only
@@ -38,7 +41,7 @@ type Observer struct {
 	service   *Service
 	current   ObservationAuthority
 	workspace ObservationWorkspace
-	binding   port.TaskBinding
+	binding   peer.TaskBinding
 	deadline  time.Time
 	connector *ConnectorReadScope
 }
@@ -79,7 +82,7 @@ func (o *Observer) Read(ctx context.Context, request OutputCommand) (*OutputResu
 // It has no execution lease, service, child, admission issuer or mutable owner.
 type observationGuard struct {
 	current   ObservationAuthority
-	binding   port.TaskBinding
+	binding   peer.TaskBinding
 	deadline  time.Time
 	connector *ConnectorReadScope
 	clock     port.Clock

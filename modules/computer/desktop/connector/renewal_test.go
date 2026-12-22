@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -15,16 +18,16 @@ import (
 
 // renewalStore reaches a refresh's currentness check and records its bound.
 type renewalStore struct {
-	port.PublicationStore
+	repo.PublicationStore
 	bound time.Duration
 }
 
-func (s *renewalStore) WithOwnerApproval(ctx context.Context, inspect func(port.ApprovalStatus, *authority.Approval) error) error {
+func (s *renewalStore) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
 	s.bound = 0
 	if until, ok := ctx.Deadline(); ok {
 		s.bound = time.Until(until)
 	}
-	return inspect(port.ApprovalStatus{}, nil)
+	return inspect(repo.ApprovalStatus{}, nil)
 }
 
 // renewalOwner records that a refresh chose its scope.
@@ -33,25 +36,25 @@ type renewalOwner struct {
 	seen *[]string
 }
 
-func (o renewalOwner) WithCurrent(context.Context, func(*port.TaskBinding) error) error {
+func (o renewalOwner) WithCurrent(context.Context, func(*peer.TaskBinding) error) error {
 	*o.seen = append(*o.seen, o.name)
 	return errors.New("refused by " + o.name)
 }
 
-type renewalCodec struct{ port.PublicationCodec }
+type renewalCodec struct{ client.PublicationCodec }
 
 type renewalClock struct{}
 
 func (renewalClock) Now() time.Time { return time.Now() }
 
-func renewalRoot(t *testing.T, store port.PublicationStore) (*publication.Service, *sync.Mutex) {
+func renewalRoot(t *testing.T, store repo.PublicationStore) (*publication.Service, *sync.Mutex) {
 	t.Helper()
 	effects := &sync.Mutex{}
 	s, err := publication.New(publication.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(publication.Gate, func() bool) (publication.Claims, error) {
 			return publication.ClaimFunc(func(string) error { return nil }), nil
 		},
-		Store: store, Codec: renewalCodec{}, Identity: func() port.PublicationIdentity { return port.PublicationIdentity{} },
+		Store: store, Codec: renewalCodec{}, Identity: func() repo.PublicationIdentity { return repo.PublicationIdentity{} },
 		Clock: func() port.Clock { return renewalClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
 		Unavailable: func() error { return errors.New("unavailable") }, PublicationUnknown: func() error { return errors.New("unknown") }})
 	if err != nil {

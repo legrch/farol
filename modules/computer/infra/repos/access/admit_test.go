@@ -16,6 +16,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -28,12 +31,12 @@ import (
 // and time are controlled fixtures; no provider, production settings or route is
 // exercised. Every composite uses ONE already admitted fixed operation lease.
 type discoveryNative struct {
-	port.Workspace
+	storeport.Workspace
 	reads, inspections []string
 	hook               func(kind, path string)
 }
 
-func (n *discoveryNative) Read(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *discoveryNative) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
 	n.reads = append(n.reads, r.RelativePath)
 	if r.Range != nil {
 		panic("instruction read is ranged")
@@ -44,19 +47,19 @@ func (n *discoveryNative) Read(ctx context.Context, r port.ReadRequest) (*port.R
 	}
 	return out, err
 }
-func (n *discoveryNative) Inspect(ctx context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+func (n *discoveryNative) Inspect(ctx context.Context, r storeport.ListRequest) (*storeport.DirectoryBinding, error) {
 	n.inspections = append(n.inspections, r.Workspace.WorkspaceID+":"+r.RelativePath)
-	out, err := n.Workspace.(port.DirectoryInspector).Inspect(ctx, r)
+	out, err := n.Workspace.(storeport.DirectoryInspector).Inspect(ctx, r)
 	if n.hook != nil {
 		n.hook("inspect", r.RelativePath)
 	}
 	return out, err
 }
-func (n *discoveryNative) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (n *discoveryNative) List(context.Context, storeport.ListRequest) (*storeport.ListResponse, error) {
 	panic("discovery must inspect the directory without enumerating children")
 }
 
-func discoveryContract(t *testing.T, f stateFixture, lease port.ExecutionAccessRepository, n port.Workspace) *workspacect.Contract {
+func discoveryContract(t *testing.T, f stateFixture, lease capability.ExecutionAccessRepository, n storeport.Workspace) *workspacect.Contract {
 	t.Helper()
 	s, err := workspacesvc.NewForExecution(lease, n, f.clock)
 	if err != nil {
@@ -64,11 +67,11 @@ func discoveryContract(t *testing.T, f stateFixture, lease port.ExecutionAccessR
 	}
 	return workspacect.New(s)
 }
-func catalogueRequest(l port.ExecutionAccessRepository) workspacect.CatalogueRequest {
+func catalogueRequest(l capability.ExecutionAccessRepository) workspacect.CatalogueRequest {
 	b := l.Binding()
 	return workspacect.CatalogueRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: 99, CallID: "disposable-catalogue"}
 }
-func bootstrapRequest(l port.ExecutionAccessRepository, directory string) workspacect.BootstrapRequest {
+func bootstrapRequest(l capability.ExecutionAccessRepository, directory string) workspacect.BootstrapRequest {
 	r := catalogueRequest(l)
 	return workspacect.BootstrapRequest{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: "disposable-bootstrap", WorkspaceID: "work", RelativeDirectory: directory}
 }
@@ -93,7 +96,7 @@ func TestNativeBootstrapNarrowedScopeInstructionsAndMissingAreIndependent(t *tes
 	f.admission.Workspaces[0].Root = filepath.Join(f.workspace, "src")
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &port.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+	tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 	l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 	n := &discoveryNative{Workspace: filesystem.New(f.home)}
 	out, err := discoveryContract(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest(l, "nested/leaf"))
@@ -144,7 +147,7 @@ func TestNativeBootstrapUnavailableCannotExpandInstructionsOrAuthority(t *testin
 			}
 			approve(t, f)
 			p := admit(t, f)
-			tasks := &leaseTasks{binding: &port.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+			tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 			l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 			out, err := discoveryContract(t, f, l, filesystem.New(f.home)).Bootstrap(context.Background(), bootstrapRequest(l, "."))
 			if err != nil || out == nil || out.Complete {
@@ -196,7 +199,7 @@ func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t 
 		}},
 		{"fixed deadline", "AUTHORITY_EXPIRED", func(_ *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
 		{"trusted turn", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) {
-			o.change(func(b *port.TaskBinding) { b.TurnID = "other-turn" })
+			o.change(func(b *peer.TaskBinding) { b.TurnID = "other-turn" })
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -236,7 +239,7 @@ func TestNativeCatalogueOnlyMaterializedScopeIDsAndCurrentPhysicalRoots(t *testi
 	}
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &port.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+	tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 	l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 	n := &discoveryNative{Workspace: filesystem.New(f.home)}
 	out, err := discoveryContract(t, f, l, n).Catalogue(context.Background(), catalogueRequest(l))
@@ -271,7 +274,7 @@ func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *tes
 			t.Fatalf("outer expiry catalogue: %v", err)
 		}
 	}
-	tasks.change(func(b *port.TaskBinding) { b.TurnID = "trusted-turn-2" })
+	tasks.change(func(b *peer.TaskBinding) { b.TurnID = "trusted-turn-2" })
 	n := &discoveryNative{Workspace: filesystem.New(f.home)}
 	out, err := discoveryContract(t, f, first, n).Bootstrap(context.Background(), bootstrapRequest(first, "."))
 	if out != nil || len(n.inspections) != 0 {
@@ -300,7 +303,7 @@ func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *tes
 // This wrapper observes phase boundaries BEFORE the real lease gate; it cannot
 // manufacture snapshots or change the captured Binding value.
 type observedLease struct {
-	port.ExecutionAccessRepository
+	capability.ExecutionAccessRepository
 	calls int
 	hook  func(int)
 }
@@ -325,7 +328,7 @@ func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
 			}
 		}},
 		{"turn", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) {
-			o.change(func(b *port.TaskBinding) { b.TurnID = "other" })
+			o.change(func(b *peer.TaskBinding) { b.TurnID = "other" })
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -335,7 +338,7 @@ func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
 			f.admission.Capabilities = []authority.Capability{authority.Read}
 			approve(t, f)
 			p := admit(t, f)
-			tasks := &leaseTasks{binding: &port.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+			tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 			l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.Read)
 			observed := &observedLease{ExecutionAccessRepository: l, hook: func(calls int) {
 				if calls == 2 {
@@ -426,11 +429,11 @@ func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *te
 // clock are fixtures; these are not real ChatGPT turns or connector reconnects.
 type leaseTasks struct {
 	mutex       sync.Mutex
-	binding     *port.TaskBinding
+	binding     *peer.TaskBinding
 	inspections atomic.Int64
 }
 
-func (o *leaseTasks) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (o *leaseTasks) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
 	o.inspections.Add(1)
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
@@ -440,7 +443,7 @@ func (o *leaseTasks) WithCurrent(ctx context.Context, inspect func(*port.TaskBin
 	copy := *o.binding
 	return inspect(&copy)
 }
-func (o *leaseTasks) change(f func(*port.TaskBinding)) {
+func (o *leaseTasks) change(f func(*peer.TaskBinding)) {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	f(o.binding)
@@ -451,7 +454,7 @@ func fixtureLeases(t *testing.T) (stateFixture, executionsvc.Ceiling, *leaseTask
 	f.admission.ExpiresAt = f.clock.Now().Add(time.Second)
 	approve(t, f)
 	p := admit(t, f)
-	return f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, &leaseTasks{binding: &port.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn-1"}}
+	return f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn-1"}}
 }
 func issuerLeases(t *testing.T, s *Store, f stateFixture, ceiling executionsvc.Ceiling, tasks *leaseTasks) *executionsvc.Service {
 	t.Helper()
@@ -493,7 +496,7 @@ func TestNativeReadAcrossOuterExpiryNewTrustedTurnAndReconnect(t *testing.T) {
 	// Real IO completes after the old outer grant TTL, within this fixed lease.
 	f.clock.ms.Add(2000)
 	nativeLeaseRead(t, f, first)
-	tasks.change(func(b *port.TaskBinding) { b.TurnID = "trusted-turn-2" })
+	tasks.change(func(b *peer.TaskBinding) { b.TurnID = "trusted-turn-2" })
 	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
 	// A new issuer models reconnect without renewing an already admitted lease.
 	issuer = issuerLeases(t, f.store, f, ceiling, tasks)
@@ -526,12 +529,12 @@ func TestNativeColdRestartNeedsCurrentTaskProofAndDoesNotReviveOldLease(t *testi
 }
 
 type leaseNative struct {
-	port.Workspace
+	storeport.Workspace
 	hook  func()
 	reads int
 }
 
-func (n *leaseNative) Read(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *leaseNative) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
 	n.reads++
 	out, err := n.Workspace.Read(ctx, r)
 	if n.hook != nil {
@@ -571,7 +574,7 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 		}},
 		{"lease deadline", "AUTHORITY_EXPIRED", func(t *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
 		{"trusted turn", "AUTHORITY_TASK_MISMATCH", func(t *testing.T, f stateFixture, o *leaseTasks) {
-			o.change(func(b *port.TaskBinding) { b.TurnID = "different" })
+			o.change(func(b *peer.TaskBinding) { b.TurnID = "different" })
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -757,13 +760,13 @@ func TestEmptyApprovalAndAdmissionRefuseResidualPermissions(t *testing.T) {
 // Disposable native state + filesystem + published in-process contract. The
 // trusted Task projection and clock are symbolic; no live route is exercised.
 type contextNative struct {
-	port.Workspace
+	storeport.Workspace
 	hook    func()
 	lists   int
-	request port.ListRequest
+	request storeport.ListRequest
 }
 
-func (n *contextNative) List(ctx context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (n *contextNative) List(ctx context.Context, r storeport.ListRequest) (*storeport.ListResponse, error) {
 	n.lists++
 	n.request = r
 	out, err := n.Workspace.List(ctx, r)
@@ -798,7 +801,7 @@ func TestNativeContextAcrossOuterExpiryNewTurnReconnectAndColdRestart(t *testing
 	first := admittedLease(t, issuer, authority.List)
 	f.clock.ms.Add(2000)
 	nativeContext(t, f, first)
-	tasks.change(func(b *port.TaskBinding) { b.TurnID = "trusted-turn-2" })
+	tasks.change(func(b *peer.TaskBinding) { b.TurnID = "trusted-turn-2" })
 	n := &contextNative{Workspace: filesystem.New(f.home)}
 	out, err := workspacect.New(workspacesvc.New(first, n, f.clock)).Context(context.Background(), contextRequest(f, first))
 	if out != nil || n.lists != 0 {
@@ -851,7 +854,7 @@ func TestNativeContextDiscardsRootAfterCurrentOwnerOrLeaseChanges(t *testing.T) 
 		{"fixed deadline", "AUTHORITY_EXPIRED", func(_ *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
 		{"trusted task revoked", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) { o.mutex.Lock(); o.binding = nil; o.mutex.Unlock() }},
 		{"trusted turn rebound", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) {
-			o.change(func(b *port.TaskBinding) { b.TurnID = "other-turn" })
+			o.change(func(b *peer.TaskBinding) { b.TurnID = "other-turn" })
 		}},
 		{"owner unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			if err := f.store.Close(); err != nil {
@@ -899,7 +902,7 @@ func TestNativeContextUsesNarrowedScopeRootAndDoesNotInspectAncestors(t *testing
 	f.admission.Workspaces[0].Root = filepath.Join(f.workspace, "src")
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &port.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+	tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 	ceiling := executionsvc.Ceiling{Participant: *p, Approval: f.approval}
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
 	r := contextRequest(f, l)

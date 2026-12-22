@@ -10,13 +10,15 @@ import (
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+var errIngressInvalid = errors.New("chat_ingress_invalid")
 
 // Ingress binds a trusted inherited desktop pipe to the existing Chat owner.
 // Its map contains opaque facade handles only: no queue, output, retry policy,
@@ -32,11 +34,11 @@ type Ingress struct {
 	used    *fence.Fence
 	starts  *start.Service
 	consent capability.ConversationConsent
-	clock   chatport.AccountClock
+	clock   client.AccountClock
 	// Account owners whose one revoke attempt is spent. All successor handles
 	// share one account owner, so one attempt covers them all. An entry exists
 	// only after a revoke through an admitted handle: a refused start leaves none.
-	revoked map[chatport.AccountOwner]bool
+	revoked map[client.AccountOwner]bool
 }
 
 // Config is chosen by composition. Consent guards the Send of every
@@ -47,14 +49,14 @@ type Config struct {
 	Owner   string
 	Starts  *start.Service
 	Consent capability.ConversationConsent
-	Clock   chatport.AccountClock
+	Clock   client.AccountClock
 }
 
 func New(c Config) (*Ingress, error) {
 	if c.Facade == nil || desktop.ValidateValue("Context", c.Peer) != nil || !desktop.ValidID(c.Owner) || c.Starts == nil || c.Consent == nil || c.Clock == nil {
-		return nil, errors.New("chat_ingress_invalid")
+		return nil, errIngressInvalid
 	}
-	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, consent: c.Consent, clock: c.Clock, handles: make(map[string]Handle), used: fence.New(), revoked: make(map[chatport.AccountOwner]bool)}, nil
+	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, consent: c.Consent, clock: c.Clock, handles: make(map[string]Handle), used: fence.New(), revoked: make(map[client.AccountOwner]bool)}, nil
 }
 
 // Peer is the desktop context every reply of this ingress carries. Peer, Owner

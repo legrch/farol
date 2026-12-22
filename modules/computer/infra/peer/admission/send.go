@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	peerport "github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -18,16 +18,16 @@ func NewChatSend(current *conversation.SendCurrent) (*ChatSend, error) {
 	}
 	return &ChatSend{current: current}, nil
 }
-func (c *ChatSend) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (c *ChatSend) WithCurrent(ctx context.Context, inspect func(*peerport.TaskBinding) error) error {
 	if c == nil || c.current == nil {
 		return unavailable()
 	}
-	return inspectCurrent(ctx, inspect, func(project func(*port.TaskBinding) error) error {
+	return inspectCurrent(ctx, inspect, func(project func(*peerport.TaskBinding) error) error {
 		return c.current.WithCurrent(ctx, func(b *conversation.Binding) error {
 			if b == nil {
 				return unavailable()
 			}
-			out := port.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+			out := peerport.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 			return project(&out)
 		})
 	}, func(error) error { return unavailable() })

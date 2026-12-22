@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
@@ -31,7 +31,7 @@ func TestEditRunsEveryStepInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 		{"execution", func(p *probe) { p.execute = cause }, all, false, []bool{false}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			p := &probe{answer: &port.SettingsAnswer{Phase: "completed", Publication: "durable", Response: "response"}}
+			p := &probe{answer: &repo.SettingsAnswer{Phase: "completed", Publication: "durable", Response: "response"}}
 			test.fail(p)
 			out, err := p.service().Edit(context.Background(), command(p))
 			if !slices.Equal(p.calls, test.calls) {
@@ -62,7 +62,7 @@ func TestEditRunsEveryStepInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 			if len(p.retained) == 1 && (p.retained[0] != nil) != slices.Contains(p.calls, "execute") {
 				t.Fatal("retained observer", p.retained)
 			}
-			if len(p.retained) == 1 && p.retained[0] != nil && p.retained[0] != port.SettingsObserver(retained{p}) {
+			if len(p.retained) == 1 && p.retained[0] != nil && p.retained[0] != repo.SettingsObserver(retained{p}) {
 				t.Fatal("the record keeps the execution, with the edit", p.retained)
 			}
 		})

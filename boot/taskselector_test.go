@@ -12,7 +12,8 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -173,7 +174,7 @@ func TestTaskSelectorConcurrentFollowupPublishesOnlyOneAddress(t *testing.T) {
 // The state after parent selection must equal the state the follow-up was
 // selected over; a changed or unreadable journal leaves the outcome unknown.
 type taskSelectorShiftJournal struct {
-	port.AdmissionJournal
+	repo.AdmissionJournal
 	mode  string
 	armed bool
 	reads int
@@ -184,7 +185,7 @@ type taskSelectorShiftJournal struct {
 func (j *taskSelectorShiftJournal) Fenced() bool     { return j.damaged || j.AdmissionJournal.Fenced() }
 func (j *taskSelectorShiftJournal) Unreadable() bool { return j.damaged }
 
-func (j *taskSelectorShiftJournal) Read(ctx context.Context, id string) (*port.Snapshot, error) {
+func (j *taskSelectorShiftJournal) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
 	if j.damaged {
 		return nil, task.ErrUnknown
 	}
@@ -344,8 +345,8 @@ func taskSelectorHandle(out *profile.BeginResult, err error) (*wire.TaskHandle, 
 type CodexTaskSource struct {
 	Selection  codexclient.Selection
 	Followup   codexclient.FollowupQualification
-	Authority  port.Authority
-	Delivery   port.Delivery
+	Authority  peer.Authority
+	Delivery   peer.Delivery
 	ChatHandle string
 	Parent     controlct.Parent
 }
@@ -512,7 +513,7 @@ func TestCurrentCodexSourceMissingWitnessCannotSelectOwner(t *testing.T) {
 // grant. Its current reader must read the actual settings owner on every call.
 type CurrentCodexTaskSource struct {
 	Authority  codexclient.SelectionAuthorityOptions
-	Delivery   port.Delivery
+	Delivery   peer.Delivery
 	ChatHandle string
 	Parent     controlct.Parent
 }

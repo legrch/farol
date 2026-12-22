@@ -17,7 +17,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -988,7 +988,7 @@ func TestNativeScratchUnknownSurvivesWriterReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if admission, err := r.Admit(context.Background(), prepared); err != nil || admission.Status != port.MutationAdmitted {
+	if admission, err := r.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationAdmitted {
 		t.Fatal("first admission", err)
 	}
 	unknown, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace", Directory: domain.DirectoryIdentity{Device: "7", Inode: "23"}})
@@ -1022,7 +1022,7 @@ func TestNativeScratchUnknownSurvivesWriterReopen(t *testing.T) {
 	if err != nil || loaded == nil || loaded.Phase() != domain.OutcomeUnknown || loaded.Failure().Directory != unknown.Failure().Directory {
 		t.Fatal("unknown facts lost after reopen", err)
 	}
-	if admission, err := reopened.Admit(context.Background(), prepared); err != nil || admission.Status != port.MutationExisting || admission.Record.Phase() != domain.OutcomeUnknown {
+	if admission, err := reopened.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationExisting || admission.Record.Phase() != domain.OutcomeUnknown {
 		t.Fatal("original operation was readmitted", err)
 	}
 	after, err := os.ReadFile(path)

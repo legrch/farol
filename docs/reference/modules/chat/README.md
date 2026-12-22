@@ -108,8 +108,8 @@ acknowledgement or lifecycle settlement.
 
 ## Browser capability proposal
 
-`app/port/browser.go` is a consumer-owned application interface for Desktop/Core
-agreement. It is not a second wire schema. Application/domain/contract/wire values
+`app/ports/client/browser.go` is a consumer-owned application interface for
+Desktop/Core agreement. It is not a second wire schema. Application/domain/contract/wire values
 must be explicitly mapped. Only Core owns the canonical generated Desktop bridge;
 React components consume Desktop's narrower window facade.
 
@@ -120,7 +120,8 @@ Observe exposes selected semantic events, no cookie or storage dump. A page has 
 most 128 events, 64 KiB UTF-8 text per event, and 256 KiB combined text/code bytes.
 An optional smaller request limit caps cardinality. Optional classification codes
 must use `[A-Z][A-Z0-9_]*` and at most 120 ASCII bytes; raw exceptions, control
-characters and malformed UTF-8 are refused. `ValidateObserveResponse`
+characters and malformed UTF-8 are refused. `ValidateObserveResponse` in
+`domain/browser`
 rejects oversized pages, invalid UTF-8/kinds, wrong binding, non-contiguous sequence
 and gaps before application; Core independently bounds the encoded wire frame. Cancellation
 requested, confirmed terminal, already terminal and unknown are distinct.
@@ -174,14 +175,14 @@ agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 
 ## Parity map
 
-| Existing source/test family                                                                           | Go preparation evidence                                                                                                                   | Remaining cutover evidence                                                                                                  |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `src/modules/chat/domain/turn.ts`, `tests/unit/turn.test.ts`                                          | Separate Send/acceptance; increasing deltas; completion needs a delta; exact generation/call; cancellation and lost tool ACK stay unknown | Application Computer execution and same-call result delivery                                                                |
-| `run-turn.ts`, `chat-failures.test.ts`, `chat-turn.test.ts`                                           | Same logical turn cannot get another operation dispatch; repeated/foreign/late events rejected; refusal differs from unknown              | Atomic admission/journal failure windows; real provider prepare/dispatch; Computer delivery                                 |
-| `live-task-registry.ts`, `route-b-task-lifecycle.test.ts`                                             | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK                          | Real WebContentsView creation, navigation, document observation and close/drain                                             |
-| `chatgpt/journal.ts`, `chatgpt/journal.test.ts`                                                       | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                                         | Existing journal format, private-file bounds, atomic writes and restart reconciliation                                      |
-| `event-stream.ts`, `mechanisms.test.ts`, `runtime-sse.test.ts`                                        | Bounded retention; exact/duplicate ACK; retained replay; terminal-last; independent cursor drain/timeout/disconnect                       | Real socket backpressure and Core gap/snapshot mapping                                                                      |
-| `codex-chatgpt-provider.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                                                       | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |
+| Existing source/test family                                                                     | Go preparation evidence                                                                                                                   | Remaining cutover evidence                                                                                                  |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `src/modules/chat/domain/turn.ts`, `tests/unit/turn.test.ts`                                    | Separate Send/acceptance; increasing deltas; completion needs a delta; exact generation/call; cancellation and lost tool ACK stay unknown | Application Computer execution and same-call result delivery                                                                |
+| `run-turn.ts`, `chat-failures.test.ts`, `chat-turn.test.ts`                                     | Same logical turn cannot get another operation dispatch; repeated/foreign/late events rejected; refusal differs from unknown              | Atomic admission/journal failure windows; real provider prepare/dispatch; Computer delivery                                 |
+| `live-task-registry.ts`, `runtime/lifecycle.test.ts`                                            | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK                          | Real WebContentsView creation, navigation, document observation and close/drain                                             |
+| `chatgpt/journal.ts`, `chatgpt/journal.test.ts`                                                 | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                                         | Existing journal format, private-file bounds, atomic writes and restart reconciliation                                      |
+| `event-stream.ts`, `mechanisms.test.ts`, `runtime-sse.test.ts`                                  | Bounded retention; exact/duplicate ACK; retained replay; terminal-last; independent cursor drain/timeout/disconnect                       | Real socket backpressure and Core gap/snapshot mapping                                                                      |
+| `provider/chatgpt.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                                                       | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |
 
 The queue deliberately adds waiting where the current registry returns capacity.
 The Go Turn also rejects previously used Computer call IDs, strengthening the

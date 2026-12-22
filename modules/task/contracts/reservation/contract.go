@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -43,12 +43,18 @@ type Failure struct{ Code string }
 
 func (f *Failure) Error() string { return f.Code }
 
+// reservations is what this contract asks of the selected route's owner.
+type reservations interface {
+	Selection() task.CurrentBinding
+	ReserveNative(context.Context, task.NativeReservation) (*repo.ReservationReceipt, error)
+}
+
 type Contract struct {
-	owner    port.SelectedReservation
+	owner    reservations
 	selected task.AdmissionBinding
 }
 
-func New(owner port.SelectedReservation) (contract *Contract, err error) {
+func New(owner reservations) (contract *Contract, err error) {
 	// Selection is a pure application port. A typed-nil route cannot supply a
 	// binding; reject its dereference without reflection or diagnostic disclosure.
 	defer func() {
@@ -122,9 +128,9 @@ func (c *Contract) Reserve(ctx context.Context, in Intent) (*Receipt, error) {
 	}
 	var status Status
 	switch out.Status {
-	case port.Reserved:
+	case repo.Reserved:
 		status = Reserved
-	case port.Existing:
+	case repo.Existing:
 		status = Existing
 	default:
 		return nil, &Failure{"TASK_RESERVATION_UNKNOWN"}

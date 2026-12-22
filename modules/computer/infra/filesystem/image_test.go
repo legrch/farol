@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -70,7 +71,7 @@ func TestNativeComputerFileImageProtectionIndependentOfCommands(t *testing.T) {
 					mutation.Edit{RelativePath: selected.path, ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "original", NewText: "changed"}}},
 				} {
 					publications := 0
-					request := port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: selected.root, ApprovedRoot: imageFixtureRoot(t, selected.root)}, Operation: op,
+					request := store.MutationRequest{Workspace: store.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: selected.root, ApprovedRoot: imageFixtureRoot(t, selected.root)}, Operation: op,
 						BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { publications++; return publish() }}
 					receipt, err := owners.Mutate(context.Background(), request)
 					if receipt != nil || err == nil || !strings.Contains(err.Error(), "WORKSPACE_PATH_REFUSED") || publications != 0 {
@@ -81,7 +82,7 @@ func TestNativeComputerFileImageProtectionIndependentOfCommands(t *testing.T) {
 			if actual, err := os.ReadFile(target); err != nil || string(actual) != string(payload) {
 				t.Fatal("protected image changed", err)
 			}
-			request := port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: base, ApprovedRoot: imageFixtureRoot(t, base)}, Operation: mutation.Write{RelativePath: "ordinary-" + string(policy) + ".txt", Content: "allowed"}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+			request := store.MutationRequest{Workspace: store.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: base, ApprovedRoot: imageFixtureRoot(t, base)}, Operation: mutation.Write{RelativePath: "ordinary-" + string(policy) + ".txt", Content: "allowed"}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 			receipt, err := owners.Mutate(context.Background(), request)
 			if err != nil || receipt == nil {
 				t.Fatal("ordinary sibling refused", err)
@@ -93,7 +94,7 @@ func TestNativeComputerFileImageProtectionIndependentOfCommands(t *testing.T) {
 	if err := os.Rename(image, moved); err != nil {
 		t.Fatal(err)
 	}
-	request := port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: authority.RootScopedFiles, WorkspaceID: "fixture", Root: base, ApprovedRoot: imageFixtureRoot(t, base)}, Operation: mutation.Write{RelativePath: "moved-image/preload.cjs", Content: "replacement", ExpectedSHA256: &hash}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+	request := store.MutationRequest{Workspace: store.MutationDescriptor{FilePolicy: authority.RootScopedFiles, WorkspaceID: "fixture", Root: base, ApprovedRoot: imageFixtureRoot(t, base)}, Operation: mutation.Write{RelativePath: "moved-image/preload.cjs", Content: "replacement", ExpectedSHA256: &hash}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 	if _, err := owners.Mutate(context.Background(), request); err == nil || !strings.Contains(err.Error(), "WORKSPACE_PATH_REFUSED") {
 		t.Fatal("moved image lost protection", err)
 	}
@@ -153,7 +154,7 @@ func TestNativeComputerStateMutationProtection(t *testing.T) {
 	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
 		for _, path := range []string{"moved-state/new.txt", "moved-state/sub/new.txt", "alias/new.txt"} {
 			calls := 0
-			r := port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: base, ApprovedRoot: imageFixtureRoot(t, base)}, Operation: mutation.Write{RelativePath: path, Content: "fixture"}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { calls++; return publish() }}
+			r := store.MutationRequest{Workspace: store.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: base, ApprovedRoot: imageFixtureRoot(t, base)}, Operation: mutation.Write{RelativePath: path, Content: "fixture"}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { calls++; return publish() }}
 			if receipt, err := owners.Mutate(context.Background(), r); receipt != nil || err == nil || !strings.Contains(err.Error(), "WORKSPACE_PATH_REFUSED") || calls != 0 {
 				t.Fatalf("state mutation admitted: %s %s", policy, path)
 			}
@@ -166,7 +167,7 @@ func TestNativeComputerStateMutationProtection(t *testing.T) {
 				mutation.Edit{RelativePath: selected.path, ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "original", NewText: "changed"}}},
 			} {
 				calls := 0
-				r := port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: selected.root, ApprovedRoot: imageFixtureRoot(t, selected.root)}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { calls++; return publish() }}
+				r := store.MutationRequest{Workspace: store.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: selected.root, ApprovedRoot: imageFixtureRoot(t, selected.root)}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { calls++; return publish() }}
 				receipt, err := owners.Mutate(context.Background(), r)
 				if receipt != nil || err == nil || !strings.Contains(err.Error(), "WORKSPACE_PATH_REFUSED") || calls != 0 {
 					t.Fatalf("protected overwrite %s/%s: receipt=%v error=%v publications=%d", selected.root, selected.path, receipt, err, calls)
@@ -178,7 +179,7 @@ func TestNativeComputerStateMutationProtection(t *testing.T) {
 				t.Fatalf("protected bytes changed: %s: %v", dir, err)
 			}
 		}
-		r := port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: base, ApprovedRoot: imageFixtureRoot(t, base)}, Operation: mutation.Write{RelativePath: "ordinary-" + string(policy) + ".txt", Content: "fixture"}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+		r := store.MutationRequest{Workspace: store.MutationDescriptor{FilePolicy: policy, WorkspaceID: "fixture", Root: base, ApprovedRoot: imageFixtureRoot(t, base)}, Operation: mutation.Write{RelativePath: "ordinary-" + string(policy) + ".txt", Content: "fixture"}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 		if receipt, err := owners.Mutate(context.Background(), r); err != nil || receipt == nil {
 			t.Fatalf("sibling refused: %v", err)
 		}

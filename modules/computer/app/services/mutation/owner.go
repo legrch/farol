@@ -4,6 +4,10 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -51,7 +55,7 @@ func (s OwnerSelection) valid() bool {
 
 // NewForOwnerExecution captures one current owner approval and a fixed ordinary
 // lease. No Task/participant, durable admission or native effect is synthesized.
-func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current port.CurrentOwnerApproval, repository port.MutationRepository, native port.MutableWorkspace, digester port.MutationDigester, gate Gate, clock port.Clock) (*OwnerService, error) {
+func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*OwnerService, error) {
 	if !selected.valid() || current == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
 		return nil, invalid()
 	}
@@ -92,7 +96,7 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResul
 		return nil, err
 	}
 	op := convert(r.Operation)
-	digest, err := s.engine.digester.Digest(port.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
+	digest, err := s.engine.digester.Digest(client.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
 	if err != nil || !state.SHA256(digest) {
 		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}

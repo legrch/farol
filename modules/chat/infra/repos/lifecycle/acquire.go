@@ -6,12 +6,12 @@ import (
 	"context"
 	"crypto/sha256"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
-func withClosedInspection(ctx context.Context, root Root, scope port.JournalScope, limits Limits, inspect func(ClosedInspection) error) (err error) {
+func withClosedInspection(ctx context.Context, root Root, scope journal.Scope, limits Limits, inspect func(ClosedInspection) error) (err error) {
 	l, err := acquireClosedInspection(ctx, root, scope, limits)
 	if err != nil {
 		return err
@@ -24,15 +24,15 @@ func withClosedInspection(ctx context.Context, root Root, scope port.JournalScop
 	return closedInspectionCallback(ctx, l.value, l.Verify, inspect)
 }
 
-func acquireClosedInspection(ctx context.Context, root Root, scope port.JournalScope, limits Limits) (_ *ClosedLease, err error) {
+func acquireClosedInspection(ctx context.Context, root Root, scope journal.Scope, limits Limits) (_ *ClosedLease, err error) {
 	return acquireClosedInspectionWith(ctx, root, scope, limits, false)
 }
 
-func acquireInterruptedRetirementInspection(ctx context.Context, root Root, scope port.JournalScope, limits Limits) (*ClosedLease, error) {
+func acquireInterruptedRetirementInspection(ctx context.Context, root Root, scope journal.Scope, limits Limits) (*ClosedLease, error) {
 	return acquireClosedInspectionWith(ctx, root, scope, limits, true)
 }
 
-func acquireClosedInspectionWith(ctx context.Context, root Root, scope port.JournalScope, limits Limits, interrupted bool) (_ *ClosedLease, err error) {
+func acquireClosedInspectionWith(ctx context.Context, root Root, scope journal.Scope, limits Limits, interrupted bool) (_ *ClosedLease, err error) {
 	d, err := openInspectionDisk(ctx, root)
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ func acquireClosedInspectionWith(ctx context.Context, root Root, scope port.Jour
 	return &ClosedLease{value: value, verify: recheck, close: d.close}, nil
 }
 
-func acquirePreservationInspection(ctx context.Context, root Root, scope port.JournalScope, limits Limits) (_ *PreservationLease, result error) {
+func acquirePreservationInspection(ctx context.Context, root Root, scope journal.Scope, limits Limits) (_ *PreservationLease, result error) {
 	d, err := openInspectionDisk(ctx, root)
 	if err != nil {
 		return nil, err

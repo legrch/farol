@@ -9,7 +9,7 @@ import {
   applyFarolModelConfigBlock,
   previewFarolModelConfigBlock,
   type FarolModelProviderSpec,
-} from "../../src/apps/desktop/farol-model-config-block";
+} from "../../apps/desktop/model/block";
 import {
   FarolModelLifecycle,
   type FarolModelLifecycleOptions,

@@ -14,7 +14,7 @@ infra/peer/admission.NewChat accepts only the concrete published
 modules/chat/contracts/admission.Current for one ordinary model turn.
 NewTask accepts only modules/task/contracts/admission.Contract for one
 delegated coding task. Both implement Computer's existing
-port.CurrentTaskAdmission; their private interfaces support labelled injected
+peer.CurrentTaskAdmission; their private interfaces support labelled injected
 contract doubles in tests, not additional production constructors.
 
 Trusted assembly selects the appropriate successful owning admission before

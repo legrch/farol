@@ -8,14 +8,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // shellPoll paces a shell check's reads of a running process.
 const shellPoll = 25 * time.Millisecond
 
 // ProcessState is a shell check process's state.
-type ProcessState = port.SelfTestProcessState
+type ProcessState = client.SelfTestProcessState
 
 // The process states a shell check reads.
 const (
@@ -26,7 +27,7 @@ const (
 )
 
 // SupervisorState is the state of a process's supervisor.
-type SupervisorState = port.SelfTestSupervisorState
+type SupervisorState = client.SelfTestSupervisorState
 
 // The supervisor states a shell check reads.
 const (
@@ -36,7 +37,7 @@ const (
 )
 
 // RootState is the state of a process's root.
-type RootState = port.SelfTestRootState
+type RootState = client.SelfTestRootState
 
 // The root states a shell check reads.
 const (
@@ -45,7 +46,7 @@ const (
 )
 
 // Cleanup is the state of a process group's or its descendants' cleanup.
-type Cleanup = port.SelfTestCleanup
+type Cleanup = client.SelfTestCleanup
 
 // The cleanup states a shell check reads.
 const (
@@ -55,7 +56,7 @@ const (
 )
 
 // CancelStatus is a cancellation's acknowledgement.
-type CancelStatus = port.SelfTestCancelStatus
+type CancelStatus = client.SelfTestCancelStatus
 
 // The cancellation acknowledgements a shell check reads.
 const (
@@ -65,30 +66,30 @@ const (
 )
 
 // ShellStarted is a started check process's handle.
-type ShellStarted = port.SelfTestShellStarted
+type ShellStarted = client.SelfTestShellStarted
 
 // ShellRead is one read of a check process from offset zero of each stream:
 // exactly the facts a shell check classifies.
-type ShellRead = port.SelfTestShellRead
+type ShellRead = client.SelfTestShellRead
 
 // ShellCancelled is a cancellation's acknowledgement.
-type ShellCancelled = port.SelfTestShellCancelled
+type ShellCancelled = client.SelfTestShellCancelled
 
 // ShellFailure is a classified failure of a ShellProcess call: its code, and
 // whether the call was refused before any effect. Any other error is an
 // unknown outcome.
-type ShellFailure = port.SelfTestShellFailure
+type ShellFailure = mutation.SelfTestShellFailure
 
 // ShellInput is the read-only foreground command of one check of kind in
 // workspace: a fixed output, a 30 s sleep to cancel, or the Git version.
-func ShellInput(kind ShellKind, workspace string) port.ShellInput {
+func ShellInput(kind ShellKind, workspace string) client.ShellInput {
 	command := "printf 'farol self-test\\n'"
 	if kind == ShellCancel {
 		command = "/bin/sleep 30"
 	} else if kind == ShellGitVersion {
 		command = "git --version"
 	}
-	return port.ShellInput{WorkspaceID: workspace, RelativeCwd: ".", Command: command, Write: false}
+	return client.ShellInput{WorkspaceID: workspace, RelativeCwd: ".", Command: command, Write: false}
 }
 
 // ShellProcess is the one foreground process of one shell check: Start

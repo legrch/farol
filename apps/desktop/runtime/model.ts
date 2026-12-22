@@ -7,8 +7,8 @@ import type {
   DesktopEnvironment,
   DesktopIdentity,
 } from "../host/settings";
-import type { FarolModelProviderSpec } from "../../../src/apps/desktop/farol-model-config-block";
-import type { detectCodexHostPresence } from "../../../src/apps/desktop/farol-model-host-presence";
+import type { FarolModelProviderSpec } from "../model/block";
+import type { detectCodexHostPresence } from "../model/presence";
 import type {
   FarolModelLifecycle,
   FarolModelLifecycleStatus,

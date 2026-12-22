@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -21,9 +20,20 @@ type Failure struct{ Code string }
 
 func (f *Failure) Error() string { return f.Code }
 
-type Contract struct{ controller *admissioncap.Controller }
+// gate is the owner's synchronous callback over its current binding.
+type gate interface {
+	WithCurrent(context.Context, func(*task.CurrentBinding) error) error
+}
 
-func New(controller *admissioncap.Controller) *Contract { return &Contract{controller} }
+type Contract struct{ controller gate }
+
+func New(controller gate) *Contract {
+	// A nil owner must stay absent so that WithCurrent refuses it.
+	if controller == (*admissioncap.Controller)(nil) {
+		return &Contract{}
+	}
+	return &Contract{controller}
+}
 
 // WithCurrent preserves the owner's synchronous, no-IO gate through explicit
 // DTO conversion. The Computer peer maps this value to its consumer-owned port.
@@ -35,8 +45,12 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(*Binding) error
 	if c == nil || c.controller == nil || inspect == nil {
 		return &Failure{"TASK_UNAVAILABLE"}
 	}
+	calls := 0
 	var inspected error
-	err := c.controller.WithCurrent(ctx, func(current *port.CurrentBinding) error {
+	err := c.controller.WithCurrent(ctx, func(current *task.CurrentBinding) error {
+		if calls++; calls != 1 {
+			return task.ErrUnavailable
+		}
 		var out *Binding
 		if current != nil {
 			out = &Binding{OwnerID: current.OwnerID, SessionID: current.SessionID, TaskID: current.TaskID,
@@ -46,7 +60,12 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(*Binding) error
 		return inspected
 	})
 	if err == nil {
-		return nil
+		// Success is one completed inspection that the consumer accepted,
+		// whatever the owner made of its answer.
+		if calls != 1 {
+			return &Failure{"TASK_UNAVAILABLE"}
+		}
+		return inspected
 	}
 	if inspected != nil && errors.Is(err, inspected) {
 		return inspected

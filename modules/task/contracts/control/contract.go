@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -145,12 +144,27 @@ type Failure struct{ Code string }
 
 func (e *Failure) Error() string { return e.Code }
 
-type Contract struct{ service *tasksvc.Service }
+// tasks is what this contract asks of the owning Task service.
+type tasks interface {
+	Resolve(context.Context, tasksvc.ResolveQuery) (*tasksvc.ResolveResult, error)
+	Create(context.Context, tasksvc.CreateCommand) (*tasksvc.CreateResult, error)
+	Status(context.Context, tasksvc.StatusQuery) (*tasksvc.StatusResult, error)
+	Result(context.Context, tasksvc.ResultQuery) (*tasksvc.ResultResult, error)
+	Control(context.Context, tasksvc.ControlCommand) (*tasksvc.ControlResult, error)
+	ContinueExact(context.Context, tasksvc.ContinueExactCommand) (*tasksvc.ContinueExactResult, error)
+	ResumeExact(context.Context, tasksvc.ResumeExactCommand) (*tasksvc.ResumeExactResult, error)
+	MessageExact(context.Context, tasksvc.MessageExactCommand) (*tasksvc.MessageExactResult, error)
+	CancelExact(context.Context, tasksvc.CancelExactCommand) (*tasksvc.CancelExactResult, error)
+	DeliverExact(context.Context, tasksvc.DeliverExactCommand) (*tasksvc.DeliverExactResult, error)
+	Operation(context.Context, tasksvc.OperationQuery) (*tasksvc.OperationResult, error)
+}
+
+type Contract struct{ service tasks }
 
 // New retains the actual service supplied by composition, never a second owner.
 // Root must supply the SAME NewOwned service/route used by admission/observation.
-func New(service *tasksvc.Service) (*Contract, error) {
-	if service == nil {
+func New(service tasks) (*Contract, error) {
+	if service == nil || service == (*tasksvc.Service)(nil) {
 		return nil, &Failure{Code: "TASK_UNAVAILABLE"}
 	}
 	return &Contract{service: service}, nil
@@ -186,11 +200,11 @@ func classify(err error) error {
 	}
 	return &Failure{Code: code}
 }
-func selection(s Selection) (port.Selection, error) {
+func selection(s Selection) (task.Selection, error) {
 	if s.Provider != Codex && s.Provider != Claude {
-		return port.Selection{}, &Failure{Code: "TASK_INPUT_INVALID"}
+		return task.Selection{}, &Failure{Code: "TASK_INPUT_INVALID"}
 	}
-	return port.Selection{Provider: task.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, nil
+	return task.Selection{Provider: task.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, nil
 }
 func root(r task.Root) Root {
 	return Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}

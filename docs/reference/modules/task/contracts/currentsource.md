@@ -14,10 +14,17 @@ model-policy values. There is no application-service import of a sibling service
 and no second selection engine.
 
 `app/services/publication` owns that join over its own source and grant values.
-`boot` copies the Computer approval into the grant, and `infra/clients/codex`
-shapes the joined result as its current snapshot. A current read copies the
-snapshot and the read pair in one publication visit and only then binds the
-host, private scratch and nested follow-up selection.
+`boot` hands Computer's published approval (`computer/contracts/approval`) to
+`infra/peer/publication`, which maps it to the grant, has the desktop adapter
+derive and join, and shapes the result with `infra/clients/codex` into the
+selection the Computer publication carries.
+
+The same peer reads that selection back through
+`computer/contracts/publication`. One visit under the root's fence and state
+gates copies the snapshot and the read pair after `domain/task` accepts the
+visit, and only then binds the host, private scratch and nested follow-up
+selection. Whether the publication belongs to a Task backend and owner is
+compared from both identities on each selection, never stored.
 
 Electron parses/defaults ProductSettings and transports an immutable JSON facts
 snapshot with the same sampled millisecond clock used for approval mapping. This

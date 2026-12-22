@@ -10,7 +10,7 @@ import {
   SHELL_PLATFORM,
 } from "../../tooling/shell-support.mjs";
 import { parseShellSupportDeclaration } from "../../apps/desktop/bridge/support.ts";
-import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/shell-watchdog-source.ts";
+import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/watchdog.ts";
 
 // Producer/consumer and source-input checks only. The copied source is not
 // compiled or executed; no native support, release or permission is issued.

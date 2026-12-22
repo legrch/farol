@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/services/inference"
 	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -172,7 +172,7 @@ func newFixture(t *testing.T) *fixture {
 	f.binding = domaininference.Binding{OperationID: "operation", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", DeadlineMillis: 100, Context: domaininference.ContextSelection{CheckpointID: "checkpoint", InputHash: hash, EstimatedTokens: 10, TokenLimit: 100}, Selection: domaininference.Selection{Backend: domaininference.PlanBackend, Account: domaininference.AccountIdentity{Issuer: "https://auth.openai.com", Subject: "subject", ClientID: "issued-client", HostID: "urn:uuid:11111111-1111-4111-8111-111111111111", Epoch: 1}, ConsentID: "consent", ConsentRevision: 1, Model: domaininference.ModelSelection{Slug: "controlled-model", Effort: "high", CapabilityEvidence: "controlled-capability", CatalogueEpoch: 1}}}
 	f.credentials = &credentials{value: domaininference.Credential{Account: f.binding.Selection.Account, AccessToken: "synthetic-credential", Generation: 1, ExpiresAtMillis: 200, RequestedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}}}
 	f.transport = &transport{outcome: domaininference.Outcome{State: domaininference.Completed, ResponseID: "resp_controlled", Text: "Controlled summary."}}
-	f.service, err = inference.New(chatport.InferenceOptions{Clock: f.c, Deadline: controlledDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
+	f.service, err = inference.New(capability.InferenceOptions{Clock: f.c, Deadline: controlledDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +504,7 @@ func (d *preflightDigester) Digest(raw []byte) (string, error) {
 func TestIntentDigestionCannotExtendPreflightAuthority(t *testing.T) {
 	f := newFixture(t)
 	d := &preflightDigester{after: func() { f.a.current = false }}
-	service, err := inference.New(chatport.InferenceOptions{Clock: f.c, Deadline: controlledDeadline{}, Digester: d, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
+	service, err := inference.New(capability.InferenceOptions{Clock: f.c, Deadline: controlledDeadline{}, Digester: d, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +541,7 @@ func (d *capturedDigester) Digest(raw []byte) (string, error) {
 func TestReservedIntentBytesAreStable(t *testing.T) {
 	f := newFixture(t)
 	d := &capturedDigester{}
-	service, err := inference.New(chatport.InferenceOptions{Clock: f.c, Deadline: controlledDeadline{}, Digester: d, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
+	service, err := inference.New(capability.InferenceOptions{Clock: f.c, Deadline: controlledDeadline{}, Digester: d, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
 	if err != nil {
 		t.Fatal(err)
 	}

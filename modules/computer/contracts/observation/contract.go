@@ -5,7 +5,6 @@ package observation
 import (
 	"context"
 	"errors"
-	identityport "github.com/legrch/farol/modules/computer/app/port/observation"
 	identitysvc "github.com/legrch/farol/modules/computer/app/services/observation"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 )
@@ -26,10 +25,21 @@ type Failure struct{ Code, Retry string }
 
 func (f *Failure) Error() string { return f.Code }
 
-type Contract struct{ service *identitysvc.Service }
+// assessor is what this contract asks of the identity service.
+type assessor interface {
+	Assess(context.Context, identitysvc.AssessQuery) (*identitysvc.AssessResult, error)
+}
 
-func New(service *identitysvc.Service) *Contract { return &Contract{service: service} }
-func refuse(code string) error                   { return &Failure{Code: code, Retry: "never"} }
+type Contract struct{ service assessor }
+
+func New(service assessor) *Contract {
+	// A nil service must stay absent so that every operation refuses it.
+	if service == (*identitysvc.Service)(nil) {
+		return &Contract{}
+	}
+	return &Contract{service: service}
+}
+func refuse(code string) error { return &Failure{Code: code, Retry: "never"} }
 
 func (c *Contract) Assess(ctx context.Context, request Request) (*Response, error) {
 	if ctx == nil || ctx.Err() != nil {
@@ -52,7 +62,7 @@ func (c *Contract) Assess(ctx context.Context, request Request) (*Response, erro
 	}
 	result, err := c.service.Assess(ctx, identitysvc.AssessQuery{Saved: saved, Settlement: identity.Settlement(request.Settlement)})
 	if err != nil {
-		var failure *identityport.Failure
+		var failure *identity.Failure
 		if errors.As(err, &failure) && failure != nil {
 			switch failure.Code {
 			case "WORKSPACE_REQUEST_CANCELLED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_IDENTITY_UNSUPPORTED", "WORKSPACE_IDENTITY_UNAVAILABLE", "WORKSPACE_IDENTITY_INVALID":

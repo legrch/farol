@@ -1,6 +1,6 @@
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { ownerComputerConsentDigest } from "../../../src/modules/computer/infra/repo/owner-computer-consent";
+import { ownerComputerConsentDigest } from "../../../src/modules/computer/infra/repo/consent";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import { z } from "zod";
@@ -29,8 +29,8 @@ import {
   type WorkspaceGitMetadata,
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
-import { credentialStorePolicy } from "../../../src/modules/computer/infra/native/home-secret-stores";
-import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { credentialStorePolicy } from "../../../src/modules/computer/infra/native/secrets";
+import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/settings";
 import {
   nextContinuitySettings,
   type ContinuityWriteIntent,
@@ -223,7 +223,7 @@ export class ProductConfigurationService {
   // The typed settings writer retains each admission lease through the native
   // edit outcome. The host finally wrapper releases it; conditional pending
   // clearance is a backstop. A restart drops only this in-memory reference;
-  // promotion-lease.ts owns recovery of the original on-disk holder.
+  // update/lease.ts owns recovery of the original on-disk holder.
   private readonly pendingEditLeases = new Map<
     string,
     WorkspaceEditLeaseHold

@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -23,7 +24,7 @@ func inspectionFixtureRoot() Root {
 }
 
 func inspectionEmptyRecord() record {
-	return record{Version: 3, Root: fixtureRoot, Scope: scope, Incarnations: []string{scope.BackendGeneration}, Writes: []port.JournalWrite{}}
+	return record{Version: 3, Root: fixtureRoot, Scope: scope, Incarnations: []string{scope.BackendGeneration}, Writes: []repo.JournalWrite{}}
 }
 
 func inspectionEncode(t *testing.T, value record) []byte {
@@ -49,7 +50,7 @@ func TestLifecycleInspectionCanonicalClassification(t *testing.T) {
 			case "successor_empty":
 				value.Incarnations = []string{"earlier-backend", scope.BackendGeneration}
 			case "admitted", "two_turns":
-				value.Writes = []port.JournalWrite{admissionWrite(t)}
+				value.Writes = []repo.JournalWrite{admissionWrite(t)}
 				wantWrites, wantTurns = 1, 1
 				if name == "two_turns" {
 					b := binding()
@@ -60,11 +61,11 @@ func TestLifecycleInspectionCanonicalClassification(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					value.Writes = append(value.Writes, port.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: port.JournalEntry{Binding: b, Kind: "admit", IntentDigest: digest, After: after}})
+					value.Writes = append(value.Writes, repo.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: repo.JournalEntry{Binding: b, Kind: "admit", IntentDigest: digest, After: after}})
 					wantWrites, wantTurns = 2, 2
 				}
 			case "empty_retirement":
-				value.Retirement = &port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+				value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 			case "terminal", "terminal_retirement":
 				r, p, owner, _ := liveFixture(t, false)
 				if name == "terminal_retirement" {
@@ -98,10 +99,10 @@ func TestLifecycleInspectionCanonicalClassification(t *testing.T) {
 			} else if got.Retirement != nil {
 				t.Fatal("invented retirement")
 			}
-			if _, ok := any(got).(port.CleanRetirement); ok {
+			if _, ok := any(got).(repo.CleanRetirement); ok {
 				t.Fatal("inspection became origin proof")
 			}
-			if _, ok := any(got.Retirement).(port.CleanRetirement); ok {
+			if _, ok := any(got.Retirement).(repo.CleanRetirement); ok {
 				t.Fatal("recorded retirement became origin proof")
 			}
 			serialized, err := json.Marshal(got)
@@ -124,7 +125,7 @@ func inspectionUnknownRecord(t *testing.T) record {
 	b := binding()
 	appendWrite := func(kind string, before, after turn.Snapshot, effect, intent string) {
 		n := uint64(len(value.Writes))
-		value.Writes = append(value.Writes, port.JournalWrite{Scope: scope, PreviousRevision: n, Revision: n + 1, Entry: port.JournalEntry{Binding: b, Kind: kind, Before: before, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
+		value.Writes = append(value.Writes, repo.JournalWrite{Scope: scope, PreviousRevision: n, Revision: n + 1, Entry: repo.JournalEntry{Binding: b, Kind: kind, Before: before, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
 	}
 	after, err := q.Admit(identity(b), digest)
 	if err != nil {
@@ -225,7 +226,7 @@ func TestLifecycleInspectionRejectsNoncanonicalScopeRootAndOverflow(t *testing.T
 		t.Fatal("retirement record overflow", got, err)
 	}
 	value = inspectionEmptyRecord()
-	value.Retirement = &port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+	value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 	value.Retirement.Revision++
 	// Bypass the encoder to challenge the production decoder's semantic checks.
 	raw, _ = json.Marshal(value)

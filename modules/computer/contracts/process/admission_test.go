@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -26,9 +27,9 @@ func (a *admissionAccess) WithSnapshot(ctx context.Context, id string, f func(po
 	return a.Repository.WithSnapshot(ctx, id, f)
 }
 
-type admissionTasks struct{ binding port.TaskBinding }
+type admissionTasks struct{ binding peer.TaskBinding }
 
-func (o *admissionTasks) WithCurrent(_ context.Context, inspect func(*port.TaskBinding) error) error {
+func (o *admissionTasks) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
 	b := o.binding
 	return inspect(&b)
 }
@@ -70,7 +71,7 @@ func newAdmissionFixture(t *testing.T) *admissionFixture {
 	}
 	f.access.PutApproval(approval)
 	f.access.PutParticipant(*participant)
-	f.tasks = &admissionTasks{port.TaskBinding{Identity: identity, ParticipantID: "participant", TurnID: "turn"}}
+	f.tasks = &admissionTasks{peer.TaskBinding{Identity: identity, ParticipantID: "participant", TurnID: "turn"}}
 	f.issuer, err = execution.New(f.access, f.tasks, f.clock, execution.Ceiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
@@ -131,5 +132,19 @@ func TestAdmissionRefusalsStayContractFailures(t *testing.T) {
 	contract, err := lease.Open()
 	if contract != nil || !errors.As(err, &out) || out.Code != "PROCESS_INPUT_INVALID" || out.Outcome != "refused" {
 		t.Fatal(contract, err)
+	}
+}
+
+func TestAdmissionWithoutAnIssuerRefusesACancelledCaller(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, want := NewAdmission("operation", (*execution.Service)(nil), nil, nil, nil, nil).Admit(ctx)
+	if want == nil {
+		t.Fatal("a nil issuer admitted")
+	}
+	for name, a := range map[string]*Admission{"zero": {}, "nil": NewAdmission("operation", nil, nil, nil, nil, nil)} {
+		if lease, err := a.Admit(ctx); lease != nil || err == nil || err.Error() != want.Error() {
+			t.Fatalf("%s: %v, %v; want %v", name, lease, err, want)
+		}
 	}
 }

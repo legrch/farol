@@ -3,7 +3,7 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
@@ -28,7 +28,7 @@ func (c Connector) NewShell(workspace, operation, call, cancelOperation string, 
 	}
 	execution, launch := c.Slot.Execution(), c.Launch()
 	start := func(run *processsvc.Run) ShellStart {
-		return func(ctx context.Context, input port.ShellInput) (*processct.StartResponse, error) {
+		return func(ctx context.Context, input client.ShellInput) (*processct.StartResponse, error) {
 			return processct.ConnectorShell(c.Processes().Shell(ctx, processsvc.ShellCommand{Slot: c.Slot, OperationID: operation, CallID: call, Input: input,
 				Select: launch, Run: run,
 				Confirm: func(ctx context.Context) error { return c.Confirm(ctx, execution) }}))

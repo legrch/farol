@@ -4,13 +4,13 @@ import (
 	"context"
 	"strings"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"golang.org/x/sys/unix"
 )
 
 // Inspect verifies the selected directory through no-follow descriptors. Child
 // churn does not change access. A replaced directory or root still refuses.
-func (w *Workspace) Inspect(ctx context.Context, request port.ListRequest) (*port.DirectoryBinding, error) {
+func (w *Workspace) Inspect(ctx context.Context, request store.ListRequest) (*store.DirectoryBinding, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

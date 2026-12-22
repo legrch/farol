@@ -6,7 +6,7 @@ import {
   verificationDeniedPaths,
   writeDeniedPaths,
 } from "./denied";
-import type { WorkspaceMutationRequest } from "../../app/port/mutable-workspace";
+import type { WorkspaceMutationRequest } from "../../app/port/mutable";
 
 const workspace = (denied: readonly string[]) => ({
   workspace: { deniedPaths: denied },

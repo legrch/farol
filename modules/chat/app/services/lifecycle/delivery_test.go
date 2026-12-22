@@ -8,13 +8,16 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 )
 
 // Actual Go owner and bounded stream with injected ports. Issuing bytes is not
 // a socket write, native effect, consumer receipt or provider acceptance witness.
-func deliveryCall(t *testing.T) (*Service, *Conversation, *conversationBrowser, *journalFixture, port.BeginCallerToolRequest, *CallerToolCall) {
+func deliveryCall(t *testing.T) (*Service, *Conversation, *conversationBrowser, *journalFixture, peer.BeginCallerToolRequest, *CallerToolCall) {
 	t.Helper()
 	s, c, b, j, _, scope := relayRunning(t)
 	r := callerRequest(t, s, scope)
@@ -61,10 +64,10 @@ func TestDeliveryIssueExactCapturedGroupAndDetachedCopies(t *testing.T) {
 	}
 	before, writes := ownerReadProbe(t, c), j.count()
 	journal, browser, results, digests := s.deps.Journal, s.deps.Browser, s.deps.Results, s.deps.IntentDigests
-	s.deps.Journal = struct{ port.Journal }{}
-	s.deps.Browser = struct{ port.VerifiedBrowser }{}
-	s.deps.Results = struct{ port.ResultRetention }{}
-	s.deps.IntentDigests = struct{ port.IntentDigester }{}
+	s.deps.Journal = struct{ repo.Journal }{}
+	s.deps.Browser = struct{ client.VerifiedBrowser }{}
+	s.deps.Results = struct{ store.ResultRetention }{}
+	s.deps.IntentDigests = struct{ client.IntentDigester }{}
 	group, err := call.IssueDelivery(context.Background())
 	if err != nil || group == nil {
 		t.Fatal(err)

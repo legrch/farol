@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -18,18 +19,18 @@ func storeUnavailable() error { return errStore }
 // err, after cancel when set.
 type stagedNativeDouble struct {
 	creates, mutates int
-	receipt          *port.MutationReceipt
+	receipt          *store.MutationReceipt
 	err              error
 	held             []bool
 	block            chan struct{} // closed once a blocking creation entered
 }
 
-func (n *stagedNativeDouble) Mutate(context.Context, port.MutationRequest) (*port.MutationReceipt, error) {
+func (n *stagedNativeDouble) Mutate(context.Context, store.MutationRequest) (*store.MutationReceipt, error) {
 	n.mutates++
-	return &port.MutationReceipt{}, nil
+	return &store.MutationReceipt{}, nil
 }
 
-func (n *stagedNativeDouble) CreateStagedScratch(ctx context.Context, r port.MutationRequest, _ int, _ port.Root) (*port.MutationReceipt, error) {
+func (n *stagedNativeDouble) CreateStagedScratch(ctx context.Context, r store.MutationRequest, _ int, _ port.Root) (*store.MutationReceipt, error) {
 	n.creates++
 	n.held = append(n.held, r.HoldScratchDirectory)
 	if n.block != nil {
@@ -58,9 +59,9 @@ func (d *directoryHold) Check(id mutation.DirectoryIdentity) error {
 }
 func (d *directoryHold) Close() error { d.closes++; return d.closeErr }
 
-func scratchRequest(op, workspace string) port.MutationRequest {
+func scratchRequest(op, workspace string) store.MutationRequest {
 	binding := mutation.ScratchBinding{RunID: op, Root: "/work", Leaf: mutation.ScratchPath(op), RootIdentity: mutation.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: mutation.EmptyScratchInventory}
-	return port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: workspace}, Operation: mutation.Scratch{Binding: binding}}
+	return store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: workspace}, Operation: mutation.Scratch{Binding: binding}}
 }
 
 func staged(t *testing.T, h *harness, native StagedNative, hold bool) StagedWorkspace {
@@ -86,7 +87,7 @@ func TestStageWorkspaceRefusesWithoutItsParts(t *testing.T) {
 		t.Fatal("no refusal")
 	}
 	var zero StagedWorkspace
-	if _, err := zero.Mutate(context.Background(), port.MutationRequest{}); !errors.Is(err, ErrUnavailable) || zero.TakeCustody() != nil {
+	if _, err := zero.Mutate(context.Background(), store.MutationRequest{}); !errors.Is(err, ErrUnavailable) || zero.TakeCustody() != nil {
 		t.Fatal("zero workspace")
 	}
 }
@@ -94,13 +95,13 @@ func TestStageWorkspaceRefusesWithoutItsParts(t *testing.T) {
 func TestStagedWorkspaceStagesOnlyTheOriginalScratch(t *testing.T) {
 	h := newHarness(t, context.Background())
 	h.admit(t, nil, original)
-	native := &stagedNativeDouble{receipt: &port.MutationReceipt{Directory: identity}}
+	native := &stagedNativeDouble{receipt: &store.MutationReceipt{Directory: identity}}
 	w := staged(t, h, native, false)
-	if _, err := w.Mutate(context.Background(), port.MutationRequest{}); err != nil || native.mutates != 1 {
+	if _, err := w.Mutate(context.Background(), store.MutationRequest{}); err != nil || native.mutates != 1 {
 		t.Fatal("ordinary write left its path", err)
 	}
 	other := scratchRequest(other, "work")
-	for name, request := range map[string]port.MutationRequest{"another run": other, "no workspace": scratchRequest(original, ""), "foreign workspace": scratchRequest(original, "other"), "not a scratch": {Workspace: port.MutationDescriptor{WorkspaceID: "work"}}} {
+	for name, request := range map[string]store.MutationRequest{"another run": other, "no workspace": scratchRequest(original, ""), "foreign workspace": scratchRequest(original, "other"), "not a scratch": {Workspace: store.MutationDescriptor{WorkspaceID: "work"}}} {
 		if m, err := w.BeginStage(context.Background(), request); m != nil || !errors.Is(err, errStore) {
 			t.Fatal(name, err)
 		}
@@ -152,7 +153,7 @@ func TestStagedWorkspaceKeepsOrClosesTheCreatedCustody(t *testing.T) {
 			h := newHarness(t, context.Background())
 			h.admit(t, nil, original)
 			hold := &directoryHold{closeErr: c.closeErr}
-			receipt := &port.MutationReceipt{Directory: c.identity}
+			receipt := &store.MutationReceipt{Directory: c.identity}
 			if c.custody {
 				receipt.ScratchDirectory = hold
 			}

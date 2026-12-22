@@ -3,7 +3,7 @@ package process
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
@@ -26,7 +26,7 @@ func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, er
 	}
 	fence := func() error {
 		var err error
-		c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			held.State().Frozen = true
 			if held.State().Retired == nil {
 				held.State().Retired = c.retirement()
@@ -38,7 +38,7 @@ func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, er
 	var retired error
 	fenced := false
 	var pending []<-chan struct{}
-	c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		if retired = held.State().Retired; retired != nil {
 			return
 		}
@@ -64,7 +64,7 @@ func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, er
 			return nil, fence()
 		}
 	}
-	c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		for id, p := range held.Attempts() {
 			if held.Entry(id).Phase != ledger.Settled || p.collectionErr != nil || p.cancelling || p.cancelUnknown {
 				fenced = true

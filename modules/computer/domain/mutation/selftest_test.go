@@ -1,6 +1,8 @@
 package mutation
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -197,5 +199,30 @@ func TestSelfTestVersionThreeBindsDirectoryCheckAndPreservesUnknown(t *testing.T
 	next[13].Status = "unknown"
 	if _, err := RestoreSelfTest(v4, OutcomeUnknown, &SelfTestResult{Status: "unknown", Steps: next[:14]}); err != nil {
 		t.Fatal("unknown Git check was lost", err)
+	}
+}
+
+func TestSelfTestFailureNamesItsFirstFact(t *testing.T) {
+	for _, c := range []struct {
+		f    *SelfTestFailure
+		want string
+	}{
+		{nil, "self-test effect failed"},
+		{&SelfTestFailure{}, "self-test effect failed"},
+		{&SelfTestFailure{Unsettled: true, Mutation: &SelfTestCode{Code: "M"}}, "self-test effect unsettled"},
+		{&SelfTestFailure{Mutation: &SelfTestCode{Code: "M"}, Workspace: &SelfTestCode{Code: "W"}}, "M"},
+		{&SelfTestFailure{Workspace: &SelfTestCode{Code: "W"}}, "W"},
+	} {
+		if got := c.f.Error(); got != c.want {
+			t.Fatal(got, c.want)
+		}
+	}
+}
+
+func TestSelfTestShellFailureReportsItsCodeThroughAWrap(t *testing.T) {
+	failure := &SelfTestShellFailure{Code: "PROCESS_INPUT_INVALID", Refused: true}
+	var found *SelfTestShellFailure
+	if failure.Error() != "PROCESS_INPUT_INVALID" || !errors.As(fmt.Errorf("check: %w", failure), &found) || found != failure || !found.Refused {
+		t.Fatal(failure.Error(), found)
 	}
 }

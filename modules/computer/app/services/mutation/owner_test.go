@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -40,7 +41,7 @@ func (p *ownerSource) WithCurrent(_ context.Context, inspect func(*authority.App
 
 type ownerDigest struct{}
 
-func (ownerDigest) Digest(in port.MutationDigestInput) (string, error) {
+func (ownerDigest) Digest(in client.MutationDigestInput) (string, error) {
 	if v, ok := in.Operation.(state.Write); ok && v.Content == "different" {
 		return strings.Repeat("b", 64), nil
 	}
@@ -241,7 +242,7 @@ func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing
 }
 func TestOwnerMutationPendingCannotDuplicateOrObservePrematurely(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.native.run = func(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
 		_, err := f.service.Execute(ctx, f.request)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		_, err = f.service.Observe(ctx, OwnerObservation{"work", "note.md"})
@@ -249,7 +250,7 @@ func TestOwnerMutationPendingCannotDuplicateOrObservePrematurely(t *testing.T) {
 		if err = r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
-		return &port.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
 	}
 	out, err := f.service.Execute(context.Background(), f.request)
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 || f.store.admissions != 1 || f.store.saves != 1 {
@@ -263,7 +264,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 			f := newOwnerFixture(t)
 			hash := strings.Repeat("b", 64)
 			f.request.Operation = Edit{RelativePath: "note.md", Edits: []TextEdit{{OldText: "old", NewText: "new"}}, ExpectedSHA256: hash}
-			f.native.run = func(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
+			f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
 				if err := r.BeforePublish(ctx); err != nil {
 					return nil, err
 				}
@@ -285,7 +286,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 				if mode == "wrong path" {
 					path = "other.md"
 				}
-				return &port.MutationReceipt{Operation: "edit", RelativePath: path, Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)}, nil
+				return &storeport.MutationReceipt{Operation: "edit", RelativePath: path, Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)}, nil
 			}
 			for i := 0; i < 2; i++ {
 				out, err := f.service.Execute(context.Background(), f.request)
@@ -354,7 +355,7 @@ func TestFilePolicyOwnerMutationDescriptorAndSeal(t *testing.T) {
 	f.source.approval.FilePolicy = authority.RootScopedFiles
 	f.source.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 	f.service = f.restart(t)
-	f.native.run = func(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
 		if r.Workspace.FilePolicy != authority.RootScopedFiles || !slices.Equal(r.Workspace.DeniedPaths, []string{"private"}) {
 			t.Fatalf("lost owner policy: %+v", r.Workspace)
 		}

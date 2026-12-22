@@ -5,7 +5,8 @@ package source
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/budget"
 	"github.com/legrch/farol/modules/chat/domain/checkpoint"
 )
@@ -20,18 +21,18 @@ type DisclosureLease interface {
 }
 
 type Source struct {
-	original   port.ContextLease
+	original   capability.ContextLease
 	disclosure DisclosureLease
 	binding    budget.Binding
 	source     budget.Source
 	reference  budget.SourceRef
 }
 
-var _ port.CheckpointSource = (*Source)(nil)
+var _ client.CheckpointSource = (*Source)(nil)
 
 // New pins an original source and original disclosure lease. It never reads a
 // completed-only catalogue or reconstructs discarded prompts/tool records.
-func New(ctx context.Context, original port.ContextLease, disclosure DisclosureLease, binding budget.Binding, digests port.IntentDigester) (*Source, error) {
+func New(ctx context.Context, original capability.ContextLease, disclosure DisclosureLease, binding budget.Binding, digests client.IntentDigester) (*Source, error) {
 	if ctx == nil || ctx.Err() != nil || original == nil || !original.Present() || disclosure == nil || !binding.Valid() || digests == nil {
 		return nil, checkpoint.Invalid
 	}
@@ -39,9 +40,9 @@ func New(ctx context.Context, original port.ContextLease, disclosure DisclosureL
 	if err := s.checkDisclosure(ctx); err != nil {
 		return nil, err
 	}
-	var snapshot port.ContextSnapshot
+	var snapshot capability.ContextSnapshot
 	calls := 0
-	if err := original.WithCurrent(ctx, func(current port.ContextSnapshot) error { calls++; snapshot = current; return nil }); err != nil || calls != 1 {
+	if err := original.WithCurrent(ctx, func(current capability.ContextSnapshot) error { calls++; snapshot = current; return nil }); err != nil || calls != 1 {
 		return nil, budget.Stale
 	}
 	selection := snapshot.Selection
@@ -114,7 +115,7 @@ func (s *Source) checkCurrent(ctx context.Context) error {
 	if s.original == nil {
 		return budget.Stale
 	}
-	if err := s.original.WithCurrent(ctx, func(port.ContextSnapshot) error { calls++; return nil }); err != nil || calls != 1 {
+	if err := s.original.WithCurrent(ctx, func(capability.ContextSnapshot) error { calls++; return nil }); err != nil || calls != 1 {
 		return budget.Stale
 	}
 	return s.checkDisclosure(ctx)
@@ -148,7 +149,7 @@ func (s *Source) WithCurrent(ctx context.Context, reference budget.SourceRef, in
 		return budget.Stale
 	}
 	calls := 0
-	err := s.original.WithCurrent(ctx, func(port.ContextSnapshot) error {
+	err := s.original.WithCurrent(ctx, func(capability.ContextSnapshot) error {
 		calls++
 		if calls != 1 {
 			return budget.Stale

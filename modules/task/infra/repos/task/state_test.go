@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -43,7 +43,7 @@ func TestExactGuardPreservesLegacyCanonicalImageAndReader(t *testing.T) {
 		ProfileID  string
 		Version    uint8
 		Revision   uint64
-		Tasks      map[string]port.Snapshot
+		Tasks      map[string]repo.Snapshot
 		Operations map[string]oldOperation
 	}
 	old := oldImage{image.ProfileID, image.Version, image.Revision, image.Tasks, map[string]oldOperation{}}
@@ -119,7 +119,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 					t.Fatal(err)
 				}
 				a := i.Admission
-				route, err := owner.Select(port.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID})
+				route, err := owner.Select(task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -127,7 +127,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if err != nil || op.Intent != i || op.Receipt.State != state || op.Settled != (state != task.Uncertain) {
 					t.Fatal("reopen changed guarded evidence", op, err)
 				}
-				if err := route.WithCurrent(filesystemCtx, func(b *port.CurrentBinding) error {
+				if err := route.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error {
 					if b != nil {
 						t.Fatal("reopen restored positive admission")
 					}
@@ -237,11 +237,11 @@ func goldenImage(t *testing.T) *filesystemImage {
 		t.Fatal(err)
 	}
 	return &filesystemImage{ProfileID: "dev", Version: 1, Revision: 18446744073709551615,
-		Tasks: map[string]port.Snapshot{
+		Tasks: map[string]repo.Snapshot{
 			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: admission, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}},
 			"bare": {Revision: 1, Pending: "bare-create", Task: task.Task{ID: "bare", Binding: bare, Lifecycle: task.Unknown}},
 		},
-		Operations: map[string]port.Operation{
+		Operations: map[string]repo.Operation{
 			"create": {
 				Reservation: task.NativeReservation{OperationID: "create", Admission: admission, DeadlineUnixNano: 9223372036854775807, Seal: task.NativeSeal{Digest: strings.Repeat("d", 64), WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer/sub", RootIdentity: task.NativeRootIdentity{Device: "1", Inode: "3"}, Write: true}},
 				Events:      task.EventLog{StreamID: "stream", Generation: 1, LastSource: 1, LastSequence: 1, Events: []task.ExecutionEvent{event}},

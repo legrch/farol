@@ -2,7 +2,7 @@
 // Model endpoint answers from the product's real chat-turn route — the
 // already-running Route B provider (`startRouteBRuntime`) — instead of the
 // `unavailableHandler` left by N04b. These tests compose a real
-// `RouteBRuntime` exactly as `route-b-runtime.test.ts` does (synthetic
+// `RouteBRuntime` exactly as `runtime/route.test.ts` does (synthetic
 // `RouteBTaskSurfaces`/`RouteBConversationSurface` and a real
 // `startCodexCallerRelay`, never a live ChatGPT account or Codex), point a
 // real `FarolModelEndpoint` at it through `routeBModelTurnHandler`, and
@@ -26,7 +26,7 @@ import {
   startCodexCallerRelay,
   type CodexCallerRelayRuntime,
 } from "../../src/apps/desktop/codex-caller-relay";
-import { createCodexContextController } from "../../src/apps/desktop/codex-context-runtime";
+import { createCodexContextController } from "../../apps/desktop/provider/context";
 import {
   FarolModelEndpoint,
   routeBModelTurnHandler,
@@ -37,7 +37,7 @@ import {
   startRouteBRuntime,
   type RouteBRuntime,
   type RouteBTaskSurfaces,
-} from "../../src/apps/desktop/route-b-runtime";
+} from "../../apps/desktop/runtime/route";
 
 const threadId = "0199c0de-0000-7000-8000-00000000e001";
 

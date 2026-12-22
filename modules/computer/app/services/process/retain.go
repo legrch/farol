@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
@@ -34,7 +34,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 		var done <-chan struct{}
 		waiting := false
 		// One transition waits an in-flight cancel ACK and claims capture.
-		c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			current, _ := held.Attempt(operation)
 			switch {
 			case original != nil && current == original && original.cancelling:
@@ -64,7 +64,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 		}
 	}
 	result, err := cmd.Capture(ctx)
-	c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)
 		switch {
 		case err != nil:
@@ -90,7 +90,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 	// survives any late error, but visible stored bytes cannot settle a lost ACK.
 	digest, err := c.d.Publisher.PublishProcessTerminal(ctx, result.Clone())
 	decoded, decodeErr := hex.DecodeString(digest)
-	c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		defer close(original.publicationDone)
 		original.capturing = false
 		current, _ := held.Attempt(operation)
@@ -118,7 +118,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 // cancellation occurs.
 func (c *Connector) collect(p *Attempt, operation string) {
 	var err error
-	defer c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	defer c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)
 		if err != nil && (current != p || held.Entry(operation).Phase != ledger.Settled) {
 			p.collectionErr = uncertain()

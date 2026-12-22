@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { streamedCompactionRequest } from "../../src/apps/desktop/codex-chatgpt-provider";
+import { streamedCompactionRequest } from "../../apps/desktop/provider/chatgpt";
 
 describe("header-only compaction dispatch", () => {
   it("routes a declared summary to the codec instead of ordinary tool execution", () => {

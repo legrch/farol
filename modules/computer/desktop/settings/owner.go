@@ -8,6 +8,10 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
@@ -26,11 +30,11 @@ type OwnerDependencies struct {
 	// Root is a pointer to the composing root, so it compares by identity: a
 	// connector of any other root is not joined to this owner.
 	Root     any
-	Identity func() port.PublicationIdentity
+	Identity func() repo.PublicationIdentity
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew     func(context.Context) error
-	Authority func(context.Context, wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error)
+	Authority func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error)
 	// Clock is the root's; Fallback serves a root without one.
 	Clock    func() port.Clock
 	Fallback port.Clock
@@ -38,7 +42,7 @@ type OwnerDependencies struct {
 	Claim  func(string) error
 	Claims *operationsvc.Service
 	// Writes are the qualified journal and native owners.
-	Writes port.RelayMutations
+	Writes capability.RelayMutations
 }
 
 // Owner composes a qualified exclusive journal/native owner. Its bounded
@@ -138,10 +142,10 @@ type Scratch struct {
 	Service         *selftestsvc.Service
 	Identity        selftestsvc.Owner
 	Renew           func(context.Context) error
-	Authority       func(context.Context, connector.Publication) (port.CurrentOwnerApproval, error)
-	Repository      port.MutationRepository
-	Native          port.MutableWorkspace
-	Digester        port.MutationDigester
+	Authority       func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
+	Repository      repo.MutationRepository
+	Native          storeport.MutableWorkspace
+	Digester        client.MutationDigester
 	Clock, Fallback port.Clock
 }
 
@@ -158,7 +162,7 @@ func (o *Owner) Scratch() (s Scratch) {
 	id := o.Identity()
 	s.Identity = selftestsvc.Owner{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}
 	s.Renew, s.Clock = o.Renew, o.Clock()
-	s.Authority = func(ctx context.Context, publication connector.Publication) (port.CurrentOwnerApproval, error) {
+	s.Authority = func(ctx context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
 		return o.Authority(ctx, publicationToWire(publication))
 	}
 	return s
@@ -166,15 +170,15 @@ func (o *Owner) Scratch() (s Scratch) {
 
 // Writable is the ledger as a connector writes through it.
 type Writable interface {
-	port.ConnectorLedger
-	Mutations() (port.Ledger[*mutationsvc.Attempt], error)
-	Processes() (port.Ledger[*processsvc.Attempt], error)
+	repo.ConnectorLedger
+	Mutations() (repo.Ledger[*mutationsvc.Attempt], error)
+	Processes() (repo.Ledger[*processsvc.Attempt], error)
 }
 
 // Writer is this owner as a connector of root writes through it now: its
 // ledger, whether it serves that root and its write owners. A nil owner has
 // none of them.
-func (o *Owner) Writer(root any) (ledger Writable, joined bool, writes port.RelayMutations) {
+func (o *Owner) Writer(root any) (ledger Writable, joined bool, writes capability.RelayMutations) {
 	if o == nil {
 		return nil, false, writes
 	}
@@ -227,8 +231,8 @@ func (o *Owner) Delivery(store delivery.Store) (*delivery.Delivery, error) {
 }
 
 // Approval narrows the root's authority lease to the approval the ledger reads.
-func Approval[L port.CurrentOwnerApproval](authority func(context.Context, wire.ComputerAuthorityPublication) (L, error)) func(context.Context, wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
-	return func(ctx context.Context, publication wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+func Approval[L capability.CurrentOwnerApproval](authority func(context.Context, wire.ComputerAuthorityPublication) (L, error)) func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
+	return func(ctx context.Context, publication wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
 		return authority(ctx, publication)
 	}
 }

@@ -7,7 +7,10 @@ import (
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/session"
@@ -20,12 +23,14 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errResultCrossed = errors.New("connector_mutation_result_crossed")
+
 // Mutation is the connector mutation socket methods of one live slot.
 type Mutation struct {
 	// Connector returns the mutation operations over the root's current
 	// state; it is called once per request.
 	Connector func() *mutationsvc.Connector
-	Slot      port.Slot
+	Slot      capability.Slot
 	// Check confirms that a request's execution still names the live slot.
 	Check func(context.Context, domain.Execution) error
 }
@@ -49,9 +54,9 @@ func mutationTarget(op mutationct.Operation) (string, state.Kind) {
 // MutationResult is one mutation result's wire form under the slot's
 // current execution. Original correlation remains separate from the current
 // request; a result crossed with its request is an error.
-func MutationResult(slot port.Slot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
+func MutationResult(slot capability.Slot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
 	invalid := func() (*wire.ComputerConnectorMutationResponse, error) {
-		return nil, errors.New("connector_mutation_result_crossed")
+		return nil, errResultCrossed
 	}
 	if slot == nil || out == nil || out.OperationID != operation || out.WorkspaceID != workspace || out.RelativePath != path || out.ComputerGeneration > state.MaxSafeInteger {
 		return invalid()
@@ -249,9 +254,9 @@ func (m Mutation) Methods() map[string]desktop.Method {
 // Records is the root's composed mutation owner: the connector's recovery
 // ledger and the ledger views its operations use.
 type Records interface {
-	port.ConnectorLedger
-	Mutations() (port.Ledger[*mutationsvc.Attempt], error)
-	Processes() (port.Ledger[*processsvc.Attempt], error)
+	repo.ConnectorLedger
+	Mutations() (repo.Ledger[*mutationsvc.Attempt], error)
+	Processes() (repo.Ledger[*processsvc.Attempt], error)
 }
 
 // Writer is that owner as it is now. The zero value is a composition without
@@ -260,14 +265,14 @@ type Writer struct {
 	Records Records
 	// Joined reports that the owner serves this connector's root.
 	Joined     bool
-	Repository port.MutationRepository
-	Native     port.MutableWorkspace
-	Digester   port.MutationDigester
+	Repository repo.MutationRepository
+	Native     store.MutableWorkspace
+	Digester   client.MutationDigester
 }
 
 // WriterOf is a mutation owner as the composing root reads it: its records,
 // whether it serves that root, and its write owners.
-func WriterOf(records Records, joined bool, writes port.RelayMutations) Writer {
+func WriterOf(records Records, joined bool, writes capability.RelayMutations) Writer {
 	return Writer{Records: records, Joined: joined, Repository: writes.Repository, Native: writes.Native, Digester: writes.Digester}
 }
 

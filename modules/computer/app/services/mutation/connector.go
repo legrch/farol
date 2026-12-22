@@ -4,6 +4,10 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -52,7 +56,7 @@ func (s ConnectorOwner) valid() bool {
 // NewForConnectorExecution uses the existing selected lease and mutation engine.
 // It neither mints a lease nor constructs a repository or a second operation key.
 // Original host/call fields must come from trusted composition, never the body.
-func NewForConnectorExecution(selected ConnectorSelection, lease Execution, repository port.MutationRepository, native port.MutableWorkspace, digester port.MutationDigester, gate Gate, clock port.Clock) (*ConnectorService, error) {
+func NewForConnectorExecution(selected ConnectorSelection, lease Execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*ConnectorService, error) {
 	if !selected.valid() || selected.ComputerGeneration > state.MaxSafeInteger || !selected.Origin.Valid() || lease == nil {
 		return nil, invalid()
 	}
@@ -130,7 +134,7 @@ func (s *ConnectorService) Execute(ctx context.Context, r ConnectorCommand) (*Co
 	if op.Kind() != s.selected.Origin.Operation {
 		return nil, invalid()
 	}
-	digest, err := s.engine.digester.Digest(port.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
+	digest, err := s.engine.digester.Digest(client.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
 	if err != nil || !state.SHA256(digest) {
 		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}
@@ -157,14 +161,14 @@ type ConnectorObservation struct{ WorkspaceID, RelativePath string }
 type ConnectorObserver struct {
 	owner    ConnectorOwner
 	records  OwnerRecords
-	current  port.CurrentMutationObservation
+	current  capability.CurrentMutationObservation
 	retained *Service
 }
 
 // NewConnectorObserver is for a cold owner without a retained attempt. Root must
 // use the original service's Observer when that attempt exists: a disk reload
 // must never upgrade its lost acknowledgement or memory-only publication.
-func NewConnectorObserver(owner ConnectorOwner, records OwnerRecords, current port.CurrentMutationObservation) (*ConnectorObserver, error) {
+func NewConnectorObserver(owner ConnectorOwner, records OwnerRecords, current capability.CurrentMutationObservation) (*ConnectorObserver, error) {
 	if !owner.valid() || records == nil || current == nil {
 		return nil, invalid()
 	}
@@ -173,7 +177,7 @@ func NewConnectorObserver(owner ConnectorOwner, records OwnerRecords, current po
 
 // Observer allows the trusted root to supply a current read-only connector
 // guard after reconnect. The original write lease is never replaced or renewed.
-func (s *ConnectorService) Observer(current port.CurrentMutationObservation) (*ConnectorObserver, error) {
+func (s *ConnectorService) Observer(current capability.CurrentMutationObservation) (*ConnectorObserver, error) {
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}

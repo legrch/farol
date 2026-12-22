@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
-func fixture(t *testing.T) port.Descriptor {
+func fixture(t *testing.T) store.Descriptor {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -31,9 +32,9 @@ func fixture(t *testing.T) port.Descriptor {
 	if err := unix.Lstat(root, &info); err != nil {
 		t.Fatal(err)
 	}
-	return port.Descriptor{WorkspaceID: "fixture", Root: root, ApprovedRoot: port.Root{Path: root, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
+	return store.Descriptor{WorkspaceID: "fixture", Root: root, ApprovedRoot: port.Root{Path: root, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
 }
-func put(t *testing.T, d port.Descriptor, name string, raw []byte) {
+func put(t *testing.T, d store.Descriptor, name string, raw []byte) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(d.Root, name), raw, 0600); err != nil {
 		t.Fatal(err)
@@ -51,7 +52,7 @@ func TestReadRawDigestAndBOM(t *testing.T) {
 	d := fixture(t)
 	raw := append([]byte{0xef, 0xbb, 0xbf}, []byte("# Brain\nПривет 🌊\n")...)
 	put(t, d, "note.md", raw)
-	out, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	var built strings.Builder
 	offset := uint64(0)
 	for calls := 0; calls < 10; calls++ {
-		out, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &port.Range{Offset: offset, Length: 4}})
+		out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &store.Range{Offset: offset, Length: 4}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,14 +88,14 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	if built.String() != text {
 		t.Fatalf("got %q", built.String())
 	}
-	out, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &port.Range{Offset: 2, Length: 4}})
+	out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &store.Range{Offset: 2, Length: 4}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Text != "b" || out.Page.Offset != 5 || out.Bytes != 1 {
 		t.Fatalf("unaligned result %+v", out)
 	}
-	out, err = w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &port.Range{Offset: 100, Length: 4}})
+	out, err = w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &store.Range{Offset: 100, Length: 4}})
 	if err != nil || out.Page.NextOffset != nil || out.Text != "" {
 		t.Fatalf("EOF: %+v %v", out, err)
 	}
@@ -118,8 +119,8 @@ func TestReadRangeRejectsChangedSnapshot(t *testing.T) {
 			}
 			w := New(d.Root + "-home")
 			w.afterRead = func() { put(t, d, "note.md", []byte(change.text)) }
-			out, err := w.Read(context.Background(), port.ReadRequest{
-				Workspace: d, RelativePath: "note.md", Range: &port.Range{Offset: 2, Length: 4},
+			out, err := w.Read(context.Background(), store.ReadRequest{
+				Workspace: d, RelativePath: "note.md", Range: &store.Range{Offset: 2, Length: 4},
 			})
 			if out != nil {
 				t.Fatalf("range disclosed a changed snapshot: %+v", out)
@@ -139,22 +140,22 @@ func TestReadRefusals(t *testing.T) {
 	}{{"invalid.md", []byte{0xff}, "WORKSPACE_NOT_TEXT"}, {"nul.md", []byte{'a', 0}, "WORKSPACE_NOT_TEXT"}, {"truncated.md", []byte{0xf0, 0x9f}, "WORKSPACE_NOT_TEXT"}, {"large.md", make([]byte, maxReadBytes+1), "WORKSPACE_FILE_TOO_LARGE"}}
 	for _, c := range cases {
 		put(t, d, c.name, c.raw)
-		out, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: c.name})
+		out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: c.name})
 		if out != nil {
 			t.Fatal("failure disclosed response")
 		}
 		expectCode(t, err, c.code)
 	}
 	for _, path := range []string{"../escape", "/absolute", "a/../denied.md", "a\\b"} {
-		_, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: path})
+		_, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path})
 		expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 	}
-	_, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "denied.md"})
+	_, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "denied.md"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
-	_, err = New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "missing.md"})
+	_, err = New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "missing.md"})
 	expectCode(t, err, "WORKSPACE_NOT_FOUND")
 	d.ExactFilePaths = []string{}
-	_, err = New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "denied.md"})
+	_, err = New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "denied.md"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 }
 
@@ -196,7 +197,7 @@ func TestReadPathRefusalReportsSafeReason(t *testing.T) {
 				// root that another user owns is the unsafe one.
 				d = foreignOwnedRoot(t)
 			}
-			out, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: name})
+			out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: name})
 			var failure *authority.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Retry != "never" || failure.Stage != scenario.stage || failure.Reason != scenario.reason {
 				t.Fatalf("wrong refusal: %+v, %v", out, err)
@@ -218,7 +219,7 @@ func TestOpenPermissionErrorsAreClassifiedWithoutRawDetails(t *testing.T) {
 func TestDiagnosticPolicyChecksScopeWithoutOpeningTarget(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
-	request := port.ReadRequest{Workspace: d, RelativePath: "missing.md"}
+	request := store.ReadRequest{Workspace: d, RelativePath: "missing.md"}
 	if err := w.AuthorizeReadDiagnostic(context.Background(), request); err != nil {
 		t.Fatalf("policy tried to open missing target: %v", err)
 	}
@@ -237,26 +238,26 @@ func TestReadRejectsLinksAndFIFO(t *testing.T) {
 	if err := os.Symlink("note.md", filepath.Join(d.Root, "link.md")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "link.md"})
+	_, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "link.md"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	if err := os.Link(filepath.Join(d.Root, "note.md"), filepath.Join(d.Root, "hard.md")); err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "hard.md"})
+	_, err = New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "hard.md"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	if err := unix.Mkfifo(filepath.Join(d.Root, "fifo"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "fifo"})
+	_, err = New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "fifo"})
 	expectCode(t, err, "WORKSPACE_NOT_A_FILE")
 }
 func TestNativeRootBoundaryRejectsFilesystemRootBeforeDisclosure(t *testing.T) {
 	for _, test := range []struct {
 		name   string
-		change func(*port.Descriptor)
+		change func(*store.Descriptor)
 	}{
-		{"selected root", func(d *port.Descriptor) { d.Root, d.ApprovedRoot.Path = "/", "/" }},
-		{"approved ancestor", func(d *port.Descriptor) { d.ApprovedRoot.Path = "/" }},
+		{"selected root", func(d *store.Descriptor) { d.Root, d.ApprovedRoot.Path = "/", "/" }},
+		{"approved ancestor", func(d *store.Descriptor) { d.ApprovedRoot.Path = "/" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := fixture(t)
@@ -265,12 +266,12 @@ func TestNativeRootBoundaryRejectsFilesystemRootBeforeDisclosure(t *testing.T) {
 			test.change(&d)
 			w := New(home)
 			w.afterRead = func() { t.Fatal("unsupported root reached native disclosure") }
-			read, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			read, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 			if read != nil {
 				t.Fatal("unsupported native root disclosed a read response")
 			}
 			expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
-			listed, err := w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+			listed, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 			if listed != nil {
 				t.Fatal("unsupported native root disclosed a list response")
 			}
@@ -283,7 +284,7 @@ func TestReadRootReplacementAndSnapshotRace(t *testing.T) {
 	put(t, d, "note.md", []byte("before"))
 	w := New(d.Root + "-home")
 	w.afterRead = func() { put(t, d, "note.md", []byte("changed")) }
-	out, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if out != nil {
 		t.Fatal("mixed snapshot disclosed")
 	}
@@ -299,7 +300,7 @@ func TestReadRootReplacementAndSnapshotRace(t *testing.T) {
 	put(t, d, "note.md", []byte("replacement"))
 	// Path-bound approval (owner decision 2026-11-22): the folder now at the
 	// approved path is the workspace; the stale saved pair no longer refuses.
-	replaced, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	replaced, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if err != nil || replaced == nil || replaced.Text != "replacement" {
 		t.Fatalf("folder at the approved path not read: %v", err)
 	}
@@ -318,7 +319,7 @@ func TestReadRechecksNamedRootAfterNativeYield(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if out != nil {
 		t.Fatal("stale root disclosed")
 	}
@@ -331,12 +332,12 @@ func TestReadCancellationAndNarrowedRoot(t *testing.T) {
 	}
 	d.Root = filepath.Join(d.Root, "sub")
 	put(t, d, "note.md", []byte("narrow"))
-	if _, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"}); err != nil {
+	if _, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := New(d.Root+"-home").Read(ctx, port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	_, err := New(d.Root+"-home").Read(ctx, store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	expectCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 }
 
@@ -348,7 +349,7 @@ func TestInspectReportsLiveApprovedRootWitnessForStaleSavedPair(t *testing.T) {
 	d := fixture(t)
 	live := d.ApprovedRoot
 	d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "1", "1"
-	binding, err := New(d.Root+"-home").Inspect(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+	binding, err := New(d.Root+"-home").Inspect(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	if err != nil || binding == nil {
 		t.Fatalf("stale saved pair refused: %v", err)
 	}
@@ -379,7 +380,7 @@ func TestNarrowedReadAndInspectRefuseReplacedApprovedAncestor(t *testing.T) {
 			if err := unix.Lstat(approved, &info); err != nil {
 				t.Fatal(err)
 			}
-			d := port.Descriptor{WorkspaceID: "fixture", Root: sub, ApprovedRoot: port.Root{Path: approved, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
+			d := store.Descriptor{WorkspaceID: "fixture", Root: sub, ApprovedRoot: port.Root{Path: approved, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
 			w := New(base.Root + "-home")
 			w.afterRead = func() {
 				previous := approved + "-previous"
@@ -395,14 +396,14 @@ func TestNarrowedReadAndInspectRefuseReplacedApprovedAncestor(t *testing.T) {
 			}
 			var err error
 			if op == "read" {
-				var out *port.ReadResponse
-				out, err = w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "AGENTS.md"})
+				var out *store.ReadResponse
+				out, err = w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "AGENTS.md"})
 				if out != nil {
 					t.Fatal("read over a replaced ancestor disclosed")
 				}
 			} else {
-				var out *port.DirectoryBinding
-				out, err = w.Inspect(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+				var out *store.DirectoryBinding
+				out, err = w.Inspect(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 				if out != nil {
 					t.Fatal("inspection over a replaced ancestor disclosed")
 				}
@@ -417,7 +418,7 @@ func TestReadReportsLiveRootWitness(t *testing.T) {
 	put(t, d, "note.md", []byte("text"))
 	live := d.ApprovedRoot
 	d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "1", "1"
-	out, err := New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if err != nil || out == nil || out.Physical != live || out.ApprovedPhysical != live {
 		t.Fatalf("read witness missing or stale: %+v %v", out, err)
 	}
@@ -447,7 +448,7 @@ func TestReadMissingFromSwappedTreeReportsRootChange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "AGENTS.md"})
+	out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "AGENTS.md"})
 	if out != nil {
 		t.Fatal("swapped tree disclosed")
 	}
@@ -456,7 +457,7 @@ func TestReadMissingFromSwappedTreeReportsRootChange(t *testing.T) {
 
 // foreignOwnedRoot describes /usr, a directory the current user does not own on
 // any supported host. It is unavailable to a process that runs as root.
-func foreignOwnedRoot(t *testing.T) port.Descriptor {
+func foreignOwnedRoot(t *testing.T) store.Descriptor {
 	t.Helper()
 	if os.Getuid() == 0 {
 		t.Skip("running as root: no system directory is foreign-owned")
@@ -465,7 +466,7 @@ func foreignOwnedRoot(t *testing.T) port.Descriptor {
 	if err := unix.Lstat("/usr", &info); err != nil || info.Uid == uint32(os.Getuid()) || info.Mode&unix.S_IFMT != unix.S_IFDIR {
 		t.Skip("/usr is not a foreign-owned directory on this host")
 	}
-	return port.Descriptor{WorkspaceID: "foreign", Root: "/usr", ApprovedRoot: port.Root{Path: "/usr", Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(info.Ino, 10)}}
+	return store.Descriptor{WorkspaceID: "foreign", Root: "/usr", ApprovedRoot: port.Root{Path: "/usr", Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(info.Ino, 10)}}
 }
 
 // Owner decision D49 (2026-11-25): a workspace root owned by the current user is
@@ -483,15 +484,15 @@ func TestWorkspaceRootWritableByOthersIsAllowedAndMarked(t *testing.T) {
 				t.Fatal(err)
 			}
 			w := New(d.Root + "-home")
-			binding, err := w.Inspect(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+			binding, err := w.Inspect(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 			if err != nil || binding == nil || binding.WritableByOthers != test.writable {
 				t.Fatalf("inspect: %+v %v", binding, err)
 			}
-			listed, err := w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+			listed, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 			if err != nil || listed.Binding == nil || listed.Binding.WritableByOthers != test.writable {
 				t.Fatalf("list: %+v %v", listed, err)
 			}
-			read, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			read, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 			if err != nil || read.Text != "disposable" {
 				t.Fatalf("read: %+v %v", read, err)
 			}
@@ -504,15 +505,15 @@ func TestWorkspaceRootOwnedByAnotherUserIsStillRefused(t *testing.T) {
 	w := New(d.Root + "-home")
 	for name, call := range map[string]func() error{
 		"inspect": func() error {
-			_, err := w.Inspect(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+			_, err := w.Inspect(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 			return err
 		},
 		"list": func() error {
-			_, err := w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+			_, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 			return err
 		},
 		"read": func() error {
-			_, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			_, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 			return err
 		},
 	} {
@@ -563,7 +564,7 @@ func TestScratchDirectorySearchIsConfinedToRetainedFixture(t *testing.T) {
 				t.Fatal(err)
 			}
 			dirID, fileID := scratchReadIdentity(t, dir), scratchReadIdentity(t, file)
-			binding := port.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: scratchReadHold{dirID}, FileHold: scratchReadHold{fileID}}
+			binding := store.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: scratchReadHold{dirID}, FileHold: scratchReadHold{fileID}}
 			var err error
 			switch scenario {
 			case "extra-file":
@@ -590,7 +591,7 @@ func TestScratchDirectorySearchIsConfinedToRetainedFixture(t *testing.T) {
 					}
 				}
 			}
-			out, err := w.SearchScratch(context.Background(), port.SearchRequest{Workspace: d, RelativePath: leaf, Pattern: "known"}, binding)
+			out, err := w.SearchScratch(context.Background(), store.SearchRequest{Workspace: d, RelativePath: leaf, Pattern: "known"}, binding)
 			if scenario == "stable" {
 				if err != nil || out == nil || len(out.Matches) != 1 || out.Matches[0].Path != leaf+"/check.txt" || reads != 1 {
 					t.Fatal("expected one retained fixture read", out, err, reads)
@@ -621,7 +622,7 @@ func TestScratchReadBindsOpenedFileAndDirectory(t *testing.T) {
 				t.Fatal(err)
 			}
 			dirID, fileID := scratchReadIdentity(t, dir), scratchReadIdentity(t, file)
-			binding := port.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: scratchReadHold{dirID}, FileHold: scratchReadHold{fileID}}
+			binding := store.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: scratchReadHold{dirID}, FileHold: scratchReadHold{fileID}}
 			w := New(d.Root + "-home")
 			switch scenario {
 			case "hold-mismatch":
@@ -659,7 +660,7 @@ func TestScratchReadBindsOpenedFileAndDirectory(t *testing.T) {
 					}
 				}
 			}
-			out, err := w.ReadScratch(context.Background(), port.ReadRequest{Workspace: d, RelativePath: leaf + "/check.txt"}, binding)
+			out, err := w.ReadScratch(context.Background(), store.ReadRequest{Workspace: d, RelativePath: leaf + "/check.txt"}, binding)
 			if scenario == "stable" {
 				if err != nil || out == nil || out.Text != "known\n" {
 					t.Fatal("original file not read", out, err)
@@ -686,7 +687,7 @@ func TestScratchListAndSearchRejectReplacement(t *testing.T) {
 					t.Fatal(err)
 				}
 				dirID, fileID := scratchReadIdentity(t, dir), scratchReadIdentity(t, path)
-				binding := port.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: scratchReadHold{dirID}, FileHold: scratchReadHold{fileID}}
+				binding := store.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: scratchReadHold{dirID}, FileHold: scratchReadHold{fileID}}
 				w := New(d.Root + "-home")
 				if replace {
 					w.afterRead = func() {
@@ -699,12 +700,12 @@ func TestScratchListAndSearchRejectReplacement(t *testing.T) {
 					}
 				}
 				if action == "list" {
-					out, err := w.ListScratch(context.Background(), port.ListRequest{Workspace: d, RelativePath: leaf}, binding)
+					out, err := w.ListScratch(context.Background(), store.ListRequest{Workspace: d, RelativePath: leaf}, binding)
 					if replace && (err == nil || out != nil) || !replace && (err != nil || out == nil || len(out.Entries) != 1 || out.Entries[0] != "check.txt") {
 						t.Fatal("list mismatch", out, err)
 					}
 				} else {
-					out, err := w.SearchScratch(context.Background(), port.SearchRequest{Workspace: d, RelativePath: leaf + "/check.txt", Pattern: "known"}, binding)
+					out, err := w.SearchScratch(context.Background(), store.SearchRequest{Workspace: d, RelativePath: leaf + "/check.txt", Pattern: "known"}, binding)
 					if replace && (err == nil || out != nil) || !replace && (err != nil || out == nil || len(out.Matches) != 1 || out.Matches[0].Path != leaf+"/check.txt") {
 						t.Fatal("search mismatch", out, err)
 					}

@@ -8,12 +8,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 )
 
 // All identities and clocks are synthetic; these tests attest pure policy only.
-var testScope = port.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+var testScope = client.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
 
 type testClock struct {
 	now  uint64
@@ -22,7 +22,7 @@ type testClock struct {
 
 // The helpers keep each operation's values positional for the cases and refuse
 // a result that accompanies an error or is missing without one.
-func approveOn(s *Service, ctx context.Context, id string, revision uint64, seen port.AccountObservation) (*Grant, error) {
+func approveOn(s *Service, ctx context.Context, id string, revision uint64, seen domainapproval.AccountObservation) (*Grant, error) {
 	out, err := s.Approve(ctx, ApproveCommand{ApprovalID: id, ExpectedRevision: revision, Observation: seen})
 	if (err == nil) == (out == nil) {
 		panic("result and error")
@@ -70,8 +70,8 @@ type testGate struct {
 func (g *testGate) Lock()   { g.Mutex.Lock(); g.inside = true }
 func (g *testGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
-func observation() port.AccountObservation {
-	return port.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: 10000, ExpiresAtMillis: 20000}
+func observation() domainapproval.AccountObservation {
+	return domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: 10000, ExpiresAtMillis: 20000}
 }
 
 func fixture(t *testing.T) (*Service, *testGate, *testClock) {
@@ -101,20 +101,20 @@ func revision(t *testing.T, s *Service, want uint64) {
 	}
 }
 
-func refused(t *testing.T, g *Grant, ctx context.Context, scope port.AccountScope, id string, o port.AccountObservation, want error) {
+func refused(t *testing.T, g *Grant, ctx context.Context, scope client.AccountScope, id string, o domainapproval.AccountObservation, want error) {
 	t.Helper()
 	called := false
-	err := g.WithCurrent(ctx, scope, id, o, func(port.AccountApproval) error { called = true; return nil })
+	err := g.WithCurrent(ctx, scope, id, o, func(client.AccountApproval) error { called = true; return nil })
 	if err != want || called {
 		t.Fatalf("refusal error=%v want=%v callback=%v", err, want, called)
 	}
 }
 
-func accepted(t *testing.T, g *Grant, id string) port.AccountApproval {
+func accepted(t *testing.T, g *Grant, id string) client.AccountApproval {
 	t.Helper()
-	var value port.AccountApproval
+	var value client.AccountApproval
 	count := 0
-	err := g.WithCurrent(context.Background(), testScope, id, observation(), func(v port.AccountApproval) error {
+	err := g.WithCurrent(context.Background(), testScope, id, observation(), func(v client.AccountApproval) error {
 		count++
 		value = v
 		return nil
@@ -160,8 +160,8 @@ func TestNewScopeAndDependencies(t *testing.T) {
 func TestMintedGrantOnlyAndIndependentProjection(t *testing.T) {
 	s, gate, _ := fixture(t)
 	g := approve(t, s, "selected", 0)
-	var projection port.AccountApproval
-	err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(v port.AccountApproval) error {
+	var projection client.AccountApproval
+	err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(v client.AccountApproval) error {
 		if !gate.inside {
 			t.Fatal("callback outside owner gate")
 		}
@@ -169,7 +169,7 @@ func TestMintedGrantOnlyAndIndependentProjection(t *testing.T) {
 		v.Scope.OwnerID, v.ApprovalID, v.Revision, v.PrincipalKey = "changed", "changed", 0, "changed"
 		return nil
 	})
-	if err != nil || projection != (port.AccountApproval{Scope: testScope, ApprovalID: "selected", Revision: 1, PrincipalKey: observation().PrincipalKey}) {
+	if err != nil || projection != (client.AccountApproval{Scope: testScope, ApprovalID: "selected", Revision: 1, PrincipalKey: observation().PrincipalKey}) {
 		t.Fatal(projection, err)
 	}
 	accepted(t, g, "selected")
@@ -216,7 +216,7 @@ func TestScopeAndSelectionAreIndependentlyRequired(t *testing.T) {
 		refused(t, g, context.Background(), scope, "selected", observation(), domainapproval.Mismatch)
 	}
 	refused(t, g, context.Background(), testScope, "another", observation(), domainapproval.Mismatch)
-	refused(t, g, context.Background(), port.AccountScope{}, "selected", observation(), domainapproval.Invalid)
+	refused(t, g, context.Background(), client.AccountScope{}, "selected", observation(), domainapproval.Invalid)
 	refused(t, g, context.Background(), testScope, "", observation(), domainapproval.Invalid)
 	accepted(t, g, "selected")
 }
@@ -241,26 +241,28 @@ func TestFreshPrincipalEqualityAndNoImplicitRevocation(t *testing.T) {
 func TestInvalidAndStaleObservationsDoNotReplaceApproval(t *testing.T) {
 	cases := []struct {
 		name string
-		edit func(*port.AccountObservation)
+		edit func(*domainapproval.AccountObservation)
 		code domainapproval.Code
 	}{
-		{"unknown", func(o *port.AccountObservation) { o.State = "unknown" }, domainapproval.Unavailable},
-		{"unknown-empty", func(o *port.AccountObservation) { *o = port.AccountObservation{State: "unknown"} }, domainapproval.Unavailable},
-		{"state", func(o *port.AccountObservation) { o.State = "other" }, domainapproval.Invalid},
-		{"source", func(o *port.AccountObservation) { o.Source = "other" }, domainapproval.Invalid},
-		{"principal-short", func(o *port.AccountObservation) { o.PrincipalKey = "a" }, domainapproval.Invalid},
-		{"principal-uppercase", func(o *port.AccountObservation) { o.PrincipalKey = strings.Repeat("A", 64) }, domainapproval.Invalid},
-		{"principal-nonhex", func(o *port.AccountObservation) { o.PrincipalKey = strings.Repeat("g", 64) }, domainapproval.Invalid},
-		{"principal-unicode", func(o *port.AccountObservation) { o.PrincipalKey = strings.Repeat("é", 32) }, domainapproval.Invalid},
-		{"zero", func(o *port.AccountObservation) { o.ObservedAtMillis = 0 }, domainapproval.Invalid},
-		{"unsafe-observed", func(o *port.AccountObservation) { o.ObservedAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
-		{"unsafe-expiry", func(o *port.AccountObservation) { o.ExpiresAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
-		{"overflow", func(o *port.AccountObservation) { o.ObservedAtMillis, o.ExpiresAtMillis = ^uint64(0)-1, ^uint64(0) }, domainapproval.Invalid},
-		{"same-expiry", func(o *port.AccountObservation) { o.ExpiresAtMillis = o.ObservedAtMillis }, domainapproval.Invalid},
-		{"zero-expiry", func(o *port.AccountObservation) { o.ExpiresAtMillis = 0 }, domainapproval.Invalid},
-		{"future", func(o *port.AccountObservation) { o.ObservedAtMillis++ }, domainapproval.Stale},
-		{"expired", func(o *port.AccountObservation) { o.ObservedAtMillis, o.ExpiresAtMillis = 9000, 10000 }, domainapproval.Stale},
-		{"old", func(o *port.AccountObservation) { o.ObservedAtMillis = 4999 }, domainapproval.Stale},
+		{"unknown", func(o *domainapproval.AccountObservation) { o.State = "unknown" }, domainapproval.Unavailable},
+		{"unknown-empty", func(o *domainapproval.AccountObservation) { *o = domainapproval.AccountObservation{State: "unknown"} }, domainapproval.Unavailable},
+		{"state", func(o *domainapproval.AccountObservation) { o.State = "other" }, domainapproval.Invalid},
+		{"source", func(o *domainapproval.AccountObservation) { o.Source = "other" }, domainapproval.Invalid},
+		{"principal-short", func(o *domainapproval.AccountObservation) { o.PrincipalKey = "a" }, domainapproval.Invalid},
+		{"principal-uppercase", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("A", 64) }, domainapproval.Invalid},
+		{"principal-nonhex", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("g", 64) }, domainapproval.Invalid},
+		{"principal-unicode", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("é", 32) }, domainapproval.Invalid},
+		{"zero", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = 0 }, domainapproval.Invalid},
+		{"unsafe-observed", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
+		{"unsafe-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
+		{"overflow", func(o *domainapproval.AccountObservation) {
+			o.ObservedAtMillis, o.ExpiresAtMillis = ^uint64(0)-1, ^uint64(0)
+		}, domainapproval.Invalid},
+		{"same-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = o.ObservedAtMillis }, domainapproval.Invalid},
+		{"zero-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = 0 }, domainapproval.Invalid},
+		{"future", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis++ }, domainapproval.Stale},
+		{"expired", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis, o.ExpiresAtMillis = 9000, 10000 }, domainapproval.Stale},
+		{"old", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = 4999 }, domainapproval.Stale},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -328,7 +330,7 @@ func TestClockChangesDuringCallbackRefuseSuccess(t *testing.T) {
 			o := observation()
 			o.ExpiresAtMillis = tc.expiry
 			calls := 0
-			err := g.WithCurrent(context.Background(), testScope, "selected", o, func(port.AccountApproval) error {
+			err := g.WithCurrent(context.Background(), testScope, "selected", o, func(client.AccountApproval) error {
 				calls++
 				clock.now = tc.now
 				return nil
@@ -358,7 +360,7 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel = context.WithCancel(context.Background())
-	err := g.WithCurrent(ctx, testScope, "selected", observation(), func(port.AccountApproval) error { cancel(); return nil })
+	err := g.WithCurrent(ctx, testScope, "selected", observation(), func(client.AccountApproval) error { cancel(); return nil })
 	if err != domainapproval.Cancelled {
 		t.Fatal(err)
 	}
@@ -367,7 +369,7 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 	refused(t, g, ctx, testScope, "selected", observation(), domainapproval.Cancelled)
 	clock.hook = nil
 	ctx, cancel = context.WithCancel(context.Background())
-	err = g.WithCurrent(ctx, testScope, "selected", observation(), func(port.AccountApproval) error {
+	err = g.WithCurrent(ctx, testScope, "selected", observation(), func(client.AccountApproval) error {
 		clock.hook = cancel // Cancellation during the final time recheck.
 		return nil
 	})
@@ -375,7 +377,7 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 	if err != domainapproval.Cancelled {
 		t.Fatal(err)
 	}
-	err = g.WithCurrent(context.Background(), testScope, "selected", observation(), func(port.AccountApproval) error { return errors.New("synthetic private callback content") })
+	err = g.WithCurrent(context.Background(), testScope, "selected", observation(), func(client.AccountApproval) error { return errors.New("synthetic private callback content") })
 	if err != domainapproval.Unavailable || strings.Contains(err.Error(), "private") {
 		t.Fatal(err)
 	}
@@ -386,7 +388,7 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 func TestFailedCallbackStillRechecksTime(t *testing.T) {
 	s, _, clock := fixture(t)
 	g := approve(t, s, "selected", 0)
-	err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(port.AccountApproval) error {
+	err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(client.AccountApproval) error {
 		clock.now = 20000
 		return errors.New("synthetic callback failure")
 	})
@@ -513,7 +515,7 @@ func TestCallbackAndRevokeAreSerialized(t *testing.T) {
 	entered, withdrawStarted := make(chan struct{}), make(chan struct{})
 	checked, withdrawn := make(chan error, 1), make(chan error, 1)
 	go func() {
-		checked <- g.WithCurrent(context.Background(), testScope, "selected", observation(), func(port.AccountApproval) error {
+		checked <- g.WithCurrent(context.Background(), testScope, "selected", observation(), func(client.AccountApproval) error {
 			close(entered)
 			<-withdrawStarted // Synthetic synchronization only; production forbids IO.
 			return nil
@@ -540,7 +542,7 @@ func TestPostCallbackCurrentAndRevisionRecheck(t *testing.T) {
 	for _, mutate := range []func(*Service){func(s *Service) { s.current = nil }, func(s *Service) { s.revision++ }} {
 		s, _, _ := fixture(t)
 		g := approve(t, s, "selected", 0)
-		err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(port.AccountApproval) error { mutate(s); return nil })
+		err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(client.AccountApproval) error { mutate(s); return nil })
 		if err != domainapproval.Stale {
 			t.Fatal(err)
 		}

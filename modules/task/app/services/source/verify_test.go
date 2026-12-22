@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestExactBoundedNormalizedNumbers(t *testing.T) {
@@ -21,7 +21,7 @@ func TestExactBoundedNormalizedNumbers(t *testing.T) {
 		{"1", 0, false}, {"1e0e0", 0, false}, {"e0", 0, false}, {"1.1e1", 0, false}, {"+1e0", 0, false}, {"1e--1", 0, false},
 	} {
 		t.Run(tc.token[:min(len(tc.token), 32)], func(t *testing.T) {
-			got, ok := safeNumber(port.TaskSettingsNumber(tc.token))
+			got, ok := safeNumber(task.SettingsNumber(tc.token))
 			if ok != tc.ok || ok && got != tc.want {
 				t.Fatalf("got %d,%v want %d,%v", got, ok, tc.want, tc.ok)
 			}

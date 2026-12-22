@@ -17,8 +17,13 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -173,10 +178,10 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				refusedMarker = snapshotPreservedObservationTree(t, activeMarker)
 			}
 			if in.Mutations == nil {
-				in.Mutations = []chatport.ComputerOwnerRecord{}
+				in.Mutations = []recovery.ComputerOwnerRecord{}
 			}
 			hosted := in.Profile
-			in.Profile = chatport.RecoveryProfile{}
+			in.Profile = recovery.RecoveryProfile{}
 			in.Selection.HandoffDigest, in.Selection.LifecycleDigest, in.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 			fixture := struct {
 				Input                                   preservedProfileInspectionInput
@@ -266,7 +271,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				RecorderConfirmed     bool
 				OriginalQuitScope     string
 				RetainedQuitSha256    json.RawMessage
-				Publication           chatport.HandoffPublication
+				Publication           handoff.Publication
 				Acknowledgement       wire.CoreRetirementAcknowledged
 				OriginalChildTerminal wire.CoreTerminalObservation
 				PreservedHistory      struct{ OriginalACK, OriginalTerminal string }
@@ -280,7 +285,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				t.Fatal("maintenance publication crossed selected identity")
 			}
 			var fresh unix.Stat_t
-			if err := unix.Lstat(filepath.Join(hosted.Root, "chat"), &fresh); err != nil || binding.ChatRoot != (chatport.JournalRoot{Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid}) {
+			if err := unix.Lstat(filepath.Join(hosted.Root, "chat"), &fresh); err != nil || binding.ChatRoot != (journal.Root{Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid}) {
 				t.Fatal("maintenance publication did not name actual fresh Chat root", err)
 			}
 			ack := completed.Acknowledgement
@@ -413,7 +418,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				t.Fatal("fresh File effect missing", err)
 			}
 			peer := &retainedNativePeer{t: t, runtime: next}
-			chatInput := chatport.ConversationInput{Binding: chatport.TurnBinding{ProfileID: hosted.ProfileID, BackendGeneration: "qualified-preserved-cold", OwnerID: in.OwnerID, SessionID: "cold-session", TaskID: "cold-task", TaskEpoch: 1, ParticipantID: "cold-participant", OperationID: freshEmptyRecoveryFixtureUUID(t), TurnID: freshEmptyRecoveryFixtureUUID(t), TurnGeneration: 1}, Selection: chatport.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: chatport.RequiredControls{Model: true}, Prompt: "Synthetic fresh recovered Chat"}
+			chatInput := capability.ConversationInput{Binding: turn.TurnBinding{ProfileID: hosted.ProfileID, BackendGeneration: "qualified-preserved-cold", OwnerID: in.OwnerID, SessionID: "cold-session", TaskID: "cold-task", TaskEpoch: 1, ParticipantID: "cold-participant", OperationID: freshEmptyRecoveryFixtureUUID(t), TurnID: freshEmptyRecoveryFixtureUUID(t), TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic fresh recovered Chat"}
 			created, err := next.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: chatInput})
 			if err != nil {
 				t.Fatal("fresh Chat unavailable", err)

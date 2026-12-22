@@ -9,7 +9,7 @@ import type {
   WorkspaceMutationAdmission,
   WorkspaceMutationIdentity,
   WorkspaceMutationRepository,
-} from "../../app/port/workspace-mutation-repository";
+} from "../../app/port/mutations";
 
 const boundedId = z.string().min(1).max(160);
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/u);

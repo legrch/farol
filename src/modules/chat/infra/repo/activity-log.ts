@@ -1,7 +1,4 @@
-import type {
-  ActivityRecord,
-  ActivityRecorder,
-} from "../../app/port/activity-recorder";
+import type { ActivityRecord, ActivityRecorder } from "../../app/port/recorder";
 
 export class ActivityLog implements ActivityRecorder {
   private readonly records: ActivityRecord[] = [];

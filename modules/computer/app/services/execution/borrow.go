@@ -4,6 +4,9 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -11,13 +14,13 @@ import (
 // may not import this one, so the composition root hands it this view.
 type Borrowed struct{ s *Service }
 
-var _ port.IntentIssuer = Borrowed{}
+var _ capability.IntentIssuer = Borrowed{}
 
 // Borrow returns the view of s.
 func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
 
 // Issue is New behind the issuer port, over the ceiling's two parts.
-func Issue(access port.AccessRepository, tasks port.CurrentTaskAdmission, clock port.Clock, participant authority.Participant, approval authority.Approval) (port.IntentIssuer, error) {
+func Issue(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock port.Clock, participant authority.Participant, approval authority.Approval) (capability.IntentIssuer, error) {
 	s, err := New(access, tasks, clock, Ceiling{Participant: participant, Approval: approval})
 	if err != nil {
 		return nil, err
@@ -26,7 +29,7 @@ func Issue(access port.AccessRepository, tasks port.CurrentTaskAdmission, clock 
 }
 
 // Admit is Service.Admit. A refusal returns no lease.
-func (b Borrowed) Admit(ctx context.Context, kind authority.Capability) (port.ExecutionAccessRepository, error) {
+func (b Borrowed) Admit(ctx context.Context, kind authority.Capability) (capability.ExecutionAccessRepository, error) {
 	out, err := b.s.Admit(ctx, AdmitQuery{Kind: kind})
 	if err != nil {
 		return nil, err

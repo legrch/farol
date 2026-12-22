@@ -13,10 +13,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -550,7 +553,7 @@ func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testin
 		seen = append(seen, step+state)
 	}
 	history := &closeProbeGate{}
-	authority, err := chathistory.New(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}, history, func() error { return nil })
+	authority, err := chathistory.New(context.Background(), capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}, history, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -573,7 +576,7 @@ func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testin
 func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newCloseFixture(t)
-		scope := chatport.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+		scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 		root, err := filepath.EvalSymlinks(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
@@ -586,7 +589,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 			t.Fatal(err)
 		}
 		st := info.Sys().(*syscall.Stat_t)
-		retained, err := result.NewNative(context.Background(), context.Background(), result.Root{Path: root, ProfileID: "profile", Identity: chatport.JournalRoot{Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}}, scope, result.TextLimits(), "create")
+		retained, err := result.NewNative(context.Background(), context.Background(), result.Root{Path: root, ProfileID: "profile", Identity: domainjournal.Root{Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}}, scope, result.TextLimits(), "create")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -606,7 +609,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		f.rt.results = retained
 		admissions.entered = func() {
 			state := "open"
-			if _, err := retained.Read(context.Background(), chatport.ResultRead{}); errors.Is(err, result.Unavailable) {
+			if _, err := retained.Read(context.Background(), store.ResultRead{}); errors.Is(err, result.Unavailable) {
 				state = "closed"
 			}
 			f.log.add("chat freeze, results " + state)
@@ -625,7 +628,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		if got := f.log.read(); !strings.HasSuffix(got, ",chat freeze, results open") || strings.Count(got, "chat freeze") != 1 {
 			t.Fatal("chat freeze order", got)
 		}
-		if _, err := retained.Read(context.Background(), chatport.ResultRead{}); !errors.Is(err, result.Unavailable) {
+		if _, err := retained.Read(context.Background(), store.ResultRead{}); !errors.Is(err, result.Unavailable) {
 			t.Fatal("results left open", err)
 		}
 	})
@@ -661,7 +664,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	// A lost journal retirement leaves the Chat lifecycle unsettled.
 	chat := newNativeCodexReadFixture(t)
 	journal, _ := nativeReadEmptyRetirement(t, chat)
-	scope := chatport.JournalScope{ProfileID: chat.source.publication.ingress.peer.ProfileId, BackendGeneration: chat.source.publication.ingress.peer.BackendGeneration}
+	scope := domainjournal.Scope{ProfileID: chat.source.publication.ingress.peer.ProfileId, BackendGeneration: chat.source.publication.ingress.peer.BackendGeneration}
 	physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
 	if err != nil {
 		t.Fatal(err)
@@ -774,7 +777,7 @@ func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.
 }
 
 // retired keeps the retirement operation's value shape for the cases.
-func retired(s *chatlifecycle.Service, ctx context.Context) (chatport.CleanRetirement, error) {
+func retired(s *chatlifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx, chatlifecycle.RetireCommand{})
 	if err != nil {
 		return nil, err

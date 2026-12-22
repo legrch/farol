@@ -5,7 +5,7 @@ import { validate, type ChatHandle } from "../bridge/wire.ts";
 import {
   canonicalJson,
   type ResolvedCodexNativeToolCall,
-} from "../../../src/apps/desktop/codex-native-tool-registry";
+} from "../provider/registry";
 import type {
   CodexCallerRelayInvocation,
   CodexCallerRelayOwnedResult,

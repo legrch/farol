@@ -13,10 +13,10 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { activateAgentCheckSession } from "../../../src/apps/desktop/codex-agent-check-admission";
 import type { AuthorityTransitionReservation } from "../host/transition";
-import type { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-workspace-probe";
-import type { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
-import type { runCodexChatGptHostRoute } from "../../../src/apps/desktop/codex-chatgpt-host-route";
-import type { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
+import type { CodexAgentWorkspaceProbe } from "../task/probe";
+import type { launchCodexAppServer } from "../provider/process";
+import type { runCodexChatGptHostRoute } from "../provider/route";
+import type { probeCodexHost } from "../provider/probe";
 import type { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
 import type { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import {
@@ -29,11 +29,8 @@ import type {
   discoverExecutables,
 } from "../host/discovery";
 import type { ProductConfigurationService } from "./product";
-import type { runRouteBHostCheck } from "../../../src/apps/desktop/route-b-host-check";
-import type {
-  ROUTE_B_MODEL,
-  RouteBRuntime,
-} from "../../../src/apps/desktop/route-b-runtime";
+import type { runRouteBHostCheck } from "../runtime/check";
+import type { ROUTE_B_MODEL, RouteBRuntime } from "../runtime/route";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopGoCore } from "../core/host";
 

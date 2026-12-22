@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -23,13 +23,13 @@ func (h *boundHold) Check(mutation.DirectoryIdentity) error {
 func (h *boundHold) Close() error { h.closed++; return h.closeErr }
 
 type boundNative struct {
-	result  *port.MutationReceipt
+	result  *store.MutationReceipt
 	err     error
 	calls   int
-	request port.MutationRequest
+	request store.MutationRequest
 }
 
-func (n *boundNative) MutateScratch(_ context.Context, r port.MutationRequest, _ mutation.ScratchCleanupBinding) (*port.MutationReceipt, error) {
+func (n *boundNative) MutateScratch(_ context.Context, r store.MutationRequest, _ mutation.ScratchCleanupBinding) (*store.MutationReceipt, error) {
 	n.calls++
 	n.request = r
 	return n.result, n.err
@@ -41,7 +41,7 @@ func TestBoundWorkspaceRetainsPublishedCustody(t *testing.T) {
 	for _, mode := range []string{"write", "edit", "old close unknown", "native unknown", "missing new handle"} {
 		t.Run(mode, func(t *testing.T) {
 			directory, previous, current := &boundHold{}, &boundHold{}, &boundHold{}
-			native := &boundNative{result: &port.MutationReceipt{ScratchFile: published, ScratchFileHold: current}}
+			native := &boundNative{result: &store.MutationReceipt{ScratchFile: published, ScratchFileHold: current}}
 			s := &boundWorkspace{native: native, binding: binding, directory: directory, unavailable: storeUnavailable}
 			w := BoundWorkspace{w: s}
 			if mode == "edit" || mode == "old close unknown" {
@@ -56,7 +56,7 @@ func TestBoundWorkspaceRetainsPublishedCustody(t *testing.T) {
 			if mode == "missing new handle" {
 				native.result.ScratchFileHold = nil
 			}
-			out, err := w.Mutate(context.Background(), port.MutationRequest{})
+			out, err := w.Mutate(context.Background(), store.MutationRequest{})
 			if native.calls != 1 || native.request.ScratchDirectoryHold != directory || !native.request.HoldScratchFile {
 				t.Fatal("custody not forwarded")
 			}
@@ -77,7 +77,7 @@ func TestBoundWorkspaceRetainsPublishedCustody(t *testing.T) {
 			if mode == "native unknown" && s.custody != current {
 				t.Fatal("receipt plus error lost new handle")
 			}
-			if _, err := w.Mutate(context.Background(), port.MutationRequest{}); err == nil || native.calls != 1 {
+			if _, err := w.Mutate(context.Background(), store.MutationRequest{}); err == nil || native.calls != 1 {
 				t.Fatal("native mutation repeated")
 			}
 		})
@@ -91,24 +91,24 @@ func boundBinding(*testing.T) mutation.ScratchCleanupBinding {
 
 func TestBoundWorkspaceRefusesWhatItDoesNotOwn(t *testing.T) {
 	var zero BoundWorkspace
-	if _, err := zero.Mutate(context.Background(), port.MutationRequest{}); !errors.Is(err, ErrUnavailable) || zero.Bound() || zero.Binding().Valid() {
+	if _, err := zero.Mutate(context.Background(), store.MutationRequest{}); !errors.Is(err, ErrUnavailable) || zero.Bound() || zero.Binding().Valid() {
 		t.Fatal("zero workspace")
 	}
 	expected := identity
-	for name, edit := range map[string]func(*boundWorkspace, *port.MutationRequest){
-		"no directory":       func(s *boundWorkspace, _ *port.MutationRequest) { s.directory = nil },
-		"caller's directory": func(_ *boundWorkspace, r *port.MutationRequest) { r.ScratchDirectoryHold = &boundHold{} },
-		"caller's hold":      func(_ *boundWorkspace, r *port.MutationRequest) { r.HoldScratchFile = true },
-		"caller's parent":    func(_ *boundWorkspace, r *port.MutationRequest) { r.ScratchParent = &mutation.ScratchCleanupBinding{} },
-		"lost directory":     func(s *boundWorkspace, _ *port.MutationRequest) { s.directory = &boundHold{closed: 1} },
-		"half an edit":       func(s *boundWorkspace, _ *port.MutationRequest) { s.expected = &expected },
-		"lost previous": func(s *boundWorkspace, _ *port.MutationRequest) {
+	for name, edit := range map[string]func(*boundWorkspace, *store.MutationRequest){
+		"no directory":       func(s *boundWorkspace, _ *store.MutationRequest) { s.directory = nil },
+		"caller's directory": func(_ *boundWorkspace, r *store.MutationRequest) { r.ScratchDirectoryHold = &boundHold{} },
+		"caller's hold":      func(_ *boundWorkspace, r *store.MutationRequest) { r.HoldScratchFile = true },
+		"caller's parent":    func(_ *boundWorkspace, r *store.MutationRequest) { r.ScratchParent = &mutation.ScratchCleanupBinding{} },
+		"lost directory":     func(s *boundWorkspace, _ *store.MutationRequest) { s.directory = &boundHold{closed: 1} },
+		"half an edit":       func(s *boundWorkspace, _ *store.MutationRequest) { s.expected = &expected },
+		"lost previous": func(s *boundWorkspace, _ *store.MutationRequest) {
 			s.expected, s.previous = &expected, &boundHold{closed: 1}
 		},
 	} {
 		native := &boundNative{}
 		s := &boundWorkspace{native: native, binding: boundBinding(t), directory: &boundHold{}, unavailable: storeUnavailable}
-		request := port.MutationRequest{}
+		request := store.MutationRequest{}
 		edit(s, &request)
 		if _, err := (BoundWorkspace{w: s}).Mutate(context.Background(), request); !errors.Is(err, errStore) || native.calls != 0 || s.attempted {
 			t.Fatal(name, err)

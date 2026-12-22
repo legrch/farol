@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -21,7 +21,7 @@ type ClosedLease struct {
 	failure, closeErr error
 }
 
-func AcquireClosedInspection(ctx context.Context, roots Roots, scope port.JournalScope) (*ClosedLease, error) {
+func AcquireClosedInspection(ctx context.Context, roots Roots, scope journal.Scope) (*ClosedLease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, fail(Cancelled, false)
 	}
@@ -34,7 +34,7 @@ func AcquireClosedInspection(ctx context.Context, roots Roots, scope port.Journa
 // AcquireInterruptedRetirementInspection retains the existing read-only claim
 // over a canonical empty chain ending at the original scope's host ACK. A nil
 // terminal remains unknown; this inspection never establishes clean closure.
-func AcquireInterruptedRetirementInspection(ctx context.Context, roots Roots, scope port.JournalScope) (*ClosedLease, error) {
+func AcquireInterruptedRetirementInspection(ctx context.Context, roots Roots, scope journal.Scope) (*ClosedLease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, fail(Cancelled, false)
 	}

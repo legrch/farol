@@ -5,8 +5,11 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
+
+var errAccountUnavailable = errors.New("chat_account_unavailable")
 
 // account keeps the private grant of one explicit approval. A legacy
 // unqualified route does not acquire account authority by omission.
@@ -18,12 +21,12 @@ type account struct {
 }
 
 // Approve grants the observed principal; a policy refusal stays known.
-func (a *account) Approve(ctx context.Context, approvalID string, revision uint64, seen port.IntentObservation) error {
+func (a *account) Approve(ctx context.Context, approvalID string, revision uint64, seen peer.IntentObservation) error {
 	grant, err := a.owner.Approve(ctx, approvalID, revision, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis})
 	if err != nil {
 		var refusal *conversation.AccountRefusal
 		if errors.As(err, &refusal) {
-			return port.IntentRefusal(refusal.Code)
+			return intentdomain.Refusal(refusal.Code)
 		}
 		return err
 	}
@@ -39,7 +42,7 @@ func (a *account) Revoke(ctx context.Context, revision uint64) (uint64, error) {
 // Guard takes an immutable fact copy before the outer guards. That read cannot
 // authorize a Send: the later Chat guard independently checks the same entire
 // verification.
-func (a *account) Guard(ctx context.Context, current port.IntentSend) (port.CurrentTaskAdmission, error) {
+func (a *account) Guard(ctx context.Context, current peer.IntentSend) (peer.CurrentTaskAdmission, error) {
 	if a == nil || a.grant == nil || current == nil {
 		return nil, unavailable()
 	}
@@ -51,7 +54,7 @@ func (a *account) Guard(ctx context.Context, current port.IntentSend) (port.Curr
 		seen: conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}}, nil
 }
 
-func unavailable() error { return errors.New("chat_account_unavailable") }
+func unavailable() error { return errAccountUnavailable }
 
 func accountScope(b conversation.Binding) conversation.AccountScope {
 	return conversation.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
@@ -63,13 +66,13 @@ type guarded struct {
 	scope      conversation.AccountScope
 	approvalID string
 	seen       conversation.AccountSnapshot
-	current    port.CurrentTaskAdmission
+	current    peer.CurrentTaskAdmission
 }
 
 // WithCurrent holds the grant around the exact Send. Computer and activation
 // guards are held by the caller. No browser or network IO and no owner mutation
 // runs under account then exact Chat dispatch guards.
-func (g *guarded) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (g *guarded) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
 	if g == nil || g.current == nil || inspect == nil {
 		return unavailable()
 	}

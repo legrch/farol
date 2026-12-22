@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/limit"
@@ -201,7 +201,7 @@ func capturePreserved(ctx context.Context, p profile.Binding, operationID string
 // profile root holds the new archive in addition and the original Chat is
 // verified at the archive; only the known exclusive rename may change the
 // relocated directory's times.
-func (original *preservedInventory) Verify(ctx context.Context, preserved *port.RecoveryPreservation) error {
+func (original *preservedInventory) Verify(ctx context.Context, preserved *store.RecoveryPreservation) error {
 	if ctx == nil || ctx.Err() != nil || original == nil {
 		return handoff.Refused
 	}
@@ -276,7 +276,7 @@ func preservedNamespaces(ctx context.Context, computer, chat, task profile.Root,
 // reuses the original bounded physical archive inventory and permanent intent
 // name; both maintenance paths exclude each other and any unknown attempt. It
 // runs only under trusted closed-host maintenance, never as an RPC.
-func preserveNonempty(ctx context.Context, in port.PreservedRecoveryInput, v port.PreservedRecoveryInspection, rechecks port.PreservedRechecks) (_ *Preservation, resultErr error) {
+func preserveNonempty(ctx context.Context, in store.PreservedRecoveryInput, v store.PreservedRecoveryInspection, rechecks store.PreservedRechecks) (_ *Preservation, resultErr error) {
 	if ctx == nil || ctx.Err() != nil || rechecks.Handoff == nil || rechecks.Lifecycle == nil || rechecks.Results == nil || rechecks.Original == nil || rechecks.Started == nil || v.Plan.Selection != in.Selection || rechecks.Handoff() != nil || rechecks.Lifecycle() != nil || rechecks.Results() != nil {
 		return nil, handoff.Refused
 	}

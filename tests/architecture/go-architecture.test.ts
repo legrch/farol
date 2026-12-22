@@ -123,6 +123,29 @@ describe("the executable root Go architecture boundary", () => {
     expect(result.status, result.stdout).toBe(0);
     expect((JSON.parse(result.stdout) as Report).violations).toEqual([]);
   });
+  it("lets only boot assemble components and use its containers", () => {
+    for (const from of ["boot", "boot/container"])
+      expect(edge(from, "pkg/assembly").status, from).toBe(0);
+    for (const from of [
+      "modules/chat/infra/client",
+      "modules/chat/desktop/turn",
+      "modules/chat/command/recovery",
+      "pkg/limit",
+      "transport/desktop",
+      "transport/cli",
+    ])
+      denied(edge(from, "pkg/assembly"), "GO_ASSEMBLY_IMPORT");
+    expect(edge("boot", "boot/container").status).toBe(0);
+    denied(edge("cmd/farol", "boot/container"), "GO_CONTAINER_IMPORT");
+    denied(
+      edge("modules/chat/command/recovery", "boot/container"),
+      "GO_MODULE_TO_BOOT",
+    );
+    denied(
+      edge("transport/desktop", "boot/container"),
+      "GO_TRANSPORT_DEPENDENCY",
+    );
+  });
   it("checks a representative K0 root without needing Go installed", () => {
     const result = check({
       "cmd/farol/main.go": source(prefix + "boot"),
@@ -1216,11 +1239,14 @@ const migratedFloor: Record<string, string[]> = {
   ],
   GO_PORT_SHAPE: [
     "boot",
+    "chat",
     "cmd",
     "command",
+    "computer",
     "gen",
     "pkg",
     "release",
+    "task",
     "transport",
   ],
   GO_PORT_IMPORT: [
@@ -1255,17 +1281,29 @@ const migratedFloor: Record<string, string[]> = {
     "computer",
     "gen",
     "pkg",
+    "release",
     "task",
     "transport",
   ],
-  GO_ERROR_INLINE: ["boot", "cmd", "gen", "pkg", "transport"],
+  GO_ERROR_INLINE: [
+    "boot",
+    "chat",
+    "cmd",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "transport",
+  ],
   GO_CONTRACT_SERVICE: [
     "boot",
+    "chat",
     "cmd",
     "command",
     "gen",
     "pkg",
     "release",
+    "task",
     "transport",
   ],
 };
@@ -2005,41 +2043,136 @@ describe("ADR-0002 migration rules", () => {
     ]);
   });
 
-  it("GO_BOOT_FILE admits boot.go plus one file per module", () => {
-    const valid = Object.fromEntries(
-      ["boot", "computer", "task", "chat", "release"].map((stem) => [
+  const containerStems = [
+    "chat",
+    "computer",
+    "recovery",
+    "release",
+    "serve",
+    "settings",
+    "storage",
+    "task",
+  ];
+
+  it("GO_BOOT_FILE admits the boot files and the ADR-0005 containers", () => {
+    const valid = Object.fromEntries([
+      ...["boot", "computer", "task", "chat"].map((stem) => [
         `boot/${stem}.go`,
         "package boot\n",
       ]),
-    );
+      ...containerStems.map((stem) => [
+        `boot/container/${stem}.go`,
+        "package container\n",
+      ]),
+    ]);
     expect(reportsOf(valid, "GO_BOOT_FILE")).toEqual([]);
-    const set = "boot.go, chat.go, computer.go, release.go, task.go";
+    const set = "boot.go, chat.go, computer.go, task.go";
+    const containers = containerStems.map((stem) => `${stem}.go`).join(", ");
     expect(
       reportsOf(
         {
           "boot/wiring.go": "package boot\n",
           "boot/chat_darwin.go": "package boot\n",
+          // Release moved to the container: its boot file is refused.
+          "boot/release.go": "package boot\n",
           "boot/container/container.go": "package container\n",
+          "boot/container/serve_darwin.go": "package container\n",
+          "boot/container/area/release.go": "package area\n",
+          "boot/wiring/release.go": "package wiring\n",
         },
         "GO_BOOT_FILE",
       ),
-    ).toEqual([
-      {
-        code: "GO_BOOT_FILE",
-        file: "boot/chat_darwin.go",
-        detail: `Boot holds only ${set}`,
-      },
-      {
-        code: "GO_BOOT_FILE",
-        file: "boot/container/container.go",
-        detail: "Boot has no subpackages",
-      },
-      {
-        code: "GO_BOOT_FILE",
-        file: "boot/wiring.go",
-        detail: `Boot holds only ${set}`,
-      },
+    ).toEqual(
+      [
+        ["boot/chat_darwin.go", `Boot holds only ${set}`],
+        [
+          "boot/container/area/release.go",
+          "Boot has no subpackage but boot/container",
+        ],
+        ["boot/container/container.go", `A container holds only ${containers}`],
+        [
+          "boot/container/serve_darwin.go",
+          `A container holds only ${containers}`,
+        ],
+        ["boot/release.go", `Boot holds only ${set}`],
+        ["boot/wiring.go", `Boot holds only ${set}`],
+        ["boot/wiring/release.go", "Boot has no subpackage but boot/container"],
+      ].map(([file, detail]) => ({ code: "GO_BOOT_FILE", file, detail })),
+    );
+  });
+
+  it("GO_BOOT_TEST rejects tests and test data beside the containers", () => {
+    expect(
+      reportsOf(
+        {
+          "boot/container/release.go": "package container\n",
+          "boot/container/release_test.go": "package container\n",
+          "boot/container/testdata/source.json": "{}\n",
+        },
+        "GO_BOOT_TEST",
+      ).map(({ file }) => file),
+    ).toEqual(["boot/container/release_test.go", "boot/container/testdata"]);
+  });
+
+  it("GO_BOOT_LOGIC gives a container the boot limits with unexported areas", () => {
+    const found = (files: Record<string, string>) =>
+      reportsOf(files, "GO_BOOT_LOGIC").map(
+        ({ detail, amount }) => `${detail}: ${amount}`,
+      );
+    const areas = `package container
+type releaseArea struct{ buildID string }
+type recoveryArea struct{}
+type (
+\tchatArea struct{}
+\ttaskArea[T any] struct{ value T }
+\tpairArea[K, V any] struct{ key K }
+\tlistArea[S ~[]E, E any] struct{ list S }
+)
+func (a *releaseArea) service() *Service { return NewService(a.buildID) }
+`;
+    expect(found({ "boot/container/release.go": areas })).toEqual([]);
+    const open = `package container
+type Container struct{}
+type (
+\tarea struct{}
+\tstems [2]string
+\tbuild func()
+\talias = struct{}
+\tKept[T any] struct{ value T }
+\towners []struct{}
+\tpair [2]struct{}
+\tsized [size]struct{}
+\tdoubled [size * 2]struct{}
+)
+`;
+    expect(found({ "boot/container/release.go": open })).toEqual([
+      "container types other than unexported structs: 9",
     ]);
+    const logic = `package container
+func run(modes []string) {
+\tfor _, mode := range modes {
+\t\tswitch mode {
+\t\t}
+\t}
+\tif len(modes) == 0 {
+\t\tgo serve()
+\t}
+\tselect {}
+}
+`;
+    expect(found({ "boot/container/serve.go": logic })).toEqual([
+      "conditions other than err != nil: 1",
+      "for statements: 1",
+      "go statements: 1",
+      "select statements: 1",
+      "switch statements: 1",
+    ]);
+    expect(
+      found({
+        "boot/container/task.go":
+          "package container\n" + "// line\n".repeat(400),
+      }),
+    ).toEqual(["lines beyond the 400-line budget: 1"]);
   });
 
   it("GO_BOOT_LOGIC allows composition and error returns only", () => {
@@ -2452,8 +2585,8 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       "GO_CONTRACT_SERVICE",
       "modules/chat/contracts/turn/contract.go",
       {
-        "modules/chat/contracts/turn/contract.go": `package turn\nimport _ "${prefix}${service}"\n`,
-        [`${service}/create.go`]: "package turn\n",
+        "modules/chat/contracts/turn/contract.go": `package turn\nimport "${prefix}${service}"\ntype Contract struct{ service *turn.Service }\n`,
+        [`${service}/create.go`]: "package turn\ntype Service struct{}\n",
       },
     ],
   ])(
@@ -2733,34 +2866,158 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ).toEqual([]);
   });
 
-  it("GO_CONTRACT_SERVICE covers every application package a contract may hold", () => {
-    const contract = "modules/chat/contracts/turn";
-    const files = (directory: string, imported: string) => ({
-      [`${directory}/contract.go`]: source(prefix + imported),
-      [`${imported}/policy.go`]: "package fixture\n",
-    });
-    for (const imported of [
+  // One contract package beside the application, domain and kernel packages it
+  // may import; the findings are the import paths GO_CONTRACT_SERVICE reports.
+  const published = "modules/chat/contracts/turn";
+  const consent = "modules/chat/app/capabilities/consent";
+  const identity = "pkg/kernel/domain/identity";
+  const contractFindings = (imported: string, body: string) =>
+    details(
+      {
+        [`${published}/contract.go`]: `package turn\nimport "${prefix}${imported}"\n${body}\n`,
+        [`${service}/create.go`]:
+          'package turn\ntype Service struct{}\ntype Handle struct{}\ntype Command struct{}\ntype Result struct{ Handle *Handle }\nfunc (h *Handle) Current() bool { return true }\nconst Busy Code = "busy"\ntype Code string\ntype Refused struct{}\nfunc (r Refused) Error() string { return "" }\n',
+        [`${consent}/reader.go`]:
+          "package consent\ntype Reader struct{}\nfunc NewReader() *Reader { return nil }\ntype Policy struct{}\nfunc (Policy) Select() {}\ntype Gate struct{}\nfunc Open() *Gate { return nil }\n",
+        [`${flat}/policy.go`]: "package port\ntype Clock struct{}\n",
+        [`${repo}/journal.go`]: "package repo\ntype Key struct{}\n",
+        [`${turn}/policy.go`]: "package turn\ntype Turn struct{}\n",
+        [`${identity}/policy.go`]: "package identity\ntype ID string\n",
+        "modules/chat/contracts/start/contract.go":
+          "package start\ntype Request struct{}\n",
+      },
+      "GO_CONTRACT_SERVICE",
+    );
+
+  it.each([
+    ["a field", service, "type Contract struct{ service *turn.Service }"],
+    ["a parameter", service, "func wrap(service *turn.Service) {}"],
+    [
+      "a capability no function builds",
+      consent,
+      "type Contract struct{ policy consent.Policy }",
+    ],
+    [
+      "a capability from another constructor",
+      consent,
+      "type Contract struct{ gate *consent.Gate }",
+    ],
+    [
+      "a capability variable",
+      consent,
+      "func wrap() { var held *consent.Reader; _ = held }",
+    ],
+  ])(
+    "GO_CONTRACT_SERVICE refuses a concrete service or capability as %s",
+    (_name, imported, body) => {
+      expect(contractFindings(imported, body)).toEqual([prefix + imported]);
+    },
+  );
+
+  it.each([
+    [
+      "a private interface over commands and results",
       service,
-      "modules/chat/app/capabilities/consent",
-      flat,
-      `${flat}/browser`,
+      "type runner interface{ Run(turn.Command) (*turn.Result, error) }\ntype Contract struct{ service runner }\nfunc New(service runner) *Contract { return nil }",
+    ],
+    [
+      "the typed-nil comparison",
+      service,
+      "type runner interface{ Run() }\nfunc New(service runner) { if service == (*turn.Service)(nil) {} }",
+    ],
+    [
+      "a handle no constructor builds",
+      service,
+      "type Contract struct{ handle *turn.Handle }",
+    ],
+    [
+      "an error",
+      service,
+      "func code(err turn.Refused) string { return err.Error() }",
+    ],
+    [
+      "a converted constant",
+      service,
+      "const Busy = string(turn.Busy)\nvar Wait, Limit = 1, len(turn.Busy)",
+    ],
+    ["a bare import", service, ""],
+  ])("GO_CONTRACT_SERVICE allows %s", (_name, imported, body) => {
+    expect(contractFindings(imported, body)).toEqual([]);
+  });
+
+  it.each([
+    ["a parameter", flat, "func New(clock port.Clock) {}"],
+    [
+      "a method result",
+      service,
+      "type Contract struct{}\nfunc (c *Contract) Read() (turn.Result, error) { return turn.Result{}, nil }",
+    ],
+    ["a field", repo, "type Response struct{ Key repo.Key }"],
+    [
+      "a nested field",
+      turn,
+      "type Response struct{ Items []item }\ntype item struct{ Turn turn.Turn }",
+    ],
+    ["an embedded field", service, "type Response struct{ turn.Result }"],
+    ["an alias", repo, "type Key = repo.Key"],
+    [
+      "an interface method",
+      service,
+      "type Reader interface{ Read() turn.Result }",
+    ],
+    ["a variable", repo, "var Default *repo.Key"],
+    ["an inferred variable", repo, "var Default = repo.Key{}"],
+    ["an inferred pointer", repo, "var Default = &repo.Key{}"],
+    ["an inferred slice", repo, "var Defaults = []repo.Key{}"],
+    [
+      "an inferred second value",
       repo,
-    ])
-      expect(details(files(contract, imported), "GO_CONTRACT_SERVICE")).toEqual(
-        [prefix + imported],
-      );
-    for (const [directory, imported] of [
-      [contract, turn],
-      [contract, "modules/chat/contracts/start"],
-      ["modules/chat/desktop/turn", service],
-    ] as [string, string][])
-      expect(
-        reportsOf(files(directory, imported), "GO_CONTRACT_SERVICE"),
-      ).toEqual([]);
+      "var Size, Default = f(1, 2), repo.Key{}",
+    ],
+    ["an inferred constant", service, "const Busy = turn.Busy"],
+    [
+      "an embedded generic field",
+      service,
+      "type box[T any] struct{ Value T }\ntype Response struct{ box[turn.Result] }",
+    ],
+  ])(
+    "GO_CONTRACT_SERVICE refuses an internal type published as %s",
+    (_name, imported, body) => {
+      expect(contractFindings(imported, body)).toEqual([prefix + imported]);
+    },
+  );
+
+  it.each([
+    [
+      "kernel domain values",
+      identity,
+      "type Response struct{ ID identity.ID }\nfunc Read(id identity.ID) {}",
+    ],
+    [
+      "a sibling contract type",
+      "modules/chat/contracts/start",
+      "type Response struct{ Request start.Request }",
+    ],
+    [
+      "internal types behind unexported names",
+      repo,
+      "type Response struct{ key repo.Key }\nfunc from(key repo.Key) Response { return Response{key: key} }\ntype held struct{ Key repo.Key }",
+    ],
+    [
+      "a comment and a string",
+      repo,
+      '// type Key = repo.Key\nconst Path = "repo.Key"',
+    ],
+  ])("GO_CONTRACT_SERVICE allows %s", (_name, imported, body) => {
+    expect(contractFindings(imported, body)).toEqual([]);
+  });
+
+  it("GO_CONTRACT_SERVICE reads contracts only", () => {
     expect(
       reportsOf(
         {
-          [`${contract}/contract.go`]: `package turn\n// import _ "${prefix}${service}"\nconst path = "${prefix}${service}"\n`,
+          "modules/chat/desktop/turn/adapter.go": `package turn\nimport "${prefix}${service}"\ntype Adapter struct{ Service *turn.Service }\n`,
+          [`${service}/create.go`]: "package turn\ntype Service struct{}\n",
         },
         "GO_CONTRACT_SERVICE",
       ),

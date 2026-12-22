@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -12,8 +13,8 @@ import (
 // in a stage owner's retained descriptor; ordinary writes keep its own
 // path.
 type StagedNative interface {
-	port.MutableWorkspace
-	CreateStagedScratch(context.Context, port.MutationRequest, int, port.Root) (*port.MutationReceipt, error)
+	store.MutableWorkspace
+	CreateStagedScratch(context.Context, store.MutationRequest, int, port.Root) (*store.MutationReceipt, error)
 }
 
 // StageWorkspaceCommand selects the staged workspace of OperationID's
@@ -44,8 +45,8 @@ func (v *Service) StageWorkspace(_ context.Context, cmd StageWorkspaceCommand) (
 // workspace.
 type StagedWorkspace struct{ w *stagedWorkspace }
 
-var _ port.MutableWorkspace = StagedWorkspace{}
-var _ port.StagedMutableWorkspace = StagedWorkspace{}
+var _ store.MutableWorkspace = StagedWorkspace{}
+var _ store.StagedMutableWorkspace = StagedWorkspace{}
 
 type stagedWorkspace struct {
 	v           *Service
@@ -53,11 +54,11 @@ type stagedWorkspace struct {
 	native      StagedNative
 	hold        bool
 	unavailable func() error
-	custody     port.ScratchDirectoryCustody
+	custody     store.ScratchDirectoryCustody
 }
 
 // Mutate is an ordinary write on the native workspace's own path.
-func (w StagedWorkspace) Mutate(ctx context.Context, request port.MutationRequest) (*port.MutationReceipt, error) {
+func (w StagedWorkspace) Mutate(ctx context.Context, request store.MutationRequest) (*store.MutationReceipt, error) {
 	if w.w == nil || w.w.native == nil {
 		return nil, w.refusal()
 	}
@@ -73,7 +74,7 @@ func (w StagedWorkspace) refusal() error {
 
 // BeginStage reserves the stage for the original attempt's own scratch in
 // its own workspace. It authorizes and executes nothing.
-func (w StagedWorkspace) BeginStage(ctx context.Context, request port.MutationRequest) (port.StagedMutation, error) {
+func (w StagedWorkspace) BeginStage(ctx context.Context, request store.MutationRequest) (store.StagedMutation, error) {
 	s := w.w
 	if s == nil || s.v == nil || s.native == nil || ctx == nil || ctx.Err() != nil {
 		return nil, w.refusal()
@@ -95,7 +96,7 @@ func (w StagedWorkspace) BeginStage(ctx context.Context, request port.MutationRe
 
 // TakeCustody returns the created directory's custody, nil for none, and
 // leaves the workspace without it: the caller keeps or closes it once.
-func (w StagedWorkspace) TakeCustody() port.ScratchDirectoryCustody {
+func (w StagedWorkspace) TakeCustody() store.ScratchDirectoryCustody {
 	if w.w == nil {
 		return nil
 	}
@@ -107,7 +108,7 @@ func (w StagedWorkspace) TakeCustody() port.ScratchDirectoryCustody {
 // stagedAttempt executes one staged creation through its stage lease.
 type stagedAttempt struct {
 	lease   *Stage
-	request port.MutationRequest
+	request store.MutationRequest
 	parent  StagedWorkspace
 }
 
@@ -115,14 +116,14 @@ type stagedAttempt struct {
 // keeps the created directory's custody. Cancellation reaches the lease. A
 // held creation without its custody, or a failed one whose custody does not
 // close, is an unknown outcome.
-func (a *stagedAttempt) Execute(ctx context.Context) (*port.MutationReceipt, error) {
+func (a *stagedAttempt) Execute(ctx context.Context) (*store.MutationReceipt, error) {
 	if a == nil || a.lease == nil || a.parent.w == nil || a.parent.w.native == nil || ctx == nil || ctx.Err() != nil {
 		return nil, a.parent.refusal()
 	}
 	p := a.parent.w
 	stop := p.v.after(ctx, a.lease.Cancel)
 	defer stop()
-	var receipt *port.MutationReceipt
+	var receipt *store.MutationReceipt
 	err := a.lease.Run(func(ctx context.Context, fd int, root port.Root) error {
 		var err error
 		receipt, err = p.native.CreateStagedScratch(ctx, a.request, fd, root)

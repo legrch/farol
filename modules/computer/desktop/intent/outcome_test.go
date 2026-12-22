@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 // A known refusal is classified only for the four methods that have one;
@@ -12,7 +12,7 @@ import (
 func TestOnlyKnownRefusalsAreRefused(t *testing.T) {
 	for method, body := range methodBodies() {
 		f := newFixture()
-		f.owner.err = port.IntentRefusal("read_intent_code")
+		f.owner.err = intentdomain.Refusal("read_intent_code")
 		out, err := f.call(t, method, "operation", body)
 		if method == "chat.readintent.withdraw" || method == "chat.turn" {
 			if out != nil || err == nil {

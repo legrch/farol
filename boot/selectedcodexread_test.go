@@ -13,7 +13,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/modules/task/contracts/thread"
@@ -33,12 +33,12 @@ func (j readConnectorJournal) WithOwnerApproval(_ context.Context, inspect func(
 	return inspect(accessrepo.Status{Revision: j.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
 }
 
-func (j readConnectorJournal) PublishConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
+func (j readConnectorJournal) PublishConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
 	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
 	if err != nil {
-		return port.ConnectorPublication{}, err
+		return computerrepo.ConnectorPublication{}, err
 	}
-	return port.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
+	return computerrepo.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
 }
 func (j readConnectorJournal) WithdrawConnector(_ context.Context, id string) error {
 	j.RevokeParticipant(id)
@@ -220,7 +220,7 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 					_, _ = s.root.rootState().Withdraw()
 				case "reference":
 					s.root.mu.Lock()
-					s.root.task().Read.TurnId = "other"
+					s.root.task().Read.TurnID = "other"
 					s.root.mu.Unlock()
 				case "authority":
 					s.root.mu.Lock()
@@ -296,7 +296,7 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 				s.root.mu.Unlock()
 			case "reference":
 				s.root.mu.Lock()
-				s.root.task().Read.ThreadId = "other"
+				s.root.task().Read.ThreadID = "other"
 				s.root.mu.Unlock()
 			case "withdraw":
 				_, _ = s.root.rootState().Withdraw()

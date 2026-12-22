@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 )
 
+var errProtocol = errors.New("CODEX_PROXY_PROTOCOL_INVALID")
+
 // This is the existing RFC 6455 transport over proxy stdin/stdout, with the
 // vendor /rpc endpoint. It opens no listener/dial path and negotiates no compression.
 type websocket struct {
@@ -23,7 +25,7 @@ type websocket struct {
 	writes sync.Mutex
 }
 
-func protocolError() error { return errors.New("CODEX_PROXY_PROTOCOL_INVALID") }
+func protocolError() error { return errProtocol }
 func newWebsocket(stream io.ReadWriteCloser) *websocket {
 	return &websocket{stream: stream, reader: bufio.NewReaderSize(stream, 4096)}
 }

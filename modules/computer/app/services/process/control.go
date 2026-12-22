@@ -3,14 +3,15 @@ package process
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
 // CancelCommand cancels the original attempt OperationID through its handle
 // as the new operation CancelOperationID.
 type CancelCommand struct {
-	Slot                                   port.Slot
+	Slot                                   capability.Slot
 	CancelOperationID, OperationID, Handle string
 }
 
@@ -28,7 +29,7 @@ func (c *Connector) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResul
 	var p *Attempt
 	var err error
 	exited, settled := false, false
-	c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, _ := held.Attempt(operation)
 		entry := held.Entry(operation)
 		switch {
@@ -74,7 +75,7 @@ func (c *Connector) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResul
 		return nil, refuse("PROCESS_ALREADY_EXITED")
 	}
 	finish := func(unknown bool) {
-		c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			p.cancelling = false
 			close(p.cancelDone)
 			p.cancelUnknown = p.cancelUnknown || unknown
@@ -116,7 +117,7 @@ func (c *Connector) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResul
 }
 
 // current refuses with stale unless the slot's host guard is still current.
-func current(ctx context.Context, slot port.Slot, stale error) error {
+func current(ctx context.Context, slot capability.Slot, stale error) error {
 	return slot.Current(ctx, func(current bool) error {
 		if !current {
 			return stale

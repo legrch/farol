@@ -6,11 +6,17 @@ import (
 	"math"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
+)
+
+var (
+	errPreviousAccountRefused = errors.New("chat_previous_account_refused")
+	errPreviousHandleRefused  = errors.New("chat_previous_handle_refused")
+	errAdmissionUnknown       = errors.New("chat_admission_unknown")
 )
 
 func (s *Ingress) serveCreate(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
@@ -56,15 +62,15 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 	}
 	binding := conversation.Binding{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.owner, SessionID: input.SessionId, TaskID: task, TaskEpoch: 1, ParticipantID: participant, TurnID: turn, OperationID: operation, TurnGeneration: 1}
 	var previous *conversation.Handle
-	var owner chatport.AccountOwner
+	var owner client.AccountOwner
 	var model capability.CapturedModel
 	if input.PreviousHandle != nil {
 		if account != nil {
-			return nil, errors.New("chat_previous_account_refused")
+			return nil, errPreviousAccountRefused
 		}
 		old, ok := s.handles[*input.PreviousHandle]
 		if !ok || old.Binding.SessionID != input.SessionId || old.Binding.TurnGeneration == math.MaxUint64 {
-			return nil, errors.New("chat_previous_handle_refused")
+			return nil, errPreviousHandleRefused
 		}
 		binding = old.Binding
 		binding.TurnID = turn
@@ -104,7 +110,7 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 		return nil, err
 	}
 	if handle == nil {
-		return nil, errors.New("chat_admission_unknown")
+		return nil, errAdmissionUnknown
 	}
 	out := s.handles[id].Wire()
 	return &out, nil

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/fake"
@@ -17,29 +19,29 @@ import (
 type searchContractAccess struct {
 	p       *authority.Participant
 	a       *authority.Approval
-	binding port.TaskBinding
+	binding peer.TaskBinding
 }
 
-func (a *searchContractAccess) Binding() port.TaskBinding { return a.binding }
+func (a *searchContractAccess) Binding() peer.TaskBinding { return a.binding }
 func (a *searchContractAccess) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
 	return inspect(port.AccessSnapshot{Participant: a.p, Approval: a.a})
 }
 
 type searchContractNative struct {
-	result  *port.SearchResponse
+	result  *store.SearchResponse
 	err     error
 	calls   int
 	hook    func()
-	request port.SearchRequest
+	request store.SearchRequest
 }
 
-func (*searchContractNative) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (*searchContractNative) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (*searchContractNative) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (*searchContractNative) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	panic("unexpected list")
 }
-func (n *searchContractNative) Search(_ context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+func (n *searchContractNative) Search(_ context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 	n.calls++
 	n.request = r
 	if n.hook != nil {
@@ -60,8 +62,8 @@ func searchContractFixture(t *testing.T) (*Contract, *searchContractNative, *sea
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := &searchContractAccess{p: p, a: a, binding: port.TaskBinding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
-	n := &searchContractNative{result: &port.SearchResponse{Binding: &port.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []port.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
+	access := &searchContractAccess{p: p, a: a, binding: peer.TaskBinding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
+	n := &searchContractNative{result: &store.SearchResponse{Binding: &store.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []store.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
 	service, err := workspacesvc.NewForExecution(access, n, fake.Clock{At: now})
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +83,7 @@ func TestSearchContractMapsIndependentResultsAndCorrelation(t *testing.T) {
 	if n.result.Matches[0].Text == "changed" {
 		t.Fatal("aliased contract result")
 	}
-	n.result.Matches = []port.SearchMatch{}
+	n.result.Matches = []store.SearchMatch{}
 	n.result.ResultLimited = false
 	n.result.ScanLimited = true
 	out, err = c.Search(context.Background(), r)

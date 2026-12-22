@@ -29,7 +29,7 @@
 // F may also be held across an activated admission's callback (account
 // approval, then the Chat owner; the account guard is final-Send-only). The
 // callback never takes R and never reenters or mutates the root. It performs
-// no native IO, except what port.CurrentExecutionAdmission narrowly allows:
+// no native IO, except what peer.CurrentTaskAdmission narrowly allows:
 // a mutation's one workspace-parent mkdir or its final file publication,
 // verification or guarded undo inside inspect. The private approval-renewal
 // publication may perform one final Store snapshot rename under F; staging,
@@ -47,6 +47,10 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -94,21 +98,20 @@ type Dependencies struct {
 	State      Gate
 
 	Claims             func(state Gate, revoked func() bool) (Claims, error)
-	Store              port.PublicationStore
-	Codec              port.PublicationCodec
-	Identity           func() port.PublicationIdentity
+	Store              repo.PublicationStore
+	Codec              client.PublicationCodec
+	Identity           func() repo.PublicationIdentity
 	Clock              func() port.Clock
-	Timers             port.Timers
+	Timers             client.Timers
 	NewID              func() (string, error)
 	Unavailable        func() error
 	PublicationUnknown func() error
 }
 
 // Known is one acknowledged publication: its receipt identity, the published
-// approval, the opaque Task selection the composition root derived for it,
-// the standing renewal consent and the renewal state. Task is owned by the
-// composition root (until the Task peer replaces it, P10e); the Service only
-// stores it and hands it back. The Service keeps the record; every reader
+// approval, the opaque selection Task's publication peer derived for it, the
+// standing renewal consent and the renewal state. The Service only stores the
+// selection and hands it back. The Service keeps the record; every reader
 // gets a shallow copy.
 type Known struct {
 	Publication  connector.Publication
@@ -140,10 +143,10 @@ func (k *Known) Carried() any {
 // slot's owner admission, the publication and host the slot is bound to and
 // its execution ceiling. Its pointer identity is the attached renewal.
 type Renewal struct {
-	Owner       port.CurrentTaskAdmission
+	Owner       peer.CurrentTaskAdmission
 	Publication connector.Publication
-	Host        port.ConnectorHost
-	Seal        port.ConnectorExecutionCeiling
+	Host        repo.ConnectorHost
+	Seal        capability.ConnectorExecutionCeiling
 }
 
 // Service is the root publication state of one backend lifetime.
@@ -154,11 +157,11 @@ type Service struct {
 	state      Gate
 
 	claims             Claims
-	store              port.PublicationStore
-	codec              port.PublicationCodec
-	identity           func() port.PublicationIdentity
+	store              repo.PublicationStore
+	codec              client.PublicationCodec
+	identity           func() repo.PublicationIdentity
 	clock              func() port.Clock
-	timers             port.Timers
+	timers             client.Timers
 	newID              func() (string, error)
 	unavailable        func() error
 	publicationUnknown func() error

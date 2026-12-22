@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { observeWorkspaceEdit } from "../../src/apps/desktop/workspace-edit";
 import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/repo/private-workspace-mutation-store";
-import type { StoredWorkspaceMutation } from "../../src/modules/computer/app/port/workspace-mutation-repository";
+import type { StoredWorkspaceMutation } from "../../src/modules/computer/app/port/mutations";
 
 // Compatibility reads of explicitly seeded historical v1 records only. The
 // retired Settings TS executor is not reconstructed by this fixture. Go raw

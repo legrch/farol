@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/fake"
@@ -18,24 +19,24 @@ type contextContractNative struct {
 	readErr            error
 }
 
-func contextContractBinding(relative string) *port.DirectoryBinding {
+func contextContractBinding(relative string) *store.DirectoryBinding {
 	live := port.Root{Path: "/work", Device: "7", Inode: "8"}
-	return &port.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
+	return &store.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
 }
-func (n *contextContractNative) List(_ context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (n *contextContractNative) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
 	n.lists++
-	return &port.ListResponse{Binding: contextContractBinding(r.RelativePath)}, n.err
+	return &store.ListResponse{Binding: contextContractBinding(r.RelativePath)}, n.err
 }
-func (n *contextContractNative) Inspect(_ context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+func (n *contextContractNative) Inspect(_ context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
 	n.inspections++
 	return contextContractBinding(r.RelativePath), n.err
 }
-func (n *contextContractNative) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (n *contextContractNative) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 	if n.readErr != nil {
 		return nil, n.readErr
 	}
 	live := port.Root{Path: "/work", Device: "7", Inode: "8"}
-	return &port.ReadResponse{Text: "rules", Bytes: 5, SHA256: "0000000000000000000000000000000000000000000000000000000000000000", Physical: live, ApprovedPhysical: live}, nil
+	return &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: "0000000000000000000000000000000000000000000000000000000000000000", Physical: live, ApprovedPhysical: live}, nil
 }
 
 func contextContractFixture(t *testing.T) (*Contract, *contextContractNative, ContextRequest) {

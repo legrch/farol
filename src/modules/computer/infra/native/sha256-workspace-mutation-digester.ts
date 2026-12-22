@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type {
   WorkspaceMutationDigester,
   WorkspaceMutationDigestInput,
-} from "../../app/port/workspace-mutation-repository";
+} from "../../app/port/mutations";
 
 export class Sha256WorkspaceMutationDigester implements WorkspaceMutationDigester {
   digest(input: WorkspaceMutationDigestInput): string {

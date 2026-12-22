@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -82,7 +83,7 @@ func TestNativeScratchFileCleanupOneShot(t *testing.T) {
 				}
 			}
 			calls := 0
-			req := port.ScratchFileCleanupRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Inventory: inventory, DirectoryHold: dirHold, FileHold: fileHold, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error {
+			req := store.ScratchFileCleanupRequest{Workspace: store.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Inventory: inventory, DirectoryHold: dirHold, FileHold: fileHold, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error {
 				calls++
 				if mode == "refused_second_guard" && calls == 2 {
 					return errors.New("refused")
@@ -165,7 +166,7 @@ func TestNativeRemoveOneFilePreservesNeighbor(t *testing.T) {
 	put(t, d, "owned.md", []byte("owned"))
 	put(t, d, "neighbor.md", []byte("keep"))
 	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: payloadHash([]byte("owned"))}
-	request := port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+	request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 	out, err := NewMutable(d.Root+"-home").Mutate(context.Background(), request)
 	if err != nil || out == nil || out.BeforeSHA256 == nil || *out.BeforeSHA256 != op.ExpectedSHA256 || out.AfterSHA256 != "" {
 		t.Fatalf("bad removal: %+v %v", out, err)
@@ -202,7 +203,7 @@ func TestNativeRemoveRetainsReplacementAtMoveBoundary(t *testing.T) {
 	put(t, d, "owned.md", []byte("owned"))
 	put(t, d, "replacement.tmp", []byte("replacement"))
 	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: payloadHash([]byte("owned"))}
-	request := port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+	request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 	m := NewMutable(d.Root + "-home")
 	m.fs = nativeMoveRace{mutationFS: m.fs, before: func() error {
 		return os.Rename(filepath.Join(d.Root, "replacement.tmp"), filepath.Join(d.Root, "owned.md"))

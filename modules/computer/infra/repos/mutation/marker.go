@@ -9,11 +9,11 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-var _ port.SelfTestMarkerRepository = (*Repository)(nil)
+var _ repo.SelfTestMarkerRepository = (*Repository)(nil)
 
 func (r *Repository) loadSelfTestMarker(key string, binding domain.SelfTestBinding) (*domain.SelfTestMarker, []byte, error) {
 	raw, err := r.disk.read(key)
@@ -33,8 +33,8 @@ func (r *Repository) loadSelfTestMarker(key string, binding domain.SelfTestBindi
 	return marker, raw, nil
 }
 
-func (r *Repository) AdmitSelfTestMarker(ctx context.Context, marker *domain.SelfTestMarker) (port.SelfTestMarkerAdmission, error) {
-	var out port.SelfTestMarkerAdmission
+func (r *Repository) AdmitSelfTestMarker(ctx context.Context, marker *domain.SelfTestMarker) (repo.SelfTestMarkerAdmission, error) {
+	var out repo.SelfTestMarkerAdmission
 	raw, err := encodeSelfTestMarker(marker)
 	if err != nil {
 		return out, err
@@ -57,9 +57,9 @@ func (r *Repository) AdmitSelfTestMarker(ctx context.Context, marker *domain.Sel
 		return out, err
 	}
 	if existing != nil {
-		return port.SelfTestMarkerAdmission{Status: port.MutationExisting, Record: existing}, r.ready(ctx)
+		return repo.SelfTestMarkerAdmission{Status: repo.MutationExisting, Record: existing}, r.ready(ctx)
 	}
-	markers := make([]port.SelfTestMarkerHistoryEntry, 0)
+	markers := make([]repo.SelfTestMarkerHistoryEntry, 0)
 	var stats selfTestInventoryStats
 	entries, err := r.listSelfTestInventoryLocked(ctx, binding.Identity.OwnerID, binding.Identity.ProfileID, binding.Identity.ComputerID, &markers, &stats)
 	if err != nil {
@@ -84,7 +84,7 @@ func (r *Repository) AdmitSelfTestMarker(ctx context.Context, marker *domain.Sel
 		// Collision can never confer an admission permit.
 		existing, _, err = r.loadSelfTestMarker(key, binding)
 		if err == nil && existing != nil && ctx.Err() == nil && r.disk.check() == nil {
-			return port.SelfTestMarkerAdmission{Status: port.MutationExisting, Record: existing}, nil
+			return repo.SelfTestMarkerAdmission{Status: repo.MutationExisting, Record: existing}, nil
 		}
 		r.fenced = true
 		return out, unknown()
@@ -98,7 +98,7 @@ func (r *Repository) AdmitSelfTestMarker(ctx context.Context, marker *domain.Sel
 		r.fenced = true
 		return out, unknown()
 	}
-	return port.SelfTestMarkerAdmission{Status: port.MutationAdmitted, Record: observed}, nil
+	return repo.SelfTestMarkerAdmission{Status: repo.MutationAdmitted, Record: observed}, nil
 }
 
 func (r *Repository) LoadSelfTestMarker(ctx context.Context, binding domain.SelfTestBinding) (*domain.SelfTestMarker, error) {
@@ -258,7 +258,7 @@ func decodeSelfTestMarker(raw []byte) (*domain.SelfTestMarker, error) {
 
 // This predicate is used only after the complete inventory and record graph
 // have been qualified. It never changes a marker or authorizes a replay.
-func selfTestMarkerHasKnownTerminal(marker port.SelfTestMarkerHistoryEntry, parents []port.SelfTestHistoryEntry) bool {
+func selfTestMarkerHasKnownTerminal(marker repo.SelfTestMarkerHistoryEntry, parents []repo.SelfTestHistoryEntry) bool {
 	if marker.Phase == domain.SelfTestMarkerSettling {
 		return false
 	}

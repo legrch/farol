@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -12,7 +14,7 @@ import (
 // pending, failed or outcome-unknown; none permits another verification operation.
 type verificationAttempt struct {
 	workspaceID, callID string
-	observation         *port.ConnectorVerification
+	observation         *capability.ConnectorVerification
 	catalogue           bool
 }
 
@@ -21,7 +23,7 @@ type verificationAttempt struct {
 // not already hold any of those gates. Current time-only approval may authorize
 // a new verification or observation; the launch seal and one-shot attempt remain
 // unchanged. Root still owns the original operation's fixed disclosure lease.
-func (s *Service) withVerificationCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (s *Service) withVerificationCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
 	if s == nil || ctx == nil || inspect == nil {
 		return failure()
 	}
@@ -41,7 +43,7 @@ func (s *Service) withVerificationCurrent(ctx context.Context, inspect func(*por
 		if calls != 1 {
 			return failure()
 		}
-		return s.withCurrent(ctx, func(binding *port.TaskBinding) error {
+		return s.withCurrent(ctx, func(binding *peer.TaskBinding) error {
 			if binding == nil {
 				return inspect(nil)
 			}
@@ -82,7 +84,7 @@ type CheckVerificationChallengeResult struct{}
 // It validates the exact current owner, sealed policy and constructor challenge. It
 // neither reserves an attempt nor grants authority to skip Begin or disclosure.
 func (s *Service) CheckVerificationChallenge(ctx context.Context, query CheckVerificationChallengeQuery) (*CheckVerificationChallengeResult, error) {
-	err := s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
+	err := s.withVerificationCurrent(ctx, func(binding *peer.TaskBinding) error {
 		if binding == nil || s.launch.VerificationChallenge == ([32]byte{}) || query.Digest != s.launch.VerificationChallenge {
 			return failure()
 		}
@@ -146,7 +148,7 @@ func (s *Service) verificationScope(workspaceID string, catalogue bool) bool {
 }
 
 func (s *Service) beginVerification(ctx context.Context, digest [32]byte, workspaceID, callID string, catalogue bool) error {
-	return s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
+	return s.withVerificationCurrent(ctx, func(binding *peer.TaskBinding) error {
 		if binding == nil || s.launch.VerificationChallenge == ([32]byte{}) || digest != s.launch.VerificationChallenge || callID == "" || s.verification != nil {
 			return failure()
 		}
@@ -162,7 +164,7 @@ func (s *Service) beginVerification(ctx context.Context, digest [32]byte, worksp
 // digest it computed.
 type RecordVerificationCommand struct {
 	ChallengeDigest [32]byte
-	Observed        port.ConnectorVerification
+	Observed        capability.ConnectorVerification
 }
 
 // RecordVerificationResult is empty: the proof is recorded.
@@ -177,7 +179,7 @@ type RecordVerificationResult struct{}
 // An exact duplicate only observes the retained value; a different value refuses.
 func (s *Service) RecordVerification(ctx context.Context, cmd RecordVerificationCommand) (*RecordVerificationResult, error) {
 	observed := cmd.Observed
-	err := s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
+	err := s.withVerificationCurrent(ctx, func(binding *peer.TaskBinding) error {
 		challenge := s.launch.VerificationChallenge
 		if binding == nil || challenge == ([32]byte{}) || cmd.ChallengeDigest != challenge || observed.ChallengeDigest != challenge || observed.Host != s.launch.Host || observed.Binding != *binding || s.verification == nil || observed.WorkspaceID != s.verification.workspaceID || observed.CallID != s.verification.callID || observed.EntryCount > 500 {
 			return failure()
@@ -209,7 +211,9 @@ type CurrentVerificationQuery struct{}
 
 // CurrentVerificationResult holds an independent copy of the proof;
 // Verification is nil when this owner never attempted or cannot verify.
-type CurrentVerificationResult struct{ Verification *port.ConnectorVerification }
+type CurrentVerificationResult struct {
+	Verification *capability.ConnectorVerification
+}
 
 // CurrentVerification returns an independent value only under this retained
 // owner's current host guard and same-policy current journal approval. Never
@@ -218,8 +222,8 @@ type CurrentVerificationResult struct{ Verification *port.ConnectorVerification 
 // Current approval expiry, withdrawal or unavailability refuses; the historical
 // launch expiry is not this read's authority. No persisted proof cache is loaded.
 func (s *Service) CurrentVerification(ctx context.Context, _ CurrentVerificationQuery) (*CurrentVerificationResult, error) {
-	var out *port.ConnectorVerification
-	err := s.withVerificationCurrent(ctx, func(binding *port.TaskBinding) error {
+	var out *capability.ConnectorVerification
+	err := s.withVerificationCurrent(ctx, func(binding *peer.TaskBinding) error {
 		if binding != nil && s.verification != nil {
 			if s.verification.observation == nil {
 				return authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "connector-owner")

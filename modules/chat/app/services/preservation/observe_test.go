@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 )
 
 func TestObserveSelectsTheObservedDigests(t *testing.T) {
 	h := &harness{}
-	var seen []port.PreservedRecoveryInspection
-	result, err := h.service().Observe(bounded(t), ObserveQuery{Input: observed(), Visit: func(v port.PreservedRecoveryInspection) error { seen = append(seen, v); return nil }})
+	var seen []store.PreservedRecoveryInspection
+	result, err := h.service().Observe(bounded(t), ObserveQuery{Input: observed(), Visit: func(v store.PreservedRecoveryInspection) error { seen = append(seen, v); return nil }})
 	if err != nil || result == nil || len(seen) != 1 || seen[0].Plan.Selection != input().Selection {
 		t.Fatalf("Observe = %v, %v, %+v", result, err, seen)
 	}
@@ -23,7 +23,7 @@ func TestObserveRefusesSelectedDigestsBeforeAnyEffect(t *testing.T) {
 		h := &harness{}
 		in := observed()
 		[]*[32]byte{&in.Selection.HandoffDigest, &in.Selection.LifecycleDigest, &in.Selection.ResultsDigest}[n][0] = 1
-		if result, err := h.service().Observe(bounded(t), ObserveQuery{Input: in, Visit: func(port.PreservedRecoveryInspection) error { return nil }}); err != archive.Refused || result != nil || len(h.events) != 0 {
+		if result, err := h.service().Observe(bounded(t), ObserveQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { return nil }}); err != archive.Refused || result != nil || len(h.events) != 0 {
 			t.Fatalf("digest %d: %v, %v after %v", n, result, err, h.events)
 		}
 	}
@@ -32,7 +32,7 @@ func TestObserveRefusesSelectedDigestsBeforeAnyEffect(t *testing.T) {
 		t.Fatalf("nil visitor = %v", err)
 	}
 	// A selection whose digests the observation does not match is no plan.
-	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: observed(), Visit: func(port.PreservedRecoveryInspection) error { return nil }}); !errors.Is(err, archive.Refused) {
+	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: observed(), Visit: func(store.PreservedRecoveryInspection) error { return nil }}); !errors.Is(err, archive.Refused) {
 		t.Fatal(err)
 	}
 }

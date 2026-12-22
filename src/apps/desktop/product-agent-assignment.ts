@@ -1,8 +1,8 @@
 import { failure, type Result } from "../../pkg/kernel/domain/result";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
 import type { ProductTask } from "../../modules/chat/contract/product-task";
-import type { AgentHost } from "../../modules/agent/app/port/agent-host";
-import type { AssignmentRepository } from "../../modules/agent/app/port/assignment-repository";
+import type { AgentHost } from "../../modules/agent/app/port/host";
+import type { AssignmentRepository } from "../../modules/agent/app/port/assignments";
 import {
   RunAgentAssignment,
   type AgentRunReceipt,
@@ -15,15 +15,15 @@ import {
   createParticipantAuthority,
   deriveTaskGrant,
   type TaskAdmission,
-} from "../../modules/computer/domain/execution-authority";
+} from "../../modules/computer/domain/authority";
 import { ExecutionAuthorityContractHandler } from "../../modules/computer/infra/authority-contract-handler";
 import { InMemoryAuthorityRepository } from "../../modules/computer/infra/repo/in-memory-authorities";
 import { productAgentApproval } from "./product-agent-approval";
-import type { ProductAgentInput } from "./product-agent-store";
+import type { ProductAgentInput } from "../../../apps/desktop/task/inputs";
 import {
   productAgentInitialPaths,
   productAgentScopeMatchesWorkspace,
-} from "./product-agent-scope";
+} from "../../../apps/desktop/task/scope";
 
 export type ProductAgentAssignmentResult = Result<
   AgentRunReceipt,

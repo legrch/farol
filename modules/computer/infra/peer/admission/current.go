@@ -5,7 +5,7 @@ package admission
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	peerport "github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -22,8 +22,8 @@ func mismatch() error {
 // Inspection stays inside the selected published owner's synchronous gate.
 // Nothing calls Computer here: its qualified snapshot must already enclose this
 // callback. Each invocation has private protocol state, never a positive cache.
-func inspectCurrent(ctx context.Context, inspect func(*port.TaskBinding) error,
-	call func(func(*port.TaskBinding) error) error, classify func(error) error) error {
+func inspectCurrent(ctx context.Context, inspect func(*peerport.TaskBinding) error,
+	call func(func(*peerport.TaskBinding) error) error, classify func(error) error) error {
 	if ctx == nil || inspect == nil {
 		return unavailable()
 	}
@@ -32,7 +32,7 @@ func inspectCurrent(ctx context.Context, inspect func(*port.TaskBinding) error,
 	}
 	calls := 0
 	var rejected, broken error
-	err := call(func(binding *port.TaskBinding) error {
+	err := call(func(binding *peerport.TaskBinding) error {
 		calls++
 		if calls != 1 {
 			broken = unavailable()

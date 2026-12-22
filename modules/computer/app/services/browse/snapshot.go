@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -36,7 +37,7 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
-	var descriptor port.Descriptor
+	var descriptor store.Descriptor
 	var target string
 	var deadline time.Time
 	err := s.withCurrent(ctx, func(a authority.Approval) error {
@@ -60,7 +61,7 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}
-		descriptor = port.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
+		descriptor = store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
 			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
@@ -75,7 +76,7 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	readRequest := port.ReadRequest{Workspace: descriptor, RelativePath: query.RelativePath}
+	readRequest := store.ReadRequest{Workspace: descriptor, RelativePath: query.RelativePath}
 	readRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	checked, err := s.native.Read(ctx, readRequest)
 	if err != nil {
@@ -111,7 +112,7 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 	return result, nil
 }
 
-func fullSnapshot(r *port.ReadResponse) bool {
+func fullSnapshot(r *store.ReadResponse) bool {
 	if r == nil || r.Page != nil || r.Bytes > 256*1024 || len(r.SHA256) != 64 ||
 		!utf8.ValidString(r.Text) || strings.ContainsRune(r.Text, 0) {
 		return false

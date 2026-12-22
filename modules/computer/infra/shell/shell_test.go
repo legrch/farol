@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 )
@@ -72,14 +74,14 @@ func TestScratchRefusesWithoutLiveLifetime(t *testing.T) {
 
 func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 	var nilFactory *Factory
-	if p, w, err := nilFactory.Select(context.Background(), nil, port.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
+	if p, w, err := nilFactory.Select(context.Background(), nil, client.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a nil factory selected", err)
 	}
 	f := (&Fixture{Clock: fixedClock{}, Lifetime: context.Background(), Valid: validID}).Factory()
-	if p, w, err := f.Select(context.Background(), nil, port.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
+	if p, w, err := f.Select(context.Background(), nil, client.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a factory without native steps selected", err)
 	}
-	var _ port.ShellSelection = f.Select
+	var _ capability.ShellSelection = f.Select
 	_ = authority.RootIdentity{}
 }
 

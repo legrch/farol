@@ -1,7 +1,4 @@
-import {
-  withinQuitDeadline,
-  type OwnedCloser,
-} from "../../src/apps/desktop/quit-drain";
+import { withinQuitDeadline, type OwnedCloser } from "./quit/drain";
 
 // MCP/account work uses the Go endpoint while draining. Generic Quit runs
 // closers concurrently, so encode this dependency in their original promises.

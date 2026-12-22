@@ -1,7 +1,7 @@
 # Browser model runtime correlation
 
 The current Browser application resolves the actual `settings.tasks` policy and
-compiled `BrowserModelProfile` into `port.ModelSelectionCapture`. This adapter
+compiled `BrowserModelProfile` into `client.ModelSelectionCapture`. This adapter
 consumes that exact capture after the existing account owner's `Approve`.
 It keeps the complete original app mapping, original account scope, approval
 revision and provider-session observation beside a Models `Resolved` value.

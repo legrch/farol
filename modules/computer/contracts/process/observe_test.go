@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -81,7 +81,7 @@ func connectorContractDouble(t *testing.T) (*Contract, *connectorContractReadDou
 	lease.a.Workspaces[0].ShellVerified = true
 	p := &observationPrepared{seal: preparedValues.seal, child: &observationChild{}}
 	j := &preparationReservation{}
-	host := port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}
+	host := repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}
 	scope := processsvc.ConnectorReservationScope{Host: host, OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 1, Generation: 3}
 	s, err := processsvc.NewForConnector("op", scope, lease, p, j, &sync.Mutex{}, clock)
 	if err != nil {
@@ -172,6 +172,15 @@ func TestConnectorObserveContractRejectsMissingProvenanceAndForeignProfile(t *te
 	}
 	var absent *Contract
 	if out, err := absent.ConnectorObserver(current, observationWorkspace{}); out != nil || err == nil {
+		t.Fatal(out, err)
+	}
+}
+
+func TestRetainedObservationRefusesTypedNil(t *testing.T) {
+	var missing *processsvc.RetainedObserver
+	out, err := NewRetainedObservation(missing)
+	var f *Failure
+	if out != nil || !errors.As(err, &f) || f.Code != "PROCESS_UNAVAILABLE" || f.Retry != "never" {
 		t.Fatal(out, err)
 	}
 }

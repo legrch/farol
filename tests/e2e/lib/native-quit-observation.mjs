@@ -7,7 +7,7 @@ import {
   parseQuitReceipt,
   QUIT_RECEIPT_FILE_NAME,
   MAX_QUIT_RECEIPT_BYTES,
-} from "../../../src/apps/desktop/quit-receipt.ts";
+} from "../../../apps/desktop/quit/receipt.ts";
 
 const observations = new WeakMap();
 const requests = new WeakMap();

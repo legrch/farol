@@ -3,7 +3,7 @@ package edit
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
@@ -41,7 +41,7 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 			return nil, err
 		}
 	}
-	answer, err := observer.Observe(ctx, port.SettingsObservation{OperationID: q.OperationID, Workspace: q.Workspace, Path: q.Path, Generation: q.Generation})
+	answer, err := observer.Observe(ctx, repo.SettingsObservation{OperationID: q.OperationID, Workspace: q.Workspace, Path: q.Path, Generation: q.Generation})
 	if err != nil {
 		return nil, err
 	}

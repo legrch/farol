@@ -10,6 +10,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -37,8 +41,8 @@ type openPorts struct {
 	unreserved                     bool
 	checkErr                       map[int]error
 	checks                         int
-	identity                       port.ConnectorIdentity
-	composition                    port.ConnectorComposition
+	identity                       client.ConnectorIdentity
+	composition                    client.ConnectorComposition
 	invalidRoot                    bool
 	idErrAt, ids                   int
 	endpoint                       *connector.Endpoint
@@ -48,7 +52,7 @@ type openPorts struct {
 	startNil                       bool
 	codexRead                      *connector.CodexRead
 	participant                    *participantDouble
-	launch                         port.ConnectorLaunch
+	launch                         repo.ConnectorLaunch
 	routeSlot                      *Slot[parts]
 	startLifetime                  context.Context
 	encoded                        []byte
@@ -62,7 +66,7 @@ type openPorts struct {
 
 func newOpenPorts(c *calls, now time.Time) *openPorts {
 	p := &openPorts{calls: c, timers: &fake.Timers{}, checkErr: map[int]error{}, renewed: make(chan parts, 8),
-		identity: port.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"},
+		identity: client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"},
 		approval: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
 			Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}},
 			Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork,
@@ -106,9 +110,9 @@ func (p *openPorts) HoldPublication(fn func() error) error {
 	}()
 	return fn()
 }
-func (p *openPorts) Identity() port.ConnectorIdentity       { return p.identity }
-func (p *openPorts) Composition() port.ConnectorComposition { return p.composition }
-func (p *openPorts) Ledger() port.ConnectorLedger {
+func (p *openPorts) Identity() client.ConnectorIdentity       { return p.identity }
+func (p *openPorts) Composition() client.ConnectorComposition { return p.composition }
+func (p *openPorts) Ledger() repo.ConnectorLedger {
 	if p.ledger == nil {
 		return nil
 	}
@@ -136,11 +140,11 @@ func (p *openPorts) WithSnapshot(_ context.Context, id string, inspect func(port
 	}
 	return inspect(port.AccessSnapshot{Participant: p.live})
 }
-func (p *openPorts) Guard(host port.ConnectorHost, publication connector.Publication, fence uint64) (parts, port.ConnectorRevocation) {
+func (p *openPorts) Guard(host repo.ConnectorHost, publication connector.Publication, fence uint64) (parts, capability.ConnectorRevocation) {
 	p.step("guard %s %s %d", host.RuntimeID, publication.Fence, fence)
 	return parts{"opened"}, guardDouble{p.calls}
 }
-func (p *openPorts) Owner(_ parts, launch port.ConnectorLaunch) (port.ConnectorParticipant, error) {
+func (p *openPorts) Owner(_ parts, launch repo.ConnectorLaunch) (capability.ConnectorParticipant, error) {
 	p.step("owner %s", launch.Participant.ParticipantID)
 	p.launch = launch
 	if p.ownerErr != nil {
@@ -148,12 +152,12 @@ func (p *openPorts) Owner(_ parts, launch port.ConnectorLaunch) (port.ConnectorP
 	}
 	return p.participant, nil
 }
-func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling port.ConnectorExecutionCeiling) (*connector.CodexRead, error) {
+func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling capability.ConnectorExecutionCeiling) (*connector.CodexRead, error) {
 	p.step("route %s %s", a.name, ceiling.Participant.ParticipantID)
 	p.routeSlot = slot
 	return p.codexRead, p.routeErr
 }
-func (p *openPorts) Start(lifetime context.Context, a parts, binding connector.Binding) (port.ConnectorTransport, error) {
+func (p *openPorts) Start(lifetime context.Context, a parts, binding connector.Binding) (client.ConnectorTransport, error) {
 	p.step("start %s %s", a.name, binding.RuntimeID)
 	p.startLifetime = lifetime
 	if p.startNil {
@@ -194,7 +198,7 @@ type participantDouble struct {
 	*ownerDouble
 	p                                               *openPorts
 	publishErr, resumeErr, ceilingErr, reconnectErr error
-	ceiling                                         *port.ConnectorExecutionCeiling
+	ceiling                                         *capability.ConnectorExecutionCeiling
 	onPublish                                       func() // runs at Publish, before its error
 }
 
@@ -215,7 +219,7 @@ func (d *participantDouble) Resume(context.Context) error {
 	d.written("resume")
 	return d.resumeErr
 }
-func (d *participantDouble) ExecutionCeiling(context.Context) (*port.ConnectorExecutionCeiling, error) {
+func (d *participantDouble) ExecutionCeiling(context.Context) (*capability.ConnectorExecutionCeiling, error) {
 	d.p.step("ceiling")
 	if d.ceilingErr != nil {
 		return nil, d.ceilingErr
@@ -223,9 +227,9 @@ func (d *participantDouble) ExecutionCeiling(context.Context) (*port.ConnectorEx
 	if d.ceiling != nil {
 		return d.ceiling, nil
 	}
-	return &port.ConnectorExecutionCeiling{Participant: authority.Participant{ParticipantID: d.p.launch.Participant.ParticipantID}}, nil
+	return &capability.ConnectorExecutionCeiling{Participant: authority.Participant{ParticipantID: d.p.launch.Participant.ParticipantID}}, nil
 }
-func (d *participantDouble) Reconnect(context.Context) (*port.TaskBinding, error) {
+func (d *participantDouble) Reconnect(context.Context) (*peer.TaskBinding, error) {
 	d.p.step("reconnect")
 	return nil, d.reconnectErr
 }
@@ -326,7 +330,7 @@ func countOf(log []string, entry string) int {
 // and the renewal. The opened report, the launch and the slot are exact.
 func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = port.ConnectorComposition{Write: true}
+	h.ports.composition = client.ConnectorComposition{Write: true}
 	h.ports.codexRead = &connector.CodexRead{ThreadID: "thread", TurnID: "turn"}
 	cmd := h.openCommand("open")
 	root := "/profile/lifecycle"
@@ -350,7 +354,7 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	launch := h.ports.launch
 	policy, ownership := connector.LaunchPolicy(h.ports.approval, true, false)
 	challenge, _ := connector.ParseChallenge(*cmd.Challenge)
-	if launch.Host != (port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 7, LaunchDigest: "launch"}) ||
+	if launch.Host != (repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 7, LaunchDigest: "launch"}) ||
 		launch.TurnCorrelation != "id-5" || launch.Admission.Identity != (authority.Identity{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: 1}) ||
 		launch.Admission.AuthorityID != "id-3" || launch.Admission.ComputerID != "computer" || launch.Admission.ComputerGeneration != 3 ||
 		!samePolicy(launch.Admission.Policy, policy) || launch.Participant != (authority.ParticipantAdmission{ParticipantID: "id-4", Role: authority.Main, MutationOwnership: ownership}) ||

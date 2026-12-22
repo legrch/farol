@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/fake"
@@ -18,17 +18,17 @@ type observerDouble struct {
 	calls     *calls
 	admission *fake.Admission
 
-	health, stopped *port.ConnectorHealth
-	polling         *port.ConnectorPolling
+	health, stopped *client.ConnectorHealth
+	polling         *client.ConnectorPolling
 	healthErr       error
 	stoppedErr      error
 	pollingErr      error
 	onStopped       func()
 	onPolling       func()
 
-	healthQuery     port.ConnectorHealthQuery
+	healthQuery     client.ConnectorHealthQuery
 	stoppedInstance string
-	pollingQuery    port.ConnectorPollingQuery
+	pollingQuery    client.ConnectorPollingQuery
 }
 
 func (o *observerDouble) step(format string, args ...any) {
@@ -40,7 +40,7 @@ func (o *observerDouble) step(format string, args ...any) {
 
 func millis(v uint64) *uint64 { return &v }
 
-func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q port.ConnectorHealthQuery) (*port.ConnectorHealth, error) {
+func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q client.ConnectorHealthQuery) (*client.ConnectorHealth, error) {
 	o.step("observe health %s", a.name)
 	o.healthQuery = q
 	if o.healthErr != nil {
@@ -49,10 +49,10 @@ func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q port.Connec
 	if o.health != nil {
 		return o.health, nil
 	}
-	return &port.ConnectorHealth{State: "recent_transport", Reason: "recent_poll_success", LocalReady: true, ObservedAtMillis: millis(10), ValidUntilMillis: millis(20),
+	return &client.ConnectorHealth{State: "recent_transport", Reason: "recent_poll_success", LocalReady: true, ObservedAtMillis: millis(10), ValidUntilMillis: millis(20),
 		LastPollSuccessMillis: millis(30), LastResponseAcceptedMillis: millis(40), NextRetryMillis: millis(50)}, nil
 }
-func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, expected string) (*port.ConnectorHealth, error) {
+func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, expected string) (*client.ConnectorHealth, error) {
 	o.step("observe stopped %s", a.name)
 	o.stoppedInstance = expected
 	if o.onStopped != nil {
@@ -64,9 +64,9 @@ func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, e
 	if o.stopped != nil {
 		return o.stopped, nil
 	}
-	return &port.ConnectorHealth{State: "stopped", Reason: "owner_stopped", ObservedAtMillis: millis(10), ValidUntilMillis: millis(20)}, nil
+	return &client.ConnectorHealth{State: "stopped", Reason: "owner_stopped", ObservedAtMillis: millis(10), ValidUntilMillis: millis(20)}, nil
 }
-func (o *observerDouble) ObservePolling(_ context.Context, a parts, q port.ConnectorPollingQuery) (*port.ConnectorPolling, error) {
+func (o *observerDouble) ObservePolling(_ context.Context, a parts, q client.ConnectorPollingQuery) (*client.ConnectorPolling, error) {
 	o.step("observe polling %s", a.name)
 	o.pollingQuery = q
 	if o.onPolling != nil {
@@ -78,7 +78,7 @@ func (o *observerDouble) ObservePolling(_ context.Context, a parts, q port.Conne
 	if o.polling != nil {
 		return o.polling, nil
 	}
-	return &port.ConnectorPolling{State: "recent", ObservedAtMillis: 7, Cycles: millis(1), Errors: millis(2), AgeSeconds: millis(3)}, nil
+	return &client.ConnectorPolling{State: "recent", ObservedAtMillis: 7, Cycles: millis(1), Errors: millis(2), AgeSeconds: millis(3)}, nil
 }
 
 func (h *harness) health(q HealthQuery) (*HealthResult, error) {

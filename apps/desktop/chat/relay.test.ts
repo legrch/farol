@@ -10,10 +10,7 @@ import type {
   Json,
   ComputerReadResponse,
 } from "../bridge/wire";
-import {
-  canonicalJson,
-  CodexNativeToolRegistry,
-} from "../../../src/apps/desktop/codex-native-tool-registry";
+import { canonicalJson, CodexNativeToolRegistry } from "../provider/registry";
 import type { CodexCallerRelayReceipt } from "../../../src/pkg/caller-relay/protocol";
 
 // Real registry -> selected adapter -> actual typed bridge; controlled Go

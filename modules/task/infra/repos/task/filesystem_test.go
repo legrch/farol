@@ -11,7 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
@@ -25,10 +26,11 @@ type filesystemMemory struct {
 	data                             []byte
 	uncertain, failBefore, failAfter bool
 	unreadable                       bool
-	writes                           int
+	reads, writes                    int
 }
 
 func (m *filesystemMemory) Read() ([]byte, bool, error) {
+	m.reads++
 	if m.unreadable {
 		return nil, true, task.ErrUnknown
 	}
@@ -208,7 +210,7 @@ func TestFilesystemLogicFinalAndParentACKSurviveLostACK(t *testing.T) {
 	if op, err := reconnected.Lookup(filesystemCtx, "create"); err != nil || op.Receipt.Result != "final" {
 		t.Fatal(err)
 	}
-	if err := reconnected.Invalidate(filesystemCtx, port.Snapshot{Task: next}); !errors.Is(err, task.ErrUnknown) {
+	if err := reconnected.Invalidate(filesystemCtx, repo.Snapshot{Task: next}); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal(err)
 	}
 	// Parent delivery is a separate intention and acknowledgement.
@@ -369,7 +371,7 @@ func TestFilesystemLogicUnknownMarkerMissingAndClose(t *testing.T) {
 
 type filesystemAuthority struct{ binding task.Binding }
 
-func (a filesystemAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (a filesystemAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, nil
 }
 func (filesystemAuthority) Recheck(context.Context, task.Binding) error      { return nil }
@@ -380,37 +382,37 @@ type filesystemProvider struct{ ref task.Reference }
 func (filesystemProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true}, nil
 }
-func (p filesystemProvider) Dispatch(_ context.Context, _ port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p filesystemProvider) Dispatch(_ context.Context, _ client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if err := progress(p.ref); err != nil {
 		return task.Receipt{}, err
 	}
 	return task.Receipt{State: task.Known, Reference: p.ref, Lifecycle: task.Running}, nil
 }
-func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (port.Observation, error) {
-	return port.Observation{Reference: p.ref, Lifecycle: task.Completed, Result: "final"}, nil
+func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
+	return client.Observation{Reference: p.ref, Lifecycle: task.Completed, Result: "final"}, nil
 }
 func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	o, _ := New(j, "task")
-	r, _ := o.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
+	r, _ := o.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
 	binding := filesystemBinding(task.Codex)
-	s, err := tasksvc.NewOwned(r, filesystemAuthority{binding}, map[task.Provider]port.Provider{task.Codex: filesystemProvider{filesystemReference(task.Codex, "create")}}, nil, intent.Fingerprint, providerclient.NewProgress)
+	s, err := tasksvc.NewOwned(r, filesystemAuthority{binding}, map[task.Provider]client.Provider{task.Codex: filesystemProvider{filesystemReference(task.Codex, "create")}}, nil, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
+	_, err = s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var active bool
-	if err := r.WithCurrent(filesystemCtx, func(b *port.CurrentBinding) error { active = b != nil; return nil }); err != nil || !active {
+	if err := r.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { active = b != nil; return nil }); err != nil || !active {
 		t.Fatal("selected owner did not publish")
 	}
 	result, err := s.Result(filesystemCtx, tasksvc.ResultQuery{TaskID: "task"})
 	if err != nil || !result.Retained || result.Text != "final" {
 		t.Fatalf("result: %+v %v", result, err)
 	}
-	if err := r.WithCurrent(filesystemCtx, func(b *port.CurrentBinding) error { active = b != nil; return nil }); err != nil || active {
+	if err := r.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { active = b != nil; return nil }); err != nil || active {
 		t.Fatal("terminal result did not close owner")
 	}
 }

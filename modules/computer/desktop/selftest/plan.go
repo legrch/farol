@@ -3,7 +3,9 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -48,7 +50,7 @@ func (s Steps) Unavailable() error {
 }
 
 // CreateScratch implements selftestsvc.Steps.
-func (s Steps) CreateScratch(ctx context.Context, run *selftestsvc.Run, operation, workspace string) (*port.SelfTestOutcome, error) {
+func (s Steps) CreateScratch(ctx context.Context, run *selftestsvc.Run, operation, workspace string) (*client.SelfTestOutcome, error) {
 	out, err := s.connector.owner().CreateScratch(ctx, run, operation, workspace, s.publication)
 	if err != nil {
 		return nil, s.connector.Bridge.Failure(err)
@@ -56,7 +58,7 @@ func (s Steps) CreateScratch(ctx context.Context, run *selftestsvc.Run, operatio
 	if out == nil {
 		return nil, nil
 	}
-	outcome := &port.SelfTestOutcome{OperationID: out.OperationID, Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt != nil}
+	outcome := &client.SelfTestOutcome{OperationID: out.OperationID, Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt != nil}
 	if out.Failure != nil {
 		outcome.FailureCode = out.Failure.Code
 	}
@@ -64,7 +66,7 @@ func (s Steps) CreateScratch(ctx context.Context, run *selftestsvc.Run, operatio
 }
 
 // Mutate implements selftestsvc.Steps.
-func (s Steps) Mutate(ctx context.Context, run *selftestsvc.Run, operation, call string, edit bool) (*port.SelfTestOutcome, error) {
+func (s Steps) Mutate(ctx context.Context, run *selftestsvc.Run, operation, call string, edit bool) (*client.SelfTestOutcome, error) {
 	out, err := s.connector.MutateFixture(ctx, run, operation, call, edit)
 	if err != nil {
 		return nil, s.connector.Bridge.Failure(err)
@@ -73,7 +75,7 @@ func (s Steps) Mutate(ctx context.Context, run *selftestsvc.Run, operation, call
 }
 
 // Observe implements selftestsvc.Steps.
-func (s Steps) Observe(ctx context.Context, operation, workspace, path string) (*port.SelfTestOutcome, error) {
+func (s Steps) Observe(ctx context.Context, operation, workspace, path string) (*client.SelfTestOutcome, error) {
 	out, err := mutationct.ConnectorObserve(s.connector.Mutations().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.connector.Slot, OperationID: operation,
 		Request: mutationct.AppConnectorObservation(mutationct.ConnectorObservation{WorkspaceID: workspace, RelativePath: path})}))
 	if err != nil {
@@ -83,7 +85,7 @@ func (s Steps) Observe(ctx context.Context, operation, workspace, path string) (
 }
 
 // Cleanup implements selftestsvc.Steps.
-func (s Steps) Cleanup(ctx context.Context, run *selftestsvc.Run) (*port.SelfTestOutcome, error) {
+func (s Steps) Cleanup(ctx context.Context, run *selftestsvc.Run) (*client.SelfTestOutcome, error) {
 	out, err := s.connector.owner().CleanupScratch(ctx, run, s.publication)
 	if err != nil {
 		return nil, s.connector.Bridge.Failure(err)
@@ -91,7 +93,7 @@ func (s Steps) Cleanup(ctx context.Context, run *selftestsvc.Run) (*port.SelfTes
 	if out == nil {
 		return nil, nil
 	}
-	outcome := &port.SelfTestOutcome{Phase: out.Phase, Publication: out.Publication}
+	outcome := &client.SelfTestOutcome{Phase: out.Phase, Publication: out.Publication}
 	if out.Failure != nil {
 		outcome.FailureCode = out.Failure.Code
 	}
@@ -114,7 +116,7 @@ func (s Steps) Shell(kind selftestsvc.ShellKind, workspace, operation, call, can
 func (s Steps) checks() Checker {
 	c := s.connector
 	return c.Bridge.Checks(Workspace{Execution: c.Slot.Execution, Native: c.Route().Native,
-		Select: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding, kind authority.Capability, catalogue bool) (*workspacect.Contract, error) {
+		Select: func(ctx context.Context, workspace store.Workspace, binding peer.TaskBinding, kind authority.Capability, catalogue bool) (*workspacect.Contract, error) {
 			route := c.Route()
 			if catalogue {
 				return route.Catalogue(ctx, workspace, binding)
@@ -124,9 +126,9 @@ func (s Steps) checks() Checker {
 }
 
 // Bound implements selftestsvc.Steps.
-func (s Steps) Bound(kind port.SelfTestCheckKind) bool { return s.checks().Bound(kind) }
+func (s Steps) Bound(kind client.SelfTestCheckKind) bool { return s.checks().Bound(kind) }
 
 // Check implements selftestsvc.Steps.
-func (s Steps) Check(ctx context.Context, request port.SelfTestCheckInput) (*port.SelfTestCheck, error) {
+func (s Steps) Check(ctx context.Context, request client.SelfTestCheckInput) (*client.SelfTestCheck, error) {
 	return s.checks().Check(ctx, request)
 }

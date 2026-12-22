@@ -7,13 +7,13 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-type ScratchFileCleanupAdmission = port.ScratchFileCleanupAdmission
+type ScratchFileCleanupAdmission = repo.ScratchFileCleanupAdmission
 
-var _ port.ScratchFileCleanupRepository = (*Repository)(nil)
+var _ repo.ScratchFileCleanupRepository = (*Repository)(nil)
 
 // fileCleanupParents is called under the same exclusive writer lock as cleanup IO.
 // Neither the supplied binding nor the presence of a name proves ownership.
@@ -97,7 +97,7 @@ func (r *Repository) AdmitScratchFileCleanup(ctx context.Context, state *domain.
 		if err = r.fileCleanupParents(binding); err != nil {
 			return out, err
 		}
-		return ScratchFileCleanupAdmission{Status: port.MutationExisting, Record: existing}, nil
+		return ScratchFileCleanupAdmission{Status: repo.MutationExisting, Record: existing}, nil
 	}
 	if err = r.ready(ctx); err != nil {
 		return out, err
@@ -106,7 +106,7 @@ func (r *Repository) AdmitScratchFileCleanup(ctx context.Context, state *domain.
 	if errors.Is(err, errExists) {
 		existing, _, err = r.loadScratchFileCleanup(key, binding)
 		if err == nil && existing != nil && ctx.Err() == nil && r.disk.check() == nil && r.fileCleanupParents(binding) == nil {
-			return ScratchFileCleanupAdmission{Status: port.MutationExisting, Record: existing}, nil
+			return ScratchFileCleanupAdmission{Status: repo.MutationExisting, Record: existing}, nil
 		}
 		r.fenced = true
 		return out, unknown()
@@ -120,7 +120,7 @@ func (r *Repository) AdmitScratchFileCleanup(ctx context.Context, state *domain.
 		r.fenced = true
 		return out, unknown()
 	}
-	return ScratchFileCleanupAdmission{Status: port.MutationAdmitted, Record: observed}, nil
+	return ScratchFileCleanupAdmission{Status: repo.MutationAdmitted, Record: observed}, nil
 }
 
 // LoadScratchFileCleanup is observation only; it never dispatches or repairs work.

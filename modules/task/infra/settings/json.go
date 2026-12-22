@@ -10,7 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 const maxBytes = 1 << 20
@@ -21,8 +22,8 @@ var errInvalid = errors.New("invalid Task current settings JSON")
 
 type JSONDecoder struct{}
 
-func (JSONDecoder) Decode(raw []byte) (port.TaskCurrentSettingsFacts, error) {
-	var empty port.TaskCurrentSettingsFacts
+func (JSONDecoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) {
+	var empty client.TaskCurrentSettingsFacts
 	if len(raw) > maxBytes || !utf8.Valid(raw) || !json.Valid(raw) || !pairedUnicode(raw) {
 		return empty, errInvalid
 	}
@@ -101,7 +102,7 @@ func readValue(d *json.Decoder, depth int, nodes *int) (any, error) {
 
 // Normalize decimal coefficients/exponents without expanding large exponents or
 // rounding through a float. This also keeps 1, 1.0 and 1e0 equal as JSON values.
-func number(n json.Number) port.TaskSettingsNumber {
+func number(n json.Number) task.SettingsNumber {
 	s := string(n)
 	sign := ""
 	if strings.HasPrefix(s, "-") {
@@ -123,7 +124,7 @@ func number(n json.Number) port.TaskSettingsNumber {
 	}
 	trimmed := strings.TrimRight(s, "0")
 	exponent.Add(exponent, big.NewInt(int64(len(s)-len(trimmed))))
-	return port.TaskSettingsNumber(sign + trimmed + "e" + exponent.String())
+	return task.SettingsNumber(sign + trimmed + "e" + exponent.String())
 }
 
 func value(v any) any {

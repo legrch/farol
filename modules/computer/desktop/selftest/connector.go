@@ -3,7 +3,10 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -18,7 +21,7 @@ import (
 // the self-test reads. Two values are equal exactly when they are the same
 // connector incarnation.
 type Attachment interface {
-	port.Slot
+	capability.Slot
 	// Present, Guarded and Attached report a slot at all, its publication
 	// guard and its execution route.
 	Present() bool
@@ -28,10 +31,10 @@ type Attachment interface {
 
 // Route is the slot's execution route as the workspace checks use it.
 type Route struct {
-	Native port.Workspace
+	Native store.Workspace
 	// Contract and Catalogue select one check's contract over workspace.
-	Contract  func(context.Context, port.Workspace, port.TaskBinding, authority.Capability) (*workspacect.Contract, error)
-	Catalogue func(context.Context, port.Workspace, port.TaskBinding) (*workspacect.Contract, error)
+	Contract  func(context.Context, store.Workspace, peer.TaskBinding, authority.Capability) (*workspacect.Contract, error)
+	Catalogue func(context.Context, store.Workspace, peer.TaskBinding) (*workspacect.Contract, error)
 }
 
 // Connector is the self-test over one connector slot of one root. Each
@@ -52,7 +55,7 @@ type Connector struct {
 	Mutations func() *mutationsvc.Connector
 	Processes func() *processsvc.Connector
 	// Launch is the trusted shell selection, nil when none was composed.
-	Launch func() port.ShellSelection
+	Launch func() capability.ShellSelection
 	Route  func() Route
 	Bridge Bridge
 }
@@ -83,7 +86,7 @@ func (c Connector) guarded(publication domain.Publication) bool {
 // requested publication's settings authority, the repository and the slot's
 // steps.
 func (c Connector) opening(owner Owner, workspace, operation string, publication domain.Publication) selftestsvc.OpenExecutionCommand {
-	repo, _ := owner.Repository.(port.SelfTestRepository)
+	repo, _ := owner.Repository.(repoport.SelfTestRepository)
 	return selftestsvc.OpenExecutionCommand{OperationID: operation, Workspace: workspace, Generation: publication.Generation,
 		Ready: c.joined() && c.guarded(publication),
 		Owner: c.Identity(), Valid: desktop.ValidID,
@@ -142,12 +145,12 @@ func (c Connector) Reserved(workspace, operation string, publication domain.Publ
 }
 
 // Markers lists the workspace's markers under the slot's read lease.
-func (c Connector) Markers(ctx context.Context, workspace string) ([]port.SelfTestMarkerHistoryEntry, error) {
+func (c Connector) Markers(ctx context.Context, workspace string) ([]repoport.SelfTestMarkerHistoryEntry, error) {
 	if !c.joined() || !c.present() {
 		return nil, invalid()
 	}
 	owner := c.owner()
-	repo, _ := owner.Repository.(port.SelfTestMarkerHistoryRepository)
+	repo, _ := owner.Repository.(repoport.SelfTestMarkerHistoryRepository)
 	out, err := owner.Service.ListMarkers(ctx, selftestsvc.ListMarkersQuery{Workspace: workspace, Repository: repo, Access: c.access()})
 	if err != nil {
 		return nil, err
@@ -156,12 +159,12 @@ func (c Connector) Markers(ctx context.Context, workspace string) ([]port.SelfTe
 }
 
 // History lists the workspace's durable parents under the slot's read lease.
-func (c Connector) History(ctx context.Context, workspace string) ([]port.SelfTestHistoryEntry, error) {
+func (c Connector) History(ctx context.Context, workspace string) ([]repoport.SelfTestHistoryEntry, error) {
 	if !c.joined() || !c.present() {
 		return nil, invalid()
 	}
 	owner := c.owner()
-	repo, _ := owner.Repository.(port.SelfTestHistoryRepository)
+	repo, _ := owner.Repository.(repoport.SelfTestHistoryRepository)
 	out, err := owner.Service.ListHistory(ctx, selftestsvc.ListHistoryQuery{Workspace: workspace, Repository: repo, Access: c.access()})
 	if err != nil {
 		return nil, err
@@ -175,7 +178,7 @@ func (c Connector) Observe(ctx context.Context, binding state.SelfTestBinding) (
 		return selftestsvc.Report{Status: "unknown"}, invalid()
 	}
 	owner := c.owner()
-	repo, _ := owner.Repository.(port.SelfTestRepository)
+	repo, _ := owner.Repository.(repoport.SelfTestRepository)
 	out, err := owner.Service.ObserveParent(ctx, selftestsvc.ObserveParentQuery{Binding: binding, Repository: repo, Access: c.access()})
 	return out.Report, err
 }
@@ -198,8 +201,8 @@ func (c Connector) access() selftestsvc.HistoryAccess {
 // Operations is the slot's self-test operations for the desktop methods.
 func (c Connector) Operations() *Slot {
 	return &Slot{Markers: c.Markers, History: c.History, Select: c.Select, Reserved: c.Reserved, Observe: c.Observe,
-		MarkerRepository: func() port.SelfTestMarkerRepository {
-			repo, _ := c.owner().Repository.(port.SelfTestMarkerRepository)
+		MarkerRepository: func() repoport.SelfTestMarkerRepository {
+			repo, _ := c.owner().Repository.(repoport.SelfTestMarkerRepository)
 			return repo
 		},
 		Owner: func() selftestsvc.Owner {

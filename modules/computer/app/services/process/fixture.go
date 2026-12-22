@@ -1,13 +1,13 @@
 package process
 
-import "github.com/legrch/farol/modules/computer/app/port"
+import "github.com/legrch/farol/modules/computer/app/ports/capability"
 
 // Fixture is a test seam: it builds an Attempt in a given state, and Inspect
 // and Edit read and change one, so composition tests can stage ledger
 // records without the engine. Production never constructs it. A nil channel
 // stays nil.
 type Fixture struct {
-	Owner                                       port.Slot
+	Owner                                       capability.Slot
 	Generation                                  uint64
 	Origin                                      ConnectorReservationScope
 	Service                                     *Service

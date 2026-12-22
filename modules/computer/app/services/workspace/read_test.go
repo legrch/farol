@@ -2,7 +2,7 @@ package workspace
 
 import (
 	"context"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"slices"
 	"testing"
 
@@ -63,7 +63,7 @@ type capturedBinding struct {
 	value *[]byte
 }
 
-func (c capturedBinding) BindReadDiagnostic(r port.ReadRequest, value []byte) (string, error) {
+func (c capturedBinding) BindReadDiagnostic(r store.ReadRequest, value []byte) (string, error) {
 	*c.value = append([]byte(nil), value...)
 	return c.native.BindReadDiagnostic(r, value)
 }

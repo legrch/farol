@@ -7,7 +7,8 @@ import (
 	"math"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -54,9 +55,9 @@ type Repository struct{ owner *owner }
 type owner struct {
 	mu                       sync.Mutex
 	profile                  string
-	root                     port.JournalRoot
+	root                     journal.Root
 	predecessor              *record
-	expectedScope            port.JournalScope
+	expectedScope            journal.Scope
 	limits                   Limits
 	disk                     storage
 	current                  record
@@ -66,7 +67,7 @@ type owner struct {
 	lastFailure              error
 }
 
-var _ port.Journal = (*Repository)(nil)
+var _ repo.Journal = (*Repository)(nil)
 
 // storage is adapter-private for failure-window tests. Production always uses
 // the native implementation and its permanent root claim; callers cannot inject
@@ -91,12 +92,12 @@ func New(ctx context.Context, root Root, limits Limits) (*Repository, error) {
 	}
 	return newOwner(root.ProfileID, limits, d, root.identity()), nil
 }
-func newOwner(profile string, limits Limits, d storage, root port.JournalRoot) *Repository {
+func newOwner(profile string, limits Limits, d storage, root journal.Root) *Repository {
 	return &Repository{owner: &owner{profile: profile, limits: limits, disk: d, root: root}}
 }
 func validLimits(l Limits) bool { return l.Bytes > 0 && l.Bytes < math.MaxInt && l.Records > 0 }
 
-func (r *Repository) OpenFresh(ctx context.Context, scope port.JournalScope) (*port.JournalHead, error) {
+func (r *Repository) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.JournalHead, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}
@@ -116,7 +117,7 @@ func (r *Repository) OpenFresh(ctx context.Context, scope port.JournalScope) (*p
 		}
 		incarnations = append(append([]string{}, s.predecessor.Incarnations...), scope.BackendGeneration)
 	}
-	initial := record{Version: 3, Root: s.root, Scope: scope, Incarnations: incarnations, Writes: []port.JournalWrite{}}
+	initial := record{Version: 3, Root: s.root, Scope: scope, Incarnations: incarnations, Writes: []repo.JournalWrite{}}
 	raw, err := encode(initial, s.limits)
 	if err != nil {
 		return nil, s.reject(Invalid, false)
@@ -138,12 +139,12 @@ func (r *Repository) OpenFresh(ctx context.Context, scope port.JournalScope) (*p
 	}
 	s.current, s.digest, s.opened = initial, sha256.Sum256(raw), true
 	s.predecessor = nil
-	return &port.JournalHead{Scope: scope, Root: s.root}, nil
+	return &repo.JournalHead{Scope: scope, Root: s.root}, nil
 }
 
 // Commit never replays a known or uncertain write. Scope, revision, canonical
 // metadata and exact queue semantics are checked before native publication.
-func (r *Repository) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (r *Repository) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}
@@ -164,7 +165,7 @@ func (r *Repository) Commit(ctx context.Context, w port.JournalWrite) (*port.Jou
 		return nil, s.reject(Unavailable, false)
 	}
 	candidate := s.current
-	candidate.Writes = append(append([]port.JournalWrite(nil), s.current.Writes...), w)
+	candidate.Writes = append(append([]repo.JournalWrite(nil), s.current.Writes...), w)
 	raw, err := encode(candidate, s.limits)
 	if err != nil {
 		return nil, s.reject(Refused, false)
@@ -180,7 +181,7 @@ func (r *Repository) Commit(ctx context.Context, w port.JournalWrite) (*port.Jou
 		return nil, s.reject(Unknown, true)
 	}
 	s.current, s.digest = candidate, sha256.Sum256(raw)
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 func (s *owner) checkContext(ctx context.Context) error {

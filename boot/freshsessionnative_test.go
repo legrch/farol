@@ -16,7 +16,8 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -54,12 +55,12 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 			t.Fatal(err)
 		}
 		defer journal.Close()
-		scope := processsvc.ConnectorReservationScope{Host: computerport.ConnectorHost{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
+		scope := processsvc.ConnectorReservationScope{Host: computerrepo.ConnectorHost{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
 		reservation, err := journal.ConnectorProcessReservation(scope)
 		if err != nil {
 			t.Fatal(err)
 		}
-		intent := processsvc.Intent{OperationID: "interrupted-shell-write", Binding: computerport.TaskBinding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processsvc.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
+		intent := processsvc.Intent{OperationID: "interrupted-shell-write", Binding: computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processsvc.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
 		receipt, err := reservation.Reserve(context.Background(), intent)
 		if err != nil || receipt == nil || receipt.Status != processsvc.Reserved {
 			t.Fatal("old write reservation missing", err)

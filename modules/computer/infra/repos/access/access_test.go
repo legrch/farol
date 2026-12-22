@@ -11,7 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -29,11 +31,11 @@ func (a nativePublicationApproval) WithCurrent(ctx context.Context, inspect func
 }
 
 type nativePublicationTask struct {
-	binding port.TaskBinding
+	binding peer.TaskBinding
 	gate    sync.Mutex
 }
 
-func (a *nativePublicationTask) WithCurrent(_ context.Context, inspect func(*port.TaskBinding) error) error {
+func (a *nativePublicationTask) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
 	a.gate.Lock()
 	defer a.gate.Unlock()
 	b := a.binding
@@ -42,16 +44,16 @@ func (a *nativePublicationTask) WithCurrent(_ context.Context, inspect func(*por
 
 type nativePublicationRecords struct{ record *mutation.State }
 
-func (j *nativePublicationRecords) Admit(_ context.Context, s *mutation.State) (port.MutationAdmission, error) {
-	status := port.MutationAdmitted
+func (j *nativePublicationRecords) Admit(_ context.Context, s *mutation.State) (repo.MutationAdmission, error) {
+	status := repo.MutationAdmitted
 	if j.record != nil {
-		status = port.MutationExisting
+		status = repo.MutationExisting
 	} else {
 		c := s.Clone()
 		j.record = &c
 	}
 	c := j.record.Clone()
-	return port.MutationAdmission{Status: status, Record: &c}, nil
+	return repo.MutationAdmission{Status: status, Record: &c}, nil
 }
 func (j *nativePublicationRecords) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.record == nil {
@@ -78,7 +80,7 @@ type nativePublicationBoundary struct {
 	waitBeforeNext bool
 }
 
-func (n *nativePublicationBoundary) Mutate(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
+func (n *nativePublicationBoundary) Mutate(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
 	n.calls++
 	guard := r.WithPublication
 	r.WithPublication = func(ctx context.Context, publish func() error) error {
@@ -145,7 +147,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					}
 				} else {
 					p := admit(t, f)
-					binding := port.TaskBinding{Identity: p.Grant.Identity, ParticipantID: p.ParticipantID, TurnID: "turn"}
+					binding := peer.TaskBinding{Identity: p.Grant.Identity, ParticipantID: p.ParticipantID, TurnID: "turn"}
 					issuer, err := execution.New(f.store, &nativePublicationTask{binding: binding}, f.clock, execution.Ceiling{Participant: *p, Approval: f.approval})
 					if err != nil {
 						t.Fatal(err)

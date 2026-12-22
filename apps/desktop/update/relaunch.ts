@@ -1,7 +1,7 @@
 import type {
   InstalledUpdateRelaunchOptions,
   waitForInstalledUpdateRelaunch,
-} from "../../../src/apps/desktop/installed-update-runtime";
+} from "./runtime";
 
 // The installed-update relaunch observation that main hands the startup fence:
 // the wait over the launch arguments, with the physical copier an update uses

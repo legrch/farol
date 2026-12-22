@@ -50,3 +50,21 @@ func TestHistoryMapsRetainedAncestorsAndClassifiesRefusals(t *testing.T) {
 	}
 	refused("unknown key", err, string(handoff.Refused))
 }
+
+func TestHistoryRefusesTypedNilReaderLikeAMissingOne(t *testing.T) {
+	var missing *handoff.HistoryReader
+	history, ctx := conversation.NewHistory(missing), context.Background()
+	page, listErr := history.List(ctx, 0)
+	result, readErr := history.Read(ctx, conversation.HistoryKey{BackendGeneration: "backend", OperationID: "operation"})
+	f := newRetainedFixture(t)
+	handle, continueErr := f.facade.ContinueRetainedAuthorized(ctx, history, "conversation", f.input, retainedGuard)
+	if page != nil || result != nil || handle != nil {
+		t.Fatal("typed nil reader answered")
+	}
+	for name, err := range map[string]error{"list": listErr, "read": readErr, "continue": continueErr} {
+		var failure *conversation.Failure
+		if !errors.As(err, &failure) || failure.Code != string(handoff.Refused) || failure.Source != "chat-history" {
+			t.Fatal(name, err)
+		}
+	}
+}

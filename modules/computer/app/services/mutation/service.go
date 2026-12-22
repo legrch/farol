@@ -15,6 +15,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -24,11 +28,11 @@ type Service struct {
 	owner       *ownerAuthority
 	gate        Gate
 	clock       port.Clock
-	repository  port.MutationRepository
-	native      port.MutableWorkspace
-	digester    port.MutationDigester
+	repository  repo.MutationRepository
+	native      store.MutableWorkspace
+	digester    client.MutationDigester
 	operationID string
-	selected    port.TaskBinding
+	selected    peer.TaskBinding
 	deadline    time.Time
 	pending     bool
 	binding     *state.Binding
@@ -42,7 +46,7 @@ func New() *Service { return &Service{} }
 
 // NewForExecution captures a trusted, already selected ordinary lease. It does
 // not mint authority, select an owner by request ID, or renew an existing lease.
-func NewForExecution(operationID string, lease Execution, repository port.MutationRepository, native port.MutableWorkspace, digester port.MutationDigester, gate Gate, clock port.Clock) (*Service, error) {
+func NewForExecution(operationID string, lease Execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*Service, error) {
 	if !state.Identifier(operationID, 160) || lease == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
 		return nil, invalid()
 	}
@@ -92,18 +96,18 @@ func identity(r CheckQuery) state.Identity {
 func (s *Service) matches(r CheckQuery) bool {
 	return s != nil && s.lease != nil && r.OperationID == s.operationID && r.OwnerID == s.selected.OwnerID && r.SessionID == s.selected.SessionID && r.TaskID == s.selected.TaskID && r.TaskEpoch == s.selected.TaskEpoch && r.ParticipantID == s.selected.ParticipantID && r.TurnID == s.selected.TurnID
 }
-func sameDescriptor(a, b port.MutationDescriptor) bool {
+func sameDescriptor(a, b store.MutationDescriptor) bool {
 	return a.FilePolicy == b.FilePolicy && a.WorkspaceID == b.WorkspaceID && a.Root == b.Root && a.ApprovedRoot == b.ApprovedRoot && slices.Equal(a.DeniedPaths, b.DeniedPaths) && slices.Equal(a.WriteDeniedPaths, b.WriteDeniedPaths)
 }
 
 // current validates under the selected owners and retains their locks through
 // the callback. Only one workspace-parent mkdir, final file publication or value
 // disclosure runs inside it; preparation/staging and journal IO stay outside. Exclusions bind.
-func (s *Service) current(ctx context.Context, workspaceID, path string, expected *port.MutationDescriptor, disclose func() error) (port.MutationDescriptor, error) {
+func (s *Service) current(ctx context.Context, workspaceID, path string, expected *store.MutationDescriptor, disclose func() error) (store.MutationDescriptor, error) {
 	if s.owner != nil {
 		return s.owner.current(ctx, workspaceID, path, expected, disclose)
 	}
-	var descriptor port.MutationDescriptor
+	var descriptor store.MutationDescriptor
 	if ctx == nil || ctx.Err() != nil {
 		return descriptor, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
 	}
@@ -136,7 +140,7 @@ func (s *Service) current(ctx context.Context, workspaceID, path string, expecte
 		if err := authority.AuthorizeComputer(p, a, action, now); err != nil {
 			return reject(err)
 		}
-		descriptor = port.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
+		descriptor = store.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
 		depth := len(strings.Split(strings.TrimPrefix(scope.Root, "/"), "/"))
 		if scope.Root == "/" {
 			depth = 0

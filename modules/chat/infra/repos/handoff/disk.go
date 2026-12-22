@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -40,7 +40,7 @@ type disk struct {
 	batch func(*os.File, int) ([]string, error)
 }
 
-func qualified(s unix.Stat_t, r port.JournalRoot) bool {
+func qualified(s unix.Stat_t, r journal.Root) bool {
 	return descriptor.Private(s, unix.S_IFDIR, 0700, r.OwnerUID) && uint64(s.Dev) == r.Device && uint64(s.Ino) == r.Inode && r.Device != 0 && r.Inode != 0
 }
 func openDisk(ctx context.Context, roots Roots) (storage, error) {

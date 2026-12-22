@@ -3,7 +3,7 @@ import type {
   TaskHistoryRequest,
   TaskHistoryResult,
   TaskHistoryHost,
-} from "../port/codex-task-history";
+} from "../port/history";
 
 const object = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" && !Array.isArray(value)

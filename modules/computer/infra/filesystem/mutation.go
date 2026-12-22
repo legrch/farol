@@ -7,10 +7,13 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
+
+var errIdentity = errors.New("invalid identity")
 
 // Mutable is an independent native producer. Its private syscall seam exists
 // only for hermetic package tests; production always selects the platform adapter.
@@ -47,7 +50,7 @@ func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy,
 	return &Mutable{home: trustedHome, filePolicy: selected, fs: nativeMutationFS(), protected: protected}, nil
 }
 
-var _ port.MutableWorkspace = (*Mutable)(nil)
+var _ store.MutableWorkspace = (*Mutable)(nil)
 
 type fileVersion struct {
 	dev, ino           uint64
@@ -138,7 +141,7 @@ func (w *mutationWalk) check() error {
 	}
 	return nil
 }
-func (m *Mutable) root(d port.MutationDescriptor) (*mutationWalk, int, error) {
+func (m *Mutable) root(d store.MutationDescriptor) (*mutationWalk, int, error) {
 	parts, err := components(d.Root, true, false)
 	if err != nil {
 		return nil, -1, err
@@ -154,11 +157,11 @@ func (m *Mutable) root(d port.MutationDescriptor) (*mutationWalk, int, error) {
 	}
 	parse := func(s string) (uint64, error) {
 		if len(s) == 0 || len(s) > 20 {
-			return 0, errors.New("invalid identity")
+			return 0, errIdentity
 		}
 		for _, r := range s {
 			if r < '0' || r > '9' {
-				return 0, errors.New("invalid identity")
+				return 0, errIdentity
 			}
 		}
 		return strconv.ParseUint(s, 10, 64)
@@ -198,7 +201,7 @@ func (m *Mutable) root(d port.MutationDescriptor) (*mutationWalk, int, error) {
 	}
 	return walk, fd, nil
 }
-func checkMutation(ctx context.Context, request port.MutationRequest, walk *mutationWalk) error {
+func checkMutation(ctx context.Context, request store.MutationRequest, walk *mutationWalk) error {
 	if ctx == nil || ctx.Err() != nil {
 		return refusal("WORKSPACE_MUTATION_CANCELLED")
 	}
@@ -214,7 +217,7 @@ func checkMutation(ctx context.Context, request port.MutationRequest, walk *muta
 	return walk.check()
 }
 
-func checkScratchMutationCustody(request port.MutationRequest) error {
+func checkScratchMutationCustody(request store.MutationRequest) error {
 	if request.ScratchParent == nil {
 		return nil
 	}
@@ -237,9 +240,9 @@ func expectedHash(op mutation.Operation) *string {
 	}
 	return nil
 }
-func (m *Mutable) policy(d port.MutationDescriptor, path string) error {
+func (m *Mutable) policy(d store.MutationDescriptor, path string) error {
 	denied := append(append([]string{}, d.DeniedPaths...), d.WriteDeniedPaths...)
-	p, err := (&Workspace{homeDirectory: m.home, filePolicy: m.filePolicy}).parsePolicy(port.Descriptor{FilePolicy: d.FilePolicy, Root: d.Root, DeniedPaths: denied})
+	p, err := (&Workspace{homeDirectory: m.home, filePolicy: m.filePolicy}).parsePolicy(store.Descriptor{FilePolicy: d.FilePolicy, Root: d.Root, DeniedPaths: denied})
 	if err != nil {
 		return err
 	}

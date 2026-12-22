@@ -7,8 +7,9 @@ import (
 	"errors"
 	"io"
 
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
@@ -21,12 +22,13 @@ import (
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
@@ -44,6 +46,7 @@ import (
 	"github.com/legrch/farol/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
+	slotnative "github.com/legrch/farol/modules/release/infra/native/slot"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/profile"
@@ -85,25 +88,31 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 }
 
 // commandTable registers every command, serve included, by its exact first
-// argument. An entry with another stream signature is a plain forwarding
-// function that passes the same values on; no stream is wrapped.
+// argument. A one-shot command is named by its module and built by its root in
+// boot/container when it runs, so registering builds no graph. An entry with
+// another stream signature is a plain forwarding function that passes the same
+// values on; no stream is wrapped.
 func commandTable() (cli.Table, error) {
+	slot := func() slotcommand.Dependencies[*slotnative.Publisher] { return container.ReleaseSlot(BuildID) }
+	recovery := func() recoverycommand.Dependencies { return container.ChatRecovery(BuildID) }
+	preservation := func() recoverycommand.Dependencies { return container.ChatPreservation(BuildID) }
+	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
 	return cli.NewTable(
-		launcher.New(releaseLauncher()),
-		updatercommand.NewClosed(releaseClosedHelper()),
-		updatercommand.NewLive(releaseLiveHelper()),
-		recoverycommand.NewDiscover(chatRecovery()),
-		recoverycommand.NewObserve(chatRecovery()),
-		recoverycommand.NewPreserve(chatRecovery()),
-		slotcommand.New(releaseSlot()),
-		recoverycommand.NewPrepare(chatRecovery()),
-		recoverycommand.NewInspect(chatRecovery()),
-		recoverycommand.NewInspectPrepared(chatRecovery()),
-		recoverycommand.NewPrepareInstalled(chatRecovery()),
-		inspectioncommand.NewState(chatInspection()),
-		inspectioncommand.NewTerminated(chatInspection()),
-		inspectioncommand.NewTerminal(chatInspection()),
-		installcommand.New(releaseInstall()),
+		cli.Defer(launcher.New, container.ReleaseLauncher),
+		cli.Defer(updatercommand.NewClosed, container.ReleaseClosedHelper),
+		cli.Defer(updatercommand.NewLive, container.ReleaseLiveHelper),
+		cli.Defer(recoverycommand.NewDiscover, preservation),
+		cli.Defer(recoverycommand.NewObserve, preservation),
+		cli.Defer(recoverycommand.NewPreserve, preservation),
+		cli.Defer(slotcommand.New, slot),
+		cli.Defer(recoverycommand.NewPrepare, recovery),
+		cli.Defer(recoverycommand.NewInspect, recovery),
+		cli.Defer(recoverycommand.NewInspectPrepared, recovery),
+		cli.Defer(recoverycommand.NewPrepareInstalled, recovery),
+		cli.Defer(inspectioncommand.NewState, inspection),
+		cli.Defer(inspectioncommand.NewTerminated, inspection),
+		cli.Defer(inspectioncommand.NewTerminal, inspection),
+		cli.Defer(installcommand.New, container.ReleaseInstall),
 		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Serve: serve}),
 	)
 }
@@ -199,7 +208,7 @@ func (r *NativeRuntime) compose(ctx context.Context, launch launchcommand.Launch
 	if _, _, err := r.profile.Roots(); err != nil {
 		return err
 	}
-	scope := chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
+	scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
 	err = r.composeChat(ctx, lifetime, launch, chat, scope, peer, r.fresh.StoreMode(launch.StoreMode))
 	if err != nil {
@@ -236,7 +245,7 @@ func (r *NativeRuntime) composeComputer(lifetime context.Context, launch launchc
 	if err != nil {
 		return nil, err
 	}
-	r.connector, err = newComputerConnector(lifetime, r.ingress, journal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerport.ConnectorTransport, error) {
+	r.connector, err = newComputerConnector(lifetime, r.ingress, journal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
 		listener, err := desktop.StartConnector(ctx, binding, methods)
 		return connectordesktop.NewListener(listener), err
 	}, r.store, r.store)
@@ -305,7 +314,7 @@ func (r *NativeRuntime) release() error {
 // order retirement and a fresh-session close share, and returns Chat's clean
 // retirement. The order spans Task, Computer and Chat, so it stays with the
 // runtime lifetime. The first failed step ends it.
-func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.CleanRetirement, error) {
+func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	// Task's original selected read/client and every read handler must be
 	// joined before Chat retirement can snapshot or publish any receipt.
 	if err := r.closeCodexRead(); err != nil {

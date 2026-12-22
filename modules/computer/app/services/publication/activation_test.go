@@ -8,18 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // Pure concurrency doubles; no filesystem, approval, journal or live admission.
 type activationCurrent struct{ calls int }
 
-func (c *activationCurrent) WithCurrent(_ context.Context, inspect func(*port.TaskBinding) error) error {
+func (c *activationCurrent) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
 	c.calls++
-	return inspect(&port.TaskBinding{})
+	return inspect(&peer.TaskBinding{})
 }
 
-func admission(t *testing.T, s *Service, fence uint64, current port.CurrentTaskAdmission) port.CurrentTaskAdmission {
+func admission(t *testing.T, s *Service, fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
 	t.Helper()
 	out, err := s.Admission(context.Background(), AdmissionQuery{Fence: fence, Current: current})
 	if err != nil {
@@ -46,7 +46,7 @@ func TestActivationNeverRevivesAnOldLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := admission(t, g, first, current)
-	inspect := func(*port.TaskBinding) error { return nil }
+	inspect := func(*peer.TaskBinding) error { return nil }
 	if old.WithCurrent(context.Background(), inspect) == nil {
 		t.Fatal("inactive route admitted")
 	}
@@ -111,7 +111,7 @@ func TestActivationSerializesWithdrawalWithCurrentDisclosure(t *testing.T) {
 	go func() {
 		defer wait.Done()
 		defer close(withdone)
-		_ = a.WithCurrent(context.Background(), func(*port.TaskBinding) error { entered <- mutexHeld(&h.fence); <-release; return nil })
+		_ = a.WithCurrent(context.Background(), func(*peer.TaskBinding) error { entered <- mutexHeld(&h.fence); <-release; return nil })
 	}()
 	if held := <-entered; !held {
 		close(release)
@@ -141,7 +141,7 @@ func TestActivationSerializesWithdrawalWithCurrentDisclosure(t *testing.T) {
 	<-withdone
 	<-deactivated
 	wait.Wait()
-	if a.WithCurrent(context.Background(), func(*port.TaskBinding) error { return nil }) == nil {
+	if a.WithCurrent(context.Background(), func(*peer.TaskBinding) error { return nil }) == nil {
 		t.Fatal("withdrawn route disclosed")
 	}
 }
@@ -156,21 +156,21 @@ func TestActivationExhaustionAndInvalidCallbacksFailClosed(t *testing.T) {
 		t.Fatal("exhausted activation")
 	}
 	var a *activated
-	if a.WithCurrent(context.Background(), func(*port.TaskBinding) error { return nil }) == nil {
+	if a.WithCurrent(context.Background(), func(*peer.TaskBinding) error { return nil }) == nil {
 		t.Fatal("nil gate")
 	}
 	fence, _ := newHarness(t).svc.withdraw()
 	h := newHarness(t)
 	_, _ = h.svc.withdraw()
 	_ = activate(h.svc, fence)
-	ok := func(*port.TaskBinding) error { return nil }
+	ok := func(*peer.TaskBinding) error { return nil }
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	var none context.Context
 	for name, c := range map[string]struct {
-		a       port.CurrentTaskAdmission
+		a       peer.CurrentTaskAdmission
 		ctx     context.Context
-		inspect func(*port.TaskBinding) error
+		inspect func(*peer.TaskBinding) error
 	}{
 		"current": {admission(t, h.svc, fence, nil), context.Background(), ok},
 		"context": {admission(t, h.svc, fence, new(activationCurrent)), none, ok},

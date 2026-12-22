@@ -13,8 +13,10 @@ import (
 	"testing/iotest"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/transport/cli"
 )
 
@@ -248,14 +250,14 @@ func TestTerminalRecordsTheObservationAndRepliesOneLine(t *testing.T) {
 					t.Errorf("deadline %v, want %v", deadline, started.Add(2*time.Second))
 				}
 				digest := strings.Repeat("ab", 32)
-				if c.Profile != (port.RecoveryProfile{ProfileID: "profile", Root: "/private/tmp/terminal-only", Device: 1, Inode: 9007199254740993}) ||
-					c.Observation != (port.TerminalObservation{HandoffID: "handoff", ReceiptDigest: digest, AckDigest: digest, BackendGeneration: "generation", HostLifetimeID: "host", ChildLaunchID: "child", Signal: "SIGKILL", Forced: true}) {
+				if c.Profile != (recovery.RecoveryProfile{ProfileID: "profile", Root: "/private/tmp/terminal-only", Device: 1, Inode: 9007199254740993}) ||
+					c.Observation != (capability.TerminalObservation{HandoffID: "handoff", ReceiptDigest: digest, AckDigest: digest, BackendGeneration: "generation", HostLifetimeID: "host", ChildLaunchID: "child", Signal: "SIGKILL", Forced: true}) {
 					t.Errorf("crossed record %+v", c)
 				}
 				if kind == "refused" {
 					return nil, errors.New("refused")
 				}
-				replied = c.Acknowledge(port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "r", AckDigest: "a"})
+				replied = c.Acknowledge(store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "r", AckDigest: "a"})
 				if replied != nil {
 					return nil, replied
 				}
@@ -330,7 +332,7 @@ func TestTerminalConfirmationOverARealPipe(t *testing.T) {
 					}
 					host.Close()
 				}()
-				if err := c.Acknowledge(port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "r", AckDigest: "a"}); err != nil {
+				if err := c.Acknowledge(store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "r", AckDigest: "a"}); err != nil {
 					return nil, err
 				}
 				return &inspection.RecordResult{}, nil

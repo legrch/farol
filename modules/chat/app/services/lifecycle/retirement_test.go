@@ -6,7 +6,12 @@ import (
 	"math"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
+	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -19,16 +24,16 @@ type retirementJournal struct {
 	retireCalls int
 	retireFault string
 	retireHook  func()
-	retirement  port.RetirementWrite
+	retirement  journal.RetirementWrite
 }
 
-func (j *retirementJournal) Retire(_ context.Context, w port.RetirementWrite) (*port.RetirementReceipt, error) {
+func (j *retirementJournal) Retire(_ context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	j.retireCalls++
-	j.retirement = port.CopyRetirement(w)
+	j.retirement = journal.CopyRetirement(w)
 	if j.retireHook != nil {
 		j.retireHook()
 	}
-	r := &port.RetirementReceipt{Write: port.CopyRetirement(w), PublicationDigest: [32]byte{1}}
+	r := &journal.RetirementReceipt{Write: journal.CopyRetirement(w), PublicationDigest: [32]byte{1}}
 	switch j.retireFault {
 	case "error":
 		return nil, errors.New("fixture lost retirement reply")
@@ -51,7 +56,7 @@ func (j *retirementJournal) Retire(_ context.Context, w port.RetirementWrite) (*
 func retiringOwner(t *testing.T) (*Service, *retirementJournal, *browserFixture) {
 	t.Helper()
 	j, b := &retirementJournal{}, &browserFixture{}
-	s, err := New(context.Background(), port.JournalScope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: 1024})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +73,10 @@ func cleanCancelled(t *testing.T, s *Service, n string) *Handle {
 	return h
 }
 
-func receiptOf(t *testing.T, proof port.CleanRetirement) port.RetirementReceipt {
+func receiptOf(t *testing.T, proof repo.CleanRetirement) journal.RetirementReceipt {
 	t.Helper()
-	var r port.RetirementReceipt
-	if err := proof.WithRetirement(context.Background(), func(value *port.RetirementReceipt) error { r = *value; return nil }); err != nil {
+	var r journal.RetirementReceipt
+	if err := proof.WithRetirement(context.Background(), func(value *journal.RetirementReceipt) error { r = *value; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	return r
@@ -161,7 +166,7 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	s, _, browser = retiringOwner(t)
 	h = admit(t, s, "1")
 	b = prepared(t, s, h)
-	browser.sendHook = func(port.SendRequest) {
+	browser.sendHook = func(client.SendRequest) {
 		if err := freezeOn(s, context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -222,7 +227,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 
 	s, j, _ = retiringOwner(t)
 	h = admit(t, s, "1")
-	j.hook = func(port.JournalWrite) {
+	j.hook = func(repo.JournalWrite) {
 		if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Busy) {
 			t.Fatal("pending owner retired", err)
 		}
@@ -323,12 +328,12 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			if boundary == "unguarded-verification" {
 				c, err = createOn(s, ctx, input("1"))
 			} else {
-				c, err = promoteAuthorized(ctx, s, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
+				c, err = promoteAuthorized(ctx, s, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
 					if boundary == "before-final-guard" {
 						freeze()
 					}
 					called := false
-					err := current.WithCurrent(ctx, func(port.TurnBinding) error { called = true; return nil })
+					err := current.WithCurrent(ctx, func(turn.TurnBinding) error { called = true; return nil })
 					if boundary == "before-final-guard" {
 						if err != Frozen || called {
 							t.Fatal("frozen dispatch capability admitted callback", err)
@@ -350,7 +355,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 				t.Fatal(err)
 			}
 			if boundary == "unguarded-verification" || boundary == "guarded-verification" {
-				browser.verifyHook = func(*port.SendVerification) { freeze() }
+				browser.verifyHook = func(*domainbrowser.SendVerification) { freeze() }
 			}
 			if err := c.Send(ctx, 100); err != nil {
 				t.Fatal("known pre-Send freeze failed to settle", err)
@@ -373,8 +378,8 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 // evidence of native durability, child termination or restart permission.
 type durableResultFixture struct {
 	resultFixture
-	publication   port.ResultPublication
-	stored        port.RetainRequest
+	publication   journal.ResultPublication
+	stored        storeport.RetainRequest
 	reads, fences int
 	readFault     string
 	readHook      func()
@@ -398,10 +403,10 @@ func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *tes
 	}
 }
 
-func publicationFixture() port.ResultPublication {
-	return port.ResultPublication{Version: 1, Root: port.JournalRoot{Device: 11, Inode: 23, OwnerUID: 501}, StorageRoot: port.JournalRoot{Device: 11, Inode: 24, OwnerUID: 501}, Digest: [32]byte{5}, EncodedBytes: 1024}
+func publicationFixture() journal.ResultPublication {
+	return journal.ResultPublication{Version: 1, Root: journal.Root{Device: 11, Inode: 23, OwnerUID: 501}, StorageRoot: journal.Root{Device: 11, Inode: 24, OwnerUID: 501}, Digest: [32]byte{5}, EncodedBytes: 1024}
 }
-func (d *durableResultFixture) Retain(ctx context.Context, r port.RetainRequest) (*port.RetainReceipt, error) {
+func (d *durableResultFixture) Retain(ctx context.Context, r storeport.RetainRequest) (*storeport.RetainReceipt, error) {
 	d.stored = r
 	d.stored.Payload = append([]byte(nil), r.Payload...)
 	receipt, err := d.resultFixture.Retain(ctx, r)
@@ -410,7 +415,7 @@ func (d *durableResultFixture) Retain(ctx context.Context, r port.RetainRequest)
 	}
 	return receipt, err
 }
-func (d *durableResultFixture) Read(_ context.Context, r port.ResultRead) (*port.RetainRequest, error) {
+func (d *durableResultFixture) Read(_ context.Context, r storeport.ResultRead) (*storeport.RetainRequest, error) {
 	d.reads++
 	if d.readHook != nil {
 		d.readHook()
@@ -446,7 +451,7 @@ func (d *durableResultFixture) Fence(context.Context) error {
 func durableConversationOwner(t *testing.T) (*Service, *conversationBrowser, *retirementJournal, *durableResultFixture) {
 	t.Helper()
 	b, j, r := &conversationBrowser{}, &retirementJournal{}, &durableResultFixture{publication: publicationFixture()}
-	s, err := New(context.Background(), port.JournalScope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +468,7 @@ func TestDurablePublicationJoinsOriginalTerminalJournalAndRetirement(t *testing.
 			if write.Entry.ResultPublication != store.publication {
 				t.Fatal("terminal lost exact publication")
 			}
-		} else if write.Entry.ResultPublication != (port.ResultPublication{}) {
+		} else if write.Entry.ResultPublication != (journal.ResultPublication{}) {
 			t.Fatal("publication attached to nonterminal transition")
 		}
 	}
@@ -495,7 +500,7 @@ func TestDurablePublicationMissingCrossedOrLateReplyStaysUnknown(t *testing.T) {
 			defer cancel()
 			switch fault {
 			case "zero":
-				store.publication = port.ResultPublication{}
+				store.publication = journal.ResultPublication{}
 			case "root":
 				store.publication.Root.Inode++
 			case "digest":
@@ -503,11 +508,11 @@ func TestDurablePublicationMissingCrossedOrLateReplyStaysUnknown(t *testing.T) {
 			case "version":
 				store.publication.Version++
 			case "size":
-				store.publication.EncodedBytes = port.MaxResultRecordBytes + 1
+				store.publication.EncodedBytes = journal.MaxResultRecordBytes + 1
 			case "lost":
 				store.fault = "error"
 			case "late":
-				store.hook = func(port.RetainRequest) { cancel() }
+				store.hook = func(storeport.RetainRequest) { cancel() }
 			}
 			writes := j.count()
 			if err := c.Observe(ctx, 100); !errors.Is(err, Unsettled) {
@@ -569,7 +574,7 @@ func TestDurableBytesWithoutKnownTerminalJournalNeverBecomeRetirement(t *testing
 }
 
 func TestRetirerBuildsAndRetiresOneFreshOwner(t *testing.T) {
-	scope := port.JournalScope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}
+	scope := journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}
 	if origin, err := (Retirer{}).Retire(context.Background(), scope, nil, &retirementJournal{}); err != Invalid || origin != nil {
 		t.Fatalf("missing gate = %v, %v", origin, err)
 	}
@@ -600,7 +605,7 @@ func TestFreezeAdmissionsReportsAnUnsettledOwner(t *testing.T) {
 
 // retired keeps the operation's value shape for the cases and holds its
 // contract: a refusal has no result, anything else has a retirement.
-func retired(s *Service, ctx context.Context) (port.CleanRetirement, error) {
+func retired(s *Service, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx, RetireCommand{})
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")

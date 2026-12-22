@@ -14,6 +14,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -274,13 +275,13 @@ type resumableJournalFixture struct {
 	withdrawErr error
 }
 
-func (j *resumableJournalFixture) ResumeConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
-	var out port.ConnectorPublication
+func (j *resumableJournalFixture) ResumeConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
+	var out computerrepo.ConnectorPublication
 	err := j.WithSnapshot(ctx, in.Participant.ParticipantID, func(v port.AccessSnapshot) error {
 		if v.Participant == nil || v.Approval == nil {
 			return errors.New("fixture participant not live")
 		}
-		out = port.ConnectorPublication{Revision: j.revision, Participant: v.Participant.Clone(), Approval: v.Approval.Clone()}
+		out = computerrepo.ConnectorPublication{Revision: j.revision, Participant: v.Participant.Clone(), Approval: v.Approval.Clone()}
 		return nil
 	})
 	return out, err
@@ -532,11 +533,11 @@ func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, insp
 	}
 	return j.resumableJournalFixture.WithSnapshot(ctx, id, inspect)
 }
-func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
+func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
 	j.log = append(j.log, "resume")
 	return j.resumableJournalFixture.ResumeConnector(ctx, in)
 }
-func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
+func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
 	j.log = append(j.log, "publish")
 	return j.resumableJournalFixture.PublishConnector(ctx, in)
 }

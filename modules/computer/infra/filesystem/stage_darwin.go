@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -18,7 +19,7 @@ import (
 // separately qualified Computer descriptor. The caller owns that descriptor,
 // the admitted operation, the stage gate, and terminal persistence. Private
 // candidates and ambiguous outcomes are preserved; there is no retry or undo.
-func (m *Mutable) CreateStagedScratch(ctx context.Context, r port.MutationRequest, stageFD int, stage port.Root) (receipt *port.MutationReceipt, err error) {
+func (m *Mutable) CreateStagedScratch(ctx context.Context, r store.MutationRequest, stageFD int, stage port.Root) (receipt *store.MutationReceipt, err error) {
 	op, ok := r.Operation.(mutation.Scratch)
 	if m == nil || m.fs == nil || !ok || mutation.ValidateNative(op) != nil || stageFD < 0 || !mutation.Identifier(r.Workspace.WorkspaceID, 160) || op.Binding.Root != r.Workspace.Root || r.Workspace.Root != r.Workspace.ApprovedRoot.Path || op.Binding.RootIdentity != (mutation.DirectoryIdentity{Device: r.Workspace.ApprovedRoot.Device, Inode: r.Workspace.ApprovedRoot.Inode}) {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
@@ -77,7 +78,7 @@ func (m *Mutable) CreateStagedScratch(ctx context.Context, r port.MutationReques
 	if unix.Fstat(child, &created) != nil || created.Mode&unix.S_IFMT != unix.S_IFDIR || created.Mode&07777 != 0700 || created.Uid != m.fs.uid() || created.Ino == 0 || unix.Fstatat(stageFD, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || created.Dev != named.Dev || created.Ino != named.Ino {
 		return nil, mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
-	receipt = &port.MutationReceipt{Operation: string(mutation.ScratchKind), RelativePath: op.Path(), Directory: mutation.DirectoryIdentity{Device: strconv.FormatUint(uint64(created.Dev), 10), Inode: strconv.FormatUint(created.Ino, 10)}}
+	receipt = &store.MutationReceipt{Operation: string(mutation.ScratchKind), RelativePath: op.Path(), Directory: mutation.DirectoryIdentity{Device: strconv.FormatUint(uint64(created.Dev), 10), Inode: strconv.FormatUint(created.Ino, 10)}}
 	dup, err := unix.FcntlInt(uintptr(child), unix.F_DUPFD_CLOEXEC, 0)
 	if err != nil {
 		return receipt, err

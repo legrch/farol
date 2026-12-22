@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
 // The positional ports carry exactly the operation's value, and no value of any
@@ -29,10 +29,10 @@ func TestOpenedOwnerAnswersTheRecoveryPortsFromTheOperations(t *testing.T) {
 	}
 	crossed := *p
 	crossed.HandoffID = "handoff-2"
-	if digest, err := owner.Acknowledge(ctx, port.HandoffACK{Publication: crossed}); digest != ([32]byte{}) || err != Refused {
+	if digest, err := owner.Acknowledge(ctx, handoff.ACK{Publication: crossed}); digest != ([32]byte{}) || err != Refused {
 		t.Fatal("a crossed ACK returned a digest", digest, err)
 	}
-	if digest, err := owner.Acknowledge(ctx, port.HandoffACK{Publication: *p}); err != nil || digest != m.head.Digest || m.head.Record.Stage != port.HandoffAcknowledged {
+	if digest, err := owner.Acknowledge(ctx, handoff.ACK{Publication: *p}); err != nil || digest != m.head.Digest || m.head.Record.Stage != handoff.Acknowledged {
 		t.Fatal("the ACK head digest was not returned", digest, err)
 	}
 }

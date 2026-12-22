@@ -4,15 +4,15 @@ import (
 	"encoding/json"
 	"testing"
 
-	port "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
 )
 
-func pinnedLease() port.Lease {
-	return port.Lease{Identity: port.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 11}, BackendGeneration: "backend", SlotOrdinal: 3, SlotGeneration: 12}
+func pinnedLease() bridge.Lease {
+	return bridge.Lease{Identity: bridge.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 11}, BackendGeneration: "backend", SlotOrdinal: 3, SlotGeneration: 12}
 }
 
-func pinnedBinding() port.Binding {
-	return port.Binding{ProviderState: "bound", Lease: pinnedLease(), ViewID: "view", ViewGeneration: 13, DocumentGeneration: 14, ConversationID: "conversation"}
+func pinnedBinding() bridge.Binding {
+	return bridge.Binding{ProviderState: "bound", Lease: pinnedLease(), ViewID: "view", ViewGeneration: 13, DocumentGeneration: 14, ConversationID: "conversation"}
 }
 
 func TestBindingMappingKeepsEveryField(t *testing.T) {

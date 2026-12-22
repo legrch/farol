@@ -7,7 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // CPU fixtures reuse the existing history authority, chain and durable-result
@@ -20,7 +23,7 @@ func TestHistoryPredecessorCapturesExactCompletionWithOneLease(t *testing.T) {
 		t.Fatal("missing predecessor", err)
 	}
 	c := results.value.Conversation
-	want := port.HistoryPredecessorView{Binding: results.value.Binding, ResultID: results.value.Result.ID,
+	want := capability.HistoryPredecessorView{Binding: results.value.Binding, ResultID: results.value.Result.ID,
 		ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID,
 		Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, CurrentScope: authority.scope}
 	// The witness owns a value projection and retains no payload/store. Later
@@ -29,7 +32,7 @@ func TestHistoryPredecessorCapturesExactCompletionWithOneLease(t *testing.T) {
 	results.value.Payload = []byte("replacement payload")
 	for range 2 {
 		calls := 0
-		if err := p.WithCurrent(ctx, func(v port.HistoryPredecessorView) error {
+		if err := p.WithCurrent(ctx, func(v capability.HistoryPredecessorView) error {
 			calls++
 			if v != want {
 				t.Fatal("crossed original/current projection", v)
@@ -46,7 +49,7 @@ func TestHistoryPredecessorCapturesExactCompletionWithOneLease(t *testing.T) {
 	if raw, err := json.Marshal(p); err != nil || string(raw) != "{}" {
 		t.Fatal("opaque witness exposed state/payload", string(raw), err)
 	}
-	if err := next.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error { return nil }); err != nil {
+	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal("read witness consumed execution proof", err)
 	}
 }
@@ -79,14 +82,14 @@ func TestHistoryPredecessorInvalidEmptyAndMissingRefuse(t *testing.T) {
 }
 
 func TestHistoryPredecessorRejectsCrossedTailBeforeResultIO(t *testing.T) {
-	for name, mutate := range map[string]func(*port.HistoryMatch){
-		"anchor":         func(v *port.HistoryMatch) { v.Anchor.HeadDigest[0]++ },
-		"owner":          func(v *port.HistoryMatch) { v.Turn.Binding.OwnerID = "other" },
-		"CID":            func(v *port.HistoryMatch) { v.Turn.Snapshot.Binding.Document.ConversationID = "other" },
-		"origin":         func(v *port.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
-		"unacknowledged": func(v *port.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
-		"unreleased":     func(v *port.HistoryMatch) { v.Turn.ReleasedRevision = 0 },
-		"publication":    func(v *port.HistoryMatch) { v.Turn.ResultPublication = port.ResultPublication{} },
+	for name, mutate := range map[string]func(*repo.HistoryMatch){
+		"anchor":         func(v *repo.HistoryMatch) { v.Anchor.HeadDigest[0]++ },
+		"owner":          func(v *repo.HistoryMatch) { v.Turn.Binding.OwnerID = "other" },
+		"CID":            func(v *repo.HistoryMatch) { v.Turn.Snapshot.Binding.Document.ConversationID = "other" },
+		"origin":         func(v *repo.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
+		"unacknowledged": func(v *repo.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
+		"unreleased":     func(v *repo.HistoryMatch) { v.Turn.ReleasedRevision = 0 },
+		"publication":    func(v *repo.HistoryMatch) { v.Turn.ResultPublication = journal.ResultPublication{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, store, _, results, _ := historyFixture(t)
@@ -98,9 +101,9 @@ func TestHistoryPredecessorRejectsCrossedTailBeforeResultIO(t *testing.T) {
 	}
 }
 
-type predecessorUnknownStore struct{ port.HandoffHistoryStore }
+type predecessorUnknownStore struct{ repo.HandoffHistoryStore }
 
-func (predecessorUnknownStore) HistoryTail(context.Context, port.HistoryAnchor, string, string) (*port.HistoryMatch, error) {
+func (predecessorUnknownStore) HistoryTail(context.Context, repo.HistoryAnchor, string, string) (*repo.HistoryMatch, error) {
 	return nil, Unknown
 }
 
@@ -130,7 +133,7 @@ func TestHistoryPredecessorSharesReadCorruptionChecks(t *testing.T) {
 			case "reply":
 				results.value.Conversation.ProviderReplyID = ""
 			case "generic":
-				results.value.Conversation = port.RetainedConversation{}
+				results.value.Conversation = conversation.Retained{}
 			case "incomplete":
 				results.value.Conversation.Complete = false
 			case "evidence":
@@ -230,7 +233,7 @@ func TestHistoryPredecessorOldWitnessCannotRevive(t *testing.T) {
 				r.origin.owner.guard = &historyWaitGate{inner: r.origin.owner.guard, at: 1, revoke: func() { a.revision++ }}
 			}
 			calls, writes := 0, store.calls
-			if err := p.WithCurrent(context.Background(), func(port.HistoryPredecessorView) error { calls++; return nil }); err == nil || calls != 0 {
+			if err := p.WithCurrent(context.Background(), func(capability.HistoryPredecessorView) error { calls++; return nil }); err == nil || calls != 0 {
 				t.Fatal("old witness revived", calls, err)
 			}
 			if a.admissions != 1 || store.tails != 1 || results.reads != 1 || store.calls != writes {
@@ -252,7 +255,7 @@ func TestHistoryPredecessorCallbackErrorsAndLateWithdrawal(t *testing.T) {
 			defer cancel()
 			callbackErr := errors.New("consumer refused")
 			calls := 0
-			err = p.WithCurrent(ctx, func(port.HistoryPredecessorView) error {
+			err = p.WithCurrent(ctx, func(capability.HistoryPredecessorView) error {
 				calls++
 				// Deterministic fault injection only; real callbacks cannot
 				// reenter owners or change authority while holding these gates.
@@ -290,7 +293,7 @@ func TestHistoryPredecessorCallbackErrorsAndLateWithdrawal(t *testing.T) {
 
 func TestHistoryPredecessorZeroOrInvalidCallHasNoAuthority(t *testing.T) {
 	calls := 0
-	inspect := func(port.HistoryPredecessorView) error { calls++; return nil }
+	inspect := func(capability.HistoryPredecessorView) error { calls++; return nil }
 	for _, p := range []*historyPredecessor{nil, {}} {
 		if err := p.WithCurrent(context.Background(), inspect); err == nil {
 			t.Fatal("zero proof admitted")
@@ -320,14 +323,14 @@ func TestHistoryPredecessorZeroOrInvalidCallHasNoAuthority(t *testing.T) {
 // Probes both gate ownership and malformed callback delivery without timing
 // sleeps. The production authority remains the existing consumer-owned port.
 type predecessorLeaseProbe struct {
-	inner                   port.HistoryReadLease
+	inner                   capability.HistoryReadLease
 	handoff, reader         *trackingGate
 	calls, skipAt, repeatAt int
 	swallowCrossedAt        int
 	t                       *testing.T
 }
 
-func (l *predecessorLeaseProbe) WithCurrent(ctx context.Context, inspect func(port.HistoryReadScope) error) error {
+func (l *predecessorLeaseProbe) WithCurrent(ctx context.Context, inspect func(capability.HistoryReadScope) error) error {
 	if !l.handoff.inside {
 		l.t.Fatal("reader gate acquired before handoff gate")
 	}
@@ -337,7 +340,7 @@ func (l *predecessorLeaseProbe) WithCurrent(ctx context.Context, inspect func(po
 	if l.calls == l.skipAt {
 		return nil
 	}
-	return l.inner.WithCurrent(ctx, func(scope port.HistoryReadScope) error {
+	return l.inner.WithCurrent(ctx, func(scope capability.HistoryReadScope) error {
 		if l.calls == l.swallowCrossedAt {
 			scope.OwnerID = "crossed"
 			_ = inspect(scope)
@@ -374,7 +377,7 @@ func TestHistoryPredecessorCallbackRunsOnceUnderOrderedGates(t *testing.T) {
 			}
 			p.lease = probe
 			calls := 0
-			err = p.WithCurrent(context.Background(), func(port.HistoryPredecessorView) error {
+			err = p.WithCurrent(context.Background(), func(capability.HistoryPredecessorView) error {
 				calls++
 				if !handoff.inside || !reader.inside {
 					t.Fatal("callback escaped owner gates")

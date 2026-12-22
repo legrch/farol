@@ -5,7 +5,13 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
+)
+
+var (
+	errAccountUnconfirmed = errors.New("read_intent_account_unconfirmed")
+	errRevokeUnconfirmed  = errors.New("read_intent_account_revoke_unconfirmed")
 )
 
 // Approval is an explicit owner confirmation of one retained account
@@ -23,7 +29,7 @@ type Approved struct{ ApprovalID, PrincipalKey string }
 type ApproveCommand struct {
 	OperationID string
 	Invalid     bool
-	Receipt     port.IntentReceipt
+	Receipt     peer.IntentReceipt
 	Approval    Approval
 }
 
@@ -38,26 +44,26 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	defer s.deps.Effects.Unlock()
 	in := cmd.Approval
 	if ctx == nil || ctx.Err() != nil || cmd.Invalid || in.ConfirmedPrincipalKey != in.PrincipalKey {
-		return nil, port.IntentRefusal("read_intent_account_invalid")
+		return nil, intentdomain.Refusal("read_intent_account_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)
 	if err != nil {
 		return nil, err
 	}
 	if c.withdrawn || c.accountRevoked {
-		return nil, port.IntentRefusal("read_intent_account_retired")
+		return nil, intentdomain.Refusal("read_intent_account_retired")
 	}
 	if c.accountReceipt != nil {
 		if c.accountInput == nil || *c.accountInput != in {
-			return nil, port.IntentRefusal("read_intent_account_conflict")
+			return nil, intentdomain.Refusal("read_intent_account_conflict")
 		}
 		return &ApproveResult{Approved: *c.accountReceipt}, nil
 	}
 	if c.promoted != nil || c.account != nil {
-		return nil, port.IntentRefusal("read_intent_account_already_selected")
+		return nil, intentdomain.Refusal("read_intent_account_already_selected")
 	}
 	if !s.deps.Root.Active(c.fence) {
-		return nil, port.IntentRefusal("read_intent_authority_withdrawn")
+		return nil, intentdomain.Refusal("read_intent_authority_withdrawn")
 	}
 	account, err := c.owner.Account(s.approvals)
 	if err != nil {
@@ -74,7 +80,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	expires, _ := strconv.ParseUint(in.ExpiresAtMillis, 10, 64)
 	// A known policy refusal precedes grant creation. The claim stays consumed:
 	// it does not authorize automatic retry.
-	if err = account.Approve(ctx, id, 0, port.IntentObservation{State: in.State, Source: in.Source, PrincipalKey: in.PrincipalKey, ObservedAtMillis: observed, ExpiresAtMillis: expires}); err != nil {
+	if err = account.Approve(ctx, id, 0, peer.IntentObservation{State: in.State, Source: in.Source, PrincipalKey: in.PrincipalKey, ObservedAtMillis: observed, ExpiresAtMillis: expires}); err != nil {
 		return nil, err
 	}
 	c.account = account
@@ -83,7 +89,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	active := s.deps.Root.Active(c.fence)
 	if ctx.Err() != nil || !active {
 		s.deps.Root.Poison()
-		return nil, errors.New("read_intent_account_unconfirmed")
+		return nil, errAccountUnconfirmed
 	}
 	approved := Approved{ApprovalID: id, PrincipalKey: in.ConfirmedPrincipalKey}
 	retained := approved
@@ -95,7 +101,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 type RevokeCommand struct {
 	OperationID string
 	Invalid     bool
-	Receipt     port.IntentReceipt
+	Receipt     peer.IntentReceipt
 	ApprovalID  string
 }
 
@@ -108,14 +114,14 @@ func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult,
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if ctx == nil || ctx.Err() != nil || cmd.Invalid {
-		return nil, port.IntentRefusal("read_intent_account_invalid")
+		return nil, intentdomain.Refusal("read_intent_account_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)
 	if err != nil {
 		return nil, err
 	}
 	if c.account == nil || c.accountReceipt == nil || c.accountReceipt.ApprovalID != cmd.ApprovalID {
-		return nil, port.IntentRefusal("read_intent_account_not_owned")
+		return nil, intentdomain.Refusal("read_intent_account_not_owned")
 	}
 	if c.accountRevoked {
 		return &RevokeResult{}, nil
@@ -127,7 +133,7 @@ func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult,
 	revision, err := c.account.Revoke(ctx, 1)
 	if err != nil || revision != 2 || ctx.Err() != nil {
 		s.deps.Root.Poison()
-		return nil, errors.New("read_intent_account_revoke_unconfirmed")
+		return nil, errRevokeUnconfirmed
 	}
 	c.accountRevoked = true
 	return &RevokeResult{}, nil

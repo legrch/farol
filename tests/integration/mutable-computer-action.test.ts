@@ -4,14 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { MutableWorkspace } from "../../src/modules/computer/app/port/mutable-workspace";
-import type { AuthorityRepository } from "../../src/modules/computer/app/port/authority-repository";
-import type { ComputerApprovalRepository } from "../../src/modules/computer/app/port/computer-approval-repository";
+import type { MutableWorkspace } from "../../src/modules/computer/app/port/mutable";
+import type { AuthorityRepository } from "../../src/modules/computer/app/port/authorities";
+import type { ComputerApprovalRepository } from "../../src/modules/computer/app/port/approvals";
 import type {
   StoredWorkspaceMutation,
   WorkspaceMutationDigester,
   WorkspaceMutationRepository,
-} from "../../src/modules/computer/app/port/workspace-mutation-repository";
+} from "../../src/modules/computer/app/port/mutations";
 import { RunMutableComputerAction } from "../../src/modules/computer/app/service/run-mutable-computer-action";
 import {
   createParticipantAuthority,
@@ -20,12 +20,12 @@ import {
   type ComputerApproval,
   type ParticipantAuthority,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { Sha256WorkspaceMutationDigester } from "../../src/modules/computer/infra/native/sha256-workspace-mutation-digester";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/readonly";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/in-memory-computer-approvals";
 import { InMemoryWorkspaceMutationRepository } from "../../src/modules/computer/infra/repo/in-memory-workspace-mutations";

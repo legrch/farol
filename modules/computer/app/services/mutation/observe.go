@@ -3,14 +3,15 @@ package mutation
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // ObserveQuery reads one connector mutation's result through the live slot.
 type ObserveQuery struct {
-	Slot        port.Slot
+	Slot        capability.Slot
 	OperationID string
 	Request     ConnectorObservation
 }
@@ -45,7 +46,7 @@ func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveRe
 		var service *ConnectorService
 		exists := false
 		var refused error
-		c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			original, exists = held.Attempt(operation)
 			switch {
 			case !exists:
@@ -83,7 +84,7 @@ func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveRe
 		if !exists {
 			appeared := false
 			checkErr := guard.WithMutationObservation(ctx, identity, request.WorkspaceID, request.RelativePath, func() error {
-				c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) { _, appeared = held.Attempt(operation) })
+				c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) { _, appeared = held.Attempt(operation) })
 				return nil
 			})
 			if checkErr != nil {
@@ -93,7 +94,7 @@ func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveRe
 				continue // Inspect the original retained owner outside both gates.
 			}
 		} else if settled(out, err) {
-			c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+			c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 				if current, _ := held.Attempt(operation); current == original {
 					held.Settle(operation, true)
 				}

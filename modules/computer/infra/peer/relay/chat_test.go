@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 func unavailable() error { return errors.New("unavailable") }
@@ -33,10 +33,10 @@ func TestSelectKeepsTheHandleIdentityAndRegistryRefusal(t *testing.T) {
 	}
 	again, _ := chat.Select("one")
 	second, _ := chat.Select("two")
-	if first.Conversation() != again.Conversation() || first.Conversation() == second.Conversation() || first.Conversation() != port.RelayConversation(handles["one"]) {
+	if first.Conversation() != again.Conversation() || first.Conversation() == second.Conversation() || first.Conversation() != peer.RelayConversation(handles["one"]) {
 		t.Fatal("identity is not the handle")
 	}
-	want := port.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}
+	want := peer.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}
 	if first.Binding() != want {
 		t.Fatal(first.Binding())
 	}

@@ -15,6 +15,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -26,7 +28,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type scratchCustodyCloseFailure struct{ port.ScratchDirectoryCustody }
+type scratchCustodyCloseFailure struct {
+	computerstore.ScratchDirectoryCustody
+}
 
 // The test injects a connector journal terminal after native file publication.
 // It exercises the real profile, journal, cleanup owner and filesystem, but
@@ -63,12 +67,12 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := port.Root{Path: workspace, Device: strconv.FormatUint(uint64(rootStat.Dev), 10), Inode: strconv.FormatUint(rootStat.Ino, 10)}
-	native, ok := viewMutations(runtime.mutations).dependencies.Native.(port.ScratchBoundMutableWorkspace)
+	native, ok := viewMutations(runtime.mutations).dependencies.Native.(computerstore.ScratchBoundMutableWorkspace)
 	if !ok {
 		t.Fatal("scratch native unavailable")
 	}
 	path := created.Scratch.Leaf + "/check.txt"
-	receipt, err := native.MutateScratch(context.Background(), port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: ws, Root: workspace, ApprovedRoot: root}, Operation: state.Write{RelativePath: path, Content: selfTestFileBefore}, ScratchDirectoryHold: runState(run).ScratchCustody, HoldScratchFile: true, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error { return fn() }}, cleanup.Binding())
+	receipt, err := native.MutateScratch(context.Background(), computerstore.MutationRequest{Workspace: computerstore.MutationDescriptor{WorkspaceID: ws, Root: workspace, ApprovedRoot: root}, Operation: state.Write{RelativePath: path, Content: selfTestFileBefore}, ScratchDirectoryHold: runState(run).ScratchCustody, HoldScratchFile: true, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error { return fn() }}, cleanup.Binding())
 	if err != nil || receipt == nil || receipt.ScratchFileHold == nil {
 		t.Fatal("file publication", receipt, err)
 	}
@@ -84,7 +88,7 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 		t.Fatal(err)
 	}
 	admission, err := viewMutations(runtime.mutations).dependencies.Repository.Admit(context.Background(), prepared)
-	if err != nil || admission.Status != port.MutationAdmitted {
+	if err != nil || admission.Status != computerrepo.MutationAdmitted {
 		t.Fatal("admit file", err)
 	}
 	terminal, err := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: path, Bytes: receipt.Bytes, AfterSHA256: receipt.AfterSHA256})
@@ -105,10 +109,10 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 	if err != nil || witness == nil {
 		t.Fatal("file witness", err)
 	}
-	if _, ok := viewMutations(runtime.mutations).dependencies.Native.(port.ScratchFileCleanupWorkspace); !ok {
+	if _, ok := viewMutations(runtime.mutations).dependencies.Native.(computerstore.ScratchFileCleanupWorkspace); !ok {
 		t.Fatalf("missing file cleanup port: %T", viewMutations(runtime.mutations).dependencies.Native)
 	}
-	if _, ok := viewMutations(runtime.mutations).dependencies.Repository.(port.ScratchFileCleanupRepository); !ok {
+	if _, ok := viewMutations(runtime.mutations).dependencies.Repository.(computerrepo.ScratchFileCleanupRepository); !ok {
 		t.Fatalf("missing file cleanup repository: %T", viewMutations(runtime.mutations).dependencies.Repository)
 	}
 	cleaned, err := viewMutations(runtime.mutations).cleanupSelfTestScratchForRun(context.Background(), run, publication)
@@ -391,7 +395,7 @@ func TestNativeScratchCleanupPersistsUnknownWhenCustodyCloseFails(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := viewMutations(runtime.mutations).dependencies.Repository.(port.ScratchCleanupRepository)
+	journal := viewMutations(runtime.mutations).dependencies.Repository.(computerrepo.ScratchCleanupRepository)
 	stored, err := journal.LoadScratchCleanup(context.Background(), prepared.Binding())
 	if err != nil || stored == nil || stored.Phase() != state.OutcomeUnknown {
 		t.Fatal("unknown not retained in journal", stored, err)
@@ -495,7 +499,7 @@ func TestNativeScratchRunRetainsFileWithoutCustodyProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, ok := viewMutations(runtime.mutations).dependencies.Repository.(port.ScratchCleanupRepository)
+	journal, ok := viewMutations(runtime.mutations).dependencies.Repository.(computerrepo.ScratchCleanupRepository)
 	if !ok {
 		t.Fatal("cleanup journal unavailable")
 	}

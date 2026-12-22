@@ -1,15 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { AuthorityRepository } from "../../app/port/authority-repository";
-import type { ComputerApprovalRepository } from "../../app/port/computer-approval-repository";
+import type { AuthorityRepository } from "../../app/port/authorities";
+import type { ComputerApprovalRepository } from "../../app/port/approvals";
 import type {
   ComputerApproval,
   ParticipantAuthority,
-} from "../../domain/execution-authority";
+} from "../../domain/authority";
 import {
   computerExecutionLease,
   reissueTaskGrant,
 } from "../../domain/task-grant-lifetime";
-import { COMPUTER_TASK_GRANT_LIFETIME_MS } from "../repo/owner-settings-computer-approval";
+import { COMPUTER_TASK_GRANT_LIFETIME_MS } from "../repo/settings";
 import {
   materializeReadonlyComputerLaunch,
   ReadonlyComputerLaunchContractSchema,

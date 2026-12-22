@@ -10,6 +10,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errFrameInvalid = errors.New("chat_frame_invalid")
+
 // Read-only intent observation. A queued/prepared not-dispatched handle can
 // still Send later, so this result never releases an external replay guard.
 func (s *Ingress) serveSubmission(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
@@ -57,7 +59,7 @@ func (s *Ingress) serveEvents(ctx context.Context, r desktop.Request) (*desktop.
 	frames := make([]wire.ChatFrame, 0, len(v))
 	for _, f := range v {
 		if ipc.ValidateJSON(f.JSON) != nil {
-			return nil, errors.New("chat_frame_invalid")
+			return nil, errFrameInvalid
 		}
 		frames = append(frames, wire.ChatFrame{Sequence: desktop.Decimal(f.Sequence), Kind: f.Type, Data: append(json.RawMessage(nil), f.JSON...)})
 	}

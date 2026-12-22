@@ -8,9 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
 	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
@@ -78,16 +83,16 @@ func (f *fixtureStorage) close() error {
 	return nil
 }
 
-var fixtureRoot = port.JournalRoot{Device: 11, Inode: 23, OwnerUID: 501}
+var fixtureRoot = journal.Root{Device: 11, Inode: 23, OwnerUID: 501}
 
-var scope = port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+var scope = journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 
 const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-func binding() port.TurnBinding {
-	return port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+func binding() turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
 }
-func admissionWrite(t *testing.T) port.JournalWrite {
+func admissionWrite(t *testing.T) repo.JournalWrite {
 	t.Helper()
 	b := binding()
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
@@ -95,7 +100,7 @@ func admissionWrite(t *testing.T) port.JournalWrite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return port.JournalWrite{Scope: scope, Revision: 1, Entry: port.JournalEntry{Binding: b, Kind: "admit", IntentDigest: digest, After: s}}
+	return repo.JournalWrite{Scope: scope, Revision: 1, Entry: repo.JournalEntry{Binding: b, Kind: "admit", IntentDigest: digest, After: s}}
 }
 func fresh(t *testing.T) (*Repository, *physicalFixture) {
 	t.Helper()
@@ -204,7 +209,7 @@ func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	q.Admit(identity(binding()), digest)
 	after, _ := q.Enqueue(identity(binding()))
-	next := port.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: port.JournalEntry{Binding: binding(), Kind: "enqueue", Before: w.Entry.After, After: after}}
+	next := repo.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: repo.JournalEntry{Binding: binding(), Kind: "enqueue", Before: w.Entry.After, After: after}}
 	if _, err := r.Commit(context.Background(), next); !errors.Is(err, Refused) || p.replaces != 1 {
 		t.Fatal("record budget evicted evidence", err)
 	}
@@ -276,7 +281,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 }
 func TestCodecCanonicalClosedMetadataAndNoBodyFields(t *testing.T) {
 	limits := Limits{Bytes: 1024 * 1024, Records: 256}
-	value := record{Version: 2, Root: fixtureRoot, Scope: scope, Incarnations: []string{scope.BackendGeneration}, Writes: []port.JournalWrite{admissionWrite(t)}}
+	value := record{Version: 2, Root: fixtureRoot, Scope: scope, Incarnations: []string{scope.BackendGeneration}, Writes: []repo.JournalWrite{admissionWrite(t)}}
 	raw, err := encode(value, limits)
 	if err != nil {
 		t.Fatal(err)
@@ -311,24 +316,26 @@ func TestCheapConstructorValidationPerformsNoNativeIO(t *testing.T) {
 // Browser/retention fixtures provide exact values only; no DOM/native IO occurs.
 type exactBrowser struct{}
 
-func (exactBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
-	return &port.PrepareResponse{Readiness: port.Ready, Binding: port.BrowserBinding{Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"}}, nil
+func (exactBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	return &client.PrepareResponse{Readiness: client.Ready, Binding: browser.Binding{Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"}}, nil
 }
-func (exactBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
-	return &port.SendResponse{Binding: r.Binding, Status: port.Submitted}, nil
+func (exactBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
+	return &client.SendResponse{Binding: r.Binding, Status: client.Submitted}, nil
 }
-func (exactBrowser) Observe(port.ObserveRequest) (*port.ObserveResponse, error) {
+func (exactBrowser) Observe(browser.ObserveRequest) (*browser.ObserveResponse, error) {
 	panic("unused fixture")
 }
-func (exactBrowser) Cancel(port.CancelRequest) (*port.CancelResponse, error) { panic("unused fixture") }
-func (exactBrowser) Dispose(port.DisposeRequest) (*port.DisposeResponse, error) {
+func (exactBrowser) Cancel(client.CancelRequest) (*client.CancelResponse, error) {
+	panic("unused fixture")
+}
+func (exactBrowser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) {
 	panic("unused fixture")
 }
 
 type exactResults struct{}
 
-func (exactResults) Retain(_ context.Context, r port.RetainRequest) (*port.RetainReceipt, error) {
-	return &port.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation}, nil
+func (exactResults) Retain(_ context.Context, r store.RetainRequest) (*store.RetainReceipt, error) {
+	return &store.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation}, nil
 }
 
 func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
@@ -383,21 +390,21 @@ func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
 	}
 	// Validation reads can NEVER make an old journal fresh, even when all known
 	// results have been acknowledged and slots released. Reopen requires qualified retirement.
-	if _, err = r.OpenFresh(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "next"}); !errors.Is(err, Refused) {
+	if _, err = r.OpenFresh(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "next"}); !errors.Is(err, Refused) {
 		t.Fatal("implicit recovery invented", err)
 	}
 }
 
 func TestMalformedTransitionsNeverPublishMetadata(t *testing.T) {
-	for _, mutate := range []func(*port.JournalWrite){
-		func(w *port.JournalWrite) { w.Revision = 2 },
-		func(w *port.JournalWrite) { w.PreviousRevision = 1 },
-		func(w *port.JournalWrite) { w.Entry.Kind = "unknown-kind" },
-		func(w *port.JournalWrite) { w.Entry.Effect = "eval" },
-		func(w *port.JournalWrite) { w.Entry.Closed = true },
-		func(w *port.JournalWrite) { w.Entry.CallID = "irrelevant" },
-		func(w *port.JournalWrite) { w.Entry.Binding.ParticipantID = "bad id" },
-		func(w *port.JournalWrite) { w.Entry.After.Phase = turn.Running },
+	for _, mutate := range []func(*repo.JournalWrite){
+		func(w *repo.JournalWrite) { w.Revision = 2 },
+		func(w *repo.JournalWrite) { w.PreviousRevision = 1 },
+		func(w *repo.JournalWrite) { w.Entry.Kind = "unknown-kind" },
+		func(w *repo.JournalWrite) { w.Entry.Effect = "eval" },
+		func(w *repo.JournalWrite) { w.Entry.Closed = true },
+		func(w *repo.JournalWrite) { w.Entry.CallID = "irrelevant" },
+		func(w *repo.JournalWrite) { w.Entry.Binding.ParticipantID = "bad id" },
+		func(w *repo.JournalWrite) { w.Entry.After.Phase = turn.Running },
 	} {
 		r, p := fresh(t)
 		w := admissionWrite(t)
@@ -420,7 +427,7 @@ func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
 	}
 }
 
-func admitOn(s *app.Service, ctx context.Context, b port.TurnBinding, digest string) (*app.Handle, error) {
+func admitOn(s *app.Service, ctx context.Context, b turn.TurnBinding, digest string) (*app.Handle, error) {
 	r, err := s.Admit(ctx, app.AdmitCommand{Binding: b, Digest: digest})
 	if r == nil {
 		return nil, err
@@ -460,7 +467,7 @@ func sendOn(s *app.Service, ctx context.Context, h *app.Handle, prompt string, d
 	return &r.Turn, err
 }
 
-func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	r, err := s.PrepareNext(ctx, app.PrepareNextCommand{DeadlineMillis: deadline})
 	if r == nil {
 		return nil, err
@@ -468,7 +475,7 @@ func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*port.Brow
 	return &r.Binding, err
 }
 
-func createOn(s *app.Service, ctx context.Context, input port.ConversationInput) (*app.Conversation, error) {
+func createOn(s *app.Service, ctx context.Context, input capability.ConversationInput) (*app.Conversation, error) {
 	r, err := s.CreateConversation(ctx, app.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -476,7 +483,7 @@ func createOn(s *app.Service, ctx context.Context, input port.ConversationInput)
 	return r.Conversation, err
 }
 
-func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, input port.ConversationInput) (*app.Conversation, error) {
+func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, input capability.ConversationInput) (*app.Conversation, error) {
 	r, err := s.FollowConversation(ctx, app.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err
@@ -484,7 +491,7 @@ func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, i
 	return r.Conversation, err
 }
 
-func promoteOn(s *app.Service, ctx context.Context, h *app.Handle, input port.ConversationInput) (*app.Conversation, error) {
+func promoteOn(s *app.Service, ctx context.Context, h *app.Handle, input capability.ConversationInput) (*app.Conversation, error) {
 	r, err := s.PromoteConversation(ctx, app.PromoteConversationCommand{Admission: h, Input: input})
 	if r == nil {
 		return nil, err

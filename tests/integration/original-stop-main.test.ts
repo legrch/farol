@@ -6,7 +6,7 @@ import { createConfigurationDrain } from "../../apps/desktop/configuration/drain
 import type { ConfigurationDrainPorts } from "../../apps/desktop/configuration/drain";
 import type { WorkspaceConfigurationCommand } from "../../apps/desktop/configuration/quiesce";
 import { WorkspaceConfigurationDrain } from "../../apps/desktop/configuration/quiesce";
-import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/owner-computer-consent";
+import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
 
 const command = {
   kind: "computer.update-access",

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/infra/peer/admission"
 )
 
@@ -15,13 +15,13 @@ type send struct {
 	current *conversation.SendCurrent
 }
 
-var _ port.IntentSend = (*send)(nil)
+var _ peer.IntentSend = (*send)(nil)
 
 // AccountSnapshot copies the facts the Send was verified with.
-func (s *send) AccountSnapshot(ctx context.Context) (*port.IntentObservation, error) {
+func (s *send) AccountSnapshot(ctx context.Context) (*peer.IntentObservation, error) {
 	v, err := s.current.AccountSnapshot(ctx)
 	if err != nil || v == nil {
 		return nil, err
 	}
-	return &port.IntentObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: v.ObservedAtMillis, ExpiresAtMillis: v.ExpiresAtMillis}, nil
+	return &peer.IntentObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: v.ObservedAtMillis, ExpiresAtMillis: v.ExpiresAtMillis}, nil
 }

@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
@@ -88,7 +90,7 @@ func TestProcessMethodsNeedAProducer(t *testing.T) {
 		return processsvc.NewConnector(processsvc.ConnectorDependencies{})
 	},
 		Check: func(context.Context, domain.Execution) error { return nil },
-		Select: func(context.Context, port.Execution, port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
+		Select: func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 			return nil, nil, nil
 		},
 		Slot: nil}
@@ -107,7 +109,7 @@ func TestProcessMethodsNeedAProducer(t *testing.T) {
 
 type slotStub struct{}
 
-func (slotStub) Host() port.ConnectorHost                        { return port.ConnectorHost{} }
+func (slotStub) Host() repo.ConnectorHost                        { return repo.ConnectorHost{} }
 func (slotStub) Publication() domain.Publication                 { return domain.Publication{} }
 func (slotStub) Execution() domain.Execution                     { return domain.Execution{} }
 func (slotStub) Binding() domain.Binding                         { return domain.Binding{} }
@@ -115,7 +117,7 @@ func (slotStub) Sealed() authority.Approval                      { return author
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
 func (slotStub) Current(context.Context, func(bool) error) error { return nil }
-func (slotStub) Admit(context.Context, authority.Capability) (port.Execution, error) {
+func (slotStub) Admit(context.Context, authority.Capability) (capability.Execution, error) {
 	return nil, errors.New("unused")
 }
 
@@ -127,10 +129,10 @@ func TestDrainAndShellWithoutAProducer(t *testing.T) {
 	if d := (&Connector{}).processDependencies(); d.Ledger != nil || d.Claim != nil || d.Valid == nil {
 		t.Fatal(d)
 	}
-	refusal := SelectShell(func(context.Context, port.Execution, port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
+	refusal := SelectShell(func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, &processct.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID", Outcome: "refused", Retry: "never"}
 	})
-	_, _, err := refusal(context.Background(), nil, port.ShellInput{})
+	_, _, err := refusal(context.Background(), nil, client.ShellInput{})
 	var failure *processsvc.Failure
 	if !errors.As(err, &failure) || failure.Code != "SHELL_LAUNCH_METADATA_INVALID" {
 		t.Fatal("producer refusal", err)

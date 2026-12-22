@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -58,7 +59,7 @@ func TestBootstrapMissingUnavailableAndFatalRemainDistinct(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_NOT_FOUND", "AUTHORITY_PATH_DENIED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_A_FILE", "WORKSPACE_NOT_TEXT", "AUTHORITY_EXPIRED", "AUTHORITY_TASK_MISMATCH", "WORKSPACE_RACE_DETECTED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_REQUEST_CANCELLED"} {
 		t.Run(code, func(t *testing.T) {
 			s, _, _, n, _, r := discoveryFixture(t)
-			n.read = func(port.ReadRequest) (*port.ReadResponse, error) {
+			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
 				return nil, authority.Fail(code, "native-workspace")
 			}
 			out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "."))
@@ -87,12 +88,12 @@ func TestBootstrapMissingUnavailableAndFatalRemainDistinct(t *testing.T) {
 	}
 }
 func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
-	for _, change := range []func(*port.ReadResponse){
-		func(r *port.ReadResponse) { r.Page = &port.Page{} }, func(r *port.ReadResponse) { r.SHA256 = "" }, func(r *port.ReadResponse) { r.SHA256 = strings.Repeat("A", 64) }, func(r *port.ReadResponse) { r.Bytes = 7 }, func(r *port.ReadResponse) { r.Text = string([]byte{255}); r.Bytes = 1 }, func(r *port.ReadResponse) { r.Bytes = 256*1024 + 1 },
+	for _, change := range []func(*store.ReadResponse){
+		func(r *store.ReadResponse) { r.Page = &store.Page{} }, func(r *store.ReadResponse) { r.SHA256 = "" }, func(r *store.ReadResponse) { r.SHA256 = strings.Repeat("A", 64) }, func(r *store.ReadResponse) { r.Bytes = 7 }, func(r *store.ReadResponse) { r.Text = string([]byte{255}); r.Bytes = 1 }, func(r *store.ReadResponse) { r.Bytes = 256*1024 + 1 },
 	} {
 		s, _, _, n, _, r := discoveryFixture(t)
-		n.read = func(port.ReadRequest) (*port.ReadResponse, error) {
-			out := &port.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
+		n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
+			out := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 			change(out)
 			return out, nil
 		}
@@ -105,14 +106,14 @@ func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
 }
 func TestBootstrapByteBudgetPerPassChargesRawBOMAndContinuesChain(t *testing.T) {
 	s, _, _, n, _, r := discoveryFixture(t)
-	n.read = func(q port.ReadRequest) (*port.ReadResponse, error) {
+	n.read = func(q store.ReadRequest) (*store.ReadResponse, error) {
 		text := strings.Repeat("x", 65533)
 		bytes := uint64(65536)
 		if q.RelativePath != "AGENTS.md" {
 			text = ""
 			bytes = 3
 		}
-		return &port.ReadResponse{Text: text, Bytes: bytes, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+		return &store.ReadResponse{Text: text, Bytes: bytes, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 	}
 	out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "a/b"))
 	if err != nil || out == nil || out.Complete || len(n.reads) != 6 {
@@ -132,8 +133,8 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 	for _, kind := range []string{"text", "raw bytes", "missing", "unavailable"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, n, _, r := discoveryFixture(t)
-			n.read = func(port.ReadRequest) (*port.ReadResponse, error) {
-				v := &port.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
+			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
+				v := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 				if len(n.reads) == 2 {
 					switch kind {
 					case "text":
@@ -157,12 +158,12 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 	}
 	// TS compares the projected instruction, not SHA256. Preserve that limit.
 	s, _, _, n, _, r := discoveryFixture(t)
-	n.read = func(port.ReadRequest) (*port.ReadResponse, error) {
+	n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
 		digest := "a"
 		if len(n.reads) == 2 {
 			digest = "b"
 		}
-		return &port.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat(digest, 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+		return &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat(digest, 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 	}
 	if out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, ".")); err != nil || out == nil {
 		t.Fatalf("invented digest comparison: %v", err)
@@ -236,8 +237,8 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 	for _, kind := range []string{"swapped-read", "missing-witness", "swapped-ancestor-read", "final-ancestor"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, n, _, r := discoveryFixture(t)
-			n.read = func(port.ReadRequest) (*port.ReadResponse, error) {
-				v := &port.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
+			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
+				v := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 				switch kind {
 				case "swapped-read":
 					v.Physical = other
@@ -249,12 +250,12 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 				return v, nil
 			}
 			if kind == "final-ancestor" {
-				n.list = func(q port.ListRequest) (*port.ListResponse, error) {
-					b := &port.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}
+				n.list = func(q store.ListRequest) (*store.ListResponse, error) {
+					b := &store.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}
 					if len(n.lists) > 1 {
 						b.ApprovedPhysical = other
 					}
-					return &port.ListResponse{Binding: b}, nil
+					return &store.ListResponse{Binding: b}, nil
 				}
 			}
 			out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "."))

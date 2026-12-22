@@ -4,13 +4,21 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 )
 
 // History exposes retained ancestor results under a current read authority. It
 // cannot create a Handle or grant Send, Follow, resume or acknowledgement.
-type History struct{ reader *handoff.HistoryReader }
+type History struct{ reader histories }
+
+// histories is what History asks of the retained-result reader.
+type histories interface {
+	List(context.Context, uint32) (*handoff.HistoryListing, error)
+	Read(context.Context, repo.HistoryKey) (*capability.ConversationResult, error)
+	Predecessor(context.Context, string) (capability.HistoryPredecessor, error)
+}
 type HistoryKey struct{ BackendGeneration, OperationID string }
 type HistorySummary struct {
 	Key                      HistoryKey
@@ -22,7 +30,14 @@ type HistoryPage struct {
 	Entries       []HistorySummary
 }
 
-func NewHistory(reader *handoff.HistoryReader) *History { return &History{reader: reader} }
+func NewHistory(reader histories) *History {
+	// A nil reader must stay absent so that every read refuses it.
+	if reader == (*handoff.HistoryReader)(nil) {
+		return &History{}
+	}
+	return &History{reader: reader}
+}
+
 func historyFailure(err error) error {
 	if err == nil {
 		return nil
@@ -52,12 +67,9 @@ func (h *History) Read(ctx context.Context, key HistoryKey) (*Result, error) {
 	if h == nil || h.reader == nil {
 		return nil, historyFailure(handoff.Refused)
 	}
-	r, err := h.reader.Read(ctx, port.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: key.OperationID})
+	r, err := h.reader.Read(ctx, repo.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: key.OperationID})
 	if err != nil {
 		return nil, historyFailure(err)
 	}
 	return historyResult(*r), nil
-}
-func historyResult(r port.ConversationResult) *Result {
-	return &Result{Binding: fromBinding(r.Binding), ConversationID: r.ProviderConversationID, UserTurnID: r.ProviderUserTurnID, ReplyID: r.ProviderReplyID, ResultID: r.ResultID, Requested: fromSelection(r.Requested), Observed: fromFacts(r.Observed), Text: r.Text, Evidence: fromEvidence(r.Evidence), Phase: r.Phase, Outcome: r.Outcome, Code: r.Code, Complete: r.Complete, Acknowledged: r.Acknowledged}
 }

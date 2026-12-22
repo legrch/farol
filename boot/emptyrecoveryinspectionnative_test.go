@@ -20,7 +20,10 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
@@ -161,13 +164,13 @@ func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted 
 	if err != nil {
 		t.Fatal(err)
 	}
-	var binding chatport.HandoffBinding
+	var binding handoff.Binding
 	if interrupted {
 		binding = head.Record.Publication.Binding
 	} else {
 		binding = head.Record.Consumption.NextBinding
 	}
-	in := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]chatport.ComputerSettledRecord](t, expected), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: binding, HeadDigest: head.Digest, LifecycleDigest: l.SnapshotDigest, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
+	in := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]recovery.ComputerSettledRecord](t, expected), Selection: store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: binding, HeadDigest: head.Digest, LifecycleDigest: l.SnapshotDigest, Next: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 	if interrupted {
 		in.Interrupted = &interruptedRetirementInput{OriginalHandoffID: head.Record.Publication.HandoffID, ExpectedACKDigest: head.Digest}
 	}

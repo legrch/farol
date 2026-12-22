@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -62,7 +62,7 @@ func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T)
 func TestCloseAnswersSuccessOnceAndRefusesAbsentLifetimes(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.open = func(c port.ProfileClient) (port.ProfileClient, error) { return c, nil }
+	f.open = func(c client.ProfileClient) (client.ProfileClient, error) { return c, nil }
 	f.selected(t, f.turn())
 	var absent *Service
 	for name, refused := range map[string]func() (*CloseResult, error){

@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -13,7 +13,7 @@ import (
 // Unicode/HTML and ordered edits. It owns no authority, state or native IO.
 type Digester struct{}
 
-func (Digester) Digest(input port.MutationDigestInput) (string, error) {
+func (Digester) Digest(input client.MutationDigestInput) (string, error) {
 	if !mutation.Identifier(input.WorkspaceID, 160) || mutation.ValidateInput(input.Operation) != nil {
 		return "", refusal("WORKSPACE_INVALID_REQUEST")
 	}

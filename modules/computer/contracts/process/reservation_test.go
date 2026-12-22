@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -24,7 +24,7 @@ func (p *publicationScript) Reserve(_ context.Context, in ReservationRequest) (*
 
 func reservationIntent() processsvc.Intent {
 	return processsvc.Intent{OperationID: "operation",
-		Binding:  computerport.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"},
+		Binding:  peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"},
 		Seal:     processsvc.Seal{Digest: "digest", WorkspaceID: "writer", Root: "/writer", Cwd: "/writer/deeper", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Write: true},
 		Deadline: time.Now().Add(time.Hour)}
 }

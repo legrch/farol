@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -32,7 +32,7 @@ func TestSelfTestVersionTwoAdmissionRequiresMatchingSelectedMarker(t *testing.T)
 		t.Fatal("crossed marker admitted")
 	}
 	out, err := r.AdmitSelfTest(context.Background(), parent)
-	if err != nil || out.Status != port.MutationAdmitted || disk.creates != 2 {
+	if err != nil || out.Status != repo.MutationAdmitted || disk.creates != 2 {
 		t.Fatal("selected original refused", out, err)
 	}
 }
@@ -57,7 +57,7 @@ func TestSelfTestVersionThreeAdmissionStillRequiresSelectedMarker(t *testing.T) 
 		t.Fatal(err)
 	}
 	out, err := r.AdmitSelfTest(context.Background(), parent)
-	if err != nil || out.Status != port.MutationAdmitted {
+	if err != nil || out.Status != repo.MutationAdmitted {
 		t.Fatal("selected v3 original refused", out, err)
 	}
 }
@@ -90,11 +90,11 @@ func TestSelfTestMarkerRepositoryRequiresOriginalTerminalAndSingleTransitions(t 
 	b := domain.SelfTestBinding{Identity: domain.Identity{Scope: domain.ScopeOwnerSettings, OperationID: scratchTestRun, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 2}
 	marker, _ := domain.RestoreSelfTestMarker(b, domain.SelfTestMarkerSelected)
 	admission, err := r.AdmitSelfTestMarker(context.Background(), marker)
-	if err != nil || admission.Status != port.MutationAdmitted {
+	if err != nil || admission.Status != repo.MutationAdmitted {
 		t.Fatal(admission, err)
 	}
 	second, err := r.AdmitSelfTestMarker(context.Background(), marker)
-	if err != nil || second.Status != port.MutationExisting || disk.creates != 1 {
+	if err != nil || second.Status != repo.MutationExisting || disk.creates != 1 {
 		t.Fatal("marker admitted twice", second, err)
 	}
 	if err := r.beginSelfTestMarkerSettlement(context.Background(), b); err == nil {
@@ -146,7 +146,7 @@ func TestSelfTestMarkerRepositoryFencesLostAdmission(t *testing.T) {
 		t.Fatal("original lost", got, err)
 	}
 	existing, err := reopened.AdmitSelfTestMarker(context.Background(), marker)
-	if err != nil || existing.Status != port.MutationExisting || disk.creates != 1 {
+	if err != nil || existing.Status != repo.MutationExisting || disk.creates != 1 {
 		t.Fatal("unknown admission repeated", existing, err)
 	}
 }
@@ -189,7 +189,7 @@ func TestSelfTestMarkerAdmissionSerializesConcurrentWorkspaceAttempts(t *testing
 				return
 			}
 			result, err := r.AdmitSelfTestMarker(context.Background(), marker)
-			admitted <- err == nil && result.Status == port.MutationAdmitted
+			admitted <- err == nil && result.Status == repo.MutationAdmitted
 		}(i)
 	}
 	wg.Wait()
@@ -244,7 +244,7 @@ func TestKnownOriginalTerminalAllowsSeparateAttemptWithoutRewritingMarker(t *tes
 	b.Identity.OperationID = "00000000-0000-4000-8000-000000000098"
 	next, _ := domain.RestoreSelfTestMarker(b, domain.SelfTestMarkerSelected)
 	admission, err := reopened.AdmitSelfTestMarker(context.Background(), next)
-	if err != nil || admission.Status != port.MutationAdmitted {
+	if err != nil || admission.Status != repo.MutationAdmitted {
 		t.Fatal("known original blocked separate attempt", admission, err)
 	}
 	if !bytes.Equal(before, disk.files[key]) {

@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 )
 
 // CloseCustodyCommand closes the custody the current run still keeps.
@@ -17,9 +18,9 @@ type CloseCustodyResult struct{}
 // closes only the original descriptors the run still keeps, the file's
 // first; it never retries a filesystem effect.
 func (v *Service) CloseCustody(_ context.Context, _ CloseCustodyCommand) (*CloseCustodyResult, error) {
-	var directory port.ScratchDirectoryCustody
-	var file port.ScratchFileCustody
-	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+	var directory store.ScratchDirectoryCustody
+	var file store.ScratchFileCustody
+	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 		if run := v.s.run; run != nil {
 			directory, file = run.scratchCustody, run.fixtureCustody
 			run.scratchCustody, run.fixtureCustody = nil, nil

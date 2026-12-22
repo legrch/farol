@@ -2,10 +2,12 @@ package conversation
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	modelselection "github.com/legrch/farol/modules/chat/app/services/selection"
+	domainselection "github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 type digesterFixture struct{ inputs int }
@@ -17,8 +19,8 @@ func (d *digesterFixture) Digest([]byte) (string, error) {
 
 func TestModelCatalogueResolvesTheMappedConfiguration(t *testing.T) {
 	low, standard := "low", "standard"
-	policy := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{"browser": {DefaultModel: "chatgpt", Models: map[string]port.ConfiguredModel{"chatgpt": {Model: "controlled-model", DefaultEffort: &low}}}}}
-	profiles := []port.BrowserModelProfile{{ID: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelID: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []port.BrowserModelEffort{{Requested: "low", Resolved: "low"}}, Required: port.RequiredControls{Model: true, Effort: true, Mode: true}}}
+	policy := ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]ModelHarnessPolicy{"browser": {DefaultModel: "chatgpt", Models: map[string]ConfiguredModel{"chatgpt": {Model: "controlled-model", DefaultEffort: &low}}}}}
+	profiles := []BrowserModelProfile{{ID: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelID: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []BrowserModelEffort{{Requested: "low", Resolved: "low"}}, Required: RequiredControls{Model: true, Effort: true, Mode: true}}}
 	digests := &digesterFixture{}
 	catalogue, err := NewModelCatalogues(digests).Read(policy, profiles, nil)
 	if err != nil {
@@ -51,11 +53,38 @@ func TestModelCatalogueResolvesTheMappedConfiguration(t *testing.T) {
 
 func TestModelCatalogueKeepsTheMappingRefusal(t *testing.T) {
 	refused := errors.New("mapping")
-	if got, err := NewModelCatalogues(&digesterFixture{}).Read(port.ModelPolicy{}, nil, refused); got != nil || !errors.Is(err, refused) {
+	if got, err := NewModelCatalogues(&digesterFixture{}).Read(ModelPolicy{}, nil, refused); got != nil || !errors.Is(err, refused) {
 		t.Fatal(got, err)
 	}
 	var missing *ModelCatalogue
 	if got, err := missing.Resolve(ModelRequest{}, "account"); got != nil || err == nil {
 		t.Fatal(got, err)
+	}
+}
+
+func TestModelCatalogueKeepsItsOwnCopyOfEveryMappedValue(t *testing.T) {
+	effort := "effort"
+	policy := ModelPolicy{DefaultHarness: "harness", Harnesses: map[string]ModelHarnessPolicy{"name": {DefaultModel: "model", Models: map[string]ConfiguredModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
+	profiles := []BrowserModelProfile{{ID: "id", Executor: "executor", RuntimeModel: "runtime", ModelID: "canonical", DefaultEffort: "default", Mode: "mode",
+		Efforts: []BrowserModelEffort{{Requested: "requested", Resolved: "resolved"}}, Required: RequiredControls{Model: true, Mode: true}}}
+	catalogue, err := NewModelCatalogues(&digesterFixture{}).Read(policy, profiles, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := "effort"
+	wantPolicy := client.ModelPolicy{DefaultHarness: "harness", Harnesses: map[string]client.ModelHarnessPolicy{"name": {DefaultModel: "model", Models: map[string]client.ConfiguredModel{"alias": {Model: "runtime", DefaultEffort: &held}}}}}
+	wantProfiles := []client.BrowserModelProfile{{ID: "id", Executor: "executor", RuntimeModel: "runtime", ModelID: "canonical", DefaultEffort: "default", Mode: "mode",
+		Efforts: []client.BrowserModelEffort{{Requested: "requested", Resolved: "resolved"}}, Required: domainselection.RequiredControls{Model: true, Mode: true}}}
+	effort = "changed"
+	profiles[0].Efforts[0].Requested = "changed"
+	profiles[0].ID = "changed"
+	policy.Harnesses["name"].Models["alias"] = ConfiguredModel{Model: "changed"}
+	policy.Harnesses["other"] = ModelHarnessPolicy{}
+	if !reflect.DeepEqual(catalogue.policy, wantPolicy) || !reflect.DeepEqual(catalogue.profiles, wantProfiles) {
+		t.Fatalf("catalogue follows the caller: %+v %+v", catalogue.policy, catalogue.profiles)
+	}
+	empty, err := NewModelCatalogues(&digesterFixture{}).Read(ModelPolicy{}, nil, nil)
+	if err != nil || empty.policy.Harnesses != nil || empty.profiles != nil {
+		t.Fatal("absent collections became present", empty, err)
 	}
 }

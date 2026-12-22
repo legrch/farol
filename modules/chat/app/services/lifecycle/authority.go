@@ -3,14 +3,18 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // CreateConversationAuthorizedCommand is a first turn and the final disclosure
 // guard of its one send.
 type CreateConversationAuthorizedCommand struct {
-	Input         port.ConversationInput
-	Authorization port.SendAuthorization
+	Input         capability.ConversationInput
+	Authorization capability.SendAuthorization
 }
 
 // CreateConversationAuthorizedResult accompanies an error too: a turn that was
@@ -24,7 +28,7 @@ func (s *Service) CreateConversationAuthorized(ctx context.Context, cmd CreateCo
 	if authorization == nil {
 		return nil, Invalid
 	}
-	c, err := s.createConversation(ctx, input, port.ConversationTarget{Mode: port.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}, nil, authorization)
+	c, err := s.createConversation(ctx, input, conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}, nil, authorization)
 	if c == nil {
 		return nil, err
 	}
@@ -39,11 +43,11 @@ type sendCurrent struct {
 	mutation   *mutation
 	revision   uint64
 	active     bool
-	request    port.SendRequest
-	authorized *port.SendRequest
+	request    client.SendRequest
+	authorized *client.SendRequest
 }
 
-func (c *sendCurrent) WithCurrent(ctx context.Context, inspect func(port.TurnBinding) error) error {
+func (c *sendCurrent) WithCurrent(ctx context.Context, inspect func(turn.TurnBinding) error) error {
 	if c == nil || c.owner == nil {
 		return Invalid
 	}
@@ -90,24 +94,24 @@ func (c *sendCurrent) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (c *sendCurrent) AccountSnapshot(ctx context.Context) (port.AccountObservation, error) {
+func (c *sendCurrent) AccountSnapshot(ctx context.Context) (approval.AccountObservation, error) {
 	if c == nil || c.owner == nil {
-		return port.AccountObservation{}, Invalid
+		return approval.AccountObservation{}, Invalid
 	}
 	c.owner.deps.Gate.Lock()
 	defer c.owner.deps.Gate.Unlock()
 	if ctx == nil {
 		c.authorized = nil
-		return port.AccountObservation{}, Invalid
+		return approval.AccountObservation{}, Invalid
 	}
 	if err := c.check(ctx); err != nil {
 		c.authorized = nil
-		return port.AccountObservation{}, err
+		return approval.AccountObservation{}, err
 	}
 	return c.request.Verification.Account, nil
 }
 
-func (s *Service) authorizeSend(ctx context.Context, m *mutation, request port.SendRequest) (*port.SendRequest, error) {
+func (s *Service) authorizeSend(ctx context.Context, m *mutation, request client.SendRequest) (*client.SendRequest, error) {
 	s.deps.Gate.Lock()
 	if err := s.current(ctx, m); err != nil {
 		s.deps.Gate.Unlock()

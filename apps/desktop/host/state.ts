@@ -10,8 +10,8 @@ import type {
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/journal";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
 import type { PrivateChatGptTaskJournal } from "../../../src/apps/desktop/chatgpt/journal";
-import type { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
-import type { PrivateProductAgentStore } from "../../../src/apps/desktop/product-agent-store";
+import type { PrivateLiveTaskStore } from "../task/store";
+import type { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
 import type {
   PendingChatGptAttachmentTask,
@@ -24,12 +24,12 @@ import type { BrowserWindow, WebContentsView } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import type { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
-import type { LocalRuntimeLifetime } from "../../../src/apps/desktop/local-runtime-lifetime";
+import type { LocalRuntimeLifetime } from "../runtime/lifetime";
 import type { ProductConfigurationService } from "../configuration/product";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
 import type { PendingWorkspaceEdit } from "../../../src/apps/desktop/workspace-edit";
-import type { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
-import type { ClientEventSchema } from "../../../src/modules/chat/contract/client-event";
+import type { launchCodexAppServer } from "../provider/process";
+import type { ClientEventSchema } from "../../../src/modules/chat/contract/events";
 import {
   defaultNavigationShortcuts,
   type NavigationShortcuts,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
+import { TaskMutationGate } from "./gate";
 import { agentCells, taskCells } from "../host/state";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 

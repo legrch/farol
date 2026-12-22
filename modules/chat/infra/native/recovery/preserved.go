@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -20,7 +20,7 @@ func capturePreserved(context.Context, profile.Binding, string, profile.Root) (*
 }
 
 // Verify is refused: the inventory is supported only on Darwin.
-func (*preservedInventory) Verify(context.Context, *port.RecoveryPreservation) error {
+func (*preservedInventory) Verify(context.Context, *store.RecoveryPreservation) error {
 	return handoff.Refused
 }
 
@@ -30,6 +30,6 @@ func preservedNamespaces(context.Context, profile.Root, profile.Root, profile.Ro
 }
 
 // preserveNonempty is refused: preservation is supported only on Darwin.
-func preserveNonempty(context.Context, port.PreservedRecoveryInput, port.PreservedRecoveryInspection, port.PreservedRechecks) (*Preservation, error) {
+func preserveNonempty(context.Context, store.PreservedRecoveryInput, store.PreservedRecoveryInspection, store.PreservedRechecks) (*Preservation, error) {
 	return nil, archive.Refused
 }

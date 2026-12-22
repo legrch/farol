@@ -11,7 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/modules/computer/app/services/browse"
 	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
@@ -36,30 +36,30 @@ func (o *browseOwner) WithCurrent(_ context.Context, inspect func(*authority.App
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: browseNow.Add(time.Hour)})
 }
-func (o *browseOwner) binding(w port.Descriptor, relative string) *port.DirectoryBinding {
-	return &port.DirectoryBinding{Root: w.Root, ApprovedRoot: w.ApprovedRoot, RelativePath: relative, WritableByOthers: true}
+func (o *browseOwner) binding(w store.Descriptor, relative string) *store.DirectoryBinding {
+	return &store.DirectoryBinding{Root: w.Root, ApprovedRoot: w.ApprovedRoot, RelativePath: relative, WritableByOthers: true}
 }
-func (o *browseOwner) List(_ context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (o *browseOwner) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
 	o.calls = append(o.calls, "list")
-	return &port.ListResponse{Binding: o.binding(r.Workspace, r.RelativePath), Truncated: true}, nil
+	return &store.ListResponse{Binding: o.binding(r.Workspace, r.RelativePath), Truncated: true}, nil
 }
-func (o *browseOwner) Inspect(_ context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+func (o *browseOwner) Inspect(_ context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
 	o.calls = append(o.calls, "inspect")
 	return o.binding(r.Workspace, r.RelativePath), nil
 }
-func (o *browseOwner) Search(_ context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+func (o *browseOwner) Search(_ context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 	o.calls = append(o.calls, "search")
-	out := &port.SearchResponse{Binding: o.binding(r.Workspace, r.RelativePath), ResultLimited: true}
+	out := &store.SearchResponse{Binding: o.binding(r.Workspace, r.RelativePath), ResultLimited: true}
 	for range o.matches {
-		out.Matches = append(out.Matches, port.SearchMatch{Path: "note.md", Line: 12, Text: "match"})
+		out.Matches = append(out.Matches, store.SearchMatch{Path: "note.md", Line: 12, Text: "match"})
 	}
 	return out, nil
 }
-func (o *browseOwner) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (o *browseOwner) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 	o.calls = append(o.calls, "read")
 	text := strings.Repeat("a", o.size)
 	digest := sha256.Sum256([]byte(text))
-	return &port.ReadResponse{Text: text, Bytes: uint64(o.size), SHA256: hex.EncodeToString(digest[:])}, nil
+	return &store.ReadResponse{Text: text, Bytes: uint64(o.size), SHA256: hex.EncodeToString(digest[:])}, nil
 }
 
 var browseReceipt = wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3",

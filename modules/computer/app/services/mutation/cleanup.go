@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	repoport "github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -19,11 +20,11 @@ type ScratchCleanupResult struct {
 // return, and must join all possible writers before calling it. The journal,
 // native port and owner lease do not establish those facts. It never cleans an
 // unknown creation or executes an existing cleanup record.
-func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, native port.ScratchCleanupWorkspace) (*ScratchCleanupResult, error) {
+func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, native store.ScratchCleanupWorkspace) (*ScratchCleanupResult, error) {
 	if s == nil || s.engine == nil || ctx == nil || ctx.Err() != nil || native == nil || !state.Identifier(workspaceID, 120) {
 		return nil, invalid()
 	}
-	repo, ok := s.engine.repository.(port.ScratchCleanupRepository)
+	repo, ok := s.engine.repository.(repoport.ScratchCleanupRepository)
 	if !ok {
 		return nil, storeUnavailable()
 	}
@@ -75,20 +76,20 @@ func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, n
 	if err != nil || admission.Record == nil || admission.Record.Binding() != prepared.Binding() {
 		return finish(nil, unknown("operation-store"))
 	}
-	if admission.Status == port.MutationExisting {
+	if admission.Status == repoport.MutationExisting {
 		if _, err := state.RestoreScratchCleanup(admission.Record.Binding(), admission.Record.Phase(), admission.Record.Failure()); err != nil {
 			return finish(nil, unknown("operation-store"))
 		}
 		return finish(cleanupResult(admission.Record, "durable"), nil)
 	}
-	if admission.Status != port.MutationAdmitted || admission.Record.Phase() != state.Prepared {
+	if admission.Status != repoport.MutationAdmitted || admission.Record.Phase() != state.Prepared {
 		return finish(nil, unknown("operation-store"))
 	}
 	guard := func(ctx context.Context) error {
 		_, err := s.engine.current(ctx, workspaceID, b.RelativePath, &descriptor, nil)
 		return err
 	}
-	request := port.ScratchCleanupRequest{Workspace: descriptor, Binding: prepared.Binding(), BeforePublish: guard,
+	request := store.ScratchCleanupRequest{Workspace: descriptor, Binding: prepared.Binding(), BeforePublish: guard,
 		WithPublication: func(ctx context.Context, publish func() error) error {
 			_, err := s.engine.current(ctx, workspaceID, b.RelativePath, &descriptor, publish)
 			return err

@@ -34,7 +34,7 @@ import { parseGithubReleaseManifest } from "../src/modules/release/app/github-re
 import {
   AdoptedBaseline,
   manifestDescribesRunningBuild,
-} from "../src/apps/desktop/installed-adoption.ts";
+} from "../apps/desktop/update/adoption.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HELPER_SHA256 =

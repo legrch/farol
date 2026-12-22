@@ -13,7 +13,10 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -24,25 +27,25 @@ type settingsPorts struct {
 	calls []string
 	edit  ledger.Edit
 	early ledger.Refusal
-	read  port.SettingsRecord
+	read  repo.SettingsRecord
 }
 
 func (p *settingsPorts) CheckEdit(context.Context) (ledger.Refusal, error) {
 	p.calls = append(p.calls, "check")
 	return p.early, nil
 }
-func (p *settingsPorts) AdmitEdit(_ context.Context, _ string, edit ledger.Edit) (ledger.Refusal, port.SettingsAdmission, error) {
+func (p *settingsPorts) AdmitEdit(_ context.Context, _ string, edit ledger.Edit) (ledger.Refusal, repo.SettingsAdmission, error) {
 	p.calls, p.edit = append(p.calls, "admit"), edit
 	return ledger.Admitted, p, nil
 }
-func (p *settingsPorts) Finish(_ context.Context, outcome ledger.Outcome, observer port.SettingsObserver) {
+func (p *settingsPorts) Finish(_ context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
 	if outcome.Settled && observer == nil {
 		p.calls = append(p.calls, "settled")
 		return
 	}
 	p.calls = append(p.calls, "unsettled")
 }
-func (p *settingsPorts) ReadEdit(_ context.Context, _ string, edit ledger.Edit) (port.SettingsRecord, error) {
+func (p *settingsPorts) ReadEdit(_ context.Context, _ string, edit ledger.Edit) (repo.SettingsRecord, error) {
 	p.calls, p.edit = append(p.calls, "read"), edit
 	return p.read, nil
 }
@@ -51,7 +54,7 @@ func (p *settingsPorts) SettleEdit(context.Context, string, ledger.Edit) error {
 func (p *settingsPorts) adapter() Mutation {
 	return Mutation{Ledger: p, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer",
 		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return nil },
-		Authority: func(context.Context, wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
 			p.calls = append(p.calls, "authority")
 			return nil, &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED"}
 		}}
@@ -108,19 +111,19 @@ func TestMutationEditJudgesItsBoundsInOrder(t *testing.T) {
 
 func TestMutationObserveRefusesInTheWireTerms(t *testing.T) {
 	observation := wire.ComputerSettingsMutationRead{OperationId: routeOperation, WorkspaceId: routeWorkspace, RelativePath: "note.md", ComputerGeneration: "3"}
-	ports := &settingsPorts{read: port.SettingsRecord{Found: true, Read: ledger.SettingsPending}}
+	ports := &settingsPorts{read: repo.SettingsRecord{Found: true, Read: ledger.SettingsPending}}
 	if out, err := ports.adapter().Observe(context.Background(), observation); out != nil || refusedCode(err) != "COMPUTER_MUTATION_IN_PROGRESS operation-store never" {
 		t.Fatal("pending", out, err)
 	}
 	if ports.edit != (ledger.Edit{Workspace: routeWorkspace, Path: "note.md", Generation: 3}) {
 		t.Fatal("observed another identity", ports.edit)
 	}
-	ports.read = port.SettingsRecord{Found: true, Read: ledger.SettingsCrossed}
+	ports.read = repo.SettingsRecord{Found: true, Read: ledger.SettingsCrossed}
 	if _, err := ports.adapter().Observe(context.Background(), observation); refusedCode(err) != invalidEdit {
 		t.Fatal("crossed", err)
 	}
 	// A rejoin without a journal discloses nothing.
-	ports.read = port.SettingsRecord{}
+	ports.read = repo.SettingsRecord{}
 	if out, err := ports.adapter().Observe(context.Background(), observation); out != nil || err == nil {
 		t.Fatal("rejoin without a journal", out, err)
 	}
@@ -154,7 +157,7 @@ func TestMutationWireOfADispatchedDelivery(t *testing.T) {
 // that cannot observe is classified, and no response is disclosed.
 func TestRetainedObserverDisclosesNothingWithoutAResult(t *testing.T) {
 	observer := retained{contract: mutationct.NewOwnerObservation(nil)}
-	answer, err := observer.Observe(context.Background(), port.SettingsObservation{OperationID: "op", Workspace: "work", Path: "note.md", Generation: 3})
+	answer, err := observer.Observe(context.Background(), repo.SettingsObservation{OperationID: "op", Workspace: "work", Path: "note.md", Generation: 3})
 	if answer != nil || err == nil {
 		t.Fatal("answer without a reader", answer, err)
 	}
@@ -172,7 +175,7 @@ func TestExecutionObserverHoldsNoEditText(t *testing.T) {
 }
 
 func TestQualifiedNeedsAnIdentifiedRootAndEveryWriteOwner(t *testing.T) {
-	complete := port.RelayMutations{Repository: struct{ port.MutationRepository }{}, Native: struct{ port.MutableWorkspace }{}, Digester: struct{ port.MutationDigester }{}}
+	complete := capability.RelayMutations{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 	if err := Qualified("profile", "owner", "computer", complete); err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 type clock struct{}
@@ -15,22 +16,22 @@ func (clock) NowMillis() uint64 { return 1 }
 
 // sendDouble is one dispatch capability with its verified account facts.
 type sendDouble struct {
-	seen      *port.IntentObservation
+	seen      *peer.IntentObservation
 	err       error
 	inspected *int
 }
 
-func (s sendDouble) AccountSnapshot(context.Context) (*port.IntentObservation, error) {
+func (s sendDouble) AccountSnapshot(context.Context) (*peer.IntentObservation, error) {
 	return s.seen, s.err
 }
-func (s sendDouble) WithCurrent(_ context.Context, inspect func(*port.TaskBinding) error) error {
+func (s sendDouble) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
 	*s.inspected++
-	return inspect(&port.TaskBinding{TurnID: "turn"})
+	return inspect(&peer.TaskBinding{TurnID: "turn"})
 }
 
-var seen = port.IntentObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+var seen = peer.IntentObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 
-func opened(t *testing.T, b port.IntentBinding) port.IntentAccount {
+func opened(t *testing.T, b peer.IntentBinding) peer.IntentAccount {
 	t.Helper()
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
@@ -61,7 +62,7 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	bound := 0
-	if err := current.WithCurrent(ctx, func(*port.TaskBinding) error { bound++; return nil }); err != nil || bound != 1 || inspected != 1 {
+	if err := current.WithCurrent(ctx, func(*peer.TaskBinding) error { bound++; return nil }); err != nil || bound != 1 || inspected != 1 {
 		t.Fatal(err, bound)
 	}
 	if err := current.WithCurrent(ctx, nil); err == nil || inspected != 1 {
@@ -73,10 +74,10 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := crossed.WithCurrent(ctx, func(*port.TaskBinding) error { return nil }); err == nil || inspected != 1 {
+	if err := crossed.WithCurrent(ctx, func(*peer.TaskBinding) error { return nil }); err == nil || inspected != 1 {
 		t.Fatal("another principal reached the Send", err)
 	}
-	for _, bad := range []port.IntentSend{nil, sendDouble{err: errors.New("x")}, sendDouble{}} {
+	for _, bad := range []peer.IntentSend{nil, sendDouble{err: errors.New("x")}, sendDouble{}} {
 		if current, err := account.Guard(ctx, bad); current != nil || err.Error() != "chat_account_unavailable" {
 			t.Fatal(current, err)
 		}
@@ -84,7 +85,7 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 	if revision, err := account.Revoke(ctx, 1); revision != 2 || err != nil {
 		t.Fatal(revision, err)
 	}
-	if err := current.WithCurrent(ctx, func(*port.TaskBinding) error { return nil }); err == nil || inspected != 1 {
+	if err := current.WithCurrent(ctx, func(*peer.TaskBinding) error { return nil }); err == nil || inspected != 1 {
 		t.Fatal("revoked grant reached the Send", err)
 	}
 }
@@ -96,7 +97,7 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 	stale := seen
 	stale.ExpiresAtMillis = 1
 	err := account.Approve(ctx, "approval", 0, stale)
-	var refusal port.IntentRefusal
+	var refusal intentdomain.Refusal
 	if !errors.As(err, &refusal) || refusal.Error() == "" {
 		t.Fatal(err)
 	}
@@ -111,7 +112,7 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 func TestAccountNeedsACompleteScope(t *testing.T) {
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
-	owner, err := chat.Admit(context.Background(), port.IntentBinding{}, "digest")
+	owner, err := chat.Admit(context.Background(), peer.IntentBinding{}, "digest")
 	if err != nil {
 		t.Fatal(err)
 	}

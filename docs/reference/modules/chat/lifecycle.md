@@ -20,7 +20,7 @@ Trusted ordinary Chat composition supplies these dependencies:
 
 | Input              | Required semantics                                                                           |
 | ------------------ | -------------------------------------------------------------------------------------------- |
-| `JournalScope`     | Actual profile and fresh backend incarnation from boot, fixed for the owner's lifetime       |
+| `journal.Scope`    | Actual profile and fresh backend incarnation from boot, fixed for the owner's lifetime       |
 | `Gate`             | Dedicated per-owner no-IO serialization, normally `infra/gate.New()`                         |
 | `Journal`          | Exclusive fresh empty claim; atomic durable CAS append; exact known receipt; bounded context |
 | `Browser`          | Desktop's existing narrow capability port, required for Prepare/Send                         |

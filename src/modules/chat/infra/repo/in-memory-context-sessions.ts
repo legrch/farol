@@ -3,7 +3,7 @@ import type {
   ContextAdmissionLease,
   ContextAdmissionResult,
   ContextRepository,
-} from "../../app/port/context-repository";
+} from "../../app/port/context";
 import {
   sameCompactionRequest,
   sameContextBinding,

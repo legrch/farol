@@ -98,7 +98,7 @@ try {
         : "export { recoverClosedEmptyChat }";
     await build({
       stdin: {
-        contents: `${exports} from ${JSON.stringify(path.join(source, "src/apps/desktop/closed-empty-chat-recovery.ts"))}; export { assertClosedConnectorProcesses } from ${JSON.stringify(path.join(source, "src/apps/desktop/closed-computer-recovery.ts"))}; export { parseJSON } from ${JSON.stringify(path.join(source, "apps/desktop/bridge/frame.ts"))};`,
+        contents: `${exports} from ${JSON.stringify(path.join(source, "src/apps/desktop/closed-empty-chat-recovery.ts"))}; export { assertClosedConnectorProcesses } from ${JSON.stringify(path.join(source, "apps/desktop/recovery/computer.ts"))}; export { parseJSON } from ${JSON.stringify(path.join(source, "apps/desktop/bridge/frame.ts"))};`,
         resolveDir: root,
         loader: "ts",
       },

@@ -5,15 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 )
 
-var capture = port.IntentCapture{Selection: port.IntentSelection{Provider: "farol", AccountID: "principal"}, Resolution: port.IntentResolution{ConfigSHA256: "digest"}, Required: port.IntentControls{Model: true}}
+var capture = peer.IntentCapture{Selection: peer.IntentSelection{Provider: "farol", AccountID: "principal"}, Resolution: peer.IntentResolution{ConfigSHA256: "digest"}, Required: peer.IntentControls{Model: true}}
 
 type catalogueFake struct{ w *world }
 
-func (c catalogueFake) Resolve(_ port.IntentRequest, account string) (*port.IntentCapture, error) {
+func (c catalogueFake) Resolve(_ peer.IntentRequest, account string) (*peer.IntentCapture, error) {
 	if err := c.w.at("resolve-" + account); err != nil {
 		return nil, err
 	}
@@ -21,14 +21,14 @@ func (c catalogueFake) Resolve(_ port.IntentRequest, account string) (*port.Inte
 	return &out, nil
 }
 
-func resolveCommand(w *world, r port.IntentReceipt) intentsvc.ResolveCommand {
+func resolveCommand(w *world, r peer.IntentReceipt) intentsvc.ResolveCommand {
 	return intentsvc.ResolveCommand{OperationID: "resolve", Receipt: r, Digest: [32]byte{1},
-		Catalogue: func() (port.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
-		Valid:     func(port.IntentCapture) bool { return w.at("valid") == nil }}
+		Catalogue: func() (peer.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
+		Valid:     func(peer.IntentCapture) bool { return w.at("valid") == nil }}
 }
 
 // resolvedWorld is an approved preview with a resolved selection.
-func resolvedWorld(t *testing.T) (*world, port.IntentReceipt, string) {
+func resolvedWorld(t *testing.T) (*world, peer.IntentReceipt, string) {
 	t.Helper()
 	w, receipt, approval := approvedWorld(t)
 	if _, err := w.service.Resolve(context.Background(), resolveCommand(w, receipt)); err != nil {

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"golang.org/x/sys/unix"
 )
@@ -90,7 +91,7 @@ type policy struct {
 	exact  []string
 }
 
-func (w *Workspace) parsePolicy(d port.Descriptor) (policy, error) {
+func (w *Workspace) parsePolicy(d storeport.Descriptor) (policy, error) {
 	p := policy{exact: d.ExactFilePaths}
 	if w == nil || !w.filePolicy.Valid() || !d.FilePolicy.Valid() || d.FilePolicy != w.filePolicy {
 		return p, refusal("WORKSPACE_INVALID_REQUEST")
@@ -194,14 +195,14 @@ func directory(parent int, name string) (int, error) {
 }
 func stat(fd int) (unix.Stat_t, error) { var s unix.Stat_t; err := unix.Fstat(fd, &s); return s, err }
 
-func openRoot(d port.Descriptor) (int, error) {
+func openRoot(d storeport.Descriptor) (int, error) {
 	fd, _, err := openedRoot(d)
 	return fd, err
 }
 
 // openedRoot observes the approved ancestor while opening the no-follow chain.
 // The binding is usable only after the caller completes its final root recheck.
-func openedRoot(d port.Descriptor) (int, *port.DirectoryBinding, error) {
+func openedRoot(d storeport.Descriptor) (int, *storeport.DirectoryBinding, error) {
 	parts, err := components(d.Root, true, false)
 	if err != nil {
 		return -1, nil, err
@@ -276,7 +277,7 @@ func openedRoot(d port.Descriptor) (int, *port.DirectoryBinding, error) {
 		unix.Close(fd)
 		return -1, nil, pathRefusal("root", "unsafe_root")
 	}
-	return fd, &port.DirectoryBinding{
+	return fd, &storeport.DirectoryBinding{
 		Root:             "/" + strings.Join(parts, "/"),
 		ApprovedRoot:     port.Root{Path: "/" + strings.Join(approved, "/"), Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode},
 		Physical:         port.Root{Path: "/" + strings.Join(parts, "/"), Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(s.Ino, 10)},
@@ -338,7 +339,7 @@ func cancelled(ctx context.Context) error {
 // recheckBinding reopens the root chain and requires both the effective root
 // and the approved ancestor to be the same live directories this operation
 // opened, so a narrowed operation cannot pass over a replaced ancestor.
-func recheckBinding(d port.Descriptor, opened *port.DirectoryBinding) error {
+func recheckBinding(d storeport.Descriptor, opened *storeport.DirectoryBinding) error {
 	fd, after, err := openedRoot(d)
 	if err != nil {
 		return err
@@ -350,7 +351,7 @@ func recheckBinding(d port.Descriptor, opened *port.DirectoryBinding) error {
 	return nil
 }
 
-func recheckRoot(d port.Descriptor, before unix.Stat_t) error {
+func recheckRoot(d storeport.Descriptor, before unix.Stat_t) error {
 	fd, err := openRoot(d)
 	if err != nil {
 		return err

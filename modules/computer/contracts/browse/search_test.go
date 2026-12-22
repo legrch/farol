@@ -7,29 +7,29 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	app "github.com/legrch/farol/modules/computer/app/services/browse"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 type searchNative struct {
 	*native
-	output *port.SearchResponse
+	output *store.SearchResponse
 	err    error
 }
 
-func (n *searchNative) Search(_ context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+func (n *searchNative) Search(_ context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 	if n.err != nil {
 		return nil, n.err
 	}
-	n.output.Binding = &port.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}
+	n.output.Binding = &store.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}
 	return n.output, nil
 }
 
 func TestOwnerSearchContractMappingAndFailure(t *testing.T) {
 	for _, mode := range []string{"matches", "empty", "timeout", "private-error"} {
 		t.Run(mode, func(t *testing.T) {
-			n := &searchNative{native: &native{}, output: &port.SearchResponse{Matches: []port.SearchMatch{{Path: "note.md", Line: 2, Text: "match", Truncated: true}}, ResultLimited: true}}
+			n := &searchNative{native: &native{}, output: &store.SearchResponse{Matches: []store.SearchMatch{{Path: "note.md", Line: 2, Text: "match", Truncated: true}}, ResultLimited: true}}
 			switch mode {
 			case "empty":
 				n.output.Matches = nil
@@ -63,7 +63,7 @@ func TestOwnerSearchContractMappingAndFailure(t *testing.T) {
 					t.Fatal("aliased output")
 				}
 			}
-			if reflect.TypeFor[SearchMatch]() == reflect.TypeFor[port.SearchMatch]() || reflect.TypeFor[SearchResponse]() == reflect.TypeFor[app.SearchResult]() || reflect.TypeFor[SearchRequest]() == reflect.TypeFor[app.SearchQuery]() {
+			if reflect.TypeFor[SearchMatch]() == reflect.TypeFor[store.SearchMatch]() || reflect.TypeFor[SearchResponse]() == reflect.TypeFor[app.SearchResult]() || reflect.TypeFor[SearchRequest]() == reflect.TypeFor[app.SearchQuery]() {
 				t.Fatal("internal DTO leaked")
 			}
 		})

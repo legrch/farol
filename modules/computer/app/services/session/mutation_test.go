@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -28,12 +28,12 @@ func (a *leaveHook) Leave() {
 
 // homeProbe reports the held admissions at the composition read.
 type homeProbe struct {
-	port.ConnectorHome
+	client.ConnectorHome
 	admission *fake.Admission
 	held      []int
 }
 
-func (p *homeProbe) Composition() port.ConnectorComposition {
+func (p *homeProbe) Composition() client.ConnectorComposition {
 	enters, leaves := p.admission.Counts()
 	p.held = append(p.held, enters-leaves)
 	return p.ConnectorHome.Composition()
@@ -49,7 +49,7 @@ func (h *harness) openedWith(name string, execution connector.Execution) *Slot[p
 
 func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = port.ConnectorComposition{Write: true}
+	h.ports.composition = client.ConnectorComposition{Write: true}
 	slot := h.openedWith("first", mutationExecution)
 	confirm := func(handle SlotHandle, execution connector.Execution) error {
 		_, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: handle, Execution: execution})
@@ -94,13 +94,13 @@ func TestConfirmMutationSlotRefusesAnUnusableSlot(t *testing.T) {
 		"closing":           func(h *harness, _ *Slot[parts]) { h.service.current.closing = true },
 		"startup uncertain": func(h *harness, _ *Slot[parts]) { h.service.current.startupUncertain = true },
 		"no current slot":   func(h *harness, _ *Slot[parts]) { h.service.current = nil },
-		"no write owner":    func(h *harness, _ *Slot[parts]) { h.ports.composition = port.ConnectorComposition{} },
+		"no write owner":    func(h *harness, _ *Slot[parts]) { h.ports.composition = client.ConnectorComposition{} },
 		"foreign write owner": func(h *harness, _ *Slot[parts]) {
-			h.ports.composition = port.ConnectorComposition{Write: true, Foreign: true}
+			h.ports.composition = client.ConnectorComposition{Write: true, Foreign: true}
 		},
 	} {
 		h := newHarness(t)
-		h.ports.composition = port.ConnectorComposition{Write: true}
+		h.ports.composition = client.ConnectorComposition{Write: true}
 		slot := h.openedWith("first", mutationExecution)
 		arrange(h, slot)
 		if _, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: slot, Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
@@ -113,7 +113,7 @@ func TestConfirmMutationSlotRefusesAnUnusableSlot(t *testing.T) {
 // refused even when its binding and execution equal the new slot's.
 func TestConfirmMutationSlotRefusesTheClosedSlotAfterReopen(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = port.ConnectorComposition{Write: true}
+	h.ports.composition = client.ConnectorComposition{Write: true}
 	old := h.openedWith("first", mutationExecution)
 	if _, err := h.close("close", nil); err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestConfirmMutationSlotRefusesTheClosedSlotAfterReopen(t *testing.T) {
 // which is released on return, whatever the answer.
 func TestConfirmMutationSlotComparesUnderTheAdmission(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = port.ConnectorComposition{Write: true}
+	h.ports.composition = client.ConnectorComposition{Write: true}
 	probe := &homeProbe{ConnectorHome: h.ports, admission: h.admission}
 	hook := &leaveHook{Admission: h.admission}
 	d := h.dependencies(h.lifetime, func() {})
@@ -172,7 +172,7 @@ func TestConfirmMutationSlotComparesUnderTheAdmission(t *testing.T) {
 
 func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = port.ConnectorComposition{Write: true}
+	h.ports.composition = client.ConnectorComposition{Write: true}
 	slot := h.openedWith("first", mutationExecution)
 	query := ConfirmMutationSlotQuery{Slot: slot, Execution: mutationExecution}
 	ended, cancel := context.WithCancel(context.Background())

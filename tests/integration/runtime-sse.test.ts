@@ -3,7 +3,7 @@ import {
   startPreviewRuntime,
   type PreviewRuntime,
 } from "../../src/boot/runtime-server";
-import type { ClientEvent } from "../../src/modules/chat/app/port/event-publisher";
+import type { ClientEvent } from "../../src/modules/chat/app/port/events";
 
 class SseReader {
   private readonly reader: ReadableStreamDefaultReader<Uint8Array>;

@@ -7,19 +7,22 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // Injected read witnesses exercise the real lifecycle/journal/Send path. These
 // tests do not qualify native retained storage or an actual provider restart.
 type retainedWitnessFixture struct {
-	view      port.HistoryPredecessorView
+	view      capability.HistoryPredecessorView
 	withdrawn atomic.Bool
 	fault     string
 }
 
-func (w *retainedWitnessFixture) WithCurrent(ctx context.Context, f func(port.HistoryPredecessorView) error) error {
+func (w *retainedWitnessFixture) WithCurrent(ctx context.Context, f func(capability.HistoryPredecessorView) error) error {
 	if w == nil || ctx == nil || ctx.Err() != nil || w.withdrawn.Load() {
 		return Unavailable
 	}
@@ -41,15 +44,15 @@ func retainedFixture() *retainedWitnessFixture {
 	old := route("old")
 	old.BackendGeneration = "predecessor-backend"
 	facts := fixtureFacts(i.Selection)
-	return &retainedWitnessFixture{view: port.HistoryPredecessorView{
+	return &retainedWitnessFixture{view: capability.HistoryPredecessorView{
 		Binding: old, ResultID: "old-result", ProviderConversationID: "fixture-conversation", ProviderUserTurnID: "old-user", ProviderReplyID: "old-reply",
-		Requested: i.Selection, Observed: facts, Evidence: port.SelectionEvidence{Requested: i.Selection, Observed: facts},
-		CurrentScope: port.HistoryReadScope{ProfileID: i.Binding.ProfileID, BackendGeneration: i.Binding.BackendGeneration, OwnerID: i.Binding.OwnerID},
+		Requested: i.Selection, Observed: facts, Evidence: selection.Evidence{Requested: i.Selection, Observed: facts},
+		CurrentScope: capability.HistoryReadScope{ProfileID: i.Binding.ProfileID, BackendGeneration: i.Binding.BackendGeneration, OwnerID: i.Binding.OwnerID},
 	}}
 }
 
-func retainedGuard(ctx context.Context, c port.SendCurrent) error {
-	return c.WithCurrent(ctx, func(port.TurnBinding) error { return nil })
+func retainedGuard(ctx context.Context, c capability.SendCurrent) error {
+	return c.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 }
 
 // refusingWitness refuses one numbered read and answers every other.
@@ -59,7 +62,7 @@ type refusingWitness struct {
 	before        func()
 }
 
-func (w *refusingWitness) WithCurrent(ctx context.Context, f func(port.HistoryPredecessorView) error) error {
+func (w *refusingWitness) WithCurrent(ctx context.Context, f func(capability.HistoryPredecessorView) error) error {
 	if w.reads++; w.reads == w.refuse {
 		if w.before != nil {
 			w.before()
@@ -107,14 +110,14 @@ func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			i, w := input("1"), retainedFixture()
-			configured := port.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "original"}
+			configured := selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "original"}
 			original := configured
 			if change == "zero" || change == "zero-to-invented" {
-				original = port.ModelResolution{}
+				original = selection.ModelResolution{}
 			}
 			w.view.Evidence.Resolution = original
 			w.view.Evidence.ResolutionSource = "configured"
-			if original == (port.ModelResolution{}) {
+			if original == (selection.ModelResolution{}) {
 				w.view.Evidence.ResolutionSource = "unknown"
 			}
 			i.Resolution = original
@@ -126,7 +129,7 @@ func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 			case "requested-effort":
 				i.Resolution.RequestedEffort = "high"
 			case "configured-to-zero":
-				i.Resolution = port.ModelResolution{}
+				i.Resolution = selection.ModelResolution{}
 			case "zero-to-invented":
 				i.Resolution = configured
 			}
@@ -142,7 +145,7 @@ func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 			}
 			evidence := selectionEvidence(c.handle)
 			wantSource := "configured"
-			if original == (port.ModelResolution{}) {
+			if original == (selection.ModelResolution{}) {
 				wantSource = "unknown"
 			}
 			if evidence.Resolution != original || evidence.ResolutionSource != wantSource || len(b.prepares) != 0 || len(b.sent) != 0 {
@@ -157,7 +160,7 @@ func TestRetainedContinuationUsesNewTurnAndOriginalGuard(t *testing.T) {
 	ctx, i, w := context.Background(), input("1"), retainedFixture()
 	i.Prompt = "A new explicit follow-up."
 	calls, replacements := 0, 0
-	guard := func(ctx context.Context, c port.SendCurrent) error { calls++; return retainedGuard(ctx, c) }
+	guard := func(ctx context.Context, c capability.SendCurrent) error { calls++; return retainedGuard(ctx, c) }
 	c, err := continued(s, ctx, w, i, guard)
 	if err != nil || c == nil {
 		t.Fatal(err)
@@ -166,7 +169,10 @@ func TestRetainedContinuationUsesNewTurnAndOriginalGuard(t *testing.T) {
 		t.Fatal("claim missing after durable admission")
 	}
 	writes := j.count()
-	replayed, err := continued(s, ctx, retainedFixture(), i, func(ctx context.Context, c port.SendCurrent) error { replacements++; return retainedGuard(ctx, c) })
+	replayed, err := continued(s, ctx, retainedFixture(), i, func(ctx context.Context, c capability.SendCurrent) error {
+		replacements++
+		return retainedGuard(ctx, c)
+	})
 	if err != nil || replayed != c || j.count() != writes {
 		t.Fatal("replay made a replacement", err)
 	}
@@ -214,7 +220,7 @@ func TestRetainedContinuationRejectsInvalidProvenanceBeforeAdmission(t *testing.
 		t.Run(fault, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			i, w := input("1"), retainedFixture()
-			guard := port.SendAuthorization(retainedGuard)
+			guard := capability.SendAuthorization(retainedGuard)
 			switch fault {
 			case "owner":
 				w.view.CurrentScope.OwnerID = "other"
@@ -313,7 +319,7 @@ func TestRetainedContinuationCannotReplaceCurrentOwnerOrRenewOldWitness(t *testi
 func TestRetainedContinuationSupportsUnavailableHistoricalEffortControl(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	w, i := retainedFixture(), input("1")
-	w.view.Observed.Effort = port.ControlFact{Source: port.FactUnknown}
+	w.view.Observed.Effort = selection.ControlFact{Source: selection.FactUnknown}
 	w.view.Evidence.Observed = w.view.Observed
 	i.Required.Effort = false
 	c, err := continued(s, context.Background(), w, i, retainedGuard)
@@ -333,7 +339,7 @@ func TestRetainedContinuationConcurrentClaimAndUnknownJournal(t *testing.T) {
 		t.Run(map[bool]string{false: "known", true: "unknown"}[unknown], func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-			j.hook = func(w port.JournalWrite) {
+			j.hook = func(w repo.JournalWrite) {
 				if w.Entry.Kind == "admit" {
 					close(entered)
 					<-release
@@ -373,17 +379,17 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 			s, b, j, _ := conversationOwner(t)
 			ctx, w := context.Background(), retainedFixture()
 			if where == "admit-io" {
-				j.hook = func(v port.JournalWrite) {
+				j.hook = func(v repo.JournalWrite) {
 					if v.Entry.Kind == "admit" {
 						w.withdrawn.Store(true)
 					}
 				}
 			}
-			guard := func(ctx context.Context, c port.SendCurrent) error {
+			guard := func(ctx context.Context, c capability.SendCurrent) error {
 				if where == "authorize-wait" {
 					w.withdrawn.Store(true)
 				}
-				return c.WithCurrent(ctx, func(port.TurnBinding) error {
+				return c.WithCurrent(ctx, func(turn.TurnBinding) error {
 					if where == "guard-callback" {
 						w.withdrawn.Store(true)
 					}
@@ -404,7 +410,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 				w.withdrawn.Store(true)
 			}
 			if where == "prepare-io" {
-				j.hook = func(v port.JournalWrite) {
+				j.hook = func(v repo.JournalWrite) {
 					if v.Entry.Kind == "reserve" {
 						w.withdrawn.Store(true)
 					}
@@ -421,7 +427,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 				t.Fatal(err)
 			}
 			if where == "verify" {
-				b.verifyHook = func(*port.SendVerification) { w.withdrawn.Store(true) }
+				b.verifyHook = func(*browser.SendVerification) { w.withdrawn.Store(true) }
 			}
 			if where == "tail" {
 				b.verifyFault = "reply"
@@ -442,8 +448,8 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 func TestRetainedContinuationWithdrawalAfterFinalGuardPreventsSend(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	ctx, w := context.Background(), retainedFixture()
-	guard := func(ctx context.Context, current port.SendCurrent) error {
-		if err := current.WithCurrent(ctx, func(port.TurnBinding) error { return nil }); err != nil {
+	guard := func(ctx context.Context, current capability.SendCurrent) error {
+		if err := current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil }); err != nil {
 			return err
 		}
 		// The read lease is withdrawn before the consumer authorizer returns.
@@ -477,7 +483,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			ctx, witness := context.Background(), retainedFixture()
-			authorize := func(ctx context.Context, current port.SendCurrent) error {
+			authorize := func(ctx context.Context, current capability.SendCurrent) error {
 				if kind == "skip" {
 					return nil
 				}
@@ -488,7 +494,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 				if kind == "refuse" {
 					return Unavailable
 				}
-				inspect := func(port.TurnBinding) error { return nil }
+				inspect := func(turn.TurnBinding) error { return nil }
 				if err := current.WithCurrent(ctx, inspect); err != nil {
 					return err
 				}
@@ -516,7 +522,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 					_, err := current.AccountSnapshot(ctx)
 					return err
 				default:
-					_ = current.WithCurrent(ctx, func(port.TurnBinding) error { return Unavailable })
+					_ = current.WithCurrent(ctx, func(turn.TurnBinding) error { return Unavailable })
 				}
 				return nil // Deliberately ignore the later capability refusal.
 			}
@@ -553,7 +559,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 
 // continued keeps the operation's value shape for the cases: a refused queueing
 // still owns its conversation.
-func continued(s *Service, ctx context.Context, witness port.HistoryPredecessor, input port.ConversationInput, authorization port.SendAuthorization) (*Conversation, error) {
+func continued(s *Service, ctx context.Context, witness capability.HistoryPredecessor, input capability.ConversationInput, authorization capability.SendAuthorization) (*Conversation, error) {
 	out, err := s.ContinueConversation(ctx, ContinueConversationCommand{Witness: witness, Input: input, Authorization: authorization})
 	if out == nil {
 		if err == nil {
@@ -574,7 +580,7 @@ func TestContinuationDigestInputBytes(t *testing.T) {
 	d := &capturedIntent{}
 	binding, target := goldenIntent()
 	s := &Service{deps: Dependencies{IntentDigests: d}}
-	got, err := s.conversationDigest(binding, target, "<&>", &retainedContinuation{view: port.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
+	got, err := s.conversationDigest(binding, target, "<&>", &retainedContinuation{view: capability.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
 	if err != nil || string(d.input) != want || got != digestOfBytes([]byte(want)) {
 		t.Fatalf("changed bytes: Continuation %s %v", d.input, err)
 	}

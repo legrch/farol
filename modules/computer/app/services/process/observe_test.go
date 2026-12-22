@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -449,11 +450,11 @@ func TestRetainedInvocationReadPreservesPayloadAndOriginalAdmission(t *testing.T
 }
 
 type observationAdmission struct {
-	binding   port.TaskBinding
+	binding   peer.TaskBinding
 	withdrawn bool
 }
 
-func (a *observationAdmission) WithCurrent(_ context.Context, inspect func(*port.TaskBinding) error) error {
+func (a *observationAdmission) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
 	if a.withdrawn {
 		return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}

@@ -7,7 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -20,19 +21,19 @@ type cleanupStore struct {
 	admitHook         func()
 }
 
-func (s *cleanupStore) AdmitScratchCleanup(_ context.Context, r *state.ScratchCleanupState) (port.ScratchCleanupAdmission, error) {
+func (s *cleanupStore) AdmitScratchCleanup(_ context.Context, r *state.ScratchCleanupState) (repo.ScratchCleanupAdmission, error) {
 	s.admissions++
 	if s.admitHook != nil {
 		s.admitHook()
 	}
 	if s.admitErr != nil {
-		return port.ScratchCleanupAdmission{}, s.admitErr
+		return repo.ScratchCleanupAdmission{}, s.admitErr
 	}
 	if s.cleanup != nil {
-		return port.ScratchCleanupAdmission{Status: port.MutationExisting, Record: s.cleanup}, nil
+		return repo.ScratchCleanupAdmission{Status: repo.MutationExisting, Record: s.cleanup}, nil
 	}
 	s.cleanup = r
-	return port.ScratchCleanupAdmission{Status: port.MutationAdmitted, Record: r}, nil
+	return repo.ScratchCleanupAdmission{Status: repo.MutationAdmitted, Record: r}, nil
 }
 func (s *cleanupStore) LoadScratchCleanup(_ context.Context, _ state.ScratchCleanupBinding) (*state.ScratchCleanupState, error) {
 	return s.cleanup, nil
@@ -48,10 +49,10 @@ func (s *cleanupStore) SaveScratchCleanup(_ context.Context, r *state.ScratchCle
 
 type cleanupNative struct {
 	calls int
-	run   func(context.Context, port.ScratchCleanupRequest) error
+	run   func(context.Context, storeport.ScratchCleanupRequest) error
 }
 
-func (n *cleanupNative) RemoveEmptyScratch(ctx context.Context, r port.ScratchCleanupRequest) error {
+func (n *cleanupNative) RemoveEmptyScratch(ctx context.Context, r storeport.ScratchCleanupRequest) error {
 	n.calls++
 	if n.run != nil {
 		return n.run(ctx, r)
@@ -89,12 +90,12 @@ func TestScratchCleanupOneAttemptAndStoredObservation(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f, store, native := cleanupFixture(t)
 			if mode == "refused" {
-				native.run = func(context.Context, port.ScratchCleanupRequest) error {
+				native.run = func(context.Context, storeport.ScratchCleanupRequest) error {
 					return authority.Fail("WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 				}
 			}
 			if mode == "unknown" {
-				native.run = func(context.Context, port.ScratchCleanupRequest) error { return errors.New("lost native outcome") }
+				native.run = func(context.Context, storeport.ScratchCleanupRequest) error { return errors.New("lost native outcome") }
 			}
 			if mode == "save lost" {
 				store.saveErr = errors.New("lost save acknowledgement")
@@ -152,7 +153,7 @@ func TestScratchCleanupOneAttemptAndStoredObservation(t *testing.T) {
 
 func TestScratchCleanupRechecksOwnerAndExcludesConcurrentAttempt(t *testing.T) {
 	f, store, native := cleanupFixture(t)
-	native.run = func(ctx context.Context, r port.ScratchCleanupRequest) error {
+	native.run = func(ctx context.Context, r storeport.ScratchCleanupRequest) error {
 		_, err := f.service.CleanupScratch(ctx, "work", native)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		f.source.approval.Generation++

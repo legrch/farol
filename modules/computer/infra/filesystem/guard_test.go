@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
@@ -21,7 +23,7 @@ type publicationOwners struct {
 	access, execution sync.Mutex
 	approval          authority.Approval
 	participant       authority.Participant
-	binding           port.TaskBinding
+	binding           peer.TaskBinding
 	now               time.Time
 	withdrawn         bool
 	connector         bool
@@ -30,7 +32,7 @@ type publicationOwners struct {
 
 func (o *publicationOwners) Now() time.Time            { return o.now }
 func (o *publicationOwners) Deadline() time.Time       { return o.now.Add(15 * time.Second) }
-func (o *publicationOwners) Binding() port.TaskBinding { return o.binding }
+func (o *publicationOwners) Binding() peer.TaskBinding { return o.binding }
 func (o *publicationOwners) WithCurrent(_ context.Context, inspect func(*authority.Approval) error) error {
 	o.access.Lock()
 	defer o.access.Unlock()
@@ -67,20 +69,20 @@ type publicationJournal struct {
 	admissions, saves int
 }
 
-func (j *publicationJournal) Admit(_ context.Context, s *mutation.State) (port.MutationAdmission, error) {
+func (j *publicationJournal) Admit(_ context.Context, s *mutation.State) (repo.MutationAdmission, error) {
 	if j.owners.inside {
 		panic("admission under authority gate")
 	}
 	j.admissions++
-	status := port.MutationAdmitted
+	status := repo.MutationAdmitted
 	if j.record != nil {
-		status = port.MutationExisting
+		status = repo.MutationExisting
 	} else {
 		c := s.Clone()
 		j.record = &c
 	}
 	c := j.record.Clone()
-	return port.MutationAdmission{Status: status, Record: &c}, nil
+	return repo.MutationAdmission{Status: status, Record: &c}, nil
 }
 func (j *publicationJournal) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.owners.inside {
@@ -127,7 +129,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour),
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
-	b := port.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
+	b := peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
 	p := authority.Participant{ParticipantID: b.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership,
 		Grant: authority.Grant{Identity: b.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7,
 			Policy: authority.Policy{ExpiresAt: now.Add(time.Minute), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands}}}

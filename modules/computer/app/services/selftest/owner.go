@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // Steps are the effects of one plan on the live connector slot it was
-// selected on. Each returns its error classified as a *port.SelfTestFailure
+// selected on. Each returns its error classified as a *mutation.SelfTestFailure
 // or a *ShellFailure; any other error is an unknown outcome. None decides
 // a step's status: the plan owner does.
 type Steps interface {
@@ -23,20 +23,20 @@ type Steps interface {
 	// Unavailable is the workspace store's refusal, classified.
 	Unavailable() error
 	// CreateScratch creates the run's scratch directory, once.
-	CreateScratch(ctx context.Context, run *Run, operation, workspace string) (*port.SelfTestOutcome, error)
+	CreateScratch(ctx context.Context, run *Run, operation, workspace string) (*client.SelfTestOutcome, error)
 	// Mutate writes or edits the run's fixture file as operation, once.
-	Mutate(ctx context.Context, run *Run, operation, call string, edit bool) (*port.SelfTestOutcome, error)
+	Mutate(ctx context.Context, run *Run, operation, call string, edit bool) (*client.SelfTestOutcome, error)
 	// Observe reads operation's durable outcome for path.
-	Observe(ctx context.Context, operation, workspace, path string) (*port.SelfTestOutcome, error)
+	Observe(ctx context.Context, operation, workspace, path string) (*client.SelfTestOutcome, error)
 	// Cleanup removes the run's fixture, once.
-	Cleanup(ctx context.Context, run *Run) (*port.SelfTestOutcome, error)
+	Cleanup(ctx context.Context, run *Run) (*client.SelfTestOutcome, error)
 	// Shell is the foreground process of one shell check.
 	Shell(kind ShellKind, workspace, operation, call, cancelOperation string) (ShellProcess, error)
 	// Bound reports the slot's workspace can serve kind over a run's
 	// fixture custody.
-	Bound(port.SelfTestCheckKind) bool
+	Bound(client.SelfTestCheckKind) bool
 	// Check makes one workspace check's connector call.
-	Check(context.Context, port.SelfTestCheckInput) (*port.SelfTestCheck, error)
+	Check(context.Context, client.SelfTestCheckInput) (*client.SelfTestCheck, error)
 }
 
 // The fixture file a plan writes and then edits.
@@ -87,7 +87,7 @@ func (p *planOwner) IDs() IDs { return p.ids }
 // effect.
 func failed(name, operation string, err error) Step {
 	step := Step{Name: name, Status: "unknown", Operation: operation}
-	var f *port.SelfTestFailure
+	var f *mutation.SelfTestFailure
 	if !errors.As(err, &f) || f == nil || f.Unsettled {
 		return step
 	}
@@ -106,7 +106,7 @@ func failed(name, operation string, err error) Step {
 
 // durable sets a step from a durable outcome: pass on completion when ok,
 // fail with the recorded code on a durable failure, unknown otherwise.
-func durable(step Step, out *port.SelfTestOutcome, ok bool) Step {
+func durable(step Step, out *client.SelfTestOutcome, ok bool) Step {
 	if out != nil && out.Phase == "completed" && out.Publication == "durable" && ok {
 		step.Status = "pass"
 	} else if out != nil && out.Phase == "failed" && out.Publication == "durable" {
@@ -237,7 +237,7 @@ func (p *planOwner) Shell(ctx context.Context, kind ShellKind) Step {
 // file fails with its code; anything else is unknown.
 func readFailed(name, operation string, err error) Step {
 	step := Step{Name: name, Operation: operation, Status: "unknown"}
-	var f *port.SelfTestFailure
+	var f *mutation.SelfTestFailure
 	if errors.As(err, &f) && f != nil && f.Workspace != nil && f.Workspace.Retry == "never" {
 		switch f.Workspace.Code {
 		case "AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_NOT_FOUND", "WORKSPACE_NOT_A_FILE", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_TEXT":
@@ -273,18 +273,18 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) Step 
 		return readFailed(name, call, err)
 	}
 	leaf := mutation.ScratchPath(p.ids.Run)
-	request := port.SelfTestCheckInput{CallID: call, WorkspaceID: p.workspace, Mismatch: mismatch, Binding: read.Binding}
+	request := client.SelfTestCheckInput{CallID: call, WorkspaceID: p.workspace, Mismatch: mismatch, Binding: read.Binding}
 	switch name {
 	case "catalogue":
-		request.Kind = port.SelfTestCatalogue
+		request.Kind = client.SelfTestCatalogue
 	case "bootstrap":
-		request.Kind, request.RelativePath = port.SelfTestBootstrap, "."
+		request.Kind, request.RelativePath = client.SelfTestBootstrap, "."
 	case "list":
-		request.Kind, request.RelativePath = port.SelfTestList, leaf
+		request.Kind, request.RelativePath = client.SelfTestList, leaf
 	case "search", "directory search":
 		// The directory variant traverses only the retained fixture; neither
 		// variant proves nested traversal or ordinary ignore-rule behavior.
-		request.Kind, request.RelativePath, request.Pattern = port.SelfTestSearch, leaf+"/check.txt", "Farol self-test verified"
+		request.Kind, request.RelativePath, request.Pattern = client.SelfTestSearch, leaf+"/check.txt", "Farol self-test verified"
 		if name == "directory search" {
 			request.RelativePath = leaf
 		}
@@ -296,23 +296,23 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) Step 
 		return readFailed(name, call, err)
 	}
 	if out == nil {
-		out = &port.SelfTestCheck{MatchCode: mismatch}
+		out = &client.SelfTestCheck{MatchCode: mismatch}
 	}
 	match, code := false, mismatch
 	switch request.Kind {
-	case port.SelfTestCatalogue:
+	case client.SelfTestCatalogue:
 		// A refused entry is the catalogue's report that this very folder
 		// cannot be opened; it is not a match and reports its refusal code.
 		match, code = out.Match, out.MatchCode
-	case port.SelfTestBootstrap:
+	case client.SelfTestBootstrap:
 		match = out.Complete && out.WorkspaceID == p.workspace && out.RelativeDirectory == "."
-	case port.SelfTestList:
+	case client.SelfTestList:
 		if out.Truncated {
 			step.Code = "SELF_TEST_SCAN_LIMITED"
 			return step
 		}
 		match = len(out.Entries) == 1 && out.Entries[0] == "check.txt"
-	case port.SelfTestSearch:
+	case client.SelfTestSearch:
 		if out.ResultLimited || out.ScanLimited {
 			step.Code = "SELF_TEST_SCAN_LIMITED"
 			return step
@@ -332,7 +332,7 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) Step 
 func (p *planOwner) read(ctx context.Context, call string) Step {
 	step := Step{Name: "read", Operation: call, Status: "unknown"}
 	run := p.run
-	if !p.steps.Bound(port.SelfTestRead) {
+	if !p.steps.Bound(client.SelfTestRead) {
 		return readFailed(step.Name, call, p.steps.Unavailable())
 	}
 	read, err := p.v.BeginRead(ctx, BeginReadCommand{Run: run, EditHash: FileHash(FileAfter)})
@@ -344,7 +344,7 @@ func (p *planOwner) read(ctx context.Context, call string) Step {
 	if err := p.steps.Confirm(bounded); err != nil {
 		return readFailed(step.Name, call, err)
 	}
-	out, err := p.steps.Check(bounded, port.SelfTestCheckInput{Kind: port.SelfTestRead, CallID: call, WorkspaceID: run.Workspace(), RelativePath: mutation.ScratchPath(run.Operation()) + "/check.txt", Binding: read.Binding})
+	out, err := p.steps.Check(bounded, client.SelfTestCheckInput{Kind: client.SelfTestRead, CallID: call, WorkspaceID: run.Workspace(), RelativePath: mutation.ScratchPath(run.Operation()) + "/check.txt", Binding: read.Binding})
 	if err != nil {
 		return readFailed(step.Name, call, err)
 	}

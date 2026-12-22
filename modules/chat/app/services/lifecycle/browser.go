@@ -4,7 +4,11 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -12,7 +16,7 @@ import (
 // PrepareNextCommand bounds the one preparation of the next eligible route.
 type PrepareNextCommand struct{ DeadlineMillis uint64 }
 
-type PrepareNextResult struct{ Binding port.BrowserBinding }
+type PrepareNextResult struct{ Binding browser.Binding }
 
 // PrepareNext reserves only the queue's next eligible route. Ordinal is never
 // used as a route lookup. The journal records the exact lease before one Prepare;
@@ -51,7 +55,7 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	m := s.begin(candidate, h, port.JournalEntry{Binding: h.fixed, Kind: "reserve", Before: before, After: after, Effect: "prepare"})
+	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: "reserve", Before: before, After: after, Effect: "prepare"})
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, false); err != nil {
 		return nil, err
@@ -67,29 +71,29 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 		return nil, err
 	}
 	lease := browserLease(reservation)
-	reply, err := s.deps.Browser.Prepare(port.PrepareRequest{Target: h.target, Lease: lease, DeadlineMillis: deadlineMillis})
+	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: lease, DeadlineMillis: deadlineMillis})
 	if err != nil || reply == nil || reply.Binding.Lease != lease {
 		return nil, s.fail(m)
 	}
-	if reply.Readiness != port.Ready && reply.Readiness != port.OwnerRequired {
+	if reply.Readiness != client.Ready && reply.Readiness != client.OwnerRequired {
 		return nil, s.fail(m)
 	}
 	binding := reply.Binding
-	if (h.target.Mode == port.NewSaved && (reply.Saved || binding.ProviderState != port.ProviderHome || binding.ConversationID != "")) || (h.target.Mode == port.OwnedSaved && (!reply.Saved || binding.ProviderState != port.ProviderBound || binding.ConversationID != h.target.ConversationID)) {
+	if (h.target.Mode == conversation.NewSaved && (reply.Saved || binding.ProviderState != browser.ProviderHome || binding.ConversationID != "")) || (h.target.Mode == conversation.OwnedSaved && (!reply.Saved || binding.ProviderState != browser.ProviderBound || binding.ConversationID != h.target.ConversationID)) {
 		return nil, s.fail(m)
 	}
-	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
-		if h.target.Mode == port.OwnedSaved {
+	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		if h.target.Mode == conversation.OwnedSaved {
 			owned, exists := s.providerOwners[binding.ConversationID]
 			if !exists || !sameConversationOwner(owned, h.fixed) {
-				return port.JournalEntry{}, Mismatch
+				return repo.JournalEntry{}, Mismatch
 			}
 		}
 		after, err := q.Bind(reservation, turn.Document{ProviderState: turn.ProviderState(binding.ProviderState), ViewID: binding.ViewID, ViewGeneration: binding.ViewGeneration, DocumentGeneration: binding.DocumentGeneration, ConversationID: binding.ConversationID})
-		if err == nil && reply.Readiness == port.OwnerRequired {
+		if err == nil && reply.Readiness == client.OwnerRequired {
 			after, err = q.AwaitOwner(after.Binding)
 		}
-		return port.JournalEntry{Binding: h.fixed, Kind: "prepared", Before: before, After: after}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: "prepared", Before: before, After: after}, err
 	})
 	if err != nil {
 		return nil, err
@@ -123,9 +127,9 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	if h == nil || h.owner != s {
 		return nil, Invalid
 	}
-	var target port.ConversationTarget
+	var target conversation.Target
 	var intentDigest string
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		// Promotion publishes these together under Gate. Validate and retain one
 		// coherent snapshot before dispatch; a pre-stage read can miss promotion.
 		target, intentDigest = h.target, h.digest
@@ -136,15 +140,15 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 			}
 			digest, err := s.conversationDigest(h.fixed, target, prompt, retained)
 			if err != nil || digest != intentDigest {
-				return port.JournalEntry{}, Mismatch
+				return repo.JournalEntry{}, Mismatch
 			}
 		}
 		binding, err := q.ActiveBinding(identity(h.fixed))
 		if err != nil {
-			return port.JournalEntry{}, err
+			return repo.JournalEntry{}, err
 		}
 		after, err := q.Dispatch(binding)
-		return port.JournalEntry{Binding: h.fixed, Kind: "dispatch", Before: before, After: after, Effect: "send"}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: "dispatch", Before: before, After: after, Effect: "send"}, err
 	})
 	if err != nil {
 		return nil, err
@@ -159,15 +163,15 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	s.deps.Gate.Lock()
 	h.prompt = ""
 	s.deps.Gate.Unlock()
-	var verification port.SendVerification
+	var verification browser.SendVerification
 	if target.Mode != "" {
-		verified, ok := s.deps.Browser.(port.VerifiedBrowser)
+		verified, ok := s.deps.Browser.(client.VerifiedBrowser)
 		if !ok {
 			return nil, s.fail(m)
 		}
-		request := port.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
+		request := browser.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
 		proof, err := verified.VerifySend(request)
-		if err != nil || !port.ValidVerification(request, proof) {
+		if err != nil || !browser.ValidVerification(request, proof) {
 			return nil, s.fail(m)
 		}
 		s.deps.Gate.Lock()
@@ -187,13 +191,13 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 			return nil, err
 		}
 	}
-	request, authorizationErr := s.authorizeSend(ctx, m, port.SendRequest{Verification: verification, Binding: binding, IntentDigest: intentDigest, Prompt: prompt, DeadlineMillis: deadlineMillis})
-	var reply *port.SendResponse
+	request, authorizationErr := s.authorizeSend(ctx, m, client.SendRequest{Verification: verification, Binding: binding, IntentDigest: intentDigest, Prompt: prompt, DeadlineMillis: deadlineMillis})
+	var reply *client.SendResponse
 	var browserErr error
 	if authorizationErr != nil {
 		// No physical call occurred. Settle through the same known not-sent
 		// result path; failure to retain/commit still fences the owning mutation.
-		reply = &port.SendResponse{VerificationID: verification.EvidenceID, Binding: binding, Status: port.NotSent}
+		reply = &client.SendResponse{VerificationID: verification.EvidenceID, Binding: binding, Status: client.NotSent}
 	} else {
 		reply, browserErr = s.deps.Browser.Send(*request)
 	}
@@ -201,11 +205,11 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	code := "SEND_OUTCOME_UNKNOWN"
 	if browserErr == nil && reply != nil && reply.Binding == binding && (target.Mode == "" || reply.VerificationID == verification.EvidenceID) {
 		switch reply.Status {
-		case port.Submitted:
+		case client.Submitted:
 			outcome = ""
-		case port.NotSent:
+		case client.NotSent:
 			outcome, code = turn.Failed, "SEND_NOT_SENT"
-		case port.SendUnknown:
+		case client.SendUnknown:
 		}
 	}
 	if err := s.effectCurrent(ctx, m); err != nil {
@@ -227,17 +231,17 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 		if !metadata.Valid(result, nil) {
 			return nil, s.fail(m)
 		}
-		if err := s.retainResult(ctx, m, port.RetainRequest{Binding: h.fixed, Result: result, Conversation: metadata}); err != nil {
+		if err := s.retainResult(ctx, m, store.RetainRequest{Binding: h.fixed, Result: result, Conversation: metadata}); err != nil {
 			return nil, err
 		}
 	}
-	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		after := before
 		var err error
 		if outcome != "" {
 			after, err = q.Finish(before.Binding, result)
 		}
-		return port.JournalEntry{Binding: h.fixed, Kind: "send-settled", Before: before, After: after, Closed: outcome != ""}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: "send-settled", Before: before, After: after, Closed: outcome != ""}, err
 	})
 	if err != nil {
 		return nil, err
@@ -253,7 +257,7 @@ func (s *Service) effectCurrent(ctx context.Context, m *mutation) error {
 
 // This is not a public arbitrary-effect callback. Only the two narrow browser
 // methods above can settle their own already committed intent.
-func (s *Service) settle(ctx context.Context, m *mutation, derive func(*turn.Queue, turn.Snapshot) (port.JournalEntry, error)) error {
+func (s *Service) settle(ctx context.Context, m *mutation, derive func(*turn.Queue, turn.Snapshot) (repo.JournalEntry, error)) error {
 	s.deps.Gate.Lock()
 	if err := s.current(ctx, m); err != nil {
 		s.deps.Gate.Unlock()
@@ -274,23 +278,23 @@ func (s *Service) settle(ctx context.Context, m *mutation, derive func(*turn.Que
 	return s.commit(ctx, m, true)
 }
 
-func browserLease(r turn.Reservation) port.BrowserLease {
+func browserLease(r turn.Reservation) browser.Lease {
 	i := r.Identity
-	return port.BrowserLease{Identity: port.RequestIdentity{ProfileID: i.ProfileID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TurnID: i.TurnID, OperationID: i.OperationID, TurnGeneration: i.Generation}, BackendGeneration: r.BackendGeneration, SlotOrdinal: r.Ordinal, SlotGeneration: r.Generation}
+	return browser.Lease{Identity: browser.RequestIdentity{ProfileID: i.ProfileID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TurnID: i.TurnID, OperationID: i.OperationID, TurnGeneration: i.Generation}, BackendGeneration: r.BackendGeneration, SlotOrdinal: r.Ordinal, SlotGeneration: r.Generation}
 }
-func browserBinding(b turn.Binding) port.BrowserBinding {
+func browserBinding(b turn.Binding) browser.Binding {
 	d := b.Document
-	return port.BrowserBinding{ProviderState: port.ProviderState(d.ProviderState), Lease: browserLease(b.Reservation), ViewID: d.ViewID, ViewGeneration: d.ViewGeneration, DocumentGeneration: d.DocumentGeneration, ConversationID: d.ConversationID}
+	return browser.Binding{ProviderState: browser.ProviderState(d.ProviderState), Lease: browserLease(b.Reservation), ViewID: d.ViewID, ViewGeneration: d.ViewGeneration, DocumentGeneration: d.DocumentGeneration, ConversationID: d.ConversationID}
 }
 
-func sameConversationOwner(a, b port.TurnBinding) bool {
+func sameConversationOwner(a, b turn.TurnBinding) bool {
 	return a.ProfileID == b.ProfileID && a.BackendGeneration == b.BackendGeneration && a.OwnerID == b.OwnerID && a.SessionID == b.SessionID && a.TaskID == b.TaskID && a.TaskEpoch == b.TaskEpoch && a.ParticipantID == b.ParticipantID
 }
 
 // PreparedOwnerQuery names the prepared browser route being asked about.
-type PreparedOwnerQuery struct{ Binding port.BrowserBinding }
+type PreparedOwnerQuery struct{ Binding browser.Binding }
 
-type PreparedOwnerResult struct{ Binding port.TurnBinding }
+type PreparedOwnerResult struct{ Binding turn.TurnBinding }
 
 // PreparedOwner returns only the exact current reservation's fixed caller
 // binding. The browser's DOM identity can never mint TaskEpoch/ParticipantID.

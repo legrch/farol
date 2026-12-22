@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -22,8 +24,8 @@ import (
 // No native filesystem, native process, provider or production constructor runs.
 func processFixture() (*Repository, *memory, processsvc.ConnectorReservationScope, processsvc.Intent) {
 	r, m, _ := fixture()
-	s := processsvc.ConnectorReservationScope{Host: port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
-	i := processsvc.Intent{OperationID: "op", Binding: port.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
+	s := processsvc.ConnectorReservationScope{Host: repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
+	i := processsvc.Intent{OperationID: "op", Binding: peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
 	return r, m, s, i
 }
 func processAdapter(t *testing.T, r *Repository, s processsvc.ConnectorReservationScope) processsvc.Reservation {
@@ -373,7 +375,7 @@ type processTestLease struct {
 	a      authority.Approval
 }
 
-func (e *processTestLease) Binding() port.TaskBinding { return e.intent.Binding }
+func (e *processTestLease) Binding() peer.TaskBinding { return e.intent.Binding }
 func (e *processTestLease) Deadline() time.Time       { return e.intent.Deadline }
 func (e *processTestLease) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
 	p, a := e.p.Clone(), e.a.Clone()
@@ -514,7 +516,7 @@ func TestConnectorProcessConcurrentCrossKindHasOnePublication(t *testing.T) {
 	})
 	wg.Go(func() {
 		out, err := r.Admit(context.Background(), state)
-		fresh <- out.Status == port.MutationAdmitted
+		fresh <- out.Status == repo.MutationAdmitted
 		errs <- err
 	})
 	wg.Wait()

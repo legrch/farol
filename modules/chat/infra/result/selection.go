@@ -11,14 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
 type retiredSelection struct {
 	name, original string
 	root           Root
-	summary        port.ArchiveSummary
+	summary        store.ArchiveSummary
 }
 
 // scan holds the selected physical profile and streams directory entries. Each
@@ -78,8 +79,8 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 			if unix.Fstatat(fd, name, &metadata, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultPhysical(metadata, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 				return false, Refused
 			}
-			selected := Root{Path: filepath.Join(root.Path, name), ProfileID: root.ProfileID, Identity: port.JournalRoot{Device: uint64(metadata.Dev), Inode: uint64(metadata.Ino), OwnerUID: metadata.Uid}}
-			page, err := NewArchive(selected).observeArchive(ctx, port.ArchiveListSelection{ProfileID: root.ProfileID, OwnerID: owner}, func(summary port.ArchiveSummary) error {
+			selected := Root{Path: filepath.Join(root.Path, name), ProfileID: root.ProfileID, Identity: journal.Root{Device: uint64(metadata.Dev), Inode: uint64(metadata.Ino), OwnerUID: metadata.Uid}}
+			page, err := NewArchive(selected).observeArchive(ctx, store.ArchiveListSelection{ProfileID: root.ProfileID, OwnerID: owner}, func(summary store.ArchiveSummary) error {
 				original := summary.Key
 				summary.Key = retiredKey(name, original)
 				return visit(retiredSelection{name: name, original: original, root: selected, summary: summary})
@@ -109,8 +110,8 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 	return unresolved, nil
 }
 
-func (a *RetiredArchive) readSelected(ctx context.Context, owner string, selection retiredSelection) (*port.ArchivedReply, error) {
-	reply, err := NewArchive(selection.root).ReadStoredReply(ctx, port.ArchiveReadSelection{ProfileID: a.profile.ProfileID, OwnerID: owner, Key: selection.original, Digest: selection.summary.Digest})
+func (a *RetiredArchive) readSelected(ctx context.Context, owner string, selection retiredSelection) (*store.ArchivedReply, error) {
+	reply, err := NewArchive(selection.root).ReadStoredReply(ctx, store.ArchiveReadSelection{ProfileID: a.profile.ProfileID, OwnerID: owner, Key: selection.original, Digest: selection.summary.Digest})
 	if err != nil {
 		return nil, err
 	}
@@ -121,14 +122,14 @@ func (a *RetiredArchive) readSelected(ctx context.Context, owner string, selecti
 	return reply, nil
 }
 
-func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection port.ArchiveListSelection) (*port.ArchivePage, error) {
+func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection store.ArchiveListSelection) (*store.ArchivePage, error) {
 	if !a.valid(ctx, selection.ProfileID, selection.OwnerID) || selection.After != "" && !validResultKey(selection.After) {
 		return nil, Invalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	selected := make([]retiredSelection, 0, port.ArchivePageSize+1)
-	page := &port.ArchivePage{Entries: []port.ArchiveSummary{}}
+	selected := make([]retiredSelection, 0, store.ArchivePageSize+1)
+	page := &store.ArchivePage{Entries: []store.ArchiveSummary{}}
 	unresolved, err := a.scan(ctx, selection.OwnerID, func(value retiredSelection) error {
 		if value.summary.Key <= selection.After {
 			return nil
@@ -140,13 +141,13 @@ func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection port.A
 		}
 		selected = append(selected, value)
 		sort.Slice(selected, func(i, j int) bool { return selected[i].summary.Key < selected[j].summary.Key })
-		if len(selected) > port.ArchivePageSize+1 {
-			selected = selected[:port.ArchivePageSize+1]
+		if len(selected) > store.ArchivePageSize+1 {
+			selected = selected[:store.ArchivePageSize+1]
 		}
 		return nil
 	}, func() error {
-		if len(selected) > port.ArchivePageSize {
-			selected = selected[:port.ArchivePageSize]
+		if len(selected) > store.ArchivePageSize {
+			selected = selected[:store.ArchivePageSize]
 			page.Next = selected[len(selected)-1].summary.Key
 		}
 		for _, value := range selected {
@@ -168,14 +169,14 @@ func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection port.A
 	return page, nil
 }
 
-func (a *RetiredArchive) ReadStoredReply(ctx context.Context, selection port.ArchiveReadSelection) (*port.ArchivedReply, error) {
+func (a *RetiredArchive) ReadStoredReply(ctx context.Context, selection store.ArchiveReadSelection) (*store.ArchivedReply, error) {
 	if !a.valid(ctx, selection.ProfileID, selection.OwnerID) || !validResultKey(selection.Key) || selection.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var selected *retiredSelection
-	var reply *port.ArchivedReply
+	var reply *store.ArchivedReply
 	_, err := a.scan(ctx, selection.OwnerID, func(value retiredSelection) error {
 		if value.summary.Key != selection.Key {
 			return nil
@@ -199,4 +200,4 @@ func (a *RetiredArchive) ReadStoredReply(ctx context.Context, selection port.Arc
 	return reply, nil
 }
 
-var _ port.StoredReplyArchive = (*RetiredArchive)(nil)
+var _ store.StoredReplyArchive = (*RetiredArchive)(nil)

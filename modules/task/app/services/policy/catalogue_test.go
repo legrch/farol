@@ -5,28 +5,28 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 )
 
-type cataloguePolicyStub struct{ policy *port.TaskModelPolicy }
+type cataloguePolicyStub struct{ policy *client.TaskModelPolicy }
 
-func (d cataloguePolicyStub) DecodePolicy(raw []byte) (*port.TaskModelPolicy, error) {
+func (d cataloguePolicyStub) DecodePolicy(raw []byte) (*client.TaskModelPolicy, error) {
 	if len(raw) > 0 {
 		raw[0] = 'x'
 	}
 	return d.policy, nil
 }
-func (d cataloguePolicyStub) DecodeSelection([]byte) (port.TaskModelPolicyRequest, error) {
-	return port.TaskModelPolicyRequest{}, nil
+func (d cataloguePolicyStub) DecodeSelection([]byte) (client.TaskModelPolicyRequest, error) {
+	return client.TaskModelPolicyRequest{}, nil
 }
 
 type catalogueDecoderStub struct {
-	catalogue port.TaskRuntimeCatalogue
+	catalogue client.TaskRuntimeCatalogue
 	order     []string
 	orderErr  error
 }
 
-func (d catalogueDecoderStub) DecodeCatalogue(raw []byte) (port.TaskRuntimeCatalogue, error) {
+func (d catalogueDecoderStub) DecodeCatalogue(raw []byte) (client.TaskRuntimeCatalogue, error) {
 	if len(raw) > 0 {
 		raw[0] = 'x'
 	}
@@ -38,14 +38,14 @@ func (d catalogueDecoderStub) ModelOrder(raw []byte, _ string) ([]string, error)
 	}
 	return d.order, d.orderErr
 }
-func described(s *Service, config []byte, harness string, catalogue []byte, decoder port.TaskModelCatalogueDecoder) (*DescribeResult, error) {
+func described(s *Service, config []byte, harness string, catalogue []byte, decoder client.TaskModelCatalogueDecoder) (*DescribeResult, error) {
 	return NewCatalogue(s, decoder).Describe(context.Background(), DescribeQuery{Config: config, Harness: harness, Catalogue: catalogue})
 }
-func catalogueFixture() (*port.TaskModelPolicy, *catalogueDecoderStub) {
+func catalogueFixture() (*client.TaskModelPolicy, *catalogueDecoderStub) {
 	effort := "high"
-	policy := &port.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]port.TaskModelHarness{"codex": {DefaultModel: "alias", Models: map[string]port.TaskModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
+	policy := &client.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]client.TaskModelHarness{"codex": {DefaultModel: "alias", Models: map[string]client.TaskModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
 	observedEffort := "low"
-	decoder := &catalogueDecoderStub{catalogue: port.TaskRuntimeCatalogue{Status: "ready", Source: "model/list", Scope: "test", Models: []port.TaskRuntimeModel{{ID: "one", Model: "runtime", SupportedEfforts: []string{"high"}, DefaultEffort: &observedEffort}}}, order: []string{"alias"}}
+	decoder := &catalogueDecoderStub{catalogue: client.TaskRuntimeCatalogue{Status: "ready", Source: "model/list", Scope: "test", Models: []client.TaskRuntimeModel{{ID: "one", Model: "runtime", SupportedEfforts: []string{"high"}, DefaultEffort: &observedEffort}}}, order: []string{"alias"}}
 	return policy, decoder
 }
 func TestCatalogueDefensiveCopies(t *testing.T) {
@@ -87,7 +87,7 @@ func TestCatalogueRejectsInvalidAdapterOrder(t *testing.T) {
 		t.Fatalf("adapter error %v", err)
 	}
 	// Same cardinality still requires complete, unique membership.
-	policy.Harnesses["codex"].Models["second"] = port.TaskModel{Model: "runtime"}
+	policy.Harnesses["codex"].Models["second"] = client.TaskModel{Model: "runtime"}
 	decoder.orderErr = nil
 	decoder.order = []string{"alias", "alias"}
 	if _, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
@@ -110,7 +110,7 @@ func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
 			t.Fatalf("harness %q: %v", harness, err)
 		}
 	}
-	invalid := []port.TaskRuntimeCatalogue{{Status: "other"}, {Status: "unavailable"}, {Status: "ready", Source: "bad", Scope: "x"}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: -1}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: 9007199254740992}}
+	invalid := []client.TaskRuntimeCatalogue{{Status: "other"}, {Status: "unavailable"}, {Status: "ready", Source: "bad", Scope: "x"}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: -1}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: 9007199254740992}}
 	for _, observed := range invalid {
 		decoder.catalogue = observed
 		if _, err := described(service, nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueInvalid {
@@ -121,11 +121,11 @@ func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
 
 type mutatingCatalogueDecoder struct {
 	*catalogueDecoderStub
-	policy *port.TaskModelPolicy
+	policy *client.TaskModelPolicy
 }
 
 func (d mutatingCatalogueDecoder) ModelOrder(raw []byte, harness string) ([]string, error) {
-	d.policy.Harnesses[harness].Models["alias"] = port.TaskModel{Model: "mutated"}
+	d.policy.Harnesses[harness].Models["alias"] = client.TaskModel{Model: "mutated"}
 	d.catalogue.Models[0].SupportedEfforts[0] = "mutated"
 	return d.catalogueDecoderStub.ModelOrder(raw, harness)
 }

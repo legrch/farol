@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -22,7 +22,7 @@ func publishable(t *testing.T) (*harness, func(context.Context) (*Prepared, erro
 	if _, err := h.svc.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	h.status = port.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}
+	h.status = repo.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}
 	task := &selection{name: "task"}
 	return h, func(context.Context) (*Prepared, error) {
 		return &Prepared{Approval: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3}, Task: task, Fence: "1",

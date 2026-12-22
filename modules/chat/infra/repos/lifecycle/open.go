@@ -3,7 +3,8 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // Opening opens one physical journal in either of the two ways its handoff
@@ -14,14 +15,14 @@ type Opening struct {
 	Journal *Repository
 }
 
-var _ port.JournalOpening = (*Opening)(nil)
+var _ repo.JournalOpening = (*Opening)(nil)
 
 func (o *Opening) Create(ctx context.Context) (err error) {
 	o.Journal, err = New(ctx, o.Root, o.Limits)
 	return err
 }
 
-func (o *Opening) Succeed(ctx context.Context, next port.JournalScope, origin port.CleanRetirement) (err error) {
+func (o *Opening) Succeed(ctx context.Context, next journal.Scope, origin repo.CleanRetirement) (err error) {
 	o.Journal, err = NewAfterRetirement(ctx, o.Root, next, o.Limits, origin)
 	return err
 }

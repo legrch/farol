@@ -11,7 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -41,23 +41,23 @@ type settingsNativeFixture struct {
 	after    func()
 }
 
-func (*settingsNativeFixture) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (*settingsNativeFixture) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
 	return nil, errors.New("unexpected read")
 }
-func (n *settingsNativeFixture) List(_ context.Context, request port.ListRequest) (*port.ListResponse, error) {
+func (n *settingsNativeFixture) List(_ context.Context, request computerstore.ListRequest) (*computerstore.ListResponse, error) {
 	n.calls++
 	if n.after != nil {
 		n.after()
 	}
-	return &port.ListResponse{Binding: &port.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness}, Entries: []string{"note.md", "folder/"}}, nil
+	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness}, Entries: []string{"note.md", "folder/"}}, nil
 }
 
-func (n *settingsNativeFixture) Inspect(_ context.Context, request port.ListRequest) (*port.DirectoryBinding, error) {
+func (n *settingsNativeFixture) Inspect(_ context.Context, request computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
 	n.calls++
 	if n.after != nil {
 		n.after()
 	}
-	return &port.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness, WritableByOthers: n.writable}, nil
+	return &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness, WritableByOthers: n.writable}, nil
 }
 
 func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *settingsNativeFixture, wire.ComputerSettingsListRequest) {
@@ -710,22 +710,22 @@ type settingsScriptedNative struct {
 	size    int
 }
 
-func (n *settingsScriptedNative) List(ctx context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (n *settingsScriptedNative) List(ctx context.Context, r computerstore.ListRequest) (*computerstore.ListResponse, error) {
 	out, err := n.settingsNativeFixture.List(ctx, r)
 	out.Entries = n.entries
 	return out, err
 }
-func (n *settingsScriptedNative) Search(_ context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
-	out := &port.SearchResponse{Binding: &port.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}}
+func (n *settingsScriptedNative) Search(_ context.Context, r computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
+	out := &computerstore.SearchResponse{Binding: &computerstore.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}}
 	for range n.matches {
-		out.Matches = append(out.Matches, port.SearchMatch{Path: "note.md", Line: 7, Text: "match", Truncated: true})
+		out.Matches = append(out.Matches, computerstore.SearchMatch{Path: "note.md", Line: 7, Text: "match", Truncated: true})
 	}
 	return out, nil
 }
-func (n *settingsScriptedNative) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (n *settingsScriptedNative) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
 	text := strings.Repeat("a", n.size)
 	digest := sha256.Sum256([]byte(text))
-	return &port.ReadResponse{Text: text, Bytes: uint64(n.size), SHA256: hex.EncodeToString(digest[:])}, nil
+	return &computerstore.ReadResponse{Text: text, Bytes: uint64(n.size), SHA256: hex.EncodeToString(digest[:])}, nil
 }
 
 // settingsReadCall builds a fixture whose approval allows every read and calls
@@ -733,7 +733,7 @@ func (n *settingsScriptedNative) Read(context.Context, port.ReadRequest) (*port.
 func settingsRefused(out *desktop.Outcome, err error) bool {
 	return err == nil && out != nil && out.Status == "refused" && out.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && out.Data == nil
 }
-func settingsReadCall(t *testing.T, native port.Workspace) (*ComputerIngress, *leaseStoreFixture, func(context.Context, string) (*desktop.Outcome, error)) {
+func settingsReadCall(t *testing.T, native computerstore.Workspace) (*ComputerIngress, *leaseStoreFixture, func(context.Context, string) (*desktop.Outcome, error)) {
 	t.Helper()
 	root, store, request := leaseFixture(t)
 	store.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Search}
@@ -763,7 +763,7 @@ func TestSettingsReadsAnswerExactBytes(t *testing.T) {
 	const root = `"root":{"path":"/disposable","device":"1","inode":"2"}`
 	for _, c := range []struct {
 		name, read string
-		native     port.Workspace
+		native     computerstore.Workspace
 		want       string
 	}{
 		{"empty list", "list", &settingsScriptedNative{}, `,"relativePath":".",` + root + `,"entries":[],"truncated":false}`},
@@ -787,7 +787,7 @@ func TestSettingsReadsAnswerExactBytes(t *testing.T) {
 func TestSettingsReadsRefuseWithTheReadsOwnCode(t *testing.T) {
 	for _, c := range []struct {
 		name, read, code string
-		native           port.Workspace
+		native           computerstore.Workspace
 	}{
 		{"101 matches", "search", "WORKSPACE_HELPER_FAILED", &settingsScriptedNative{matches: 101}},
 		{"over 262144 bytes", "snapshot", "WORKSPACE_HELPER_FAILED", &settingsScriptedNative{size: 262145}},
@@ -802,7 +802,7 @@ func TestSettingsReadsRefuseWithTheReadsOwnCode(t *testing.T) {
 			}
 		})
 	}
-	for read, native := range map[string]port.Workspace{"search": &settingsScriptedNative{matches: 100}, "snapshot": &settingsScriptedNative{size: 262144}} {
+	for read, native := range map[string]computerstore.Workspace{"search": &settingsScriptedNative{matches: 100}, "snapshot": &settingsScriptedNative{size: 262144}} {
 		_, _, call := settingsReadCall(t, native)
 		if out, err := call(context.Background(), read); err != nil || out == nil || out.Status != "ok" {
 			t.Fatal(read, "at its bound refused", out, err)

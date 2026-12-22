@@ -3,7 +3,7 @@ package connector
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain"
 )
 
@@ -31,7 +31,7 @@ func (s *Service) ObserveHealth(ctx context.Context, query ObserveHealthQuery) (
 		return nil, failure()
 	}
 	var result *ObserveHealthResult
-	err := s.withCurrent(ctx, func(binding *port.TaskBinding) error {
+	err := s.withCurrent(ctx, func(binding *peer.TaskBinding) error {
 		if binding == nil {
 			return failure()
 		}

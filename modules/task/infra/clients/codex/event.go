@@ -6,13 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 	providerevents "github.com/legrch/farol/modules/task/infra/clients/provider"
 )
 
 type eventRoute struct {
-	dispatch             port.Dispatch
+	dispatch             client.Dispatch
 	ref                  task.Reference
 	stream               string
 	generation, sequence uint64
@@ -20,11 +20,11 @@ type eventRoute struct {
 	queued               []task.ExecutionEvent
 }
 
-var _ port.ObservedProvider = (*Client)(nil)
+var _ client.ObservedProvider = (*Client)(nil)
 
 // DispatchObserved uses the same producer and RPC effects as Dispatch. The
 // pending turn's compact facts are released only AFTER durable exact lineage.
-func (c *Client) DispatchObserved(ctx context.Context, d port.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if progress == nil || record == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
@@ -42,7 +42,7 @@ func (c *Client) DispatchObserved(ctx context.Context, d port.Dispatch, progress
 			Operation string
 		}{c.selection, d.Intent.OperationID})
 		hash := sha256.Sum256(identity)
-		route = &eventRoute{dispatch: port.Dispatch{Intent: d.Intent}, ref: ref, stream: hex.EncodeToString(hash[:]), generation: epoch + 1, record: record}
+		route = &eventRoute{dispatch: client.Dispatch{Intent: d.Intent}, ref: ref, stream: hex.EncodeToString(hash[:]), generation: epoch + 1, record: record}
 		c.events = route
 	}
 	lineage := func(ref task.Reference) error {

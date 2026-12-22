@@ -15,7 +15,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	taskport "github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	sourcect "github.com/legrch/farol/modules/task/contracts/source"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
@@ -88,7 +88,7 @@ func TestTaskCurrentSourceRealOwnerInOriginalFramedPublication(t *testing.T) {
 		t.Fatal("original publication correlation lost", receipt)
 	}
 	selected, read, err := p.ingress.currentCodexPublication(context.Background(), p.input.HostID, p.input.ScratchRoot)
-	if err != nil || read == nil || read.ThreadId != "10000000-0000-4000-8000-000000000004" || read.TurnId != "turn-exact" ||
+	if err != nil || read == nil || read.ThreadID != "10000000-0000-4000-8000-000000000004" || read.TurnID != "turn-exact" ||
 		selected.Selection.Binding.ModelAlias != "preferred" || selected.Selection.Binding.Model != "fixture-model-v4" || selected.Selection.Binding.Effort != "high" ||
 		selected.Selection.Binding.Project.Path != "/fixture/project" || selected.Selection.Binding.Writer.Path != "/fixture/writer" ||
 		selected.Selection.Binding.Writer.Device != "18446744073709551615" || selected.Selection.Binding.Writer.Inode != "9007199254740993" ||
@@ -355,18 +355,18 @@ func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 	if err != nil || got.Status != "config-missing" || got.Selection != nil {
 		t.Fatal(got, err)
 	}
-	for name, call := range map[string]func() (taskport.TaskSourceModelResolution, error){
-		"nil context": func() (taskport.TaskSourceModelResolution, error) {
+	for name, call := range map[string]func() (capability.TaskSourceModelResolution, error){
+		"nil context": func() (capability.TaskSourceModelResolution, error) {
 			return resolver.ResolveTaskSourceModel(nil, config)
 		},
-		"late cancel": func() (taskport.TaskSourceModelResolution, error) {
+		"late cancel": func() (capability.TaskSourceModelResolution, error) {
 			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, config)
 		},
-		"absent owner": func() (taskport.TaskSourceModelResolution, error) {
+		"absent owner": func() (capability.TaskSourceModelResolution, error) {
 			return taskpublication.Models(nil).ResolveTaskSourceModel(context.Background(), config)
 		},
 	} {
-		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (taskport.TaskSourceModelResolution{}) {
+		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
 			t.Fatal(name, got, err)
 		}
 	}

@@ -4,34 +4,36 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 )
+
+var errSettingsUnavailable = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 
 // Independent owning-app values are mapped through the consumer-owned port.
 type policy struct{ service *modelapp.Service }
 
 // Policy answers the comparison owner's policy port from the policy owner.
-func Policy(service *modelapp.Service) port.TaskSettingsPolicyIdentityResolver {
+func Policy(service *modelapp.Service) capability.TaskSettingsPolicyIdentityResolver {
 	return policy{service}
 }
 
-func (a policy) IdentifyTaskPolicy(raw []byte) (port.TaskSettingsPolicyIdentity, error) {
+func (a policy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
 	// The consumer port carries no context and Identity reads none.
 	identity, err := a.service.Identity(context.Background(), modelapp.IdentityQuery{Config: raw})
 	if err != nil {
-		return port.TaskSettingsPolicyIdentity{}, err
+		return capability.TaskSettingsPolicyIdentity{}, err
 	}
-	var kind port.TaskSettingsPolicyKind
+	var kind capability.TaskSettingsPolicyKind
 	switch identity.Status {
 	case modelapp.Ready:
-		kind = port.TaskSettingsPolicyValid
+		kind = capability.TaskSettingsPolicyValid
 	case modelapp.ConfigMissing:
-		kind = port.TaskSettingsPolicyMissing
+		kind = capability.TaskSettingsPolicyMissing
 	case modelapp.ConfigInvalid:
-		kind = port.TaskSettingsPolicyInvalid
+		kind = capability.TaskSettingsPolicyInvalid
 	default:
-		return port.TaskSettingsPolicyIdentity{}, errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
+		return capability.TaskSettingsPolicyIdentity{}, errSettingsUnavailable
 	}
-	return port.TaskSettingsPolicyIdentity{Kind: kind, SHA256: identity.ConfigSHA256}, nil
+	return capability.TaskSettingsPolicyIdentity{Kind: kind, SHA256: identity.ConfigSHA256}, nil
 }

@@ -9,16 +9,17 @@ import (
 	"testing"
 
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type owner struct {
 	mu          sync.Mutex
-	current     *port.CurrentBinding
+	current     *task.CurrentBinding
 	unavailable bool
 }
 
-func (o *owner) WithCurrent(_ context.Context, inspect func(*port.CurrentBinding) error) error {
+func (o *owner) WithCurrent(_ context.Context, inspect func(*task.CurrentBinding) error) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.unavailable {
@@ -26,10 +27,10 @@ func (o *owner) WithCurrent(_ context.Context, inspect func(*port.CurrentBinding
 	}
 	return inspect(o.current)
 }
-func selected() port.CurrentBinding {
-	return port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "coding-task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+func selected() task.CurrentBinding {
+	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "coding-task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
 }
-func contract(t *testing.T, o port.CurrentTaskAdmission) *Contract {
+func contract(t *testing.T, o repo.CurrentTaskAdmission) *Contract {
 	t.Helper()
 	controller, err := admissioncap.New(o, selected())
 	if err != nil {
@@ -94,13 +95,13 @@ func TestRevocationAndUnknownPersistenceNeverExposeCachedAdmission(t *testing.T)
 }
 
 func TestChangedBindingCannotSelectAnotherTaskOrTurn(t *testing.T) {
-	for _, change := range []func(*port.CurrentBinding){
-		func(b *port.CurrentBinding) { b.OwnerID = "other" },
-		func(b *port.CurrentBinding) { b.SessionID = "provider-session" },
-		func(b *port.CurrentBinding) { b.TaskID = "other" },
-		func(b *port.CurrentBinding) { b.TaskEpoch++ },
-		func(b *port.CurrentBinding) { b.ParticipantID = "other" },
-		func(b *port.CurrentBinding) { b.TurnID = "later-turn" },
+	for _, change := range []func(*task.CurrentBinding){
+		func(b *task.CurrentBinding) { b.OwnerID = "other" },
+		func(b *task.CurrentBinding) { b.SessionID = "provider-session" },
+		func(b *task.CurrentBinding) { b.TaskID = "other" },
+		func(b *task.CurrentBinding) { b.TaskEpoch++ },
+		func(b *task.CurrentBinding) { b.ParticipantID = "other" },
+		func(b *task.CurrentBinding) { b.TurnID = "later-turn" },
 	} {
 		b := selected()
 		change(&b)
@@ -151,7 +152,7 @@ type brokenOwner struct {
 	ignoreError bool
 }
 
-func (o brokenOwner) WithCurrent(_ context.Context, inspect func(*port.CurrentBinding) error) error {
+func (o brokenOwner) WithCurrent(_ context.Context, inspect func(*task.CurrentBinding) error) error {
 	b := selected()
 	for range o.calls {
 		if err := inspect(&b); err != nil && !o.ignoreError {
@@ -181,7 +182,31 @@ func TestBrokenOwnerAndCancelledCallerFailClosed(t *testing.T) {
 	if controller, err := admissioncap.New(nil, selected()); controller != nil || err == nil {
 		t.Fatal("missing owner admitted")
 	}
-	if controller, err := admissioncap.New(&owner{}, port.CurrentBinding{}); controller != nil || err == nil {
+	if controller, err := admissioncap.New(&owner{}, task.CurrentBinding{}); controller != nil || err == nil {
 		t.Fatal("invalid selection admitted")
+	}
+}
+
+func TestTypedNilOwnerIsRefusedLikeAMissingOne(t *testing.T) {
+	var missing *admissioncap.Controller
+	failure(t, New(missing).WithCurrent(context.Background(), func(*Binding) error { t.Fatal("missing owner inspected"); return nil }), "TASK_UNAVAILABLE")
+}
+
+// The contract itself accepts only one completed inspection the consumer
+// agreed to, whatever owner composition gives it.
+func TestAnOwnerWithoutItsControllerFailsClosed(t *testing.T) {
+	for _, calls := range []int{0, 2} {
+		for _, ignore := range []bool{false, true} {
+			actual := 0
+			err := New(brokenOwner{calls: calls, ignoreError: ignore}).WithCurrent(context.Background(), func(*Binding) error { actual++; return nil })
+			failure(t, err, "TASK_UNAVAILABLE")
+			if actual > 1 {
+				t.Fatalf("consumer called %d times", actual)
+			}
+		}
+	}
+	refused := errors.New("consumer refused")
+	if err := New(brokenOwner{calls: 1, ignoreError: true}).WithCurrent(context.Background(), func(*Binding) error { return refused }); err != refused {
+		t.Fatal("the owner swallowed the refusal", err)
 	}
 }

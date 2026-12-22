@@ -26,7 +26,7 @@ type response struct {
 
 func main() {
 	decoder := native.JSONDecoder{}
-	api := contract.NewCatalogue(app.New(decoder, native.SHA256Digester{}, []string{"codex"}), decoder)
+	api := contract.NewCatalogue(app.NewCatalogue(app.New(decoder, native.SHA256Digester{}, []string{"codex"}), decoder))
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 4096), 2<<20)
 	out := bufio.NewWriter(os.Stdout)

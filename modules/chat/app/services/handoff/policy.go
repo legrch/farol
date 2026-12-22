@@ -9,8 +9,11 @@ import (
 	"encoding/json"
 	"math"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -26,13 +29,13 @@ const (
 	Cancelled = domainhandoff.Cancelled
 )
 
-func validBinding(b port.HandoffBinding) bool {
+func validBinding(b domainhandoff.Binding) bool {
 	return opaque.Valid(b.ProfileID) && opaque.Valid(b.BackendGeneration) && opaque.Valid(b.BuildID) && opaque.Valid(b.HostLifetimeID) && opaque.Valid(b.ChildLaunchID) && b.ParentRoot.Valid() && b.ChatRoot.Valid() && b.ParentRoot.OwnerUID == b.ChatRoot.OwnerUID && b.ParentRoot.Device == b.ChatRoot.Device && b.ParentRoot != b.ChatRoot
 }
 
-func validReceipt(p port.HandoffPublication, r port.RetirementReceipt) error {
+func validReceipt(p domainhandoff.Publication, r journal.RetirementReceipt) error {
 	w := r.Write
-	if !validBinding(p.Binding) || !opaque.Valid(p.HandoffID) || p.ReceiptDigest == ([32]byte{}) || p.ReceiptDigest != r.PublicationDigest || w.Scope != (port.JournalScope{ProfileID: p.Binding.ProfileID, BackendGeneration: p.Binding.BackendGeneration}) || w.Root != p.Binding.ChatRoot || w.Turns == nil || w.PreviousRevision >= math.MaxUint64-1 || w.Revision != w.PreviousRevision+1 {
+	if !validBinding(p.Binding) || !opaque.Valid(p.HandoffID) || p.ReceiptDigest == ([32]byte{}) || p.ReceiptDigest != r.PublicationDigest || w.Scope != (journal.Scope{ProfileID: p.Binding.ProfileID, BackendGeneration: p.Binding.BackendGeneration}) || w.Root != p.Binding.ChatRoot || w.Turns == nil || w.PreviousRevision >= math.MaxUint64-1 || w.Revision != w.PreviousRevision+1 {
 		return Invalid
 	}
 	if len(w.Turns) == 0 {
@@ -50,7 +53,7 @@ func validReceipt(p port.HandoffPublication, r port.RetirementReceipt) error {
 	acknowledgements := make(map[uint64]bool, len(w.Turns))
 	cleanupRevisions := make(map[uint64]bool, len(w.Turns)*2)
 	publications := make(map[[32]byte]bool)
-	var storageRoot port.JournalRoot
+	var storageRoot journal.Root
 	for _, actual := range w.Turns {
 		completed := completedRetained(actual, w.Scope, w.Root, w.PreviousRevision)
 		if (!neverDispatched(actual, w.Scope) && !completed) || actual.Binding.OperationID <= previousID || actual.AcknowledgedRevision < 3 || actual.AcknowledgedRevision > w.PreviousRevision || acknowledgements[actual.AcknowledgedRevision] || cleanupRevisions[actual.AcknowledgedRevision] {
@@ -58,7 +61,7 @@ func validReceipt(p port.HandoffPublication, r port.RetirementReceipt) error {
 		}
 		if completed {
 			p := actual.ResultPublication
-			if publications[p.Digest] || (storageRoot != (port.JournalRoot{}) && storageRoot != p.StorageRoot) {
+			if publications[p.Digest] || (storageRoot != (journal.Root{}) && storageRoot != p.StorageRoot) {
 				return Nonempty
 			}
 			publications[p.Digest], storageRoot = true, p.StorageRoot
@@ -86,7 +89,7 @@ func validReceipt(p port.HandoffPublication, r port.RetirementReceipt) error {
 // behind false flags. Closure and original ACK revisions come from the actual
 // owner's callback; native successor qualification checks the original journal.
 // This admits no restored handles, conversation history or result bytes.
-func neverDispatched(actual port.RetirementTurn, scope port.JournalScope) bool {
+func neverDispatched(actual journal.RetirementTurn, scope journal.Scope) bool {
 	b := actual.Binding
 	if b.ProfileID != scope.ProfileID || b.BackendGeneration != scope.BackendGeneration || b.TurnGeneration == 0 {
 		return false
@@ -102,31 +105,31 @@ func neverDispatched(actual port.RetirementTurn, scope port.JournalScope) bool {
 		Result:               turn.Result{ID: actual.Snapshot.Result.ID, Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"},
 		DeliveryAcknowledged: true, LifecycleSettled: true,
 	}
-	return actual.Snapshot == want && actual.SettledRevision == 0 && actual.ReleasedRevision == 0 && actual.Quiescence == (turn.QuiescenceEvidence{}) && actual.Disposal == (turn.DisposalEvidence{}) && actual.ResultPublication == (port.ResultPublication{})
+	return actual.Snapshot == want && actual.SettledRevision == 0 && actual.ReleasedRevision == 0 && actual.Quiescence == (turn.QuiescenceEvidence{}) && actual.Disposal == (turn.DisposalEvidence{}) && actual.ResultPublication == (journal.ResultPublication{})
 }
 
 // ValidateRecord validates closed persisted data, never manufactures a proof.
-func ValidateRecord(r port.HandoffRecord) error {
-	if r.Version != 1 || r.Origin != port.HandoffLiveOwner {
+func ValidateRecord(r domainhandoff.Record) error {
+	if r.Version != 1 || r.Origin != domainhandoff.LiveOwner {
 		return Invalid
 	}
 	if err := validReceipt(r.Publication, r.Receipt); err != nil {
 		return err
 	}
 	switch r.Stage {
-	case port.HandoffCaptured:
+	case domainhandoff.Captured:
 		if r.ACK != nil || r.Terminal != nil || r.Consumption != nil {
 			return Invalid
 		}
 		return nil
-	case port.HandoffAcknowledged, port.HandoffTerminated, port.HandoffConsumed:
+	case domainhandoff.Acknowledged, domainhandoff.Terminated, domainhandoff.Consumed:
 	default:
 		return Invalid
 	}
 	if r.ACK == nil || r.ACK.Publication != r.Publication {
 		return Invalid
 	}
-	if r.Stage == port.HandoffAcknowledged {
+	if r.Stage == domainhandoff.Acknowledged {
 		if r.Terminal != nil || r.Consumption != nil {
 			return Invalid
 		}
@@ -136,13 +139,13 @@ func ValidateRecord(r port.HandoffRecord) error {
 		return Invalid
 	}
 	t := r.Terminal
-	if t.Publication != r.Publication || t.Kind != port.HandoffNormalExit || t.StopMode != port.HandoffGracefulStop || t.ExitCode == nil || *t.ExitCode != 0 || t.Signal != "" {
+	if t.Publication != r.Publication || t.Kind != domainhandoff.NormalExit || t.StopMode != domainhandoff.GracefulStop || t.ExitCode == nil || *t.ExitCode != 0 || t.Signal != "" {
 		return Refused
 	}
 	if t.KnownACKDigest == ([32]byte{}) {
 		return Refused
 	}
-	if r.Stage == port.HandoffTerminated {
+	if r.Stage == domainhandoff.Terminated {
 		if r.Consumption != nil {
 			return Invalid
 		}
@@ -166,7 +169,7 @@ func ValidateRecord(r port.HandoffRecord) error {
 }
 
 // sameRecord compares complete values without depending on native hashing.
-func sameRecord(a, b port.HandoffRecord) bool {
+func sameRecord(a, b domainhandoff.Record) bool {
 	left, e := json.Marshal(a)
 	right, f := json.Marshal(b)
 	return e == nil && f == nil && bytes.Equal(left, right)
@@ -175,12 +178,12 @@ func sameRecord(a, b port.HandoffRecord) bool {
 // ValidateTransition enforces adjacent durable steps. Only a new actual owner
 // matching a consumed successor may begin the next cycle. Native storage also
 // rejects reuse against its complete bounded immutable chain.
-func ValidateTransition(previous *port.HandoffRecord, previousDigest [32]byte, next port.HandoffRecord) error {
+func ValidateTransition(previous *domainhandoff.Record, previousDigest [32]byte, next domainhandoff.Record) error {
 	if err := ValidateRecord(next); err != nil {
 		return err
 	}
 	if previous == nil {
-		if next.Stage != port.HandoffCaptured {
+		if next.Stage != domainhandoff.Captured {
 			return Refused
 		}
 		return nil
@@ -189,27 +192,27 @@ func ValidateTransition(previous *port.HandoffRecord, previousDigest [32]byte, n
 		return err
 	}
 	p := previous
-	if p.Stage == port.HandoffConsumed {
+	if p.Stage == domainhandoff.Consumed {
 		b, n := p.Publication.Binding, next.Publication.Binding
-		if next.Stage != port.HandoffCaptured || n.ProfileID != b.ProfileID || n.ParentRoot != b.ParentRoot || n.ChatRoot != b.ChatRoot || n != p.Consumption.NextBinding || n.HostLifetimeID == b.HostLifetimeID || n.ChildLaunchID == b.ChildLaunchID || next.Publication.HandoffID == p.Publication.HandoffID {
+		if next.Stage != domainhandoff.Captured || n.ProfileID != b.ProfileID || n.ParentRoot != b.ParentRoot || n.ChatRoot != b.ChatRoot || n != p.Consumption.NextBinding || n.HostLifetimeID == b.HostLifetimeID || n.ChildLaunchID == b.ChildLaunchID || next.Publication.HandoffID == p.Publication.HandoffID {
 			return Refused
 		}
 		return nil
 	}
-	if p.Publication != next.Publication || p.Origin != next.Origin || !port.SameRetirement(p.Receipt.Write, next.Receipt.Write) || p.Receipt.PublicationDigest != next.Receipt.PublicationDigest {
+	if p.Publication != next.Publication || p.Origin != next.Origin || !journal.SameRetirement(p.Receipt.Write, next.Receipt.Write) || p.Receipt.PublicationDigest != next.Receipt.PublicationDigest {
 		return Refused
 	}
 	switch p.Stage {
-	case port.HandoffCaptured:
-		if next.Stage != port.HandoffAcknowledged {
+	case domainhandoff.Captured:
+		if next.Stage != domainhandoff.Acknowledged {
 			return Refused
 		}
-	case port.HandoffAcknowledged:
-		if next.Stage != port.HandoffTerminated || *p.ACK != *next.ACK || next.Terminal.KnownACKDigest != previousDigest {
+	case domainhandoff.Acknowledged:
+		if next.Stage != domainhandoff.Terminated || *p.ACK != *next.ACK || next.Terminal.KnownACKDigest != previousDigest {
 			return Refused
 		}
-	case port.HandoffTerminated:
-		if next.Stage != port.HandoffConsumed || *p.ACK != *next.ACK || !sameTerminal(*p.Terminal, *next.Terminal) {
+	case domainhandoff.Terminated:
+		if next.Stage != domainhandoff.Consumed || *p.ACK != *next.ACK || !sameTerminal(*p.Terminal, *next.Terminal) {
 			return Refused
 		}
 	default:
@@ -217,18 +220,18 @@ func ValidateTransition(previous *port.HandoffRecord, previousDigest [32]byte, n
 	}
 	return nil
 }
-func sameTerminal(a, b port.HandoffTerminal) bool {
+func sameTerminal(a, b domainhandoff.Terminal) bool {
 	return a.Publication == b.Publication && a.KnownACKDigest == b.KnownACKDigest && a.Kind == b.Kind && a.StopMode == b.StopMode && a.Signal == b.Signal && a.ExitCode != nil && b.ExitCode != nil && *a.ExitCode == *b.ExitCode
 }
 
 type Service struct {
-	guard     port.Gate
-	store     port.HandoffStore
+	guard     domainowner.Gate
+	store     repo.HandoffStore
 	uncertain bool
 	knownHead [32]byte
 }
 
-func New(store port.HandoffStore) (*Service, error) {
+func New(store repo.HandoffStore) (*Service, error) {
 	if store == nil {
 		return nil, Invalid
 	}
@@ -250,7 +253,7 @@ func (s *Service) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (s *Service) load(ctx context.Context) (*port.HandoffHead, error) {
+func (s *Service) load(ctx context.Context) (*repo.HandoffHead, error) {
 	h, err := s.store.Load(ctx)
 	if err != nil || ctx.Err() != nil || h == nil {
 		s.markUnknown(ctx)
@@ -261,41 +264,41 @@ func (s *Service) load(ctx context.Context) (*port.HandoffHead, error) {
 			s.markUnknown(ctx)
 			return nil, Unknown
 		}
-		return &port.HandoffHead{}, nil
+		return &repo.HandoffHead{}, nil
 	}
-	d, e := s.store.Digest(port.CopyHandoff(*h.Record))
+	d, e := s.store.Digest(domainhandoff.CopyRecord(*h.Record))
 	if ValidateRecord(*h.Record) != nil || e != nil || h.Digest == ([32]byte{}) || d != h.Digest || (h.EmptyRetirementChain && len(h.Record.Receipt.Write.Turns) != 0) {
 		s.markUnknown(ctx)
 		return nil, Unknown
 	}
-	r := port.CopyHandoff(*h.Record)
-	return &port.HandoffHead{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
+	r := domainhandoff.CopyRecord(*h.Record)
+	return &repo.HandoffHead{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
 }
 
 // admit judges the transition from h to r before any store IO and returns the
 // digest the store's reply must carry.
-func (s *Service) admit(h *port.HandoffHead, r port.HandoffRecord) ([32]byte, error) {
+func (s *Service) admit(h *repo.HandoffHead, r domainhandoff.Record) ([32]byte, error) {
 	if err := ValidateTransition(h.Record, h.Digest, r); err != nil {
 		return [32]byte{}, err
 	}
-	want, e := s.store.Digest(port.CopyHandoff(r))
+	want, e := s.store.Digest(domainhandoff.CopyRecord(r))
 	if e != nil || want == ([32]byte{}) {
 		return [32]byte{}, Invalid
 	}
 	return want, nil
 }
-func (s *Service) publish(ctx context.Context, h *port.HandoffHead, r port.HandoffRecord) (*port.HandoffHead, error) {
+func (s *Service) publish(ctx context.Context, h *repo.HandoffHead, r domainhandoff.Record) (*repo.HandoffHead, error) {
 	want, err := s.admit(h, r)
 	if err != nil {
 		return nil, err
 	}
-	got, err := s.store.Publish(ctx, h.Digest, port.CopyHandoff(r))
+	got, err := s.store.Publish(ctx, h.Digest, domainhandoff.CopyRecord(r))
 	return s.confirm(ctx, h, r, want, got, err)
 }
 
 // confirm accepts a store reply only if it is exactly the admitted record at
 // its digest; any other is unknown.
-func (s *Service) confirm(ctx context.Context, h *port.HandoffHead, r port.HandoffRecord, want [32]byte, got *port.HandoffHead, err error) (*port.HandoffHead, error) {
+func (s *Service) confirm(ctx context.Context, h *repo.HandoffHead, r domainhandoff.Record, want [32]byte, got *repo.HandoffHead, err error) (*repo.HandoffHead, error) {
 	if err != nil || ctx.Err() != nil || got == nil || got.Record == nil || got.Digest != want {
 		s.markUnknown(ctx)
 		return nil, Unknown
@@ -305,19 +308,19 @@ func (s *Service) confirm(ctx context.Context, h *port.HandoffHead, r port.Hando
 		s.markUnknown(ctx)
 		return nil, Unknown
 	}
-	copy := port.CopyHandoff(r)
+	copy := domainhandoff.CopyRecord(r)
 	s.knownHead = got.Digest
-	return &port.HandoffHead{Record: &copy, Digest: got.Digest, EmptyRetirementChain: emptyChain}, nil
+	return &repo.HandoffHead{Record: &copy, Digest: got.Digest, EmptyRetirementChain: emptyChain}, nil
 }
 
 // CaptureCommand names one publication of the actual origin's retirement.
 type CaptureCommand struct {
-	Binding   port.HandoffBinding
+	Binding   domainhandoff.Binding
 	HandoffID string
-	Origin    port.CleanRetirement
+	Origin    repo.CleanRetirement
 }
 
-type CaptureResult struct{ Publication port.HandoffPublication }
+type CaptureResult struct{ Publication domainhandoff.Publication }
 
 // Capture copies only inside the actual owner's callback. Store IO happens after
 // WithRetirement has returned, outside that owner's gate. No public receipt-only
@@ -335,22 +338,22 @@ func (s *Service) Capture(ctx context.Context, cmd CaptureCommand) (*CaptureResu
 	if origin == nil || !validBinding(b) || !opaque.Valid(id) {
 		return nil, Invalid
 	}
-	var receipt port.RetirementReceipt
+	var receipt journal.RetirementReceipt
 	calls := 0
-	err := origin.WithRetirement(ctx, func(r *port.RetirementReceipt) error {
+	err := origin.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
 		calls++
 		if calls != 1 || r == nil {
 			return Invalid
 		}
 		receipt = *r
-		receipt.Write = port.CopyRetirement(r.Write)
+		receipt.Write = journal.CopyRetirement(r.Write)
 		return nil
 	})
 	if err != nil || calls != 1 || ctx.Err() != nil {
 		return nil, Refused
 	}
-	p := port.HandoffPublication{Binding: b, HandoffID: id, ReceiptDigest: receipt.PublicationDigest}
-	r := port.HandoffRecord{Version: 1, Stage: port.HandoffCaptured, Origin: port.HandoffLiveOwner, Publication: p, Receipt: receipt}
+	p := domainhandoff.Publication{Binding: b, HandoffID: id, ReceiptDigest: receipt.PublicationDigest}
+	r := domainhandoff.Record{Version: 1, Stage: domainhandoff.Captured, Origin: domainhandoff.LiveOwner, Publication: p, Receipt: receipt}
 	if err := ValidateRecord(r); err != nil {
 		return nil, err
 	}
@@ -365,7 +368,7 @@ func (s *Service) Capture(ctx context.Context, cmd CaptureCommand) (*CaptureResu
 }
 
 // AcknowledgeCommand is the initiating host's explicit acknowledgement.
-type AcknowledgeCommand struct{ ACK port.HandoffACK }
+type AcknowledgeCommand struct{ ACK domainhandoff.ACK }
 
 // AcknowledgeResult is the durable ACK head digest.
 type AcknowledgeResult struct{ Digest [32]byte }
@@ -386,11 +389,11 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	if err != nil {
 		return nil, err
 	}
-	if h.Record == nil || h.Record.Stage != port.HandoffCaptured || h.Record.Publication != a.Publication {
+	if h.Record == nil || h.Record.Stage != domainhandoff.Captured || h.Record.Publication != a.Publication {
 		return nil, Refused
 	}
-	r := port.CopyHandoff(*h.Record)
-	r.Stage = port.HandoffAcknowledged
+	r := domainhandoff.CopyRecord(*h.Record)
+	r.Stage = domainhandoff.Acknowledged
 	r.ACK = &a
 	out, err := s.publish(ctx, h, r)
 	if err != nil {
@@ -400,10 +403,10 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 }
 
 // ObserveTerminalCommand is the trusted host's observation of its exact child.
-type ObserveTerminalCommand struct{ Terminal port.HandoffTerminal }
+type ObserveTerminalCommand struct{ Terminal domainhandoff.Terminal }
 
 // ObserveTerminalResult is the provisional step its caller settles.
-type ObserveTerminalResult struct{ Preparation port.HandoffPreparation }
+type ObserveTerminalResult struct{ Preparation repo.HandoffPreparation }
 
 // ObserveTerminal is intended for boot's root-qualified recorder mode of the
 // same attested executable. It creates no runtime, Chat owner or provider.
@@ -423,18 +426,18 @@ func (s *Service) ObserveTerminal(ctx context.Context, cmd ObserveTerminalComman
 	if err != nil {
 		return nil, err
 	}
-	if h.Record == nil || h.Record.Stage != port.HandoffAcknowledged || h.Record.Publication != t.Publication || t.KnownACKDigest != h.Digest {
+	if h.Record == nil || h.Record.Stage != domainhandoff.Acknowledged || h.Record.Publication != t.Publication || t.KnownACKDigest != h.Digest {
 		return nil, Refused
 	}
-	r := port.CopyHandoff(*h.Record)
-	r.Stage = port.HandoffTerminated
+	r := domainhandoff.CopyRecord(*h.Record)
+	r.Stage = domainhandoff.Terminated
 	r.Terminal = &t
-	r = port.CopyHandoff(r)
+	r = domainhandoff.CopyRecord(r)
 	want, err := s.admit(h, r)
 	if err != nil {
 		return nil, err
 	}
-	step, err := s.store.Prepare(ctx, h.Digest, port.CopyHandoff(r))
+	step, err := s.store.Prepare(ctx, h.Digest, domainhandoff.CopyRecord(r))
 	if err != nil || ctx.Err() != nil || step == nil {
 		s.markUnknown(ctx)
 		return nil, Unknown
@@ -446,13 +449,13 @@ func (s *Service) ObserveTerminal(ctx context.Context, cmd ObserveTerminalComman
 // checks as every other publication.
 type preparation struct {
 	service *Service
-	step    port.HandoffPreparation
-	head    *port.HandoffHead
-	record  port.HandoffRecord
+	step    repo.HandoffPreparation
+	head    *repo.HandoffHead
+	record  domainhandoff.Record
 	want    [32]byte
 }
 
-func (p *preparation) Finalize(ctx context.Context) (*port.HandoffHead, error) {
+func (p *preparation) Finalize(ctx context.Context) (*repo.HandoffHead, error) {
 	s := p.service
 	s.guard.Lock()
 	defer s.guard.Unlock()
@@ -475,8 +478,8 @@ func (p *preparation) Abandon(ctx context.Context) error {
 
 // ConsumeCommand consumes the recorded terminated publication for one successor.
 type ConsumeCommand struct {
-	Publication port.HandoffPublication
-	Consumption port.HandoffConsumption
+	Publication domainhandoff.Publication
+	Consumption domainhandoff.Consumption
 }
 
 // ConsumeResult pairs proof with the ONLY next scope consumed in durable storage.
@@ -484,8 +487,8 @@ type ConsumeCommand struct {
 // trusted boot MUST pass this exact Scope to that constructor. Never expose proof
 // through wire DTOs. Lost launch/open/handshake cannot replay Consume.
 type ConsumeResult struct {
-	Scope   port.JournalScope
-	Proof   port.CleanRetirement
+	Scope   journal.Scope
+	Proof   repo.CleanRetirement
 	History *HistoryOrigin
 }
 
@@ -503,7 +506,7 @@ func (s *Service) Consume(ctx context.Context, cmd ConsumeCommand) (*ConsumeResu
 	if err != nil {
 		return nil, err
 	}
-	if h.Record == nil || h.Record.Stage != port.HandoffTerminated || h.Record.Publication != p {
+	if h.Record == nil || h.Record.Stage != domainhandoff.Terminated || h.Record.Publication != p {
 		return nil, Refused
 	}
 	// A known incompatible ancestor must refuse before Publish: an attempted
@@ -511,23 +514,23 @@ func (s *Service) Consume(ctx context.Context, cmd ConsumeCommand) (*ConsumeResu
 	if c.NextBinding.BuildID != p.Binding.BuildID && !h.EmptyRetirementChain {
 		return nil, Refused
 	}
-	r := port.CopyHandoff(*h.Record)
-	r.Stage = port.HandoffConsumed
+	r := domainhandoff.CopyRecord(*h.Record)
+	r.Stage = domainhandoff.Consumed
 	r.Consumption = &c
 	published, err := s.publish(ctx, h, r)
 	if err != nil {
 		return nil, err
 	}
-	return &ConsumeResult{Scope: c.Next, Proof: &retainedOrigin{receipt: port.CopyHandoff(r).Receipt, guard: s.guard}, History: &HistoryOrigin{owner: s, anchor: port.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}}}, nil
+	return &ConsumeResult{Scope: c.Next, Proof: &retainedOrigin{receipt: domainhandoff.CopyRecord(r).Receipt, guard: s.guard}, History: &HistoryOrigin{owner: s, anchor: repo.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}}}, nil
 }
 
 type retainedOrigin struct {
-	guard   port.Gate
-	receipt port.RetirementReceipt
+	guard   domainowner.Gate
+	receipt journal.RetirementReceipt
 	used    bool
 }
 
-func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*port.RetirementReceipt) error) error {
+func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*journal.RetirementReceipt) error) error {
 	if p == nil || ctx == nil || inspect == nil {
 		return Invalid
 	}
@@ -542,7 +545,7 @@ func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*port.
 	// Even a failed constructor/callback consumes this in-memory one-shot proof.
 	p.used = true
 	r := p.receipt
-	r.Write = port.CopyRetirement(r.Write)
+	r.Write = journal.CopyRetirement(r.Write)
 	if err := inspect(&r); err != nil {
 		return err
 	}
@@ -552,7 +555,7 @@ func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*port.
 	return nil
 }
 
-var _ port.CleanRetirement = (*retainedOrigin)(nil)
+var _ repo.CleanRetirement = (*retainedOrigin)(nil)
 
 func (s *Service) markUnknown(ctx context.Context) {
 	if !s.uncertain {
@@ -567,7 +570,7 @@ func (s *Service) markUnknown(ctx context.Context) {
 type Opener struct{}
 
 // Open returns New's owner or its error, never a nil owner with nil error.
-func (Opener) Open(store port.HandoffStore) (port.RecoveryHandoff, error) {
+func (Opener) Open(store repo.HandoffStore) (capability.RecoveryHandoff, error) {
 	service, err := New(store)
 	if err != nil {
 		return nil, err
@@ -575,4 +578,4 @@ func (Opener) Open(store port.HandoffStore) (port.RecoveryHandoff, error) {
 	return owner{service}, nil
 }
 
-var _ port.RecoveryHandoffs = Opener{}
+var _ capability.RecoveryHandoffs = Opener{}

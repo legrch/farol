@@ -8,7 +8,7 @@ import (
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -16,6 +16,8 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+var errHealthSeconds = errors.New("invalid connector health seconds")
 
 // Inherited host pipe only. Health observations do not publish authority, renew
 // approval, verify a connector or change an unknown effect or its lifetime.
@@ -149,7 +151,7 @@ func HealthSnapshotFromWire(input *wire.ComputerConnectorHealthSnapshot) (*domai
 	for _, field := range seconds {
 		value, err := strconv.ParseFloat(field.input, 64)
 		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
-			return nil, errors.New("invalid connector health seconds")
+			return nil, errHealthSeconds
 		}
 		*field.output = value
 	}
@@ -173,15 +175,15 @@ func healthHTTPStatus(value *uint32) *uint64 {
 
 // HealthOf is the owner's health observation as the session service's
 // detached value.
-func HealthOf(observed *connectorsvc.ObserveHealthResult) *port.ConnectorHealth {
-	return &port.ConnectorHealth{State: observed.State, Reason: observed.Reason, LocalReady: observed.LocalReady,
+func HealthOf(observed *connectorsvc.ObserveHealthResult) *client.ConnectorHealth {
+	return &client.ConnectorHealth{State: observed.State, Reason: observed.Reason, LocalReady: observed.LocalReady,
 		ObservedAtMillis: observed.ObservedAtMillis, ValidUntilMillis: observed.ValidUntilMillis,
 		LastPollSuccessMillis: observed.LastPollSuccessMillis, LastResponseAcceptedMillis: observed.LastResponseAcceptedMillis,
 		NextRetryMillis: observed.NextRetryMillis}
 }
 
 // ObserveHealth is the owner's health observation of one slot.
-func (c *Connector) ObserveHealth(ctx context.Context, parts *Parts, query port.ConnectorHealthQuery) (*port.ConnectorHealth, error) {
+func (c *Connector) ObserveHealth(ctx context.Context, parts *Parts, query client.ConnectorHealthQuery) (*client.ConnectorHealth, error) {
 	observed, err := parts.Owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{ExpectedInstanceID: query.ExpectedInstanceID, Snapshot: query.Snapshot})
 	if err != nil {
 		return nil, err
@@ -194,7 +196,7 @@ func (c *Connector) ObserveHealth(ctx context.Context, parts *Parts, query port.
 // here, after the Service's first recovery read; it cannot occur in
 // production, because only a Close that confirmed the owner's stop retires an
 // origin.
-func (c *Connector) ObserveOwnerStoppedHealth(ctx context.Context, parts *Parts, expectedInstanceID string) (*port.ConnectorHealth, error) {
+func (c *Connector) ObserveOwnerStoppedHealth(ctx context.Context, parts *Parts, expectedInstanceID string) (*client.ConnectorHealth, error) {
 	if parts == nil || parts.Owner == nil {
 		return nil, workspacect.StoreUnavailable()
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // PreservationInspection is provisional metadata for one complete bounded
@@ -12,8 +12,8 @@ import (
 // an uncommitted canonical attempt. Neither a commit nor this inspection proves
 // publication success, ACK, lifecycle origin or current read/write authority.
 type PreservationInspection struct {
-	Scope                       port.JournalScope
-	Root, StorageRoot           port.JournalRoot
+	Scope                       journal.Scope
+	Root, StorageRoot           journal.Root
 	ClaimDigest, SnapshotDigest [32]byte
 	ResultCount, PayloadBytes   int
 	Unresolved                  bool
@@ -28,7 +28,7 @@ type PreservationLease struct {
 	ctx      context.Context
 }
 
-func AcquirePreservationInspection(ctx context.Context, root Root, scope port.JournalScope, limits Limits) (*PreservationLease, error) {
+func AcquirePreservationInspection(ctx context.Context, root Root, scope journal.Scope, limits Limits) (*PreservationLease, error) {
 	if nilContext(ctx) || ctx.Err() != nil {
 		return nil, Invalid
 	}

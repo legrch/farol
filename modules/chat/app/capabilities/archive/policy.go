@@ -3,7 +3,7 @@
 package archive
 
 import (
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 	"github.com/legrch/farol/pkg/kernel/domain/root"
 )
@@ -40,14 +40,14 @@ type Policy struct{}
 // whole-profile custody and a new real owner's ACK/terminal remain prerequisites
 // of the enclosing maintenance. Historical retirement and unresolved results
 // settle nothing, and this plan cannot authorize recovery or current admission.
-func (Policy) Select(s port.PreservedRecoverySelection, o port.PreservedRecoveryObservation) (*port.PreservedRecoveryPlan, error) {
+func (Policy) Select(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error) {
 	if o.WriteCount == 0 && o.TurnCount == 0 && o.PlanCount == 0 && o.ResultCount == 0 && !o.ResultsUnresolved {
 		return nil, Refused
 	}
 	return selectMetadata(s, o)
 }
 
-func selectMetadata(s port.PreservedRecoverySelection, o port.PreservedRecoveryObservation) (*port.PreservedRecoveryPlan, error) {
+func selectMetadata(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error) {
 	b := s.Current
 	if !operation(s.OperationID) || !opaque.Valid(b.Scope.ProfileID) || !opaque.Valid(b.Scope.BackendGeneration) || !opaque.Valid(s.Next.ProfileID) || !opaque.Valid(s.Next.BackendGeneration) || !opaque.Valid(s.BuildID) || !opaque.Valid(s.HostLifetimeID) || !opaque.Valid(s.ChildLaunchID) || s.Next.ProfileID != b.Scope.ProfileID || s.Next.BackendGeneration == b.Scope.BackendGeneration {
 		return nil, Refused
@@ -74,7 +74,7 @@ func selectMetadata(s port.PreservedRecoverySelection, o port.PreservedRecoveryO
 		}
 		seen[generation] = true
 	}
-	return &port.PreservedRecoveryPlan{
+	return &store.PreservedRecoveryPlan{
 		Selection:                s,
 		ArchiveName:              "chat-retired-" + s.OperationID,
 		RetainsUnresolvedResults: o.ResultsUnresolved,

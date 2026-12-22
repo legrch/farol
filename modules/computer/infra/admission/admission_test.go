@@ -9,10 +9,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 )
 
-var _ port.Admission = (*Semaphore)(nil)
+var _ client.Admission = (*Semaphore)(nil)
 
 const wait = 5 * time.Second
 

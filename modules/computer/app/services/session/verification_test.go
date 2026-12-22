@@ -7,7 +7,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // observe arms the current slot's status expectation and observes it.
@@ -200,7 +201,7 @@ func TestVerifyRunsTheWholeSequenceUnderTheAdmission(t *testing.T) {
 			fmt.Sprintf("admit first catalogue=%v held=true", catalogue),
 			fmt.Sprintf("inspect first turn %s call catalogue=%v turn=turn-1 held=true", workspace, catalogue),
 			recorded, "disclose first turn runtime held=true")
-		want := port.ConnectorVerification{Host: c.slot().host, Binding: port.TaskBinding{ParticipantID: "participant", TurnID: "turn"},
+		want := capability.ConnectorVerification{Host: c.slot().host, Binding: peer.TaskBinding{ParticipantID: "participant", TurnID: "turn"},
 			ChallengeDigest: sha256.Sum256([]byte("challenge")), WorkspaceID: workspace, CallID: "call", Catalogue: catalogue}
 		if *c.owner.proof != want {
 			t.Fatalf("recorded %+v", *c.owner.proof)

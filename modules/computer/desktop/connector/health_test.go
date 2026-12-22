@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	"github.com/legrch/farol/modules/computer/domain"
@@ -172,7 +172,7 @@ func TestHealthWithoutSnapshotHasNoSampleTime(t *testing.T) {
 func TestHealthOfCopiesTheOwnerObservation(t *testing.T) {
 	observed := &connectorsvc.ObserveHealthResult{State: "stale", Reason: "poll_stale", LocalReady: true, ObservedAtMillis: healthTestMillis(1),
 		ValidUntilMillis: healthTestMillis(2), LastPollSuccessMillis: healthTestMillis(3), LastResponseAcceptedMillis: healthTestMillis(4), NextRetryMillis: healthTestMillis(5)}
-	want := &port.ConnectorHealth{State: "stale", Reason: "poll_stale", LocalReady: true, ObservedAtMillis: healthTestMillis(1),
+	want := &client.ConnectorHealth{State: "stale", Reason: "poll_stale", LocalReady: true, ObservedAtMillis: healthTestMillis(1),
 		ValidUntilMillis: healthTestMillis(2), LastPollSuccessMillis: healthTestMillis(3), LastResponseAcceptedMillis: healthTestMillis(4), NextRetryMillis: healthTestMillis(5)}
 	if got := HealthOf(observed); !reflect.DeepEqual(got, want) {
 		t.Fatalf("health = %+v; want %+v", got, want)

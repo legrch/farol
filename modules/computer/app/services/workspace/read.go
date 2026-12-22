@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
@@ -62,11 +62,11 @@ func (s *Service) AuthorizeReadDiagnostic(ctx context.Context, request Authorize
 	if err != nil {
 		return nil, err
 	}
-	policy, ok := s.workspace.(port.ReadDiagnosticPolicy)
+	policy, ok := s.workspace.(store.ReadDiagnosticPolicy)
 	if !ok {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	if err := policy.AuthorizeReadDiagnostic(ctx, port.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
+	if err := policy.AuthorizeReadDiagnostic(ctx, store.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
 		return nil, nativeFailure(err)
 	}
 	var binding string
@@ -87,14 +87,14 @@ func (s *Service) readDiagnosticBinding(c caller, a admission) (string, error) {
 		ParticipantID                                      string
 		ComputerGeneration                                 uint64
 		Mode                                               authority.Mode
-		Descriptor                                         port.Descriptor
+		Descriptor                                         store.Descriptor
 	}{c.workspaceID, c.relativePath, a.authorityID, a.computerID, c.identity, c.participantID, a.computerGeneration, a.mode, a.descriptor}
 	raw, err := json.Marshal(value)
-	policy, ok := s.workspace.(port.ReadDiagnosticPolicy)
+	policy, ok := s.workspace.(store.ReadDiagnosticPolicy)
 	if err != nil || !ok {
 		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	binding, err := policy.BindReadDiagnostic(port.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath}, raw)
+	binding, err := policy.BindReadDiagnostic(store.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath}, raw)
 	if err != nil || !digest.Valid(binding) {
 		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
@@ -107,9 +107,9 @@ func (s *Service) Read(ctx context.Context, request ReadQuery) (*ReadResult, err
 	if err != nil {
 		return nil, err
 	}
-	native := port.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}
+	native := store.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}
 	if request.Range != nil {
-		native.Range = &port.Range{Offset: request.Range.Offset, Length: request.Range.Length}
+		native.Range = &store.Range{Offset: request.Range.Offset, Length: request.Range.Length}
 	}
 	result, err := s.workspace.Read(ctx, native)
 	if err != nil {

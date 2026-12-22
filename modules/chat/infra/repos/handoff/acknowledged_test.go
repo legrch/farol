@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // CPU-only fixtures exercise the shared full-chain scanner and the exact ACK
 // predicate. They establish no native lock, inode, directory or runtime proof.
-func acknowledgedInspectionPureFixture(t *testing.T) (*memoryDisk, Roots, port.HandoffRecord) {
+func acknowledgedInspectionPureFixture(t *testing.T) (*memoryDisk, Roots, handoff.Record) {
 	t.Helper()
 	d := &memoryDisk{}
 	r := recordFixture()
@@ -51,14 +52,14 @@ func TestAcknowledgedInspectionPureExactPrefixAndCopy(t *testing.T) {
 	v.EmptyRetirementChain = false
 	v.Record.Publication.HandoffID = "changed"
 	v.Record.ACK.Publication.Binding.ChildLaunchID = "changed"
-	v.Record.Receipt.Write.Turns = append(v.Record.Receipt.Write.Turns, port.RetirementTurn{})
+	v.Record.Receipt.Write.Turns = append(v.Record.Receipt.Write.Turns, journal.RetirementTurn{})
 	if got := l.Observation(); !reflect.DeepEqual(got, chain.head) || got == chain.head || got.Record == chain.head.Record || got.Record.ACK == chain.head.Record.ACK {
 		t.Fatal("diagnostic aliases retained head")
 	}
 	if err := l.Verify(); err != nil || d.fenced || d.calls != 0 {
 		t.Fatal("observation mutated storage", err)
 	}
-	if _, err := closedInspectionScan(context.Background(), roots, port.JournalScope{ProfileID: roots.ProfileID, BackendGeneration: "generation-2"}, d.read); !errors.Is(err, Refused) {
+	if _, err := closedInspectionScan(context.Background(), roots, journal.Scope{ProfileID: roots.ProfileID, BackendGeneration: "generation-2"}, d.read); !errors.Is(err, Refused) {
 		t.Fatal("ACK broadened consumed-only inspection", err)
 	}
 }
@@ -80,7 +81,7 @@ func TestAcknowledgedInspectionPureRefusalsNeverPoison(t *testing.T) {
 						t.Fatal(err)
 					}
 					d.records = append(d.records, raw)
-					if kind == "terminal" || r.Stage == port.HandoffConsumed {
+					if kind == "terminal" || r.Stage == handoff.Consumed {
 						break
 					}
 					r = nextRecord(t, r)
@@ -117,14 +118,14 @@ func TestAcknowledgedInspectionPureRefusalsNeverPoison(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				d.records[1] = []byte(strings.Replace(string(raw), string(port.HandoffTerminated), string(port.HandoffAcknowledged), 1))
+				d.records[1] = []byte(strings.Replace(string(raw), string(handoff.Terminated), string(handoff.Acknowledged), 1))
 			case "consumption-field":
 				consumed := nextRecord(t, nextRecord(t, ack))
 				raw, err := encode(consumed)
 				if err != nil {
 					t.Fatal(err)
 				}
-				d.records[1] = []byte(strings.Replace(string(raw), string(port.HandoffConsumed), string(port.HandoffAcknowledged), 1))
+				d.records[1] = []byte(strings.Replace(string(raw), string(handoff.Consumed), string(handoff.Acknowledged), 1))
 			case "nonempty":
 				d = &memoryDisk{}
 				r := historyRecord(ack.Publication.Binding, ack.Publication.HandoffID, historyTurnSpec{"op", "owner", true})
@@ -154,7 +155,7 @@ func TestAcknowledgedInspectionPureRefusalsNeverPoison(t *testing.T) {
 			}
 			chain, err := closedInspectionEmptyChainScan(context.Background(), roots, read)
 			if err == nil {
-				if kind == "extra-cycle" && (len(chain.stages) != 6 || !chain.head.EmptyRetirementChain || chain.head.Record.Stage != port.HandoffAcknowledged) {
+				if kind == "extra-cycle" && (len(chain.stages) != 6 || !chain.head.EmptyRetirementChain || chain.head.Record.Stage != handoff.Acknowledged) {
 					t.Fatal("extra-cycle fixture does not test an empty ACK head")
 				}
 				err = acknowledgedInspectionQualify(chain, ack.Publication.Binding, ack.Publication.HandoffID)

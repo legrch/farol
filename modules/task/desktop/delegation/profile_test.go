@@ -11,7 +11,10 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -137,7 +140,7 @@ func (c *profileTestClient) Close(context.Context) error { c.closes++; return ni
 
 type profileTestClients struct{ client *profileTestClient }
 
-func (c profileTestClients) Open(port.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (port.ProfileClient, error) {
+func (c profileTestClients) Open(clientport.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
 	return c.client, nil
 }
 
@@ -149,7 +152,7 @@ type profileTestLifetime struct {
 	*profilesvc.Service
 	client  *profileTestClient
 	retired []string
-	turn    port.ProfileTurn
+	turn    capability.ProfileTurn
 }
 
 // profileTestNew is one composed lifetime with a turn it admits.
@@ -160,43 +163,43 @@ func profileTestNew(t *testing.T) *profileTestLifetime {
 	l.Service = profilesvc.New(profilesvc.Dependencies{OwnerID: "owner", ProfileID: "profile", Bound: func() bool { return true },
 		Journal: &taskrepo.Profile{Journal: f.journal, Retire: func() error { l.retired = append(l.retired, "journal"); return nil }},
 		Clients: profileTestClients{l.client}, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
-		Chats: func(string) (port.ProfileChat, error) {
-			return port.ProfileChat{Admission: func() (func(task.Parent) (port.ProfileParent, error), error) {
-				return func(task.Parent) (port.ProfileParent, error) { return profileTestParent{}, nil }, nil
+		Chats: func(string) (peerport.ProfileChat, error) {
+			return peerport.ProfileChat{Admission: func() (func(task.Parent) (peerport.ProfileParent, error), error) {
+				return func(task.Parent) (peerport.ProfileParent, error) { return profileTestParent{}, nil }, nil
 			}}, nil
 		},
 		Missing: Missing, Refuse: Refuse, Classify: RuntimeFailure})
-	l.turn = port.ProfileTurn{Scope: port.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
+	l.turn = capability.ProfileTurn{Scope: task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
 		Selection: profileTestSelection{f.provider.binding}, Authority: f.provider, ChatHandle: "chat", Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 	return l
 }
 
 func TestSelectComposesTheFacadeInsideSelection(t *testing.T) {
 	ctx := context.Background()
-	refuse := func(port.SelectedJournal, port.ProfileClient, port.Authority) (*Ingress, error) {
+	refuse := func(repo.SelectedJournal, clientport.ProfileClient, peerport.Authority) (*Ingress, error) {
 		t.Fatal("refused selection composed a facade")
 		return nil, nil
 	}
-	g, err := Select(ctx, false, nil, port.ProfileTurn{}, refuse)
+	g, err := Select(ctx, false, nil, capability.ProfileTurn{}, refuse)
 	delegationTestFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
 	if g != nil {
 		t.Fatal(g)
 	}
 	// A lifetime that was never composed is unavailable, not a refused input.
-	if g, err = Select(ctx, true, nil, port.ProfileTurn{}, refuse); g != nil || err != task.ErrUnavailable {
+	if g, err = Select(ctx, true, nil, capability.ProfileTurn{}, refuse); g != nil || err != task.ErrUnavailable {
 		t.Fatal(g, err)
 	}
 	l := profileTestNew(t)
 	broken := errors.New("broken")
-	g, err = Select(ctx, true, l.Service, l.turn, func(port.SelectedJournal, port.ProfileClient, port.Authority) (*Ingress, error) {
+	g, err = Select(ctx, true, l.Service, l.turn, func(repo.SelectedJournal, clientport.ProfileClient, peerport.Authority) (*Ingress, error) {
 		return &Ingress{}, broken
 	})
 	if g != nil || err != broken {
 		t.Fatal("failed composition published a facade", g, err)
 	}
 	built := delegationTestNew(t, delegationTestSetup(t, task.Codex).selected(t, 1))
-	g, err = Select(ctx, true, l.Service, l.turn, func(route port.SelectedJournal, client port.ProfileClient, authority port.Authority) (*Ingress, error) {
-		if Missing(route) || client != port.ProfileClient(l.client) || Missing(authority) || authority == l.turn.Authority {
+	g, err = Select(ctx, true, l.Service, l.turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*Ingress, error) {
+		if Missing(route) || client != clientport.ProfileClient(l.client) || Missing(authority) || authority == l.turn.Authority {
 			t.Fatal("facade composed outside the selection", route, client, authority)
 		}
 		return built, nil

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	identityport "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 )
 
@@ -37,7 +37,7 @@ type heldDirectory struct {
 }
 type chain []heldDirectory
 
-func fail(code string) error { return &identityport.Failure{Code: code} }
+func fail(code string) error { return &identity.Failure{Code: code} }
 func cancelled(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
 		return fail("WORKSPACE_REQUEST_CANCELLED")
@@ -141,7 +141,7 @@ type Probe struct{}
 
 func New() *Probe { return &Probe{} }
 
-var _ identityport.Probe = (*Probe)(nil)
+var _ client.ObservationProbe = (*Probe)(nil)
 
 // measureHeld uses the same canonical descriptor-bound evidence checks as Observe.
 // Ownership of held descriptors remains with the caller, including on failure.

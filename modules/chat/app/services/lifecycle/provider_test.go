@@ -3,16 +3,20 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/domain/turn"
 	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 func TestHomeProviderIdentityIsAdoptedOnlyAfterKnownAcceptedCommit(t *testing.T) {
 	s, b, j, _ := conversationOwner(t)
 	ctx := context.Background()
 	c, binding := createPrepared(t, s)
-	if binding.ProviderState != port.ProviderHome || binding.ConversationID != "" || c.providerID != "" || len(s.providerOwners) != 0 {
+	if binding.ProviderState != browser.ProviderHome || binding.ConversationID != "" || c.providerID != "" || len(s.providerOwners) != 0 {
 		t.Fatal("pre-Send manufactured provider identity")
 	}
 	b.events = observations("first-user", "first-reply", "text")
@@ -26,8 +30,8 @@ func TestHomeProviderIdentityIsAdoptedOnlyAfterKnownAcceptedCommit(t *testing.T)
 	if c.providerID != "fixture-conversation" || s.providerOwners[c.providerID] != c.handle.fixed {
 		t.Fatal("accepted CID not owned")
 	}
-	var state port.CurrentTurn
-	if err := c.handle.WithCurrent(ctx, func(v *port.CurrentTurn) error { state = *v; return nil }); err != nil {
+	var state capability.CurrentTurn
+	if err := c.handle.WithCurrent(ctx, func(v *capability.CurrentTurn) error { state = *v; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	old := turn.Document{ProviderState: turn.ProviderHome, ViewID: binding.ViewID, ViewGeneration: binding.ViewGeneration, DocumentGeneration: binding.DocumentGeneration}
@@ -55,7 +59,7 @@ func TestHomeProviderIdentityIsAdoptedOnlyAfterKnownAcceptedCommit(t *testing.T)
 		t.Fatal(err)
 	}
 	next, err := followOn(s, ctx, c, followInput())
-	if err != nil || next.target.Mode != port.OwnedSaved || next.target.ConversationID != c.providerID {
+	if err != nil || next.target.Mode != conversation.OwnedSaved || next.target.ConversationID != c.providerID {
 		t.Fatal("bound followup missing", err)
 	}
 	if len(b.sent) != 1 {
@@ -79,7 +83,7 @@ func TestAcceptedIdentityFailuresCannotPublishProviderOwnership(t *testing.T) {
 			case "journal":
 				j.fault = "error"
 			case "missing-cid":
-				b.events[0].Kind = port.AnswerDelta
+				b.events[0].Kind = browser.AnswerDelta
 				b.events[0].ReplyID = "r"
 				b.events[0].SegmentID = "s"
 				b.events[0].Text = "text"
@@ -97,14 +101,14 @@ func TestAcceptedIdentityFailuresCannotPublishProviderOwnership(t *testing.T) {
 	}
 }
 func TestUnknownRequiredControlsAndPinnedEchoCannotDispatch(t *testing.T) {
-	cases := map[string]func(*port.SendVerification){
-		"echo-only":         func(v *port.SendVerification) { v.Observed = port.SelectionFacts{} },
-		"model-unknown":     func(v *port.SendVerification) { v.Observed.Model = port.ControlFact{} },
-		"effort-unknown":    func(v *port.SendVerification) { v.Observed.Effort = port.ControlFact{} },
-		"connector-unknown": func(v *port.SendVerification) { v.Observed.Connector = port.ControlFact{} },
-		"policy-change":     func(v *port.SendVerification) { v.Required.Effort = false },
-		"configured-source": func(v *port.SendVerification) { v.Observed.Model.Source = "configured" },
-		"missing-literal":   func(v *port.SendVerification) { v.Observed.Model.Literal = "" },
+	cases := map[string]func(*browser.SendVerification){
+		"echo-only":         func(v *browser.SendVerification) { v.Observed = selection.Facts{} },
+		"model-unknown":     func(v *browser.SendVerification) { v.Observed.Model = selection.ControlFact{} },
+		"effort-unknown":    func(v *browser.SendVerification) { v.Observed.Effort = selection.ControlFact{} },
+		"connector-unknown": func(v *browser.SendVerification) { v.Observed.Connector = selection.ControlFact{} },
+		"policy-change":     func(v *browser.SendVerification) { v.Required.Effort = false },
+		"configured-source": func(v *browser.SendVerification) { v.Observed.Model.Source = "configured" },
+		"missing-literal":   func(v *browser.SendVerification) { v.Observed.Model.Literal = "" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -136,12 +140,12 @@ func TestDeclaredCapabilityKeepsUnavailableEffortUnknownAndPolicyImmutable(t *te
 	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	b.verifyHook = func(v *port.SendVerification) { v.Observed.Effort = port.ControlFact{} }
+	b.verifyHook = func(v *browser.SendVerification) { v.Observed.Effort = selection.ControlFact{} }
 	if err := c.Send(ctx, 100); err != nil || len(b.sent) != 1 {
 		t.Fatal("declared capability refused", err)
 	}
-	if err := c.WithConversation(ctx, func(v port.ConversationState) error {
-		if v.Evidence.Observed.Effort.Source != port.FactUnknown || v.Evidence.Observed.Effort.Value != "" || v.Evidence.Requested.Effort != "low" || v.Evidence.PinnedSource != "configured-pinned-scope" {
+	if err := c.WithConversation(ctx, func(v capability.ConversationState) error {
+		if v.Evidence.Observed.Effort.Source != selection.FactUnknown || v.Evidence.Observed.Effort.Value != "" || v.Evidence.Requested.Effort != "low" || v.Evidence.PinnedSource != "configured-pinned-scope" {
 			t.Fatal("configured effort became observed")
 		}
 		return nil

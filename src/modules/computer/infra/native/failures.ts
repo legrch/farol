@@ -1,5 +1,5 @@
-import type { ReadonlyWorkspaceResult } from "../../app/port/readonly-workspace";
-import type { WorkspaceSnapshotErrorCode } from "./workspace-snapshot";
+import type { ReadonlyWorkspaceResult } from "../../app/port/readonly";
+import type { WorkspaceSnapshotErrorCode } from "./snapshot";
 
 export type CommandFailureCode =
   | "WORKSPACE_COMMAND_UNSUPPORTED"
@@ -30,7 +30,7 @@ export function failure(code: CommandFailureCode): ReadonlyWorkspaceResult {
   return { ok: false, error: { code, retry: "never" } };
 }
 
-// Maps a snapshot-layer refusal (EXIT_TO_CODE in workspace-snapshot.ts) onto
+// Maps a snapshot-layer refusal (EXIT_TO_CODE in native/snapshot.ts) onto
 // this command's own closed product codes, one for one wherever the refusal
 // has a product meaning: the owner's root or a named path moved or was
 // refused, the snapshot would be too large or cannot be cloned on this

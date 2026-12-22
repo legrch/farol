@@ -19,8 +19,8 @@ import {
   selectedCodexReadBridge,
   type SelectedCodexReadBridge,
 } from "../bridge/selected";
-import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
-import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/execution-fence";
+import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/lifecycle";
+import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/fence";
 
 // Stdio, socket and existing adapter drain mechanics only. This path never
 // constructs a workspace helper, authority repository, shell or provider host.

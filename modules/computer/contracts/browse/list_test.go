@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	app "github.com/legrch/farol/modules/computer/app/services/browse"
 )
 
 func TestListIndependentDTOs(t *testing.T) {
-	n := &native{output: &port.ListResponse{Entries: []string{"file.txt", "folder/"}, Truncated: true}}
+	n := &native{output: &store.ListResponse{Entries: []string{"file.txt", "folder/"}, Truncated: true}}
 	c := contractFixture(n)
 	request := ListRequest{WorkspaceID: "work", RelativePath: "."}
 	out, err := c.List(context.Background(), request)
@@ -38,7 +39,7 @@ func TestListIndependentDTOs(t *testing.T) {
 	}
 }
 func TestEmptyEntriesMarshalAsArray(t *testing.T) {
-	c := contractFixture(&native{output: &port.ListResponse{Entries: nil}})
+	c := contractFixture(&native{output: &store.ListResponse{Entries: nil}})
 	out, err := c.List(context.Background(), ListRequest{WorkspaceID: "work", RelativePath: "."})
 	if err != nil || out == nil || out.Entries == nil {
 		t.Fatalf("%+v %v", out, err)
@@ -46,5 +47,26 @@ func TestEmptyEntriesMarshalAsArray(t *testing.T) {
 	encoded, err := json.Marshal(out.Entries)
 	if err != nil || string(encoded) != "[]" {
 		t.Fatalf("%s %v", encoded, err)
+	}
+}
+
+type heldList struct {
+	browser
+	result *app.ListResult
+}
+
+func (h heldList) List(context.Context, app.ListQuery) (*app.ListResult, error) {
+	return h.result, nil
+}
+
+func TestChangedEntriesDoNotReachTheService(t *testing.T) {
+	held := heldList{result: &app.ListResult{Entries: []string{"kept"}}}
+	out, err := New(held).List(context.Background(), ListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.Entries[0] = "changed"
+	if held.result.Entries[0] != "kept" {
+		t.Fatal("caller changed the held entries")
 	}
 }

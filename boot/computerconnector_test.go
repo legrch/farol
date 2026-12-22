@@ -20,6 +20,9 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
@@ -40,7 +43,7 @@ type computerConnector struct {
 	root *ComputerIngress
 }
 
-func composeConnector(ctx context.Context, root *ComputerIngress, journal port.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (port.ConnectorTransport, error), originalStop port.OriginalStopValidator, restriction port.StopRestriction) (*computerConnector, error) {
+func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
 	connector, err := newComputerConnector(ctx, root, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
@@ -73,7 +76,7 @@ func (s *computerConnector) mutations() *SettingsMutationIngress {
 }
 
 // connectorEndpoint is the listener a connector serves, as these tests hold it.
-type connectorEndpoint = port.ConnectorTransport
+type connectorEndpoint = computerclient.ConnectorTransport
 
 // Aggregate source fixture: real connector/execution/workspace policy, injected
 // journal publication, endpoint and filesystem. No native/socket/MCP acceptance.
@@ -85,28 +88,28 @@ type connectorJournalFixture struct {
 	// readbackErr is a failure after Admit already committed the participant.
 	preAdmitErr, readbackErr error
 	// onPublish observes the exact launch the connector publishes.
-	onPublish func(port.ConnectorLaunch)
+	onPublish func(computerrepo.ConnectorLaunch)
 }
 
-func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in port.ConnectorLaunch) (port.ConnectorPublication, error) {
+func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
 	j.publications++
 	if j.onPublish != nil {
 		j.onPublish(in)
 	}
 	if j.preAdmitErr != nil {
-		return port.ConnectorPublication{}, j.preAdmitErr
+		return computerrepo.ConnectorPublication{}, j.preAdmitErr
 	}
 	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
 	if err != nil {
-		return port.ConnectorPublication{}, err
+		return computerrepo.ConnectorPublication{}, err
 	}
 	if j.readbackErr != nil {
-		return port.ConnectorPublication{}, j.readbackErr
+		return computerrepo.ConnectorPublication{}, j.readbackErr
 	}
 	if j.lost {
-		return port.ConnectorPublication{}, errors.New("lost publication response")
+		return computerrepo.ConnectorPublication{}, errors.New("lost publication response")
 	}
-	return port.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
+	return computerrepo.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
 }
 func (j *connectorJournalFixture) WithdrawConnector(_ context.Context, id string) error {
 	j.withdrawals++
@@ -1240,8 +1243,8 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
-	var launched port.ConnectorLaunch
-	access.onPublish = func(launch port.ConnectorLaunch) { launched = launch }
+	var launched computerrepo.ConnectorLaunch
+	access.onPublish = func(launch computerrepo.ConnectorLaunch) { launched = launch }
 	id := func(n int) string { return fmt.Sprintf("%032x", n) }
 	digest := strings.Repeat("d", 64)
 	type probeCall struct {
@@ -1388,7 +1391,7 @@ type serialMutationJournal struct {
 	*chatMutationJournal
 }
 
-func (j *serialMutationJournal) Admit(ctx context.Context, input *mutationstate.State) (port.MutationAdmission, error) {
+func (j *serialMutationJournal) Admit(ctx context.Context, input *mutationstate.State) (computerrepo.MutationAdmission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.chatMutationJournal.Admit(ctx, input)
@@ -1409,7 +1412,7 @@ type serialMutationNative struct {
 	*chatMutationNative
 }
 
-func (n *serialMutationNative) Mutate(ctx context.Context, input port.MutationRequest) (*port.MutationReceipt, error) {
+func (n *serialMutationNative) Mutate(ctx context.Context, input computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.chatMutationNative.Mutate(ctx, input)

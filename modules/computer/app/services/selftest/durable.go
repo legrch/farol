@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	repoport "github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -25,7 +25,7 @@ type execution struct {
 	v          *Service
 	gate       Gate
 	binding    mutation.SelfTestBinding
-	repository port.SelfTestRepository
+	repository repoport.SelfTestRepository
 	preflight  func(context.Context) error
 	plan       *plan
 	origin     any
@@ -53,7 +53,7 @@ type execution struct {
 // reservation's hold; zero, negative or over 30 s means 30 s.
 type NewExecutionCommand struct {
 	Binding    mutation.SelfTestBinding
-	Repository port.SelfTestRepository
+	Repository repoport.SelfTestRepository
 	Preflight  func(context.Context) error
 	Owner      PlanOwner
 	Version    uint8
@@ -92,7 +92,7 @@ func (x *Execution) Binding() mutation.SelfTestBinding {
 // AdmitMarker admits the live marker permit of this execution. A restored
 // marker is never a permit, and closing the runtime joins this original
 // journal operation.
-func (x *Execution) AdmitMarker(ctx context.Context, repo port.SelfTestMarkerRepository) bool {
+func (x *Execution) AdmitMarker(ctx context.Context, repo repoport.SelfTestMarkerRepository) bool {
 	if x == nil || x.e == nil {
 		return false
 	}
@@ -147,7 +147,7 @@ func (d *execution) finishParent(uncertain bool) {
 	_, _ = d.v.FinishParent(context.Background(), FinishParentCommand{Uncertain: uncertain})
 }
 
-func (d *execution) admitMarker(ctx context.Context, repo port.SelfTestMarkerRepository) bool {
+func (d *execution) admitMarker(ctx context.Context, repo repoport.SelfTestMarkerRepository) bool {
 	if ctx == nil || ctx.Err() != nil || repo == nil || d.preflight == nil || !d.binding.Valid() {
 		return false
 	}
@@ -180,7 +180,7 @@ func (d *execution) admitMarker(ctx context.Context, repo port.SelfTestMarkerRep
 	}
 	uncertain = true
 	result, err := repo.AdmitSelfTestMarker(bounded, marker)
-	if err != nil || result.Status != port.MutationAdmitted || result.Record == nil || result.Record.Binding() != d.binding || result.Record.Phase() != mutation.SelfTestMarkerSelected || bounded.Err() != nil || d.preflight(bounded) != nil {
+	if err != nil || result.Status != repoport.MutationAdmitted || result.Record == nil || result.Record.Binding() != d.binding || result.Record.Phase() != mutation.SelfTestMarkerSelected || bounded.Err() != nil || d.preflight(bounded) != nil {
 		return false
 	}
 	publish := func() { d.gate.Lock(); d.markerAdmitted = true; d.gate.Unlock() }
@@ -239,13 +239,13 @@ func (d *execution) executeOnce(ctx context.Context) Report {
 	if err != nil || admission.Record == nil || admission.Record.Binding() != d.binding {
 		return unknown
 	}
-	if admission.Status == port.MutationExisting {
+	if admission.Status == repoport.MutationExisting {
 		if admission.Record.Phase() == mutation.Completed || admission.Record.Phase() == mutation.Failed {
 			d.uncertain = false
 		}
 		return ReportOf(admission.Record)
 	}
-	if admission.Status != port.MutationAdmitted || admission.Record.Phase() != mutation.Prepared {
+	if admission.Status != repoport.MutationAdmitted || admission.Record.Phase() != mutation.Prepared {
 		return unknown
 	}
 	return d.executePrepared(ctx)
@@ -323,7 +323,7 @@ func (d *execution) reserveForStart(ctx context.Context) bool {
 	d.reservationMayExist = true
 	d.gate.Unlock()
 	admission, err := d.repository.AdmitSelfTest(bounded, prepared)
-	if err != nil || admission.Status != port.MutationAdmitted || admission.Record == nil || admission.Record.Binding() != d.binding || admission.Record.Phase() != mutation.Prepared || bounded.Err() != nil || d.preflight(bounded) != nil {
+	if err != nil || admission.Status != repoport.MutationAdmitted || admission.Record == nil || admission.Record.Binding() != d.binding || admission.Record.Phase() != mutation.Prepared || bounded.Err() != nil || d.preflight(bounded) != nil {
 		cancelHold()
 		return false
 	}

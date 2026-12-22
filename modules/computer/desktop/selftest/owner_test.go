@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -36,7 +36,7 @@ func TestOwnerEnginesRenewBeforeAuthority(t *testing.T) {
 			return nil
 		}
 		o := Owner{Renew: func(context.Context) error { return step("renew") },
-			Authority: func(context.Context, domain.Publication) (port.CurrentOwnerApproval, error) {
+			Authority: func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error) {
 				return nil, step("authority")
 			}}
 		engines, err := o.engines(context.Background(), "op", domain.Publication{})

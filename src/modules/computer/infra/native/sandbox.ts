@@ -6,7 +6,7 @@ export const REVIEWED_DEVELOPER_ROOTS = Object.freeze([
 ]);
 
 // N02 -- Git never reads the owner's folder. It reads only the private
-// snapshot `createSnapshot` (workspace-snapshot.ts) assembles from
+// snapshot `createSnapshot` (native/snapshot.ts) assembles from
 // descriptors Farol already holds, and the sandbox grants read access to
 // that snapshot directory alone -- never to the owner's workspace pathname.
 // The snapshot mirrors both a primary checkout and a linked worktree (its own
@@ -29,7 +29,7 @@ export const REVIEWED_DEVELOPER_ROOTS = Object.freeze([
 // puts them (`.git` for a primary checkout, `.gitmeta/worktree` for a linked
 // worktree; the other pair simply does not exist in that snapshot, so naming
 // both unconditionally costs nothing). Every working-tree file inside the
-// snapshot is an APFS clone on an inode of its own (workspace-snapshot.ts /
+// snapshot is an APFS clone on an inode of its own (native/snapshot.ts /
 // safe_open.py), so no write through the snapshot could reach the owner's
 // bytes in any case; the literal grant additionally keeps the fixed command
 // from altering its own evidence -- HEAD, refs, objects and config inside

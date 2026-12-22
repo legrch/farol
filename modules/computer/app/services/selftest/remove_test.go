@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -28,14 +29,14 @@ func (c *closingCustody) Close() error                           { c.closes++; r
 type removalNative struct {
 	scratch, files int
 	err            error
-	file           port.ScratchFileCleanupRequest
+	file           store.ScratchFileCleanupRequest
 }
 
-func (n *removalNative) RemoveEmptyScratch(context.Context, port.ScratchCleanupRequest) error {
+func (n *removalNative) RemoveEmptyScratch(context.Context, store.ScratchCleanupRequest) error {
 	n.scratch++
 	return n.err
 }
-func (n *removalNative) RemoveScratchFile(_ context.Context, r port.ScratchFileCleanupRequest) error {
+func (n *removalNative) RemoveScratchFile(_ context.Context, r store.ScratchFileCleanupRequest) error {
 	n.files++
 	n.file = r
 	return n.err
@@ -55,9 +56,9 @@ func (e *cleanupEngineDouble) engine(context.Context, uint64) (*CleanupEngine, e
 	if e.buildErr != nil {
 		return nil, e.buildErr
 	}
-	return &CleanupEngine{Scratch: func(ctx context.Context, _ string, worker port.ScratchCleanupWorkspace) (*CleanupOutcome, error) {
+	return &CleanupEngine{Scratch: func(ctx context.Context, _ string, worker store.ScratchCleanupWorkspace) (*CleanupOutcome, error) {
 		e.calls++
-		err := worker.RemoveEmptyScratch(ctx, port.ScratchCleanupRequest{WithPublication: func(_ context.Context, publish func() error) error { return publish() }})
+		err := worker.RemoveEmptyScratch(ctx, store.ScratchCleanupRequest{WithPublication: func(_ context.Context, publish func() error) error { return publish() }})
 		if err != nil {
 			return nil, err
 		}
@@ -65,7 +66,7 @@ func (e *cleanupEngineDouble) engine(context.Context, uint64) (*CleanupEngine, e
 	}}, nil
 }
 
-func cleanupCommand(run *Run, native port.ScratchCleanupWorkspace, e *cleanupEngineDouble) CleanupScratchCommand {
+func cleanupCommand(run *Run, native store.ScratchCleanupWorkspace, e *cleanupEngineDouble) CleanupScratchCommand {
 	return CleanupScratchCommand{Run: run, Generation: "1", Owner: Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, Native: native,
 		Load: func(context.Context, mutation.Identity) (*mutation.State, error) {
 			return nil, errors.New("unexpected load")
@@ -221,13 +222,13 @@ func TestRemovalsKeepOnlyAKnownNativeRefusal(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			directory, native := &closingCustody{}, &removalNative{err: c.native}
 			scratch := &scratchRemoval{owner: c.owner, native: native, custody: directory}
-			err := scratch.RemoveEmptyScratch(context.Background(), port.ScratchCleanupRequest{WithPublication: func(_ context.Context, publish func() error) error { return publish() }})
+			err := scratch.RemoveEmptyScratch(context.Background(), store.ScratchCleanupRequest{WithPublication: func(_ context.Context, publish func() error) error { return publish() }})
 			if !sameFailure(err, c.want) || directory.closes != c.closes || scratch.closed != (c.closes == 1) || scratch.closeAttempted != (c.closes == 1) {
 				t.Fatal("scratch", err, directory.closes)
 			}
 			directory, file, native := &closingCustody{}, &closingCustody{}, &removalNative{err: c.native}
 			files := &fileRemoval{owner: c.owner, native: native, directory: directory, file: file}
-			err = files.RemoveScratchFile(context.Background(), port.ScratchFileCleanupRequest{})
+			err = files.RemoveScratchFile(context.Background(), store.ScratchFileCleanupRequest{})
 			if !sameFailure(err, c.want) || directory.closes != c.closes || file.closes != c.closes || files.closed != (c.closes == 1) {
 				t.Fatal("file", err, directory.closes, file.closes)
 			}
@@ -239,20 +240,20 @@ func TestRemovalsKeepOnlyAKnownNativeRefusal(t *testing.T) {
 }
 
 func TestRemovalsRefuseWithoutTheirParts(t *testing.T) {
-	if err := (&scratchRemoval{}).RemoveEmptyScratch(context.Background(), port.ScratchCleanupRequest{}); !sameFailure(err, authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")) {
+	if err := (&scratchRemoval{}).RemoveEmptyScratch(context.Background(), store.ScratchCleanupRequest{}); !sameFailure(err, authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")) {
 		t.Fatal("scratch removal without its parts", err)
 	}
-	if err := (&fileRemoval{}).RemoveScratchFile(context.Background(), port.ScratchFileCleanupRequest{}); !sameFailure(err, authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")) {
+	if err := (&fileRemoval{}).RemoveScratchFile(context.Background(), store.ScratchFileCleanupRequest{}); !sameFailure(err, authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")) {
 		t.Fatal("file removal without its parts", err)
 	}
 	lost := &closingCustody{checkErr: errInvalid}
 	scratch := &scratchRemoval{owner: &ownerDouble{}, native: &removalNative{}, custody: lost}
-	if err := scratch.RemoveEmptyScratch(context.Background(), port.ScratchCleanupRequest{WithPublication: func(context.Context, func() error) error { return nil }}); err != errInvalid {
+	if err := scratch.RemoveEmptyScratch(context.Background(), store.ScratchCleanupRequest{WithPublication: func(context.Context, func() error) error { return nil }}); err != errInvalid {
 		t.Fatal("removal beside a lost custody", err)
 	}
 	directory, file := &closingCustody{}, &closingCustody{closeErr: errInvalid}
 	files := &fileRemoval{owner: &ownerDouble{}, native: &removalNative{}, directory: directory, file: file}
-	if err := files.RemoveScratchFile(context.Background(), port.ScratchFileCleanupRequest{}); !sameFailure(err, unknownCleanup) || directory.closes != 1 || files.closed || !files.closeAttempted {
+	if err := files.RemoveScratchFile(context.Background(), store.ScratchFileCleanupRequest{}); !sameFailure(err, unknownCleanup) || directory.closes != 1 || files.closed || !files.closeAttempted {
 		t.Fatal("a lost file close confirmed", err)
 	}
 }

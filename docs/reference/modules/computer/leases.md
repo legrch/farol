@@ -41,7 +41,7 @@ original elapsed execution budget. Current owner checks can still refuse early.
 
 ## Current trusted task admission
 
-`port.CurrentTaskAdmission` is a consumer-owned projection port, not an owner of
+`peer.CurrentTaskAdmission` is a consumer-owned projection port, not an owner of
 Task/Turn lifecycle or consent. Its real adapter must be supplied by the existing
 trusted Task/Chat owner and bound to the exact route admission. `TaskBinding`
 projects the existing authority identity, participant ID and trusted turn ID.

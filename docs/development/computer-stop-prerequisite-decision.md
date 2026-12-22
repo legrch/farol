@@ -44,7 +44,7 @@ Relevant existing owners:
 - `src/apps/desktop/main.ts`: `stopAndConfirmComputerMcp`,
   `configureDrainedWorkspaceChange`, owner Stop, repair, recovery, update and quit.
 - `src/apps/desktop/workspace-configuration-drain.ts`: in-memory Stop/record/apply.
-- `src/modules/computer/infra/mcp/private-mcp-lifecycle.ts`: native lifetime
+- `src/modules/computer/infra/mcp/lifecycle.ts`: native lifetime
   exclusion and stop confirmation; its marker and confirmed revision do not prove
   a historical cross-process ACK.
 - Existing `ProductConfigurationService` and `ProductSettingsStore`: sole Settings

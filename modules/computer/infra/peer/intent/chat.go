@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // The private interface permits labelled contract doubles in adapter tests.
@@ -29,7 +29,7 @@ type Chat struct {
 	gate   func() conversation.AccountGate
 }
 
-var _ port.IntentChat = (*Chat)(nil)
+var _ peer.IntentChat = (*Chat)(nil)
 
 // New takes the Facade that admits, promotes and follows up. retain may be nil
 // for a Facade that only admits; gate opens each account owner's serialization.
@@ -38,7 +38,7 @@ func New(f *conversation.Facade, retain Retain, gate func() conversation.Account
 }
 
 // Admit admits one bare preview.
-func (c *Chat) Admit(ctx context.Context, binding port.IntentBinding, digest string) (port.IntentOwner, error) {
+func (c *Chat) Admit(ctx context.Context, binding peer.IntentBinding, digest string) (peer.IntentOwner, error) {
 	b := chatBinding(binding)
 	actual, err := c.facade.AdmitReadIntent(ctx, b, digest)
 	if err != nil || actual == nil {
@@ -47,10 +47,10 @@ func (c *Chat) Admit(ctx context.Context, binding port.IntentBinding, digest str
 	return &owner{chat: c, actual: actual, binding: b}, nil
 }
 
-func chatBinding(b port.IntentBinding) conversation.Binding {
+func chatBinding(b peer.IntentBinding) conversation.Binding {
 	return conversation.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
 
-func portBinding(b conversation.Binding) port.IntentBinding {
-	return port.IntentBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func portBinding(b conversation.Binding) peer.IntentBinding {
+	return peer.IntentBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }

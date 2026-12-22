@@ -7,7 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -24,7 +24,7 @@ const (
 // Task's journal must go through this object. No active state is restored merely
 // by construction, Read, Lookup or a provider observation after restart.
 type Owner struct {
-	store       port.AdmissionJournal
+	store       repo.AdmissionJournal
 	taskID      string
 	write       sync.Mutex
 	gate        sync.Mutex
@@ -58,9 +58,9 @@ type Route struct {
 	binding task.AdmissionBinding
 }
 
-var _ port.SelectedJournal = (*Route)(nil)
+var _ repo.SelectedJournal = (*Route)(nil)
 
-func New(store port.AdmissionJournal, taskID string) (*Owner, error) {
+func New(store repo.AdmissionJournal, taskID string) (*Owner, error) {
 	if store == nil {
 		return nil, task.ErrUnavailable
 	}
@@ -73,18 +73,18 @@ func New(store port.AdmissionJournal, taskID string) (*Owner, error) {
 // Select is trusted composition. It changes no lifecycle/admission state. A new
 // turn must carry a strictly newer existing task-admission epoch, never a caller
 // fabricated generation. Reusing any closed/revoked epoch is prohibited.
-func (o *Owner) Select(b port.CurrentBinding) (*Route, error) {
+func (o *Owner) Select(b task.CurrentBinding) (*Route, error) {
 	binding := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 	if o == nil || !binding.Valid() || binding.TaskID != o.taskID {
 		return nil, task.ErrIdentity
 	}
 	return &Route{o, binding}, nil
 }
-func (r *Route) Selection() port.CurrentBinding {
+func (r *Route) Selection() task.CurrentBinding {
 	b := r.binding
-	return port.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+	return task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 }
-func (r *Route) WithCurrent(ctx context.Context, inspect func(*port.CurrentBinding) error) error {
+func (r *Route) WithCurrent(ctx context.Context, inspect func(*task.CurrentBinding) error) error {
 	if r == nil || r.owner == nil || inspect == nil {
 		return task.ErrUnavailable
 	}
@@ -105,6 +105,10 @@ func (r *Route) WithCurrent(ctx context.Context, inspect func(*port.CurrentBindi
 	}
 	if o.binding != r.binding {
 		return task.ErrIdentity
+	}
+	// Another task's operation may have fenced the shared journal since.
+	if o.store.Fenced() {
+		return task.ErrUnavailable
 	}
 	b := r.Selection()
 	return inspect(&b)
@@ -202,7 +206,7 @@ func (r *Route) published(version uint64, state task.AdmissionState, launch bool
 	}
 	return true
 }
-func (r *Route) operation(ctx context.Context, id string) (*port.Operation, error) {
+func (r *Route) operation(ctx context.Context, id string) (*repo.Operation, error) {
 	op, err := r.owner.store.Lookup(ctx, id)
 	if err != nil {
 		r.Fence()
@@ -213,10 +217,10 @@ func (r *Route) operation(ctx context.Context, id string) (*port.Operation, erro
 	}
 	return op, nil
 }
-func (r *Route) Lookup(ctx context.Context, id string) (*port.Operation, error) {
+func (r *Route) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
 	return r.operation(ctx, id)
 }
-func (r *Route) Read(ctx context.Context, id string) (*port.Snapshot, error) {
+func (r *Route) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
 	if id != r.owner.taskID {
 		return nil, task.ErrIdentity
 	}

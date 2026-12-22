@@ -11,10 +11,10 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -27,7 +27,7 @@ type taskReservationTestMemory struct {
 	last  task.NativeReservation
 }
 
-func (j *taskReservationTestMemory) ReserveNative(_ context.Context, in task.NativeReservation) (*port.ReservationReceipt, error) {
+func (j *taskReservationTestMemory) ReserveNative(_ context.Context, in task.NativeReservation) (*repo.ReservationReceipt, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.calls++
@@ -47,7 +47,7 @@ func (j *taskReservationTestMemory) ReserveNative(_ context.Context, in task.Nat
 	if j.mode == "after" {
 		return nil, task.ErrUnknown
 	}
-	return &port.ReservationReceipt{Status: port.Reserved, Intent: in}, nil
+	return &repo.ReservationReceipt{Status: repo.Reserved, Intent: in}, nil
 }
 func taskReservationDefault(t *testing.T, f *taskClaudeFixture) {
 	t.Helper()
@@ -75,7 +75,7 @@ func taskReservationSetup(t *testing.T) (*taskClaudeFixture, *taskReservationTes
 func taskReservationOriginal(in task.NativeReservation) processsvc.Intent {
 	b, s := in.Admission, in.Seal
 	return processsvc.Intent{OperationID: in.OperationID,
-		Binding:  computerport.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
+		Binding:  computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
 		Seal:     processsvc.Seal{Digest: s.Digest, WorkspaceID: s.WorkspaceID, Root: s.Root, Cwd: s.Cwd, RootIdentity: authority.RootIdentity{Device: s.RootIdentity.Device, Inode: s.RootIdentity.Inode}, Write: s.Write},
 		Deadline: time.Unix(0, in.DeadlineUnixNano)}
 }
@@ -226,17 +226,17 @@ func TestTaskReservationRefusalCodesStayExact(t *testing.T) {
 
 // taskReservationScript is a selected route that answers one controlled way.
 type taskReservationScript struct {
-	status port.ReservationStatus
+	status repo.ReservationStatus
 	err    error
 	change bool
 	calls  int
 	last   task.NativeReservation
 }
 
-func (r *taskReservationScript) Selection() port.CurrentBinding {
-	return port.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+func (r *taskReservationScript) Selection() task.CurrentBinding {
+	return task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
 }
-func (r *taskReservationScript) ReserveNative(_ context.Context, in task.NativeReservation) (*port.ReservationReceipt, error) {
+func (r *taskReservationScript) ReserveNative(_ context.Context, in task.NativeReservation) (*repo.ReservationReceipt, error) {
 	r.calls++
 	r.last = in
 	if r.err != nil {
@@ -245,17 +245,17 @@ func (r *taskReservationScript) ReserveNative(_ context.Context, in task.NativeR
 	if r.change {
 		in.Seal.Write = !in.Seal.Write
 	}
-	return &port.ReservationReceipt{Status: r.status, Intent: in}, nil
+	return &repo.ReservationReceipt{Status: r.status, Intent: in}, nil
 }
 
 // Only Reserved and Existing are answers. Everything else reaches the process
 // service as one bare refusal that carries no Task cause and no receipt.
 func TestTaskReservationAnswersOnlyReservedOrExisting(t *testing.T) {
 	original := processsvc.Intent{OperationID: "operation",
-		Binding:  computerport.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
+		Binding:  computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
 		Seal:     processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "writer", Root: "/writer", Cwd: "/writer", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}},
 		Deadline: time.Now().Add(time.Hour)}
-	for status, want := range map[port.ReservationStatus]processsvc.ReservationStatus{port.Reserved: processsvc.Reserved, port.Existing: processsvc.Existing} {
+	for status, want := range map[repo.ReservationStatus]processsvc.ReservationStatus{repo.Reserved: processsvc.Reserved, repo.Existing: processsvc.Existing} {
 		route := &taskReservationScript{status: status}
 		adapter, err := taskReservation(route)
 		if err != nil {
@@ -270,8 +270,8 @@ func TestTaskReservationAnswersOnlyReservedOrExisting(t *testing.T) {
 		"journal failure":  {err: errors.New("private")},
 		"unknown status":   {status: "other"},
 		"empty status":     {},
-		"changed intent":   {status: port.Reserved, change: true},
-		"changed existing": {status: port.Existing, change: true},
+		"changed intent":   {status: repo.Reserved, change: true},
+		"changed existing": {status: repo.Existing, change: true},
 	} {
 		adapter, err := taskReservation(route)
 		if err != nil {

@@ -5,12 +5,12 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
-func (m *Mutable) MutateScratch(ctx context.Context, request port.MutationRequest, binding mutation.ScratchCleanupBinding) (*port.MutationReceipt, error) {
+func (m *Mutable) MutateScratch(ctx context.Context, request store.MutationRequest, binding mutation.ScratchCleanupBinding) (*store.MutationReceipt, error) {
 	if request.ScratchParent != nil || !binding.Valid() {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
 	}
@@ -18,7 +18,7 @@ func (m *Mutable) MutateScratch(ctx context.Context, request port.MutationReques
 	return m.Mutate(ctx, request)
 }
 
-func (m *Mutable) Mutate(ctx context.Context, request port.MutationRequest) (receipt *port.MutationReceipt, err error) {
+func (m *Mutable) Mutate(ctx context.Context, request store.MutationRequest) (receipt *store.MutationReceipt, err error) {
 	if m == nil || m.fs == nil {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
@@ -145,7 +145,7 @@ func (m *Mutable) Mutate(ctx context.Context, request port.MutationRequest) (rec
 		if err = m.removeExact(ctx, request, walk, parent, leaf, *previous, before); err != nil {
 			return nil, err
 		}
-		return &port.MutationReceipt{Operation: string(mutation.RemoveKind), RelativePath: request.Operation.Path(), BeforeSHA256: before}, nil
+		return &store.MutationReceipt{Operation: string(mutation.RemoveKind), RelativePath: request.Operation.Path(), BeforeSHA256: before}, nil
 	}
 	var payload []byte
 	var replacements uint32
@@ -160,11 +160,11 @@ func (m *Mutable) Mutate(ctx context.Context, request port.MutationRequest) (rec
 		}
 	}
 	var published fileVersion
-	var custody port.ScratchFileCustody
+	var custody store.ScratchFileCustody
 	if err = m.publish(ctx, request, walk, parent, leaf, payload, previous, &published, &custody); err != nil {
 		return nil, err
 	}
-	result := &port.MutationReceipt{Operation: string(request.Operation.Kind()), RelativePath: request.Operation.Path(), Bytes: uint64(len(payload)), Replacements: replacements, BeforeSHA256: before, AfterSHA256: payloadHash(payload)}
+	result := &store.MutationReceipt{Operation: string(request.Operation.Kind()), RelativePath: request.Operation.Path(), Bytes: uint64(len(payload)), Replacements: replacements, BeforeSHA256: before, AfterSHA256: payloadHash(payload)}
 	if request.ScratchParent != nil {
 		result.ScratchFile = mutation.DirectoryIdentity{Device: strconv.FormatUint(published.dev, 10), Inode: strconv.FormatUint(published.ino, 10)}
 		if !result.ScratchFile.Valid() {

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -239,5 +240,60 @@ func TestTableIgnoresLaterEditsOfTheSourceSlice(t *testing.T) {
 	}
 	if _, matched := built.Dispatch([]string{"z"}, nil, nil, nil); matched {
 		t.Fatal("a renamed source entry matched")
+	}
+}
+
+// graph stands for the dependencies one role builds.
+type graph struct{ role string }
+
+// constructor is a module's command constructor: it names its command and only
+// captures its dependencies.
+func constructor(name string, ran *[]string) func(*graph) Command {
+	return func(dependencies *graph) Command {
+		return Command{Name: name, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+			*ran = append(*ran, name+":"+dependencies.role+":"+strings.Join(args, " "))
+			return len(args)
+		}}
+	}
+}
+
+func TestDeferBuildsNoGraphUntilItsCommandRuns(t *testing.T) {
+	var built, ran []string
+	root := func(role string) func() *graph {
+		return func() *graph {
+			built = append(built, role)
+			return &graph{role}
+		}
+	}
+	commands := table(t,
+		Defer(constructor("first", &ran), root("one")),
+		Defer(constructor("second", &ran), root("two")),
+		Defer(constructor("third", &ran), root("three")),
+	)
+	if len(built) != 0 || len(ran) != 0 {
+		t.Fatalf("building the table built %q and ran %q", built, ran)
+	}
+	for _, args := range [][]string{nil, {"unknown"}} {
+		if _, matched := commands.Dispatch(args, nil, nil, nil); matched || len(built) != 0 {
+			t.Fatalf("an unowned argument built %q", built)
+		}
+	}
+	code, matched := commands.Dispatch([]string{"second", "a", "b"}, nil, nil, nil)
+	if code != 2 || !matched || !slices.Equal(built, []string{"two"}) || !slices.Equal(ran, []string{"second:two:a b"}) {
+		t.Fatalf("code %d, matched %t, built %q, ran %q", code, matched, built, ran)
+	}
+}
+
+func TestDeferKeepsTheConstructorsNameAndPassesTheStreams(t *testing.T) {
+	var got recorded
+	closes := 0
+	stream := opaque{closes: &closes}
+	command := Defer(func(struct{}) Command { return got.command("owned", 9) }, func() struct{} { return struct{}{} })
+	if command.Name != "owned" || got.calls != 0 {
+		t.Fatalf("name %q, calls %d", command.Name, got.calls)
+	}
+	args := []string{"x"}
+	if code := command.Run(args, stream, stream, io.Discard); code != 9 || got.calls != 1 || &got.args[0] != &args[0] || got.in != io.ReadCloser(stream) || got.out != io.WriteCloser(stream) || got.diagnostics != io.Writer(io.Discard) || closes != 0 {
+		t.Fatalf("code %d, calls %d, args %q, closes %d", code, got.calls, got.args, closes)
 	}
 }

@@ -230,7 +230,7 @@ and before any handoff frame, a refusal emits ONE `refused` handoff frame
 (`BuildHandoff(..., Refused, code)`, `{"phase":"refused","error":code,...}`, as
 `emit_handoff(request, "refused", code)`), then the terminal line
 `{"phase","error","operationId"}` and exit 70. The desktop settles that frame as
-`refused` with the code as the reason (`installed-update-helper.ts`) and does not
+`refused` with the code as the reason (`native/helper.ts`) and does not
 quit. `modules/release/app/services/updater/refusal.go` owns the rule for both entries. A refusal
 qualifies only when it is provably clean: a DIRECT, non-nil error of an owner
 whose own flags say neither internal nor uncertain (`executionapp.Failure`,
@@ -313,7 +313,7 @@ is covered by `launchBound` and the argument tests), and any packaged or install
 run. The former private capture witness no longer covers this path.
 
 The `closed_predecessor_ready` frame is selected: the desktop launcher
-(`installed-update-helper.ts`) reads it as the readiness handshake and then
+(`native/helper.ts`) reads it as the readiness handshake and then
 transfers the promotion lease. It is transport evidence only and grants no
 application effect by itself; execution still needs the continuation frame and
 the custody rechecks above.

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -20,7 +21,7 @@ func TestFilePolicyMutationDescriptorPreservesTaskRestrictions(t *testing.T) {
 		f.lease.p.Grant.Workspaces[0].Paths = []string{"/work/note.md"}
 		f.lease.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 		f.lease.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/cache"}}
-		f.native.run = func(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
+		f.native.run = func(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
 			d := r.Workspace
 			if d.FilePolicy != mode || d.Root != "/work" || d.ApprovedRoot != (port.Root{Path: "/work", Device: "7", Inode: "2"}) || !slices.Equal(d.DeniedPaths, []string{"private", "cache"}) {
 				t.Fatalf("lost task descriptor policy: %+v", d)
@@ -28,7 +29,7 @@ func TestFilePolicyMutationDescriptorPreservesTaskRestrictions(t *testing.T) {
 			if err := r.BeforePublish(ctx); err != nil {
 				return nil, err
 			}
-			return &port.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+			return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
 		}
 		if out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request)); err != nil || out.Phase != "completed" {
 			t.Fatalf("%+v %v", out, err)
@@ -52,7 +53,7 @@ func TestFilePolicyMutationRefusesIncoherentSnapshotBeforeAdmission(t *testing.T
 func TestFilePolicyMutationModeTransitionRefusesOldPublication(t *testing.T) {
 	for _, both := range []bool{false, true} {
 		f := newExecutionFixture(t)
-		f.native.run = func(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
+		f.native.run = func(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
 			f.lease.a.FilePolicy = authority.RootScopedFiles
 			if both {
 				f.lease.p.Grant.FilePolicy = authority.RootScopedFiles

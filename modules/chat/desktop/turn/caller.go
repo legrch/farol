@@ -12,6 +12,19 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var (
+	errCallerFrameBound        = errors.New("chat_caller_frame_bound")
+	errCallerAlreadySelected   = errors.New("chat_caller_already_selected")
+	errCallerBeginUnknown      = errors.New("chat_caller_begin_unknown")
+	errCallerHandleCrossed     = errors.New("chat_caller_handle_crossed")
+	errCallerDispatchClaimed   = errors.New("chat_caller_dispatch_already_claimed")
+	errCallerCardinality       = errors.New("chat_caller_cardinality_invalid")
+	errCallerOutputUnavailable = errors.New("chat_caller_output_unavailable")
+	errCallerOutputUnknown     = errors.New("chat_caller_output_unknown")
+	errCallerOutputInvalid     = errors.New("chat_caller_output_invalid")
+	errCallerReturnUnavailable = errors.New("chat_caller_return_unavailable")
+)
+
 type callerRecord struct {
 	token                                                 wire.ChatCallerHandle
 	correlation                                           conversation.ComputerContext
@@ -108,7 +121,7 @@ func (s *Caller) bounded(r desktop.Request, out *desktop.Outcome) (*desktop.Outc
 	operation := r.OperationID
 	raw, err := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.Peer(), OperationId: &operation, Data: out.Data}})
 	if err != nil || len(raw) > ipc.MaxFrameBytes {
-		return nil, errors.New("chat_caller_frame_bound")
+		return nil, errCallerFrameBound
 	}
 	return out, nil
 }
@@ -139,7 +152,7 @@ func (s *Caller) begin(ctx context.Context, input wire.ChatCallerBegin) (*wire.C
 	s.mu.Lock()
 	if s.handles[input.HandleId] {
 		s.mu.Unlock()
-		return nil, errors.New("chat_caller_already_selected")
+		return nil, errCallerAlreadySelected
 	}
 	// Keep the tombstone even when original publication is unknown. Never adopt
 	// a replacement call/token/route on the same handle after that boundary.
@@ -151,7 +164,7 @@ func (s *Caller) begin(ctx context.Context, input wire.ChatCallerBegin) (*wire.C
 		return nil, err
 	}
 	if call == nil {
-		return nil, errors.New("chat_caller_begin_unknown")
+		return nil, errCallerBeginUnknown
 	}
 	s.mu.Lock()
 	record.call = call
@@ -163,7 +176,7 @@ func (s *Caller) begin(ctx context.Context, input wire.ChatCallerBegin) (*wire.C
 func (s *Caller) current(token wire.ChatCallerHandle) (*callerRecord, error) {
 	record := s.records[token.TicketId]
 	if record == nil || record.call == nil || record.token != token {
-		return nil, errors.New("chat_caller_handle_crossed")
+		return nil, errCallerHandleCrossed
 	}
 	return record, nil
 }
@@ -188,7 +201,7 @@ func (s *Caller) claim(ctx context.Context, token wire.ChatCallerHandle) error {
 	}
 	if record.claimed {
 		s.mu.Unlock()
-		return errors.New("chat_caller_dispatch_already_claimed")
+		return errCallerDispatchClaimed
 	}
 	record.claimed = true
 	s.mu.Unlock()
@@ -203,7 +216,7 @@ func (s *Caller) claim(ctx context.Context, token wire.ChatCallerHandle) error {
 
 func (s *Caller) output(ctx context.Context, input wire.ChatCallerAccept) (*wire.ChatCallerOutput, error) {
 	if len(input.Calls) != 1 || len(input.Outputs) != 1 {
-		return nil, errors.New("chat_caller_cardinality_invalid")
+		return nil, errCallerCardinality
 	}
 	s.mu.Lock()
 	record, err := s.current(input.Handle)
@@ -213,7 +226,7 @@ func (s *Caller) output(ctx context.Context, input wire.ChatCallerAccept) (*wire
 	}
 	if !record.claimKnown || record.outputAttempted {
 		s.mu.Unlock()
-		return nil, errors.New("chat_caller_output_unavailable")
+		return nil, errCallerOutputUnavailable
 	}
 	record.outputAttempted = true
 	s.mu.Unlock()
@@ -222,7 +235,7 @@ func (s *Caller) output(ctx context.Context, input wire.ChatCallerAccept) (*wire
 		return nil, err
 	}
 	if out == nil {
-		return nil, errors.New("chat_caller_output_unknown")
+		return nil, errCallerOutputUnknown
 	}
 	receiptID, err := desktop.NewID()
 	if err != nil {
@@ -231,7 +244,7 @@ func (s *Caller) output(ctx context.Context, input wire.ChatCallerAccept) (*wire
 	receipt := wire.ChatCallerReceipt{ReceiptId: receiptID, Handle: record.token, OutputSHA256: out.SHA256, OutputBytes: desktop.Decimal(out.Bytes)}
 	result := &wire.ChatCallerOutput{Receipt: receipt, Output: out.Output}
 	if desktop.ValidateValue("ChatCallerOutput", result) != nil {
-		return nil, errors.New("chat_caller_output_invalid")
+		return nil, errCallerOutputInvalid
 	}
 	s.mu.Lock()
 	record.receipt = &receipt
@@ -248,7 +261,7 @@ func (s *Caller) returned(ctx context.Context, receipt wire.ChatCallerReceipt) e
 	}
 	if record.receipt == nil || *record.receipt != receipt || record.returnAttempted {
 		s.mu.Unlock()
-		return errors.New("chat_caller_return_unavailable")
+		return errCallerReturnUnavailable
 	}
 	record.returnAttempted = true
 	s.mu.Unlock()

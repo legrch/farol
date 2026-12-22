@@ -3,7 +3,8 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -21,10 +22,10 @@ type BeginCleanupCommand struct {
 type BeginCleanupResult struct {
 	*Call
 	Owner         StageOwner
-	Directory     port.ScratchDirectoryCustody
+	Directory     store.ScratchDirectoryCustody
 	Identity      mutation.DirectoryIdentity
 	HasFile       bool
-	File          port.ScratchFileCustody
+	File          store.ScratchFileCustody
 	FileIdentity  mutation.DirectoryIdentity
 	FileOperation string
 	FileHash      string
@@ -45,7 +46,7 @@ func (c *BeginCleanupResult) Finish(completed bool) { c.end(completed) }
 func (v *Service) BeginCleanup(ctx context.Context, cmd BeginCleanupCommand) (*BeginCleanupResult, error) {
 	s, r := v.s, cmd.Run
 	var out *BeginCleanupResult
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if !s.fenced(h, r) || s.owner == nil || !r.scratchHeld() {
 			return
 		}
@@ -54,7 +55,7 @@ func (v *Service) BeginCleanup(ctx context.Context, cmd BeginCleanupCommand) (*B
 			return
 		}
 		eligible := true
-		h.Records()(func(id string, e ledger.Entry, owner *port.RunToken) bool {
+		h.Records()(func(id string, e ledger.Entry, owner *repo.RunToken) bool {
 			if id != r.operation && !ledger.CleanupEligible(e, owner == r.Owner()) {
 				eligible = false
 			}
@@ -70,7 +71,7 @@ func (v *Service) BeginCleanup(ctx context.Context, cmd BeginCleanupCommand) (*B
 		r.cleanupStarted = true
 		c := &BeginCleanupResult{Owner: s.owner, Directory: r.scratchCustody, Identity: r.scratchIdentity, HasFile: hasFile,
 			File: r.fixtureCustody, FileIdentity: r.fixtureFileIdentity, FileOperation: r.fixtureOperation, FileHash: r.fixtureFileHash}
-		c.Call = v.call(ctx, r, r.enter(), true, func(_ port.LedgerHeld[*Attempt], completed bool) {
+		c.Call = v.call(ctx, r, r.enter(), true, func(_ repo.LedgerHeld[*Attempt], completed bool) {
 			if completed && s.run == r && !s.stagePending {
 				s.release(r)
 			}
@@ -101,7 +102,7 @@ type DropCustodyResult struct{}
 // kept.
 func (v *Service) DropCustody(_ context.Context, cmd DropCustodyCommand) (*DropCustodyResult, error) {
 	dropped := false
-	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 		if dropped = v.s.current(cmd.Run); !dropped {
 			return
 		}

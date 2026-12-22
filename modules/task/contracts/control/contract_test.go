@@ -15,7 +15,8 @@ import (
 	"testing"
 
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/admission"
 	"github.com/legrch/farol/modules/task/contracts/control"
@@ -30,12 +31,12 @@ var ctx = context.Background()
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type memory struct {
 	mu         sync.Mutex
-	snapshot   *port.Snapshot
-	ops        map[string]port.Operation
+	snapshot   *repo.Snapshot
+	ops        map[string]repo.Operation
 	failFinish bool
 }
 
-func (j *memory) Lookup(_ context.Context, id string) (*port.Operation, error) {
+func (j *memory) Lookup(_ context.Context, id string) (*repo.Operation, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	out, ok := j.ops[id]
@@ -44,7 +45,7 @@ func (j *memory) Lookup(_ context.Context, id string) (*port.Operation, error) {
 	}
 	return &out, nil
 }
-func (j *memory) Read(_ context.Context, id string) (*port.Snapshot, error) {
+func (j *memory) Read(_ context.Context, id string) (*repo.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.snapshot == nil {
@@ -56,26 +57,26 @@ func (j *memory) Read(_ context.Context, id string) (*port.Snapshot, error) {
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *memory) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*port.Admission, error) {
+func (j *memory) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if op, ok := j.ops[i.OperationID]; ok {
-		return &port.Admission{Operation: op, Snapshot: *j.snapshot}, nil
+		return &repo.Admission{Operation: op, Snapshot: *j.snapshot}, nil
 	}
 	if j.snapshot == nil {
 		if i.Action != task.Create || revision != 0 {
 			return nil, task.ErrState
 		}
-		j.snapshot = &port.Snapshot{Task: prepared}
+		j.snapshot = &repo.Snapshot{Task: prepared}
 	} else if i.Action == task.Create || j.snapshot.Revision != revision || j.snapshot.Pending != "" {
 		return nil, task.ErrConflict
 	}
 	j.snapshot.Task = prepared
 	j.snapshot.Pending = i.OperationID
 	j.snapshot.Revision++
-	op := port.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 	j.ops[i.OperationID] = op
-	return &port.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
+	return &repo.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
 }
 func (j *memory) Progress(_ context.Context, id string, ref task.Reference) error {
 	j.mu.Lock()
@@ -106,7 +107,7 @@ func (j *memory) Finish(_ context.Context, id string, r task.Receipt, next task.
 	j.snapshot.Revision++
 	return nil
 }
-func (j *memory) Observe(_ context.Context, before port.Snapshot, next task.Task) error {
+func (j *memory) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if *j.snapshot != before || before.Pending != "" || before.Task.Reference != next.Reference {
@@ -124,7 +125,7 @@ func (j *memory) Observe(_ context.Context, before port.Snapshot, next task.Task
 }
 func (*memory) Fenced() bool     { return false }
 func (*memory) Unreadable() bool { return false }
-func (j *memory) Invalidate(_ context.Context, before port.Snapshot) error {
+func (j *memory) Invalidate(_ context.Context, before repo.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if *j.snapshot != before {
@@ -141,7 +142,7 @@ type authority struct {
 	resolveErr, errorRead error
 }
 
-func (a *authority) Resolve(_ context.Context, q port.Selection) (task.Binding, error) {
+func (a *authority) Resolve(_ context.Context, q task.Selection) (task.Binding, error) {
 	a.resolves++
 	if a.resolveErr != nil {
 		return task.Binding{}, a.resolveErr
@@ -183,7 +184,7 @@ type boundary struct {
 	steps                    []step
 	effects, reads, supports int
 	admission                *admission.Contract
-	observed                 port.Observation
+	observed                 client.Observation
 }
 
 func (p *boundary) Supports(_ context.Context, b task.Binding) (task.Capabilities, error) {
@@ -193,7 +194,7 @@ func (p *boundary) Supports(_ context.Context, b task.Binding) (task.Capabilitie
 	}
 	return p.caps, nil
 }
-func (p *boundary) Dispatch(c context.Context, d port.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (p *boundary) Dispatch(c context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
 	p.t.Helper()
 	if p.effects >= len(p.steps) {
 		p.t.Fatal("unexpected extra provider effect")
@@ -227,7 +228,7 @@ func (p *boundary) Dispatch(c context.Context, d port.Dispatch, record func(task
 	}
 	return task.Receipt{State: task.Known, Reference: want.reference, Lifecycle: want.lifecycle, CancelRequested: want.cancel}, nil
 }
-func (p *boundary) Observe(_ context.Context, b task.Binding, r task.Reference) (port.Observation, error) {
+func (p *boundary) Observe(_ context.Context, b task.Binding, r task.Reference) (client.Observation, error) {
 	p.reads++
 	if b != p.binding || len(p.steps) == 0 || r != p.steps[p.effects-1].reference {
 		p.t.Fatal("observation substituted model/session/turn")
@@ -278,20 +279,20 @@ func ref(p task.Provider, turn, op string) task.Reference {
 func newFixture(t *testing.T, p task.Provider) *fixture {
 	t.Helper()
 	b := task.Binding{Provider: p, ProfileID: "profile", HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected-alias", Model: "selected-runtime-model", Effort: "high", ConfigDigest: "config-A"}
-	j := &memory{ops: map[string]port.Operation{}}
+	j := &memory{ops: map[string]repo.Operation{}}
 	owner, err := taskrepo.New(j, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
 	initial := ref(p, "turn-1", "create-1")
-	f := &fixture{t: t, journal: j, authority: &authority{binding: b}, owner: owner, provider: &boundary{t: t, binding: b, caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude}, steps: []step{{action: task.Create, operation: "create-1", message: "initial", reference: initial, lifecycle: task.Running}}, observed: port.Observation{Reference: initial, Lifecycle: task.Completed, Result: "retained result"}}}
+	f := &fixture{t: t, journal: j, authority: &authority{binding: b}, owner: owner, provider: &boundary{t: t, binding: b, caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude}, steps: []step{{action: task.Create, operation: "create-1", message: "initial", reference: initial, lifecycle: task.Running}}, observed: client.Observation{Reference: initial, Lifecycle: task.Completed, Result: "retained result"}}}
 	f.delivery = &deliveryBoundary{t: t, reference: initial}
 	f.selectRoute(1)
 	return f
 }
 func (f *fixture) selectRoute(epoch uint64) {
 	f.t.Helper()
-	route, err := f.owner.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: "farol-turn-" + strconv.FormatUint(epoch, 10)})
+	route, err := f.owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: "farol-turn-" + strconv.FormatUint(epoch, 10)})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -300,7 +301,7 @@ func (f *fixture) selectRoute(epoch uint64) {
 		f.t.Fatal(err)
 	}
 	f.provider.admission = admission.New(controller)
-	f.service, err = tasksvc.NewOwned(route, f.authority, map[task.Provider]port.Provider{f.provider.binding.Provider: f.provider}, f.delivery, intent.Fingerprint, progress.NewProgress)
+	f.service, err = tasksvc.NewOwned(route, f.authority, map[task.Provider]client.Provider{f.provider.binding.Provider: f.provider}, f.delivery, intent.Fingerprint, progress.NewProgress)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -520,7 +521,7 @@ func TestDeclaredMessageAndCancelKeepExactIssuedIdentityAndNoTerminalACK(t *test
 	if err != nil || !out.Receipt.CancelRequested || f.provider.effects != 3 {
 		t.Fatal("cancel replay resent")
 	}
-	f.provider.observed = port.Observation{Reference: r, Lifecycle: task.Running}
+	f.provider.observed = client.Observation{Reference: r, Lifecycle: task.Running}
 	result, err := f.facade.Result(ctx, control.TaskRequest{TaskID: "task"})
 	if err != nil || result.Retained || result.Lifecycle != control.Running {
 		t.Fatalf("ACK falsely terminal %+v %v", result, err)
@@ -1101,4 +1102,13 @@ func TestFacadeMessageExactRefusesStaleDispatchAndUnqualifiedCapability(t *testi
 			}
 		})
 	}
+}
+
+func TestTypedNilServiceIsRefusedAtConstruction(t *testing.T) {
+	var missing *tasksvc.Service
+	out, err := control.New(missing)
+	if out != nil {
+		t.Fatal("typed nil service composed", out)
+	}
+	requireFailure(t, err, "TASK_UNAVAILABLE")
 }

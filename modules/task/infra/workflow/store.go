@@ -3,7 +3,7 @@ package workflow
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
@@ -14,7 +14,7 @@ type Store struct{ files *taskrepo.Filesystem }
 
 // Held reports the filesystem behind a profile journal. Any other journal cannot
 // take part in global admission.
-func Held(journal *taskrepo.Profile) (port.WorkflowStore, bool) {
+func Held(journal *taskrepo.Profile) (repo.WorkflowStore, bool) {
 	files, ok := journal.Journal.(*taskrepo.Filesystem)
 	if !ok || files == nil {
 		return nil, false
@@ -30,6 +30,6 @@ func (s Store) Plan(ctx context.Context, workflowID string) (wf.Plan, error) {
 	return plan.Plan, nil
 }
 
-func (s Store) Lookup(ctx context.Context, operationID string) (*port.Operation, error) {
+func (s Store) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {
 	return s.files.Lookup(ctx, operationID)
 }

@@ -7,21 +7,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	app "github.com/legrch/farol/modules/task/app/services/source"
 )
 
-type decoderFunc func([]byte) (port.TaskCurrentSettingsFacts, error)
+type decoderFunc func([]byte) (client.TaskCurrentSettingsFacts, error)
 
-func (f decoderFunc) Decode(b []byte) (port.TaskCurrentSettingsFacts, error) { return f(b) }
+func (f decoderFunc) Decode(b []byte) (client.TaskCurrentSettingsFacts, error) { return f(b) }
 
-type modelFunc func(context.Context, []byte) (port.TaskSourceModelResolution, error)
+type modelFunc func(context.Context, []byte) (capability.TaskSourceModelResolution, error)
 
-func (f modelFunc) ResolveTaskSourceModel(c context.Context, b []byte) (port.TaskSourceModelResolution, error) {
+func (f modelFunc) ResolveTaskSourceModel(c context.Context, b []byte) (capability.TaskSourceModelResolution, error) {
 	return f(c, b)
 }
 func sentinelService(d decoderFunc) *app.Service {
-	return app.New(d, modelFunc(func(context.Context, []byte) (port.TaskSourceModelResolution, error) {
+	return app.New(d, modelFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
 		panic("sentinel must not resolve policy")
 	}))
 }
@@ -36,9 +37,9 @@ func checkFailure(t *testing.T, out *Response, err error, code string) {
 func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	ctx := context.Background()
 	req := Request{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: 1}
-	d := decoderFunc(func(b []byte) (port.TaskCurrentSettingsFacts, error) {
+	d := decoderFunc(func(b []byte) (client.TaskCurrentSettingsFacts, error) {
 		b[0] = '!'
-		return port.TaskCurrentSettingsFacts{Status: "settings-invalid"}, nil
+		return client.TaskCurrentSettingsFacts{Status: "settings-invalid"}, nil
 	})
 	c := New(sentinelService(d))
 	out, err := c.Resolve(ctx, req)
@@ -67,8 +68,8 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	checkFailure(t, out, err, app.Invalid)
 	out, err = c.Resolve(ctx, Request{Settings: req.Settings, NowMillis: 9007199254740992})
 	checkFailure(t, out, err, app.Invalid)
-	broken := New(sentinelService(decoderFunc(func([]byte) (port.TaskCurrentSettingsFacts, error) {
-		return port.TaskCurrentSettingsFacts{}, errors.New("invalid")
+	broken := New(sentinelService(decoderFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) {
+		return client.TaskCurrentSettingsFacts{}, errors.New("invalid")
 	})))
 	out, err = broken.Resolve(ctx, req)
 	checkFailure(t, out, err, app.Invalid)
@@ -102,4 +103,10 @@ func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 	if strings.Contains(string(got), `"effort"`) || strings.Contains(string(got), `"followup"`) {
 		t.Fatal("invented optional fields")
 	}
+}
+
+func TestContractRefusesTypedNilService(t *testing.T) {
+	var missing *app.Service
+	out, err := New(missing).Resolve(context.Background(), Request{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: 1})
+	checkFailure(t, out, err, app.Unavailable)
 }

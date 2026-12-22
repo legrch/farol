@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	repoport "github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -39,29 +39,29 @@ func (l *historyLog) access() HistoryAccess {
 }
 
 type historyRepo struct {
-	entries []port.SelfTestHistoryEntry
-	markers []port.SelfTestMarkerHistoryEntry
+	entries []repoport.SelfTestHistoryEntry
+	markers []repoport.SelfTestMarkerHistoryEntry
 	record  *mutation.SelfTestState
 	err     error
 	reads   int
 }
 
-func (r *historyRepo) ListSelfTests(_ context.Context, owner, profile, computer string) ([]port.SelfTestHistoryEntry, error) {
+func (r *historyRepo) ListSelfTests(_ context.Context, owner, profile, computer string) ([]repoport.SelfTestHistoryEntry, error) {
 	r.reads++
 	if owner != fileOwner.OwnerID || profile != fileOwner.ProfileID || computer != fileOwner.ComputerID {
 		return nil, errors.New("another owner")
 	}
 	return r.entries, r.err
 }
-func (r *historyRepo) ListSelfTestMarkers(_ context.Context, owner, profile, computer string) ([]port.SelfTestMarkerHistoryEntry, error) {
+func (r *historyRepo) ListSelfTestMarkers(_ context.Context, owner, profile, computer string) ([]repoport.SelfTestMarkerHistoryEntry, error) {
 	r.reads++
 	if owner != fileOwner.OwnerID || profile != fileOwner.ProfileID || computer != fileOwner.ComputerID {
 		return nil, errors.New("another owner")
 	}
 	return r.markers, r.err
 }
-func (r *historyRepo) AdmitSelfTest(context.Context, *mutation.SelfTestState) (port.SelfTestAdmission, error) {
-	return port.SelfTestAdmission{}, errors.New("unexpected admission")
+func (r *historyRepo) AdmitSelfTest(context.Context, *mutation.SelfTestState) (repoport.SelfTestAdmission, error) {
+	return repoport.SelfTestAdmission{}, errors.New("unexpected admission")
 }
 func (r *historyRepo) LoadSelfTest(context.Context, mutation.SelfTestBinding) (*mutation.SelfTestState, error) {
 	r.reads++
@@ -87,7 +87,7 @@ func disclosed(operation, suffix, workspace string) string {
 func TestListMarkersDisclosesOnlyTheWorkspacesCheckedMarkers(t *testing.T) {
 	h := newHarness(t, context.Background())
 	l := &historyLog{}
-	repo := &historyRepo{markers: []port.SelfTestMarkerHistoryEntry{
+	repo := &historyRepo{markers: []repoport.SelfTestMarkerHistoryEntry{
 		{Binding: parentBinding(parentV2, "work", 2), Phase: mutation.SelfTestMarkerSelected},
 		{Binding: parentBinding(parentV4, "other", 4), Phase: mutation.SelfTestMarkerSettled},
 		{Binding: parentBinding(parentV4, "work", 4), Phase: mutation.SelfTestMarkerSettling},
@@ -112,44 +112,47 @@ func TestHistoryRefusesAnIncompleteInventory(t *testing.T) {
 	foreign.Identity.ProfileID = "another"
 	for name, c := range map[string]struct {
 		workspace string
-		edit      func(*historyLog, *historyRepo) port.SelfTestHistoryRepository
+		edit      func(*historyLog, *historyRepo) repoport.SelfTestHistoryRepository
 		want      error
 		reads     int
 	}{
-		"workspace":     {"", func(*historyLog, *historyRepo) port.SelfTestHistoryRepository { return nil }, errInvalid, 0},
-		"no repository": {"work", func(*historyLog, *historyRepo) port.SelfTestHistoryRepository { return nil }, errStore, 0},
-		"slot": {"work", func(l *historyLog, r *historyRepo) port.SelfTestHistoryRepository {
+		"workspace":     {"", func(*historyLog, *historyRepo) repoport.SelfTestHistoryRepository { return nil }, errInvalid, 0},
+		"no repository": {"work", func(*historyLog, *historyRepo) repoport.SelfTestHistoryRepository { return nil }, errStore, 0},
+		"slot": {"work", func(l *historyLog, r *historyRepo) repoport.SelfTestHistoryRepository {
 			l.confirmErr = errInvalid
 			return r
 		}, errInvalid, 0},
-		"lease": {"work", func(l *historyLog, r *historyRepo) port.SelfTestHistoryRepository { l.guardErr = errInvalid; return r }, errInvalid, 0},
-		"probe": {"work", func(l *historyLog, r *historyRepo) port.SelfTestHistoryRepository {
+		"lease": {"work", func(l *historyLog, r *historyRepo) repoport.SelfTestHistoryRepository {
+			l.guardErr = errInvalid
+			return r
+		}, errInvalid, 0},
+		"probe": {"work", func(l *historyLog, r *historyRepo) repoport.SelfTestHistoryRepository {
 			l.refuse = probeID + "-st2-write"
 			return r
 		}, errInvalid, 0},
-		"store": {"work", func(_ *historyLog, r *historyRepo) port.SelfTestHistoryRepository { r.err = errInvalid; return r }, errInvalid, 1},
-		"foreign": {"work", func(_ *historyLog, r *historyRepo) port.SelfTestHistoryRepository {
+		"store": {"work", func(_ *historyLog, r *historyRepo) repoport.SelfTestHistoryRepository { r.err = errInvalid; return r }, errInvalid, 1},
+		"foreign": {"work", func(_ *historyLog, r *historyRepo) repoport.SelfTestHistoryRepository {
 			r.entries[0].Binding = foreign
 			return r
 		}, errStore, 1},
-		"phase": {"work", func(_ *historyLog, r *historyRepo) port.SelfTestHistoryRepository {
+		"phase": {"work", func(_ *historyLog, r *historyRepo) repoport.SelfTestHistoryRepository {
 			r.entries[0].Phase = "invalid"
 			return r
 		}, errStore, 1},
-		"entry refused": {"work", func(l *historyLog, r *historyRepo) port.SelfTestHistoryRepository {
+		"entry refused": {"work", func(l *historyLog, r *historyRepo) repoport.SelfTestHistoryRepository {
 			l.refuse = parentV2 + "-st2-write"
 			return r
 		}, errInvalid, 1},
 	} {
 		h := newHarness(t, context.Background())
-		l, r := &historyLog{}, &historyRepo{entries: []port.SelfTestHistoryEntry{{Binding: parentBinding(parentV2, "work", 2), Phase: mutation.Completed}}}
+		l, r := &historyLog{}, &historyRepo{entries: []repoport.SelfTestHistoryEntry{{Binding: parentBinding(parentV2, "work", 2), Phase: mutation.Completed}}}
 		repo := c.edit(l, r)
 		if out, err := h.v.ListHistory(context.Background(), ListHistoryQuery{Workspace: c.workspace, Repository: repo, Access: l.access()}); out != nil || !errors.Is(err, c.want) || r.reads != c.reads {
 			t.Fatal(name, out, err, r.reads)
 		}
 	}
 	h := newHarness(t, context.Background())
-	l, r := &historyLog{}, &historyRepo{entries: []port.SelfTestHistoryEntry{{Binding: parentBinding(parentV2, "work", 2), Phase: mutation.Prepared}}}
+	l, r := &historyLog{}, &historyRepo{entries: []repoport.SelfTestHistoryEntry{{Binding: parentBinding(parentV2, "work", 2), Phase: mutation.Prepared}}}
 	if out, err := h.v.ListHistory(context.Background(), ListHistoryQuery{Workspace: "work", Repository: r, Access: l.access()}); err != nil || len(out.Entries) != 1 || l.calls[len(l.calls)-1] != "confirm" {
 		t.Fatal("a checked history refused", out, err)
 	}

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -49,9 +49,9 @@ func authorityFollowup(s Selection) FollowupQualification {
 		Kind: FollowupSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}}
 }
 
-func authorityRequest(s AuthoritySnapshot) port.Selection {
+func authorityRequest(s AuthoritySnapshot) task.Selection {
 	b := s.Selection.Binding
-	return port.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
+	return task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
 }
 
 // Mutable fixture state is locked so actual concurrent readers can be race-tested.
@@ -125,7 +125,7 @@ func TestSelectionAuthorityConstructorIsInertAndParentIsAbsent(t *testing.T) {
 	if err != nil || a == nil {
 		t.Fatalf("constructor: %v", err)
 	}
-	if _, ok := any(a).(port.Authority); ok {
+	if _, ok := any(a).(peer.Authority); ok {
 		t.Fatal("selection adapter must not supply Parent authority")
 	}
 }
@@ -146,13 +146,13 @@ func TestSelectionAuthorityResolvePreservesExactBindingAndPolicyDigest(t *testin
 }
 
 func TestSelectionAuthorityRequestIdentityHasNoDefaultResolution(t *testing.T) {
-	changes := map[string]func(*port.Selection){
-		"provider":       func(r *port.Selection) { r.Provider = task.Claude },
-		"project":        func(r *port.Selection) { r.ProjectID = "another" },
-		"workspace":      func(r *port.Selection) { r.WorkspaceID = "another" },
-		"alias":          func(r *port.Selection) { r.ModelAlias = "another" },
-		"effort":         func(r *port.Selection) { r.Effort = "low" },
-		"omitted-effort": func(r *port.Selection) { r.Effort = "" },
+	changes := map[string]func(*task.Selection){
+		"provider":       func(r *task.Selection) { r.Provider = task.Claude },
+		"project":        func(r *task.Selection) { r.ProjectID = "another" },
+		"workspace":      func(r *task.Selection) { r.WorkspaceID = "another" },
+		"alias":          func(r *task.Selection) { r.ModelAlias = "another" },
+		"effort":         func(r *task.Selection) { r.Effort = "low" },
+		"omitted-effort": func(r *task.Selection) { r.Effort = "" },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {

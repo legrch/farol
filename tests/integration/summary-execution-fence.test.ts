@@ -10,17 +10,17 @@ import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
-import { createCodexContextController } from "../../src/apps/desktop/codex-context-runtime";
+import { createCodexContextController } from "../../apps/desktop/provider/context";
 import {
   startRouteBRuntime,
   type RouteBRuntime,
-} from "../../src/apps/desktop/route-b-runtime";
+} from "../../apps/desktop/runtime/route";
 import {
   ReadonlyComputerCallRequestSchema,
   type ReadonlyComputerContract,
 } from "../../src/modules/computer/contract/readonly-computer-contract";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/execution-fence";
+import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 import type { CheckpointContent } from "../../src/modules/chat/domain/checkpoint";
 
 const threadId = "0199c0de-0000-7000-8000-00000000f001";

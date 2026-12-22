@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   admittedCompaction,
   RouteBAdmission,
-} from "../../src/apps/desktop/route-b-runtime";
+} from "../../apps/desktop/runtime/route";
 import { failure } from "../../src/pkg/kernel/domain/result";
 
 describe("compaction identity carriers share one admission owner", () => {

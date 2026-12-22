@@ -4,7 +4,7 @@ import {
   deriveTaskGrant,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import {
   computerExecutionLease,
   reissueTaskGrant,

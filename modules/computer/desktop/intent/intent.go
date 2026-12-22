@@ -8,7 +8,7 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
@@ -28,7 +28,7 @@ type Owner interface {
 // configured models. Composition supplies both: neither belongs to this adapter.
 type (
 	Publication func(wire.ComputerAuthorityPublication) connector.Publication
-	Catalogue   func(wire.ChatModelPolicy, []wire.ChatBrowserModelProfile) (port.IntentCatalogue, error)
+	Catalogue   func(wire.ChatModelPolicy, []wire.ChatBrowserModelProfile) (peer.IntentCatalogue, error)
 )
 
 // Adapter serves the read intent methods over one Owner.
@@ -65,8 +65,8 @@ func (a *Adapter) Methods() map[string]desktop.Method {
 	}
 }
 
-func receipt(a wire.ChatComputerAdmissionResponse) port.IntentReceipt {
-	return port.IntentReceipt{OwnerID: a.OwnerId, SessionID: a.SessionId, TaskID: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantId, TurnID: a.TurnId, Generation: a.Generation, OperationID: a.AdmissionOperationId, StoreRevision: a.StoreRevision}
+func receipt(a wire.ChatComputerAdmissionResponse) peer.IntentReceipt {
+	return peer.IntentReceipt{OwnerID: a.OwnerId, SessionID: a.SessionId, TaskID: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantId, TurnID: a.TurnId, Generation: a.Generation, OperationID: a.AdmissionOperationId, StoreRevision: a.StoreRevision}
 }
 
 // invalid reports a request the wire refuses, or an operation ID it cannot use.

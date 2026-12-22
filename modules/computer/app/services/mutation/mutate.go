@@ -6,6 +6,10 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -16,19 +20,19 @@ import (
 // type; the per-attempt engine is ConnectorService, which every attempt
 // owns one of once it was constructed. Connector holds no state of its own:
 // every attempt lives on the shared operation ledger, reached through
-// port.Ledger, and composition may build a Connector per call.
+// repo.Ledger, and composition may build a Connector per call.
 
 // ConnectorDependencies are the ports of the connector mutation operations.
 // A missing Ledger, Clock, Gate or Valid makes every operation refuse.
 type ConnectorDependencies struct {
 	// Ledger is the root's operation ledger for mutation attempts. Its
 	// admission claims the operation ID in the root's one claim set.
-	Ledger port.Ledger[*Attempt]
+	Ledger repo.Ledger[*Attempt]
 	// OwnerID, ComputerID and ProfileID are the root's identity.
 	OwnerID, ComputerID, ProfileID string
-	Repository                     port.MutationRepository
-	Native                         port.MutableWorkspace
-	Digester                       port.MutationDigester
+	Repository                     repo.MutationRepository
+	Native                         store.MutableWorkspace
+	Digester                       client.MutationDigester
 	Clock                          port.Clock
 	// Gate returns a new, unshared Gate for one engine.
 	Gate func() Gate
@@ -76,11 +80,11 @@ type Run struct {
 	// admission now.
 	Owns func() bool
 	// Owner is the run the ledger record keeps.
-	Owner *port.RunToken
+	Owner *repo.RunToken
 	// Native is the run's scratch-bound workspace, Bound whether it and the
 	// request are the run's own scratch check, and Generation the Computer
 	// generation its scratch was created under.
-	Native     port.MutableWorkspace
+	Native     store.MutableWorkspace
 	Bound      bool
 	Generation uint64
 }
@@ -112,7 +116,7 @@ func outcomeUnknown() error             { return bounded("WORKSPACE_MUTATION_OUT
 // MutateCommand runs one connector mutation on the live slot. Requests
 // cannot inject a lease, owner, journal or native workspace.
 type MutateCommand struct {
-	Slot                port.Slot
+	Slot                capability.Slot
 	OperationID, CallID string
 	Request             ConnectorCommand
 	Run                 *Run
@@ -155,12 +159,12 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 	}
 	operation := cmd.OperationID
 	attempt := &Attempt{workspace: request.WorkspaceID, path: path, generation: generation}
-	var owner *port.RunToken
+	var owner *repo.RunToken
 	if run != nil {
 		owner = run.Owner
 	}
-	decision, err := c.d.Ledger.Admit(ctx, port.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt, Owner: owner,
-		Decide: func(held port.LedgerHeld[*Attempt]) ledger.Refusal {
+	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt, Owner: owner,
+		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
 			owns := run != nil && run.Owns() && run.Generation == generation
 			staging := run != nil && !owns || held.ScratchPending() && !owns
 			_, exists := held.Attempt(operation)
@@ -175,7 +179,7 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 		return nil, outcomeUnknown()
 	}
 	finish := func(service *ConnectorService, err error, settled bool) {
-		c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			attempt.service = service
 			held.Finish(operation, ledger.Outcome{Failure: err, Settled: settled})
 		})

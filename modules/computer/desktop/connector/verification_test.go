@@ -11,6 +11,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -131,12 +133,12 @@ func TestVerificationObservationReportsTheSessionCheckID(t *testing.T) {
 
 // proofDouble is a verification owner with one current proof.
 type proofDouble struct {
-	port.VerificationOwner
-	proof *port.ConnectorVerification
+	capability.VerificationOwner
+	proof *capability.ConnectorVerification
 	err   error
 }
 
-func (p proofDouble) CurrentVerification(context.Context) (*port.ConnectorVerification, error) {
+func (p proofDouble) CurrentVerification(context.Context) (*capability.ConnectorVerification, error) {
 	return p.proof, p.err
 }
 
@@ -146,7 +148,7 @@ type leaseDouble struct {
 	err          error
 }
 
-func (l *leaseDouble) Binding() port.TaskBinding { return port.TaskBinding{} }
+func (l *leaseDouble) Binding() peer.TaskBinding { return peer.TaskBinding{} }
 func (l *leaseDouble) WithSnapshot(_ context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
 	l.participants = append(l.participants, participant)
 	if l.err != nil {
@@ -164,13 +166,13 @@ func TestVerificationStateDisclosesTheCurrentProofThroughTheLease(t *testing.T) 
 	call := sha256.Sum256([]byte("call"))
 	for _, test := range []struct {
 		name  string
-		proof *port.ConnectorVerification
+		proof *capability.ConnectorVerification
 		check func(*wireVerificationState) bool
 	}{
 		{"no proof", nil, func(s *wireVerificationState) bool {
 			return s.Receipt == nil && s.CatalogueReceipt == nil && s.ReceiptSha256 == nil
 		}},
-		{"workspace", &port.ConnectorVerification{ChallengeDigest: digest, WorkspaceID: "work", CallID: "call", EntryCount: 2, Truncated: true}, func(s *wireVerificationState) bool {
+		{"workspace", &capability.ConnectorVerification{ChallengeDigest: digest, WorkspaceID: "work", CallID: "call", EntryCount: 2, Truncated: true}, func(s *wireVerificationState) bool {
 			r := s.Receipt
 			raw, _ := json.Marshal(r)
 			sum := sha256.Sum256(raw)
@@ -178,7 +180,7 @@ func TestVerificationStateDisclosesTheCurrentProofThroughTheLease(t *testing.T) 
 				r.ChallengeSha256 == hex.EncodeToString(digest[:]) && r.CallIdSha256 == hex.EncodeToString(call[:]) && r.EntryCount == 2 && r.Truncated &&
 				s.ReceiptSha256 != nil && *s.ReceiptSha256 == hex.EncodeToString(sum[:])
 		}},
-		{"catalogue", &port.ConnectorVerification{ChallengeDigest: digest, CallID: "call", Catalogue: true}, func(s *wireVerificationState) bool {
+		{"catalogue", &capability.ConnectorVerification{ChallengeDigest: digest, CallID: "call", Catalogue: true}, func(s *wireVerificationState) bool {
 			r := s.CatalogueReceipt
 			raw, _ := json.Marshal(r)
 			sum := sha256.Sum256(raw)
@@ -193,7 +195,7 @@ func TestVerificationStateDisclosesTheCurrentProofThroughTheLease(t *testing.T) 
 			t.Fatalf("%s: %+v, %v, %v", test.name, state, err, lease.participants)
 		}
 	}
-	crossed := &port.ConnectorVerification{ChallengeDigest: digest, CallID: "call", Catalogue: true, WorkspaceID: "work"}
+	crossed := &capability.ConnectorVerification{ChallengeDigest: digest, CallID: "call", Catalogue: true, WorkspaceID: "work"}
 	lease := &leaseDouble{}
 	var failure *workspacect.Failure
 	if state, err := VerificationState(context.Background(), proofDouble{proof: crossed}, binding, e, lease); state.state != nil || !errors.As(err, &failure) ||

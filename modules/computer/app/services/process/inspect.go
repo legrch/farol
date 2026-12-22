@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
 // AuditQuery names one original operation by its build and runtime.
@@ -36,7 +36,7 @@ func (c *Connector) published(query AuditQuery) (*TerminalResult, *Attempt) {
 	}
 	var result *TerminalResult
 	var p *Attempt
-	c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, _ := held.Attempt(query.OperationID)
 		if attempt == nil || attempt.publication == "" || attempt.result == nil {
 			return

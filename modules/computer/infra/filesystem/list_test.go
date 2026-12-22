@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 )
 
 func TestMarkdownIsListedAndReadableAcrossRepeatedRequests(t *testing.T) {
@@ -19,7 +19,7 @@ func TestMarkdownIsListedAndReadableAcrossRepeatedRequests(t *testing.T) {
 	put(t, d, "plain.txt", []byte("text"))
 	w := New(d.Root + "-home")
 	for generation := 0; generation < 100; generation++ {
-		listed, err := w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+		listed, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 		if err != nil {
 			t.Fatalf("generation %d: %v", generation, err)
 		}
@@ -27,7 +27,7 @@ func TestMarkdownIsListedAndReadableAcrossRepeatedRequests(t *testing.T) {
 			t.Fatalf("generation %d omission: %+v", generation, listed)
 		}
 		for _, path := range []string{"README.md", "TODAY.md"} {
-			if _, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: path}); err != nil {
+			if _, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path}); err != nil {
 				t.Fatalf("generation %d: %v", generation, err)
 			}
 		}
@@ -48,7 +48,7 @@ func TestListOmitsDeniedLinksAndUnsupportedTypes(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(d.Root, "folder"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	out, err := New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+	out, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,14 +62,14 @@ func TestListHonorsCaseAndNormalizationDenials(t *testing.T) {
 			d := fixture(t)
 			put(t, d, test.name, []byte("hidden"))
 			d.DeniedPaths = []string{test.deny}
-			out, err := New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+			out, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if len(out.Entries) != 0 {
 				t.Fatal("denial alias disclosed")
 			}
-			_, err = New(d.Root+"-home").Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: test.name})
+			_, err = New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: test.name})
 			expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 		})
 	}
@@ -79,7 +79,7 @@ func TestListBoundsAndDetectsDirectoryChange(t *testing.T) {
 	for i := 0; i < 501; i++ {
 		put(t, d, fmt.Sprintf("file-%03d.md", i), []byte("note"))
 	}
-	out, err := New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+	out, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,13 +88,13 @@ func TestListBoundsAndDetectsDirectoryChange(t *testing.T) {
 	}
 	w := New(d.Root + "-home")
 	w.afterRead = func() { put(t, d, "new.md", []byte("new")) }
-	out, err = w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+	out, err = w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	if out != nil {
 		t.Fatal("mixed listing disclosed")
 	}
 	expectCode(t, err, "WORKSPACE_RACE_DETECTED")
 	d.ExactFilePaths = []string{"file-000.md"}
-	_, err = New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+	_, err = New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 }
 
@@ -102,7 +102,7 @@ func TestListUsesCasefoldSortWithoutDenialAccentFolding(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "Á.md", []byte("note"))
 	put(t, d, "B.md", []byte("note"))
-	out, err := New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+	out, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestMandatorySecretsStayHiddenWithoutOwnerExclusions(t *testing.T) {
 	}
 	put(t, d, ".ssh/key", []byte("synthetic"))
 	w := New(d.Root + "-home")
-	listed, err := w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+	listed, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestMandatorySecretsStayHiddenWithoutOwnerExclusions(t *testing.T) {
 		t.Fatal("mandatory secret names disclosed")
 	}
 	for _, name := range []string{".env", ".ssh/key", ".SSH/key"} {
-		_, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: name})
+		_, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: name})
 		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	}
 }
@@ -139,10 +139,10 @@ func TestHomeStoresCannotBeChosenAsRootsOrReachedThroughEnclosingRoots(t *testin
 	}
 	put(t, d, "home/.ssh/key", []byte("synthetic"))
 	w := New(home)
-	_, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "home/.ssh/key"})
+	_, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "home/.ssh/key"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	d.Root = filepath.Join(home, ".ssh")
-	_, err = w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "key"})
+	_, err = w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "key"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 }
 func TestMandatoryAndOwnerPolicyBoundFailsWithoutDroppingExclusions(t *testing.T) {
@@ -152,7 +152,7 @@ func TestMandatoryAndOwnerPolicyBoundFailsWithoutDroppingExclusions(t *testing.T
 	for i := 0; i < 54; i++ {
 		d.DeniedPaths = append(d.DeniedPaths, fmt.Sprintf("private-%d", i))
 	}
-	_, err := New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+	_, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	expectCode(t, err, "WORKSPACE_POLICY_TOO_LARGE")
 }
 

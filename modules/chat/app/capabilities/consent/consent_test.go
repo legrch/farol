@@ -7,33 +7,35 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
-var original = port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
+var original = turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
 
 // current is one dispatch capability: a snapshot and the exact live binding.
 type current struct {
 	trace    *[]string
-	live     port.TurnBinding
+	live     turn.TurnBinding
 	snapshot error
 }
 
-func (c current) AccountSnapshot(context.Context) (port.AccountObservation, error) {
+func (c current) AccountSnapshot(context.Context) (domainapproval.AccountObservation, error) {
 	*c.trace = append(*c.trace, "snapshot")
 	return observation, c.snapshot
 }
 
-func (c current) WithCurrent(_ context.Context, inspect func(port.TurnBinding) error) error {
+func (c current) WithCurrent(_ context.Context, inspect func(turn.TurnBinding) error) error {
 	*c.trace = append(*c.trace, "chat+")
 	defer func() { *c.trace = append(*c.trace, "chat-") }()
 	return inspect(c.live)
 }
 
 // bind builds a guard as the conversation adapter does.
-func bind(by *consent.Capability, account *port.ApprovedAccount, binding port.TurnBinding, selected string, model capability.CapturedModel) (capability.SendGuard, error) {
+func bind(by *consent.Capability, account *client.ApprovedAccount, binding turn.TurnBinding, selected string, model capability.CapturedModel) (capability.SendGuard, error) {
 	return by.Bind(capability.BindConversationCommand{Account: account, Original: binding, Selected: selected, Model: model})
 }
 
@@ -41,7 +43,7 @@ func consented(t *testing.T, by *consent.Capability, trace *[]string, principal 
 	t.Helper()
 	a := approval
 	a.PrincipalKey = principal
-	c, err := bind(by, &port.ApprovedAccount{Grant: grant{trace: trace, approval: a}, ApprovalID: "approval"}, original, "principal", model)
+	c, err := bind(by, &client.ApprovedAccount{Grant: grant{trace: trace, approval: a}, ApprovalID: "approval"}, original, "principal", model)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,16 +74,16 @@ func TestAuthorizeFollowsOnlyTheSameConversation(t *testing.T) {
 	if err := c.Authorize(context.Background(), current{trace: &trace, live: successor}); err != nil {
 		t.Fatal("successor turn", err)
 	}
-	for name, cross := range map[string]func(*port.TurnBinding){
-		"profile":     func(b *port.TurnBinding) { b.ProfileID = "other" },
-		"backend":     func(b *port.TurnBinding) { b.BackendGeneration = "other" },
-		"owner":       func(b *port.TurnBinding) { b.OwnerID = "other" },
-		"session":     func(b *port.TurnBinding) { b.SessionID = "other" },
-		"task":        func(b *port.TurnBinding) { b.TaskID = "other" },
-		"epoch":       func(b *port.TurnBinding) { b.TaskEpoch = 2 },
-		"participant": func(b *port.TurnBinding) { b.ParticipantID = "other" },
-		"generation":  func(b *port.TurnBinding) { b.TurnGeneration = 1 },
-		"operation":   func(b *port.TurnBinding) { b.OperationID = original.OperationID },
+	for name, cross := range map[string]func(*turn.TurnBinding){
+		"profile":     func(b *turn.TurnBinding) { b.ProfileID = "other" },
+		"backend":     func(b *turn.TurnBinding) { b.BackendGeneration = "other" },
+		"owner":       func(b *turn.TurnBinding) { b.OwnerID = "other" },
+		"session":     func(b *turn.TurnBinding) { b.SessionID = "other" },
+		"task":        func(b *turn.TurnBinding) { b.TaskID = "other" },
+		"epoch":       func(b *turn.TurnBinding) { b.TaskEpoch = 2 },
+		"participant": func(b *turn.TurnBinding) { b.ParticipantID = "other" },
+		"generation":  func(b *turn.TurnBinding) { b.TurnGeneration = 1 },
+		"operation":   func(b *turn.TurnBinding) { b.OperationID = original.OperationID },
 	} {
 		live := successor
 		cross(&live)
@@ -93,17 +95,17 @@ func TestAuthorizeFollowsOnlyTheSameConversation(t *testing.T) {
 
 func TestBindAndAuthorizeRefuseWhatTheyCannotBind(t *testing.T) {
 	trace := []string{}
-	account := &port.ApprovedAccount{Grant: grant{trace: &trace}, ApprovalID: "approval"}
+	account := &client.ApprovedAccount{Grant: grant{trace: &trace}, ApprovalID: "approval"}
 	zeroEpoch, zeroGeneration := original, original
 	zeroEpoch.TaskEpoch, zeroGeneration.TurnGeneration = 0, 0
 	by := consent.New(nil)
 	for name, call := range map[string]func() (capability.SendGuard, error){
 		"account": func() (capability.SendGuard, error) { return bind(by, nil, original, "principal", nil) },
 		"grant": func() (capability.SendGuard, error) {
-			return bind(by, &port.ApprovedAccount{ApprovalID: "approval"}, original, "principal", nil)
+			return bind(by, &client.ApprovedAccount{ApprovalID: "approval"}, original, "principal", nil)
 		},
 		"approval": func() (capability.SendGuard, error) {
-			return bind(by, &port.ApprovedAccount{Grant: grant{}}, original, "principal", nil)
+			return bind(by, &client.ApprovedAccount{Grant: grant{}}, original, "principal", nil)
 		},
 		"selected":   func() (capability.SendGuard, error) { return bind(by, account, original, "", nil) },
 		"epoch":      func() (capability.SendGuard, error) { return bind(by, account, zeroEpoch, "principal", nil) },
@@ -142,17 +144,17 @@ func TestBindAndAuthorizeRefuseWhatTheyCannotBind(t *testing.T) {
 // step first: a step is what happens while the owner's gate is not yet held.
 type chatOwner struct {
 	current
-	observed port.AccountObservation
+	observed domainapproval.AccountObservation
 	steps    []func()
 	results  *[]error
 	answer   error
 }
 
-func (c chatOwner) AccountSnapshot(context.Context) (port.AccountObservation, error) {
+func (c chatOwner) AccountSnapshot(context.Context) (domainapproval.AccountObservation, error) {
 	return c.observed, nil
 }
 
-func (c chatOwner) WithCurrent(_ context.Context, inspect func(port.TurnBinding) error) error {
+func (c chatOwner) WithCurrent(_ context.Context, inspect func(turn.TurnBinding) error) error {
 	for _, step := range c.steps {
 		step()
 		*c.results = append(*c.results, inspect(c.live))
@@ -224,7 +226,7 @@ func TestAuthorizeRefusesACrossedModelBeforeTheChatGuard(t *testing.T) {
 		by := consent.New(&models{trace: &trace, resolved: []selection.Resolved{first, c.next}})
 		model := capture(t, by, &trace, &clock{now: 1})
 		c.grant.trace = &trace
-		conversation, err := bind(by, &port.ApprovedAccount{Grant: c.grant, ApprovalID: "approval"}, original, "principal", model)
+		conversation, err := bind(by, &client.ApprovedAccount{Grant: c.grant, ApprovalID: "approval"}, original, "principal", model)
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -239,11 +241,11 @@ func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 	trace := []string{}
 	m := &models{trace: &trace}
 	shared := consent.New(m)
-	account := &port.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
+	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
 	clocks := map[string]*clock{"first": {now: 1}, "second": {now: 2}}
 	captured := map[string]capability.CapturedModel{}
 	for _, name := range []string{"first", "second"} {
-		model, err := shared.Capture(context.Background(), capability.CaptureModelCommand{Account: account, Capture: port.ModelSelectionCapture{Selection: port.Selection{ModelID: name}}, Observation: observation, Clock: clocks[name]})
+		model, err := shared.Capture(context.Background(), capability.CaptureModelCommand{Account: account, Capture: client.ModelSelectionCapture{Selection: selection.Selection{ModelID: name}}, Observation: observation, Clock: clocks[name]})
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -277,7 +279,7 @@ type wrapped struct{ *consent.Model }
 func TestBindRefusesACaptureItDidNotMake(t *testing.T) {
 	trace := []string{}
 	m := &models{trace: &trace}
-	account := &port.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
+	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
 	by := consent.New(m)
 	real := capture(t, by, &trace, &clock{now: 1})
 	for name, model := range map[string]capability.CapturedModel{
@@ -302,7 +304,7 @@ func TestBindRefusesACaptureItDidNotMake(t *testing.T) {
 // that made it binds it.
 func TestBindRefusesACaptureAnotherCapabilityMade(t *testing.T) {
 	trace := []string{}
-	account := &port.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
+	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
 	mine := consent.New(&models{trace: &trace})
 	other := consent.New(&models{trace: &trace, expires: 10})
 	taken := capture(t, mine, &trace, &clock{now: 1})

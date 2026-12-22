@@ -6,9 +6,14 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+var (
+	errChatAdmissionUnknown = errors.New("CHAT_ADMISSION_UNKNOWN")
+	errAdmissionUnknown     = errors.New("COMPUTER_ADMISSION_UNKNOWN")
 )
 
 // AdmitCommand asks for one preview of a fresh Task and Turn. Invalid reports a
@@ -23,7 +28,7 @@ type AdmitCommand struct {
 }
 
 // AdmitResult is the receipt of a committed admission.
-type AdmitResult struct{ Receipt port.IntentReceipt }
+type AdmitResult struct{ Receipt peer.IntentReceipt }
 
 // Admit admits one preview: after every refusal that needs no effect it claims
 // the operation, consumes the Task and Turn IDs, admits in Chat, then in the
@@ -82,7 +87,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	// Epoch and generation 1 belong only to a newly recorded Task and Turn. They
 	// are never derived from the Computer generation, a restored ProductTask or
 	// startup metadata.
-	binding := port.IntentBinding{ProfileID: identity.ProfileID, BackendGeneration: identity.BackendGeneration, OwnerID: identity.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1, ParticipantID: participantID, TurnID: cmd.TurnID, OperationID: cmd.OperationID, TurnGeneration: 1}
+	binding := peer.IntentBinding{ProfileID: identity.ProfileID, BackendGeneration: identity.BackendGeneration, OwnerID: identity.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1, ParticipantID: participantID, TurnID: cmd.TurnID, OperationID: cmd.OperationID, TurnGeneration: 1}
 	chat := s.chat
 	if s.shared != nil {
 		chat = s.shared
@@ -90,7 +95,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	owner, err := chat.Admit(ctx, binding, cmd.Digest)
 	if err != nil || owner == nil || !s.deps.Root.Inactive(fence) || ctx.Err() != nil {
 		s.deps.Root.Poison()
-		return nil, errors.New("CHAT_ADMISSION_UNKNOWN")
+		return nil, errChatAdmissionUnknown
 	}
 	// Retain the actual owner before further Computer IO. An uncertain later
 	// boundary remains captured and poisoned; it cannot become a fresh admission.
@@ -104,7 +109,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	participant, err := s.deps.Store.Admit(ctx, revision, admission, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
 	if err != nil || participant == nil || ctx.Err() != nil {
 		s.deps.Root.Poison()
-		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+		return nil, errAdmissionUnknown
 	}
 	route, err := s.deps.Route(s.deps.Root.Admission(fence, admitted), *participant, approval)
 	if err != nil {
@@ -114,9 +119,9 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	after, err := s.deps.Store.Status(ctx)
 	if err != nil || revision == math.MaxUint64 || after.Revision != revision+1 || ctx.Err() != nil {
 		s.deps.Root.Poison()
-		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+		return nil, errAdmissionUnknown
 	}
-	receipt := port.IntentReceipt{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: "1", ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, Generation: "1", OperationID: cmd.OperationID, StoreRevision: strconv.FormatUint(after.Revision, 10)}
+	receipt := peer.IntentReceipt{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: "1", ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, Generation: "1", OperationID: cmd.OperationID, StoreRevision: strconv.FormatUint(after.Revision, 10)}
 	// The route and the retained capture are installed with the fence held,
 	// before it activates; a crossed fence installs nothing and is unknown.
 	err = s.deps.Root.Commit(fence, true, func() {
@@ -128,7 +133,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 		c.seal = seal{participant: participant.Clone(), approval: approval.Clone()}
 	})
 	if err != nil {
-		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+		return nil, errAdmissionUnknown
 	}
 	return &AdmitResult{Receipt: receipt}, nil
 }

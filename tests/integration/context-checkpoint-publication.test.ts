@@ -21,7 +21,7 @@ import {
 import {
   PrivateContextStore,
   type StoredContextSource,
-} from "../../src/modules/chat/infra/repo/private-context-store";
+} from "../../src/modules/chat/infra/repo/context";
 
 // Real disposable filesystem bytes and existing owner records. These fixtures
 // do not exercise a native host, provider, account grant, or Go source mapping.

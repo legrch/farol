@@ -6,16 +6,17 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
+	"github.com/legrch/farol/modules/computer/domain/intent"
 )
 
-func promoteCommand(r port.IntentReceipt) intentsvc.PromoteCommand {
-	return intentsvc.PromoteCommand{OperationID: "promote", Receipt: r, Promotion: port.IntentPromotion{Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required, Prompt: "prompt"}}
+func promoteCommand(r peer.IntentReceipt) intentsvc.PromoteCommand {
+	return intentsvc.PromoteCommand{OperationID: "promote", Receipt: r, Promotion: peer.IntentPromotion{Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required, Prompt: "prompt"}}
 }
 
 // promotedWorld is a resolved preview that was sent.
-func promotedWorld(t *testing.T) (*world, port.IntentReceipt, port.IntentHandle) {
+func promotedWorld(t *testing.T) (*world, peer.IntentReceipt, peer.IntentHandle) {
 	t.Helper()
 	w, receipt, _ := resolvedWorld(t)
 	out, err := w.service.Promote(context.Background(), promoteCommand(receipt))
@@ -80,7 +81,7 @@ func TestPromoteRefusalsFollowTheirOrder(t *testing.T) {
 		"id":        {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["id"] = failure }, "failure", true, false},
 		"chat":      {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["chat-promote"] = failure }, "read_intent_promotion_unconfirmed", true, true},
 		"chat busy": {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) {
-			w.fail["chat-promote"] = port.IntentRefusal("busy")
+			w.fail["chat-promote"] = intent.Refusal("busy")
 		}, "refused busy", true, false},
 		"chat cancelled": {func(w *world, _ *intentsvc.PromoteCommand, stop context.CancelFunc) { w.hooks["chat-promote"] = stop }, "read_intent_promotion_unconfirmed", true, true},
 	} {
@@ -119,7 +120,7 @@ func TestPromoteNeedsALiveApprovalAndNoWithdrawal(t *testing.T) {
 func TestPromoteRefusedByABusyChatCanBeRepeated(t *testing.T) {
 	ctx := context.Background()
 	w, receipt, _ := resolvedWorld(t)
-	w.fail["chat-promote"] = port.IntentRefusal("busy")
+	w.fail["chat-promote"] = intent.Refusal("busy")
 	if out, err := w.service.Promote(ctx, promoteCommand(receipt)); out != nil || outcome(err) != "refused busy" {
 		t.Fatal(out, err)
 	}

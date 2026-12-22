@@ -2,7 +2,7 @@ package mutation
 
 import (
 	"context"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -19,7 +19,7 @@ func (s *OwnerService) CreateScratch(ctx context.Context, workspaceID string) (*
 		return nil, err
 	}
 	op := state.Scratch{Binding: state.ScratchBinding{RunID: s.selected.OperationID, Root: descriptor.Root, Leaf: path, RootIdentity: state.DirectoryIdentity{Device: descriptor.ApprovedRoot.Device, Inode: descriptor.ApprovedRoot.Inode}, ExpectedInventory: state.EmptyScratchInventory}}
-	digest, err := s.engine.digester.Digest(port.MutationDigestInput{WorkspaceID: workspaceID, Operation: op})
+	digest, err := s.engine.digester.Digest(client.MutationDigestInput{WorkspaceID: workspaceID, Operation: op})
 	if err != nil || !state.SHA256(digest) {
 		return nil, invalid()
 	}

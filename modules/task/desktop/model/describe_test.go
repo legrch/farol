@@ -25,7 +25,7 @@ func composeService() (*modelapp.Service, modelnative.JSONDecoder) {
 // every outcome test reaches its handler through the real registration.
 func registry() map[string]desktop.Method {
 	service, decoder := composeService()
-	return Methods(modelct.New(service), modelct.NewCatalogue(service, decoder))
+	return Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
 }
 
 // compose is the describe action alone, taken from the production registry.

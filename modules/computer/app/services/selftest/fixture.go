@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -45,8 +46,8 @@ type RunFixture struct {
 	FixtureWriteHash                        string
 	FixtureFileIdentity                     mutation.DirectoryIdentity
 	FixtureFileHash, FixtureOperation       string
-	FixtureCustody                          port.ScratchFileCustody
-	ScratchCustody                          port.ScratchDirectoryCustody
+	FixtureCustody                          store.ScratchFileCustody
+	ScratchCustody                          store.ScratchDirectoryCustody
 	ScratchIdentity                         mutation.DirectoryIdentity
 }
 
@@ -180,7 +181,7 @@ func PlanOwnerRun(owner PlanOwner) *Run {
 
 // StagedStage is the stage lease of a staged attempt BeginStage returned,
 // nil for any other mutation.
-func StagedStage(m port.StagedMutation) *Stage {
+func StagedStage(m store.StagedMutation) *Stage {
 	if a, ok := m.(*stagedAttempt); ok {
 		return a.lease
 	}

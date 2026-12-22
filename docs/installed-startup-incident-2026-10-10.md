@@ -301,7 +301,7 @@ separate evidence.
 
 At the inspected source base plus this document's companion change, Node
 `24.20.0` ran 72 passing tests across `desktop-startup-failure.test.ts`,
-`quit-drain.test.ts` and `run-marker.test.ts`. The root strict TypeScript check,
+`quit/drain.test.ts` and `run-marker.test.ts`. The root strict TypeScript check,
 production lint, owned-file Prettier check and `git diff --check` passed.
 The source change has R0 scope: error-remedy text with regression coverage;
 it changes no profile storage, admission, retirement, retry or execution policy.

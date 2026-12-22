@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // RecordCommand records the trusted host's terminal facts of one original
@@ -13,9 +16,9 @@ import (
 // only once the host has confirmed exactly that reply; the store stays open,
 // and the record incomplete, until it returns.
 type RecordCommand struct {
-	Profile     port.RecoveryProfile
-	Observation port.TerminalObservation
-	Acknowledge func(port.RecoveryAcknowledgement) error
+	Profile     recovery.RecoveryProfile
+	Observation capability.TerminalObservation
+	Acknowledge func(storeport.RecoveryAcknowledgement) error
 }
 
 // RecordResult reports a durable terminal record whose reply the host
@@ -73,15 +76,15 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	if err != nil {
 		return err
 	}
-	mode := port.HandoffGracefulStop
+	mode := handoff.GracefulStop
 	if in.Forced {
-		mode = port.HandoffForcedStop
+		mode = handoff.ForcedStop
 	}
-	binding := port.HandoffBinding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.Rules.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
-		ParentRoot: port.JournalRoot{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
-	step, err := recorder.ObserveTerminal(ctx, port.HandoffTerminal{
-		Publication:    port.HandoffPublication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
-		KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: mode,
+	binding := handoff.Binding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.Rules.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
+		ParentRoot: journal.Root{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
+	step, err := recorder.ObserveTerminal(ctx, handoff.Terminal{
+		Publication:    handoff.Publication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
+		KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: mode,
 		ExitCode: code, Signal: in.Signal,
 	})
 	if err != nil {
@@ -90,7 +93,7 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	if cmd.Acknowledge == nil {
 		err = handoff.Invalid
 	} else {
-		err = cmd.Acknowledge(port.RecoveryAcknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
+		err = cmd.Acknowledge(storeport.RecoveryAcknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
 	}
 	if deadline, ok := ctx.Deadline(); ok && !s.deps.Now().Before(deadline) {
 		err = errors.Join(err, context.DeadlineExceeded)

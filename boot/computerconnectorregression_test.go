@@ -10,7 +10,9 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -266,7 +268,7 @@ type connectorRefusedReadFixture struct {
 	reads int
 }
 
-func (n *connectorRefusedReadFixture) Read(ctx context.Context, in port.ReadRequest) (*port.ReadResponse, error) {
+func (n *connectorRefusedReadFixture) Read(ctx context.Context, in computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
 	n.reads++
 	return n.settingsNativeFixture.Read(ctx, in)
 }
@@ -327,7 +329,7 @@ func probeConnectorOpen(s *computerConnector, j *connectorJournalFixture) *conne
 	}
 	// The session test TestOpenRunsItsStepsInOrder pins that the publication
 	// runs after its slot is installed, startup uncertain.
-	j.onPublish = func(port.ConnectorLaunch) { p.log = append(p.log, "publish") }
+	j.onPublish = func(computerrepo.ConnectorLaunch) { p.log = append(p.log, "publish") }
 	start := s.Dial
 	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 		p.log = append(p.log, "start")
@@ -354,7 +356,7 @@ func (p *connectorOpenProbe) take() []string {
 }
 
 type connectorProbedTransport struct {
-	port.ConnectorTransport
+	computerclient.ConnectorTransport
 	probe    *connectorOpenProbe
 	endpoint *connectordomain.Endpoint // replaces the started endpoint when set
 }

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
@@ -218,19 +218,19 @@ func TestNativeConnectorJournalResumeReadsBackOneLiveParticipant(t *testing.T) {
 	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
 		t.Fatal("predecessor refused", err)
 	}
-	for name, change := range map[string]func(*port.ConnectorLaunch){
-		"identity":  func(v *port.ConnectorLaunch) { v.Admission.TaskEpoch++ },
-		"authority": func(v *port.ConnectorLaunch) { v.Admission.AuthorityID = "other-authority" },
-		"absent":    func(v *port.ConnectorLaunch) { v.Participant.ParticipantID = "never-published" },
-		"ownership": func(v *port.ConnectorLaunch) { v.Participant.MutationOwnership = authority.TaskOwnership },
-		"capability": func(v *port.ConnectorLaunch) {
+	for name, change := range map[string]func(*repo.ConnectorLaunch){
+		"identity":  func(v *repo.ConnectorLaunch) { v.Admission.TaskEpoch++ },
+		"authority": func(v *repo.ConnectorLaunch) { v.Admission.AuthorityID = "other-authority" },
+		"absent":    func(v *repo.ConnectorLaunch) { v.Participant.ParticipantID = "never-published" },
+		"ownership": func(v *repo.ConnectorLaunch) { v.Participant.MutationOwnership = authority.TaskOwnership },
+		"capability": func(v *repo.ConnectorLaunch) {
 			v.Admission.Policy.Capabilities = []authority.Capability{authority.List}
 		},
-		"approval": func(v *port.ConnectorLaunch) {
+		"approval": func(v *repo.ConnectorLaunch) {
 			v.Approval.Workspaces = append([]authority.ApprovedWorkspace(nil), v.Approval.Workspaces...)
 			v.Approval.Workspaces[0].Root = "/other"
 		},
-		"profile": func(v *port.ConnectorLaunch) { v.Host.ProfileID = "different-profile" },
+		"profile": func(v *repo.ConnectorLaunch) { v.Host.ProfileID = "different-profile" },
 	} {
 		input := connectorInput(f)
 		change(&input)
@@ -370,7 +370,7 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 // currentHost is a host guard that never loses the connector.
 type currentHost struct{}
 
-func (currentHost) WithConnectorCurrent(_ context.Context, _ port.ConnectorHost, inspect func(bool) error) error {
+func (currentHost) WithConnectorCurrent(_ context.Context, _ repo.ConnectorHost, inspect func(bool) error) error {
 	return inspect(true)
 }
 

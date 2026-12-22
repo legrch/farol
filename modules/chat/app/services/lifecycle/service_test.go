@@ -10,9 +10,15 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
 	admissioncontract "github.com/legrch/farol/modules/chat/contracts/admission"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
@@ -22,21 +28,21 @@ import (
 type journalFixture struct {
 	mu        sync.Mutex
 	opened    bool
-	scope     port.JournalScope
-	writes    []port.JournalWrite
-	hook      func(port.JournalWrite)
+	scope     journal.Scope
+	writes    []repo.JournalWrite
+	hook      func(repo.JournalWrite)
 	fault     string
 	openFault string
 }
 
-func (j *journalFixture) OpenFresh(_ context.Context, s port.JournalScope) (*port.JournalHead, error) {
+func (j *journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.opened {
 		return nil, errors.New("fixture already owned")
 	}
 	j.opened, j.scope = true, s
-	head := &port.JournalHead{Scope: s, Root: port.JournalRoot{Device: 11, Inode: 23, OwnerUID: 501}}
+	head := &repo.JournalHead{Scope: s, Root: journal.Root{Device: 11, Inode: 23, OwnerUID: 501}}
 	switch j.openFault {
 	case "error":
 		return nil, errors.New("private fresh journal failure")
@@ -49,7 +55,7 @@ func (j *journalFixture) OpenFresh(_ context.Context, s port.JournalScope) (*por
 	}
 	return head, nil
 }
-func (j *journalFixture) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *journalFixture) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if j.hook != nil {
 		j.hook(w)
 	}
@@ -65,7 +71,7 @@ func (j *journalFixture) Commit(_ context.Context, w port.JournalWrite) (*port.J
 	if j.fault == "nil" {
 		return nil, nil
 	}
-	reply := &port.JournalReceipt{Write: w}
+	reply := &repo.JournalReceipt{Write: w}
 	switch j.fault {
 	case "revision":
 		reply.Write.Revision++
@@ -81,19 +87,19 @@ func (j *journalFixture) count() int { j.mu.Lock(); defer j.mu.Unlock(); return 
 type browserFixture struct {
 	mu                      sync.Mutex
 	prepares, sends         int
-	prepareHook             func(port.PrepareRequest)
-	sendHook                func(port.SendRequest)
+	prepareHook             func(client.PrepareRequest)
+	sendHook                func(client.SendRequest)
 	prepareFault, sendFault string
 }
 
-func (b *browserFixture) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
+func (b *browserFixture) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	b.mu.Lock()
 	b.prepares++
 	b.mu.Unlock()
 	if b.prepareHook != nil {
 		b.prepareHook(r)
 	}
-	reply := &port.PrepareResponse{Readiness: port.Ready, Binding: port.BrowserBinding{Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: 1, ConversationID: "conversation-" + r.Lease.Identity.TaskID}}
+	reply := &client.PrepareResponse{Readiness: client.Ready, Binding: browser.Binding{Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: 1, ConversationID: "conversation-" + r.Lease.Identity.TaskID}}
 	switch b.prepareFault {
 	case "error":
 		return nil, errors.New("private browser error")
@@ -104,22 +110,22 @@ func (b *browserFixture) Prepare(r port.PrepareRequest) (*port.PrepareResponse, 
 	case "document":
 		reply.Binding.DocumentGeneration = 0
 	case "owner":
-		reply.Readiness = port.OwnerRequired
+		reply.Readiness = client.OwnerRequired
 	case "sign-in":
-		reply.Readiness = port.SignInRequired
+		reply.Readiness = client.SignInRequired
 	case "invalid":
 		reply.Readiness = "invalid"
 	}
 	return reply, nil
 }
-func (b *browserFixture) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (b *browserFixture) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.mu.Lock()
 	b.sends++
 	b.mu.Unlock()
 	if b.sendHook != nil {
 		b.sendHook(r)
 	}
-	reply := &port.SendResponse{Binding: r.Binding, Status: port.Submitted}
+	reply := &client.SendResponse{Binding: r.Binding, Status: client.Submitted}
 	switch b.sendFault {
 	case "error":
 		return nil, errors.New("private browser error")
@@ -128,21 +134,21 @@ func (b *browserFixture) Send(r port.SendRequest) (*port.SendResponse, error) {
 	case "binding":
 		reply.Binding.DocumentGeneration++
 	case "not-sent":
-		reply.Status = port.NotSent
+		reply.Status = client.NotSent
 	case "unknown":
-		reply.Status = port.SendUnknown
+		reply.Status = client.SendUnknown
 	case "invalid":
 		reply.Status = "invalid"
 	}
 	return reply, nil
 }
-func (*browserFixture) Observe(port.ObserveRequest) (*port.ObserveResponse, error) {
+func (*browserFixture) Observe(browser.ObserveRequest) (*browser.ObserveResponse, error) {
 	panic("unused fixture capability")
 }
-func (*browserFixture) Cancel(port.CancelRequest) (*port.CancelResponse, error) {
+func (*browserFixture) Cancel(client.CancelRequest) (*client.CancelResponse, error) {
 	panic("unused fixture capability")
 }
-func (*browserFixture) Dispose(port.DisposeRequest) (*port.DisposeResponse, error) {
+func (*browserFixture) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) {
 	panic("unused fixture capability")
 }
 func (b *browserFixture) counts() (int, int) {
@@ -153,18 +159,18 @@ func (b *browserFixture) counts() (int, int) {
 
 type resultFixture struct {
 	calls   int
-	hook    func(port.RetainRequest)
+	hook    func(store.RetainRequest)
 	fault   string
 	payload []byte
 }
 
-func (r *resultFixture) Retain(_ context.Context, request port.RetainRequest) (*port.RetainReceipt, error) {
+func (r *resultFixture) Retain(_ context.Context, request store.RetainRequest) (*store.RetainReceipt, error) {
 	r.calls++
 	r.payload = append([]byte(nil), request.Payload...)
 	if r.hook != nil {
 		r.hook(request)
 	}
-	reply := &port.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(request.Payload), Conversation: request.Conversation}
+	reply := &store.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(request.Payload), Conversation: request.Conversation}
 	switch r.fault {
 	case "error":
 		return nil, errors.New("private retention failure")
@@ -179,20 +185,20 @@ func (r *resultFixture) Retain(_ context.Context, request port.RetainRequest) (*
 	case "conversation":
 		reply.Conversation.ProviderReplyID = "other"
 	case "conversation-missing":
-		reply.Conversation = port.RetainedConversation{}
+		reply.Conversation = conversation.Retained{}
 	}
 	return reply, nil
 }
 
 const intentDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-func route(n string) port.TurnBinding {
-	return port.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "owner", SessionID: "session", TaskID: "task-" + n, TaskEpoch: 17, ParticipantID: "participant-" + n, TurnID: "turn-" + n, OperationID: "operation-" + n, TurnGeneration: 3}
+func route(n string) turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "owner", SessionID: "session", TaskID: "task-" + n, TaskEpoch: 17, ParticipantID: "participant-" + n, TurnID: "turn-" + n, OperationID: "operation-" + n, TurnGeneration: 3}
 }
 func owner(t *testing.T) (*Service, *journalFixture, *browserFixture, *resultFixture) {
 	t.Helper()
 	j, b, r := &journalFixture{}, &browserFixture{}, &resultFixture{}
-	s, err := New(context.Background(), port.JournalScope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +305,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 	if j.count() != 1 {
 		t.Fatal("invalid admission wrote journal")
 	}
-	if err := h.WithCurrent(context.Background(), func(c *port.CurrentTurn) error {
+	if err := h.WithCurrent(context.Background(), func(c *capability.CurrentTurn) error {
 		c.Binding.TaskID = "mutated"
 		c.Turn.Phase = turn.Delivered
 		return nil
@@ -312,7 +318,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 		t.Fatal("foreign handle accepted", err)
 	}
 	forged := *h
-	if err := forged.WithCurrent(context.Background(), func(*port.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, Mismatch) {
+	if err := forged.WithCurrent(context.Background(), func(*capability.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, Mismatch) {
 		t.Fatal(err)
 	}
 }
@@ -343,7 +349,7 @@ func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T
 	s, j, _, _ := owner(t)
 	h := admit(t, s, "1")
 	entered, release := make(chan struct{}), make(chan struct{})
-	j.hook = func(w port.JournalWrite) {
+	j.hook = func(w repo.JournalWrite) {
 		if w.Entry.Kind == "enqueue" {
 			close(entered)
 			<-release
@@ -380,7 +386,7 @@ func TestCompletionDuringPendingWriteFencesWithoutRetentionOrRetry(t *testing.T)
 	h := admit(t, s, "1")
 	b := running(t, s, h)
 	entered, release := make(chan struct{}), make(chan struct{})
-	j.hook = func(w port.JournalWrite) {
+	j.hook = func(w repo.JournalWrite) {
 		if w.Entry.Kind == "delta" {
 			close(entered)
 			<-release
@@ -450,11 +456,11 @@ func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
 func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
 	s, j, b, r := owner(t)
 	h := admit(t, s, "1")
-	j.hook = func(port.JournalWrite) { t.Fatal("journal IO in current gate") }
-	b.prepareHook = func(port.PrepareRequest) { t.Fatal("browser IO in current gate") }
-	r.hook = func(port.RetainRequest) { t.Fatal("retention IO in current gate") }
+	j.hook = func(repo.JournalWrite) { t.Fatal("journal IO in current gate") }
+	b.prepareHook = func(client.PrepareRequest) { t.Fatal("browser IO in current gate") }
+	r.hook = func(store.RetainRequest) { t.Fatal("retention IO in current gate") }
 	consumer := errors.New("consumer policy")
-	if err := h.WithCurrent(context.Background(), func(c *port.CurrentTurn) error {
+	if err := h.WithCurrent(context.Background(), func(c *capability.CurrentTurn) error {
 		if c == nil {
 			t.Fatal("missing current")
 		}
@@ -464,7 +470,7 @@ func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := h.WithCurrent(ctx, func(*port.CurrentTurn) error { t.Fatal("cancelled inspection"); return nil }); !errors.Is(err, Cancelled) {
+	if err := h.WithCurrent(ctx, func(*capability.CurrentTurn) error { t.Fatal("cancelled inspection"); return nil }); !errors.Is(err, Cancelled) {
 		t.Fatal(err)
 	}
 }
@@ -473,7 +479,7 @@ func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T
 	s, j, b, _ := owner(t)
 	h := admit(t, s, "1")
 	applyOK(t, s, h, Change{Action: Enqueue})
-	b.prepareHook = func(r port.PrepareRequest) {
+	b.prepareHook = func(r client.PrepareRequest) {
 		expectUnavailable(t, h)
 		if j.count() != 3 || j.writes[2].Entry.Effect != "prepare" || j.writes[2].Entry.After.Reservation != s.pending.entry.After.Reservation {
 			t.Fatal("prepare before durable intent")
@@ -486,7 +492,7 @@ func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T
 		t.Fatal(err)
 	}
 	expectCurrent(t, h, true)
-	b.sendHook = func(r port.SendRequest) {
+	b.sendHook = func(r client.SendRequest) {
 		expectUnavailable(t, h)
 		last := j.writes[len(j.writes)-1]
 		if last.Entry.Effect != "send" || !last.Entry.After.SendIntent || r.IntentDigest != intentDigest || r.Prompt != "fixture private prompt" {
@@ -542,7 +548,7 @@ func TestFinishRetainsBeforePublicationAndMetadataNeverContainsText(t *testing.T
 	binding := running(t, s, h)
 	result := turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}
 	answer := []byte("private answer bytes")
-	r.hook = func(request port.RetainRequest) {
+	r.hook = func(request store.RetainRequest) {
 		expectUnavailable(t, h)
 		if request.Binding != h.fixed || request.Result != result || string(request.Payload) != string(answer) {
 			t.Fatal("wrong retention scope")
@@ -699,7 +705,7 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 	s, j, _, _ := owner(t)
 	h := admit(t, s, "1")
 	ctx, cancel := context.WithCancel(context.Background())
-	j.hook = func(port.JournalWrite) { cancel() }
+	j.hook = func(repo.JournalWrite) { cancel() }
 	if _, err := applyOn(s, ctx, h, Change{Action: Enqueue}); !errors.Is(err, Cancelled) {
 		t.Fatal(err)
 	}
@@ -762,7 +768,7 @@ func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
 	entered, release := make(chan struct{}), make(chan struct{})
-	r.hook = func(port.RetainRequest) { close(entered); <-release }
+	r.hook = func(store.RetainRequest) { close(entered); <-release }
 	writes := j.count()
 	done := make(chan error, 1)
 	go func() {
@@ -793,13 +799,13 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 			switch operation {
 			case "prepare":
 				applyOK(t, s, h, Change{Action: Enqueue})
-				b.prepareHook = func(port.PrepareRequest) { j.fault = "error" }
+				b.prepareHook = func(client.PrepareRequest) { j.fault = "error" }
 			case "send":
 				binding = prepared(t, s, h)
-				b.sendHook = func(port.SendRequest) { j.fault = "error" }
+				b.sendHook = func(client.SendRequest) { j.fault = "error" }
 			case "finish":
 				binding = running(t, s, h)
-				r.hook = func(port.RetainRequest) { j.fault = "error" }
+				r.hook = func(store.RetainRequest) { j.fault = "error" }
 			case "cancel":
 				j.fault = "error"
 			}
@@ -827,7 +833,7 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 }
 
 func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
-	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	j := &journalFixture{}
 	for _, deps := range []Dependencies{{}, {Journal: j}, {Gate: gate.New()}, {Gate: gate.New(), Journal: j, Results: &resultFixture{}}, {Gate: gate.New(), Journal: j, Browser: &browserFixture{}}} {
 		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, Invalid) {
@@ -877,7 +883,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "scope", "revision"} {
 		t.Run(fault, func(t *testing.T) {
 			j := &journalFixture{openFault: fault}
-			s, err := New(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, Dependencies{Gate: gate.New(), Journal: j})
+			s, err := New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, Dependencies{Gate: gate.New(), Journal: j})
 			if s != nil || !errors.Is(err, Unsettled) || !j.opened || j.count() != 0 {
 				t.Fatal("unsafe owner from claim", s, err)
 			}
@@ -885,7 +891,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 	}
 }
 
-func admitOn(s *Service, ctx context.Context, b port.TurnBinding, digest string) (*Handle, error) {
+func admitOn(s *Service, ctx context.Context, b turn.TurnBinding, digest string) (*Handle, error) {
 	r, err := s.Admit(ctx, AdmitCommand{Binding: b, Digest: digest})
 	if r == nil {
 		return nil, err
@@ -925,7 +931,7 @@ func sendOn(s *Service, ctx context.Context, h *Handle, prompt string, deadline 
 	return &r.Turn, err
 }
 
-func prepareOn(s *Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+func prepareOn(s *Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	r, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: deadline})
 	if r == nil {
 		return nil, err
@@ -933,15 +939,15 @@ func prepareOn(s *Service, ctx context.Context, deadline uint64) (*port.BrowserB
 	return &r.Binding, err
 }
 
-func ownerOn(s *Service, ctx context.Context, binding port.BrowserBinding) (port.TurnBinding, error) {
+func ownerOn(s *Service, ctx context.Context, binding browser.Binding) (turn.TurnBinding, error) {
 	r, err := s.PreparedOwner(ctx, PreparedOwnerQuery{Binding: binding})
 	if r == nil {
-		return port.TurnBinding{}, err
+		return turn.TurnBinding{}, err
 	}
 	return r.Binding, err
 }
 
-func createOn(s *Service, ctx context.Context, input port.ConversationInput) (*Conversation, error) {
+func createOn(s *Service, ctx context.Context, input capability.ConversationInput) (*Conversation, error) {
 	r, err := s.CreateConversation(ctx, CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -949,7 +955,7 @@ func createOn(s *Service, ctx context.Context, input port.ConversationInput) (*C
 	return r.Conversation, err
 }
 
-func followOn(s *Service, ctx context.Context, previous *Conversation, input port.ConversationInput) (*Conversation, error) {
+func followOn(s *Service, ctx context.Context, previous *Conversation, input capability.ConversationInput) (*Conversation, error) {
 	r, err := s.FollowConversation(ctx, FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err
@@ -957,7 +963,7 @@ func followOn(s *Service, ctx context.Context, previous *Conversation, input por
 	return r.Conversation, err
 }
 
-func promoteOn(s *Service, ctx context.Context, h *Handle, input port.ConversationInput) (*Conversation, error) {
+func promoteOn(s *Service, ctx context.Context, h *Handle, input capability.ConversationInput) (*Conversation, error) {
 	r, err := s.PromoteConversation(ctx, PromoteConversationCommand{Admission: h, Input: input})
 	if r == nil {
 		return nil, err

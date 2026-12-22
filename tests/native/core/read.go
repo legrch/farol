@@ -15,7 +15,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -36,7 +36,7 @@ type observedWorkspace struct {
 	race   bool
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	if w.race {
 		// Synthetic route-classification proof only; Computer owns real FS races.
 		return nil, &authority.Failure{Code: "WORKSPACE_RACE_DETECTED", Source: "native-workspace", Retry: "never"}

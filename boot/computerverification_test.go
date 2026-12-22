@@ -13,6 +13,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -30,7 +31,7 @@ type verificationFailedNative struct {
 	code string
 }
 
-func (n *verificationFailedNative) Inspect(ctx context.Context, request port.ListRequest) (*port.DirectoryBinding, error) {
+func (n *verificationFailedNative) Inspect(ctx context.Context, request computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
 	if !n.fail {
 		return n.settingsNativeFixture.Inspect(ctx, request)
 	}
@@ -42,7 +43,7 @@ func (n *verificationFailedNative) Inspect(ctx context.Context, request port.Lis
 }
 
 func TestComputerConnectorVerificationFailedInspectionIsNeverRepeated(t *testing.T) {
-	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) computerstore.Workspace {
 		return &verificationFailedNative{settingsNativeFixture: native, fail: true}
 	})
 	method := connectorEndpointOf(t, s).methods["computer.connector.verify"]
@@ -60,7 +61,7 @@ func TestComputerConnectorVerificationFailedInspectionIsNeverRepeated(t *testing
 func TestComputerConnectorVerificationPreservesInspectionRefusalWithoutPoisoning(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_RACE_DETECTED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_PATH_REFUSED"} {
 		t.Run(code, func(t *testing.T) {
-			s, journal, native, opened := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+			s, journal, native, opened := verificationOpenThrough(t, func(native *settingsNativeFixture) computerstore.Workspace {
 				return &verificationFailedNative{settingsNativeFixture: native, fail: true, code: code}
 			})
 			before := journal.revision
@@ -95,7 +96,7 @@ func verificationOpen(t *testing.T) (*computerConnector, *connectorJournalFixtur
 // verificationOpenThrough opens with the root's native replaced by
 // wrap(native) first, so the slot's route uses the wrapper. A nil wrap keeps
 // the native.
-func verificationOpenThrough(t *testing.T, wrap func(*settingsNativeFixture) port.Workspace) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *wire.ComputerConnectorOpened) {
+func verificationOpenThrough(t *testing.T, wrap func(*settingsNativeFixture) computerstore.Workspace) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *wire.ComputerConnectorOpened) {
 	t.Helper()
 	s, journal, native, _, input := newConnectorFixture(t)
 	if wrap != nil {
@@ -200,12 +201,12 @@ func TestComputerConnectorVerificationRejectsWrongOrLateState(t *testing.T) {
 // Native Inspect owns physical no-follow/root checks; this double proves routing.
 type verificationNoListingNative struct{ *settingsNativeFixture }
 
-func (verificationNoListingNative) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (verificationNoListingNative) List(context.Context, computerstore.ListRequest) (*computerstore.ListResponse, error) {
 	return nil, authority.Fail("WORKSPACE_RACE_DETECTED", "native-workspace")
 }
 
 func TestComputerConnectorVerificationDoesNotEnumerateChangingChildren(t *testing.T) {
-	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) computerstore.Workspace {
 		return verificationNoListingNative{native}
 	})
 	out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "one-check"})
@@ -885,7 +886,7 @@ func (s *verifiedProbeStore) AdvanceConnectionCheck(ctx context.Context, id stri
 func TestComputerConnectorVerificationHidesUnlistedInspectionFailures(t *testing.T) {
 	for name, code := range map[string]string{"unclassified": "", "unlisted code": "PRIVATE_NATIVE_DETAIL"} {
 		t.Run(name, func(t *testing.T) {
-			s, _, _, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+			s, _, _, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) computerstore.Workspace {
 				return &verificationFailedNative{settingsNativeFixture: native, fail: true, code: code}
 			})
 			out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original"})
@@ -899,7 +900,7 @@ func TestComputerConnectorVerificationHidesUnlistedInspectionFailures(t *testing
 // An exact repeat of a verification whose inspection failed stays unknown and
 // inspects nothing again.
 func TestComputerConnectorVerificationRepeatAfterFailureStaysUnknown(t *testing.T) {
-	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) port.Workspace {
+	s, _, native, _ := verificationOpenThrough(t, func(native *settingsNativeFixture) computerstore.Workspace {
 		return &verificationFailedNative{settingsNativeFixture: native, fail: true}
 	})
 	method := connectorEndpointOf(t, s).methods["computer.connector.verify"]

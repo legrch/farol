@@ -12,7 +12,7 @@ import (
 	"sync"
 
 	computer "github.com/legrch/farol/modules/computer/contracts/process"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
@@ -30,13 +30,13 @@ type Client struct {
 	selected                              Selection
 	prepareUsed, startUsed, cancelUsed    bool
 	requestDigest                         [32]byte
-	prepared                              port.ClaudePreparation
+	prepared                              peer.ClaudePreparation
 	handle                                string
 	prepareError, startError, cancelError error
-	cancellation                          port.ClaudeCancellation
+	cancellation                          peer.ClaudeCancellation
 }
 
-var _ port.ClaudeProcess = (*Client)(nil)
+var _ peer.ClaudeProcess = (*Client)(nil)
 
 // Production composition accepts the real published contract, not a provider
 // factory, caller-selected transport, private Computer service or alternate CLI.
@@ -58,12 +58,12 @@ func usable(ctx context.Context) error {
 func failure(err error) error {
 	var classified *computer.Failure
 	if errors.As(err, &classified) && classified != nil && classified.Retry == "never" && code(classified.Code) && (classified.Outcome == "refused" || classified.Outcome == "outcome_unknown") {
-		return &port.ClaudeProcessFailure{Code: classified.Code, Outcome: classified.Outcome, Retry: "never"}
+		return &task.ClaudeProcessFailure{Code: classified.Code, Outcome: classified.Outcome, Retry: "never"}
 	}
 	return unknown()
 }
 func unknown() error {
-	return &port.ClaudeProcessFailure{Code: "CLAUDE_PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}
+	return &task.ClaudeProcessFailure{Code: "CLAUDE_PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}
 }
 func code(s string) bool {
 	if len(s) == 0 || len(s) > 128 {
@@ -76,31 +76,31 @@ func code(s string) bool {
 	}
 	return true
 }
-func (c *Client) Prepare(ctx context.Context, q port.ClaudeInvocation) (port.ClaudePreparation, error) {
+func (c *Client) Prepare(ctx context.Context, q peer.ClaudeInvocation) (peer.ClaudePreparation, error) {
 	if c == nil {
-		return port.ClaudePreparation{}, task.ErrUnavailable
+		return peer.ClaudePreparation{}, task.ErrUnavailable
 	}
 	if err := usable(ctx); err != nil {
-		return port.ClaudePreparation{}, err
+		return peer.ClaudePreparation{}, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	s := c.selected
 	if q.OperationID != s.OperationID || q.RuntimeID != s.RuntimeID || q.SessionID != s.SessionID || q.ModelID != s.ModelID || q.AdmissionID != s.AdmissionID {
-		return port.ClaudePreparation{}, task.ErrIdentity
+		return peer.ClaudePreparation{}, task.ErrIdentity
 	}
 	if len(q.Arguments) > 256 || len(q.Input) > 1<<20 {
-		return port.ClaudePreparation{}, task.ErrInvalid
+		return peer.ClaudePreparation{}, task.ErrInvalid
 	}
 	n := 0
 	for _, arg := range q.Arguments {
 		if !task.Text(arg, 65536) {
-			return port.ClaudePreparation{}, task.ErrInvalid
+			return peer.ClaudePreparation{}, task.ErrInvalid
 		}
 		n += len(arg)
 	}
 	if n > 65536 {
-		return port.ClaudePreparation{}, task.ErrInvalid
+		return peer.ClaudePreparation{}, task.ErrInvalid
 	}
 	// Copy before crossing the contract; input is never retained in local state.
 	args := append([]string(nil), q.Arguments...)
@@ -110,7 +110,7 @@ func (c *Client) Prepare(ctx context.Context, q port.ClaudeInvocation) (port.Cla
 	identity := sha256.Sum256(canonical)
 	if c.prepareUsed {
 		if identity != c.requestDigest {
-			return port.ClaudePreparation{}, task.ErrConflict
+			return peer.ClaudePreparation{}, task.ErrConflict
 		}
 		return c.prepared, c.prepareError
 	}
@@ -124,7 +124,7 @@ func (c *Client) Prepare(ctx context.Context, q port.ClaudeInvocation) (port.Cla
 	} else if r == nil || r.OperationID != s.OperationID || r.RuntimeID != s.RuntimeID || r.SessionID != s.SessionID || r.ModelID != s.ModelID || r.AdmissionID != s.AdmissionID || !digest.Valid(r.Digest) {
 		c.prepareError = unknown()
 	} else {
-		c.prepared = port.ClaudePreparation{OperationID: r.OperationID, RuntimeID: r.RuntimeID, SessionID: r.SessionID, ModelID: r.ModelID, AdmissionID: r.AdmissionID, Digest: r.Digest}
+		c.prepared = peer.ClaudePreparation{OperationID: r.OperationID, RuntimeID: r.RuntimeID, SessionID: r.SessionID, ModelID: r.ModelID, AdmissionID: r.AdmissionID, Digest: r.Digest}
 	}
 	return c.prepared, c.prepareError
 }
@@ -165,43 +165,43 @@ func (c *Client) Start(ctx context.Context, op string) (string, error) {
 
 const outputLimit = 4 << 20
 
-func (c *Client) Read(ctx context.Context, q port.ClaudeRead) (port.ClaudeObservation, error) {
+func (c *Client) Read(ctx context.Context, q peer.ClaudeRead) (peer.ClaudeObservation, error) {
 	if c == nil {
-		return port.ClaudeObservation{}, task.ErrUnavailable
+		return peer.ClaudeObservation{}, task.ErrUnavailable
 	}
 	if err := usable(ctx); err != nil {
-		return port.ClaudeObservation{}, err
+		return peer.ClaudeObservation{}, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.startUsed {
-		return port.ClaudeObservation{}, task.ErrState
+		return peer.ClaudeObservation{}, task.ErrState
 	}
 	if c.startError != nil {
-		return port.ClaudeObservation{}, c.startError
+		return peer.ClaudeObservation{}, c.startError
 	}
 	if c.handle == "" {
-		return port.ClaudeObservation{}, unknown()
+		return peer.ClaudeObservation{}, unknown()
 	}
 	if q.Handle != c.handle || q.StdoutOffset > outputLimit || q.StderrOffset > outputLimit {
-		return port.ClaudeObservation{}, task.ErrIdentity
+		return peer.ClaudeObservation{}, task.ErrIdentity
 	}
 	r, err := invoke(func() (*computer.ReadResponse, error) {
 		return c.contract.Read(ctx, computer.ReadRequest{Handle: q.Handle, StdoutOffset: q.StdoutOffset, StderrOffset: q.StderrOffset})
 	})
 	if err != nil {
-		return port.ClaudeObservation{}, failure(err)
+		return peer.ClaudeObservation{}, failure(err)
 	}
 	if r == nil || r.Handle != q.Handle || r.StdoutOffset != q.StdoutOffset || r.StderrOffset != q.StderrOffset || r.StdoutBytes > outputLimit || r.StderrBytes > outputLimit-r.StdoutBytes || len(r.StdoutBase64) > 87384 || len(r.StderrBase64) > 87384 {
-		return port.ClaudeObservation{}, unknown()
+		return peer.ClaudeObservation{}, unknown()
 	}
 	stdout, e1 := base64.StdEncoding.Strict().DecodeString(r.StdoutBase64)
 	stderr, e2 := base64.StdEncoding.Strict().DecodeString(r.StderrBase64)
 	if e1 != nil || e2 != nil || len(stdout) > 65536 || len(stderr) > 65536 || r.StdoutNext != q.StdoutOffset+uint64(len(stdout)) || r.StderrNext != q.StderrOffset+uint64(len(stderr)) || r.StdoutNext > r.StdoutBytes || r.StderrNext > r.StderrBytes {
-		return port.ClaudeObservation{}, unknown()
+		return peer.ClaudeObservation{}, unknown()
 	}
 	if r.State != computer.Running && r.State != computer.Terminal && r.State != computer.Exited && r.State != computer.Unknown || r.RootState != computer.RootRunning && r.RootState != computer.RootExited || !cleanup(r.GroupCleanup) || !cleanup(r.DescendantCleanup) {
-		return port.ClaudeObservation{}, unknown()
+		return peer.ClaudeObservation{}, unknown()
 	}
 	state := string(r.State)
 	if r.State == computer.Exited {
@@ -209,51 +209,51 @@ func (c *Client) Read(ctx context.Context, q port.ClaudeRead) (port.ClaudeObserv
 			r.GroupCleanup == computer.CleanupPending || r.DescendantCleanup == computer.CleanupPending ||
 			(r.GroupCleanup != computer.CleanupUnverified && r.DescendantCleanup != computer.CleanupUnverified) ||
 			(r.ExitCode == nil) == (r.ExitSignal == 0) {
-			return port.ClaudeObservation{}, unknown()
+			return peer.ClaudeObservation{}, unknown()
 		}
 		// Task still requires confirmed cohort cleanup. Preserve bounded output
 		// for provider lineage parsing, then retain its existing unknown outcome.
 		state = "unknown"
 	}
 	if r.State == computer.Terminal && (!r.RootWaited || r.RootState != computer.RootExited || !r.OutputDrained || r.GroupCleanup != computer.CleanupConfirmed || r.DescendantCleanup != computer.CleanupConfirmed) {
-		return port.ClaudeObservation{}, unknown()
+		return peer.ClaudeObservation{}, unknown()
 	}
 	if r.ExitSignal < 0 || r.ExitSignal > 64 || r.ExitCode != nil && (!r.RootWaited || r.RootState != computer.RootExited) {
-		return port.ClaudeObservation{}, unknown()
+		return peer.ClaudeObservation{}, unknown()
 	}
 	var exit *int
 	if r.ExitCode != nil {
 		if *r.ExitCode < 0 || *r.ExitCode > 255 {
-			return port.ClaudeObservation{}, unknown()
+			return peer.ClaudeObservation{}, unknown()
 		}
 		v := *r.ExitCode
 		exit = &v
 	}
-	return port.ClaudeObservation{Handle: r.Handle, State: state, RootState: string(r.RootState), GroupCleanup: string(r.GroupCleanup), DescendantCleanup: string(r.DescendantCleanup), RootWaited: r.RootWaited, OutputDrained: r.OutputDrained, OutputLimitReached: r.OutputLimitReached, CancelRequested: r.CancelRequested, TimedOut: r.TimedOut, AuthorityLost: r.AuthorityLost, ExitCode: exit, ExitSignal: r.ExitSignal, Stdout: stdout, Stderr: stderr, StdoutNext: r.StdoutNext, StderrNext: r.StderrNext, StdoutBytes: r.StdoutBytes, StderrBytes: r.StderrBytes}, nil
+	return peer.ClaudeObservation{Handle: r.Handle, State: state, RootState: string(r.RootState), GroupCleanup: string(r.GroupCleanup), DescendantCleanup: string(r.DescendantCleanup), RootWaited: r.RootWaited, OutputDrained: r.OutputDrained, OutputLimitReached: r.OutputLimitReached, CancelRequested: r.CancelRequested, TimedOut: r.TimedOut, AuthorityLost: r.AuthorityLost, ExitCode: exit, ExitSignal: r.ExitSignal, Stdout: stdout, Stderr: stderr, StdoutNext: r.StdoutNext, StderrNext: r.StderrNext, StdoutBytes: r.StdoutBytes, StderrBytes: r.StderrBytes}, nil
 }
 func cleanup(c computer.Cleanup) bool {
 	return c == computer.CleanupPending || c == computer.CleanupConfirmed || c == computer.CleanupUnverified
 }
-func (c *Client) Cancel(ctx context.Context, handle string) (port.ClaudeCancellation, error) {
+func (c *Client) Cancel(ctx context.Context, handle string) (peer.ClaudeCancellation, error) {
 	if c == nil {
-		return port.ClaudeCancellation{}, task.ErrUnavailable
+		return peer.ClaudeCancellation{}, task.ErrUnavailable
 	}
 	if err := usable(ctx); err != nil {
-		return port.ClaudeCancellation{}, err
+		return peer.ClaudeCancellation{}, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.startUsed {
-		return port.ClaudeCancellation{}, task.ErrState
+		return peer.ClaudeCancellation{}, task.ErrState
 	}
 	if c.startError != nil {
-		return port.ClaudeCancellation{}, c.startError
+		return peer.ClaudeCancellation{}, c.startError
 	}
 	if c.handle == "" {
-		return port.ClaudeCancellation{}, unknown()
+		return peer.ClaudeCancellation{}, unknown()
 	}
 	if handle != c.handle {
-		return port.ClaudeCancellation{}, task.ErrIdentity
+		return peer.ClaudeCancellation{}, task.ErrIdentity
 	}
 	if c.cancelUsed {
 		return c.cancellation, c.cancelError

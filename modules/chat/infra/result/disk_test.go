@@ -11,7 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
@@ -31,9 +32,9 @@ func nativeResultRoot(t *testing.T) Root {
 	if err := unix.Lstat(chat, &s); err != nil {
 		t.Fatal(err)
 	}
-	return Root{Path: chat, ProfileID: "profile", Identity: port.JournalRoot{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
+	return Root{Path: chat, ProfileID: "profile", Identity: journal.Root{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
 }
-func nativeResultOwner(t *testing.T, root Root, scope port.JournalScope, limits Limits, mode string) *Native {
+func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limits, mode string) *Native {
 	t.Helper()
 	n, err := NewNative(context.Background(), context.Background(), root, scope, limits, mode)
 	if err != nil {
@@ -46,7 +47,7 @@ func nativeResultOwner(t *testing.T, root Root, scope port.JournalScope, limits 
 	})
 	return n
 }
-func nativeResultRetain(t *testing.T, n *Native, q port.RetainRequest) *port.RetainReceipt {
+func nativeResultRetain(t *testing.T, n *Native, q store.RetainRequest) *store.RetainReceipt {
 	t.Helper()
 	r, err := n.Retain(context.Background(), q)
 	if err != nil {

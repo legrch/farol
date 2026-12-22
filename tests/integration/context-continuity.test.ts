@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   ContextSummaryReceipt,
   ContextSummarizer,
-} from "../../src/modules/chat/app/port/context-summarizer";
-import type { HostContextBridge } from "../../src/modules/chat/app/port/host-context-bridge";
-import type { ContextSourceControl } from "../../src/modules/chat/app/port/context-source-control";
-import type { ContextRepository } from "../../src/modules/chat/app/port/context-repository";
+} from "../../src/modules/chat/app/port/summarizer";
+import type { HostContextBridge } from "../../src/modules/chat/app/port/bridge";
+import type { ContextSourceControl } from "../../src/modules/chat/app/port/source";
+import type { ContextRepository } from "../../src/modules/chat/app/port/context";
 import { CompactContext } from "../../src/modules/chat/app/service/compact-context";
 import {
   activateNextEpoch,

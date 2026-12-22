@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -20,10 +21,10 @@ type Observation struct {
 	valid                    func(string) bool
 }
 
-var _ port.CurrentMutationObservation = (*Observation)(nil)
+var _ capability.CurrentMutationObservation = (*Observation)(nil)
 
 // ObservationQuery admits one READ lease on the live slot.
-type ObservationQuery struct{ Slot port.Slot }
+type ObservationQuery struct{ Slot capability.Slot }
 
 // ObservationResult is the admitted read authority.
 type ObservationResult struct{ Observation *Observation }

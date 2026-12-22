@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 )
 
-type foreign struct{ port.RelayOperation }
+type foreign struct{ capability.RelayOperation }
 
 func TestMutationResultRefusesAnAnswerOfAnotherAttempt(t *testing.T) {
 	before := strings.Repeat("a", 64)
@@ -90,8 +90,8 @@ func TestMutationResultRefusesAnAnswerOfAnotherAttempt(t *testing.T) {
 	}
 	attempted, answered := written(write)
 	for _, c := range []struct {
-		operation port.RelayOperation
-		outcome   port.RelayOutcome
+		operation capability.RelayOperation
+		outcome   capability.RelayOutcome
 	}{{nil, answered}, {foreign{}, answered}, {(*Operation)(nil), answered}, {attempted, nil}, {attempted, Outcome{}}} {
 		if out, err := mutationResult(c.operation, c.outcome); out != nil || err == nil {
 			t.Fatal("unanswered attempt mapped")

@@ -5,13 +5,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
 var (
-	_ port.ConnectorLedger = (*Records[*fileAttempt, *processAttempt, *fileAttempt])(nil)
-	_ port.SettingsLedger  = (*Records[*fileAttempt, *processAttempt, *fileAttempt])(nil)
+	_ repo.ConnectorLedger = (*Records[*fileAttempt, *processAttempt, *fileAttempt])(nil)
+	_ repo.SettingsLedger  = (*Records[*fileAttempt, *processAttempt, *fileAttempt])(nil)
 )
 
 // fileAttempt stands in for a mutation or scratch attempt.
@@ -34,8 +34,8 @@ func (a *processAttempt) Process() ledger.Process { return a.facts }
 
 type retainedObserver struct{}
 
-func (*retainedObserver) Observe(context.Context, port.SettingsObservation) (*port.SettingsAnswer, error) {
-	return &port.SettingsAnswer{}, nil
+func (*retainedObserver) Observe(context.Context, repo.SettingsObservation) (*repo.SettingsAnswer, error) {
+	return &repo.SettingsAnswer{}, nil
 }
 
 type testRecords = Records[*fileAttempt, *processAttempt, *fileAttempt]
@@ -83,24 +83,24 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := new(port.RunToken)
-	decide := func(h port.LedgerHeld[*fileAttempt]) ledger.Refusal { return admitting(*h.State()) }
+	run := new(repo.RunToken)
+	decide := func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal { return admitting(*h.State()) }
 	mutation := &fileAttempt{workspace: "work", path: "a", generation: 3}
-	if refusal, err := mutations.Admit(context.Background(), port.LedgerAdmission[*fileAttempt]{OperationID: "mutation", Attempt: mutation, Owner: run, Decide: decide}); refusal != ledger.Admitted || err != nil {
+	if refusal, err := mutations.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "mutation", Attempt: mutation, Owner: run, Decide: decide}); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
 	process := &processAttempt{generation: 4}
-	if refusal, err := processes.Admit(context.Background(), port.LedgerAdmission[*processAttempt]{OperationID: "process", Attempt: process,
-		Decide: func(port.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted }}); refusal != ledger.Admitted || err != nil {
+	if refusal, err := processes.Admit(context.Background(), repo.LedgerAdmission[*processAttempt]{OperationID: "process", Attempt: process,
+		Decide: func(repo.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted }}); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
 	stage := &fileAttempt{workspace: "work", path: "scratch", generation: 5}
-	if refusal, err := stages.Admit(context.Background(), port.LedgerAdmission[*fileAttempt]{OperationID: "stage", Attempt: stage, Decide: decide}); refusal != ledger.Admitted || err != nil {
+	if refusal, err := stages.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "stage", Attempt: stage, Decide: decide}); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
 	// One map: every view sees every ID, and none replaces another's record.
-	if refusal, err := processes.Admit(context.Background(), port.LedgerAdmission[*processAttempt]{OperationID: "mutation", Attempt: process,
-		Decide: func(port.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted }}); refusal != ledger.Exists || err != nil {
+	if refusal, err := processes.Admit(context.Background(), repo.LedgerAdmission[*processAttempt]{OperationID: "mutation", Attempt: process,
+		Decide: func(repo.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted }}); refusal != ledger.Exists || err != nil {
 		t.Fatal("a second view replaced a record", refusal, err)
 	}
 	if len(*viewed) != 3 {
