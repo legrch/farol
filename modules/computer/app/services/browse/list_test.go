@@ -388,14 +388,14 @@ func TestEntryUTF8ByteBound(t *testing.T) {
 func TestInspectChecksWithoutListing(t *testing.T) {
 	f := newFixture()
 	f.service.native = inspected{f.native}
-	out, err := f.service.Inspect(context.Background(), ListQuery(request()))
+	out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
 	if err != nil || out == nil || out.Root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 2 {
 		t.Fatalf("%+v %v", out, err)
 	}
 	f = newFixture()
 	f.service.native = inspected{f.native}
 	f.approval.Capabilities = nil
-	out, err = f.service.Inspect(context.Background(), ListQuery(request()))
+	out, err = f.service.Inspect(context.Background(), InspectQuery(request()))
 	if out != nil {
 		t.Fatalf("refusal disclosed %+v", out)
 	}
