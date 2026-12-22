@@ -6,13 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	installdomain "github.com/legrch/farol/modules/release/domain/install"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	installdomain "github.com/legrch/farol/modules/release/domain/install"
 )
 
 // These tests pin the sequence carried over from the former boot
@@ -93,8 +92,8 @@ func (w *world) service() *Service {
 type host struct{ *world }
 
 func (h host) Platform() error { return h.step("host.Platform") }
-func (h host) Account() (port.InstallAccount, error) {
-	return port.InstallAccount{Home: "/home/owner", Custody: "/home/owner/custody", Profile: "/home/owner/profile"}, h.step("host.Account")
+func (h host) Account() (client.InstallAccount, error) {
+	return client.InstallAccount{Home: "/home/owner", Custody: "/home/owner/custody", Profile: "/home/owner/profile"}, h.step("host.Account")
 }
 func (h host) TargetBackend(evidence string) error {
 	return h.step("host.TargetBackend " + evidence)
@@ -110,7 +109,7 @@ func (f files) PrivateDirectory(path string) error { return f.step("files.Privat
 func (f files) ReadManifest(path string) ([]byte, error) {
 	return f.manifest, f.step("files.ReadManifest " + path)
 }
-func (f files) OpenPlacement(evidence, staged string) (port.InstallPlacement, error) {
+func (f files) OpenPlacement(evidence, staged string) (client.InstallPlacement, error) {
 	if err := f.step("files.OpenPlacement " + evidence + " " + staged); err != nil {
 		return nil, err
 	}
@@ -119,7 +118,7 @@ func (f files) OpenPlacement(evidence, staged string) (port.InstallPlacement, er
 func (f files) Signatures(_ context.Context, app string) error {
 	return f.step("files.Signatures " + app)
 }
-func (f files) OpenCustody(dir string) (port.InstallCustody, error) {
+func (f files) OpenCustody(dir string) (client.InstallCustody, error) {
 	if err := f.step("files.OpenCustody " + dir); err != nil {
 		return nil, err
 	}
@@ -155,7 +154,7 @@ func (p placement) VerifyStage(_ context.Context, m installdomain.Manifest) erro
 	}
 	return p.step(name)
 }
-func (p placement) Prepare(parent, stage, applications installdomain.Identity, until time.Time, fence func(context.Context) error) (port.InstallMove, error) {
+func (p placement) Prepare(parent, stage, applications installdomain.Identity, until time.Time, fence func(context.Context) error) (client.InstallMove, error) {
 	p.ids, p.until, p.fence = [3]installdomain.Identity{parent, stage, applications}, until, fence
 	if err := p.step("placement.Prepare"); err != nil {
 		return nil, err
@@ -200,7 +199,7 @@ func (c custody) Close() error { return c.step("custody.Close") }
 
 type profile struct{ *world }
 
-func (p profile) Acquire(root string) (port.InstallLease, error) {
+func (p profile) Acquire(root string) (client.InstallLease, error) {
 	if err := p.step("profile.Acquire " + root); err != nil || p.noLease {
 		return nil, err
 	}

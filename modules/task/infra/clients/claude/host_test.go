@@ -12,7 +12,9 @@ import (
 	"testing"
 
 	computerprocess "github.com/legrch/farol/modules/computer/contracts/process"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/domain/task"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
@@ -26,7 +28,7 @@ var hostTestCtx = context.Background()
 type hostTestFrame struct {
 	data   string
 	final  bool
-	change func(*port.ClaudeObservation)
+	change func(*peer.ClaudeObservation)
 }
 type hostTestProcess struct {
 	t                                   *testing.T
@@ -40,7 +42,7 @@ type hostTestProcess struct {
 	afterPrepare, afterRead             func()
 }
 
-func (p *hostTestProcess) Prepare(_ context.Context, q port.ClaudeInvocation) (port.ClaudePreparation, error) {
+func (p *hostTestProcess) Prepare(_ context.Context, q peer.ClaudeInvocation) (peer.ClaudePreparation, error) {
 	p.t.Helper()
 	p.prepares++
 	if p.prepares != 1 || q.OperationID != p.operation || q.RuntimeID != "fixture-runtime" || q.SessionID != fixtureSession || q.ModelID != "fixture-model-a" || q.AdmissionID != "authority-correlation" {
@@ -57,9 +59,9 @@ func (p *hostTestProcess) Prepare(_ context.Context, q port.ClaudeInvocation) (p
 		panic("private preparation diagnostic")
 	}
 	if p.prepareError != nil {
-		return port.ClaudePreparation{}, p.prepareError
+		return peer.ClaudePreparation{}, p.prepareError
 	}
-	return port.ClaudePreparation{OperationID: q.OperationID, RuntimeID: q.RuntimeID, SessionID: q.SessionID, ModelID: q.ModelID, AdmissionID: q.AdmissionID, Digest: strings.Repeat("a", 64)}, nil
+	return peer.ClaudePreparation{OperationID: q.OperationID, RuntimeID: q.RuntimeID, SessionID: q.SessionID, ModelID: q.ModelID, AdmissionID: q.AdmissionID, Digest: strings.Repeat("a", 64)}, nil
 }
 func (p *hostTestProcess) Start(_ context.Context, op string) (string, error) {
 	p.starts++
@@ -74,7 +76,7 @@ func (p *hostTestProcess) Start(_ context.Context, op string) (string, error) {
 	}
 	return "same-owning-handle", nil
 }
-func (p *hostTestProcess) Read(_ context.Context, q port.ClaudeRead) (port.ClaudeObservation, error) {
+func (p *hostTestProcess) Read(_ context.Context, q peer.ClaudeRead) (peer.ClaudeObservation, error) {
 	p.t.Helper()
 	if q.Handle != "same-owning-handle" || q.StdoutOffset != p.stdout || q.StderrOffset != p.stderr {
 		p.t.Fatalf("foreign range: %+v", q)
@@ -84,14 +86,14 @@ func (p *hostTestProcess) Read(_ context.Context, q port.ClaudeRead) (port.Claud
 		panic("private read diagnostic")
 	}
 	if p.readError != nil {
-		return port.ClaudeObservation{}, p.readError
+		return peer.ClaudeObservation{}, p.readError
 	}
 	if p.reads > len(p.frames) {
 		p.t.Fatal("unexpected extra Read")
 	}
 	f := p.frames[p.reads-1]
 	p.stdout += uint64(len(f.data))
-	r := port.ClaudeObservation{Handle: q.Handle, State: "running", RootState: "running", GroupCleanup: "pending", DescendantCleanup: "pending", Stdout: []byte(f.data), StdoutNext: p.stdout, StderrNext: p.stderr, StdoutBytes: p.stdout, StderrBytes: p.stderr}
+	r := peer.ClaudeObservation{Handle: q.Handle, State: "running", RootState: "running", GroupCleanup: "pending", DescendantCleanup: "pending", Stdout: []byte(f.data), StdoutNext: p.stdout, StderrNext: p.stderr, StdoutBytes: p.stdout, StderrBytes: p.stderr}
 	if f.final {
 		zero := 0
 		r.State = "terminal"
@@ -110,16 +112,16 @@ func (p *hostTestProcess) Read(_ context.Context, q port.ClaudeRead) (port.Claud
 	}
 	return r, nil
 }
-func (p *hostTestProcess) Cancel(context.Context, string) (port.ClaudeCancellation, error) {
+func (p *hostTestProcess) Cancel(context.Context, string) (peer.ClaudeCancellation, error) {
 	p.cancels++
 	p.t.Fatal("slice has no qualified active signal capability")
-	return port.ClaudeCancellation{}, task.ErrUnsupported
+	return peer.ClaudeCancellation{}, task.ErrUnsupported
 }
 
 type hostTestFixture struct {
 	t                        *testing.T
 	selection                Selection
-	dispatch                 port.Dispatch
+	dispatch                 client.Dispatch
 	host                     *Host
 	process                  *hostTestProcess
 	gateError                error
@@ -323,7 +325,7 @@ func TestHostExactSessionResumeAndImmutableSelectedInput(t *testing.T) {
 	if err != nil || r.State != task.Known || r.Reference.SessionID != fixtureSession || r.Reference.InvocationID != "resume-2" || r.Lifecycle != task.Completed {
 		t.Fatal(r, err)
 	}
-	for _, change := range []func(*port.Dispatch){func(d *port.Dispatch) { d.Intent.Expected.SessionID = "other-session" }, func(d *port.Dispatch) { d.Intent.Expected.ThreadID = "foreign" }, func(d *port.Dispatch) { d.Intent.Admission.TaskEpoch++ }, func(d *port.Dispatch) { d.Intent.Binding.Model = "other-model" }} {
+	for _, change := range []func(*client.Dispatch){func(d *client.Dispatch) { d.Intent.Expected.SessionID = "other-session" }, func(d *client.Dispatch) { d.Intent.Expected.ThreadID = "foreign" }, func(d *client.Dispatch) { d.Intent.Admission.TaskEpoch++ }, func(d *client.Dispatch) { d.Intent.Binding.Model = "other-model" }} {
 		d := f.dispatch
 		change(&d)
 		out, _ := f.host.Resume(hostTestCtx, d, f.record)
@@ -341,18 +343,18 @@ func TestHostMalformedPartialAndUnqualifiedTerminalStayUnknown(t *testing.T) {
 		{"stale-session", []hostTestFrame{{data: strings.ReplaceAll(fixtureInit, fixtureSession, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee") + fixtureResult, final: true}}},
 		{"stale-model", []hostTestFrame{{data: strings.ReplaceAll(fixtureInit, "fixture-model-a", "other-model"), final: true}}},
 		{"truncated-final", []hostTestFrame{{data: fixtureInit + strings.TrimSuffix(fixtureResult, "\n"), final: true}}},
-		{"root-wait-missing", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *port.ClaudeObservation) { r.RootWaited = false }}}},
-		{"group-unverified", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *port.ClaudeObservation) { r.GroupCleanup = "unverified" }}}},
-		{"descendant-unverified", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *port.ClaudeObservation) { r.DescendantCleanup = "unverified" }}}},
-		{"drain-missing", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *port.ClaudeObservation) { r.OutputDrained = false }}}},
-		{"partial-child", []hostTestFrame{{data: fixtureInit, change: func(r *port.ClaudeObservation) { r.State = "unknown" }}}},
-		{"exit-contradiction", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *port.ClaudeObservation) { one := 1; r.ExitCode = &one }}}},
-		{"foreign-handle", []hostTestFrame{{data: fixtureInit, change: func(r *port.ClaudeObservation) { r.Handle = "other-child" }}}},
-		{"foreign-offset", []hostTestFrame{{data: fixtureInit, change: func(r *port.ClaudeObservation) { r.StdoutNext++ }}}},
-		{"overflow", []hostTestFrame{{data: fixtureInit, change: func(r *port.ClaudeObservation) { r.OutputLimitReached = true }}}},
-		{"authority-lost", []hostTestFrame{{data: fixtureInit, change: func(r *port.ClaudeObservation) { r.AuthorityLost = true }}}},
-		{"timeout", []hostTestFrame{{data: fixtureInit, change: func(r *port.ClaudeObservation) { r.TimedOut = true }}}},
-		{"unknown-empty-startup", []hostTestFrame{{change: func(r *port.ClaudeObservation) { r.State = "unknown" }}}},
+		{"root-wait-missing", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *peer.ClaudeObservation) { r.RootWaited = false }}}},
+		{"group-unverified", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *peer.ClaudeObservation) { r.GroupCleanup = "unverified" }}}},
+		{"descendant-unverified", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *peer.ClaudeObservation) { r.DescendantCleanup = "unverified" }}}},
+		{"drain-missing", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *peer.ClaudeObservation) { r.OutputDrained = false }}}},
+		{"partial-child", []hostTestFrame{{data: fixtureInit, change: func(r *peer.ClaudeObservation) { r.State = "unknown" }}}},
+		{"exit-contradiction", []hostTestFrame{{data: fixtureInit + fixtureResult, final: true, change: func(r *peer.ClaudeObservation) { one := 1; r.ExitCode = &one }}}},
+		{"foreign-handle", []hostTestFrame{{data: fixtureInit, change: func(r *peer.ClaudeObservation) { r.Handle = "other-child" }}}},
+		{"foreign-offset", []hostTestFrame{{data: fixtureInit, change: func(r *peer.ClaudeObservation) { r.StdoutNext++ }}}},
+		{"overflow", []hostTestFrame{{data: fixtureInit, change: func(r *peer.ClaudeObservation) { r.OutputLimitReached = true }}}},
+		{"authority-lost", []hostTestFrame{{data: fixtureInit, change: func(r *peer.ClaudeObservation) { r.AuthorityLost = true }}}},
+		{"timeout", []hostTestFrame{{data: fixtureInit, change: func(r *peer.ClaudeObservation) { r.TimedOut = true }}}},
+		{"unknown-empty-startup", []hostTestFrame{{change: func(r *peer.ClaudeObservation) { r.State = "unknown" }}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -381,7 +383,7 @@ func TestHostLostAcknowledgementAndBoundaryPanicsNeverRelaunch(t *testing.T) {
 		t.Run(where, func(t *testing.T) {
 			f := hostTestNew(t)
 			unknown := errors.New("PRIVATE_RUNTIME_DETAIL")
-			refused := &port.ClaudeProcessFailure{Code: "SELECTED_REFUSED", Outcome: "refused", Retry: "never"}
+			refused := &task.ClaudeProcessFailure{Code: "SELECTED_REFUSED", Outcome: "refused", Retry: "never"}
 			switch where {
 			case "prepare-unknown":
 				f.process.prepareError = unknown
@@ -463,12 +465,12 @@ func TestHostPublicationFailuresAndFreshRevocationAreBinding(t *testing.T) {
 // It is not an OS-process crash/persistence or production journal witness.
 type hostTestJournal struct {
 	mu         sync.Mutex
-	snapshot   *port.Snapshot
-	ops        map[string]port.Operation
+	snapshot   *repo.Snapshot
+	ops        map[string]repo.Operation
 	failFinish bool
 }
 
-func (j *hostTestJournal) Lookup(_ context.Context, id string) (*port.Operation, error) {
+func (j *hostTestJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	out, ok := j.ops[id]
@@ -477,7 +479,7 @@ func (j *hostTestJournal) Lookup(_ context.Context, id string) (*port.Operation,
 	}
 	return &out, nil
 }
-func (j *hostTestJournal) Read(_ context.Context, id string) (*port.Snapshot, error) {
+func (j *hostTestJournal) Read(_ context.Context, id string) (*repo.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.snapshot == nil {
@@ -489,26 +491,26 @@ func (j *hostTestJournal) Read(_ context.Context, id string) (*port.Snapshot, er
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *hostTestJournal) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*port.Admission, error) {
+func (j *hostTestJournal) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if op, ok := j.ops[i.OperationID]; ok {
-		return &port.Admission{Operation: op, Snapshot: *j.snapshot}, nil
+		return &repo.Admission{Operation: op, Snapshot: *j.snapshot}, nil
 	}
 	if j.snapshot == nil {
 		if i.Action != task.Create || revision != 0 {
 			return nil, task.ErrState
 		}
-		j.snapshot = &port.Snapshot{Task: prepared}
+		j.snapshot = &repo.Snapshot{Task: prepared}
 	} else if i.Action == task.Create || j.snapshot.Revision != revision || j.snapshot.Pending != "" {
 		return nil, task.ErrConflict
 	}
 	j.snapshot.Task = prepared
 	j.snapshot.Pending = i.OperationID
 	j.snapshot.Revision++
-	op := port.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 	j.ops[i.OperationID] = op
-	return &port.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
+	return &repo.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
 }
 func (j *hostTestJournal) Progress(_ context.Context, id string, ref task.Reference) error {
 	j.mu.Lock()
@@ -539,7 +541,7 @@ func (j *hostTestJournal) Finish(_ context.Context, id string, r task.Receipt, n
 	j.snapshot.Revision++
 	return nil
 }
-func (j *hostTestJournal) Observe(_ context.Context, before port.Snapshot, next task.Task) error {
+func (j *hostTestJournal) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if *j.snapshot != before || before.Pending != "" || before.Task.Reference != next.Reference {
@@ -557,7 +559,7 @@ func (j *hostTestJournal) Observe(_ context.Context, before port.Snapshot, next 
 }
 func (*hostTestJournal) Fenced() bool     { return false }
 func (*hostTestJournal) Unreadable() bool { return false }
-func (j *hostTestJournal) Invalidate(_ context.Context, before port.Snapshot) error {
+func (j *hostTestJournal) Invalidate(_ context.Context, before repo.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if *j.snapshot != before {
@@ -592,7 +594,7 @@ type hostTestAuthority struct {
 	resolves int
 }
 
-func (a *hostTestAuthority) Resolve(_ context.Context, q port.Selection) (task.Binding, error) {
+func (a *hostTestAuthority) Resolve(_ context.Context, q task.Selection) (task.Binding, error) {
 	a.resolves++
 	b := a.binding
 	if q.Provider != b.Provider || q.ProjectID != b.ProjectID || q.WorkspaceID != b.WorkspaceID || q.ModelAlias != b.ModelAlias || q.Effort != b.Effort {
@@ -610,11 +612,11 @@ func (*hostTestAuthority) RecheckParent(context.Context, task.Parent) error { re
 func hostTestService(t *testing.T, owner *taskrepo.Owner, s Selection, h *Host, a *hostTestAuthority) *tasksvc.Service {
 	t.Helper()
 	b := s.Scope
-	route, err := owner.Select(port.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID})
+	route, err := owner.Select(task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := tasksvc.NewOwned(route, a, map[task.Provider]port.Provider{task.Claude: h}, nil, intent.Fingerprint, progress.NewProgress)
+	svc, err := tasksvc.NewOwned(route, a, map[task.Provider]client.Provider{task.Claude: h}, nil, intent.Fingerprint, progress.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,12 +624,12 @@ func hostTestService(t *testing.T, owner *taskrepo.Owner, s Selection, h *Host, 
 }
 func hostTestCreateRequest(s Selection) tasksvc.CreateCommand {
 	b := s.Binding
-	return tasksvc.CreateCommand{OperationID: "operation", TaskID: s.Scope.TaskID, Message: "bounded fixture", Selection: port.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
+	return tasksvc.CreateCommand{OperationID: "operation", TaskID: s.Scope.TaskID, Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
 }
 func TestHostActualTaskServiceRetainsEventsAndPriorExactSessionResult(t *testing.T) {
 	f := hostTestNew(t, hostTestFrame{data: fixtureInit}, hostTestFrame{data: fixtureResult, final: true})
 	f.host.output = nil
-	j := &hostTestJournal{ops: map[string]port.Operation{}}
+	j := &hostTestJournal{ops: map[string]repo.Operation{}}
 	owner, err := taskrepo.New(j, "task")
 	if err != nil {
 		t.Fatal(err)
@@ -680,12 +682,12 @@ func TestHostActualTaskServiceRetainsEventsAndPriorExactSessionResult(t *testing
 func TestHostTaskServiceLostAckReconnectDoesNotCallReconstructedHost(t *testing.T) {
 	for _, where := range []string{"start-ack", "partial-init", "finish-ack"} {
 		t.Run(where, func(t *testing.T) {
-			f := hostTestNew(t, hostTestFrame{data: fixtureInit, change: func(r *port.ClaudeObservation) { r.State = "unknown" }})
+			f := hostTestNew(t, hostTestFrame{data: fixtureInit, change: func(r *peer.ClaudeObservation) { r.State = "unknown" }})
 			f.host.output = nil
 			if where == "start-ack" {
 				f.process.startError = errors.New("private lost start acknowledgement")
 			}
-			j := &hostTestJournal{ops: map[string]port.Operation{}}
+			j := &hostTestJournal{ops: map[string]repo.Operation{}}
 			if where == "finish-ack" {
 				j.failFinish = true
 				f.process.frames[0].change = nil
@@ -741,7 +743,7 @@ func TestHostQualifiedFailureNeedsInputAndUnreadTerminalRanges(t *testing.T) {
 			case "failure":
 				result = strings.ReplaceAll(strings.ReplaceAll(result, `"is_error":false`, `"is_error":true`), `"subtype":"success"`, `"subtype":"error_during_execution"`)
 				lifecycle = task.Failed
-				frames = []hostTestFrame{{data: fixtureInit + result, final: true, change: func(r *port.ClaudeObservation) { one := 1; r.ExitCode = &one }}}
+				frames = []hostTestFrame{{data: fixtureInit + result, final: true, change: func(r *peer.ClaudeObservation) { one := 1; r.ExitCode = &one }}}
 			case "needs-input":
 				result = strings.ReplaceAll(result, `"permission_denials":[]`, `"permission_denials":[{"tool_name":"fixture-tool"}]`)
 				lifecycle = task.NeedsInput
@@ -749,7 +751,7 @@ func TestHostQualifiedFailureNeedsInputAndUnreadTerminalRanges(t *testing.T) {
 			case "unread-range":
 				first := fixtureInit + result[:17]
 				total := uint64(len(fixtureInit + result))
-				frames = []hostTestFrame{{data: first, final: true, change: func(r *port.ClaudeObservation) { r.StdoutBytes = total }}, {data: result[17:], final: true}}
+				frames = []hostTestFrame{{data: first, final: true, change: func(r *peer.ClaudeObservation) { r.StdoutBytes = total }}, {data: result[17:], final: true}}
 			}
 			f := hostTestNew(t, frames...)
 			r, err := f.start()
@@ -805,7 +807,7 @@ func TestHostConcurrentSameOperationDispatchHasOnlyOneEffect(t *testing.T) {
 func TestHostRangeTotalsAndCachedReplayCannotHideAuthorityLoss(t *testing.T) {
 	t.Run("retained-byte-count-shrank", func(t *testing.T) {
 		total := uint64(len(fixtureInit+fixtureResult) + 7)
-		f := hostTestNew(t, hostTestFrame{data: fixtureInit, change: func(r *port.ClaudeObservation) { r.StdoutBytes = total }}, hostTestFrame{data: fixtureResult, final: true})
+		f := hostTestNew(t, hostTestFrame{data: fixtureInit, change: func(r *peer.ClaudeObservation) { r.StdoutBytes = total }}, hostTestFrame{data: fixtureResult, final: true})
 		if r, err := f.start(); err != nil || r.State != task.Known {
 			t.Fatal(r, err)
 		}

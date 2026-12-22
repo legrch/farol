@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -25,15 +25,15 @@ const (
 // for a publication without Task metadata.
 type JoinQuery struct {
 	ProfileID string
-	Source    *port.TaskPublicationSource
-	Read      *port.TaskPublicationRead
-	Grant     port.TaskGrant
+	Source    *peer.TaskPublicationSource
+	Read      *peer.TaskPublicationRead
+	Grant     peer.TaskGrant
 }
 
 // JoinResult owns its values: nothing aliases the query.
 type JoinResult struct {
-	Selection *port.TaskPublication
-	Read      *port.TaskPublicationRead
+	Selection *peer.TaskPublication
+	Read      *peer.TaskPublicationRead
 }
 
 type Service struct{}
@@ -64,7 +64,7 @@ func (Service) Join(_ context.Context, query JoinQuery) (*JoinResult, error) {
 	return result, nil
 }
 
-func join(profile string, in port.TaskPublicationSource, grant port.TaskGrant) (*port.TaskPublication, error) {
+func join(profile string, in peer.TaskPublicationSource, grant peer.TaskGrant) (*peer.TaskPublication, error) {
 	if !in.ProjectBoundCreateStatus || in.BaseSchemaSHA256 == in.HandoffSchemaSHA256 {
 		return nil, task.ErrUnavailable
 	}
@@ -106,7 +106,7 @@ func join(profile string, in port.TaskPublicationSource, grant port.TaskGrant) (
 	if matched != 1 || slices.Contains(grant.Excluded, in.WorkspaceID) {
 		return nil, task.ErrUnavailable
 	}
-	out := &port.TaskPublication{
+	out := &peer.TaskPublication{
 		Binding: task.Binding{Provider: task.Codex, ProfileID: profile,
 			ProjectID: in.ProjectID, WorkspaceID: in.WorkspaceID, Project: in.Project, Writer: in.Writer,
 			ModelAlias: in.ModelAlias, Model: in.Model, Effort: in.Effort, ConfigDigest: in.ConfigDigest},

@@ -9,14 +9,15 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 type readFixture struct {
-	published port.SelectedPublication
-	answer    port.SelectedThread
+	published peer.SelectedPublication
+	answer    client.SelectedThread
 	deadline  time.Time
 	bounded   time.Time
 	asked     []bool
@@ -28,25 +29,25 @@ func newReadFixture() *readFixture {
 	binding := task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "codex", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: writer, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
 	reference := task.Reference{ThreadID: "thread", TurnID: "turn"}
 	return &readFixture{
-		published: port.SelectedPublication{Authority: 1, Binding: binding, Reference: reference},
-		answer:    port.SelectedThread{Binding: binding, Reference: reference, Lifecycle: task.Completed, Source: "stored", Snapshot: "non_atomic", ResultEvidence: "provider_history"},
+		published: peer.SelectedPublication{Authority: 1, Binding: binding, Reference: reference},
+		answer:    client.SelectedThread{Binding: binding, Reference: reference, Lifecycle: task.Completed, Source: "stored", Snapshot: "non_atomic", ResultEvidence: "provider_history"},
 		deadline:  time.Now().Add(time.Hour),
 	}
 }
 
-func (f *readFixture) owner(context.Context) (port.SelectedPublication, error) {
+func (f *readFixture) owner(context.Context) (peer.SelectedPublication, error) {
 	return f.published, nil
 }
 
-func (f *readFixture) ReadSelected(ctx context.Context, include bool) (*port.SelectedThread, error) {
+func (f *readFixture) ReadSelected(ctx context.Context, include bool) (*client.SelectedThread, error) {
 	f.bounded, _ = ctx.Deadline()
 	f.asked = append(f.asked, include)
 	out := f.answer
 	return &out, nil
 }
 
-func (f *readFixture) admit(context.Context) (port.SelectedLease, error) {
-	return port.SelectedLease{Deadline: f.deadline, Current: func(context.Context) error { return nil }}, nil
+func (f *readFixture) admit(context.Context) (peer.SelectedLease, error) {
+	return peer.SelectedLease{Deadline: f.deadline, Current: func(context.Context) error { return nil }}, nil
 }
 
 func (f *readFixture) seal(t *testing.T) *SealedRead {
@@ -87,7 +88,7 @@ func TestSealedReadMethodRefusesBeforeAdmissionAndBoundsTheRead(t *testing.T) {
 	f := newReadFixture()
 	sealed := f.seal(t)
 	admitted := 0
-	method := sealed.Method(func(ctx context.Context) (port.SelectedLease, error) {
+	method := sealed.Method(func(ctx context.Context) (peer.SelectedLease, error) {
 		admitted++
 		return f.admit(ctx)
 	})
@@ -124,8 +125,8 @@ func TestSealedReadMethodRefusesBeforeAdmissionAndBoundsTheRead(t *testing.T) {
 	if out := call(desktop.Request{Body: []byte(`{}`)}); out.Status != "unknown" || out.Code != "TASK_OBSERVATION_UNKNOWN" || out.Data != nil {
 		t.Fatal("unnameable answer disclosed", out)
 	}
-	refused := sealed.Method(func(context.Context) (port.SelectedLease, error) {
-		return port.SelectedLease{}, errors.New("no lease")
+	refused := sealed.Method(func(context.Context) (peer.SelectedLease, error) {
+		return peer.SelectedLease{}, errors.New("no lease")
 	})
 	f.asked = nil
 	if out, err := refused.Handle(context.Background(), desktop.Request{Body: []byte(`{}`)}); err != nil || out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || f.asked != nil {
@@ -147,8 +148,8 @@ func TestHostReadRegistersNothingWhenItCannotBeSealed(t *testing.T) {
 			t.Fatal(name, methods, selected)
 		}
 	}
-	unpublished := func(context.Context) (port.SelectedPublication, error) {
-		return port.SelectedPublication{}, task.ErrUnavailable
+	unpublished := func(context.Context) (peer.SelectedPublication, error) {
+		return peer.SelectedPublication{}, task.ErrUnavailable
 	}
 	if methods, selected := (&HostRead{HostID: "codex", Reader: f}).Methods(context.Background(), unpublished, lease); methods != nil || selected != nil {
 		t.Fatal("unpublished", methods, selected)

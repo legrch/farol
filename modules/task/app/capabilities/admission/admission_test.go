@@ -5,18 +5,17 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type owner struct {
-	current *port.CurrentBinding
+	current *task.CurrentBinding
 	err     error
 	calls   int // callback invocations
 	repeat  bool
 }
 
-func (o *owner) WithCurrent(_ context.Context, f func(*port.CurrentBinding) error) error {
+func (o *owner) WithCurrent(_ context.Context, f func(*task.CurrentBinding) error) error {
 	err := f(o.current)
 	if o.repeat {
 		_ = f(o.current)
@@ -27,8 +26,8 @@ func (o *owner) WithCurrent(_ context.Context, f func(*port.CurrentBinding) erro
 	return err
 }
 
-func selected() port.CurrentBinding {
-	return port.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+func selected() task.CurrentBinding {
+	return task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
 }
 
 func TestNewRefusesMissingOwnerAndInvalidSelection(t *testing.T) {
@@ -48,8 +47,8 @@ func TestNewRefusesMissingOwnerAndInvalidSelection(t *testing.T) {
 func TestWithCurrentDeliversACopyOfTheExactSelection(t *testing.T) {
 	cur := selected()
 	c, _ := New(&owner{current: &cur}, selected())
-	var seen *port.CurrentBinding
-	if err := c.WithCurrent(context.Background(), func(b *port.CurrentBinding) error { seen = b; b.TurnID = "mutated"; return nil }); err != nil || seen == nil {
+	var seen *task.CurrentBinding
+	if err := c.WithCurrent(context.Background(), func(b *task.CurrentBinding) error { seen = b; b.TurnID = "mutated"; return nil }); err != nil || seen == nil {
 		t.Fatal(seen, err)
 	}
 	if cur.TurnID != "turn" {
@@ -60,13 +59,13 @@ func TestWithCurrentDeliversACopyOfTheExactSelection(t *testing.T) {
 func TestWithCurrentNoAdmissionIsNilAndForeignBindingIsIdentity(t *testing.T) {
 	c, _ := New(&owner{}, selected())
 	called := false
-	if err := c.WithCurrent(context.Background(), func(b *port.CurrentBinding) error { called = b == nil; return nil }); err != nil || !called {
+	if err := c.WithCurrent(context.Background(), func(b *task.CurrentBinding) error { called = b == nil; return nil }); err != nil || !called {
 		t.Fatal(called, err)
 	}
 	other := selected()
 	other.TurnID = "other"
 	c, _ = New(&owner{current: &other}, selected())
-	if err := c.WithCurrent(context.Background(), func(*port.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrIdentity) {
+	if err := c.WithCurrent(context.Background(), func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrIdentity) {
 		t.Fatal(err)
 	}
 }
@@ -75,11 +74,11 @@ func TestWithCurrentPreservesCallbackRefusalAndHidesOwnerFailure(t *testing.T) {
 	cur := selected()
 	refusal := task.ErrState
 	c, _ := New(&owner{current: &cur, err: refusal}, selected())
-	if err := c.WithCurrent(context.Background(), func(*port.CurrentBinding) error { return refusal }); !errors.Is(err, refusal) {
+	if err := c.WithCurrent(context.Background(), func(*task.CurrentBinding) error { return refusal }); !errors.Is(err, refusal) {
 		t.Fatal(err)
 	}
 	c, _ = New(&owner{current: &cur, err: errors.New("native diagnostic")}, selected())
-	if err := c.WithCurrent(context.Background(), func(*port.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+	if err := c.WithCurrent(context.Background(), func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
@@ -91,16 +90,16 @@ func TestWithCurrentRefusesNilInspectCancelledAndRepeatedCallback(t *testing.T) 
 		t.Fatal(err)
 	}
 	var nilController *Controller
-	if err := nilController.WithCurrent(context.Background(), func(*port.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+	if err := nilController.WithCurrent(context.Background(), func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := c.WithCurrent(ctx, func(*port.CurrentBinding) error { return nil }); !errors.Is(err, context.Canceled) {
+	if err := c.WithCurrent(ctx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	c, _ = New(&owner{current: &cur, repeat: true}, selected())
-	if err := c.WithCurrent(context.Background(), func(*port.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+	if err := c.WithCurrent(context.Background(), func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal("repeated owner callback accepted", err)
 	}
 }

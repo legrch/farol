@@ -3,39 +3,43 @@ package protocol
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	release "github.com/legrch/farol/modules/release/domain"
 	"strings"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
-type parserFunc func(context.Context, []byte) (port.HelperRequest, error)
+type parserFunc func(context.Context, []byte) (release.HelperRequest, error)
 
-func (f parserFunc) Parse(ctx context.Context, b []byte) (port.HelperRequest, error) {
+func (f parserFunc) Parse(ctx context.Context, b []byte) (release.HelperRequest, error) {
 	return f(ctx, b)
 }
 
 type codecFixture struct {
-	handoff      func(port.HelperHandoffFrame) ([]byte, error)
-	continuation func([]byte) (port.HelperContinueFrame, error)
+	handoff      func(client.HelperHandoffFrame) ([]byte, error)
+	continuation func([]byte) (client.HelperContinueFrame, error)
 }
 
-func (c codecFixture) Handoff(f port.HelperHandoffFrame) ([]byte, error)   { return c.handoff(f) }
-func (c codecFixture) Continue(b []byte) (port.HelperContinueFrame, error) { return c.continuation(b) }
+func (c codecFixture) Handoff(f client.HelperHandoffFrame) ([]byte, error) { return c.handoff(f) }
+func (c codecFixture) Continue(b []byte) (client.HelperContinueFrame, error) {
+	return c.continuation(b)
+}
 
-func requestFixture() port.HelperRequest {
+func requestFixture() release.HelperRequest {
 	location := "shared"
-	return port.HelperRequest{Schema: "farol.installed-update/1", Action: "apply", Home: "/fixture/home", OperationID: strings.Repeat("a", 32),
-		Source: port.HelperBuild{Digest: strings.Repeat("b", 64), Version: "0.2.7", BuildID: strings.Repeat("c", 64)},
-		Target: port.HelperBuild{Digest: strings.Repeat("d", 64), Version: "0.2.8", BuildID: strings.Repeat("e", 64)},
+	return release.HelperRequest{Schema: "farol.installed-update/1", Action: "apply", Home: "/fixture/home", OperationID: strings.Repeat("a", 32),
+		Source: release.HelperBuild{Digest: strings.Repeat("b", 64), Version: "0.2.7", BuildID: strings.Repeat("c", 64)},
+		Target: release.HelperBuild{Digest: strings.Repeat("d", 64), Version: "0.2.8", BuildID: strings.Repeat("e", 64)},
 		PID:    2345, ProcessStart: "Thu Oct 15 12:34:56 2026", WaitSeconds: 30, Relaunch: true, InstallLocation: &location,
-		Predecessor:   &port.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-15T12:00:00Z", LastQuitSHA256: strings.Repeat("f", 64), StateIdentity: port.HelperIdentity{Device: "1", Inode: "2"}},
-		LeaseIdentity: &port.HelperIdentity{Device: "1", Inode: "3"}}
+		Predecessor:   &release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-15T12:00:00Z", LastQuitSHA256: strings.Repeat("f", 64), StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}},
+		LeaseIdentity: &release.HelperIdentity{Device: "1", Inode: "3"}}
 }
 
-func bindFixture(t *testing.T, r port.HelperRequest, c port.HelperProtocolCodec) *Service {
+func bindFixture(t *testing.T, r release.HelperRequest, c client.HelperProtocolCodec) *Service {
 	t.Helper()
-	s, err := Bind(context.Background(), []byte("captured input"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return r, nil }), Codecs{Protocol: c})
+	s, err := Bind(context.Background(), []byte("captured input"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil }), Codecs{Protocol: c})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,16 +57,16 @@ func requireFailure(t *testing.T, err error, code string, isInternal bool) {
 func TestBindReusesInputOwnerAndKeepsOriginalSnapshot(t *testing.T) {
 	r := requestFixture()
 	input := []byte("original request")
-	parser := parserFunc(func(_ context.Context, b []byte) (port.HelperRequest, error) {
+	parser := parserFunc(func(_ context.Context, b []byte) (release.HelperRequest, error) {
 		if string(b) != "original request" {
 			t.Fatal("wrong captured request")
 		}
 		b[0] = 'X'
 		return r, nil
 	})
-	var captured port.HelperHandoffFrame
+	var captured client.HelperHandoffFrame
 	output := []byte("encoded")
-	s, err := Bind(context.Background(), input, parser, Codecs{Protocol: codecFixture{handoff: func(f port.HelperHandoffFrame) ([]byte, error) {
+	s, err := Bind(context.Background(), input, parser, Codecs{Protocol: codecFixture{handoff: func(f client.HelperHandoffFrame) ([]byte, error) {
 		captured = f
 		f.Correlation.Predecessor.Kind = "mutated adapter"
 		return output, nil
@@ -109,7 +113,7 @@ func TestHandoffPhasePolicyMatchesExistingObserver(t *testing.T) {
 					r.Predecessor = nil
 					r.LeaseIdentity = nil
 				}
-				s := bindFixture(t, r, codecFixture{handoff: func(port.HelperHandoffFrame) ([]byte, error) { return []byte("frame"), nil }})
+				s := bindFixture(t, r, codecFixture{handoff: func(client.HelperHandoffFrame) ([]byte, error) { return []byte("frame"), nil }})
 				for _, phase := range []string{WaitingForExit, ClosedPredecessorReady, Refused, "unknown"} {
 					code := "input"
 					var errorCode *string
@@ -138,7 +142,7 @@ func TestHandoffPhasePolicyMatchesExistingObserver(t *testing.T) {
 		requireFailure(t, err, "handoff_phase", false)
 	}
 	for _, code := range []string{"a", strings.Repeat("z", 80), "input_123"} {
-		s := bindFixture(t, requestFixture(), codecFixture{handoff: func(f port.HelperHandoffFrame) ([]byte, error) {
+		s := bindFixture(t, requestFixture(), codecFixture{handoff: func(f client.HelperHandoffFrame) ([]byte, error) {
 			if f.Error == nil || *f.Error != code {
 				t.Fatal("error code lost")
 			}
@@ -151,33 +155,33 @@ func TestHandoffPhasePolicyMatchesExistingObserver(t *testing.T) {
 }
 
 func TestContinuationComparesEveryOriginalField(t *testing.T) {
-	edits := map[string]func(*port.HelperContinueFrame){
-		"schema":         func(f *port.HelperContinueFrame) { f.Schema = "other" },
-		"operation":      func(f *port.HelperContinueFrame) { f.Correlation.OperationID = "other" },
-		"action":         func(f *port.HelperContinueFrame) { f.Correlation.Action = "recover" },
-		"source digest":  func(f *port.HelperContinueFrame) { f.Correlation.Source.Digest = "other" },
-		"source version": func(f *port.HelperContinueFrame) { f.Correlation.Source.Version = "other" },
-		"source build":   func(f *port.HelperContinueFrame) { f.Correlation.Source.BuildID = "other" },
-		"target digest":  func(f *port.HelperContinueFrame) { f.Correlation.Target.Digest = "other" },
-		"target version": func(f *port.HelperContinueFrame) { f.Correlation.Target.Version = "other" },
-		"target build":   func(f *port.HelperContinueFrame) { f.Correlation.Target.BuildID = "other" },
-		"pid":            func(f *port.HelperContinueFrame) { f.Correlation.PID++ },
-		"birth":          func(f *port.HelperContinueFrame) { f.Correlation.ProcessStart += " " },
-		"missing proof":  func(f *port.HelperContinueFrame) { f.Correlation.Predecessor = nil },
-		"missing lease":  func(f *port.HelperContinueFrame) { f.Correlation.LeaseIdentity = nil },
-		"kind":           func(f *port.HelperContinueFrame) { f.Correlation.Predecessor.Kind = "other" },
-		"started":        func(f *port.HelperContinueFrame) { f.Correlation.Predecessor.StartedAt += " " },
-		"quit":           func(f *port.HelperContinueFrame) { f.Correlation.Predecessor.LastQuitSHA256 = "other" },
-		"state device":   func(f *port.HelperContinueFrame) { f.Correlation.Predecessor.StateIdentity.Device = "9" },
-		"state inode":    func(f *port.HelperContinueFrame) { f.Correlation.Predecessor.StateIdentity.Inode = "9" },
-		"lease device":   func(f *port.HelperContinueFrame) { f.Correlation.LeaseIdentity.Device = "9" },
-		"lease inode":    func(f *port.HelperContinueFrame) { f.Correlation.LeaseIdentity.Inode = "9" },
+	edits := map[string]func(*client.HelperContinueFrame){
+		"schema":         func(f *client.HelperContinueFrame) { f.Schema = "other" },
+		"operation":      func(f *client.HelperContinueFrame) { f.Correlation.OperationID = "other" },
+		"action":         func(f *client.HelperContinueFrame) { f.Correlation.Action = "recover" },
+		"source digest":  func(f *client.HelperContinueFrame) { f.Correlation.Source.Digest = "other" },
+		"source version": func(f *client.HelperContinueFrame) { f.Correlation.Source.Version = "other" },
+		"source build":   func(f *client.HelperContinueFrame) { f.Correlation.Source.BuildID = "other" },
+		"target digest":  func(f *client.HelperContinueFrame) { f.Correlation.Target.Digest = "other" },
+		"target version": func(f *client.HelperContinueFrame) { f.Correlation.Target.Version = "other" },
+		"target build":   func(f *client.HelperContinueFrame) { f.Correlation.Target.BuildID = "other" },
+		"pid":            func(f *client.HelperContinueFrame) { f.Correlation.PID++ },
+		"birth":          func(f *client.HelperContinueFrame) { f.Correlation.ProcessStart += " " },
+		"missing proof":  func(f *client.HelperContinueFrame) { f.Correlation.Predecessor = nil },
+		"missing lease":  func(f *client.HelperContinueFrame) { f.Correlation.LeaseIdentity = nil },
+		"kind":           func(f *client.HelperContinueFrame) { f.Correlation.Predecessor.Kind = "other" },
+		"started":        func(f *client.HelperContinueFrame) { f.Correlation.Predecessor.StartedAt += " " },
+		"quit":           func(f *client.HelperContinueFrame) { f.Correlation.Predecessor.LastQuitSHA256 = "other" },
+		"state device":   func(f *client.HelperContinueFrame) { f.Correlation.Predecessor.StateIdentity.Device = "9" },
+		"state inode":    func(f *client.HelperContinueFrame) { f.Correlation.Predecessor.StateIdentity.Inode = "9" },
+		"lease device":   func(f *client.HelperContinueFrame) { f.Correlation.LeaseIdentity.Device = "9" },
+		"lease inode":    func(f *client.HelperContinueFrame) { f.Correlation.LeaseIdentity.Inode = "9" },
 	}
 	for name, edit := range edits {
 		t.Run(name, func(t *testing.T) {
 			r := requestFixture()
-			s := bindFixture(t, r, codecFixture{continuation: func(raw []byte) (port.HelperContinueFrame, error) {
-				f := port.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}
+			s := bindFixture(t, r, codecFixture{continuation: func(raw []byte) (client.HelperContinueFrame, error) {
+				f := client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}
 				edit(&f)
 				return f, nil
 			}})
@@ -185,8 +189,8 @@ func TestContinuationComparesEveryOriginalField(t *testing.T) {
 		})
 	}
 	r := requestFixture()
-	s := bindFixture(t, r, codecFixture{continuation: func(raw []byte) (port.HelperContinueFrame, error) {
-		return port.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, nil
+	s := bindFixture(t, r, codecFixture{continuation: func(raw []byte) (client.HelperContinueFrame, error) {
+		return client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, nil
 	}})
 	for range 2 {
 		if err := continuation(s, context.Background(), []byte("complete frame")); err != nil {
@@ -201,8 +205,8 @@ func TestContinuationComparesEveryOriginalField(t *testing.T) {
 
 func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 	for _, code := range []string{"input", "acceptance", "canceled", "unavailable", "private adapter detail"} {
-		_, err := Bind(context.Background(), []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
-			return port.HelperRequest{}, errors.New(code)
+		_, err := Bind(context.Background(), []byte("raw"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
+			return release.HelperRequest{}, &inputapp.Failure{Code: code}
 		}), Codecs{Protocol: codecFixture{}})
 		if code == "input" || code == "acceptance" || code == "canceled" {
 			requireFailure(t, err, code, false)
@@ -211,30 +215,30 @@ func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	_, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { cancel(); return requestFixture(), nil }), Codecs{Protocol: codecFixture{}})
+	_, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { cancel(); return requestFixture(), nil }), Codecs{Protocol: codecFixture{}})
 	requireFailure(t, err, "canceled", false)
 	for _, size := range []int{0, 8193} {
-		_, err := Bind(context.Background(), make([]byte, size), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+		_, err := Bind(context.Background(), make([]byte, size), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
 			t.Fatal("out of bounds parsed")
-			return port.HelperRequest{}, nil
+			return release.HelperRequest{}, nil
 		}), Codecs{Protocol: codecFixture{}})
 		requireFailure(t, err, "input", false)
 	}
-	for _, code := range []string{"helper_protocol_size", "helper_protocol_encoding", "other detail"} {
-		s := bindFixture(t, requestFixture(), codecFixture{handoff: func(port.HelperHandoffFrame) ([]byte, error) { return nil, errors.New(code) }})
+	for _, cause := range []error{client.ErrHelperSize, client.ErrHelperEncoding, errors.New("other detail")} {
+		s := bindFixture(t, requestFixture(), codecFixture{handoff: func(client.HelperHandoffFrame) ([]byte, error) { return nil, cause }})
 		_, err := handoff(s, context.Background(), ClosedPredecessorReady, nil)
-		if code == "helper_protocol_size" {
+		if cause == client.ErrHelperSize {
 			requireFailure(t, err, "handoff_size", false)
 		} else {
 			requireFailure(t, err, "internal", true)
 		}
 	}
-	for _, code := range []string{"helper_protocol_size", "helper_protocol_input", "other detail"} {
-		s := bindFixture(t, requestFixture(), codecFixture{continuation: func([]byte) (port.HelperContinueFrame, error) { return port.HelperContinueFrame{}, errors.New(code) }})
+	for _, cause := range []error{client.ErrHelperSize, client.ErrHelperInput, errors.New("other detail")} {
+		s := bindFixture(t, requestFixture(), codecFixture{continuation: func([]byte) (client.HelperContinueFrame, error) { return client.HelperContinueFrame{}, cause }})
 		err := continuation(s, context.Background(), []byte("frame"))
-		if code == "helper_protocol_size" {
+		if cause == client.ErrHelperSize {
 			requireFailure(t, err, "continue_size", false)
-		} else if code == "helper_protocol_input" {
+		} else if cause == client.ErrHelperInput {
 			requireFailure(t, err, "continue_invalid", false)
 		} else {
 			requireFailure(t, err, "internal", true)
@@ -243,9 +247,9 @@ func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 	for _, method := range []string{"handoff", "continue"} {
 		ctx, cancel := context.WithCancel(context.Background())
 		r := requestFixture()
-		s := bindFixture(t, r, codecFixture{handoff: func(port.HelperHandoffFrame) ([]byte, error) { cancel(); return []byte("late"), nil }, continuation: func([]byte) (port.HelperContinueFrame, error) {
+		s := bindFixture(t, r, codecFixture{handoff: func(client.HelperHandoffFrame) ([]byte, error) { cancel(); return []byte("late"), nil }, continuation: func([]byte) (client.HelperContinueFrame, error) {
 			cancel()
-			return port.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, nil
+			return client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, nil
 		}})
 		if method == "handoff" {
 			out, err := handoff(s, ctx, ClosedPredecessorReady, nil)
@@ -288,15 +292,15 @@ type binderCodec struct {
 	used []string
 }
 
-func (c *binderCodec) Handoff(f port.HelperHandoffFrame) ([]byte, error) {
+func (c *binderCodec) Handoff(f client.HelperHandoffFrame) ([]byte, error) {
 	c.used = append(c.used, "handoff")
 	return c.codecFixture.Handoff(f)
 }
-func (c *binderCodec) SlotBinding(b port.HelperSlotBinding) ([]byte, error) {
+func (c *binderCodec) SlotBinding(b client.HelperSlotBinding) ([]byte, error) {
 	c.used = append(c.used, "slot")
 	return []byte(b.OperationID), nil
 }
-func (c *binderCodec) Relaunch(h port.HelperRelaunchHint) ([]byte, error) {
+func (c *binderCodec) Relaunch(h client.HelperRelaunchHint) ([]byte, error) {
 	c.used = append(c.used, "relaunch")
 	return []byte(h.OperationID + "/" + h.Phase), nil
 }
@@ -307,11 +311,11 @@ func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
 	ctx := context.Background()
 	r := requestFixture()
 	r.Predecessor, r.LeaseIdentity = nil, nil
-	parser := parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return r, nil })
+	parser := parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil })
 	codec := &binderCodec{codecFixture: codecFixture{
-		handoff: func(f port.HelperHandoffFrame) ([]byte, error) { return []byte(f.Phase + "\n"), nil },
-		continuation: func([]byte) (port.HelperContinueFrame, error) {
-			return port.HelperContinueFrame{}, errors.New("rejected")
+		handoff: func(f client.HelperHandoffFrame) ([]byte, error) { return []byte(f.Phase + "\n"), nil },
+		continuation: func([]byte) (client.HelperContinueFrame, error) {
+			return client.HelperContinueFrame{}, errors.New("rejected")
 		},
 	}}
 	bound, err := Binder{Parser: parser, Codec: codec}.Bind(ctx, []byte("captured input"))
@@ -338,7 +342,7 @@ func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
 	if string(slot) != string(wantSlot) || (err == nil) != (wantErr == nil) || len(codec.used) != 2 || codec.used[0] != codec.used[1] {
 		t.Fatalf("slot %q %v used %v", slot, err, codec.used)
 	}
-	self := port.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}
+	self := release.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}
 	codec.used = nil
 	arguments, err := bound.BuildRelaunchArguments(ctx, "completed", self)
 	wantArguments, wantErr := relaunch(service, ctx, "completed", self, codec)
@@ -355,13 +359,13 @@ func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
 	requireFailure(t, err, "input", false)
 }
 
-func boundRequest(s *Service, ctx context.Context) (port.HelperRequest, error) {
+func boundRequest(s *Service, ctx context.Context) (release.HelperRequest, error) {
 	result, err := s.Request(ctx, RequestQuery{})
 	if (result == nil) == (err == nil) {
 		panic("request result and error disagree")
 	}
 	if err != nil {
-		return port.HelperRequest{}, err
+		return release.HelperRequest{}, err
 	}
 	return result.Request, nil
 }
@@ -386,7 +390,7 @@ func continuation(s *Service, ctx context.Context, frame []byte) error {
 }
 
 // slotBinding and relaunch put one codec fake on a copy of the bound owner.
-func slotBinding(s *Service, ctx context.Context, codec port.HelperSlotBindingCodec) ([]byte, error) {
+func slotBinding(s *Service, ctx context.Context, codec client.HelperSlotBindingCodec) ([]byte, error) {
 	with := *s
 	with.slot = codec
 	result, err := with.BuildSlotBinding(ctx, BuildSlotBindingQuery{})
@@ -399,7 +403,7 @@ func slotBinding(s *Service, ctx context.Context, codec port.HelperSlotBindingCo
 	return result.Bytes, nil
 }
 
-func relaunch(s *Service, ctx context.Context, completion string, helper port.HelperSelfIdentity, codec port.HelperRelaunchCodec) ([]string, error) {
+func relaunch(s *Service, ctx context.Context, completion string, helper release.HelperSelfIdentity, codec client.HelperRelaunchCodec) ([]string, error) {
 	with := *s
 	with.relaunch = codec
 	result, err := with.BuildRelaunchArguments(ctx, BuildRelaunchArgumentsQuery{Completion: completion, Helper: helper})
@@ -410,4 +414,138 @@ func relaunch(s *Service, ctx context.Context, completion string, helper port.He
 		return nil, err
 	}
 	return result.Arguments, nil
+}
+
+// The parser's refusal is matched only as the direct value it returns: a
+// wrapped or joined one stays internal. A concurrent cancellation wins.
+func TestBindClassifiesTheParserFailure(t *testing.T) {
+	typed := func(code string) error { return &inputapp.Failure{Code: code} }
+	for _, c := range []struct {
+		name     string
+		err      error
+		code     string
+		internal bool
+	}{
+		{"input", typed("input"), "input", false},
+		{"acceptance", typed("acceptance"), "acceptance", false},
+		{"canceled", typed("canceled"), "canceled", false},
+		{"unavailable", typed("unavailable"), "internal", true},
+		{"unknown", typed("private detail"), "internal", true},
+		{"wrapped", fmt.Errorf("private: %w", typed("input")), "internal", true},
+		{"joined", errors.Join(typed("input"), errors.New("private")), "internal", true},
+		{"same input text", errors.New("input"), "internal", true},
+		{"same acceptance text", errors.New("acceptance"), "internal", true},
+		{"same canceled text", errors.New("canceled"), "internal", true},
+		{"declined", declinedRefusal{"refused", false}, "internal", true},
+		{"other phase", declinedRefusal{"applied", true}, "internal", true},
+		{"nil", nil, "", false},
+	} {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			s, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
+				if canceled {
+					cancel()
+				}
+				return requestFixture(), c.err
+			}), Codecs{Protocol: codecFixture{}})
+			cancel()
+			switch {
+			case canceled:
+				requireFailure(t, err, "canceled", false)
+			case c.err != nil:
+				requireFailure(t, err, c.code, c.internal)
+			case err != nil || s == nil:
+				t.Fatalf("%s: bound %v %v", c.name, s, err)
+			}
+			if (canceled || c.err != nil) && s != nil {
+				t.Fatalf("%s: refused binding published", c.name)
+			}
+		}
+	}
+}
+
+type codecRow struct {
+	name string
+	err  error
+	code string
+}
+
+// codecRows are the shared rows of every codec site; known maps each error
+// the site recognises to its refusal code. An empty code is internal.
+func codecRows(known map[string]string) []codecRow {
+	rows := []codecRow{}
+	for _, sentinel := range []error{client.ErrHelperSize, client.ErrHelperInput, client.ErrHelperEncoding} {
+		rows = append(rows, codecRow{sentinel.Error(), sentinel, known[sentinel.Error()]})
+	}
+	size := client.ErrHelperSize
+	return append(rows,
+		// Another value with a known text is not the codec's failure.
+		codecRow{"same size text", errors.New("helper_protocol_size"), ""},
+		codecRow{"same input text", errors.New("helper_protocol_input"), ""},
+		codecRow{"unknown", errors.New("private adapter detail"), ""},
+		codecRow{"wrapped", fmt.Errorf("private: %w", size), ""},
+		codecRow{"joined", errors.Join(size, errors.New("private")), ""},
+		codecRow{"nil", nil, ""})
+}
+
+func requireRow(t *testing.T, row codecRow, canceled bool, err error) {
+	t.Helper()
+	switch {
+	case canceled:
+		requireFailure(t, err, "canceled", false)
+	case row.err == nil:
+		if err != nil {
+			t.Fatalf("%s: %v", row.name, err)
+		}
+	case row.code == "":
+		requireFailure(t, err, "internal", true)
+	default:
+		requireFailure(t, err, row.code, false)
+	}
+}
+
+func TestHandoffClassifiesTheCodecFailure(t *testing.T) {
+	for _, row := range codecRows(map[string]string{"helper_protocol_size": "handoff_size"}) {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			s := bindFixture(t, requestFixture(), codecFixture{handoff: func(client.HelperHandoffFrame) ([]byte, error) {
+				if canceled {
+					cancel()
+				}
+				return []byte("frame"), row.err
+			}})
+			_, err := handoff(s, ctx, ClosedPredecessorReady, nil)
+			cancel()
+			requireRow(t, row, canceled, err)
+		}
+	}
+}
+
+func TestContinuationClassifiesTheCodecFailure(t *testing.T) {
+	for _, row := range codecRows(map[string]string{"helper_protocol_size": "continue_size", "helper_protocol_input": "continue_invalid"}) {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			r := requestFixture()
+			s := bindFixture(t, r, codecFixture{continuation: func([]byte) (client.HelperContinueFrame, error) {
+				if canceled {
+					cancel()
+				}
+				return client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, row.err
+			}})
+			err := continuation(s, ctx, []byte("frame"))
+			cancel()
+			requireRow(t, row, canceled, err)
+		}
+	}
+}
+
+// declinedRefusal names a known code without being a confirmed refusal.
+type declinedRefusal struct {
+	phase string
+	valid bool
+}
+
+func (declinedRefusal) Error() string { return "input" }
+func (r declinedRefusal) UpdaterRefusal() (phase, code string, ok bool) {
+	return r.phase, "input", r.valid
 }

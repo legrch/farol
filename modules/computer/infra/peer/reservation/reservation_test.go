@@ -8,7 +8,7 @@ import (
 	"time"
 
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	reservationct "github.com/legrch/farol/modules/task/contracts/reservation"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -17,17 +17,17 @@ type reservationRoute struct {
 	turn   string
 	calls  int
 	last   task.NativeReservation
-	status port.ReservationStatus
+	status repo.ReservationStatus
 	err    error
 	edit   func(*task.NativeReservation)
 	after  func()
 }
 
-func (r *reservationRoute) Selection() port.CurrentBinding {
+func (r *reservationRoute) Selection() task.CurrentBinding {
 	// Reading a field makes a typed-nil route unable to name a selection.
-	return port.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: r.turn + "turn"}
+	return task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: r.turn + "turn"}
 }
-func (r *reservationRoute) ReserveNative(_ context.Context, in task.NativeReservation) (*port.ReservationReceipt, error) {
+func (r *reservationRoute) ReserveNative(_ context.Context, in task.NativeReservation) (*repo.ReservationReceipt, error) {
 	r.calls++
 	r.last = in
 	if r.after != nil {
@@ -39,7 +39,7 @@ func (r *reservationRoute) ReserveNative(_ context.Context, in task.NativeReserv
 	if r.edit != nil {
 		r.edit(&in)
 	}
-	return &port.ReservationReceipt{Status: r.status, Intent: in}, nil
+	return &repo.ReservationReceipt{Status: r.status, Intent: in}, nil
 }
 
 type refusal struct{ code string }
@@ -50,7 +50,7 @@ func refuse(code string) error { return &refusal{code} }
 
 // selected builds the adapter as composition does, over the route's own
 // published contract.
-func selected(owner port.SelectedReservation) (*Reservation, error) {
+func selected(owner repo.SelectedReservation) (*Reservation, error) {
 	contract, err := reservationct.New(owner)
 	return New(contract, err, refuse)
 }
@@ -66,7 +66,7 @@ func refusedAs(err error, code string) bool {
 }
 
 func TestReservationMapsEveryValueOfTheIntent(t *testing.T) {
-	route := &reservationRoute{status: port.Reserved}
+	route := &reservationRoute{status: repo.Reserved}
 	r, err := selected(route)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestReservationMapsEveryValueOfTheIntent(t *testing.T) {
 
 func TestReservationKeepsReservedExistingAndUnknownDistinct(t *testing.T) {
 	deadline := time.Unix(1900000000, 7)
-	for status, want := range map[port.ReservationStatus]processct.ReservationStatus{port.Reserved: processct.Reserved, port.Existing: processct.Existing} {
+	for status, want := range map[repo.ReservationStatus]processct.ReservationStatus{repo.Reserved: processct.Reserved, repo.Existing: processct.Existing} {
 		route := &reservationRoute{status: status}
 		r, err := selected(route)
 		if err != nil {
@@ -99,8 +99,8 @@ func TestReservationKeepsReservedExistingAndUnknownDistinct(t *testing.T) {
 	for name, route := range map[string]*reservationRoute{
 		"journal failure":  {err: errors.New("private")},
 		"unknown status":   {status: "other"},
-		"changed intent":   {status: port.Reserved, edit: func(i *task.NativeReservation) { i.Seal.Write = false }},
-		"changed deadline": {status: port.Reserved, edit: func(i *task.NativeReservation) { i.DeadlineUnixNano++ }},
+		"changed intent":   {status: repo.Reserved, edit: func(i *task.NativeReservation) { i.Seal.Write = false }},
+		"changed deadline": {status: repo.Reserved, edit: func(i *task.NativeReservation) { i.DeadlineUnixNano++ }},
 	} {
 		r, err := selected(route)
 		if err != nil {
@@ -113,7 +113,7 @@ func TestReservationKeepsReservedExistingAndUnknownDistinct(t *testing.T) {
 }
 
 func TestReservationRefusesBeforeTheJournal(t *testing.T) {
-	route := &reservationRoute{status: port.Reserved}
+	route := &reservationRoute{status: repo.Reserved}
 	r, err := selected(route)
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestReservationRefusesBeforeTheJournal(t *testing.T) {
 
 func TestReservationNeedsASelectedRoute(t *testing.T) {
 	var typed *reservationRoute
-	for _, owner := range []port.SelectedReservation{nil, typed} {
+	for _, owner := range []repo.SelectedReservation{nil, typed} {
 		if r, err := selected(owner); r != nil || !refusedAs(err, "TASK_RUNTIME_RESERVATION_UNAVAILABLE") {
 			t.Fatal("absent route published", r, err)
 		}

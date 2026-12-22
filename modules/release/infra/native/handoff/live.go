@@ -5,12 +5,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"io"
 	"math"
 	"os"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // Live is the original running-marker/Quit owner for live and offline helpers.
@@ -18,7 +17,7 @@ import (
 // holds its separately acquired promotion lease before VerifyQuit/CheckStopped.
 type Live struct {
 	route *Verifier
-	wait  port.ProcessWaiter
+	wait  capability.ProcessWaiter
 	until time.Time
 	state *liveState
 }
@@ -35,7 +34,7 @@ type liveState struct {
 
 const errRunMarkerMismatch Code = "run_marker_mismatch"
 
-func NewLive(homePath string, home, state *os.File, identity Identity, pid int, start string, wait port.ProcessWaiter, until time.Time) (*Live, error) {
+func NewLive(homePath string, home, state *os.File, identity Identity, pid int, start string, wait capability.ProcessWaiter, until time.Time) (*Live, error) {
 	if home == nil || state == nil || !validHome(homePath) || !validIdentity(identity) || until.IsZero() || pid <= 1 || !validText(start, 128) || wait == nil {
 		return nil, ErrInput
 	}

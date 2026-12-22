@@ -24,10 +24,10 @@ import (
 	"testing"
 	"time"
 
-	releaseport "github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	"github.com/legrch/farol/modules/release/app/services/wait"
+	release "github.com/legrch/farol/modules/release/domain"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
@@ -234,10 +234,10 @@ func wantRefusedFrame(t *testing.T, input []byte, code string) []byte {
 
 // measureSelf is the live updater's own self measurement: this process,
 // observed once through its own probe and the process-wait owner.
-func measureSelf(ctx context.Context, until time.Time) (releaseport.HelperSelfIdentity, error) {
+func measureSelf(ctx context.Context, until time.Time) (release.HelperSelfIdentity, error) {
 	pid, probe, err := updaternative.Custody{}.Self()
 	if err != nil {
-		return releaseport.HelperSelfIdentity{}, err
+		return release.HelperSelfIdentity{}, err
 	}
 	return wait.Waits{}.Measure(ctx, until, pid, probe, updaternative.Clock{})
 }

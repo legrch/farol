@@ -4,36 +4,36 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
-func (c *Client) Observe(parent context.Context, b task.Binding, ref task.Reference) (port.Observation, error) {
+func (c *Client) Observe(parent context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
 	return c.observe(parent, b, ref, nil)
 }
 
 // observe keeps an optional sealed read selection inside the original Client
 // gate/budget and carries one connection witness through the last awaited check.
 // Public Observe retains its existing producer port and binding-only authority.
-func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, recheckSelection func(context.Context) error) (port.Observation, error) {
+func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, recheckSelection func(context.Context) error) (client.Observation, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	defer leave()
 	if b != c.selection.Binding || !ref.Complete(task.Codex) || !providerID(ref.ThreadID) || !providerID(ref.TurnID) {
-		return port.Observation{}, task.ErrIdentity
+		return client.Observation{}, task.ErrIdentity
 	}
 	if recheckSelection != nil {
 		if err := recheckSelection(ctx); err != nil {
-			return port.Observation{}, err
+			return client.Observation{}, err
 		}
 	}
 	if err := c.verify(ctx); err != nil {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	if err := c.ensure(ctx); err != nil {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	qualified := qualification{connection: c.connection, epoch: c.connection.epoch.Load()}
 	read := c.rpc
@@ -53,36 +53,36 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 		}
 	}
 	if err := readThread(ctx, read, b, ref.ThreadID); err != nil {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	lifecycle, err := readTurn(ctx, read, ref)
 	if err != nil {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	text := ""
 	if lifecycle == task.Completed {
 		text, err = readFinal(ctx, read, ref)
 		if err != nil {
-			return port.Observation{}, task.ErrUnknown
+			return client.Observation{}, task.ErrUnknown
 		}
 	}
 	// History is a non-atomic read. Check exact membership again after awaited
 	// turn/item pages; a changed project/writer/model cannot disclose the result.
 	if err := readThread(ctx, read, b, ref.ThreadID); err != nil {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	if recheckSelection != nil {
 		if err := recheckSelection(ctx); err != nil {
-			return port.Observation{}, err
+			return client.Observation{}, err
 		}
 		if err := c.readWitness(ctx, qualified); err != nil {
-			return port.Observation{}, task.ErrUnknown
+			return client.Observation{}, task.ErrUnknown
 		}
 	}
-	return port.Observation{Reference: ref, Lifecycle: lifecycle, Result: text}, nil
+	return client.Observation{Reference: ref, Lifecycle: lifecycle, Result: text}, nil
 }
 
 // readWitness is value-only and runs after the last awaited selection check.

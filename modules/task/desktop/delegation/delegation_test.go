@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	admissionct "github.com/legrch/farol/modules/task/contracts/admission"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
@@ -21,19 +22,19 @@ import (
 )
 
 type delegationTestJournal struct {
-	snapshot    *port.Snapshot
-	operations  map[string]port.Operation
+	snapshot    *repo.Snapshot
+	operations  map[string]repo.Operation
 	afterFinish func()
 }
 
-func (j *delegationTestJournal) Lookup(_ context.Context, id string) (*port.Operation, error) {
+func (j *delegationTestJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
 	op, ok := j.operations[id]
 	if !ok {
 		return nil, nil
 	}
 	return &op, nil
 }
-func (j *delegationTestJournal) Read(_ context.Context, id string) (*port.Snapshot, error) {
+func (j *delegationTestJournal) Read(_ context.Context, id string) (*repo.Snapshot, error) {
 	if j.snapshot == nil {
 		return nil, nil
 	}
@@ -43,18 +44,18 @@ func (j *delegationTestJournal) Read(_ context.Context, id string) (*port.Snapsh
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *delegationTestJournal) Admit(_ context.Context, i task.Intent, _ uint64, prepared task.Task) (*port.Admission, error) {
+func (j *delegationTestJournal) Admit(_ context.Context, i task.Intent, _ uint64, prepared task.Task) (*repo.Admission, error) {
 	if op, ok := j.operations[i.OperationID]; ok {
-		return &port.Admission{Operation: op, Snapshot: *j.snapshot}, nil
+		return &repo.Admission{Operation: op, Snapshot: *j.snapshot}, nil
 	}
 	if j.snapshot == nil {
-		j.snapshot = &port.Snapshot{}
+		j.snapshot = &repo.Snapshot{}
 	}
 	j.snapshot.Task, j.snapshot.Pending = prepared, i.OperationID
 	j.snapshot.Revision++
-	op := port.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 	j.operations[i.OperationID] = op
-	return &port.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
+	return &repo.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
 }
 func (j *delegationTestJournal) Progress(_ context.Context, id string, ref task.Reference) error {
 	op := j.operations[id]
@@ -73,7 +74,7 @@ func (j *delegationTestJournal) Finish(_ context.Context, id string, r task.Rece
 	}
 	return nil
 }
-func (j *delegationTestJournal) Observe(_ context.Context, _ port.Snapshot, next task.Task) error {
+func (j *delegationTestJournal) Observe(_ context.Context, _ repo.Snapshot, next task.Task) error {
 	j.snapshot.Task = next
 	j.snapshot.Revision++
 	if next.Lifecycle.Terminal() {
@@ -85,7 +86,7 @@ func (j *delegationTestJournal) Observe(_ context.Context, _ port.Snapshot, next
 }
 func (*delegationTestJournal) Fenced() bool     { return false }
 func (*delegationTestJournal) Unreadable() bool { return false }
-func (j *delegationTestJournal) Invalidate(context.Context, port.Snapshot) error {
+func (j *delegationTestJournal) Invalidate(context.Context, repo.Snapshot) error {
 	j.snapshot.Task.Admission.State = task.AdmissionRevoked
 	j.snapshot.Revision++
 	return nil
@@ -95,7 +96,7 @@ func (j *delegationTestJournal) Invalidate(context.Context, port.Snapshot) error
 // action and dispatch the adapter passed on.
 type delegationTestProvider struct {
 	binding    task.Binding
-	dispatched []port.Dispatch
+	dispatched []client.Dispatch
 	contexts   []context.Context
 	turns      int
 	// The initiating parent can leave while the effect is in flight.
@@ -103,7 +104,7 @@ type delegationTestProvider struct {
 	afterDispatch func()
 }
 
-func (p *delegationTestProvider) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (p *delegationTestProvider) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return p.binding, nil
 }
 func (*delegationTestProvider) Recheck(context.Context, task.Binding) error { return nil }
@@ -116,7 +117,7 @@ func (p *delegationTestProvider) RecheckParent(context.Context, task.Parent) err
 func (*delegationTestProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Resume: true, Message: true}, nil
 }
-func (p *delegationTestProvider) Dispatch(ctx context.Context, d port.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (p *delegationTestProvider) Dispatch(ctx context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
 	p.dispatched, p.contexts = append(p.dispatched, d), append(p.contexts, ctx)
 	ref := d.Intent.Expected
 	if d.Intent.Action != task.Message {
@@ -134,8 +135,8 @@ func (p *delegationTestProvider) Dispatch(ctx context.Context, d port.Dispatch, 
 	}
 	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
 }
-func (p *delegationTestProvider) Observe(_ context.Context, _ task.Binding, ref task.Reference) (port.Observation, error) {
-	return port.Observation{Reference: ref, Lifecycle: task.Completed, Result: fmt.Sprintf("result %d", p.turns)}, nil
+func (p *delegationTestProvider) Observe(_ context.Context, _ task.Binding, ref task.Reference) (client.Observation, error) {
+	return client.Observation{Reference: ref, Lifecycle: task.Completed, Result: fmt.Sprintf("result %d", p.turns)}, nil
 }
 
 type delegationTestFixture struct {
@@ -148,7 +149,7 @@ type delegationTestFixture struct {
 func delegationTestSetup(t *testing.T, provider task.Provider) *delegationTestFixture {
 	t.Helper()
 	binding := task.Binding{Provider: provider, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "3", Inode: "4", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: "digest"}
-	journal := &delegationTestJournal{operations: map[string]port.Operation{}}
+	journal := &delegationTestJournal{operations: map[string]repo.Operation{}}
 	owner, err := taskrepo.New(journal, "task")
 	if err != nil {
 		t.Fatal(err)
@@ -159,11 +160,11 @@ func delegationTestSetup(t *testing.T, provider task.Provider) *delegationTestFi
 // selected composes one turn the way Root does.
 func (f *delegationTestFixture) selected(t *testing.T, epoch uint64) Selected {
 	t.Helper()
-	route, err := f.owner.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: fmt.Sprintf("turn-%d", epoch)})
+	route, err := f.owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: fmt.Sprintf("turn-%d", epoch)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := tasksvc.NewOwned(route, f.provider, map[task.Provider]port.Provider{f.provider.binding.Provider: f.provider}, nil, intent.Fingerprint, progress.NewProgress)
+	service, err := tasksvc.NewOwned(route, f.provider, map[task.Provider]client.Provider{f.provider.binding.Provider: f.provider}, nil, intent.Fingerprint, progress.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}

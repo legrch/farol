@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 )
 
 const MaxCatalogueBytes = 1 << 20
@@ -27,7 +27,7 @@ type DescribeQuery struct {
 
 type DescribeResult struct {
 	Harness     string
-	Catalogue   port.TaskRuntimeCatalogue
+	Catalogue   client.TaskRuntimeCatalogue
 	ConfigError *string
 	Configured  []ConfiguredModel
 }
@@ -41,7 +41,7 @@ type ConfiguredModel struct {
 
 // NewCatalogue is the same policy owner joined to the runtime catalogue decoder
 // that Describe reads. A missing owner stays missing.
-func NewCatalogue(service *Service, catalogue port.TaskModelCatalogueDecoder) *Service {
+func NewCatalogue(service *Service, catalogue client.TaskModelCatalogueDecoder) *Service {
 	if service == nil {
 		return nil
 	}
@@ -80,9 +80,9 @@ func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeRes
 	if !exists {
 		return out, nil
 	}
-	models := make(map[string]port.TaskModel, len(entry.Models))
+	models := make(map[string]client.TaskModel, len(entry.Models))
 	for alias, model := range entry.Models {
-		models[strings.Clone(alias)] = port.TaskModel{Model: strings.Clone(model.Model), DefaultEffort: cloneString(model.DefaultEffort)}
+		models[strings.Clone(alias)] = client.TaskModel{Model: strings.Clone(model.Model), DefaultEffort: cloneString(model.DefaultEffort)}
 	}
 	order, err := s.catalogue.ModelOrder(append([]byte(nil), configJSON...), strings.Clone(harness))
 	if err != nil || len(order) != len(models) {
@@ -97,7 +97,7 @@ func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeRes
 	}
 	out.ConfigError = nil
 	// The first runtime observation wins, including hidden entries.
-	actual := make(map[string]port.TaskRuntimeModel, len(out.Catalogue.Models))
+	actual := make(map[string]client.TaskRuntimeModel, len(out.Catalogue.Models))
 	for _, model := range out.Catalogue.Models {
 		if _, exists := actual[model.Model]; !exists {
 			actual[model.Model] = model
@@ -126,7 +126,7 @@ func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeRes
 	return out, nil
 }
 
-func validCatalogue(c port.TaskRuntimeCatalogue) bool {
+func validCatalogue(c client.TaskRuntimeCatalogue) bool {
 	switch c.Status {
 	case "unavailable":
 		return catalogueText(c.Code, 1, 120) && c.Source == "" && c.Scope == "" && c.ObservedAt == 0 && len(c.Models) == 0
@@ -171,10 +171,10 @@ func cloneString(s *string) *string {
 	value := strings.Clone(*s)
 	return &value
 }
-func cloneCatalogue(c port.TaskRuntimeCatalogue) port.TaskRuntimeCatalogue {
-	out := port.TaskRuntimeCatalogue{Status: strings.Clone(c.Status), Source: strings.Clone(c.Source), Scope: strings.Clone(c.Scope), ObservedAt: c.ObservedAt, Code: strings.Clone(c.Code), Models: make([]port.TaskRuntimeModel, 0, len(c.Models))}
+func cloneCatalogue(c client.TaskRuntimeCatalogue) client.TaskRuntimeCatalogue {
+	out := client.TaskRuntimeCatalogue{Status: strings.Clone(c.Status), Source: strings.Clone(c.Source), Scope: strings.Clone(c.Scope), ObservedAt: c.ObservedAt, Code: strings.Clone(c.Code), Models: make([]client.TaskRuntimeModel, 0, len(c.Models))}
 	for _, m := range c.Models {
-		model := port.TaskRuntimeModel{ID: strings.Clone(m.ID), Model: strings.Clone(m.Model), DisplayName: strings.Clone(m.DisplayName), Hidden: m.Hidden, DefaultEffort: cloneString(m.DefaultEffort), SupportedEfforts: make([]string, 0, len(m.SupportedEfforts))}
+		model := client.TaskRuntimeModel{ID: strings.Clone(m.ID), Model: strings.Clone(m.Model), DisplayName: strings.Clone(m.DisplayName), Hidden: m.Hidden, DefaultEffort: cloneString(m.DefaultEffort), SupportedEfforts: make([]string, 0, len(m.SupportedEfforts))}
 		for _, effort := range m.SupportedEfforts {
 			model.SupportedEfforts = append(model.SupportedEfforts, strings.Clone(effort))
 		}

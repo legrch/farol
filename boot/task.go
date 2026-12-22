@@ -18,7 +18,11 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	reservationpeer "github.com/legrch/farol/modules/computer/infra/peer/reservation"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/app/services/selection"
@@ -131,14 +135,14 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
 	recheck func(context.Context, claude.Selection) (task.Capabilities, error), output func(context.Context, task.Reference, string) error) claude.NativeHost {
 	return delegation.Host[claude.Selection, processsvc.Reservation]{Reservations: reservations, Durable: taskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
-		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (port.Provider, error) {
+		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (clientport.Provider, error) {
 			return claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: recheck, Output: output, Clock: clock.Now,
 				Admit: processpeer.Admit(processct.NewAdmission(operation, issuer, preparer, reservations, clock, &sync.Mutex{}))})
 		}}
 }
 
 // taskReservation is the durable launch reservation of the selected route.
-func taskReservation(route port.SelectedReservation) (processsvc.Reservation, error) {
+func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, error) {
 	selected, err := reservationct.New(route)
 	published, err := reservationpeer.New(selected, err, delegation.Refuse)
 	if err != nil {
@@ -149,7 +153,7 @@ func taskReservation(route port.SelectedReservation) (processsvc.Reservation, er
 
 // publishedGrant is the grant a Task source is joined with, out of the approval
 // of the same publication.
-func publishedGrant(approval authority.Approval) port.TaskGrant {
+func publishedGrant(approval authority.Approval) peerport.TaskGrant {
 	return approvalpeer.Grant(approvalct.Project(approval))
 }
 
@@ -208,7 +212,7 @@ func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner stri
 
 // Private seam only for labelled CPU journal boundaries. The public constructor
 // always opens the qualified native repository above, once for the profile.
-func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal port.AdmissionJournal, closeJournal func() error) *TaskProfile {
+func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal repo.AdmissionJournal, closeJournal func() error) *TaskProfile {
 	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: codexclient.NativeProfileClients()}
 	chats := parentpeer.Chats(func(handle string) (parentpeer.Turn, error) {
 		h, err := p.chat.Get(handle)
@@ -226,8 +230,8 @@ func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal 
 
 // SelectCodex composes the selected turn's facade inside Task's selection. A
 // turn is trusted Root selection, never a renderer or wire body.
-func (p *TaskProfile) SelectCodex(ctx context.Context, turn port.ProfileTurn) (*delegation.Ingress, error) {
-	return delegation.Select(ctx, p != nil, p.service(), turn, func(route port.SelectedJournal, client port.ProfileClient, authority port.Authority) (*delegation.Ingress, error) {
+func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTurn) (*delegation.Ingress, error) {
+	return delegation.Select(ctx, p != nil, p.service(), turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*delegation.Ingress, error) {
 		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: codexclient.ProfileClient(client)}, controlct.Parent(turn.Parent))
 	})
 }
@@ -255,7 +259,7 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureComm
 			h, err := p.chat.Get(handle)
 			return parentpeer.Entry{ID: h.ID, Binding: h.Binding, Conversation: h.Conversation}, err
 		}),
-		Stores:   func() (port.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
+		Stores:   func() (repo.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
 		Controls: workflowrt.Controls{},
 		Runners:  workflowrt.Runners(workflow.NewEngine),
 	}, in)
@@ -263,7 +267,7 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureComm
 
 // NewTaskSelector joins Task's selector to a surface composed over the same
 // profile. No production code calls it yet.
-func NewTaskSelector(surface *delegation.Surface[port.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
+func NewTaskSelector(surface *delegation.Surface[capability.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
 	return delegation.NewSelector(surface, profile, profile.service(), &sync.Mutex{})
 }
 
@@ -294,9 +298,9 @@ func (p *TaskProfile) claimRead(current *ComputerIngress, read codexclient.Profi
 // publication, over the scratch of each selection.
 func newTaskReads(current *ComputerIngress, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
 	return &profilesvc.Reads{Published: current != nil, Port: codexclient.ClaimedPort,
-		Open: func() (*profilesvc.Service, func(port.SelectedScratch) profilesvc.ClaimCommand, error) {
+		Open: func() (*profilesvc.Service, func(store.SelectedScratch) profilesvc.ClaimCommand, error) {
 			p, err := open()
-			return p.service(), func(root port.SelectedScratch) profilesvc.ClaimCommand { return p.claimRead(current, read.Over(root)) }, err
+			return p.service(), func(root store.SelectedScratch) profilesvc.ClaimCommand { return p.claimRead(current, read.Over(root)) }, err
 		}}
 }
 
@@ -318,7 +322,7 @@ func (r *NativeRuntime) selectNativeCodexRead(ctx context.Context, input delegat
 	}))
 }
 
-func newCodexRead(ctx context.Context, directory port.SelectedDirectory, profiles port.SelectedProfiles) *selection.Service {
+func newCodexRead(ctx context.Context, directory store.SelectedDirectory, profiles capability.SelectedProfiles) *selection.Service {
 	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})
 }
 

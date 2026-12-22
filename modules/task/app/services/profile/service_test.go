@@ -11,7 +11,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -50,21 +53,21 @@ func (s fixtureSelection) Binding() task.Binding { return s.binding }
 func (s fixtureSelection) Follows() bool         { return s.follows }
 
 type fixtureRoute struct {
-	port.Journal
+	repo.Journal
 	f       *fixture
-	scope   port.CurrentBinding
-	op      *port.Operation
-	state   *port.Snapshot
-	current *port.CurrentBinding
+	scope   task.CurrentBinding
+	op      *repo.Operation
+	state   *repo.Snapshot
+	current *task.CurrentBinding
 	errs    map[string]error
 	fenced  atomic.Int32
 }
 
-func (r *fixtureRoute) Lookup(context.Context, string) (*port.Operation, error) {
+func (r *fixtureRoute) Lookup(context.Context, string) (*repo.Operation, error) {
 	r.f.log("lookup")
 	return r.op, r.errs["lookup"]
 }
-func (r *fixtureRoute) Read(context.Context, string) (*port.Snapshot, error) {
+func (r *fixtureRoute) Read(context.Context, string) (*repo.Snapshot, error) {
 	r.f.log("read")
 	if r.f.onRead != nil {
 		r.f.onRead()
@@ -75,14 +78,14 @@ func (r *fixtureRoute) Read(context.Context, string) (*port.Snapshot, error) {
 	copy := *r.state
 	return &copy, r.errs["read"]
 }
-func (r *fixtureRoute) WithCurrent(_ context.Context, inspect func(*port.CurrentBinding) error) error {
+func (r *fixtureRoute) WithCurrent(_ context.Context, inspect func(*task.CurrentBinding) error) error {
 	r.f.log("current")
 	if err := r.errs["current"]; err != nil {
 		return err
 	}
 	return inspect(r.current)
 }
-func (r *fixtureRoute) Selection() port.CurrentBinding { return r.scope }
+func (r *fixtureRoute) Selection() task.CurrentBinding { return r.scope }
 func (r *fixtureRoute) Fence() {
 	if !r.f.closed.Load() {
 		r.f.t.Error("route fenced before the lifetime closed")
@@ -102,7 +105,7 @@ type fixtureOwner struct {
 	id string
 }
 
-func (o *fixtureOwner) Select(b port.CurrentBinding) (port.SelectedJournal, error) {
+func (o *fixtureOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, error) {
 	if o.f.routeErr != nil {
 		return nil, o.f.routeErr
 	}
@@ -127,7 +130,7 @@ type fixture struct {
 	closed   atomic.Bool
 	service  *Service
 	bound    bool
-	chats    map[string]port.ProfileChat
+	chats    map[string]peer.ProfileChat
 	calls    []string
 	events   []string
 	routes   []*fixtureRoute
@@ -137,7 +140,7 @@ type fixture struct {
 
 	// client construction
 	opened     []*fixtureClient
-	open       func(port.ProfileClient) (port.ProfileClient, error)
+	open       func(clientport.ProfileClient) (clientport.ProfileClient, error)
 	grant      func(context.Context, task.Binding) error
 	dispatch   func(context.Context, task.Intent) error
 	journalErr error
@@ -165,7 +168,7 @@ func (f *fixture) held() {
 		f.t.Error("Close can pass between client construction and registration")
 	}
 }
-func (f *fixture) Owner(id string) (port.ProfileOwner, error) {
+func (f *fixture) Owner(id string) (repo.ProfileOwner, error) {
 	if f.ownerErr != nil {
 		return nil, f.ownerErr
 	}
@@ -180,7 +183,7 @@ func (f *fixture) Close() error {
 	}
 	return f.journalErr
 }
-func (f *fixture) Open(_ port.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (port.ProfileClient, error) {
+func (f *fixture) Open(_ clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
 	f.held()
 	f.grant, f.dispatch = grant, dispatch
 	client := &fixtureClient{f: f}
@@ -200,7 +203,7 @@ type fixtureAuthority struct {
 	resolvedValue task.Binding
 }
 
-func (a *fixtureAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (a *fixtureAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	a.f.log("resolve")
 	a.run()
 	return a.resolvedValue, a.resolve
@@ -236,28 +239,28 @@ func fixtureBinding() task.Binding {
 	return task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
 }
 
-func fixtureChat(f *fixture) port.ProfileChat {
-	return port.ProfileChat{
-		Binding: port.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "chat-session", TaskID: "chat-task", TaskEpoch: 1, ParticipantID: "chat-participant", TurnID: "chat-turn", OperationID: "chat-operation", TurnGeneration: 1},
-		Admission: func() (func(task.Parent) (port.ProfileParent, error), error) {
-			return func(task.Parent) (port.ProfileParent, error) { return &fixtureParent{f}, nil }, nil
+func fixtureChat(f *fixture) peer.ProfileChat {
+	return peer.ProfileChat{
+		Binding: peer.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "chat-session", TaskID: "chat-task", TaskEpoch: 1, ParticipantID: "chat-participant", TurnID: "chat-turn", OperationID: "chat-operation", TurnGeneration: 1},
+		Admission: func() (func(task.Parent) (peer.ProfileParent, error), error) {
+			return func(task.Parent) (peer.ProfileParent, error) { return &fixtureParent{f}, nil }, nil
 		},
 	}
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{t: t, bound: true, chats: map[string]port.ProfileChat{}}
+	f := &fixture{t: t, bound: true, chats: map[string]peer.ProfileChat{}}
 	f.authority = &fixtureAuthority{f: f}
 	f.chats["chat"] = fixtureChat(f)
 	f.service = New(Dependencies{OwnerID: "owner", ProfileID: "profile",
 		Bound:   func() bool { return f.bound },
 		Journal: f, Clients: f, Gate: &f.gate, Closed: &f.closed,
-		Chats: func(handle string) (port.ProfileChat, error) {
+		Chats: func(handle string) (peer.ProfileChat, error) {
 			f.log("chats")
 			chat, ok := f.chats[handle]
 			if !ok {
-				return port.ProfileChat{}, errors.New("unknown handle")
+				return peer.ProfileChat{}, errors.New("unknown handle")
 			}
 			return chat, nil
 		},
@@ -271,22 +274,22 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) turn() port.ProfileTurn {
-	return port.ProfileTurn{
-		Scope:     port.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
+func (f *fixture) turn() capability.ProfileTurn {
+	return capability.ProfileTurn{
+		Scope:     task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
 		Selection: fixtureSelection{binding: fixtureBinding(), follows: true},
 		Authority: f.authority, ChatHandle: "chat",
 		Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"},
 	}
 }
 
-func (f *fixture) command(turn port.ProfileTurn) SelectCommand {
-	return SelectCommand{Turn: turn, Build: func(route port.SelectedJournal, _ port.ProfileClient, _ port.Authority) (any, error) {
+func (f *fixture) command(turn capability.ProfileTurn) SelectCommand {
+	return SelectCommand{Turn: turn, Build: func(route repo.SelectedJournal, _ clientport.ProfileClient, _ peer.Authority) (any, error) {
 		return route, nil
 	}}
 }
 
-func (f *fixture) selected(t *testing.T, turn port.ProfileTurn) *fixtureRoute {
+func (f *fixture) selected(t *testing.T, turn capability.ProfileTurn) *fixtureRoute {
 	t.Helper()
 	if _, err := f.service.Select(context.Background(), f.command(turn)); err != nil {
 		t.Fatal(err)

@@ -5,20 +5,19 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestAdmitAllowsOnlyTheSelectedAdmission(t *testing.T) {
-	selected := port.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn"}
+	selected := task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn"}
 	s := New(selected)
-	other := []func(*port.CurrentBinding){
-		func(b *port.CurrentBinding) { b.OwnerID = "other" },
-		func(b *port.CurrentBinding) { b.SessionID = "other" },
-		func(b *port.CurrentBinding) { b.TaskID = "other" },
-		func(b *port.CurrentBinding) { b.TaskEpoch++ },
-		func(b *port.CurrentBinding) { b.ParticipantID = "other" },
-		func(b *port.CurrentBinding) { b.TurnID = "other" },
+	other := []func(*task.CurrentBinding){
+		func(b *task.CurrentBinding) { b.OwnerID = "other" },
+		func(b *task.CurrentBinding) { b.SessionID = "other" },
+		func(b *task.CurrentBinding) { b.TaskID = "other" },
+		func(b *task.CurrentBinding) { b.TaskEpoch++ },
+		func(b *task.CurrentBinding) { b.ParticipantID = "other" },
+		func(b *task.CurrentBinding) { b.TurnID = "other" },
 	}
 	for _, active := range []bool{false, true} {
 		current := selected

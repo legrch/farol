@@ -17,7 +17,8 @@ import (
 	claudeclient "github.com/legrch/farol/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/admission"
 	"github.com/legrch/farol/modules/task/contracts/control"
@@ -43,21 +44,21 @@ func claudeOf(in TaskRuntimeInputs) *ClaudeTaskInputs { return in.Claude.(*Claud
 
 // taskRuntime composes over a labelled CPU provider double, where NewTaskRuntime
 // would select the concrete one.
-func taskRuntime(in TaskRuntimeInputs, provider port.Provider) (*TaskRuntime, error) {
+func taskRuntime(in TaskRuntimeInputs, provider clientport.Provider) (*TaskRuntime, error) {
 	return delegation.Compose(delegation.Composition{Route: in.Route, Binding: in.Binding, Authority: in.Authority, Delivery: in.Delivery, Provider: provider, Fingerprint: intent.Fingerprint, Progress: progress.NewProgress})
 }
 
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type taskRuntimeTestMemory struct {
 	mu                      sync.Mutex
-	snapshot                *port.Snapshot
-	ops                     map[string]port.Operation
+	snapshot                *repo.Snapshot
+	ops                     map[string]repo.Operation
 	failFinish              bool
 	eventPublicationUnknown bool
 	unreadable              atomic.Bool
 }
 
-func (j *taskRuntimeTestMemory) Lookup(_ context.Context, id string) (*port.Operation, error) {
+func (j *taskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repo.Operation, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.unreadable.Load() {
@@ -69,7 +70,7 @@ func (j *taskRuntimeTestMemory) Lookup(_ context.Context, id string) (*port.Oper
 	}
 	return &out, nil
 }
-func (j *taskRuntimeTestMemory) Read(_ context.Context, id string) (*port.Snapshot, error) {
+func (j *taskRuntimeTestMemory) Read(_ context.Context, id string) (*repo.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.unreadable.Load() {
@@ -84,26 +85,26 @@ func (j *taskRuntimeTestMemory) Read(_ context.Context, id string) (*port.Snapsh
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *taskRuntimeTestMemory) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*port.Admission, error) {
+func (j *taskRuntimeTestMemory) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if op, ok := j.ops[i.OperationID]; ok {
-		return &port.Admission{Operation: op, Snapshot: *j.snapshot}, nil
+		return &repo.Admission{Operation: op, Snapshot: *j.snapshot}, nil
 	}
 	if j.snapshot == nil {
 		if i.Action != task.Create || revision != 0 {
 			return nil, task.ErrState
 		}
-		j.snapshot = &port.Snapshot{Task: prepared}
+		j.snapshot = &repo.Snapshot{Task: prepared}
 	} else if i.Action == task.Create || j.snapshot.Revision != revision || j.snapshot.Pending != "" {
 		return nil, task.ErrConflict
 	}
 	j.snapshot.Task = prepared
 	j.snapshot.Pending = i.OperationID
 	j.snapshot.Revision++
-	op := port.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 	j.ops[i.OperationID] = op
-	return &port.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
+	return &repo.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
 }
 func (j *taskRuntimeTestMemory) Progress(_ context.Context, id string, taskRuntimeTestRef task.Reference) error {
 	j.mu.Lock()
@@ -134,7 +135,7 @@ func (j *taskRuntimeTestMemory) Finish(_ context.Context, id string, r task.Rece
 	j.snapshot.Revision++
 	return nil
 }
-func (j *taskRuntimeTestMemory) Observe(_ context.Context, before port.Snapshot, next task.Task) error {
+func (j *taskRuntimeTestMemory) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if *j.snapshot != before || before.Pending != "" || before.Task.Reference != next.Reference {
@@ -152,7 +153,7 @@ func (j *taskRuntimeTestMemory) Observe(_ context.Context, before port.Snapshot,
 }
 func (j *taskRuntimeTestMemory) Fenced() bool     { return j.unreadable.Load() }
 func (j *taskRuntimeTestMemory) Unreadable() bool { return j.unreadable.Load() }
-func (j *taskRuntimeTestMemory) Invalidate(_ context.Context, before port.Snapshot) error {
+func (j *taskRuntimeTestMemory) Invalidate(_ context.Context, before repo.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if *j.snapshot != before {
@@ -169,7 +170,7 @@ type taskRuntimeTestAuthority struct {
 	resolveErr, errorRead error
 }
 
-func (a *taskRuntimeTestAuthority) Resolve(_ context.Context, q port.Selection) (task.Binding, error) {
+func (a *taskRuntimeTestAuthority) Resolve(_ context.Context, q task.Selection) (task.Binding, error) {
 	a.resolves++
 	if a.resolveErr != nil {
 		return task.Binding{}, a.resolveErr
@@ -211,7 +212,7 @@ type taskRuntimeTestBoundary struct {
 	steps                    []taskRuntimeTestStep
 	effects, reads, supports int
 	admission                *admission.Contract
-	observed                 port.Observation
+	observed                 clientport.Observation
 }
 
 func (p *taskRuntimeTestBoundary) Supports(_ context.Context, b task.Binding) (task.Capabilities, error) {
@@ -221,7 +222,7 @@ func (p *taskRuntimeTestBoundary) Supports(_ context.Context, b task.Binding) (t
 	}
 	return p.caps, nil
 }
-func (p *taskRuntimeTestBoundary) Dispatch(c context.Context, d port.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (p *taskRuntimeTestBoundary) Dispatch(c context.Context, d clientport.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
 	p.t.Helper()
 	if p.effects >= len(p.steps) {
 		p.t.Fatal("unexpected extra provider effect")
@@ -255,7 +256,7 @@ func (p *taskRuntimeTestBoundary) Dispatch(c context.Context, d port.Dispatch, r
 	}
 	return task.Receipt{State: task.Known, Reference: want.reference, Lifecycle: want.lifecycle, CancelRequested: want.cancel}, nil
 }
-func (p *taskRuntimeTestBoundary) Observe(_ context.Context, b task.Binding, r task.Reference) (port.Observation, error) {
+func (p *taskRuntimeTestBoundary) Observe(_ context.Context, b task.Binding, r task.Reference) (clientport.Observation, error) {
 	p.reads++
 	if b != p.binding || len(p.steps) == 0 || r != p.steps[p.effects-1].reference {
 		p.t.Fatal("observation substituted model/session/turn")
@@ -308,20 +309,20 @@ func taskRuntimeTestRef(p task.Provider, turn, op string) task.Reference {
 func taskRuntimeTestNewFixture(t *testing.T, p task.Provider) *taskRuntimeTestFixture {
 	t.Helper()
 	b := task.Binding{Provider: p, ProfileID: "profile", HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected-alias", Model: "selected-runtime-model", Effort: "high", ConfigDigest: "config-A"}
-	j := &taskRuntimeTestMemory{ops: map[string]port.Operation{}}
+	j := &taskRuntimeTestMemory{ops: map[string]repo.Operation{}}
 	owner, err := taskrepo.New(j, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
 	initial := taskRuntimeTestRef(p, "turn-1", "create-1")
-	f := &taskRuntimeTestFixture{t: t, journal: j, taskRuntimeTestAuthority: &taskRuntimeTestAuthority{binding: b}, owner: owner, provider: &taskRuntimeTestBoundary{t: t, binding: b, caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude}, steps: []taskRuntimeTestStep{{action: task.Create, operation: "create-1", message: "initial", reference: initial, lifecycle: task.Running}}, observed: port.Observation{Reference: initial, Lifecycle: task.Completed, Result: "retained result"}}}
+	f := &taskRuntimeTestFixture{t: t, journal: j, taskRuntimeTestAuthority: &taskRuntimeTestAuthority{binding: b}, owner: owner, provider: &taskRuntimeTestBoundary{t: t, binding: b, caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude}, steps: []taskRuntimeTestStep{{action: task.Create, operation: "create-1", message: "initial", reference: initial, lifecycle: task.Running}}, observed: clientport.Observation{Reference: initial, Lifecycle: task.Completed, Result: "retained result"}}}
 	f.delivery = &taskRuntimeTestDeliveryBoundary{t: t, reference: initial}
 	f.selectRoute(1)
 	return f
 }
 func (f *taskRuntimeTestFixture) selectRoute(epoch uint64) {
 	f.t.Helper()
-	route, err := f.owner.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: "farol-turn-" + strconv.FormatUint(epoch, 10)})
+	route, err := f.owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: "farol-turn-" + strconv.FormatUint(epoch, 10)})
 	if err != nil {
 		f.t.Fatal(err)
 	}

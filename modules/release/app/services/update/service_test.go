@@ -2,12 +2,11 @@ package update
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // This runtime is a policy double. It supplies no GitHub, filesystem, helper,
@@ -15,12 +14,12 @@ import (
 type runtimeFixture struct {
 	mu        sync.Mutex
 	calls     []string
-	reconcile func(context.Context) (*port.Restored, error)
-	discover  func(context.Context) (*port.Discovery, error)
-	download  func(context.Context) (*port.Archive, error)
-	retain    func(port.Archive) error
-	apply     func(context.Context, port.Archive) (*port.Handoff, error)
-	restore   func(context.Context, port.Action) (*port.Handoff, error)
+	reconcile func(context.Context) (*client.Restored, error)
+	discover  func(context.Context) (*client.Discovery, error)
+	download  func(context.Context) (*client.Archive, error)
+	retain    func(client.Archive) error
+	apply     func(context.Context, client.Archive) (*client.Handoff, error)
+	restore   func(context.Context, client.Action) (*client.Handoff, error)
 	cancel    func()
 }
 
@@ -43,21 +42,21 @@ func (f *runtimeFixture) count(call string) int {
 	}
 	return n
 }
-func (f *runtimeFixture) Reconcile(ctx context.Context) (*port.Restored, error) {
+func (f *runtimeFixture) Reconcile(ctx context.Context) (*client.Restored, error) {
 	f.record("reconcile")
 	if f.reconcile != nil {
 		return f.reconcile(ctx)
 	}
-	return &port.Restored{}, nil
+	return &client.Restored{}, nil
 }
-func (f *runtimeFixture) Discover(ctx context.Context) (*port.Discovery, error) {
+func (f *runtimeFixture) Discover(ctx context.Context) (*client.Discovery, error) {
 	f.record("discover")
 	if f.discover != nil {
 		return f.discover(ctx)
 	}
-	return &port.Discovery{Available: true}, nil
+	return &client.Discovery{Available: true}, nil
 }
-func (f *runtimeFixture) Download(ctx context.Context) (*port.Archive, error) {
+func (f *runtimeFixture) Download(ctx context.Context) (*client.Archive, error) {
 	f.record("download")
 	if f.download != nil {
 		return f.download(ctx)
@@ -65,22 +64,22 @@ func (f *runtimeFixture) Download(ctx context.Context) (*port.Archive, error) {
 	a := staged()
 	return &a, nil
 }
-func (f *runtimeFixture) Retain(a port.Archive) error {
+func (f *runtimeFixture) Retain(a client.Archive) error {
 	f.record("retain")
 	if f.retain != nil {
 		return f.retain(a)
 	}
 	return nil
 }
-func (f *runtimeFixture) Apply(ctx context.Context, a port.Archive) (*port.Handoff, error) {
+func (f *runtimeFixture) Apply(ctx context.Context, a client.Archive) (*client.Handoff, error) {
 	f.record("apply")
 	if f.apply != nil {
 		return f.apply(ctx, a)
 	}
-	return &port.Handoff{Decision: port.Accepted}, nil
+	return &client.Handoff{Decision: client.DecisionAccepted}, nil
 }
-func (f *runtimeFixture) Restore(ctx context.Context, a port.Action) (*port.Handoff, error) {
-	if a == port.Recover {
+func (f *runtimeFixture) Restore(ctx context.Context, a client.Action) (*client.Handoff, error) {
+	if a == client.ActionRecover {
 		f.record("recover")
 	} else {
 		f.record("rollback")
@@ -88,7 +87,7 @@ func (f *runtimeFixture) Restore(ctx context.Context, a port.Action) (*port.Hand
 	if f.restore != nil {
 		return f.restore(ctx, a)
 	}
-	return &port.Handoff{Decision: port.Accepted}, nil
+	return &client.Handoff{Decision: client.DecisionAccepted}, nil
 }
 func (f *runtimeFixture) CancelPending() {
 	f.record("cancel")
@@ -100,8 +99,8 @@ func (f *runtimeFixture) CancelPending() {
 type clockFixture struct{ now int64 }
 
 func (f *clockFixture) NowMilliseconds() int64 { return f.now }
-func staged() port.Archive {
-	return port.Archive{Handle: "private-retained-archive", Version: "0.1.9-owner.beta.1", BuildID: strings.Repeat("b", 64), SHA256: strings.Repeat("a", 64)}
+func staged() client.Archive {
+	return client.Archive{Handle: "private-retained-archive", Version: "0.1.9-owner.beta.1", BuildID: strings.Repeat("b", 64), SHA256: strings.Repeat("a", 64)}
 }
 func fixture() (*Service, *runtimeFixture, *clockFixture) {
 	r := &runtimeFixture{}

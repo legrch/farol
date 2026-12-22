@@ -2,8 +2,7 @@ package update
 
 import (
 	"context"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -54,15 +53,15 @@ func (s *Service) handoff(ctx context.Context, action release.Action) {
 	if !s.begin(func() bool { var started bool; a, started = s.state.BeginHandoff(action); return started }) {
 		return
 	}
-	var h *port.Handoff
+	var h *client.Handoff
 	var err error
 	if action == release.Apply {
 		h, err = s.runtime.Apply(ctx, archivePort(a))
 	} else {
 		if action == release.Recover {
-			h, err = s.runtime.Restore(ctx, port.Recover)
+			h, err = s.runtime.Restore(ctx, client.ActionRecover)
 		} else {
-			h, err = s.runtime.Restore(ctx, port.Rollback)
+			h, err = s.runtime.Restore(ctx, client.ActionRollback)
 		}
 	}
 	decision, code := release.Unknown, "UPDATE_HANDOFF_UNKNOWN"
@@ -73,9 +72,9 @@ func (s *Service) handoff(ctx context.Context, action release.Action) {
 			code = h.Code
 		}
 		switch h.Decision {
-		case port.Accepted:
+		case client.DecisionAccepted:
 			decision = release.Accepted
-		case port.Blocked:
+		case client.DecisionBlocked:
 			if validCode(h.Code) {
 				decision = release.Blocked
 			}

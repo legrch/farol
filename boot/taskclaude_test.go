@@ -20,7 +20,8 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 	claude "github.com/legrch/farol/modules/task/infra/clients/claude"
@@ -360,7 +361,7 @@ type ClaudeProcessInputs struct {
 	Output       func(context.Context, task.Reference, string) error
 }
 
-func (h ClaudeProcessInputs) Provider(selected claude.Selection, operation string, route port.SelectedJournal) (port.Provider, error) {
+func (h ClaudeProcessInputs) Provider(selected claude.Selection, operation string, route repo.SelectedJournal) (client.Provider, error) {
 	return NewClaudeHost(h.Issuer, h.Preparer, h.Reservations, h.Clock, h.Recheck, h.Output).Provider(selected, operation, route)
 }
 
@@ -372,9 +373,9 @@ func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {
 	return concrete, err
 }
 
-func taskClaudeDispatch(f *taskClaudeFixture) port.Dispatch {
+func taskClaudeDispatch(f *taskClaudeFixture) client.Dispatch {
 	q := claudeOf(f.inputs).Selection
-	return port.Dispatch{Message: "initial", Intent: task.Intent{OperationID: "create-1", TaskID: q.Scope.TaskID, Digest: "digest", Action: task.Create, Binding: q.Binding, Admission: q.Scope}}
+	return client.Dispatch{Message: "initial", Intent: task.Intent{OperationID: "create-1", TaskID: q.Scope.TaskID, Digest: "digest", Action: task.Create, Binding: q.Binding, Admission: q.Scope}}
 }
 func taskClaudeProgress(task.Reference) error { return nil }
 
@@ -581,7 +582,7 @@ func TestTaskClaudeHostRefusesInOrder(t *testing.T) {
 		host      ClaudeProcessInputs
 		selection claude.Selection
 		operation string
-		route     port.SelectedJournal
+		route     repo.SelectedJournal
 		code      string
 	}{
 		"nothing":                 {ClaudeProcessInputs{}, unparsed, "", nil, "TASK_RUNTIME_RESERVATION_UNAVAILABLE"},

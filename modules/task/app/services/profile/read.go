@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -22,7 +24,7 @@ type slot struct {
 // this lifetime's own owner and backend.
 type ClaimCommand struct {
 	Published bool
-	Source    port.ProfileSource
+	Source    clientport.ProfileSource
 }
 
 type ClaimResult struct{ Reader any }
@@ -136,21 +138,21 @@ type Reads struct {
 	Published bool
 	// Open opens the lifetime and returns the claim over a scratch. It answers
 	// no lifetime when none was opened.
-	Open func() (*Service, func(port.SelectedScratch) ClaimCommand, error)
+	Open func() (*Service, func(store.SelectedScratch) ClaimCommand, error)
 	// Port shapes the reader a claim hands back.
-	Port     func(any) port.SelectedReader
+	Port     func(any) clientport.SelectedReader
 	lifetime *Service
-	claim    func(port.SelectedScratch) ClaimCommand
+	claim    func(store.SelectedScratch) ClaimCommand
 }
 
 var (
-	_ port.SelectedProfiles = (*Reads)(nil)
-	_ port.SelectedSource   = (*Reads)(nil)
+	_ capability.SelectedProfiles = (*Reads)(nil)
+	_ capability.SelectedSource   = (*Reads)(nil)
 )
 
 // OpenSelected opens nothing without a publication. A lifetime returned beside
 // an error is still retained, so the caller closes it.
-func (r *Reads) OpenSelected(context.Context) (port.SelectedSource, error) {
+func (r *Reads) OpenSelected(context.Context) (capability.SelectedSource, error) {
 	if !r.Published {
 		return nil, task.ErrUnavailable
 	}
@@ -164,13 +166,13 @@ func (r *Reads) OpenSelected(context.Context) (port.SelectedSource, error) {
 
 // Select claims the lifetime's one read over this scratch and says whether a
 // refusal preceded any provider client attempt.
-func (r *Reads) Select(ctx context.Context, root port.SelectedScratch) (port.SelectedSelection, error) {
+func (r *Reads) Select(ctx context.Context, root store.SelectedScratch) (capability.SelectedSelection, error) {
 	claimed, err := r.lifetime.Claim(ctx, r.claim(root))
 	var reader any
 	if claimed != nil {
 		reader = claimed.Reader
 	}
-	selected := port.SelectedSelection{Reader: r.Port(reader)}
+	selected := capability.SelectedSelection{Reader: r.Port(reader)}
 	claim, _ := r.lifetime.Unattempted(ctx, UnattemptedQuery{Selected: reader != nil, Failure: err})
 	selected.Unattempted = claim.Unattempted
 	return selected, err

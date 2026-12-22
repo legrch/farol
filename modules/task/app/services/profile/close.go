@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -36,8 +37,8 @@ func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, erro
 		}
 	}
 	s.d.Closed.Store(true)
-	routes := append([]port.SelectedJournal(nil), s.routes...)
-	clients := make([]port.ProfileClient, 0, len(s.clients))
+	routes := append([]repo.SelectedJournal(nil), s.routes...)
+	clients := make([]clientport.ProfileClient, 0, len(s.clients))
 	for client := range s.clients {
 		clients = append(clients, client)
 	}

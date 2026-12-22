@@ -3,11 +3,10 @@ package process
 import (
 	"context"
 	"errors"
+	release "github.com/legrch/farol/modules/release/domain"
 	"os/exec"
 	"path/filepath"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // VerifyExecutableSignatures checks the two signed executables in the accepted
@@ -15,7 +14,7 @@ import (
 // identity check. The caller retains the slot, lease and original deadline.
 func VerifyExecutableSignatures(ctx context.Context, until time.Time, slot string) error {
 	if ctx == nil || until.IsZero() || slot == "" || !filepath.IsAbs(slot) {
-		return &port.HelperRecoveryFailure{Code: "launch_signature_unknown", Phase: "refused", Internal: true, Uncertain: true}
+		return &release.HelperRecoveryFailure{Code: "launch_signature_unknown", Phase: "refused", Internal: true, Uncertain: true}
 	}
 	checks := [][]string{
 		{"--verify", "--strict", filepath.Join(slot, "Contents/Resources/app/farol-backend")},
@@ -23,7 +22,7 @@ func VerifyExecutableSignatures(ctx context.Context, until time.Time, slot strin
 	}
 	for _, args := range checks {
 		if err := ctx.Err(); err != nil || !time.Now().Before(until) {
-			return &port.HelperRecoveryFailure{Code: "launch_signature_unknown", Phase: "refused", Uncertain: true, Cause: errors.Join(err, context.DeadlineExceeded)}
+			return &release.HelperRecoveryFailure{Code: "launch_signature_unknown", Phase: "refused", Uncertain: true, Cause: errors.Join(err, context.DeadlineExceeded)}
 		}
 		bounded, cancel := context.WithDeadline(ctx, until)
 		cmd := exec.CommandContext(bounded, "/usr/bin/codesign", args...)
@@ -37,9 +36,9 @@ func VerifyExecutableSignatures(ctx context.Context, until time.Time, slot strin
 		if err != nil || late != nil || cmd.ProcessState == nil || !cmd.ProcessState.Exited() || !stdout.complete() || !stderr.complete() {
 			var exit *exec.ExitError
 			if errors.As(err, &exit) && late == nil && stdout.complete() && stderr.complete() {
-				return &port.HelperRecoveryFailure{Code: "launch_signature_refused", Phase: "refused", Cause: err}
+				return &release.HelperRecoveryFailure{Code: "launch_signature_refused", Phase: "refused", Cause: err}
 			}
-			return &port.HelperRecoveryFailure{Code: "launch_signature_unknown", Phase: "refused", Uncertain: true, Cause: errors.Join(err, late)}
+			return &release.HelperRecoveryFailure{Code: "launch_signature_unknown", Phase: "refused", Uncertain: true, Cause: errors.Join(err, late)}
 		}
 	}
 	return nil

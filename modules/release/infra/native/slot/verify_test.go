@@ -3,21 +3,20 @@ package slot
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/store"
+	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"golang.org/x/sys/unix"
 )
 
 func verificationFixture(t *testing.T) (fixtureDir, *Verifier) {
 	t.Helper()
 	f := setup(t)
-	decision(t, f, context.Background(), port.SlotBindingConfirmed)
+	decision(t, f, context.Background(), store.SlotBindingConfirmed)
 	var st unix.Stat_t
 	if err := unix.Fstat(int(f.fd.Fd()), &st); err != nil {
 		t.Fatal(err)

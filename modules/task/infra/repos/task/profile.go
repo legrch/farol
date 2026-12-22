@@ -1,15 +1,18 @@
 package task
 
-import "github.com/legrch/farol/modules/task/app/port"
+import (
+	"github.com/legrch/farol/modules/task/app/ports/repo"
+	taskdomain "github.com/legrch/farol/modules/task/domain/task"
+)
 
 // Profile adapts one qualified Task journal to the profile lifetime. Retire
 // releases it; a nil Retire leaves nothing to release.
 type Profile struct {
-	Journal port.AdmissionJournal
+	Journal repo.AdmissionJournal
 	Retire  func() error
 }
 
-func (p *Profile) Owner(taskID string) (port.ProfileOwner, error) {
+func (p *Profile) Owner(taskID string) (repo.ProfileOwner, error) {
 	owner, err := New(p.Journal, taskID)
 	if err != nil {
 		return nil, err
@@ -29,7 +32,7 @@ func (p *Profile) Close() error {
 // profileOwner is comparable, so its identity is that of the original Owner.
 type profileOwner struct{ owner *Owner }
 
-func (o profileOwner) Select(b port.CurrentBinding) (port.SelectedJournal, error) {
+func (o profileOwner) Select(b taskdomain.CurrentBinding) (repo.SelectedJournal, error) {
 	route, err := o.owner.Select(b)
 	if err != nil {
 		return nil, err
@@ -38,7 +41,7 @@ func (o profileOwner) Select(b port.CurrentBinding) (port.SelectedJournal, error
 }
 
 // ProfileRoute returns the concrete original behind a retained route.
-func ProfileRoute(route port.SelectedJournal) *Route {
+func ProfileRoute(route repo.SelectedJournal) *Route {
 	original, _ := route.(*Route)
 	return original
 }

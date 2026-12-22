@@ -6,7 +6,7 @@ import (
 
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/task/app/port"
+	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -28,7 +28,7 @@ func TestChatsProjectsTheRetainedTurnAndDefersItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	chat, err := chats("handle")
-	want := port.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+	want := peerport.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
 	if err != nil || chat.Binding != want || admissions != 0 {
 		t.Fatal("lookup composed the owner", chat.Binding, err)
 	}
@@ -83,7 +83,7 @@ func TestEntriesKeepTheConversationObjectAndEveryBindingField(t *testing.T) {
 		}
 		return Entry{}, missing
 	})
-	want := port.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+	want := peerport.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
 	got, err := entries("live")
 	if err != nil || got.ID != "live" || got.Binding != want || got.Conversation != any(live) {
 		t.Fatal(got, err)
@@ -91,7 +91,7 @@ func TestEntriesKeepTheConversationObjectAndEveryBindingField(t *testing.T) {
 	if got, err = entries("idle"); err != nil || got.Conversation != nil {
 		t.Fatal("absent conversation read as present", got, err)
 	}
-	if got, err = entries("other"); err != missing || got != (port.WorkflowChat{}) {
+	if got, err = entries("other"); err != missing || got != (peerport.WorkflowChat{}) {
 		t.Fatal(got, err)
 	}
 }

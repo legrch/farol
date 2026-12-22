@@ -6,7 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -20,12 +21,12 @@ type fixtureSource struct {
 	fence                                func(context.Context) error
 }
 
-func (s *fixtureSource) Seal(context.Context) (port.ProfileSeal, error) {
+func (s *fixtureSource) Seal(context.Context) (clientport.ProfileSeal, error) {
 	s.f.log("seal")
 	if s.sealErr != nil {
-		return port.ProfileSeal{}, s.sealErr
+		return clientport.ProfileSeal{}, s.sealErr
 	}
-	return port.ProfileSeal{Selection: s.selection, Source: "source", Snapshot: s.snapshot, Selected: "selected",
+	return clientport.ProfileSeal{Selection: s.selection, Source: "source", Snapshot: s.snapshot, Selected: "selected",
 		Authority: func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error) {
 			s.f.log("authority")
 			s.fence = fence
@@ -34,7 +35,7 @@ func (s *fixtureSource) Seal(context.Context) (port.ProfileSeal, error) {
 			}
 			return func(context.Context, task.Binding) error { s.f.log("check"); return s.check }, nil
 		},
-		Reader: func(_ port.ProfileClient, grant func(context.Context, task.Binding) error) (any, error) {
+		Reader: func(_ clientport.ProfileClient, grant func(context.Context, task.Binding) error) (any, error) {
 			s.f.held()
 			s.calls++
 			s.grant = grant
@@ -126,18 +127,20 @@ func TestClaimFailureStaysAndOwnsItsClient(t *testing.T) {
 		clients int
 	}{
 		"unknown-factory": {func(f *fixture, _ *fixtureSource) {
-			f.open = func(client port.ProfileClient) (port.ProfileClient, error) { return client, task.ErrUnknown }
+			f.open = func(client clientport.ProfileClient) (clientport.ProfileClient, error) {
+				return client, task.ErrUnknown
+			}
 		}, task.ErrUnknown, 1},
 		"failed-factory": {func(f *fixture, _ *fixtureSource) {
-			f.open = func(client port.ProfileClient) (port.ProfileClient, error) { return client, broken }
+			f.open = func(client clientport.ProfileClient) (clientport.ProfileClient, error) { return client, broken }
 		}, task.ErrUnavailable, 1},
 		"absent": {func(f *fixture, _ *fixtureSource) {
-			f.open = func(port.ProfileClient) (port.ProfileClient, error) { return nil, nil }
+			f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return nil, nil }
 		}, task.ErrUnavailable, 0},
 		"reader": {func(_ *fixture, s *fixtureSource) { s.reader = broken }, task.ErrUnavailable, 1},
 		"crossed": {func(f *fixture, _ *fixtureSource) {
 			f.selected(f.t, f.turn())
-			f.open = func(port.ProfileClient) (port.ProfileClient, error) { return f.opened[0], nil }
+			f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
 		}, task.ErrUnavailable, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -196,7 +199,7 @@ func TestUnattemptedNeedsAnUnavailableRefusalOverAnUnclaimedLifetime(t *testing.
 	}
 	claimed, source := claimFixture(t)
 	source.reader = errors.New("broken")
-	claimed.open = func(port.ProfileClient) (port.ProfileClient, error) { return nil, nil }
+	claimed.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return nil, nil }
 	if _, err := claimed.service.Claim(ctx, ClaimCommand{Published: true, Source: source}); err != task.ErrUnavailable || ask(claimed.service, refused) {
 		t.Fatal("claimed slot reported no attempt", err)
 	}
@@ -213,7 +216,7 @@ func TestUnattemptedNeedsAnUnavailableRefusalOverAnUnclaimedLifetime(t *testing.
 
 type fixtureReader struct{}
 
-func (fixtureReader) ReadSelected(context.Context, bool) (*port.SelectedThread, error) {
+func (fixtureReader) ReadSelected(context.Context, bool) (*clientport.SelectedThread, error) {
 	return nil, nil
 }
 
@@ -221,14 +224,14 @@ func readsFixture(t *testing.T, published bool) (*fixture, *fixtureSource, *Read
 	t.Helper()
 	f, source := claimFixture(t)
 	reads := &Reads{Published: published,
-		Open: func() (*Service, func(port.SelectedScratch) ClaimCommand, error) {
+		Open: func() (*Service, func(store.SelectedScratch) ClaimCommand, error) {
 			f.log("open")
-			return f.service, func(root port.SelectedScratch) ClaimCommand {
+			return f.service, func(root store.SelectedScratch) ClaimCommand {
 				f.log("claim " + root.Path)
 				return ClaimCommand{Published: true, Source: source}
 			}, nil
 		},
-		Port: func(claimed any) port.SelectedReader {
+		Port: func(claimed any) clientport.SelectedReader {
 			if claimed == nil {
 				return nil
 			}
@@ -246,12 +249,12 @@ func TestReadsOpenNothingWithoutAPublication(t *testing.T) {
 	}
 	broken := errors.New("broken")
 	reads.Published = true
-	reads.Open = func() (*Service, func(port.SelectedScratch) ClaimCommand, error) { return nil, nil, broken }
+	reads.Open = func() (*Service, func(store.SelectedScratch) ClaimCommand, error) { return nil, nil, broken }
 	if source, err := reads.OpenSelected(ctx); source != nil || err != broken {
 		t.Fatal("absent lifetime was retained", source, err)
 	}
 	// A lifetime returned beside an error is retained so that it gets closed.
-	reads.Open = func() (*Service, func(port.SelectedScratch) ClaimCommand, error) { return f.service, nil, broken }
+	reads.Open = func() (*Service, func(store.SelectedScratch) ClaimCommand, error) { return f.service, nil, broken }
 	source, err := reads.OpenSelected(ctx)
 	if source == nil || err != broken {
 		t.Fatal("opened lifetime was dropped", source, err)
@@ -269,7 +272,7 @@ func TestReadsClaimOneReadOverTheSelectedScratch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		out, err := opened.Select(ctx, port.SelectedScratch{Path: "/scratch"})
+		out, err := opened.Select(ctx, store.SelectedScratch{Path: "/scratch"})
 		if err != nil || out.Reader == nil || out.Unattempted {
 			t.Fatal(out, err)
 		}
@@ -302,7 +305,7 @@ func TestReadsSayWhetherAClientWasAttempted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := opened.Select(ctx, port.SelectedScratch{})
+			out, err := opened.Select(ctx, store.SelectedScratch{})
 			if err != c.want || out.Reader != nil || out.Unattempted != c.unattempted {
 				t.Fatal(out, err)
 			}

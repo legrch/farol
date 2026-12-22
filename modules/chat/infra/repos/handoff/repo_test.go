@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -951,4 +952,24 @@ func retired(s *lifecycle.Service, ctx context.Context) (repoport.CleanRetiremen
 		return nil, err
 	}
 	return out.Retirement, nil
+}
+
+// The stored record of each stage: ACK, terminal and consumption appear as null
+// until reached, and a retained turn keeps every witness.
+func TestHandoffRecordGoldenBytes(t *testing.T) {
+	const captured, consumed = `{"Version":1,"Stage":"ORIGIN_CAPTURED","Origin":"LIVE_OWNER_CALLBACK","Publication":{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","BuildID":"build","HostLifetimeID":"host-1","ChildLaunchID":"child-1","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"HandoffID":"handoff-1","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"Receipt":{"Write":{"Scope":{"ProfileID":"profile","BackendGeneration":"generation-1"},"Root":{"Device":1,"Inode":3,"OwnerUID":501},"PreviousRevision":0,"Revision":1,"Turns":[]},"PublicationDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"ACK":null,"Terminal":null,"Consumption":null}`, `{"Version":1,"Stage":"SUCCESSOR_CONSUMED","Origin":"LIVE_OWNER_CALLBACK","Publication":{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","BuildID":"build","HostLifetimeID":"host-1","ChildLaunchID":"child-1","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"HandoffID":"handoff-1","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"Receipt":{"Write":{"Scope":{"ProfileID":"profile","BackendGeneration":"generation-1"},"Root":{"Device":1,"Inode":3,"OwnerUID":501},"PreviousRevision":3,"Revision":4,"Turns":[{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":1,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":1},"Snapshot":{"Identity":{"ProfileID":"profile","OwnerID":"owner","SessionID":"session","TaskID":"task","TurnID":"turn","OperationID":"operation","Generation":1},"Phase":"cancelled","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":true,"Result":{"ID":"result","Outcome":"cancelled","Code":"NOT_DISPATCHED"},"DeliveryAcknowledged":true,"LifecycleSettled":true},"AcknowledgedRevision":3,"SettledRevision":0,"ReleasedRevision":0,"Quiescence":{"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"ResultID":"","Sequence":0,"Confirmed":false},"Disposal":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"ResultID":"","Confirmed":false}}]},"PublicationDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"ACK":{"Publication":{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","BuildID":"build","HostLifetimeID":"host-1","ChildLaunchID":"child-1","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"HandoffID":"handoff-1","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}},"Terminal":{"Publication":{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","BuildID":"build","HostLifetimeID":"host-1","ChildLaunchID":"child-1","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"HandoffID":"handoff-1","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"KnownACKDigest":[178,212,88,29,76,68,20,221,219,92,111,131,7,255,215,244,11,233,149,11,78,165,232,174,158,164,125,115,179,141,120,143],"Kind":"NORMAL_EXIT","StopMode":"GRACEFUL_STOP","ExitCode":0,"Signal":""},"Consumption":{"PreviousHostDrainConfirmed":true,"Next":{"ProfileID":"profile","BackendGeneration":"generation-2"},"NextBinding":{"ProfileID":"profile","BackendGeneration":"generation-2","BuildID":"build","HostLifetimeID":"host-2","ChildLaunchID":"child-2","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"AttemptID":"attempt-2"}}`
+	last := nextRecord(t, nextRecord(t, nextRecord(t, cancelledRecordFixture())))
+	for name, tc := range map[string]struct {
+		value port.HandoffRecord
+		want  string
+	}{"RecordCaptured": {recordFixture(), captured}, "RecordConsumed": {last, consumed}} {
+		got, err := encode(tc.value)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("changed bytes: %s %s %v", name, got, err)
+		}
+		read, err := decode([]byte(tc.want))
+		if err != nil || !reflect.DeepEqual(read, tc.value) {
+			t.Error(name, "record written today no longer reads", err)
+		}
+	}
 }

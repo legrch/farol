@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
@@ -334,7 +334,7 @@ func TestExactCancelSnapshotCASRejectsCompletionAndSuccessor(t *testing.T) {
 	winner, j, a, p, d := setup(task.Codex)
 	create(t, winner, task.Codex)
 	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: p.caps, receipt: p.receipt}, entered: make(chan struct{}), release: make(chan struct{})}
-	loser := newService(j, a, map[task.Provider]port.Provider{task.Codex: blocked}, d)
+	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked}, d)
 	done := make(chan error, 1)
 	go func() {
 		_, err := loser.CancelExact(ctx, CancelExactCommand{"old-cancel", "task-1", "create-1", reference(task.Codex, "turn-1")})
@@ -365,7 +365,7 @@ func TestExactDeliverySnapshotCASRejectsFreshOwnerSuccessor(t *testing.T) {
 	create(t, winner, task.Codex)
 	complete(t, winner)
 	barrier := &deliveryAdmissionBarrier{SelectedJournal: old, entered: make(chan struct{}), release: make(chan struct{})}
-	loser, err := NewOwned(barrier, a, map[task.Provider]port.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+	loser, err := NewOwned(barrier, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +403,7 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 					_, j, base, p, d := setup(task.Codex)
 					a := &parentWindowAuthority{fakeAuthority: base, parent: request(task.Codex).Parent}
 					_, route := ownerRoute(t, j)
-					winner, err := NewOwned(route, a, map[task.Provider]port.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+					winner, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -427,7 +427,7 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 						}
 					}
 					barrier := &deliveryAdmissionBarrier{SelectedJournal: route, entered: make(chan struct{}), release: make(chan struct{})}
-					loser, err := NewOwned(barrier, a, map[task.Provider]port.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+					loser, err := NewOwned(barrier, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -489,7 +489,7 @@ func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T
 				a := &parentWindowAuthority{fakeAuthority: authority, parent: request(task.Codex).Parent}
 				j := &parentWindowJournal{fakeJournal: base}
 				_, route := ownerRoute(t, j)
-				s, err := NewOwned(route, a, map[task.Provider]port.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+				s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -551,7 +551,7 @@ func TestExactGuardRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 			a := &parentWindowAuthority{fakeAuthority: authority, parent: request(task.Codex).Parent}
 			j := &parentWindowJournal{fakeJournal: base}
 			_, route := ownerRoute(t, j)
-			s, err := NewOwned(route, a, map[task.Provider]port.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+			s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -583,7 +583,7 @@ func TestExactGuardSameOperationRaceCannotAdoptLegacyIntent(t *testing.T) {
 				p.receipt.CancelRequested = true
 			}
 			barrier := &deliveryAdmissionBarrier{SelectedJournal: route, entered: make(chan struct{}), release: make(chan struct{})}
-			loser, err := NewOwned(barrier, a, map[task.Provider]port.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+			loser, err := NewOwned(barrier, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -619,7 +619,7 @@ func TestMessageExactRefusesStaleDispatchBeforeProviderOrPublication(t *testing.
 		t.Run(dispatch, func(t *testing.T) {
 			_, j, a, f, d := setup(task.Codex)
 			p := &exactParentCountingProvider{fakeProvider: f}
-			s := newService(j, a, map[task.Provider]port.Provider{task.Codex: p}, d)
+			s := newService(j, a, map[task.Provider]client.Provider{task.Codex: p}, d)
 			create(t, s, task.Codex)
 			before, _ := j.Read(ctx, "task-1")
 			supports := p.supports
@@ -682,7 +682,7 @@ func TestMessageExactSnapshotCASBlocksCompletionAndNewDispatchWhileWaiting(t *te
 	winner, j, a, f, d := setup(task.Codex)
 	create(t, winner, task.Codex)
 	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: f.caps, receipt: f.receipt}, entered: make(chan struct{}), release: make(chan struct{})}
-	loser := newService(j, a, map[task.Provider]port.Provider{task.Codex: blocked}, d)
+	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked}, d)
 	done := make(chan error, 1)
 	go func() {
 		_, err := loser.MessageExact(ctx, MessageExactCommand{"stale-steer", "task-1", "adjust", "create-1"})

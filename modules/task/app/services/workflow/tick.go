@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	capabilityport "github.com/legrch/farol/modules/task/app/ports/capability"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
 
@@ -14,11 +14,11 @@ import (
 type TickCommand struct {
 	Plan   wf.Plan
 	Budget wf.Budget
-	Mode   port.WorkflowMode
+	Mode   capabilityport.WorkflowMode
 }
 
 // TickResult is the progress report of one finite round.
-type TickResult struct{ Report port.WorkflowReport }
+type TickResult struct{ Report capabilityport.WorkflowReport }
 
 // Tick performs one finite scheduling round. There are no goroutines, waits,
 // timers, retries, persistence maps or automatic parent delivery in this service.
@@ -29,8 +29,8 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 	if err != nil {
 		return nil, err
 	}
-	if mode != port.WorkflowReconnect && mode != port.WorkflowAdmitNew || budget.Slots < 0 {
-		return nil, port.ErrWorkflowInvalid
+	if mode != capabilityport.WorkflowReconnect && mode != capabilityport.WorkflowAdmitNew || budget.Slots < 0 {
+		return nil, wf.ErrWorkflowInvalid
 	}
 	// Capture only recognized capabilities, before any port can mutate caller data.
 	available := make(map[wf.Capability]bool, 5)
@@ -54,7 +54,7 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 		ready = nil
 	}
 	started := []string{}
-	if mode == port.WorkflowAdmitNew {
+	if mode == capabilityport.WorkflowAdmitNew {
 		for _, id := range ready {
 			if ctx.Err() != nil || remaining <= 0 {
 				break
@@ -89,14 +89,14 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 				continue
 			}
 			called := false
-			var r port.WorkflowRecord
+			var r capabilityport.WorkflowRecord
 			err = s.admission.Do(ctx, p.Parent, step.TaskID, func() error {
 				if called {
-					return port.ErrWorkflowState
+					return wf.ErrWorkflowState
 				}
 				called = true
 				var effectErr error
-				r, effectErr = s.tasks.Create(ctx, port.WorkflowLaunch{TaskID: step.TaskID, OperationID: step.OperationID, Message: message, Selection: selection, Parent: p.Parent})
+				r, effectErr = s.tasks.Create(ctx, capabilityport.WorkflowLaunch{TaskID: step.TaskID, OperationID: step.OperationID, Message: message, Selection: selection, Parent: p.Parent})
 				return effectErr
 			})
 			if !called {

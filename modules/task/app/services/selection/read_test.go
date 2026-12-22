@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -100,12 +100,12 @@ func TestReadOpeningFailureIsStickyAndOriginalsAreRetained(t *testing.T) {
 func TestReadReturnsTheReaderAnswerUnchanged(t *testing.T) {
 	f := newFixture(t)
 	failure := errors.New("reader refusal")
-	f.source.reader = readerFunc(func(context.Context, bool) (*port.SelectedThread, error) { return nil, failure })
+	f.source.reader = readerFunc(func(context.Context, bool) (*client.SelectedThread, error) { return nil, failure })
 	if out, err := f.read(context.Background()); out != nil || err != failure {
 		t.Fatal("reader failure was replaced", out, err)
 	}
 	g := newFixture(t)
-	g.source.reader = readerFunc(func(context.Context, bool) (*port.SelectedThread, error) { return nil, nil })
+	g.source.reader = readerFunc(func(context.Context, bool) (*client.SelectedThread, error) { return nil, nil })
 	if out, err := g.read(context.Background()); out != nil || err != nil {
 		t.Fatal("an empty answer became data or a refusal", out, err)
 	}
@@ -121,7 +121,7 @@ func TestReadNeverDisclosesAfterCancellation(t *testing.T) {
 			closed := make(chan error, 1)
 			f := newFixture(t)
 			f.service = New(parent, dependencies(f.directory, f.profiles))
-			f.source.reader = readerFunc(func(context.Context, bool) (*port.SelectedThread, error) {
+			f.source.reader = readerFunc(func(context.Context, bool) (*client.SelectedThread, error) {
 				switch kind {
 				case "caller":
 					cancel()
@@ -132,7 +132,7 @@ func TestReadNeverDisclosesAfterCancellation(t *testing.T) {
 					<-f.service.lifetime.Done()
 				}
 				// A provider that ignores cancellation and completes late.
-				return &port.SelectedThread{Text: "late"}, nil
+				return &client.SelectedThread{Text: "late"}, nil
 			})
 			out, err := f.read(ctx)
 			refused(t, out, err, task.ErrUnavailable)
@@ -165,9 +165,9 @@ func TestReadClosingFenceCoversTheFinalDisclosureDecision(t *testing.T) {
 	var held []bool
 	consulted := 0
 	f := newFixture(t)
-	f.source.reader = readerFunc(func(context.Context, bool) (*port.SelectedThread, error) {
+	f.source.reader = readerFunc(func(context.Context, bool) (*client.SelectedThread, error) {
 		consulted = len(held)
-		return &port.SelectedThread{Text: "disclosed"}, nil
+		return &client.SelectedThread{Text: "disclosed"}, nil
 	})
 	f.service.lifetime = fenceProbe{context.Background(), f.service.gate.(*sync.Mutex), &held}
 	out, err := f.read(context.Background())

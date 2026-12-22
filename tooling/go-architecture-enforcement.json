@@ -153,7 +153,16 @@
       "task",
       "transport"
     ],
-    "GO_PORT_SHAPE": ["boot", "cmd", "command", "gen", "pkg", "transport"],
+    "GO_PORT_SHAPE": [
+      "boot",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
     "GO_PORT_IMPORT": [
       "boot",
       "chat",
@@ -314,12 +323,12 @@
     },
     {
       "code": "GO_APP_FORMAT",
-      "file": "modules/release/app/port/desktop.go",
+      "file": "modules/release/app/ports/client/desktop.go",
       "detail": "Struct tag with a json: key"
     },
     {
       "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/port/task.go",
+      "file": "modules/task/app/ports/repo/task.go",
       "detail": "Struct tag with a json: key"
     },
     {
@@ -414,22 +423,12 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/codexreadlaunch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/computer_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/computeractivation_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/computerapproval_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -770,11 +769,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/preservedprofileobservationnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/productionauditfilter_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -1359,16 +1353,6 @@
     },
     {
       "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/admission/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/control/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/control/contract.go",
       "detail": "github.com/legrch/farol/modules/task/app/services/task"
     },
@@ -1380,7 +1364,7 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/policy/catalogue.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
+      "detail": "github.com/legrch/farol/modules/task/app/ports/client"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1395,7 +1379,7 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/reservation/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
+      "detail": "github.com/legrch/farol/modules/task/app/ports/repo"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1410,7 +1394,7 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/thread/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/port"
+      "detail": "github.com/legrch/farol/modules/task/app/ports/client"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -2064,46 +2048,6 @@
     },
     {
       "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/execution/service.go",
-      "detail": "switch err.Error() in Bind"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/relaunch.go",
-      "detail": "err.Error() == \"helper_protocol_size\" in Service.BuildRelaunchArguments"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/service.go",
-      "detail": "err.Error() == \"helper_protocol_input\" in Service.ValidateContinuation"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/service.go",
-      "detail": "err.Error() == \"helper_protocol_size\" in Service.BuildHandoff"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/service.go",
-      "detail": "err.Error() == \"helper_protocol_size\" in Service.ValidateContinuation"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/service.go",
-      "detail": "switch err.Error() in Bind"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/slot.go",
-      "detail": "err.Error() == \"helper_protocol_size\" in Service.BuildSlotBinding"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/recovery/service.go",
-      "detail": "switch err.Error() in Bind"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
       "file": "modules/release/infra/native/lock/failure.go",
       "detail": "f.Error() != in Failure.UpdaterRefusal"
     },
@@ -2300,111 +2244,6 @@
     {
       "code": "GO_PORT_SHAPE",
       "file": "modules/computer/app/port/selftest_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/journal.go",
-      "detail": "Function JournalCode.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/probe.go",
-      "detail": "Function ProcessProbeFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/recovery.go",
-      "detail": "Function HelperRecoveryFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/recovery.go",
-      "detail": "Function HelperRecoveryFailure.Kind"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/recovery.go",
-      "detail": "Function HelperRecoveryFailure.Unwrap"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/recovery_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/update.go",
-      "detail": "Function Failure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterBound"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterFail"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterFailure.Uncertain"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterFailure.Unwrap"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterJoin"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterLogCode"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function updaterUnknown"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/claude.go",
-      "detail": "Function ClaudeProcessFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/claude.go",
-      "detail": "Function ClaudeProcessFailure.Unwrap"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/claude_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/settings.go",
-      "detail": "Function TaskSettingsNumber.MarshalJSON"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/task/app/port/settings_test.go",
       "detail": "Test file in a port package"
     },
     {

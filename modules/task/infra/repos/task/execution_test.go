@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
@@ -73,21 +74,21 @@ func (s *blockingEventStore) RecordEvent(ctx context.Context, e task.ExecutionEv
 	<-s.release
 	return s.Filesystem.RecordEvent(ctx, e)
 }
-func executionOwner(t *testing.T, store port.AdmissionJournal) (*Owner, *Route, *tasksvc.Service) {
+func executionOwner(t *testing.T, store repo.AdmissionJournal) (*Owner, *Route, *tasksvc.Service) {
 	t.Helper()
 	o, err := New(store, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := o.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
+	r, err := o.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, map[task.Provider]port.Provider{task.Codex: filesystemProvider{filesystemReference(task.Codex, "create")}}, nil, intent.Fingerprint, providerclient.NewProgress)
+	s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, map[task.Provider]client.Provider{task.Codex: filesystemProvider{filesystemReference(task.Codex, "create")}}, nil, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
+	_, err = s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 				t.Fatal("metadata changed admission")
 			}
 			var active bool
-			err = route.WithCurrent(filesystemCtx, func(b *port.CurrentBinding) error { active = b != nil; return nil })
+			err = route.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { active = b != nil; return nil })
 			if !fence && (err != nil || !active) || fence && (err == nil || active) {
 				t.Fatal("incorrect projection", active, err)
 			}
@@ -157,7 +158,7 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	if _, err := current.Lookup(filesystemCtx, "create"); !errors.Is(err, task.ErrIdentity) {
 		t.Fatal("old dispatch became current", err)
 	}
-	if err := current.WithCurrent(filesystemCtx, func(b *port.CurrentBinding) error {
+	if err := current.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error {
 		if b != nil {
 			t.Fatal("read activated newer epoch")
 		}

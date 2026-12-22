@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	check "github.com/legrch/farol/modules/computer/domain/connector"
@@ -240,5 +241,36 @@ func TestConnectionCheckUpgradeAbsorbsPredecessorJournalWithoutWritingIt(t *test
 	}
 	if err := predecessorAccepts(f.root, testBinding); err != nil {
 		t.Fatal("0.5.24 would refuse to open the Store:", err)
+	}
+}
+
+// The complete stored connection-check documents: the predecessor's schema 1
+// and this build's history, with and without an absorbed predecessor digest.
+func TestConnectionCheckDocumentGoldenBytes(t *testing.T) {
+	const legacy, history, absorbed = `{"schema":1,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","entries":[{"request":{"operationId":"00000000-0000-4000-8000-000000000001","fingerprint":"5d347fd948b66308f502c3f65c8f7e12ff1c5cf8c760bcdfb188ae1ec7b8b618","profileId":"disposable-profile","ownerId":"owner","computerId":"computer"},"phase":"verified","scope":{"mode":"status","scopeDigest":"5f161c9149882e0e10124bc5dd5c11f0fbe8ec452edd52bcec76b01e9252cb33","buildId":"44575cf5b28512d75644bf54a517dcef304ff809fd511747621b4d64f19aac66","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"1","computerGeneration":"1","tunnelId":"tunnel","appName":"Farol Dev","workspaceId":"work","challengeDigest":"2dd00bd77e0222ced882665481a9c1d9f907309d16e05ed007a1ea63928477a9","attachmentDigest":"c1cda26362828b69266512052b97cb3729e3b052e4ade47c0a1e3383defe73c7","checkId":"00000000-0000-4000-8000-000000001001","model":"temporary-instant","promptDigest":"1008c2763fa2a2a2be6a5aaeb2085c590b1035a9f08eb7cf8dd870ef6b192a4a","documentDigest":"43cc23fa52b87b4cc1d02b5b114154151d6adddb17c9fddc06b027fa99e24008"},"receipt":{"checkId":"00000000-0000-4000-8000-000000001001","kind":"status","digest":"6f32860910ca0fb2a20c7fda143666b09dbf8db5238195c90a586fb542ff0cad"}},{"request":{"operationId":"00000000-0000-4000-8000-000000000002","fingerprint":"5d347fd948b66308f502c3f65c8f7e12ff1c5cf8c760bcdfb188ae1ec7b8b618","profileId":"disposable-profile","ownerId":"owner","computerId":"computer"},"phase":"dispatch_intent","scope":{"mode":"status","scopeDigest":"5f161c9149882e0e10124bc5dd5c11f0fbe8ec452edd52bcec76b01e9252cb33","buildId":"44575cf5b28512d75644bf54a517dcef304ff809fd511747621b4d64f19aac66","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"1","computerGeneration":"1","tunnelId":"tunnel","appName":"Farol Dev","workspaceId":"work","challengeDigest":"2dd00bd77e0222ced882665481a9c1d9f907309d16e05ed007a1ea63928477a9","attachmentDigest":"c1cda26362828b69266512052b97cb3729e3b052e4ade47c0a1e3383defe73c7","checkId":"00000000-0000-4000-8000-000000001002","model":"temporary-instant","promptDigest":"1008c2763fa2a2a2be6a5aaeb2085c590b1035a9f08eb7cf8dd870ef6b192a4a","documentDigest":"43cc23fa52b87b4cc1d02b5b114154151d6adddb17c9fddc06b027fa99e24008"}}]}` + "\n", `{"schema":2,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","legacyDigest":"","entries":[{"request":{"operationId":"00000000-0000-4000-8000-000000000001","fingerprint":"5d347fd948b66308f502c3f65c8f7e12ff1c5cf8c760bcdfb188ae1ec7b8b618","profileId":"disposable-profile","ownerId":"owner","computerId":"computer"},"phase":"verified","scope":{"mode":"status","scopeDigest":"5f161c9149882e0e10124bc5dd5c11f0fbe8ec452edd52bcec76b01e9252cb33","buildId":"44575cf5b28512d75644bf54a517dcef304ff809fd511747621b4d64f19aac66","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"1","computerGeneration":"1","tunnelId":"tunnel","appName":"Farol Dev","workspaceId":"work","challengeDigest":"2dd00bd77e0222ced882665481a9c1d9f907309d16e05ed007a1ea63928477a9","attachmentDigest":"c1cda26362828b69266512052b97cb3729e3b052e4ade47c0a1e3383defe73c7","checkId":"00000000-0000-4000-8000-000000001001","model":"temporary-instant","promptDigest":"1008c2763fa2a2a2be6a5aaeb2085c590b1035a9f08eb7cf8dd870ef6b192a4a","documentDigest":"43cc23fa52b87b4cc1d02b5b114154151d6adddb17c9fddc06b027fa99e24008"},"receipt":{"checkId":"00000000-0000-4000-8000-000000001001","kind":"status","digest":"6f32860910ca0fb2a20c7fda143666b09dbf8db5238195c90a586fb542ff0cad"}},{"request":{"operationId":"00000000-0000-4000-8000-000000000002","fingerprint":"5d347fd948b66308f502c3f65c8f7e12ff1c5cf8c760bcdfb188ae1ec7b8b618","profileId":"disposable-profile","ownerId":"owner","computerId":"computer"},"phase":"dispatch_intent","scope":{"mode":"status","scopeDigest":"5f161c9149882e0e10124bc5dd5c11f0fbe8ec452edd52bcec76b01e9252cb33","buildId":"44575cf5b28512d75644bf54a517dcef304ff809fd511747621b4d64f19aac66","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"1","computerGeneration":"1","tunnelId":"tunnel","appName":"Farol Dev","workspaceId":"work","challengeDigest":"2dd00bd77e0222ced882665481a9c1d9f907309d16e05ed007a1ea63928477a9","attachmentDigest":"c1cda26362828b69266512052b97cb3729e3b052e4ade47c0a1e3383defe73c7","checkId":"00000000-0000-4000-8000-000000001002","model":"temporary-instant","promptDigest":"1008c2763fa2a2a2be6a5aaeb2085c590b1035a9f08eb7cf8dd870ef6b192a4a","documentDigest":"43cc23fa52b87b4cc1d02b5b114154151d6adddb17c9fddc06b027fa99e24008"}}]}` + "\n", `{"schema":2,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","legacyDigest":"c49fea7425fa7f8699897a97c159c6690267d9003bb78c53fafa8fc15c325d84","entries":[{"request":{"operationId":"00000000-0000-4000-8000-000000000001","fingerprint":"5d347fd948b66308f502c3f65c8f7e12ff1c5cf8c760bcdfb188ae1ec7b8b618","profileId":"disposable-profile","ownerId":"owner","computerId":"computer"},"phase":"verified","scope":{"mode":"status","scopeDigest":"5f161c9149882e0e10124bc5dd5c11f0fbe8ec452edd52bcec76b01e9252cb33","buildId":"44575cf5b28512d75644bf54a517dcef304ff809fd511747621b4d64f19aac66","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"1","computerGeneration":"1","tunnelId":"tunnel","appName":"Farol Dev","workspaceId":"work","challengeDigest":"2dd00bd77e0222ced882665481a9c1d9f907309d16e05ed007a1ea63928477a9","attachmentDigest":"c1cda26362828b69266512052b97cb3729e3b052e4ade47c0a1e3383defe73c7","checkId":"00000000-0000-4000-8000-000000001001","model":"temporary-instant","promptDigest":"1008c2763fa2a2a2be6a5aaeb2085c590b1035a9f08eb7cf8dd870ef6b192a4a","documentDigest":"43cc23fa52b87b4cc1d02b5b114154151d6adddb17c9fddc06b027fa99e24008"},"receipt":{"checkId":"00000000-0000-4000-8000-000000001001","kind":"status","digest":"6f32860910ca0fb2a20c7fda143666b09dbf8db5238195c90a586fb542ff0cad"}},{"request":{"operationId":"00000000-0000-4000-8000-000000000002","fingerprint":"5d347fd948b66308f502c3f65c8f7e12ff1c5cf8c760bcdfb188ae1ec7b8b618","profileId":"disposable-profile","ownerId":"owner","computerId":"computer"},"phase":"dispatch_intent","scope":{"mode":"status","scopeDigest":"5f161c9149882e0e10124bc5dd5c11f0fbe8ec452edd52bcec76b01e9252cb33","buildId":"44575cf5b28512d75644bf54a517dcef304ff809fd511747621b4d64f19aac66","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"1","computerGeneration":"1","tunnelId":"tunnel","appName":"Farol Dev","workspaceId":"work","challengeDigest":"2dd00bd77e0222ced882665481a9c1d9f907309d16e05ed007a1ea63928477a9","attachmentDigest":"c1cda26362828b69266512052b97cb3729e3b052e4ade47c0a1e3383defe73c7","checkId":"00000000-0000-4000-8000-000000001002","model":"temporary-instant","promptDigest":"1008c2763fa2a2a2be6a5aaeb2085c590b1035a9f08eb7cf8dd870ef6b192a4a","documentDigest":"43cc23fa52b87b4cc1d02b5b114154151d6adddb17c9fddc06b027fa99e24008"}}]}` + "\n"
+	value := check.Journal{Entries: []check.Entry{verifiedEntry(1), intentEntry(2)}}
+	got, err := encodeConnectionChecks(testBinding, value)
+	if err != nil || string(got) != legacy {
+		t.Errorf("changed bytes: DocLegacy %q %v", got, err)
+	}
+	read, err := decodeConnectionChecks(testBinding, []byte(legacy))
+	if err != nil || !reflect.DeepEqual(read, value) {
+		t.Fatal("predecessor document no longer decodes", err)
+	}
+	if again, err := encodeConnectionChecks(testBinding, read); err != nil || string(again) != legacy {
+		t.Fatal("changed bytes on rewrite", err)
+	}
+	for name, tc := range map[string]struct{ digest, want string }{"DocHistory": {"", history}, "DocAbsorbed": {checkHash("legacy"), absorbed}} {
+		got, err := encodeConnectionCheckHistory(testBinding, value, tc.digest)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("changed bytes: %s %q %v", name, got, err)
+		}
+		read, digest, err := decodeConnectionCheckHistory(testBinding, []byte(tc.want))
+		if err != nil || digest != tc.digest || !reflect.DeepEqual(read, value) {
+			t.Fatal(name, "stored history no longer decodes", err)
+		}
+		if again, err := encodeConnectionCheckHistory(testBinding, read, digest); err != nil || string(again) != tc.want {
+			t.Fatal(name, "changed bytes on rewrite", err)
+		}
 	}
 }

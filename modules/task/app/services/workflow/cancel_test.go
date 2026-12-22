@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	app "github.com/legrch/farol/modules/task/app/services/workflow"
 	task "github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
@@ -16,7 +17,7 @@ import (
 
 func TestCompositionCancellationACKIsNotTerminalAndNotResent(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	r, err := cancelOf(f.workflow, testContext, f.plan)
 	if err != nil {
 		t.Fatal(err)
@@ -35,30 +36,30 @@ func TestCompositionCancellationACKIsNotTerminalAndNotResent(t *testing.T) {
 		t.Fatal("cancel request repeated")
 	}
 	f.provider.settle("task-a", "create-a", task.Interrupted, "")
-	if row := progress(t, f.tick(1, port.WorkflowReconnect), "a"); row.State != wf.Cancelled || !row.CancelRequested || row.Accepted {
+	if row := progress(t, f.tick(1, capability.WorkflowReconnect), "a"); row.State != wf.Cancelled || !row.CancelRequested || row.Accepted {
 		t.Fatalf("terminal cancel: %+v", row)
 	}
 }
 
 func TestCompositionAuditStaleCancellationCannotAffectActiveFollowup(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	if _, err := cancelOf(f.workflow, testContext, f.plan); err != nil {
 		t.Fatal(err)
 	}
 	f.provider.settle("task-a", "create-a", task.Interrupted, "")
-	if row := progress(t, f.tick(1, port.WorkflowReconnect), "a"); row.State != wf.Cancelled || !row.CancelRequested {
+	if row := progress(t, f.tick(1, capability.WorkflowReconnect), "a"); row.State != wf.Cancelled || !row.CancelRequested {
 		t.Fatalf("original cancellation: %+v", row)
 	}
 	// Explicit workflow delivery delegates this terminal interruption to the
 	// actual Task owner before the supported continuation; it accepts no output.
 	delivery, err := deliverOf(f.workflow, testContext, f.plan)
-	if err != nil || progress(t, delivery, "a").Delivery != port.WorkflowDeliveryAcknowledged || progress(t, delivery, "a").Accepted {
+	if err != nil || progress(t, delivery, "a").Delivery != capability.WorkflowDeliveryAcknowledged || progress(t, delivery, "a").Accepted {
 		t.Fatalf("terminal delivery: %+v %v", delivery, err)
 	}
 	f.selectFollowup("task-a", "continue-a", 2)
-	followup, err := followOf(f.workflow, testContext, f.plan, "a", port.WorkflowFollowup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit next turn"})
-	if err != nil || followup.Outcome != wf.Running || followup.State != port.WorkflowKnown {
+	followup, err := followOf(f.workflow, testContext, f.plan, "a", capability.WorkflowFollowup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit next turn"})
+	if err != nil || followup.Outcome != wf.Running || followup.State != capability.WorkflowKnown {
 		t.Fatalf("new dispatch: %+v %v", followup, err)
 	}
 	before, err := f.journal.Read(testContext, "task-a")
@@ -74,7 +75,7 @@ func TestCompositionAuditStaleCancellationCannotAffectActiveFollowup(t *testing.
 		t.Fatal(err)
 	}
 	for range 2 {
-		if _, err := f.tasks.Cancel(testContext, port.WorkflowTarget{TaskID: "task-a", OperationID: "cancel-a", ExpectedDispatchID: "create-a", Reference: old.Reference}); !errors.Is(err, port.ErrWorkflowIdentity) {
+		if _, err := f.tasks.Cancel(testContext, capability.WorkflowTarget{TaskID: "task-a", OperationID: "cancel-a", ExpectedDispatchID: "create-a", Reference: old.Reference}); !errors.Is(err, wf.ErrWorkflowIdentity) {
 			t.Fatalf("stale target accepted: %v", err)
 		}
 		if _, err := cancelOf(f.workflow, testContext, f.plan); err != nil {
@@ -89,27 +90,27 @@ func TestCompositionAuditStaleCancellationCannotAffectActiveFollowup(t *testing.
 		t.Fatalf("stale cancellation changed active followup: before=%+v after=%+v dispatches=%d/%d", before, after, count, len(f.provider.dispatches))
 	}
 	retained, err := f.tasks.Read(testContext, "task-a", "cancel-a")
-	if err != nil || retained.State != port.WorkflowKnown || retained.Reference != old.Reference {
+	if err != nil || retained.State != capability.WorkflowKnown || retained.Reference != old.Reference {
 		t.Fatalf("original cancellation evidence changed: %+v %v", retained, err)
 	}
 }
 
 func TestCompositionLostCancellationACKIsUnknownNotRequestedOrTerminal(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	f.provider.lostDispatchACK["task-a"] = true
 	r, err := cancelOf(f.workflow, testContext, f.plan)
 	if err != nil {
 		t.Fatal(err)
 	}
 	row := progress(t, r, "a")
-	if row.CancelRequested || row.Cancellation != port.WorkflowCancellationUnknown || row.State == wf.Cancelled {
+	if row.CancelRequested || row.Cancellation != capability.WorkflowCancellationUnknown || row.State == wf.Cancelled {
 		t.Fatalf("lost cancel ACK promoted: %+v", row)
 	}
 	f.reopen()
 	for range 2 {
 		r, err = cancelOf(f.workflow, testContext, f.plan)
-		if err != nil || progress(t, r, "a").Cancellation != port.WorkflowCancellationUnknown {
+		if err != nil || progress(t, r, "a").Cancellation != capability.WorkflowCancellationUnknown {
 			t.Fatalf("reconstructed cancellation: %+v %v", r, err)
 		}
 	}
@@ -124,7 +125,7 @@ func TestTraceCancellationRestartCombinations(t *testing.T) {
 			t.Run(first+"-first/"+boundary, func(t *testing.T) {
 				owner := newTracePlanOwner(t)
 				f, second := traceSettledSibling(t, owner, first)
-				if r := f.tick(1, port.WorkflowAdmitNew); !reflect.DeepEqual(r.Started, []string{second}) {
+				if r := f.tick(1, capability.WorkflowAdmitNew); !reflect.DeepEqual(r.Started, []string{second}) {
 					t.Fatalf("remaining single slot: %+v", r)
 				}
 				assertTraceSafety(t, f, owner)
@@ -136,18 +137,18 @@ func TestTraceCancellationRestartCombinations(t *testing.T) {
 					t.Fatal(err)
 				}
 				if boundary == "cancelACK" {
-					if progress(t, cancelled, second).Cancellation != port.WorkflowCancellationUnknown {
+					if progress(t, cancelled, second).Cancellation != capability.WorkflowCancellationUnknown {
 						t.Fatalf("lost cancellation ACK fabricated request acknowledgement: %+v", cancelled)
 					}
 				} else {
-					if progress(t, cancelled, second).Cancellation != port.WorkflowCancellationAcknowledged {
+					if progress(t, cancelled, second).Cancellation != capability.WorkflowCancellationAcknowledged {
 						t.Fatalf("known cancellation request: %+v", cancelled)
 					}
 					f.provider.settle("task-"+second, "create-"+second, task.Interrupted, "")
 					if boundary == "interruptedObserveACK" {
 						f.faults.observe = true
 					}
-					observed := f.tick(1, port.WorkflowReconnect)
+					observed := f.tick(1, capability.WorkflowReconnect)
 					if boundary == "interruptedObserveACK" {
 						if progress(t, observed, second).State != wf.Unknown {
 							t.Fatalf("lost interrupted observation ACK: %+v", observed)
@@ -161,7 +162,7 @@ func TestTraceCancellationRestartCombinations(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
-						if progress(t, r, second).Delivery != port.WorkflowDeliveryUnknown {
+						if progress(t, r, second).Delivery != capability.WorkflowDeliveryUnknown {
 							t.Fatalf("lost interrupted parent ACK: %+v", r)
 						}
 						f.delivery.lostACK = false
@@ -170,25 +171,25 @@ func TestTraceCancellationRestartCombinations(t *testing.T) {
 				assertTraceSafety(t, f, owner)
 				reopenTrace(t, f, owner)
 				counts := assertTraceSafety(t, f, owner)
-				r := f.tick(1, port.WorkflowReconnect)
+				r := f.tick(1, capability.WorkflowReconnect)
 				if !progress(t, r, first).Accepted || progress(t, r, second).Accepted || len(r.Started) != 0 {
 					t.Fatalf("cancellation reconstruction lost accepted sibling or supplied dependency: %+v", r)
 				}
 				if boundary == "cancelACK" {
-					if progress(t, r, second).State != wf.Unknown || progress(t, r, second).Cancellation != port.WorkflowCancellationUnknown {
+					if progress(t, r, second).State != wf.Unknown || progress(t, r, second).Cancellation != capability.WorkflowCancellationUnknown {
 						t.Fatalf("unknown cancellation fence lost: %+v", r)
 					}
 					pending, err := f.journal.Read(testContext, "task-"+second)
 					if err != nil || pending.Pending != "cancel-"+second {
 						t.Fatalf("pending original cancel: %+v %v", pending, err)
 					}
-				} else if progress(t, r, second).State != wf.Cancelled || progress(t, r, second).Cancellation != port.WorkflowCancellationAcknowledged {
+				} else if progress(t, r, second).State != wf.Cancelled || progress(t, r, second).Cancellation != capability.WorkflowCancellationAcknowledged {
 					t.Fatalf("retained interrupted dispatch: %+v", r)
 				}
 				if _, err := cancelOf(f.workflow, testContext, f.plan); err != nil {
 					t.Fatal(err)
 				}
-				if next := f.tick(1, port.WorkflowAdmitNew); len(next.Started) != 0 {
+				if next := f.tick(1, capability.WorkflowAdmitNew); len(next.Started) != 0 {
 					t.Fatalf("cancelled/unknown dependency aggregated: %+v", next)
 				}
 				// Only the observation-ACK case has a known, as-yet undelivered
@@ -204,7 +205,7 @@ func TestTraceCancellationRestartCombinations(t *testing.T) {
 					t.Fatalf("unknown cancellation/delivery replayed: before=%+v after=%+v", counts, after)
 				}
 				reopenTrace(t, f, owner)
-				f.tick(1, port.WorkflowReconnect)
+				f.tick(1, capability.WorkflowReconnect)
 				if _, err := cancelOf(f.workflow, testContext, f.plan); err != nil {
 					t.Fatal(err)
 				}
@@ -227,8 +228,8 @@ func traceSettledSibling(t *testing.T, owner tracePlanOwner, first string) (*com
 	}
 	f := newTraceComposition(t, owner)
 	f.composer.blocked[second] = true
-	f.provider.immediate["task-"+first] = port.Observation{Lifecycle: task.Completed, Result: strings.ToUpper(first)}
-	initial := f.tick(1, port.WorkflowAdmitNew)
+	f.provider.immediate["task-"+first] = client.Observation{Lifecycle: task.Completed, Result: strings.ToUpper(first)}
+	initial := f.tick(1, capability.WorkflowAdmitNew)
 	if !reflect.DeepEqual(initial.Started, []string{first}) || !progress(t, initial, first).Accepted {
 		t.Fatalf("first sibling did not retain output: %+v", initial)
 	}
@@ -237,7 +238,7 @@ func traceSettledSibling(t *testing.T, owner tracePlanOwner, first string) (*com
 	if err != nil {
 		t.Fatal(err)
 	}
-	if progress(t, r, first).Delivery != port.WorkflowDeliveryAcknowledged {
+	if progress(t, r, first).Delivery != capability.WorkflowDeliveryAcknowledged {
 		t.Fatalf("first sibling not delivered: %+v", r)
 	}
 	assertTraceSafety(t, f, owner)
@@ -251,7 +252,7 @@ func TestCancelOperationReturnsReportResultAndNoResultForInvalidPlan(t *testing.
 	if err != nil || out == nil || out.Report.WorkflowID != f.plan.ID || len(out.Report.Steps) != 1 {
 		t.Fatalf("Cancel result: %+v, %v", out, err)
 	}
-	if out, err := f.workflow.Cancel(testContext, app.CancelCommand{}); out != nil || !errors.Is(err, port.ErrWorkflowInvalid) {
+	if out, err := f.workflow.Cancel(testContext, app.CancelCommand{}); out != nil || !errors.Is(err, wf.ErrWorkflowInvalid) {
 		t.Fatalf("invalid plan: %+v, %v", out, err)
 	}
 }

@@ -3,6 +3,9 @@ package probe
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/services/wait"
+	release "github.com/legrch/farol/modules/release/domain"
 	"io"
 	"math"
 	"os"
@@ -11,9 +14,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/app/services/wait"
 )
 
 const birth = "Thu Oct 15 12:34:56 2026"
@@ -84,9 +84,9 @@ func completeFixture(stdout, stderr string, code int, absent bool) (*Probe, *fix
 	return newProbe(23456, b), b, c
 }
 
-func requireKind(t *testing.T, err error, want port.ProcessProbeFailureKind) {
+func requireKind(t *testing.T, err error, want release.ProcessProbeFailureKind) {
 	t.Helper()
-	var f *port.ProcessProbeFailure
+	var f *release.ProcessProbeFailure
 	if !errors.As(err, &f) || f.Kind != want {
 		t.Fatalf("failure = %v (%#v), want kind %d", err, f, want)
 	}
@@ -98,15 +98,15 @@ func requireKind(t *testing.T, err error, want port.ProcessProbeFailureKind) {
 func TestConstructorAndClosedInputs(t *testing.T) {
 	for _, pid := range []int{-1, 0, 1} {
 		_, err := New(pid)
-		requireKind(t, err, port.ProcessProbeInput)
+		requireKind(t, err, release.ProcessProbeInput)
 	}
 	if int64(int(math.MaxInt32))+1 <= int64(math.MaxInt) {
 		_, err := New(int(int64(math.MaxInt32) + 1))
-		requireKind(t, err, port.ProcessProbeInput)
+		requireKind(t, err, release.ProcessProbeInput)
 	}
 	if runtime.GOOS != "darwin" {
 		_, err := New(23456)
-		requireKind(t, err, port.ProcessProbeUnknown)
+		requireKind(t, err, release.ProcessProbeUnknown)
 	}
 	var nilProbe *Probe
 	if nilProbe.PID() != 0 {
@@ -114,22 +114,22 @@ func TestConstructorAndClosedInputs(t *testing.T) {
 	}
 	for _, p := range []*Probe{nil, {}} {
 		_, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-		requireKind(t, err, port.ProcessProbeInput)
+		requireKind(t, err, release.ProcessProbeInput)
 	}
 	p, b, _ := completeFixture(birth, "", 0, false)
 	if p.PID() != 23456 {
 		t.Fatal("PID changed")
 	}
 	_, err := p.Observe(nil, time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeInput)
+	requireKind(t, err, release.ProcessProbeInput)
 	_, err = p.Observe(context.Background(), time.Time{})
-	requireKind(t, err, port.ProcessProbeInput)
+	requireKind(t, err, release.ProcessProbeInput)
 	_, err = p.Observe(context.Background(), time.Now().Add(-time.Second))
-	requireKind(t, err, port.ProcessProbeDeadline)
+	requireKind(t, err, release.ProcessProbeDeadline)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = p.Observe(ctx, time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeCanceled)
+	requireKind(t, err, release.ProcessProbeCanceled)
 	if b.prepares.Load() != 0 {
 		t.Fatal("preflight performed IO")
 	}
@@ -140,31 +140,31 @@ func TestCompletedObservations(t *testing.T) {
 		name, stdout, stderr string
 		code                 int
 		absent               bool
-		presence             port.ProcessPresence
+		presence             client.ProcessPresence
 		start                string
 		exists               int32
 	}{
-		{"present0", "  " + birth + "\n", "", 0, false, port.ProcessPresent, birth, 0},
-		{"present1", birth, "", 1, false, port.ProcessPresent, birth, 0},
-		{"absent0", "", "", 0, true, port.ProcessAbsent, "", 1},
-		{"absent1", "", "", 1, true, port.ProcessAbsent, "", 1},
-		{"trimEmpty", "\x1c\t \n\u0085", "", 1, true, port.ProcessAbsent, "", 1},
-		{"stillExists", "", "", 1, false, port.ProcessUnknown, "", 1},
-		{"stderrWhitespace", birth, "\n", 0, false, port.ProcessUnknown, "", 0},
-		{"exit2", "", "", 2, true, port.ProcessUnknown, "", 0},
-		{"signal", "", "", -1, true, port.ProcessUnknown, "", 0},
-		{"multiline", birth + "\nother", "", 0, true, port.ProcessUnknown, "", 0},
-		{"control", "a\x00b", "", 0, true, port.ProcessUnknown, "", 0},
-		{"invalidUTF8", "\xff", "", 0, true, port.ProcessUnknown, "", 0},
-		{"unicodeLine", "a\u2028b", "", 0, true, port.ProcessUnknown, "", 0},
-		{"longBirth", strings.Repeat("a", 129), "", 0, true, port.ProcessUnknown, "", 0},
+		{"present0", "  " + birth + "\n", "", 0, false, client.ProcessPresent, birth, 0},
+		{"present1", birth, "", 1, false, client.ProcessPresent, birth, 0},
+		{"absent0", "", "", 0, true, client.ProcessAbsent, "", 1},
+		{"absent1", "", "", 1, true, client.ProcessAbsent, "", 1},
+		{"trimEmpty", "\x1c\t \n\u0085", "", 1, true, client.ProcessAbsent, "", 1},
+		{"stillExists", "", "", 1, false, client.ProcessUnknown, "", 1},
+		{"stderrWhitespace", birth, "\n", 0, false, client.ProcessUnknown, "", 0},
+		{"exit2", "", "", 2, true, client.ProcessUnknown, "", 0},
+		{"signal", "", "", -1, true, client.ProcessUnknown, "", 0},
+		{"multiline", birth + "\nother", "", 0, true, client.ProcessUnknown, "", 0},
+		{"control", "a\x00b", "", 0, true, client.ProcessUnknown, "", 0},
+		{"invalidUTF8", "\xff", "", 0, true, client.ProcessUnknown, "", 0},
+		{"unicodeLine", "a\u2028b", "", 0, true, client.ProcessUnknown, "", 0},
+		{"longBirth", strings.Repeat("a", 129), "", 0, true, client.ProcessUnknown, "", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, b, c := completeFixture(tt.stdout, tt.stderr, tt.code, tt.absent)
 			got, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-			if tt.presence == port.ProcessUnknown {
-				requireKind(t, err, port.ProcessProbeUnknown)
+			if tt.presence == client.ProcessUnknown {
+				requireKind(t, err, release.ProcessProbeUnknown)
 			} else if err != nil {
 				t.Fatal(err)
 			}
@@ -176,7 +176,7 @@ func TestCompletedObservations(t *testing.T) {
 			}
 			if err != nil {
 				_, again := p.Observe(context.Background(), time.Now().Add(time.Second))
-				requireKind(t, again, port.ProcessProbeUnknown)
+				requireKind(t, again, release.ProcessProbeUnknown)
 				if c.starts.Load() != 1 {
 					t.Fatal("tainted probe retried")
 				}
@@ -202,7 +202,7 @@ func TestMissingActualEOFRefusesEvenWithExitStatus(t *testing.T) {
 				}}
 			}}
 			_, err := newProbe(23456, b).Observe(context.Background(), time.Now().Add(time.Second))
-			requireKind(t, err, port.ProcessProbeCleanupUnknown)
+			requireKind(t, err, release.ProcessProbeCleanupUnknown)
 			if b.exists.Load() != 0 {
 				t.Fatal("missing EOF established absence")
 			}
@@ -215,9 +215,9 @@ func TestStartFailureDoesNotWaitOrRetry(t *testing.T) {
 	b := &fixtureBoundary{build: func(io.Writer, io.Writer) child { return c }}
 	p := newProbe(23456, b)
 	_, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeStartFailure)
+	requireKind(t, err, release.ProcessProbeStartFailure)
 	_, err = p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeStartFailure)
+	requireKind(t, err, release.ProcessProbeStartFailure)
 	if c.starts.Load() != 1 || c.waits.Load() != 0 || c.kills.Load() != 0 {
 		t.Fatal("retried failed Start")
 	}
@@ -233,9 +233,9 @@ func TestUnexpectedWaitErrorRetainsUncertainty(t *testing.T) {
 	}}
 	p := newProbe(23456, b)
 	_, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, err, release.ProcessProbeCleanupUnknown)
 	_, err = p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, err, release.ProcessProbeCleanupUnknown)
 	if b.prepares.Load() != 1 {
 		t.Fatal("unknown Wait retried")
 	}
@@ -256,12 +256,12 @@ func TestWaitWithoutTerminalProofStopsAndRetainsOriginalOwner(t *testing.T) {
 	}}
 	p := newProbe(23456, b)
 	_, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, err, release.ProcessProbeCleanupUnknown)
 	if p.retained == nil || c.kills.Load() != 1 || c.waits.Load() != 1 || b.exists.Load() != 0 {
 		t.Fatal("unknown native Wait lost ownership or retried")
 	}
 	_, err = p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, err, release.ProcessProbeCleanupUnknown)
 	if c.kills.Load() != 1 || c.waits.Load() != 1 {
 		t.Fatal("uncertain cleanup retried")
 	}
@@ -272,7 +272,7 @@ func TestSuccessfulSnapshotsMayObserveAgain(t *testing.T) {
 	until := time.Now().Add(time.Second)
 	for range 2 {
 		got, err := p.Observe(context.Background(), until)
-		if err != nil || got.Presence != port.ProcessPresent || got.Start != birth {
+		if err != nil || got.Presence != client.ProcessPresent || got.Start != birth {
 			t.Fatalf("clean snapshot: %#v %v", got, err)
 		}
 	}

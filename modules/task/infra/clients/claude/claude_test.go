@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -21,8 +21,8 @@ func fixtureSelection() Selection {
 	scope := task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}
 	return Selection{Binding: b, Scope: scope, RuntimeID: "fixture-runtime", AdmissionID: "authority-correlation", SessionID: fixtureSession, ReportedModel: "fixture-model-a", Efforts: []EffortMapping{{"high", "high"}}, ExactResume: true}
 }
-func fixtureDispatch(s Selection) port.Dispatch {
-	return port.Dispatch{Intent: task.Intent{OperationID: "operation", TaskID: "task", Digest: "content-free-digest", Action: task.Create, Binding: s.Binding, Admission: s.Scope}, Message: "bounded fixture"}
+func fixtureDispatch(s Selection) client.Dispatch {
+	return client.Dispatch{Intent: task.Intent{OperationID: "operation", TaskID: "task", Digest: "content-free-digest", Action: task.Create, Binding: s.Binding, Admission: s.Scope}, Message: "bounded fixture"}
 }
 
 type strictFixture struct {

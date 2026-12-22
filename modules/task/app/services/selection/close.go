@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -81,7 +81,7 @@ func (s *Service) cleanup(ctx context.Context, cancel context.CancelFunc) {
 	if source != nil {
 		clientErr = source.Close(ctx)
 	}
-	joined := port.SelectedJoins{OriginalClientExit: clientErr == nil && (source != nil || initialization == nil)}
+	joined := store.SelectedJoins{OriginalClientExit: clientErr == nil && (source != nil || initialization == nil)}
 	select {
 	case <-s.drained:
 		joined.ReadHandlersDrained = true

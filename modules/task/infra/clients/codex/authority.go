@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
@@ -71,7 +70,7 @@ type SelectionAuthorityOptions struct {
 }
 
 // SelectionAuthority supplies only Resolve/Recheck. It deliberately does not
-// implement port.Authority: Root must compose the actual existing Parent peer.
+// implement peer.Authority: Root must compose the actual existing Parent peer.
 // It owns no admission, provider client, journal, lifecycle or retry policy.
 type SelectionAuthority struct {
 	selected AuthoritySnapshot
@@ -186,7 +185,7 @@ func (a *SelectionAuthority) read(ctx context.Context) error {
 // It cannot select another model, invent a default or adopt a newer snapshot.
 // Service.Resolve separately performs the retained Client.Supports catalogue
 // qualification and subsequent Recheck before publishing any resolved response.
-func (a *SelectionAuthority) Resolve(ctx context.Context, req port.Selection) (task.Binding, error) {
+func (a *SelectionAuthority) Resolve(ctx context.Context, req task.Selection) (task.Binding, error) {
 	if err := a.usable(ctx); err != nil {
 		return task.Binding{}, err
 	}

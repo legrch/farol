@@ -39,11 +39,11 @@ func (e *VerificationFailure) Unwrap() error {
 }
 
 // UpdaterUnknown classifies the failure for the release updater: nil and
-// internal failures are unknown (port.UpdaterClassified).
+// internal failures are unknown (updaterdomain.Classified).
 func (e *VerificationFailure) UpdaterUnknown() bool { return e == nil || e.Internal }
 
 // UpdaterRefusal is an inspected refusal whose code is its own canonical
-// text, never slot_binding_internal (port.UpdaterRefusal).
+// text, never slot_binding_internal (updaterdomain.ClassifiedRefusal).
 func (e *VerificationFailure) UpdaterRefusal() (phase, code string, ok bool) {
 	if e == nil || e.Internal || e.Error() != e.Code || e.Code == "slot_binding_internal" {
 		return "", "", false

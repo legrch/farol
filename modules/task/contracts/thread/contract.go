@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -89,7 +89,7 @@ func (c *Contract) Read(ctx context.Context, request Request) (*Response, error)
 	return response(result.Thread), nil
 }
 
-func response(t port.SelectedThread) *Response {
+func response(t client.SelectedThread) *Response {
 	root := func(r task.Root) control.Root {
 		return control.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}

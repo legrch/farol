@@ -3,21 +3,20 @@ package updater
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // unheldAdmission is a writer admission whose scope never acquired the update
 // lock: the journal owner must refuse it.
 type unheldAdmission struct{}
 
-func (unheldAdmission) JournalGate() port.StateGate { return nil }
-func (unheldAdmission) ReverifyJournal(context.Context, release.Operation, port.JournalDirectory) error {
-	return port.JournalUnproven
+func (unheldAdmission) JournalGate() release.StateGate { return nil }
+func (unheldAdmission) ReverifyJournal(context.Context, release.Operation, release.JournalDirectory) error {
+	return release.JournalUnproven
 }
 func (unheldAdmission) JournalUnknown(release.Operation) bool  { return true }
 func (unheldAdmission) RetainJournalUnknown(release.Operation) {}
@@ -35,15 +34,15 @@ func TestInstallationRefusesUnadmittedOwners(t *testing.T) {
 		}
 	}
 	called := false
-	refused("observe", Installation{}.Observe(ctx, port.UpdaterObservation{Files: foreignFiles{}}, func(port.HelperInstallationObservation) error { called = true; return nil }))
-	rejection, err := Installation{}.OpenRejection(ctx, foreignFiles{}, port.JournalDirectory{}, operation, unheldAdmission{}, time.Now().Add(time.Second))
+	refused("observe", Installation{}.Observe(ctx, client.UpdaterObservation{Files: foreignFiles{}}, func(client.HelperInstallationObservation) error { called = true; return nil }))
+	rejection, err := Installation{}.OpenRejection(ctx, foreignFiles{}, release.JournalDirectory{}, operation, unheldAdmission{}, time.Now().Add(time.Second))
 	refused("rejection", err)
-	refused("install", Installation{}.Install(ctx, port.UpdaterConfig{Files: foreignFiles{}}, func(port.UpdaterRuntime) error { called = true; return nil }))
+	refused("install", Installation{}.Install(ctx, client.UpdaterConfig{Files: foreignFiles{}}, func(client.UpdaterRuntime) error { called = true; return nil }))
 	if called || rejection != nil {
 		t.Fatal("an unadmitted owner reached its callback or opened")
 	}
 	repository, err := Installation{}.OpenJournal(ctx, t.TempDir(), operation, unheldAdmission{})
-	if repository != nil || !errors.Is(err, port.JournalInvalid) {
+	if repository != nil || !errors.Is(err, release.JournalInvalid) {
 		t.Fatal("journal without update custody accepted", repository, err)
 	}
 }
