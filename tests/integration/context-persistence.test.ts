@@ -24,14 +24,14 @@ import {
   type CheckpointContent,
   type CheckpointEnvelope,
 } from "../../src/modules/chat/domain/checkpoint";
-import { sweepOrphanTaskContexts } from "../../src/apps/desktop/task-context-cleanup";
+import { sweepOrphanTaskContexts } from "../../apps/desktop/task/cleanup";
 import { CompactContext } from "../../src/modules/chat/app/service/compact-context";
 import type { HostContextReceipt } from "../../src/modules/chat/app/port/host-context-bridge";
 import { PrivateContextStore } from "../../src/modules/chat/infra/repo/private-context-store";
 import {
   CodexContextContinuity,
   type CodexContextSummaryDriver,
-} from "../../src/apps/desktop/codex-context-continuity";
+} from "../../apps/desktop/provider/continuity";
 
 const binding: ContextBinding = {
   ownerId: "owner-preview",

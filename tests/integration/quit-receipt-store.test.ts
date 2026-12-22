@@ -34,7 +34,7 @@ const readActivationObligations: (
 ) => Promise<ActivationObligationsReport> = activationObligations;
 
 // S35-TA-8. `main.ts` claimed this write "earns that the same way
-// `live-task-store.ts` does" and skipped three of the things the store
+// `task/store.ts` does" and skipped three of the things the store
 // actually does: the private-root check, the replaceable-target check and
 // the directory sync after the rename. The claim lived in a comment, and no
 // test could check it, because `main.ts` exports nothing and no test loads
@@ -46,7 +46,7 @@ const readActivationObligations: (
 // fsync after the rename turns NONE red, because an fsync has no observable
 // effect inside the process that calls it — proving it would take a crash
 // between the rename and the next boot. Nothing in this repository tests an
-// fsync for that reason, including `live-task-store.ts`, whose discipline
+// fsync for that reason, including `task/store.ts`, whose discipline
 // this one matches. That guard rests on review, not on an oracle, and a
 // future reader deleting it as redundant would find every test still green.
 

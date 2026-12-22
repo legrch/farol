@@ -104,7 +104,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.codex-launch",
-      desktop + "codex-app-server-process.ts",
+      "apps/desktop/provider/process.ts",
       "launchCodexAppServer.start",
       "spawn",
       "input.executablePath",
@@ -112,7 +112,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.codex-probe",
-      desktop + "codex-host-probe.ts",
+      "apps/desktop/provider/probe.ts",
       "runCodexProbe",
       "execFile",
       "command.executablePath",
@@ -128,7 +128,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.model-process-observation",
-      desktop + "farol-model-host-presence.ts",
+      "apps/desktop/model/presence.ts",
       "psProcessLister",
       "execFile",
       '"/bin/ps"',

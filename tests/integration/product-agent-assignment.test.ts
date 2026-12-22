@@ -15,7 +15,7 @@ import {
   type ProductAgentAssignmentDependencies,
 } from "../../src/apps/desktop/product-agent-assignment";
 import { productAgentApproval } from "../../src/apps/desktop/product-agent-approval";
-import type { ProductAgentInput } from "../../src/apps/desktop/product-agent-store";
+import type { ProductAgentInput } from "../../apps/desktop/task/inputs";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { ProductTaskSchema } from "../../src/modules/chat/contract/product-task";
 

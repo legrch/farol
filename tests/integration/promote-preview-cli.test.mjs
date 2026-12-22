@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
-import { PrivateLiveTaskStore } from "../../src/apps/desktop/live-task-store.ts";
+import { PrivateLiveTaskStore } from "../../apps/desktop/task/store.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { serializeQuitReceipt } from "../../src/apps/desktop/quit-receipt.ts";
 import { writeRunMarker } from "../../src/apps/desktop/run-marker.ts";

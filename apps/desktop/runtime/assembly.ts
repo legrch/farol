@@ -1,4 +1,4 @@
-import { observeLocalRuntime } from "../../../src/apps/desktop/local-runtime-lifetime";
+import { observeLocalRuntime } from "./lifetime";
 import { createPreviewRuntime, type PreviewRuntimePorts } from "./host";
 import { readySchema, type RuntimeReady } from "./ready";
 

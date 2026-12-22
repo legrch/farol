@@ -23,7 +23,7 @@ not proposed shipping capabilities. This inventory adds no provider or storage e
 
 `src/apps/desktop/farol-model-endpoint.ts` is the authenticated loopback Responses
 facade for a client calling Farol. It bounds its inbound body at 1 MiB and relays
-once to the running Route B provider. `src/apps/desktop/codex-chatgpt-provider.ts`
+once to the running Route B provider. `apps/desktop/provider/chatgpt.ts`
 serves that host request through the existing browser conversation route. Its
 `promptFromInput` sends only trailing user messages because the browser already
 holds earlier turns; its 128 Ki-character cap is JavaScript string length, not
@@ -46,7 +46,7 @@ evidence. Those semantics do not qualify new exact scoped grouping. Reuse the
 owner's observations through an explicit validating mapping; do not present a
 text-only or lossy old checkpoint as an exact source snapshot.
 
-`src/apps/desktop/codex-host-compaction.ts` already makes one
+`apps/desktop/provider/checkpoint.ts` already makes one
 `thread/compact/start` request and separately waits for qualified completion
 notifications. Immediate RPC ACK is not completion. Keep its timeout/failed
 result and original operation identity; a portable controlled adapter test does
@@ -63,7 +63,7 @@ independent CONTEXT service with controlled ports.
    exact scoped event IDs, original mandatory/user/tool contents and unresolved
    operation references. Map live lifecycle/result observations and, where
    applicable, stored raw host sources in
-   `src/apps/desktop/codex-context-continuity.ts`. Refuse missing originals,
+   `apps/desktop/provider/continuity.ts`. Refuse missing originals,
    non-atomic text-only history and ambiguous cross-turn/account tool joins as
    complete sources. Do not expand completed-only handoff history to silently
    include UNKNOWN operations or confer disclosure authority.

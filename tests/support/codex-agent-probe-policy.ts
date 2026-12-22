@@ -1,4 +1,4 @@
-import { CodexNativeToolRegistry } from "../../src/apps/desktop/codex-native-tool-registry";
+import { CodexNativeToolRegistry } from "../../apps/desktop/provider/registry";
 
 // TEST ONLY. This plan does not change the product's tool grants or launch
 // policy. It distinguishes the host's catalogue from the two exact calls a

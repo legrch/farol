@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { modelCatalogue } from "../../src/apps/desktop/codex-chatgpt-provider";
-import { ROUTE_B_MODEL } from "../../src/apps/desktop/route-b-runtime";
+import { modelCatalogue } from "../../apps/desktop/provider/chatgpt";
+import { ROUTE_B_MODEL } from "../../apps/desktop/runtime/route";
 import { ProductConfigurationEvidenceSchema } from "../../src/pkg/product-settings/contract";
 
 describe("the single new-task ChatGPT identity", () => {

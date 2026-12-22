@@ -22,12 +22,12 @@ import {
   stageChatGptAttachments,
   verifyStagedChatGptAttachments,
 } from "../../../src/apps/desktop/chatgpt/staging";
-import { runCodexChatGptHostRoute } from "../../../src/apps/desktop/codex-chatgpt-host-route";
+import { runCodexChatGptHostRoute } from "../provider/route";
 import { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
-import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
+import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
-import { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-workspace-probe";
-import { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
+import { CodexAgentWorkspaceProbe } from "../task/probe";
+import { launchCodexAppServer } from "../provider/process";
 import { configurationAdmission } from "./admission";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
@@ -40,9 +40,9 @@ import {
   previewFarolModelProviderSelection,
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
-} from "../../../src/apps/desktop/farol-model-config-block";
-import { runRouteBHostCheck } from "../../../src/apps/desktop/route-b-host-check";
-import { ROUTE_B_MODEL } from "../../../src/apps/desktop/route-b-runtime";
+} from "../model/block";
+import { runRouteBHostCheck } from "../runtime/check";
+import { ROUTE_B_MODEL } from "../runtime/route";
 import { computerConnectorAdmission } from "../../../src/apps/desktop/summary-fence-recovery";
 import { writeSupportExport } from "../../../src/apps/desktop/support-export";
 import { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   startCodexChatGptProvider,
   type CodexChatGptProviderRuntime,
-} from "../../src/apps/desktop/codex-chatgpt-provider";
+} from "../../apps/desktop/provider/chatgpt";
 
 // Execute the real provider request handler with deterministic stream pressure.
 // No socket is created: this is unit evidence, not the blocked HTTP/native gate.

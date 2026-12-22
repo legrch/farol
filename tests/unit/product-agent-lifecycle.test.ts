@@ -8,19 +8,19 @@ import {
   PrivateProductAgentStore,
   ProductAgentInputSchema,
   type ProductAgentInput,
-} from "../../src/apps/desktop/product-agent-store";
+} from "../../apps/desktop/task/inputs";
 import {
   productAgentContext,
   productAgentHostContext,
   productAgentInputMatchesContext,
-} from "../../src/apps/desktop/product-agent-context";
+} from "../../apps/desktop/task/background";
 import {
   productAgentSessionExpiryVerdict,
   persistedProductAgentExpiryVerdict,
   productAgentExpiryRecoveryVerdict,
-} from "../../src/apps/desktop/product-agent-expiry";
+} from "../../apps/desktop/task/expiry";
 
-// `product-agent-context.test.ts` and `product-agent-expiry.test.ts` each
+// `task/background.test.ts` and `task/expiry.test.ts` each
 // prove their module answers correctly for ONE state, taken in isolation.
 // Neither proves the OPERATION is safe as the world moves through a
 // SEQUENCE of states: a restart, a gap between two decisions, concurrent
@@ -28,7 +28,7 @@ import {
 // refusal conditions. This file is that missing layer.
 //
 // SCOPE ACTUALLY COVERED HERE, AND WHY: at this worktree's pinned base
-// (42e8420a1e8302f922cfd4a2c414322b16be908a), `product-agent-expiry.ts` and
+// (42e8420a1e8302f922cfd4a2c414322b16be908a), `task/expiry.ts` and
 // its test file do not exist in the source tree at all — they land one
 // commit later, on `stage-35-track-a` (41f82093) and on
 // `stage-35-track-a-expiry` (c68ef0ae). `vnext/src/**` is read-only for
@@ -37,7 +37,7 @@ import {
 //
 //   - Sequence 1 (restart) and Sequence 2 (the world moves between two
 //     decisions) are implemented IN FULL using only
-//     `product-agent-context.ts` — both fit entirely inside that module's
+//     `task/background.ts` — both fit entirely inside that module's
 //     own two-call contract (`productAgentContext` at "start",
 //     `productAgentInputMatchesContext` immediately before "resume/run").
 //   - Sequence 3 (cancellation / absent previous state) and Sequence 4
@@ -51,7 +51,7 @@ import {
 //     same closed `null` with no distinguishable reason, so there is no
 //     "which reason wins" question to ask of them — that question only
 //     exists once a verdict carries a `reason` field, which only
-//     `product-agent-expiry.ts` does.
+//     `task/expiry.ts` does.
 //
 // None of the missing coverage is faked with a local reimplementation of
 // the expiry decision. Both extraction commits' own docstrings record that
@@ -294,7 +294,7 @@ function freshStore(label: string): PrivateProductAgentStore {
 
 describe("sequence 1: a restart rebuilds the same state and must reach the same verdict", () => {
   // Freshness-gate half of the pair only (see header comment for why): this
-  // proves restart stability for all three `product-agent-context.ts`
+  // proves restart stability for all three `task/background.ts`
   // exports, not the full cross-module pair the sequence is named for.
 
   const rows = [
@@ -656,7 +656,7 @@ describe("sequence 4: concurrent entry", () => {
     // A mutation already in flight is the shared signal that must make
     // every path retreat rather than race a cancellation: the live timer's
     // own fire verdict already reschedules instead of expiring
-    // (DECISIVE-1, pinned in product-agent-expiry.test.ts). This proves
+    // (DECISIVE-1, pinned in task/expiry.test.ts). This proves
     // recovery, asked about the identical running task with a still-valid
     // binding, agrees rather than independently deciding "unknown" and
     // dropping the reservation the busy fire path is about to retry.

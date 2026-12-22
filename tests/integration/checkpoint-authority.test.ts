@@ -8,11 +8,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
 import type { ChatGptReadonlyTaskResult } from "../../src/apps/desktop/chatgpt/route";
-import { createCodexContextController } from "../../src/apps/desktop/codex-context-runtime";
+import { createCodexContextController } from "../../apps/desktop/provider/context";
 import {
   startRouteBRuntime,
   type RouteBRuntime,
-} from "../../src/apps/desktop/route-b-runtime";
+} from "../../apps/desktop/runtime/route";
 import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/run-readonly-computer-action";
 import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
 import {

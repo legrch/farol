@@ -11,11 +11,11 @@ import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
-import { createCodexContextController } from "../../src/apps/desktop/codex-context-runtime";
+import { createCodexContextController } from "../../apps/desktop/provider/context";
 import {
   startRouteBRuntime,
   type RouteBRuntime,
-} from "../../src/apps/desktop/route-b-runtime";
+} from "../../apps/desktop/runtime/route";
 import {
   FENCE_RECOVERY_SENTINEL,
   computerConnectorAdmission,
@@ -24,7 +24,7 @@ import {
 import {
   deleteTaskContext,
   sweepOrphanTaskContexts,
-} from "../../src/apps/desktop/task-context-cleanup";
+} from "../../apps/desktop/task/cleanup";
 import {
   createCheckpointEnvelope,
   type CheckpointContent,

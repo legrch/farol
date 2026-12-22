@@ -6,7 +6,7 @@ import path from "node:path";
 import {
   CodexContextContinuity,
   type CodexContextSummaryDriver,
-} from "../../src/apps/desktop/codex-context-continuity";
+} from "../../apps/desktop/provider/continuity";
 import type {
   CheckpointContent,
   CheckpointEnvelope,

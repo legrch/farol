@@ -12,7 +12,7 @@ import {
 // it. `deriveTaskGrant` and `narrowTaskGrant` never produce "unknown", so
 // the participants here are built by hand, the way an authority
 // reconstructed from an external record is (see
-// `codex-agent-workspace-probe.ts`'s `participant()`).
+// `task/probe.ts`'s `participant()`).
 
 function participant(
   input: Readonly<{

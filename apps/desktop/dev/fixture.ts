@@ -1,4 +1,4 @@
-import type { CodexContextController } from "../../../src/apps/desktop/codex-context-runtime";
+import type { CodexContextController } from "../provider/context";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { Result } from "../../../src/pkg/kernel/domain/result";
 import type { Cell } from "../host/cell";

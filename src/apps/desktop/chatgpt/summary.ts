@@ -24,7 +24,7 @@ import type { ChatGptReadonlyTaskResult, ChatGptTaskObserver } from "./route";
 import type {
   CodexContextSummaryDriver,
   CodexContextSummaryInput,
-} from "../codex-context-continuity";
+} from "../../../../apps/desktop/provider/continuity";
 import { summaryAttemptRecord } from "../../../../apps/desktop/chat/attempt";
 import {
   conversationSourceCursor,

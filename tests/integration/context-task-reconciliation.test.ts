@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { reconcileTaskContexts } from "../../src/apps/desktop/context-task-state";
+import { reconcileTaskContexts } from "../../apps/desktop/task/state";
 import {
   beginCompaction,
   createContextSession,

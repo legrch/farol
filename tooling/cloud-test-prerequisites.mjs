@@ -117,7 +117,7 @@ export const cloudMixedFiles = Object.freeze(
       prerequisite: "Darwin physical execution fence",
     },
     {
-      file: "tests/integration/route-b-task-lifecycle.test.ts",
+      file: "apps/desktop/runtime/lifecycle.test.ts",
       excludedTests: [
         "S35-H1-1 a later turn whose lease is stolen between the entry check and its durable running mark is refused before submission, and the task stays idle",
       ],

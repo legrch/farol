@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentComputerRequest } from "../../src/modules/agent/app/port/computer";
 import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/execution-authority";
 import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
-import { CodexAgentWorkspaceProbe } from "../../src/apps/desktop/codex-agent-workspace-probe";
+import { CodexAgentWorkspaceProbe } from "../../apps/desktop/task/probe";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 

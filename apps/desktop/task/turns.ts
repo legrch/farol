@@ -1,7 +1,7 @@
 import type {
   RouteBTaskSurfaces,
   RouteBSurfaceAdmission,
-} from "../../../src/apps/desktop/route-b-runtime";
+} from "../runtime/route";
 
 // The lifecycle of the turns Farol itself submits for a Codex host thread
 // (Route B), told apart turn by turn. A turn's end is reported by its own

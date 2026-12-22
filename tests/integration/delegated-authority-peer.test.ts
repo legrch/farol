@@ -101,7 +101,7 @@ function createPeer() {
 // "unknown" `restrictionSource`. `deriveTaskGrant` and `narrowTaskGrant`
 // never produce "unknown" themselves (see their own comments in
 // `execution-authority.ts`), so this has to be built by hand, the same way
-// `codex-agent-workspace-probe.ts`'s `participant()` reconstructs a record
+// `task/probe.ts`'s `participant()` reconstructs a record
 // whose `authorityShapeVersion` was never 1.
 function unverifiableProvenanceParent(): ParticipantAuthority {
   return {

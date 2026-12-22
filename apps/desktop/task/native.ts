@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
-import { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-workspace-probe";
-import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
+import { launchCodexAppServer } from "../provider/process";
+import { CodexAgentWorkspaceProbe } from "./probe";
+import { probeCodexHost } from "../provider/probe";
 import {
   FAROL_BACKED_PRODUCT_AGENT_ENABLED,
   farolBackedProductAgentRoute,
 } from "../host/features";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import { runProductAgentAssignment } from "../../../src/apps/desktop/product-agent-assignment";
-import type { ProductAgentContext } from "../../../src/apps/desktop/product-agent-context";
-import type { ProductAgentInput } from "../../../src/apps/desktop/product-agent-store";
-import type { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
+import type { ProductAgentContext } from "./background";
+import type { ProductAgentInput } from "./inputs";
+import type { TaskMutationGate } from "./gate";
 import type {
   ProductTask,
   ProductTaskAgent,

@@ -19,11 +19,11 @@ import {
 import { ExecutionAuthorityContractHandler } from "../../modules/computer/infra/authority-contract-handler";
 import { InMemoryAuthorityRepository } from "../../modules/computer/infra/repo/in-memory-authorities";
 import { productAgentApproval } from "./product-agent-approval";
-import type { ProductAgentInput } from "./product-agent-store";
+import type { ProductAgentInput } from "../../../apps/desktop/task/inputs";
 import {
   productAgentInitialPaths,
   productAgentScopeMatchesWorkspace,
-} from "./product-agent-scope";
+} from "../../../apps/desktop/task/scope";
 
 export type ProductAgentAssignmentResult = Result<
   AgentRunReceipt,

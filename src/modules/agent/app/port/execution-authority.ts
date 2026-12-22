@@ -28,7 +28,7 @@ export type AgentWorkspaceScope =
 // never does — it asks for a scope, it does not get to assert its
 // provenance. Optional so a record produced before this field existed still
 // matches the type: `undefined` is read back as unknown provenance, never
-// defaulted to "task-grant" (see `codex-agent-workspace-probe.ts`'s
+// defaulted to "task-grant" (see `task/probe.ts`'s
 // `participant()`).
 export type GrantedAgentWorkspaceScope =
   | Readonly<{

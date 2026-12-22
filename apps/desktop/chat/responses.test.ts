@@ -17,7 +17,7 @@ import type {
   ChatCallerBegin,
   ChatCallerHandle,
 } from "../bridge/wire.ts";
-import { canonicalJson } from "../../../src/apps/desktop/codex-native-tool-registry.ts";
+import { canonicalJson } from "../provider/registry.ts";
 
 // Pure transport doubles only: no sockets, filesystem, subprocess, app or Go.
 function deferred<T>() {

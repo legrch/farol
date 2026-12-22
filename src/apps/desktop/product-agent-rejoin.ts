@@ -4,11 +4,11 @@ import {
   productAgentContext,
   productAgentInputMatchesContext,
   type ProductAgentContext,
-} from "./product-agent-context";
+} from "../../../apps/desktop/task/background";
 import type {
   PrivateProductAgentStore,
   ProductAgentInput,
-} from "./product-agent-store";
+} from "../../../apps/desktop/task/inputs";
 
 // S35-TA-11: admitting a rejoin of a native Product Agent.
 //
