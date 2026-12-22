@@ -37,9 +37,20 @@ func failure(err error) error {
 // Current is captured from one successful owning admission by trusted assembly.
 // It has no body-ID lookup, latest-task lookup or method that creates authority.
 // Reuse it throughout one Computer operation and its final disclosure.
-type Current struct{ service *admissionsvc.Service }
+// guard is what this contract asks of the owning admission.
+type guard interface {
+	WithCurrent(context.Context, admissionsvc.WithCurrentCommand) (*admissionsvc.WithCurrentResult, error)
+}
 
-func New(service *admissionsvc.Service) *Current { return &Current{service: service} }
+type Current struct{ service guard }
+
+func New(service guard) *Current {
+	// A nil service must stay absent so that WithCurrent refuses it.
+	if service == (*admissionsvc.Service)(nil) {
+		return &Current{}
+	}
+	return &Current{service: service}
+}
 
 // WithCurrent calls inspect once under the live Chat owner's no-IO gate. nil is
 // absent; errors mean unavailable. Completion/revoke serializes with this entire

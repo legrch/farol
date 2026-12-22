@@ -203,6 +203,7 @@
     "GO_ERROR_INLINE": ["boot", "cmd", "gen", "pkg", "transport"],
     "GO_CONTRACT_SERVICE": [
       "boot",
+      "chat",
       "cmd",
       "command",
       "gen",
@@ -1133,31 +1134,6 @@
       "code": "GO_CAPABILITY_IMPORT",
       "file": "modules/chat/infra/native/recovery/preserved.go",
       "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/admission/contract.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/admission"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/account.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/approval"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/contract.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/history.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/model.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/ports/client"
     },
     {
       "code": "GO_CONTRACT_SERVICE",

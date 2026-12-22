@@ -259,7 +259,7 @@ func (s *ComputerIngress) shareChat(chat *ChatIngress) error {
 }
 
 func intentCatalogue(policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (computerpeer.IntentCatalogue, error) {
-	return intentpeer.Catalogue(conversation.NewModelCatalogues(intent.SHA256{}).Read(turndesktop.ModelPolicy(policy, profiles)))
+	return intentpeer.Catalogue(conversation.NewModelCatalogues(intent.SHA256{}).Read(turndesktop.CataloguePolicy(policy, profiles)))
 }
 
 // NewChatComputerIngress serves the one existing Chat/Computer join to the Chat

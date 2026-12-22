@@ -1264,6 +1264,7 @@ const migratedFloor: Record<string, string[]> = {
   GO_ERROR_INLINE: ["boot", "cmd", "gen", "pkg", "transport"],
   GO_CONTRACT_SERVICE: [
     "boot",
+    "chat",
     "cmd",
     "command",
     "gen",

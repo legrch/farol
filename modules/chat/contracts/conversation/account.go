@@ -26,9 +26,23 @@ type AccountRefusal struct{ Code string }
 
 func (r *AccountRefusal) Error() string { return r.Code }
 
+// approvals is what Account asks of the approval owner it opened.
+type approvals interface {
+	Approve(context.Context, approval.ApproveCommand) (*approval.ApproveResult, error)
+	Revoke(context.Context, approval.RevokeCommand) (*approval.RevokeResult, error)
+}
+
 // Account is one private, in-memory explicit account approval owner. Trusted
 // composition opens it only for an explicit owner confirmation.
-type Account struct{ owner *approval.Service }
+type Account struct{ owner approvals }
+
+// service is the owner, or the nil one that refuses a zero Account.
+func (a *Account) service() approvals {
+	if a.owner == nil {
+		return (*approval.Service)(nil)
+	}
+	return a.owner
+}
 
 // NewAccount opens an owner without a grant.
 func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Account, error) {
@@ -48,7 +62,7 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 	if a == nil {
 		return nil, domainapproval.Invalid
 	}
-	approved, err := a.owner.Approve(ctx, approval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: expectedRevision, Observation: toObservation(observation)})
+	approved, err := a.service().Approve(ctx, approval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: expectedRevision, Observation: toObservation(observation)})
 	if err != nil {
 		var code domainapproval.Code
 		if errors.As(err, &code) {
@@ -64,7 +78,7 @@ func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, 
 	if a == nil {
 		return 0, domainapproval.Invalid
 	}
-	revoked, err := a.owner.Revoke(ctx, approval.RevokeCommand{ExpectedRevision: expectedRevision})
+	revoked, err := a.service().Revoke(ctx, approval.RevokeCommand{ExpectedRevision: expectedRevision})
 	if err != nil {
 		return 0, err
 	}
