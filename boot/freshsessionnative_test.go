@@ -139,10 +139,22 @@ func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
 			// Saved Settings/consent is an explicit fixture, not a host RPC.
 			r.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}
 			if fenced {
-				// An unanswered read is an unknown answer: it fences the exchange.
-				lost, expire := context.WithTimeout(context.Background(), 20*time.Millisecond)
-				defer expire()
-				if _, err := r.settingsStore.Load(lost); err == nil {
+				// A read the host took and never answered is an unknown answer:
+				// it fences the exchange. Taking the command first keeps the
+				// cancellation from preceding the submission.
+				lost, abandon := context.WithCancel(context.Background())
+				defer abandon()
+				answered := make(chan error, 1)
+				go func() {
+					_, err := r.settingsStore.Load(lost)
+					answered <- err
+				}()
+				out, err := settingsStoreNext(context.Background(), r)
+				if err != nil || out.Status != "ok" || string(out.Data) == "{}" {
+					t.Fatal("host did not take the read", out, err)
+				}
+				abandon()
+				if <-answered == nil {
 					t.Fatal("unanswered read settled")
 				}
 			}
@@ -180,10 +192,14 @@ func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
 	}
 }
 
+func settingsStoreNext(ctx context.Context, r *NativeRuntime) (*desktop.Outcome, error) {
+	body := json.RawMessage(fmt.Sprintf(`{"deadlineMillis":"%d"}`, time.Now().Add(5*time.Second).UnixMilli()))
+	return r.settingsStore.Methods()["computer.settings.store.next"].Handle(ctx, desktop.Request{Body: body})
+}
+
 // pollSettingsStore is one host poll that must end without a command.
 func pollSettingsStore(ctx context.Context, r *NativeRuntime) error {
-	body := json.RawMessage(fmt.Sprintf(`{"deadlineMillis":"%d"}`, time.Now().Add(5*time.Second).UnixMilli()))
-	out, err := r.settingsStore.Methods()["computer.settings.store.next"].Handle(ctx, desktop.Request{Body: body})
+	out, err := settingsStoreNext(ctx, r)
 	if err != nil || out.Status != "ok" || string(out.Data) != "{}" {
 		return fmt.Errorf("unexpected Settings poll answer %+v %v", out, err)
 	}
