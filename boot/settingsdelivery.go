@@ -11,6 +11,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -146,7 +147,7 @@ func (s *SettingsDeliveryIngress) observe(ctx context.Context, input wire.Settin
 func (s *SettingsDeliveryIngress) offer(ctx context.Context, pending delivery.Pending) (*wire.SettingsDeliveryResult, error) {
 	receipt, err := s.service.Offer(ctx, pending)
 	if errors.Is(err, delivery.ErrNotReady) {
-		return &wire.SettingsDeliveryResult{State: "pending", Pending: *settingsPendingToWire(&pending)}, nil
+		return &wire.SettingsDeliveryResult{State: "pending", Pending: *settingsdesktop.PendingToWire(&pending)}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -172,7 +173,7 @@ func (s *SettingsDeliveryIngress) offer(ctx context.Context, pending delivery.Pe
 	if receipt.Retention() == delivery.Durable {
 		retention = "durable"
 	}
-	return &wire.SettingsDeliveryResult{State: "offered", Pending: *settingsPendingToWire(&pending), ReceiptId: &id, Result: result, Retention: &retention}, nil
+	return &wire.SettingsDeliveryResult{State: "offered", Pending: *settingsdesktop.PendingToWire(&pending), ReceiptId: &id, Result: result, Retention: &retention}, nil
 }
 
 func (s *SettingsDeliveryIngress) acknowledge(ctx context.Context, input wire.SettingsDeliveryACK) (*wire.SettingsDeliveryACKResult, error) {

@@ -65,38 +65,37 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	if err := currentConversation(ctx, current, binding); err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	publication, unknown := s.publication, s.unknown()
-	s.mu.Unlock()
-	if unknown || publication == nil {
+	snapshot := s.snapshot()
+	known, unknown := snapshot.Known, snapshot.Unknown
+	if unknown || known == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	fence, e := strconv.ParseUint(publication.receipt.Fence, 10, 64)
+	fence, e := strconv.ParseUint(known.Publication.Fence, 10, 64)
 	if e != nil || !s.inactive(fence) {
 		return nil, workspacect.StoreUnavailable()
 	}
-	revision, e := strconv.ParseUint(publication.receipt.StoreRevision, 10, 64)
+	revision, e := strconv.ParseUint(known.Publication.StoreRevision, 10, 64)
 	if e != nil || revision == math.MaxUint64 {
 		return nil, workspacect.StoreUnavailable()
 	}
-	policy, ownership, e := conversationIntentPolicy(publication.approval, workspaces, intent)
+	policy, ownership, e := conversationIntentPolicy(known.Approval, workspaces, intent)
 	if e != nil {
 		return nil, e
 	}
 	before, e := s.store.Status(ctx)
-	if e != nil || !before.ApprovalPresent || before.Revision != revision || before.Generation != publication.approval.Generation {
+	if e != nil || !before.ApprovalPresent || before.Revision != revision || before.Generation != known.Approval.Generation {
 		return nil, workspacect.StoreUnavailable()
 	}
 	authorityID, e := desktop.NewID()
 	if e != nil {
 		return nil, e
 	}
-	input := authority.Admission{Identity: authority.Identity{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch}, AuthorityID: authorityID, ComputerID: s.computerID, ComputerGeneration: publication.approval.Generation, Policy: policy}
+	input := authority.Admission{Identity: authority.Identity{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch}, AuthorityID: authorityID, ComputerID: s.computerID, ComputerGeneration: known.Approval.Generation, Policy: policy}
 	clock := s.clock
 	if clock == nil {
 		clock = accessrepo.Clock{}
 	}
-	grant, e := authority.Derive(publication.approval, input, clock.Now())
+	grant, e := authority.Derive(known.Approval, input, clock.Now())
 	if e != nil {
 		return nil, e
 	}
@@ -128,7 +127,7 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	// AuthorityID is fresh for this original attachment, so a known success must
 	// be its one insertion. Exact-existing admission is not this recovery route.
 	after, e := s.store.Status(ctx)
-	if e != nil || !after.ApprovalPresent || after.Revision != revision+1 || after.Generation != publication.approval.Generation {
+	if e != nil || !after.ApprovalPresent || after.Revision != revision+1 || after.Generation != known.Approval.Generation {
 		return fail()
 	}
 	if e = currentConversation(ctx, current, binding); e != nil {
@@ -138,7 +137,7 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	if e != nil {
 		return fail()
 	}
-	route, e := computerRoute(s.store, s.admission(fence, peer), execution.Ceiling{Participant: *participant, Approval: publication.approval}, s.native, clock)
+	route, e := computerRoute(s.store, s.admission(fence, peer), execution.Ceiling{Participant: *participant, Approval: known.Approval}, s.native, clock)
 	if e != nil {
 		return fail()
 	}

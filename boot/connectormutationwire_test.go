@@ -321,7 +321,7 @@ func readOnlyConnectorFixture(t *testing.T, change func(*authority.Approval)) (*
 		change(&access.approval)
 	}
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	deps, journal, native := chatMutationDependencies()
 	var err error
 	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {

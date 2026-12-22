@@ -21,7 +21,7 @@ func TestOwnerSettingsSearchUsesPublishedGoAuthority(t *testing.T) {
 			if mode == "no-search" {
 				store.approval.Capabilities = []authority.Capability{authority.List, authority.Read}
 			}
-			root.publication.approval = store.approval.Clone()
+			root.known().Approval = store.approval.Clone()
 			in := wire.ComputerSettingsSearchRequest{Publication: list.Publication, WorkspaceId: "work", RelativePath: ".", Pattern: "match"}
 			switch mode {
 			case "withdrawn":

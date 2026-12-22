@@ -19,11 +19,11 @@ func TestComputerRenewalRetainedMutationFirstAfterExpiry(t *testing.T) {
 			t.Cleanup(func() { _ = s.Shutdown() })
 			store := &renewalStoreFixture{settingsStoreFixture: access.settingsStoreFixture}
 			s.root.store = store
-			s.root.publication.renewable = mode != "bounded"
+			s.root.known().Renewable = mode != "bounded"
 			in := connectorWireWrite(t, s)
 			original := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.write", "original-write", in))
-			publication, binding := s.root.publication.receipt, connectorEndpointOf(t, s).opened(t).Endpoint.Binding
-			approval := s.root.publication.approval.Clone()
+			publication, binding := s.root.receipt(), connectorEndpointOf(t, s).opened(t).Endpoint.Binding
+			approval := s.root.known().Approval.Clone()
 			access.clock.now = access.approval.ExpiresAt.Add(72*time.Hour + time.Millisecond)
 			switch mode {
 			case "withdrawn":
@@ -60,7 +60,7 @@ func TestComputerRenewalRetainedMutationFirstAfterExpiry(t *testing.T) {
 			if duplicate := connectorMutationInvoke(t, s, "computer.workspace.write", "original-write", in); duplicate.Status != "unknown" {
 				t.Fatal("observation authorized duplicate mutation", duplicate)
 			}
-			if native.calls != 1 || journal.admits != 1 || journal.saves != 1 || journal.loads != 0 || store.updates != expectedUpdates || access.publications != 1 || s.root.publication.receipt != publication || connectorSlotHandle(t, s).Binding() != binding || !reflect.DeepEqual(s.root.publication.approval, approval) {
+			if native.calls != 1 || journal.admits != 1 || journal.saves != 1 || journal.loads != 0 || store.updates != expectedUpdates || access.publications != 1 || s.root.receipt() != publication || connectorSlotHandle(t, s).Binding() != binding || !reflect.DeepEqual(s.root.known().Approval, approval) {
 				t.Fatal("observation replayed an effect, renewed twice or replaced original owner", native.calls, journal.admits, journal.saves, journal.loads, store.updates)
 			}
 		})

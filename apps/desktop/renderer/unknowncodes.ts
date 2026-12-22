@@ -133,6 +133,9 @@ export const unknownCodes = [
   "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
   // A preserved observation exit 1 does not confirm what it observed.
   "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED",
+  // A fresh session claim may have created its files and directories before
+  // it was found unconfirmed; the generation is never reused.
+  "FRESH_SESSION_CLAIM_UNCONFIRMED",
   // An inspection line whose write failed or fell short may have been read.
   "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED",
   "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED",
@@ -305,6 +308,12 @@ export const unknownCodes = [
   "STARTUP_RECOVERY_HOST_UNCONFIRMED",
   "TASK_OBSERVATION_UNKNOWN",
   "TASK_OUTCOME_UNKNOWN",
+  "TASK_READ_SCRATCH_CHANGED",
+  "TASK_READ_SCRATCH_CLOSE_UNKNOWN",
+  "TASK_READ_SCRATCH_JOIN_MISSING",
+  "TASK_READ_SCRATCH_NONEMPTY",
+  "TASK_READ_SCRATCH_REFUSED",
+  "TASK_READ_SCRATCH_UNAVAILABLE",
   "TASK_RESERVATION_UNKNOWN",
   "TASK_SURFACE_UNREACHABLE",
   "TURN_OUTCOME_UNKNOWN",

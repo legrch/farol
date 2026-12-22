@@ -14,6 +14,7 @@ import (
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -61,8 +62,8 @@ type connectorParts struct {
 	owner   *connectorsvc.Service
 	route   *ComputerRoute
 	methods map[string]desktop.Method
-	built   *connectorRenewalScope
-	renewal *connectorRenewalScope
+	built   *publication.Renewal
+	renewal *publication.Renewal
 }
 type connectorSlot = session.Slot[*connectorParts]
 type connectorHostGuard struct {
@@ -81,15 +82,12 @@ func (g *connectorHostGuard) WithConnectorCurrent(ctx context.Context, host port
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.root.guard.mu.Lock()
-	defer g.root.guard.mu.Unlock()
-	g.root.mu.Lock()
-	defer g.root.mu.Unlock()
-	held := g.root.current()
-	current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
-		!held.Unknown && !held.Exhausted && held.Revision == g.fence &&
-		g.root.publication != nil && connectordesktop.PublicationFromWire(g.root.publication.receipt) == g.publication
-	return inspect(current)
+	return g.root.withCurrent(func(held publication.Current) error {
+		current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
+			!held.Unknown && !held.Exhausted && held.Revision == g.fence &&
+			held.Known != nil && held.Known.Publication == g.publication
+		return inspect(current)
+	})
 }
 func (g *connectorHostGuard) Close() { g.mu.Lock(); g.closed = true; g.mu.Unlock() }
 
@@ -115,11 +113,9 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 // Root ports the session service calls; their root state moves in P10.
 func (s *computerConnector) Claim(operation string) error { return s.root.claim(operation) }
 func (s *computerConnector) DetachRenewal(parts *connectorParts) {
-	s.root.mu.Lock()
-	if parts != nil && s.root.renewal == parts.renewal {
-		s.root.renewal = nil
+	if parts != nil {
+		_, _ = s.root.root.DetachRenewal(context.Background(), publication.DetachRenewalCommand{Attached: func() *publication.Renewal { return parts.renewal }})
 	}
-	s.root.mu.Unlock()
 }
 func (s *computerConnector) Resumable() bool {
 	_, resumable := s.journal.(port.ConnectorResumer)
@@ -183,9 +179,8 @@ func (s *computerConnector) CurrentApproval(ctx context.Context, publication con
 // HoldPublication serializes publication IO with the existing root's host
 // admission paths.
 func (s *computerConnector) HoldPublication(fn func() error) error {
-	s.root.effects.Lock()
-	defer s.root.effects.Unlock()
-	return fn()
+	_, err := s.root.root.HoldEffects(context.Background(), publication.HoldEffectsCommand{Run: fn})
+	return err
 }
 func (s *computerConnector) Identity() port.ConnectorIdentity {
 	return port.ConnectorIdentity{BuildID: BuildID, ProfileID: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration,
@@ -249,7 +244,7 @@ func (s *computerConnector) Route(parts *connectorParts, slot *connectorSlot, ce
 	}
 	parts.route = route
 	methods := route.Methods(s.root.peer)
-	renewal := &connectorRenewalScope{guard: parts.guard, owner: parts.owner, seal: ceiling}
+	renewal := &publication.Renewal{Owner: parts.owner, Publication: parts.guard.publication, Host: parts.guard.host, Seal: ceiling}
 	route.beforeAdmission = func(ctx context.Context) error { return s.root.refreshApproval(ctx, renewal) }
 	maps.Copy(methods, s.sessionMethods().SlotMethods(slot))
 	readSeal := s.codexReadSeal(slot)
@@ -275,17 +270,13 @@ func (s *computerConnector) Start(lifetime context.Context, parts *connectorPart
 
 // AttachRenewal makes the started slot's renewal the root's current one.
 func (s *computerConnector) AttachRenewal(parts *connectorParts) {
-	s.root.mu.Lock()
-	s.root.renewal = parts.built
-	parts.renewal = parts.built
-	s.root.mu.Unlock()
+	_, _ = s.root.root.AttachRenewal(context.Background(), publication.AttachRenewalCommand{Renewal: parts.built, Attached: func() { parts.renewal = parts.built }})
 }
 
 // Renew is one proactive renewal attempt, bounded to five seconds.
 func (s *computerConnector) Renew(ctx context.Context, parts *connectorParts) error {
-	bounded, stop := context.WithTimeout(ctx, 5*time.Second)
-	defer stop()
-	return s.root.refreshApproval(bounded, parts.renewal)
+	_, err := s.root.root.Refresh(ctx, publication.RefreshCommand{Renewal: parts.renewal, Bound: 5 * time.Second})
+	return err
 }
 
 // Close validates the wire request and hands the slot's Close to the session

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
@@ -121,27 +122,29 @@ func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, s
 	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(hostID) || !task.Text(scratch, 4096) || strings.TrimSpace(scratch) != scratch || !filepath.IsAbs(scratch) || scratch == string(filepath.Separator) || filepath.Clean(scratch) != scratch {
 		return codexclient.AuthoritySnapshot{}, nil, task.ErrUnavailable
 	}
-	s.guard.mu.Lock()
-	defer s.guard.mu.Unlock()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	held := s.current()
-	if held.Unknown {
-		return codexclient.AuthoritySnapshot{}, nil, task.ErrUnknown
-	}
-	p := s.publication
-	if held.Exhausted || p == nil || p.taskCodex == nil || p.receipt.Fence != strconv.FormatUint(held.Revision, 10) || held.Revision == 0 {
-		return codexclient.AuthoritySnapshot{}, nil, task.ErrUnavailable
-	}
-	a := *p.taskCodex
-	a.Selection.Binding.HostID, a.Selection.ScratchRoot = hostID, scratch
-	if a.Followup != (codexclient.FollowupQualification{}) {
-		a.Followup.Selection = a.Selection
-	}
+	var a codexclient.AuthoritySnapshot
 	var read *wire.TaskCodexReadSelection
-	if p.taskCodexRead != nil {
-		copy := *p.taskCodexRead
-		read = &copy
+	err := s.withCurrent(func(held publication.Current) error {
+		if held.Unknown {
+			return task.ErrUnknown
+		}
+		p, t := held.Known, selectionOf(held.Known)
+		if held.Exhausted || p == nil || t.codex == nil || p.Publication.Fence != strconv.FormatUint(held.Revision, 10) || held.Revision == 0 {
+			return task.ErrUnavailable
+		}
+		a = *t.codex
+		a.Selection.Binding.HostID, a.Selection.ScratchRoot = hostID, scratch
+		if a.Followup != (codexclient.FollowupQualification{}) {
+			a.Followup.Selection = a.Selection
+		}
+		if t.read != nil {
+			copy := *t.read
+			read = &copy
+		}
+		return nil
+	})
+	if err != nil {
+		return codexclient.AuthoritySnapshot{}, nil, err
 	}
 	return a, read, nil
 }
