@@ -13,7 +13,9 @@ const world = vi.hoisted(() => ({
   ids: new Map<string, string>(),
   root: "",
   renameFails: false,
+  deleted: [] as string[],
   openFails: false,
+  routeFails: false,
   idleOnOpen: false,
   // The registry's file of each root.
   files: new Map<string, import("../support/tasks").TestRegistry["held"]>(),
@@ -106,6 +108,7 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     private readonly idle: (state: string) => void;
     constructor(options: Record<string, unknown>) {
       this.idle = options.onTaskActivityChanged as (state: string) => void;
+      if (world.routeFails) throw new Error("ROUTE");
       this.name = String(options.title).split(" · ")[0]!;
       world.routes.push({ name: this.name, options });
       world.log(`route new ${this.name}`);
@@ -158,7 +161,9 @@ vi.mock("../../apps/desktop/provider/context", () => ({
             : null,
         listTaskBindings: async () => [],
         listSummaryAttempts: async () => [],
-        deleteTask: async () => undefined,
+        deleteTask: async (binding: { taskId: string }) => {
+          world.deleted.push(binding.taskId);
+        },
       },
       continuity: {},
     };
@@ -330,6 +335,8 @@ beforeEach(() => {
     ids: new Map(),
     renameFails: false,
     openFails: false,
+    deleted: [],
+    routeFails: false,
     idleOnOpen: false,
     files: new Map(),
     lease: "free",
@@ -349,7 +356,7 @@ afterEach(() => {
     sync.rmSync(root, { recursive: true, force: true });
 });
 
-function main(root: string) {
+function main(root: string, { core = true } = {}) {
   const taskState = taskCells();
   const agent = agentCells();
   agent.store.set(
@@ -389,7 +396,7 @@ function main(root: string) {
   const ports = {
     taskState,
     agent,
-    desktopGoCore: () => ({ liveTasks: go }),
+    desktopGoCore: () => (core ? { liveTasks: go } : null),
     userData: () => root,
     env: {},
     statePaths: () => ({
@@ -541,6 +548,7 @@ function main(root: string) {
   };
   return {
     tasks,
+    agent,
     taskState,
     idle,
     run,
@@ -1091,6 +1099,32 @@ describe("the order of effects of the task state", () => {
     });
     expect(h.tasks.taskOwner.state!.tasks[0]?.lifecycle).toBe("idle");
   });
+
+  // With no tasks opened, a thread's task is on disk although none is held:
+  // nothing of it may be taken for the residue of a closed one.
+  it.each(["there is no Go core", "open is refused", "a route fails"])(
+    "keeps a stored thread's private state where %s",
+    async (fault) => {
+      const root = temporaryRoot();
+      const before = main(root);
+      await before.start();
+      await before.turn("thread");
+      world.contexts.add("thread");
+      world.deleted = [];
+
+      world.renameFails = fault === "open is refused";
+      world.routeFails = fault === "a route fails";
+      const next = main(root, { core: fault !== "there is no Go core" });
+      const removed = vi.spyOn(next.agent.store.get()!, "remove");
+      await next.start();
+      await expect(next.turn("thread")).resolves.toEqual({
+        ok: false,
+        code: "TASK_STATE_UNAVAILABLE",
+      });
+      expect(removed).not.toHaveBeenCalled();
+      expect(world.deleted).toEqual([]);
+    },
+  );
 
   it("holds when Quit finds the last save failed, or gives up on it", async () => {
     const h = main(temporaryRoot());

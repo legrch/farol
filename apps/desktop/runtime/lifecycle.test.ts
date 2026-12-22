@@ -253,6 +253,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       owns: (taskId) => route?.owns(taskId) ?? false,
       existingSurface: (taskId) => routes.get(taskId) ?? null,
       beginTurn: () => undefined,
+      writable: () => true,
       liveTask: (taskId) => registry.get(taskId) !== null,
       markRunning: async (taskId) => {
         if (hooks.markRunningRefused?.has(taskId)) return false;

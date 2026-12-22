@@ -43,6 +43,7 @@ function compose(gate: TaskMutationGate) {
     owns: () => false,
     existingSurface: () => null,
     beginTurn: () => undefined,
+    writable: () => true,
     liveTask: () => false,
     markRunning: async () => true,
     mutationInFlight: () => gate.inFlight(),
@@ -112,6 +113,7 @@ describe("a later turn's admission advances the route's page-turn epoch", () => 
       owns: () => false,
       existingSurface: () => surface,
       beginTurn: (taskId) => events.push(`begin:${taskId}`),
+      writable: () => true,
       liveTask: () => true,
       markRunning: async (taskId) => {
         events.push(`running-started:${taskId}`);

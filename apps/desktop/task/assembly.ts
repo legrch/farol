@@ -273,6 +273,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     taskMutations,
     owner: taskOwner,
     tasksLoaded: taskOwner.loaded,
+    writable: taskOwner.writable,
     liveTaskRoutes,
     agent,
     admissionReady: ports.chatGptTaskAdmissionReady,

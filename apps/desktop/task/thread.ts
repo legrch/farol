@@ -41,6 +41,7 @@ export type ThreadAssemblyPorts = Pick<
       | "close"
     >;
     tasksLoaded: () => boolean;
+    writable: () => boolean;
     liveTaskRoutes: Map<string, ChatGptRoute>;
     agent: ReturnType<typeof agentCells>;
     admissionReady: () => boolean;
@@ -67,6 +68,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,
     existingSurface: (taskId) => liveTaskRoutes.get(taskId) ?? null,
     beginTurn: (taskId) => liveTaskRoutes.get(taskId)?.admitRouteBTurn(),
+    writable: ports.writable,
     liveTask: (taskId) => owner.ref(taskId) !== null,
     // A mark that is not done stops the turn, one that was not saved included:
     // Go launches only a turn it marked.

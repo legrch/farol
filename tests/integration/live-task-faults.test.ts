@@ -240,6 +240,7 @@ async function build(seed: ProductTask[]) {
     owns: () => false,
     existingSurface: () => null,
     beginTurn: () => undefined,
+    writable: () => true,
     liveTask: (taskId) => registry.get(taskId) !== null,
     markRunning: async (taskId) => {
       const task = owner.ref(taskId);

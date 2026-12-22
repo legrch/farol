@@ -32,6 +32,9 @@ export type RouteBTaskLifecyclePorts = Readonly<{
   // True while the Route B runtime is preparing, admitting, running or
   // summarizing a turn of the task's thread, so its private context is in use.
   owns(taskId: string): boolean;
+  // The tasks were opened. Until then a task that is not held may still be on
+  // disk, so nothing of a thread is taken for a closed one's residue.
+  writable(): boolean;
   existingSurface(taskId: string): RouteBConversationSurface | null;
   // Admits a turn on the task's existing route: the route is Route B from
   // here, a restored route included, and its page-turn epoch advances before
@@ -89,6 +92,9 @@ export function createRouteBTaskLifecycle(
     closing: (taskId) => closing.has(taskId),
     surfaceFor: async (threadId) => {
       if (closing.has(threadId)) return { ok: false, code: "TASK_CLOSING" };
+      if (!ports.writable()) {
+        return { ok: false, code: "TASK_STATE_UNAVAILABLE" };
+      }
       const existing = ports.existingSurface(threadId);
       if (existing) {
         // The epoch advances at admission, not when the turn is marked
