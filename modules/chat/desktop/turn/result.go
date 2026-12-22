@@ -55,10 +55,13 @@ func (s *Ingress) serveEvents(ctx context.Context, r desktop.Request) (*desktop.
 	if e != nil {
 		return desktop.InvalidRequest()
 	}
-	// A busy read is answered like one that found no news, so the caller keeps
-	// its cursor and asks again; a refusal would end its response.
+	// An empty batch would read as "no frames yet" beside a finished turn, so a
+	// busy read is refused and the caller asks again at the same cursor.
 	v, e := h.Conversation.Events(ctx, desktop.Uint(in.AfterSequence))
-	if e != nil && !busy(e) {
+	if busy(e) {
+		return busyRead()
+	}
+	if e != nil {
 		return nil, e
 	}
 	frames := make([]wire.ChatFrame, 0, len(v))

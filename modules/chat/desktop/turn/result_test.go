@@ -46,10 +46,10 @@ func TestSubmissionEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
 	}
 }
 
-// Another turn's write holds Chat across a whole polling cycle. The events of
-// this turn answer "nothing new" at the same cursor, the reads that have no such
-// answer are refused busy rather than left unknown, and the waiting frames are
-// then served once.
+// Another turn's write holds Chat across a whole polling cycle. The reads of
+// this turn are refused busy rather than left unknown, the observation answers
+// "nothing new", and the waiting frames are then served once at the same
+// cursor.
 func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 	f, h := wired(t)
 	step(t, f, "send", "send", h)
@@ -83,11 +83,8 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 	read := wire.ChatHandleRequest{HandleId: h.HandleId}
 	for _, cycle := range []string{"held-1", "held-2"} {
 		step(t, f, "observe", cycle, h)
-		if frames := events("0"); len(frames) != 0 {
-			t.Fatal("a busy read served frames", frames)
-		}
-		for _, method := range []string{"state", "result"} {
-			out, err := chatStartWireCall(t, f.ingress, "chat.conversation."+method, "", read)
+		for method, body := range map[string]any{"events": wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: "0"}, "state": read, "result": read} {
+			out, err := chatStartWireCall(t, f.ingress, "chat.conversation."+method, "", body)
 			if err != nil || out == nil || out.Status != "refused" || out.Code != conversation.BusyCode {
 				t.Fatal(method, out, err)
 			}

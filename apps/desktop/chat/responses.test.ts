@@ -609,15 +609,14 @@ describe("a read that meets another journal write", () => {
       documentGeneration: "1",
       conversationId: "",
     }));
-    // The owner answers a busy event read as an empty batch.
     f.chat.events
-      .mockResolvedValueOnce({ frames: [] })
-      .mockResolvedValueOnce({ frames: [] })
+      .mockRejectedValueOnce(busy())
+      .mockRejectedValueOnce(busy())
       .mockResolvedValue({ frames: [completed] });
     return f;
   }
 
-  it("asks a busy result read again and delivers the event once", async () => {
+  it("asks busy event and result reads again and delivers the event once", async () => {
     const f = prepared();
     f.chat.result
       .mockRejectedValueOnce(busy())
@@ -625,9 +624,44 @@ describe("a read that meets another journal write", () => {
       .mockResolvedValue({ handle, complete: true } as ChatResult);
     const run = f.serve(f.request());
     expect(await run.done).toBeUndefined();
+    expect(f.chat.events).toHaveBeenCalledTimes(3);
     expect(f.chat.result).toHaveBeenCalledTimes(3);
     expect(run.response.write).toHaveBeenCalledTimes(1);
     expect(f.chat.send).toHaveBeenCalledTimes(1);
+    expect(f.chat.cancel).not.toHaveBeenCalled();
+    await f.transport.close();
+  });
+
+  it("writes the frame a busy drain found before the caller group begins", async () => {
+    const f = fixture(true);
+    f.chat.events.mockRejectedValueOnce(busy()).mockResolvedValueOnce({
+      frames: [
+        {
+          sequence: "1",
+          kind: "response.output_text.done",
+          data: { type: "response.output_text.done", sequence_number: 1 },
+        },
+      ],
+    });
+    f.caller.issue.mockImplementation(async (token) => ({
+      issuanceId: "issuance",
+      handle: token,
+      firstSequence: "2",
+      lastSequence: "2",
+      data: "controlled caller bytes",
+      dataSHA256: "a".repeat(64),
+      dataBytes: "23",
+    }));
+    const run = f.serve(f.request());
+    await f.created;
+    const invoked = f.invoke();
+    invoked.catch(() => undefined);
+    expect(await run.done).toBeUndefined();
+    expect(run.response.write.mock.calls.map(([bytes]) => bytes)).toEqual([
+      expect.stringContaining("response.output_text.done"),
+      "controlled caller bytes",
+    ]);
+    expect(f.caller.begin).toHaveBeenCalledTimes(1);
     expect(f.chat.cancel).not.toHaveBeenCalled();
     await f.transport.close();
   });

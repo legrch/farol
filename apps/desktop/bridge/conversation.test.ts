@@ -259,6 +259,24 @@ describe("normal read conversation mechanical client", () => {
     expect(f.chat.create).toHaveBeenCalledTimes(1);
     expect(f.chat.send).toHaveBeenCalledTimes(2);
   });
+  it("gives every frame with the result when the event read was busy once", async () => {
+    const f = fixture();
+    await f.client.start(input, "Explain.");
+    f.states.set(handle.handleId, { ...state(handle), hasResult: true });
+    f.batches.set(
+      handle.handleId,
+      ["1", "2"].map((sequence) => ({
+        sequence,
+        kind: "response.output_text.delta",
+        data: {},
+      })),
+    );
+    f.chat.events.mockRejectedValueOnce(busy());
+    const shown = await f.client.snapshot(handle.handleId, "0");
+    expect(shown.result?.resultId).toBe(`result-${handle.handleId}`);
+    expect(shown.frames.map((frame) => frame.sequence)).toEqual(["1", "2"]);
+    expect(shown.cursor).toBe("2");
+  });
   it("gives a read that stays busy up after the step deadline", async () => {
     const f = fixture();
     let now = 0;

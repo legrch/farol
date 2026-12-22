@@ -20,8 +20,8 @@ type refusal string
 
 func (e refusal) Error() string { return string(e) }
 
-// busyRead is the answer of a read that has no "nothing new": a clean refusal,
-// so the caller may ask again instead of treating the answer as lost.
+// busyRead is the answer of a read that met a busy owner: a clean refusal, so
+// the caller may ask again instead of treating the answer as lost.
 func busyRead() (*desktop.Outcome, error) {
 	return &desktop.Outcome{Status: "refused", Code: conversation.BusyCode}, nil
 }

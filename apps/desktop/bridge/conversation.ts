@@ -304,7 +304,9 @@ export class ReadConversationClient {
   ): Promise<ReadConversationProjection> {
     const state = await this.read(() => this.chat.state(t.handle));
     sameHandle(state.handle, t.handle);
-    const frames = await this.chat.events(t.handle.handleId, String(after));
+    const frames = await this.read(() =>
+      this.chat.events(t.handle.handleId, String(after)),
+    );
     let cursor = after;
     for (const frame of frames.frames) {
       const next = BigInt(frame.sequence);
