@@ -11,7 +11,7 @@ import (
 )
 
 // ShellStart starts one check's foreground process with input.
-type ShellStart func(context.Context, port.ShellInput) (*processct.StartResponse, error)
+type ShellStart = func(context.Context, port.ShellInput) (*processct.StartResponse, error)
 
 // ShellConfig is one shell check's process over its connector slot: its
 // input, whether it may be cancelled, the start of its process, the check

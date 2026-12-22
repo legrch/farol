@@ -17,7 +17,7 @@ var errUnknown = errors.New("selftest: check unavailable")
 
 // Select selects the workspace contract of one check over workspace, for
 // binding: the catalogue's when catalogue is set, else kind's.
-type Select func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding, kind authority.Capability, catalogue bool) (*workspacect.Contract, error)
+type Select = func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding, kind authority.Capability, catalogue bool) (*workspacect.Contract, error)
 
 // Workspace makes the self-test workspace checks of one connector slot over
 // its route's workspace. Each check borrows the run's fixture custody

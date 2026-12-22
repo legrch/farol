@@ -15,9 +15,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// The shell request and selection names stay for the self-test shell
-// check and the connector's shell producer; each is temporary until P10.
-type connectorShellRequest = port.ShellInput
+// The shell selection name stays for the connector's shell producer; it is
+// temporary until P10.
 type connectorShellSelection = port.ShellSelection
 
 // connectorSlotPort is one live connector slot of this root as the
@@ -31,6 +30,12 @@ type connectorSlotPort struct {
 func (s *computerConnector) processSlot(slot *connectorSlot) port.Slot {
 	return connectorSlotPort{slot: slot, s: s}
 }
+
+// Present, Guarded and Attached are the slot's presence facts the self-test
+// reads.
+func (p connectorSlotPort) Present() bool  { return p.slot != nil }
+func (p connectorSlotPort) Guarded() bool  { return p.slot != nil && p.slot.Attachment().guard != nil }
+func (p connectorSlotPort) Attached() bool { return p.slot != nil && p.slot.Attachment().route != nil }
 
 func (p connectorSlotPort) Host() port.ConnectorHost                 { return p.slot.Host() }
 func (p connectorSlotPort) Publication() connectordomain.Publication { return p.slot.Publication() }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -625,3 +626,6 @@ func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorS
 func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
 	return processct.ConnectorCancel(s.processConnector().Cancel(ctx, processsvc.CancelCommand{Slot: s.processSlot(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
 }
+
+// connectorShellRequest is the shell input the composed tests select with.
+type connectorShellRequest = port.ShellInput

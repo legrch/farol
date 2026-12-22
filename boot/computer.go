@@ -207,16 +207,12 @@ func processRetirement() error {
 	return &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
 }
 
-// The connector mutation family's boot names stay for the Chat relay and
-// the self-test plan's mutation read; each is temporary until P10.
+// The connector mutation name stays for the Chat relay; it is temporary
+// until P10.
 
 func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
 	return mutationct.ConnectorMutate(s.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call,
 		Request: mutationct.AppConnectorRequest(request)}))
-}
-
-func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
-	return mutationct.ConnectorObserve(s.mutationConnector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.processSlot(slot), OperationID: operation, Request: mutationct.AppConnectorObservation(request)}))
 }
 
 func (s *computerConnector) mutationMethods(slot *connectorSlot) map[string]desktop.Method {

@@ -12,7 +12,10 @@ import (
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
@@ -105,6 +108,25 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 }
 func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
 	return s.mutation().Observe(ctx, in)
+}
+
+// selfTestOwner is the self-test's scratch effects over this owner as it is
+// now. A nil owner has the zero value, and one without its root has no
+// authority: both refuse.
+func (s *SettingsMutationIngress) selfTestOwner() (o selftestdesktop.Owner) {
+	if s == nil {
+		return o
+	}
+	o = selftestdesktop.Owner{Service: s.selftest, Repository: s.dependencies.repository, Native: s.dependencies.native, Digester: s.dependencies.digester, Fallback: accessrepo.Clock{}}
+	if s.computer == nil {
+		return o
+	}
+	o.Identity = selftestsvc.Owner{OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID}
+	o.Renew, o.Clock = s.computer.refreshCurrentApproval, s.computer.clock
+	o.Authority = func(ctx context.Context, publication connectordomain.Publication) (computerport.CurrentOwnerApproval, error) {
+		return s.computer.settingsAuthority(ctx, connectordesktop.PublicationToWire(publication))
+	}
+	return o
 }
 
 // freezeForRetirement blocks new admissions before judging this actual owner.

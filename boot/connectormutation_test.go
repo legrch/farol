@@ -338,3 +338,9 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 		t.Fatal("claim set refused a fresh ID beside a full ledger", err)
 	}
 }
+
+// observeMutation reads one connector mutation through the mutation service,
+// as the desktop method and the self-test step do.
+func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
+	return mutationct.ConnectorObserve(s.mutationConnector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.processSlot(slot), OperationID: operation, Request: mutationct.AppConnectorObservation(request)}))
+}
