@@ -11,10 +11,13 @@ import (
 
 // ReadQuery includes the original payload solely for exact digest correlation;
 // it is never execution permission. Read performs no Admit, Save or native IO.
-type ReadQuery = CheckQuery
-type ReadResult = ExecuteResult
+type ReadQuery CheckQuery
 
-func (s *Service) Read(ctx context.Context, r ReadQuery) (*ReadResult, error) {
+// ReadResult has the fields of the attempt's ExecuteResult.
+type ReadResult ExecuteResult
+
+func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
+	r := CheckQuery(query)
 	if !s.matches(r) {
 		return nil, invalid()
 	}

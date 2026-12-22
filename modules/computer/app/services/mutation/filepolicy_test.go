@@ -30,7 +30,7 @@ func TestFilePolicyMutationDescriptorPreservesTaskRestrictions(t *testing.T) {
 			}
 			return &port.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
 		}
-		if out, err := f.service.Execute(context.Background(), f.request); err != nil || out.Phase != "completed" {
+		if out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request)); err != nil || out.Phase != "completed" {
 			t.Fatalf("%+v %v", out, err)
 		}
 		if _, err := f.service.current(context.Background(), "work", "other.md", nil, nil); err == nil {
@@ -43,7 +43,7 @@ func TestFilePolicyMutationRefusesIncoherentSnapshotBeforeAdmission(t *testing.T
 	for _, modes := range [][2]authority.FilePolicy{{authority.LegacyProtectedFiles, authority.RootScopedFiles}, {authority.RootScopedFiles, authority.LegacyProtectedFiles}, {"unknown", "unknown"}} {
 		f := newExecutionFixture(t)
 		f.lease.p.Grant.FilePolicy, f.lease.a.FilePolicy = modes[0], modes[1]
-		if out, err := f.service.Execute(context.Background(), f.request); out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {
+		if out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request)); out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {
 			t.Fatal("incoherent mutation selection admitted")
 		}
 	}
@@ -61,7 +61,7 @@ func TestFilePolicyMutationModeTransitionRefusesOldPublication(t *testing.T) {
 			requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
 			return nil, err
 		}
-		_, err := f.service.Execute(context.Background(), f.request)
+		_, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 		if both {
 			// The port double changes both current values. The descriptor seal still
 			// refuses publication; a real selected lease also seals the policy ceiling.

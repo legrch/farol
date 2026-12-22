@@ -32,7 +32,7 @@ func (c *Contract) Execute(ctx context.Context, r ExecuteRequest) (*ExecuteRespo
 	if c == nil || c.service == nil {
 		return nil, boundary(nil)
 	}
-	out, err := c.service.Execute(ctx, toApp(r))
+	out, err := c.service.Execute(ctx, app.ExecuteCommand(toApp(r)))
 	if err != nil || out == nil {
 		return nil, boundary(err)
 	}

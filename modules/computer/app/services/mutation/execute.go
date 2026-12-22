@@ -9,7 +9,8 @@ import (
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-type ExecuteCommand = CheckQuery
+// ExecuteCommand carries what Check judges, so it converts to CheckQuery.
+type ExecuteCommand CheckQuery
 type Receipt struct {
 	Operation, RelativePath string
 	Bytes                   uint64
@@ -30,7 +31,8 @@ type Failure struct {
 	Directory    state.DirectoryIdentity
 }
 
-func (s *Service) Execute(ctx context.Context, r ExecuteCommand) (*ExecuteResult, error) {
+func (s *Service) Execute(ctx context.Context, cmd ExecuteCommand) (*ExecuteResult, error) {
+	r := CheckQuery(cmd)
 	if !s.matches(r) {
 		return nil, invalid()
 	}
@@ -261,10 +263,10 @@ func (s *Service) discloseResult(ctx context.Context, workspaceID, path string, 
 	return response, nil
 }
 
-func (s *Service) disclose(ctx context.Context, r CheckQuery, path string, record *state.State, publication string) (*ExecuteResult, error) {
+func (s *Service) disclose(ctx context.Context, r CheckQuery, path string, record *state.State, publication string) (*ReadResult, error) {
 	out, err := s.discloseResult(ctx, r.WorkspaceID, path, record, publication)
 	if err != nil {
 		return nil, err
 	}
-	return taskResponse(r, out), nil
+	return (*ReadResult)(taskResponse(r, out)), nil
 }

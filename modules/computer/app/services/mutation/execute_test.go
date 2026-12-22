@@ -161,19 +161,19 @@ func requireCode(t *testing.T, err error, code string) {
 }
 func TestMutationExecutionExactlyOnceAndOwnedValues(t *testing.T) {
 	f := newExecutionFixture(t)
-	out, err := f.service.Execute(context.Background(), f.request)
+	out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if err != nil || out.Phase != "completed" || out.Publication != "durable" || f.native.calls != 1 || f.store.saves != 1 || f.store.admissions != 1 {
 		t.Fatalf("%#v %v", out, err)
 	}
 	out.Receipt.AfterSHA256 = "corrupt"
 	f.request.CallID = "next-call"
 	f.request.Generation = 91
-	second, err := f.service.Execute(context.Background(), f.request)
+	second, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if err != nil || second.CallID != "next-call" || second.Generation != 91 || second.Receipt.AfterSHA256 != strings.Repeat("c", 64) || f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatalf("%#v %v", second, err)
 	}
 	f.request.Operation = Write{RelativePath: "note.md", Content: "different"}
-	_, err = f.service.Execute(context.Background(), f.request)
+	_, err = f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 }
 func TestMutationExecutionAdmissionDelayExpiryAndGenerationWin(t *testing.T) {
@@ -192,7 +192,7 @@ func TestMutationExecutionAdmissionDelayExpiryAndGenerationWin(t *testing.T) {
 					f.lease.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/note.md"}}
 				}
 			}
-			out, err := f.service.Execute(context.Background(), f.request)
+			out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 			if out != nil || err == nil || f.native.calls != 0 || f.store.saves != 1 || f.store.record.Phase() != state.Failed {
 				t.Fatalf("revocation/expiry bypass: %#v %v", out, err)
 			}
@@ -205,7 +205,7 @@ func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 		f.lease.a.Generation++
 		return nil, r.BeforePublish(ctx)
 	}
-	out, err := f.service.Execute(context.Background(), f.request)
+	out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if out != nil || err == nil || f.native.calls != 1 || f.store.record.Phase() != state.Failed {
 		t.Fatalf("guard bypass %#v %v", out, err)
 	}
@@ -217,11 +217,11 @@ func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 		f.lease.a.Generation++
 		return &port.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
 	}
-	out, err = f.service.Execute(context.Background(), f.request)
+	out, err = f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if out != nil || err == nil || f.store.record.Phase() != state.Completed || f.native.calls != 1 {
 		t.Fatalf("lost known completion %#v %v", out, err)
 	}
-	_, err = f.service.Execute(context.Background(), f.request)
+	_, err = f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if err == nil || f.native.calls != 1 {
 		t.Fatal("redispatched after lost disclosure")
 	}
@@ -230,7 +230,7 @@ func TestMutationExecutionUncertainAdmissionNeverDispatches(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.store.admitErr = errors.New("lost admission acknowledgement")
 	for i := 0; i < 2; i++ {
-		_, err := f.service.Execute(context.Background(), f.request)
+		_, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 		requireCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	}
 	if f.store.admissions != 1 || f.native.calls != 0 || f.store.saves != 0 {
@@ -241,7 +241,7 @@ func TestMutationExecutionMemoryOnlyAndRestartPrepared(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.store.saveErr = errors.New("lost publication ACK")
 	for i := 0; i < 2; i++ {
-		out, err := f.service.Execute(context.Background(), f.request)
+		out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 		if err != nil || out.Phase != "completed" || out.Publication != "memory_only" {
 			t.Fatalf("%#v %v", out, err)
 		}
@@ -253,7 +253,7 @@ func TestMutationExecutionMemoryOnlyAndRestartPrepared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := restarted.Execute(context.Background(), f.request)
+	out, err := restarted.Execute(context.Background(), ExecuteCommand(f.request))
 	if err != nil || out.Phase != "outcome_unknown" || f.native.calls != 1 || f.store.saves != 1 || f.store.record.Phase() != state.Prepared {
 		t.Fatalf("replayed prepared or tombstoned peer %#v %v", out, err)
 	}
@@ -276,7 +276,7 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 				}
 			}
 			for i := 0; i < 2; i++ {
-				out, err := f.service.Execute(context.Background(), f.request)
+				out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 				want := "outcome_unknown"
 				if name == "refused" {
 					want = "failed"
@@ -294,19 +294,19 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.native.run = func(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
-		_, err := f.service.Execute(ctx, f.request)
+		_, err := f.service.Execute(ctx, ExecuteCommand(f.request))
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		other, err := NewForExecution("op", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := other.Execute(ctx, f.request)
+		out, err := other.Execute(ctx, ExecuteCommand(f.request))
 		if err != nil || out.Phase != "outcome_unknown" || f.store.saves != 0 || f.store.record.Phase() != state.Prepared {
 			t.Fatalf("peer tampered active prepared %#v %v", out, err)
 		}
 		return &port.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
 	}
-	out, err := f.service.Execute(context.Background(), f.request)
+	out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 {
 		t.Fatalf("%#v %v", out, err)
 	}
@@ -315,7 +315,7 @@ func TestMutationExecutionBodyCannotSelectOwnerOrExtendDeadline(t *testing.T) {
 	for _, change := range []func(*CheckQuery){func(r *CheckQuery) { r.OwnerID = "other" }, func(r *CheckQuery) { r.TurnID = "new" }, func(r *CheckQuery) { r.TaskEpoch++ }, func(r *CheckQuery) { r.ParticipantID = "other" }, func(r *CheckQuery) { r.OperationID = "other" }} {
 		f := newExecutionFixture(t)
 		change(&f.request)
-		_, err := f.service.Execute(context.Background(), f.request)
+		_, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 		requireCode(t, err, "COMPUTER_INVALID_REQUEST")
 		if f.native.calls != 0 || f.store.admissions != 0 {
 			t.Fatal("body admitted")
@@ -324,7 +324,7 @@ func TestMutationExecutionBodyCannotSelectOwnerOrExtendDeadline(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.lease.deadline = f.clock.now.Add(time.Hour)
 	f.clock.now = f.service.deadline
-	_, err := f.service.Execute(context.Background(), f.request)
+	_, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	requireCode(t, err, "AUTHORITY_EXPIRED")
 	if f.native.calls != 0 {
 		t.Fatal("extended selected deadline")
@@ -363,7 +363,7 @@ func TestMutationExecutionOwnerCallbackMustBeExactlyOnceAndSettled(t *testing.T)
 		t.Run(mode, func(t *testing.T) {
 			f := newExecutionFixture(t)
 			f.service.lease = callbackLease{testLease: f.lease, mode: mode}
-			out, err := f.service.Execute(context.Background(), f.request)
+			out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 			if out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {
 				t.Fatalf("invalid owner callback admitted %#v %v", out, err)
 			}
@@ -372,7 +372,7 @@ func TestMutationExecutionOwnerCallbackMustBeExactlyOnceAndSettled(t *testing.T)
 }
 func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 	f := newExecutionFixture(t)
-	_, err := f.service.Execute(context.Background(), f.request)
+	_, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.request.Operation = Write{RelativePath: "note.md", Content: "different"}
-	_, err = other.Execute(context.Background(), f.request)
+	_, err = other.Execute(context.Background(), ExecuteCommand(f.request))
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 	if f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatal("different payload redispatched")
