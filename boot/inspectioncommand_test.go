@@ -9,9 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
+	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
 )
 
 // The family's operations under their former boot names, for the native and
@@ -133,8 +135,17 @@ type terminalOutput struct{ *terminalStreams }
 func (o terminalOutput) Write(p []byte) (int, error) { o.writes++; return o.out.Write(p) }
 func (o terminalOutput) Close() error                { o.closedOut++; return nil }
 
+// unreadConfirmation is a claimed channel no refusal may read.
+type unreadConfirmation struct{ t *testing.T }
+
+func (c unreadConfirmation) Read(time.Time, int64) ([]byte, error) {
+	c.t.Error("confirmation read")
+	return nil, io.ErrUnexpectedEOF
+}
+func (unreadConfirmation) Close() error { return nil }
+
 func terminalArgs(root string) []string {
-	return []string{"--profile", "profile", "--profile-root", root, "--profile-device", "1", "--profile-inode", "9007199254740993"}
+	return []string{"--profile", "profile", "--profile-root", root, "--profile-device", "1", "--profile-inode", "9007199254740993", "--receipt-fd=3"}
 }
 
 func terminalObservationJSON() string {
@@ -142,10 +153,11 @@ func terminalObservationJSON() string {
 	return `{"handoffId":"handoff","receiptDigest":"` + digest + `","ackDigest":"` + digest + `","backendGeneration":"generation","hostLifetimeId":"host","childLaunchId":"child","exitCode":"0","signal":"","forced":false}`
 }
 
-const terminalUsage = "Usage of record-native-terminal:\n  -profile string\n    \texact backend profile ID\n  -profile-device string\n    \tselected root device, canonical decimal\n  -profile-inode string\n    \tselected root inode, canonical decimal\n  -profile-root string\n    \tselected existing physical private profile root\n"
+const terminalUsage = "Usage of record-native-terminal:\n  -profile string\n    \texact backend profile ID\n  -profile-device string\n    \tselected root device, canonical decimal\n  -profile-inode string\n    \tselected root inode, canonical decimal\n  -profile-root string\n    \tselected existing physical private profile root\n  -receipt-fd string\n    \tinherited confirmation descriptor, must be 3\n"
 
-// record-native-terminal before any profile effect: flags, then the device and
-// inode spellings, refuse with exit 2 before standard input is read; the flag
+// record-native-terminal before any profile effect: flags, among them the
+// mandatory --receipt-fd=3, then the claim of its descriptor, then the device
+// and inode spellings, refuse with exit 2 before standard input is read; the flag
 // package's own refusals print its usage, every other refusal is silent. The
 // flag package's spellings are accepted as they are: a single dash, "=" and a
 // repeated flag. Standard input is read to at most 8192 bytes and must be one
@@ -175,7 +187,9 @@ func TestTerminalCommandRefusesBeforeProfileEffects(t *testing.T) {
 		{"accepted", args, valid, 1, true, refused},
 		{"extra-argument", append(append([]string(nil), args...), "extra"), valid, 2, false, ""},
 		{"expected-build", append(append([]string(nil), args...), "--expected-build", BuildID), valid, 2, false, "flag provided but not defined: -expected-build\n" + terminalUsage},
-		{"missing-device", args[:6], valid, 2, false, ""},
+		{"missing-device", append(args[:6:6], "--receipt-fd=3"), valid, 2, false, ""},
+		{"missing-receipt-fd", args[:8], valid, 2, false, ""},
+		{"wrong-receipt-fd", with(8, "--receipt-fd=4"), valid, 2, false, ""},
 		{"empty-profile", with(1, ""), valid, 1, true, refused},
 		{"single-dash", with(0, "-profile"), valid, 1, true, refused},
 		{"repeated", append(append([]string(nil), args...), "--profile", "other"), valid, 1, true, refused},
@@ -222,7 +236,16 @@ func TestTerminalCommandRefusesBeforeProfileEffects(t *testing.T) {
 		t.Run(r.name, func(t *testing.T) {
 			streams := &terminalStreams{in: strings.NewReader(r.stdin)}
 			var diagnostics bytes.Buffer
-			code := Run(append([]string{"record-native-terminal"}, r.args...), terminalInput{streams}, terminalOutput{streams}, &diagnostics)
+			var code int
+			if r.name == "extra-argument" || r.name == "expected-build" || r.name == "missing-receipt-fd" || r.name == "wrong-receipt-fd" {
+				code = Run(append([]string{"record-native-terminal"}, r.args...), terminalInput{streams}, terminalOutput{streams}, &diagnostics)
+			} else {
+				// A row past the flags claims descriptor 3, which this process
+				// does not inherit: the composed command takes a stand-in.
+				dependencies := chatInspection()
+				dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) { return unreadConfirmation{t}, nil }
+				code = inspectioncommand.NewTerminal(dependencies).Run(r.args, terminalInput{streams}, terminalOutput{streams}, &diagnostics)
+			}
 			if code != r.code || (streams.reads != 0) != r.read || diagnostics.String() != r.diagnostics || streams.writes != 0 || streams.closedIn != 0 || streams.closedOut != 0 {
 				t.Fatalf("exit %d, reads %d, writes %d, closed %d/%d, diagnostics %q", code, streams.reads, streams.writes, streams.closedIn, streams.closedOut, diagnostics.String())
 			}

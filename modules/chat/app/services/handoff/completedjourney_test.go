@@ -152,7 +152,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := handoff.ObserveTerminal(ctx, terminal(*p, ack)); err != nil {
+	if err := observe(ctx, handoff, terminal(*p, ack)); err != nil {
 		t.Fatal(err)
 	}
 	next, err := handoff.Consume(ctx, *p, consumption())

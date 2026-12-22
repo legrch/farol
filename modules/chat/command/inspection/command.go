@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/transport/cli"
 )
 
 // State runs one native state inspection; it has the signature of
@@ -25,11 +26,22 @@ type Terminated func(context.Context, inspection.TerminatedQuery) (*inspection.T
 // inspection.Service.Record.
 type Record func(context.Context, inspection.RecordCommand) (*inspection.RecordResult, error)
 
+// Confirmation is the claimed channel on which the host confirms the terminal
+// record's reply. Read returns every byte of it to end of file by the deadline
+// and releases it; Close releases it unread and does nothing after Read.
+type Confirmation interface {
+	Read(deadline time.Time, maximum int64) ([]byte, error)
+	Close() error
+}
+
 // Dependencies are what the commands need from their caller.
 type Dependencies struct {
 	State      State
 	Terminated Terminated
 	Record     Record
+	// Confirmation claims the terminal record's inherited confirmation
+	// channel; nil claims descriptor 3, which --receipt-fd names.
+	Confirmation func() (Confirmation, error)
 	// Admissible is the terminated selection rule the service applies again;
 	// the command refuses an inadmissible selection as invalid input.
 	Admissible func(port.TerminatedProfileInput) bool
@@ -53,6 +65,18 @@ func physical(device, inode uint64) root {
 // deadline is the command's context, started at the moment it always has.
 func (d Dependencies) deadline(timeout time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithDeadline(context.Background(), d.Now().Add(timeout))
+}
+
+// confirmation claims the channel before the command opens anything else.
+func (d Dependencies) confirmation() (Confirmation, error) {
+	if d.Confirmation != nil {
+		return d.Confirmation()
+	}
+	pipe, err := cli.Claim(receiptDescriptor, "farol-terminal-receipt")
+	if err != nil {
+		return nil, err
+	}
+	return pipe, nil
 }
 
 // late reports whether now has reached the command's deadline. The context's
