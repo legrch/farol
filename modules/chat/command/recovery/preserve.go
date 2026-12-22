@@ -110,10 +110,10 @@ func RunPreserve(d Dependencies, args []string, in io.Reader, out, diagnostics i
 		return 1
 	}
 	if emit(ctx, output, struct {
-		Schema          string                        `json:"schema"`
-		BuildID         string                        `json:"buildId"`
-		Acknowledgement store.RecoveryAcknowledgement `json:"acknowledgement"`
-	}{"farol-preserved-recovery-acknowledged/1", d.BuildID, result.Acknowledgement}) != nil || ctx.Err() != nil {
+		Schema          string                `json:"schema"`
+		BuildID         string                `json:"buildId"`
+		Acknowledgement acknowledgementRecord `json:"acknowledgement"`
+	}{"farol-preserved-recovery-acknowledged/1", d.BuildID, acknowledgementRecord(result.Acknowledgement)}) != nil || ctx.Err() != nil {
 		return 1
 	}
 	return 0

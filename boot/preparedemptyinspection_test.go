@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
+	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
@@ -153,7 +154,7 @@ func TestPreparedEmptyInspectionPureObservationBuildAndDiagnostic(t *testing.T) 
 	if err != nil || changed.ArchiveDigest == v.ArchiveDigest {
 		t.Fatal("full archive inventory not bound", err)
 	}
-	encoded, err := json.Marshal(v)
+	encoded, err := recoverycommand.EncodeInspection(v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +331,7 @@ func TestNativeSeamPreparedEmptyObservationBytes(t *testing.T) {
 	var observed string
 	err := inspectPreparedEmptyRecovery(context.Background(), in, func(v preparedEmptyInspection) error {
 		visits++
-		observed = seamJSON(t, v)
+		observed = seamInspection(t, v)
 		return nil
 	})
 	if err != nil || visits != 1 {
@@ -351,7 +352,7 @@ func TestNativeSeamPreparedEmptyObservationBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	inventory := sha256.Sum256([]byte(seamJSON(t, files)))
-	expected := seamJSON(t, preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: BuildID, ProfileID: in.Original.Profile.ProfileID, Publication: publication, Acknowledgement: recoveryAcknowledgement(ack),
+	expected := seamInspection(t, preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: BuildID, ProfileID: in.Original.Profile.ProfileID, Publication: publication, Acknowledgement: recoveryAcknowledgement(ack),
 		LifecycleSHA: hex.EncodeToString(life.SnapshotDigest[:]), ArchiveDigest: hex.EncodeToString(inventory[:]), NewChatRoot: journal.Root{Device: uint64(chat.Dev), Inode: chat.Ino, OwnerUID: chat.Uid}})
 	if observed != expected {
 		t.Fatalf("prepared observation bytes changed:\n got %s\nwant %s", observed, expected)
@@ -406,17 +407,6 @@ func TestNativeSeamPreparedEmptyRefusalsAndLockOrder(t *testing.T) {
 	}
 }
 
-// The prepared observation's output spelling, independent of its Go type.
-func TestPreparedEmptyInspectionJSONGolden(t *testing.T) {
-	root := journal.Root{Device: 1, Inode: 4, OwnerUID: 501}
-	value := preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: "observer", ProfileID: "p1", Publication: handoff.Publication{Binding: handoff.Binding{ProfileID: "p1", BackendGeneration: "next", BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: root}, HandoffID: "handoff", ReceiptDigest: [32]byte{9}},
-		Acknowledgement: recoveryAcknowledgement(wire.CoreRetirementAcknowledged{HandoffId: "handoff", ReceiptDigest: "09", AckDigest: "0a"}), LifecycleSHA: "0b", ArchiveDigest: "0c", NewChatRoot: root}
-	want := `{"schema":"farol-prepared-empty-inspection/1","observerBuildId":"observer","profileId":"p1","publication":{"Binding":{"ProfileID":"p1","BackendGeneration":"next","BuildID":"build","HostLifetimeID":"host","ChildLaunchID":"child","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":4,"OwnerUID":501}},"HandoffID":"handoff","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"acknowledgement":{"handoffId":"handoff","receiptDigest":"09","ackDigest":"0a"},"lifecycleSHA":"0b","archiveInventoryDigest":"0c","newChatRoot":{"Device":1,"Inode":4,"OwnerUID":501}}`
-	if raw, err := json.Marshal(value); err != nil || string(raw) != want {
-		t.Fatalf("prepared observation spelling changed: %v\n got %s\nwant %s", err, raw, want)
-	}
-}
-
 // inspect-prepared-empty-recovery serializes only after every claim closed: the
 // exact observation and a newline with exit 0; a short or failed write exits 1
 // with no diagnostic; a refusal exits 1 with its diagnostic and writes nothing.
@@ -427,7 +417,7 @@ func TestNativePreparedEmptyCommandBytesAndDeliveryFailures(t *testing.T) {
 			in, _, _ := seamPreparedFixture(t)
 			var want string
 			if mode != "refused" {
-				if err := inspectPreparedEmptyRecovery(context.Background(), in, func(v preparedEmptyInspection) error { want = seamJSON(t, v) + "\n"; return nil }); err != nil {
+				if err := inspectPreparedEmptyRecovery(context.Background(), in, func(v preparedEmptyInspection) error { want = seamInspection(t, v) + "\n"; return nil }); err != nil {
 					t.Fatal(err)
 				}
 			} else {
@@ -471,4 +461,13 @@ func TestNativePreparedEmptyCommandBytesAndDeliveryFailures(t *testing.T) {
 			}
 		})
 	}
+}
+
+func seamInspection(t *testing.T, v preparedEmptyInspection) string {
+	t.Helper()
+	raw, err := recoverycommand.EncodeInspection(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }

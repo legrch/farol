@@ -54,25 +54,25 @@ type PreparedEmptyInput struct {
 	OriginalSteps int
 }
 
-// RecoveryAcknowledgement formats a canonical acknowledgement head. Its JSON is
-// the desktop wire's retirement acknowledgement.
+// RecoveryAcknowledgement formats a canonical acknowledgement head: the values
+// of the desktop wire's retirement acknowledgement.
 type RecoveryAcknowledgement struct {
-	HandoffID     string `json:"handoffId"`
-	ReceiptDigest string `json:"receiptDigest"`
-	AckDigest     string `json:"ackDigest"`
+	HandoffID     string
+	ReceiptDigest string
+	AckDigest     string
 }
 
 // PreparedEmptyInspection is the private diagnostic of one prepared empty
 // recovery. Acknowledgement formats the current canonical ACK head only.
 type PreparedEmptyInspection struct {
-	Schema          string                  `json:"schema"`
-	ObserverBuildID string                  `json:"observerBuildId"`
-	ProfileID       string                  `json:"profileId"`
-	Publication     handoff.Publication     `json:"publication"`
-	Acknowledgement RecoveryAcknowledgement `json:"acknowledgement"`
-	LifecycleSHA    string                  `json:"lifecycleSHA"`
-	ArchiveDigest   string                  `json:"archiveInventoryDigest"`
-	NewChatRoot     journal.Root            `json:"newChatRoot"`
+	Schema          string
+	ObserverBuildID string
+	ProfileID       string
+	Publication     handoff.Publication
+	Acknowledgement RecoveryAcknowledgement
+	LifecycleSHA    string
+	ArchiveDigest   string
+	NewChatRoot     journal.Root
 }
 
 // RecoveryFile is the exact identity of one preserved entry.
