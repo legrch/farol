@@ -43,12 +43,12 @@ func TestSelfTestRunBindsOriginalStageAndRetainsAdmittedAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record := &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
-	s.fixture().Records()[id] = record
+	record := &settingsMutationOperation{Workspace: "work", Path: mutation.ScratchPath(id), Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}
+	s.fixture().Put(id, record)
 	if lease, err := s.beginSelfTestStageForWorkspace(context.Background(), id, "work"); err == nil || lease != nil {
 		t.Fatal("stage accepted without the original token")
 	}
-	record.run = run.Owner()
+	record.Run = run.Owner()
 	lease, err := s.beginSelfTestStageForWorkspace(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal("original stage refused", err)
@@ -154,7 +154,7 @@ func TestSelfTestRunCloseJoinsAttemptBeforeStageBegins(t *testing.T) {
 	}
 	s.fixture().Gate().Lock()
 	attemptDone := make(chan struct{})
-	s.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), pending: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Done: attemptDone}.Attempt()}
+	s.fixture().Put(id, &settingsMutationOperation{Workspace: "work", Path: mutation.ScratchPath(id), Pending: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Done: attemptDone}.Attempt()})
 	s.fixture().Gate().Unlock()
 	s.closeSelfTestStageAdmission()
 	joined := make(chan struct{})
@@ -178,7 +178,7 @@ func TestSelfTestRunCloseJoinsAttemptBeforeStageBegins(t *testing.T) {
 func TestStageCloseJoinsStandaloneScratchBeforeStageBegins(t *testing.T) {
 	s := runGateFixture()
 	done := make(chan struct{})
-	s.fixture().Records()["original"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{Done: done}.Attempt()}
+	s.fixture().Put("original", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{Done: done}.Attempt()})
 	s.closeSelfTestStageAdmission()
 	joined := make(chan struct{})
 	go func() { s.waitSelfTestStage(); close(joined) }()

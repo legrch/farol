@@ -2,11 +2,9 @@ package boot
 
 import (
 	"context"
-	"github.com/legrch/farol/modules/computer/app/port"
 	"sync"
 
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -30,12 +28,7 @@ func (s *computerConnector) mutationDependencies() mutationsvc.ConnectorDependen
 	if s.mutations == nil || s.mutations.computer != s.root {
 		return d
 	}
-	view, err := operationsvc.NewView(s.mutations.ledger, operationsvc.Access[*settingsMutationOperation, *mutationsvc.Attempt]{
-		Attempt: func(r *settingsMutationOperation) *mutationsvc.Attempt { return r.mutation },
-		New: func(a *mutationsvc.Attempt, run *port.RunToken) *settingsMutationOperation {
-			return &settingsMutationOperation{workspace: a.Workspace(), path: a.Path(), generation: a.Generation(), pending: true, connectorScope: true, run: run, mutation: a}
-		},
-		Owner: recordOwner, Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
+	view, err := s.mutations.Mutations()
 	if err != nil {
 		return d
 	}

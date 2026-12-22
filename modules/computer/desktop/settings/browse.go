@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/pkg/ipc"
@@ -16,7 +17,9 @@ import (
 // Browse is the desktop route of the four owner Settings reads. Each creates no
 // Chat or Task admission. Refresh renews the owner approval before a read,
 // Select returns the browsing contract under the requested publication and
-// Ready reports a native workspace.
+// Ready reports a native workspace. A publicationsvc.Refusal from any of them is
+// a refused outcome, a publicationsvc.Uncertain is always unknown, and any
+// other unclassified error stays unknown.
 type Browse struct {
 	Ready   bool
 	Refresh func(context.Context) error
@@ -79,7 +82,7 @@ func (a Browse) Inspect(ctx context.Context, in wire.ComputerSettingsInspectRequ
 // validates only the request before its refresh.
 func (a Browse) Snapshot(ctx context.Context, in wire.ComputerSettingsSnapshotRequest) (*wire.ComputerSettingsSnapshotResponse, error) {
 	if desktop.ValidateValue("ComputerSettingsSnapshotRequest", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, unread()
 	}
 	contract, err := a.open(ctx, in.Publication)
 	if err != nil {
@@ -119,13 +122,17 @@ func (a Browse) Methods() map[string]desktop.Method {
 	}
 }
 
-// admit is what list, inspect and search require before they refresh.
+// admit is what list, inspect and search require before they refresh. An ended
+// context is the refresh's to refuse: only it knows whether the root is unknown.
 func (a Browse) admit(ctx context.Context, shape string, in any) error {
-	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue(shape, in) != nil || !a.Ready {
-		return workspacect.StoreUnavailable()
+	if ctx == nil || desktop.ValidateValue(shape, in) != nil || !a.Ready {
+		return unread()
 	}
 	return nil
 }
+
+// unread is the refusal of the route's own checks, which precede the refresh.
+func unread() error { return &publicationsvc.Refusal{Cause: workspacect.StoreUnavailable()} }
 
 // open refreshes the approval before the authority is captured.
 func (a Browse) open(ctx context.Context, publication wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
@@ -146,12 +153,32 @@ func browseMethod[In, Out any](shape string, read func(context.Context, In) (*Ou
 			return desktop.InvalidRequest()
 		}
 		value, err := read(ctx, body)
+		// Checked first: a classified cause must not make an unknown root known.
+		var uncertain *publicationsvc.Uncertain
+		if errors.As(err, &uncertain) {
+			return nil, err
+		}
 		var failure *browsect.Failure
 		if errors.As(err, &failure) {
 			return &desktop.Outcome{Status: "refused", Code: failure.Code}, nil
 		}
+		var refusal *publicationsvc.Refusal
+		if errors.As(err, &refusal) {
+			return refused(refusal)
+		}
 		return desktop.Result(value, err)
 	}}
+}
+
+// refused discloses a refusal whose own step claimed and wrote nothing, so the
+// desktop stays usable. An earlier renewal in the same read was acknowledged:
+// its effect is known, as it is when the native read then fails. A coded cause keeps its own outcome; any other means the
+// authority is unavailable.
+func refused(refusal *publicationsvc.Refusal) (*desktop.Outcome, error) {
+	if out, unclassified := desktop.Result(nil, refusal); unclassified == nil {
+		return out, nil
+	}
+	return &desktop.Outcome{Status: "refused", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 }
 
 func rootToWire(r browsect.Root) wire.ComputerSettingsRoot {

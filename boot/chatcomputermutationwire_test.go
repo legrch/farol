@@ -162,7 +162,7 @@ func TestChatComputerMutationWireOutlivesFormerLifetimeCallBudget(t *testing.T) 
 		t.Fatal(err)
 	}
 	for n := range 1500 {
-		joined.calls[chatComputerKey{"settled-handle", fmt.Sprint(n)}] = &chatComputerReturn{settled: true}
+		relayFixture(joined).Settle("settled-handle", fmt.Sprint(n))
 	}
 	p := chatComputerWireConnectRelay(t, f, computer, joined)
 	input := chatMutationWireWrite(h, "budget-call")

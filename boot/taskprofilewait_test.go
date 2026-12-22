@@ -22,11 +22,11 @@ import (
 func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	ctx := context.Background()
-	factory := f.profile.newClient
+	factory := f.profile.clients.New
 	var route *taskrepo.Route
 	var armed atomic.Bool
 	monitorDone := make(chan error, 1)
-	f.profile.newClient = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
 			if armed.CompareAndSwap(false, true) {
 				held, release := make(chan struct{}), make(chan struct{})
@@ -55,7 +55,7 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 		})
 	}
 	g := f.selectTurn(t, 1)
-	route = f.profile.routes[0]
+	route = f.route(t, f.input.Scope)
 	_, _ = g.Create(ctx, "create", TaskIngressCreateRequest{Message: "do not send after parent cancellation during Task wait"})
 	select {
 	case err := <-monitorDone:
@@ -83,7 +83,7 @@ func taskProfileWaitForDispatchGate() error {
 	buffer := make([]byte, 1<<20)
 	for time.Now().Before(deadline) {
 		for _, stack := range strings.Split(string(buffer[:runtime.Stack(buffer, true)]), "\n\n") {
-			if strings.Contains(stack, "boot.(*TaskProfile).recheckDispatch") &&
+			if strings.Contains(stack, "modules/task/app/services/profile.(*Service).recheckDispatch") &&
 				strings.Contains(stack, "modules/task/infra/repos/task.(*Route).WithCurrent") &&
 				strings.Contains(stack, "[sync.Mutex.Lock]") {
 				return nil

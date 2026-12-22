@@ -7,38 +7,56 @@ import (
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/transport/desktop"
+	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 )
 
-// newConnectorSelfTest selects only the current already-qualified connector.
-// It performs no journal write, approval renewal, or native filesystem effect.
-// The caller must retain the returned execution for its entire lifetime.
-func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
-	if s == nil || s.root == nil || s.mutations == nil {
-		return nil, workspacect.StoreUnavailable()
+// selfTest is the self-test over slot of this connector. Everything is read
+// from the root when called; a connector without its root has only the slot,
+// which refuses.
+func (s *computerConnector) selfTest(slot *connectorSlot) (c selftestdesktop.Connector) {
+	c.Slot = connectorSlotPort{slot: slot, s: s}
+	if s == nil || s.root == nil {
+		return c
 	}
-	out, err := s.mutations.selftest.OpenExecution(ctx, s.selfTestOpening(slot, workspace, operation, publication))
-	if err != nil {
-		return nil, err
+	c.Owner = func() selftestdesktop.Owner { return s.mutations.selfTestOwner() }
+	c.Joined = func() bool { return s.mutations != nil && s.mutations.computer == s.root }
+	c.Identity = func() selftestsvc.Owner {
+		return selftestsvc.Owner{OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID}
 	}
-	return out.Execution, nil
+	c.Confirm = func(ctx context.Context, current connectordomain.Execution) error {
+		return s.checkMutationSlot(ctx, slot, current)
+	}
+	c.Authority = func(ctx context.Context, publication connectordomain.Publication) error {
+		_, err := s.root.settingsAuthority(ctx, connectordesktop.PublicationToWire(publication))
+		return err
+	}
+	c.Mutations, c.Processes = s.mutationConnector, s.processConnector
+	c.Launch = func() port.ShellSelection { return shellSelection(s.processes) }
+	c.Route = func() selftestdesktop.Route { return selfTestRoute(slot) }
+	c.Bridge = selftestdesktop.Bridge{Failure: selftestinfra.Failure, FileRequest: selftestinfra.FileRequest, Outcome: selftestinfra.Outcome,
+		Checks: func(w selftestdesktop.Workspace) selftestdesktop.Checker { return selftestinfra.Workspace(w) },
+		Shell: func(config selftestdesktop.ShellConfig) selftestdesktop.Process {
+			return selftestinfra.NewShell(selftestinfra.ShellConfig(config))
+		}}
+	return c
 }
 
-// selfTestOpening wires one selection to slot as it is now: its live check,
-// the requested publication's settings authority, the repository and the
-// slot's steps.
-func (s *computerConnector) selfTestOpening(slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) selftestsvc.OpenExecutionCommand {
-	requested := connectordesktop.PublicationToWire(publication)
-	repo, _ := s.mutations.dependencies.repository.(port.SelfTestRepository)
-	return selftestsvc.OpenExecutionCommand{OperationID: operation, Workspace: workspace, Generation: publication.Generation,
-		Ready: s.mutations.computer == s.root && slot != nil && slot.Attachment().guard != nil && slot.Publication() == publication,
-		Owner: selftestsvc.Owner{OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID}, Valid: desktop.ValidID,
-		Confirm: func(ctx context.Context) error { return s.checkMutationSlot(ctx, slot, slot.Execution()) },
-		Authority: func(ctx context.Context) error {
-			_, err := s.root.settingsAuthority(ctx, requested)
-			return err
+// selfTestRoute is the slot's route as it is now. Each selection copies the
+// route again with the check's own workspace.
+func selfTestRoute(slot *connectorSlot) selftestdesktop.Route {
+	over := func(workspace port.Workspace) *ComputerRoute {
+		selected := *slot.Attachment().route
+		selected.workspace = workspace
+		return &selected
+	}
+	return selftestdesktop.Route{Native: slot.Attachment().route.workspace,
+		Contract: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
+			return over(workspace).selectContract(ctx, binding, kind)
 		},
-		Repository: repo, Steps: connectorSelfTestSteps{connector: s, slot: slot, publication: publication},
-		Origin: selfTestOrigin{slot: slot, publication: publication}, Invalid: mutationInvalid, Unavailable: workspacect.StoreUnavailable}
+		Catalogue: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding) (*workspacect.Contract, error) {
+			return over(workspace).selectCatalogueContract(ctx, binding)
+		}}
 }

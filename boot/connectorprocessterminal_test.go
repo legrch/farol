@@ -29,7 +29,7 @@ func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorSl
 		return "", err
 	}
 	record, snapshot := processSnapshot(s, operation)
-	if record == nil || record.process == nil || snapshot.Service == nil {
+	if record == nil || record.Process == nil || snapshot.Service == nil {
 		return "", connectorProcessRefusal("PROCESS_UNAVAILABLE")
 	}
 	service, workspace := snapshot.Service, snapshot.Workspace
@@ -45,10 +45,10 @@ func processSnapshot(s *computerConnector, operation string) (*settingsMutationO
 	s.mutations.fixture().Gate().Lock()
 	defer s.mutations.fixture().Gate().Unlock()
 	record := s.mutations.fixture().Records()[operation]
-	if record == nil || record.process == nil {
+	if record == nil || record.Process == nil {
 		return record, processsvc.Fixture{}
 	}
-	return record, processsvc.Inspect(record.process)
+	return record, processsvc.Inspect(record.Process)
 }
 
 func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processsvc.TerminalResult) (string, error) {

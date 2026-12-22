@@ -262,8 +262,8 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 			t.Fatal("actual OpenTaskProfile failed; retain root", err)
 		}
 		p := owned.profile
-		journal, ok := p.journal.(*taskrepo.Filesystem)
-		if !ok || p.closeJournal == nil || len(p.tasks) != 0 || len(p.clients) != 0 || len(p.routes) != 0 {
+		journal, ok := p.journal.Journal.(*taskrepo.Filesystem)
+		if retained := p.retained(); !ok || p.journal.Retire == nil || retained.Tasks != 0 || len(p.ownedClients()) != 0 || retained.Routes != 0 {
 			t.Fatal("original native journal/no-turn composition missing")
 		}
 		ctx := context.Background()
@@ -286,7 +286,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if t.Failed() {
 			return
 		}
-		if p.journal != journal || !errors.Is(p.available(ctx), task.ErrUnavailable) {
+		if p.journal.Journal != journal || !errors.Is(p.Available(ctx), task.ErrUnavailable) {
 			t.Fatal("Close replaced journal or retained profile authority")
 		}
 		if _, err := journal.Read(ctx, "unclaimed-task"); !errors.Is(err, task.ErrUnavailable) {
@@ -378,7 +378,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		} else {
 			requireTaskProfileNativeRefusal(t, err, "TASK_RUNTIME_UNAVAILABLE")
 		}
-		if snapshot, err := first.profile.journal.Read(context.Background(), "unclaimed-task"); err != nil || snapshot != nil {
+		if snapshot, err := first.profile.journal.Journal.Read(context.Background(), "unclaimed-task"); err != nil || snapshot != nil {
 			t.Fatal("refused writer disturbed original journal", err)
 		}
 		first.close(t)

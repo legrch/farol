@@ -73,8 +73,8 @@ func workflowProfileSetup(t *testing.T, lost bool, epoch uint64) *workflowProfil
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.profile.journal = store
-	f.profile.closeJournal = func() error { f.closed.Add(1); return store.Close() }
+	f.profile.journal.Journal = store
+	f.profile.journal.Retire = func() error { f.closed.Add(1); return store.Close() }
 	delivery := &workflowProfileDelivery{}
 	f.input.Delivery = delivery
 	selected := f.selectTurn(t, epoch)
@@ -110,7 +110,7 @@ func TestWorkflowProfileOriginalOwnerJournalAndIndependentDelivery(t *testing.T)
 	if err != nil || selected != original {
 		t.Fatal("selected facade replaced", selected, err)
 	}
-	if f.workflow.store != f.profile.journal || len(f.profile.tasks) != 1 || len(f.profile.clients) != 1 || f.task.pipe.launches.Load() != 0 {
+	if f.workflow.store != f.profile.journal.Journal || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 || f.task.pipe.launches.Load() != 0 {
 		t.Fatal("constructed a new runtime owner or launched on selection")
 	}
 	if _, err = f.store.ReadWorkflow(ctx, "workflow"); !errors.Is(err, task.ErrNotFound) {
@@ -144,7 +144,7 @@ func TestWorkflowProfileRejectsWrongOriginalAssociationBeforeAnyEffect(t *testin
 			input := f.inputForWorkflow()
 			switch change {
 			case "memory-journal":
-				f.profile.journal = f.task.store
+				f.profile.journal.Journal = f.task.store
 			case "missing-scope":
 				input.Scope = nil
 			case "different-epoch":
@@ -173,7 +173,7 @@ func TestWorkflowProfileRejectsWrongOriginalAssociationBeforeAnyEffect(t *testin
 			if _, err := f.profile.NewWorkflow(context.Background(), input); err == nil {
 				t.Fatal("substituted association accepted")
 			}
-			if f.task.pipe.launches.Load() != 0 || len(f.profile.tasks) != 1 || len(f.profile.routes) != 1 || f.delivery.calls.Load() != 0 {
+			if f.task.pipe.launches.Load() != 0 || f.profile.retained().Tasks != 1 || f.profile.retained().Routes != 1 || f.delivery.calls.Load() != 0 {
 				t.Fatal("constructor created provider or owner effects")
 			}
 		})
@@ -323,7 +323,7 @@ func TestWorkflowProfileReadsOriginalEpochWhileMutationRouteStaysSelected(t *tes
 	if err != nil || report.Steps[0].State != wf.Completed || !report.Steps[0].Accepted || len(report.Started) != 0 {
 		t.Fatal(report, err)
 	}
-	if f.task.pipe.count("turn/start") != 1 || len(f.profile.tasks) != 1 || len(f.profile.clients) != 1 {
+	if f.task.pipe.count("turn/start") != 1 || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("reconnect fabricated a new selection or provider effect")
 	}
 }
@@ -345,7 +345,7 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 	// Reopen with original, explicitly trusted selections, not a storage-derived
 	// grant. The parent's actual existing Chat admission remains the same here.
 	p := newTaskProfile(f.profile.peer, f.profile.owner, f.chat.ingress, store, store.Close)
-	p.newClient = f.profile.newClient
+	p.clients.New = f.profile.clients.New
 	t.Cleanup(func() { _ = p.Close(context.Background()) })
 	ingress, err := p.SelectCodex(ctx, f.input)
 	if err != nil {
@@ -360,10 +360,10 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 	if err != nil || report.Steps[0].State != wf.Unknown || len(report.Started) != 0 {
 		t.Fatal(report, err)
 	}
-	if w.turns["task"].selected.control != ingress.Control() {
+	if w.turns["task"].control != ingress.Control() {
 		t.Fatal("reopen retained a different facade")
 	}
-	if err = p.routes[0].WithCurrent(ctx, func(current *port.CurrentBinding) error {
+	if err = taskrepo.ProfileRoute(w.turns["task"].selected.Route).WithCurrent(ctx, func(current *port.CurrentBinding) error {
 		if current != nil {
 			t.Fatal("storage read restored admission")
 		}

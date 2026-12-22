@@ -106,7 +106,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 		t.Fatal("receipt not actual bytes")
 	}
 	afterChat, err := os.ReadFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"))
-	if err != nil || string(before) != string(afterChat) || len(runtime.ingress.tasks) != 0 || len(runtime.ingress.turns) != 0 {
+	if err != nil || string(before) != string(afterChat) || runtime.ingress.consumed() != 0 {
 		t.Fatal("Settings created synthetic Chat/Task authority")
 	}
 	// Exact mutation root survived actual retirement and a distinct backend owner.
@@ -167,7 +167,7 @@ func TestNativeSettingsMutationUnknownBlocksRetirement(t *testing.T) {
 	for _, stage := range []string{"pending", "unknown", "memory_only"} {
 		t.Run(stage, func(t *testing.T) {
 			_, runtime := retirementStorageFixture(t, true)
-			runtime.mutations.fixture().Records()["uncertain"] = &settingsMutationOperation{pending: stage == "pending", settled: false}
+			runtime.mutations.fixture().Put("uncertain", &settingsMutationOperation{Pending: stage == "pending", Settled: false})
 			out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-uncertain"})
 			if out.Status != "unknown" || runtime.retirement.publication != nil {
 				t.Fatal("uncertain mutation licensed successor", out)

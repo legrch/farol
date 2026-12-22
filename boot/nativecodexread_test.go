@@ -498,7 +498,7 @@ func TestNativeCodexReadFirstCleanupBudgetNeverRearmsAfterLateKnownExit(t *testi
 	b := &nativeReadLateBoundary{pipe: f.source.publication.f.task.pipe, started: make(chan struct{}), release: make(chan struct{}), process: &nativeReadLateProcess{waited: make(chan struct{})}}
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(b.release) }) })
-	f.source.publication.f.profile.newClient = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	f.source.publication.f.profile.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		f.source.factories.Add(1)
 		client, err := codexclient.New(codexclient.Options{Selection: s, Followup: q, Boundary: b, Now: f.source.input.Now, Recheck: grant, RecheckDispatch: dispatch})
 		f.source.client = client
@@ -678,7 +678,7 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 			p.ingress.guard.mu.Unlock()
 			out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
 			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
-			if f.profiles.profile != p.f.profile || p.f.profile.read != nil || len(p.f.profile.clients) != 0 || f.source.factories.Load() != 0 || !nativeReadRetention(f.scratch).Qualified {
+			if f.profiles.profile != p.f.profile || p.f.profile.retained().Read != nil || len(p.f.profile.ownedClients()) != 0 || f.source.factories.Load() != 0 || !nativeReadRetention(f.scratch).Qualified {
 				t.Fatal("fixture did not prove successful opening with a pre-client metadata refusal")
 			}
 			// Restoration does not retry initialization or give this failed owner a reader.
@@ -725,8 +725,8 @@ func TestNativeCodexReadKnownRefusalNeverErasesOpeningClaimOrReleaseFailure(t *t
 					return profile, task.ErrUnavailable
 				}
 			case "claimed-client":
-				factory := profile.newClient
-				profile.newClient = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				factory := profile.clients.New
+				profile.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 					client, err := factory(s, q, grant, dispatch)
 					if err != nil {
 						return client, err
@@ -807,5 +807,27 @@ func TestNativeCodexReadScratchOpeningFailureIsStickyUnknown(t *testing.T) {
 	}
 	if f.opens.Load() != 1 || f.source.factories.Load() != 0 || f.source.publication.f.closed.Load() != 1 {
 		t.Fatal("failed scratch opening was retried or lost the profile")
+	}
+}
+
+// Unattempted states that no provider client was ever attempted, so a client the
+// lifetime already owns refutes it even while the read slot is unclaimed.
+func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
+	p := newTaskPublicationFixture(t)
+	profiles := &codexReadProfiles{profile: p.f.profile, source: PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, Verifier: &taskReadVerifier{pipe: p.f.task.pipe}, Now: time.Now}}
+	refused := func() port.SelectedSelection {
+		t.Helper()
+		out, err := profiles.Select(context.Background(), port.SelectedScratch{Path: p.input.ScratchRoot, Device: 7, Inode: 4})
+		if err != task.ErrUnavailable {
+			t.Fatal("read of an unpublished selection was not unavailable", err)
+		}
+		return out
+	}
+	if !refused().Unattempted {
+		t.Fatal("refusal before any client was not unattempted")
+	}
+	p.f.selectTurn(t, 1)
+	if refused().Unattempted {
+		t.Fatal("refusal over an owned client claimed nothing was attempted")
 	}
 }

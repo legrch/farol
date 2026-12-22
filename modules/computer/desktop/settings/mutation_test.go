@@ -2,69 +2,133 @@ package settings
 
 import (
 	"context"
-	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
-func TestMutationMethodsParseAndMapOneCall(t *testing.T) {
-	_, _, _, in := deliveryRoute(t)
-	var edited []wire.ComputerSettingsEditRequest
-	var operations []string
-	var reads []wire.ComputerSettingsMutationRead
-	methods := Mutation{
-		Edit: func(_ context.Context, operation string, v wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
-			operations, edited = append(operations, operation), append(edited, v)
+// settingsPorts records what one adapter call reached.
+type settingsPorts struct {
+	calls []string
+	edit  ledger.Edit
+	early ledger.Refusal
+	read  port.SettingsRecord
+}
+
+func (p *settingsPorts) CheckEdit(context.Context) (ledger.Refusal, error) {
+	p.calls = append(p.calls, "check")
+	return p.early, nil
+}
+func (p *settingsPorts) AdmitEdit(_ context.Context, _ string, edit ledger.Edit) (ledger.Refusal, port.SettingsAdmission, error) {
+	p.calls, p.edit = append(p.calls, "admit"), edit
+	return ledger.Admitted, p, nil
+}
+func (p *settingsPorts) Finish(_ context.Context, outcome ledger.Outcome, observer port.SettingsObserver) {
+	if outcome.Settled && observer == nil {
+		p.calls = append(p.calls, "settled")
+		return
+	}
+	p.calls = append(p.calls, "unsettled")
+}
+func (p *settingsPorts) ReadEdit(_ context.Context, _ string, edit ledger.Edit) (port.SettingsRecord, error) {
+	p.calls, p.edit = append(p.calls, "read"), edit
+	return p.read, nil
+}
+func (p *settingsPorts) SettleEdit(context.Context, string, ledger.Edit) error { return nil }
+
+func (p *settingsPorts) adapter() Mutation {
+	return Mutation{Ledger: p, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer",
+		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return nil },
+		Authority: func(context.Context, wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+			p.calls = append(p.calls, "authority")
 			return nil, &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED"}
-		},
-		Read: func(_ context.Context, v wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
-			reads = append(reads, v)
-			return nil, &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}
-		},
-	}.Methods()
-	if len(methods) != 2 || !methods["computer.settings.edit"].Concurrent || !methods["computer.settings.mutation.read"].Concurrent {
-		t.Fatal("method set", methods)
+		}}
+}
+
+func refusedCode(err error) string {
+	failure, _ := err.(*mutationct.Failure)
+	if failure == nil {
+		return ""
 	}
-	call := func(method, operation string, body []byte) string {
-		t.Helper()
-		out, err := methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: body})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out.Status + " " + out.Code
-	}
-	edit, _ := json.Marshal(in.Request)
-	observation := wire.ComputerSettingsMutationRead{OperationId: routeOperation, WorkspaceId: routeWorkspace, RelativePath: "note.md", ComputerGeneration: "3"}
-	read, _ := json.Marshal(observation)
-	if got := call("computer.settings.edit", "op", edit); got != "refused AUTHORITY_PATH_DENIED" || !reflect.DeepEqual(operations, []string{"op"}) || !reflect.DeepEqual(edited, []wire.ComputerSettingsEditRequest{in.Request}) {
-		t.Fatal(got, operations, edited)
-	}
-	if got := call("computer.settings.mutation.read", "", read); got != "unknown WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || !reflect.DeepEqual(reads, []wire.ComputerSettingsMutationRead{observation}) {
-		t.Fatal(got, reads)
-	}
-	oversized := append(append([]byte{}, edit...), []byte(strings.Repeat(" ", 512*1024))...)
-	for name, got := range map[string]string{
-		"no-operation":    call("computer.settings.edit", "", edit),
-		"oversized":       call("computer.settings.edit", "op", oversized),
-		"duplicate":       call("computer.settings.edit", "op", append([]byte(`{"workspaceId":"work",`), edit[1:]...)),
-		"shape":           call("computer.settings.edit", "op", []byte(`{}`)),
-		"read-operation":  call("computer.settings.mutation.read", "op", read),
-		"read-duplicate":  call("computer.settings.mutation.read", "", append([]byte(`{"workspaceId":"work",`), read[1:]...)),
-		"read-shape":      call("computer.settings.mutation.read", "", []byte(`{}`)),
-		"read-extraneous": call("computer.settings.mutation.read", "", []byte(strings.TrimSuffix(string(read), "}")+`,"ownerId":"other"}`)),
+	return failure.Code + " " + failure.Source + " " + failure.Retry
+}
+
+const invalidEdit = "COMPUTER_INVALID_REQUEST contract never"
+
+// Each bound is judged on its side of the approval renewal, and a refusal
+// after the admission settles the record.
+func TestMutationEditJudgesItsBoundsInOrder(t *testing.T) {
+	_, _, _, in := deliveryRoute(t)
+	large := wire.ComputerTextEdit{OldText: "old", NewText: strings.Repeat("n", 200*1024)}
+	for _, test := range []struct {
+		name, code string
+		change     func(*wire.ComputerSettingsEditRequest)
+		calls      []string
+	}{
+		{"no edits", invalidEdit, func(r *wire.ComputerSettingsEditRequest) { r.Edits = []wire.ComputerTextEdit{} }, nil},
+		{"shape", invalidEdit, func(r *wire.ComputerSettingsEditRequest) { r.WorkspaceId = "" }, nil},
+		{"encoded size", invalidEdit, func(r *wire.ComputerSettingsEditRequest) {
+			r.Edits = []wire.ComputerTextEdit{large, large, large}
+		}, []string{"check", "renew"}},
+		{"generation", invalidEdit, func(r *wire.ComputerSettingsEditRequest) { r.Publication.Generation = "9007199254740992" }, []string{"check", "renew"}},
+		{"authority", "AUTHORITY_PATH_DENIED  ", func(*wire.ComputerSettingsEditRequest) {}, []string{"check", "renew", "admit", "authority", "settled"}},
 	} {
-		if got != "refused invalid_ingress_request" {
-			t.Fatal(name, got)
+		ports, request := &settingsPorts{}, in.Request
+		test.change(&request)
+		out, err := ports.adapter().Edit(context.Background(), "op", request)
+		if out != nil || refusedCode(err) != test.code || !slices.Equal(ports.calls, test.calls) {
+			t.Fatal(test.name, out, err, ports.calls)
 		}
 	}
-	if len(edited) != 1 || len(reads) != 1 {
-		t.Fatal("refused request reached the owner")
+	ports := &settingsPorts{}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := ports.adapter().Edit(cancelled, "op", in.Request); refusedCode(err) != invalidEdit {
+		t.Fatal("cancelled edit", err)
+	}
+	if _, err := ports.adapter().Edit(context.Background(), "", in.Request); refusedCode(err) != invalidEdit {
+		t.Fatal("edit without an operation", err)
+	}
+	if _, err := (Mutation{}).Edit(context.Background(), "op", in.Request); refusedCode(err) != invalidEdit || len(ports.calls) != 0 {
+		t.Fatal("zero adapter edited", err, ports.calls)
+	}
+}
+
+func TestMutationObserveRefusesInTheWireTerms(t *testing.T) {
+	observation := wire.ComputerSettingsMutationRead{OperationId: routeOperation, WorkspaceId: routeWorkspace, RelativePath: "note.md", ComputerGeneration: "3"}
+	ports := &settingsPorts{read: port.SettingsRecord{Found: true, Read: ledger.SettingsPending}}
+	if out, err := ports.adapter().Observe(context.Background(), observation); out != nil || refusedCode(err) != "COMPUTER_MUTATION_IN_PROGRESS operation-store never" {
+		t.Fatal("pending", out, err)
+	}
+	if ports.edit != (ledger.Edit{Workspace: routeWorkspace, Path: "note.md", Generation: 3}) {
+		t.Fatal("observed another identity", ports.edit)
+	}
+	ports.read = port.SettingsRecord{Found: true, Read: ledger.SettingsCrossed}
+	if _, err := ports.adapter().Observe(context.Background(), observation); refusedCode(err) != invalidEdit {
+		t.Fatal("crossed", err)
+	}
+	// A rejoin without a journal discloses nothing.
+	ports.read = port.SettingsRecord{}
+	if out, err := ports.adapter().Observe(context.Background(), observation); out != nil || err == nil {
+		t.Fatal("rejoin without a journal", out, err)
+	}
+	ports.calls = nil
+	wrong := observation
+	wrong.ComputerGeneration = "9007199254740992"
+	for _, in := range []wire.ComputerSettingsMutationRead{wrong, {}} {
+		if _, err := ports.adapter().Observe(context.Background(), in); refusedCode(err) != invalidEdit {
+			t.Fatal("open read", err)
+		}
+	}
+	if _, err := (Mutation{}).Observe(context.Background(), observation); refusedCode(err) != invalidEdit || len(ports.calls) != 0 {
+		t.Fatal("zero adapter observed", err, ports.calls)
 	}
 }
 
@@ -78,5 +142,26 @@ func TestMutationWireOfADispatchedDelivery(t *testing.T) {
 	got := ReadToWire(delivery.Selection{OperationID: routeOperation, ComputerGeneration: 3}, delivery.Observation{WorkspaceID: routeWorkspace, RelativePath: "note.md"})
 	if got != (wire.ComputerSettingsMutationRead{OperationId: routeOperation, WorkspaceId: routeWorkspace, RelativePath: "note.md", ComputerGeneration: "3"}) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// The retained observer answers only the exact original identity: a contract
+// that cannot observe is classified, and no response is disclosed.
+func TestRetainedObserverDisclosesNothingWithoutAResult(t *testing.T) {
+	observer := retained{contract: mutationct.NewOwnerObservation(nil)}
+	answer, err := observer.Observe(context.Background(), port.SettingsObservation{OperationID: "op", Workspace: "work", Path: "note.md", Generation: 3})
+	if answer != nil || err == nil {
+		t.Fatal("answer without a reader", answer, err)
+	}
+}
+
+// The record keeps the observer for the backend lifetime, so it must be the
+// owner contract alone, without the request that holds the file text.
+func TestExecutionObserverHoldsNoEditText(t *testing.T) {
+	contract := mutationct.NewOwnerObservation(nil)
+	e := execution{retained: retained{contract: contract}, operation: "op", generation: 3,
+		request: mutationct.OwnerRequest{WorkspaceID: "work", Operation: mutationct.Edit{RelativePath: "note.md", Edits: []mutationct.TextEdit{{OldText: "old", NewText: "new"}}}}}
+	if got, ok := e.Observer().(retained); !ok || got != (retained{contract: contract}) {
+		t.Fatalf("%#v", e.Observer())
 	}
 }

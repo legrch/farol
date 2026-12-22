@@ -57,7 +57,7 @@ func TestOwnerSettingsSearchUsesPublishedGoAuthority(t *testing.T) {
 			if mode != "allowed" && mode != "late-policy" && mode != "expired" && native.calls != 0 {
 				t.Fatal("refused request dispatched native search")
 			}
-			if root.chat != nil || len(root.tasks) != 0 || len(root.turns) != 0 {
+			if root.reads().Chat() != nil || root.consumed() != 0 {
 				t.Fatal("Settings search invented Task/Chat authority")
 			}
 		})

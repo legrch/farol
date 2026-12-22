@@ -386,7 +386,7 @@ func (t connectorProbedTransport) Close(ctx context.Context) error {
 // the next recovery checkpoint finds it unsettled.
 func connectorPendLedger(s *computerConnector) {
 	s.mutations.fixture().Gate().Lock()
-	s.mutations.fixture().Records()["raced-pending"] = &settingsMutationOperation{pending: true}
+	s.mutations.fixture().Put("raced-pending", &settingsMutationOperation{Pending: true})
 	s.mutations.fixture().Gate().Unlock()
 }
 

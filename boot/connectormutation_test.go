@@ -66,7 +66,7 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	if err != nil || first == nil || first.Phase != "completed" || first.Publication != "durable" || first.Origin.ConnectorGeneration != 9007199254740993 || first.Origin.CallID != "original-call" {
 		t.Fatal("original mutation failed", first, err)
 	}
-	if len(s.mutations.fixture().Records()) != 1 || s.mutations.fixture().Records()["original"].connector == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
+	if len(s.mutations.fixture().Records()) != 1 || s.mutations.fixture().Records()["original"].Mutation.Service() == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
 		t.Fatal("not one shared attempt")
 	}
 	for i := 0; i < 2; i++ {
@@ -139,7 +139,7 @@ func TestConnectorMutationRootLateDisclosureCanObserveWithoutRenewal(t *testing.
 	s, access, journal, native, in := connectorMutationFixture(t)
 	native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
 	out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "original", "call", connectorWriteFixture())
-	if err == nil || out != nil || journal.saves != 1 || native.calls != 1 || s.mutations.fixture().Records()["original"].settled {
+	if err == nil || out != nil || journal.saves != 1 || native.calls != 1 || s.mutations.fixture().Records()["original"].Settled {
 		t.Fatal("late disclosure treated as completed delivery", out, err)
 	}
 	reconnectMutationFixture(t, s, in)
@@ -337,4 +337,15 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	if err := s.root.claim("over-ceiling"); err != nil {
 		t.Fatal("claim set refused a fresh ID beside a full ledger", err)
 	}
+}
+
+// mutate and observeMutation drive one connector mutation through the
+// mutation service, as the desktop methods and the self-test steps do.
+func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
+	return mutationct.ConnectorMutate(s.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call,
+		Request: mutationct.AppConnectorRequest(request)}))
+}
+
+func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
+	return mutationct.ConnectorObserve(s.mutationConnector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.processSlot(slot), OperationID: operation, Request: mutationct.AppConnectorObservation(request)}))
 }

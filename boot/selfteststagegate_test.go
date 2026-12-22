@@ -20,13 +20,13 @@ import (
 
 func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) {
 	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: true}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
-	prior := &settingsMutationOperation{settled: true, process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
+	prior := &settingsMutationOperation{Settled: true, Process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
 	if ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("group-only settlement authorized scratch staging")
 	}
 	const id = "00000000-0000-4000-8000-000000000001"
 	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{
-		id:      {pending: true, path: mutation.ScratchPath(id), stage: selftestsvc.AttemptFixture{}.Attempt()},
+		id:      {Pending: true, Path: mutation.ScratchPath(id), Stage: selftestsvc.AttemptFixture{}.Attempt()},
 		"prior": prior,
 	})
 	if lease, err := ledger.beginSelfTestStage(context.Background(), id); err == nil || lease != nil || ledger.staging().StagePending() {
@@ -36,11 +36,11 @@ func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) 
 	if !ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("fully confirmed process was refused")
 	}
-	processsvc.Edit(prior.process, func(f *processsvc.Fixture) { f.Publication = "" })
+	processsvc.Edit(prior.Process, func(f *processsvc.Fixture) { f.Publication = "" })
 	if ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("unconfirmed terminal publication authorized staging")
 	}
-	processsvc.Edit(prior.process, func(f *processsvc.Fixture) { f.Publication = "durable" })
+	processsvc.Edit(prior.Process, func(f *processsvc.Fixture) { f.Publication = "durable" })
 	terminal.Observation.DescendantCleanup = processsvc.CleanupUnverified
 	terminal.Intent.Seal.Write = false
 	if !ledgerdomain.StagingEligible(prior.Entry()) {
@@ -49,12 +49,12 @@ func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) 
 }
 
 func TestStagingRefusesPriorUnsettledFileMutation(t *testing.T) {
-	for _, record := range []*settingsMutationOperation{{pending: true}, {settled: false}} {
+	for _, record := range []*settingsMutationOperation{{Pending: true}, {Settled: false}} {
 		if ledgerdomain.StagingEligible(record.Entry()) {
 			t.Fatal("unsettled file mutation authorized staging")
 		}
 	}
-	if !ledgerdomain.StagingEligible((&settingsMutationOperation{settled: true}).Entry()) {
+	if !ledgerdomain.StagingEligible((&settingsMutationOperation{Settled: true}).Entry()) {
 		t.Fatal("settled file mutation blocked staging")
 	}
 }
@@ -62,29 +62,29 @@ func TestStagingRefusesPriorUnsettledFileMutation(t *testing.T) {
 func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 	run := &selfTestRunLease{}
 	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
-	prior := &settingsMutationOperation{settled: true, run: run.Owner(), process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
-	if !ledgerdomain.StagingEligible(prior.Entry()) || ledgerdomain.CleanupEligible(prior.Entry(), prior.run == run.Owner()) {
+	prior := &settingsMutationOperation{Settled: true, Run: run.Owner(), Process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
+	if !ledgerdomain.StagingEligible(prior.Entry()) || ledgerdomain.CleanupEligible(prior.Entry(), prior.Run == run.Owner()) {
 		t.Fatal("group-only settlement allowed removal after test-owned shell")
 	}
 	terminal.Observation.DescendantCleanup = processsvc.CleanupConfirmed
-	if !ledgerdomain.CleanupEligible(prior.Entry(), prior.run == run.Owner()) {
+	if !ledgerdomain.CleanupEligible(prior.Entry(), prior.Run == run.Owner()) {
 		t.Fatal("confirmed test-owned process refused")
 	}
 	terminal.Observation.DescendantCleanup = processsvc.CleanupUnverified
-	prior.run = nil
-	if !ledgerdomain.CleanupEligible(prior.Entry(), prior.run == run.Owner()) {
+	prior.Run = nil
+	if !ledgerdomain.CleanupEligible(prior.Entry(), prior.Run == run.Owner()) {
 		t.Fatal("unrelated read-only process changed staging policy")
 	}
 }
 
 func TestScratchReservationBlocksFileMutationBeforeEffect(t *testing.T) {
 	s, _, journal, native, _ := connectorMutationFixture(t)
-	s.mutations.fixture().Records()["scratch"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
+	s.mutations.fixture().Put("scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 	if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("connector mutation crossed scratch reservation", out, err)
 	}
 	owner, _, ownerJournal, ownerNative, in := settingsEditFixture(t)
-	owner.fixture().Records()["scratch"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
+	owner.fixture().Put("scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 	if out, err := owner.edit(context.Background(), "edit", in); err == nil || out != nil || ownerJournal.admits != 0 || ownerNative.calls != 0 {
 		t.Fatal("settings mutation crossed scratch reservation", out, err)
 	}

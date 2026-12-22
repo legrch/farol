@@ -15,6 +15,7 @@ type Held interface {
 	port.AccessRepository
 	Status(context.Context) (Status, error)
 	UpdateApproval(context.Context, uint64, authority.Approval) error
+	Admit(context.Context, uint64, authority.Admission, authority.ParticipantAdmission) (*authority.Participant, error)
 }
 
 // OwnerApprovals is the Store's protected read of the owner approval.
@@ -36,6 +37,8 @@ var (
 	_ renewals              = (*Store)(nil)
 	_ transitions           = (*Store)(nil)
 	_ port.PublicationStore = Publication{}
+	_ port.IntentStore      = Publication{}
+	_ port.RelayStore       = Publication{}
 )
 
 // Publication is the held access Store as the publication service uses it.
@@ -58,6 +61,11 @@ func approvalStatus(status Status) port.ApprovalStatus {
 // WithSnapshot reads one participant's access snapshot.
 func (p Publication) WithSnapshot(ctx context.Context, participantID string, inspect func(port.AccessSnapshot) error) error {
 	return p.held().WithSnapshot(ctx, participantID, inspect)
+}
+
+// Admit records one participant admission at revision.
+func (p Publication) Admit(ctx context.Context, revision uint64, admission authority.Admission, participant authority.ParticipantAdmission) (*authority.Participant, error) {
+	return p.held().Admit(ctx, revision, admission, participant)
 }
 
 // Status is the protected approval state.

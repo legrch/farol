@@ -8,10 +8,49 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // readbackBound bounds the independent readback of one acknowledged renewal.
 const readbackBound = 5 * time.Second
+
+// Refusal is a refusal made before the call claimed or wrote anything, so its
+// caller knows the request had no effect. It keeps the cause's text, identity
+// and classification.
+type Refusal struct{ Cause error }
+
+func (r *Refusal) Error() string { return r.Cause.Error() }
+
+// Unwrap exposes the cause.
+func (r *Refusal) Unwrap() error { return r.Cause }
+
+// Uncertain is a failure of an unknown root: whatever its cause says, an earlier
+// or this call's own write has no confirmed outcome.
+type Uncertain struct{ Cause error }
+
+func (u *Uncertain) Error() string { return u.Cause.Error() }
+
+// Unwrap exposes the cause.
+func (u *Uncertain) Unwrap() error { return u.Cause }
+
+// disclosed types the failure of one call. Every failure of an unknown root is
+// Uncertain, and one that claimed and wrote nothing is a Refusal. A failure
+// after the claim on a known root, and a cause that reports an unknown effect,
+// keep their own classification. It takes R.
+func (s *Service) disclosed(claimed bool, err error) error {
+	if err == nil {
+		return nil
+	}
+	s.state.Lock()
+	defer s.state.Unlock()
+	if s.unknown {
+		return &Uncertain{Cause: err}
+	}
+	if claimed || failure.Marked(err) {
+		return err
+	}
+	return &Refusal{Cause: err}
+}
 
 // AttachRenewalCommand makes one started slot's renewal the attached one.
 // Attached runs under R after the swap, for the slot's own record of it.
@@ -99,8 +138,12 @@ func (s *Service) attached() *Renewal {
 // refresh is one renewal attempt. It joins the live host, the owner's
 // publication and the sole Store; no request body can select it or supply
 // renewable or current proof, and the original Settings receipt and the
-// connector participant and launch stay immutable.
-func (s *Service) refresh(ctx context.Context, scope *Renewal) error {
+// connector participant and launch stay immutable. Every error returned before
+// the claim is a Refusal, and every error of an unknown root is Uncertain.
+func (s *Service) refresh(ctx context.Context, scope *Renewal) (err error) {
+	claimed := false
+	// Deferred first, so it runs after E and P are released.
+	defer func() { err = s.disclosed(claimed, err) }()
 	if ctx == nil || ctx.Err() != nil {
 		return s.unavailable()
 	}
@@ -121,7 +164,7 @@ func (s *Service) refresh(ctx context.Context, scope *Renewal) error {
 	// publication, explicitly selected by its private producer until
 	// withdrawal. A fresh guarded read, not an expired Store snapshot,
 	// establishes its currentness.
-	err := s.store.WithOwnerApproval(ctx, func(status port.ApprovalStatus, stored *authority.Approval) error {
+	err = s.store.WithOwnerApproval(ctx, func(status port.ApprovalStatus, stored *authority.Approval) error {
 		return s.withRenewalCurrent(ctx, scope, func() error {
 			p := s.known
 			// Known Store observation and current owner precede any claim or
@@ -192,6 +235,7 @@ func (s *Service) refresh(ctx context.Context, scope *Renewal) error {
 	if err = s.claims.Claim(operation); err != nil {
 		return err
 	}
+	claimed = true
 	if err = s.store.UpdateApprovalWithPublication(ctx, revision, plan.Approval, func(publish func() error) error {
 		return s.withRenewalCurrent(ctx, scope, func() error {
 			if s.known != publication || !publication.Renewable {

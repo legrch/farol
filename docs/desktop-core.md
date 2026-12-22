@@ -796,8 +796,9 @@ host result-return acknowledgement. It uses the existing lifecycle journal and
 queue. The call context includes logical owner/turn identity, physical browser
 lease/document identity, observed user/reply IDs and the source watermark.
 
-Root composition in `boot/chatcomputer.go` attaches that same admitted owner to
-current Computer publication without creating a second Chat admission. It narrows
+The Computer relay service in `modules/computer/app/services/relay` attaches that
+same admitted owner to current Computer publication without creating a second Chat
+admission; `boot` only composes its owners. It narrows
 the first attachment to a read-only workspace, commits Computer membership once,
 and selects one bounded execution lease for the actual read. Independent new
 conversations receive distinct participants at their original admission; a
@@ -813,9 +814,10 @@ produce a duplicate read or Send. The participant collision regression is retain
 as a failing baseline and a passing corrected source witness.
 
 The inherited desktop registry now includes `chat.computer.read` and
-`chat.computer.return`. `boot/chatcomputerrelay.go` selects the existing Chat handle,
-retains its opaque call, and binds an original relay operation to the exact output
-UTF-8 digest and byte count. The read creates no return acknowledgement. Only a
+`chat.computer.return`. The relay service selects the existing Chat handle through
+`modules/computer/infra/peer/relay` and retains its opaque call;
+`modules/computer/desktop/relay` binds an original relay operation to the exact
+output UTF-8 digest and byte count. The read creates no return acknowledgement. Only a
 matching private receipt can resolve that original call, once. Unknown admission,
 lost Resolve acknowledgement or another transport operation cannot repeat the read
 or owner callback. Generated Go and TypeScript definitions share the same schema.
@@ -824,8 +826,10 @@ or owner callback. Generated Go and TypeScript definitions share the same schema
 operation correlation and exact output bytes. `chatComputerReadRelay` connects that
 bridge to the existing caller-relay's optional `invokeOwned` callback for one actual
 Chat handle and the whole-file `computer_workspace_read` capability. Other tools,
-namespaces and windowed requests are refused without legacy execution. Root still
-owns current admission, authority, execution and lifecycle settlement.
+namespaces and windowed requests are refused without legacy execution. `boot` only
+composes the owners. The Computer relay service owns the attachment and the
+one-shot order, Computer's authority and execution services own the lease and the
+native read, and Chat owns the lifecycle settlement of its call.
 
 The relay's trusted client parses the complete original result before sending one
 private receipt through the same endpoint. The server checks its original bounded
@@ -847,7 +851,7 @@ parsed-result producer supplies the return edge, and provider consumption requir
 its separate observation.
 
 After an exact known return, the same running Chat handle can issue another
-distinct whole-file read within its original workspace ceiling. Root retains the
+distinct whole-file read within its original workspace ceiling. The relay retains the
 original immutable route selected by that opaque handle and binding, then asks the
 existing Computer issuer for a fresh operation lease. It does not repeat membership
 admission, widen policy or reuse/extend the prior operation's deadline. The current
@@ -867,7 +871,7 @@ acceptance is claimed.
 
 The canonical desktop schema includes `chat.computer.write`,
 `chat.computer.edit` and the read-only `chat.computer.mutation.read` observer.
-Root selects the actual running Chat handle before attaching Computer membership.
+The relay selects the actual running Chat handle before attaching Computer membership.
 The initial write attachment requires explicit existing write approval for the
 selected workspace and captures task mutation ownership in its original ceiling.
 A route first attached for reading cannot acquire write permission on a later call.
@@ -890,9 +894,10 @@ that cannot fit v1 remains in memory instead of silently changing the stored
 schema. See [the mutation repository contract](reference/modules/computer/infra/repos/mutation.md) for the exact limits.
 
 Wire text is bounded to 256 KiB per field and existing typed arrays to 128 edits;
-empty edits are refused. Root additionally bounds the complete copied mutation
-before durable intent. The native 8 MiB capability does not enlarge the 1 MiB
-framing envelope or authorize chunking/retry.
+empty edits are refused. `Mutation.Check` in
+`modules/computer/desktop/relay/mutation.go` additionally bounds the complete
+copied mutation to 512 KiB before durable intent. The native 8 MiB capability
+does not enlarge the 1 MiB framing envelope or authorize chunking/retry.
 
 The selected TypeScript adapter accepts the existing external tool arguments,
 including the original stable `operationId` and `expectedSha256`. A nullable write
@@ -1121,6 +1126,14 @@ cannot mint another ticket or retry through another method. Cancellation keeps
 the existing unknown outcome and lease behavior. No external caller tool is
 executed by this attachment; an internal Go Computer read remains a distinct
 selected path and never produces another executable external function call.
+
+When the private relay can no longer obtain that receipt, it tells the owned
+result once, with a content-free code: the output was refused or could not be
+sent, the native callback failed, the receipt was invalid or expired, or the
+relay turn closed. The Responses adapter then withdraws that exact connection,
+which ends the waiting response. The ticket stays spent and unsettled: no
+return, reissue, second Send or retry follows. A receipt that already arrived
+wins, and a later failure is ignored.
 
 `chat.caller.check` reads the current state of the same already-claimed call
 under the actual Go owner gate. It issues no claim, write permit, execution,

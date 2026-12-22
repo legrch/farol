@@ -91,7 +91,10 @@ class FakeSocket extends EventEmitter {
     });
     return true;
   });
-  end = vi.fn((value?: string) => {
+  // The write outcome of the last reply; a test may report a late failure.
+  written: ((error?: Error | null) => void) | undefined;
+  end = vi.fn((value?: string, written?: (error?: Error | null) => void) => {
+    this.written = written;
     if (value !== undefined) this.write(value);
     queueMicrotask(() => {
       if (!this.peer.destroyed) this.peer.emit("end");
@@ -839,6 +842,257 @@ describe("private parsed-result receipt (actual handlers, CPU boundaries)", () =
       expect(f.onReceived).not.toHaveBeenCalled();
       expect(responseFrame(0)).not.toHaveProperty("receipt");
       expect(connections).toHaveLength(1);
+    },
+  );
+});
+
+describe("impossible receipt signal (actual handlers, CPU boundaries)", () => {
+  const lifetime = 15 * 60 * 1_000;
+  async function signalled() {
+    const f = await fixture();
+    const onImpossible = vi.fn();
+    const known: CodexCallerRelayOwnedResult = {
+      status: "known",
+      output,
+      onReceived: f.onReceived,
+      onImpossible,
+    };
+    f.invokeOwned.mockResolvedValue(known);
+    const invoke = () => rawRequest({ ...f.operation, token: "0".repeat(64) });
+    // A published receipt that the client never returns.
+    const publish = async () => {
+      const response = await invoke();
+      return {
+        ...(response.receipt as Record<string, unknown>),
+        operation: "received",
+        ticket: f.turn.ticket,
+        token: "0".repeat(64),
+      };
+    };
+    return { ...f, known, onImpossible, invoke, publish };
+  }
+
+  it.each([
+    ["non-text output", { output: 1 }, "CALLER_RELAY_OUTPUT_INVALID"],
+    [
+      "output over the character limit",
+      { output: "x".repeat(512 * 1_024 + 1) },
+      "CALLER_RELAY_OUTPUT_INVALID",
+    ],
+    [
+      "escaped output over the frame",
+      { output: "\\".repeat(400_000) },
+      "CALLER_RELAY_OUTPUT_TOO_LARGE",
+    ],
+    ["ill-formed text", { output: "\ud800" }, "CALLER_RELAY_RECEIPT_UNKNOWN"],
+    ["unknown status", { status: "unknown" }, "CALLER_RELAY_RECEIPT_UNKNOWN"],
+  ])("signals once for %s", async (_name, change, code) => {
+    const f = await signalled();
+    f.invokeOwned.mockResolvedValue({
+      ...f.known,
+      ...change,
+    } as unknown as CodexCallerRelayOwnedResult);
+    refused(await f.invoke(), code);
+    f.turn.close();
+    await f.runtime.close();
+    expect(f.onImpossible.mock.calls).toEqual([[code]]);
+    expect(f.onReceived).not.toHaveBeenCalled();
+  });
+
+  it("signals a native failure after the owned result, despite a throwing owner", async () => {
+    const f = await signalled();
+    f.onImpossible.mockImplementation(() => {
+      throw new Error("fixture owner failure");
+    });
+    f.invokeOwned.mockResolvedValue({
+      ...f.known,
+      get output(): string {
+        throw new Error("fixture native failure");
+      },
+    });
+    refused(await f.invoke(), "CALLER_RELAY_NATIVE_TOOL_FAILED");
+    expect(f.onImpossible.mock.calls).toEqual([
+      ["CALLER_RELAY_NATIVE_TOOL_FAILED"],
+    ]);
+  });
+
+  it.each(["close", "expiry"] as const)(
+    "signals when %s happens before the owned result arrives",
+    async (withdrawal) => {
+      const f = await signalled();
+      f.invokeOwned.mockImplementation(async () => {
+        if (withdrawal === "close") f.turn.close();
+        else vi.setSystemTime(Date.now() + lifetime + 1);
+        return f.known;
+      });
+      refused(await f.invoke(), "CALLER_RELAY_RECEIPT_UNKNOWN");
+      expect(f.onImpossible.mock.calls).toEqual([
+        ["CALLER_RELAY_RECEIPT_UNKNOWN"],
+      ]);
+    },
+  );
+
+  it.each(["turn", "runtime"] as const)(
+    "signals a published receipt once when the %s closes",
+    async (owner) => {
+      const f = await signalled();
+      await f.publish();
+      expect(f.onImpossible).not.toHaveBeenCalled();
+      if (owner === "turn") f.turn.close();
+      await f.runtime.close();
+      await vi.advanceTimersByTimeAsync(lifetime + 2);
+      expect(f.onImpossible.mock.calls).toEqual([["CALLER_RELAY_CLOSED"]]);
+    },
+  );
+
+  it("signals a lost receipt at expiry without any further request", async () => {
+    const f = await signalled();
+    await f.publish();
+    await vi.advanceTimersByTimeAsync(lifetime);
+    expect(f.onImpossible).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.onImpossible.mock.calls).toEqual([
+      ["CALLER_RELAY_TICKET_EXPIRED"],
+    ]);
+    f.turn.close();
+    expect(f.onImpossible).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["receipt", "describe"] as const)(
+    "signals once when an expired %s arrives before the timer",
+    async (kind) => {
+      const f = await signalled();
+      const receipt = await f.publish();
+      vi.setSystemTime(Date.now() + lifetime + 1);
+      refused(
+        await rawRequest(
+          kind === "receipt"
+            ? receipt
+            : {
+                operation: "describe",
+                ticket: f.turn.ticket,
+                binding: f.turn.binding,
+                token: "0".repeat(64),
+              },
+        ),
+        "CALLER_RELAY_TICKET_EXPIRED",
+      );
+      await vi.advanceTimersByTimeAsync(lifetime + 2);
+      expect(f.onImpossible.mock.calls).toEqual([
+        ["CALLER_RELAY_TICKET_EXPIRED"],
+      ]);
+      expect(f.onReceived).not.toHaveBeenCalled();
+    },
+  );
+
+  it("signals once for a crossed receipt", async () => {
+    const f = await signalled();
+    const receipt = await f.publish();
+    refused(
+      await rawRequest({ ...receipt, outputBytes: 1 }),
+      "CALLER_RELAY_RECEIPT_INVALID",
+    );
+    refused(await rawRequest(receipt), "CALLER_RELAY_RECEIPT_ALREADY_USED");
+    f.turn.close();
+    expect(f.onImpossible.mock.calls).toEqual([
+      ["CALLER_RELAY_RECEIPT_INVALID"],
+    ]);
+  });
+
+  it("signals when the reply that carries the receipt cannot be sent", async () => {
+    const f = await signalled();
+    f.invokeOwned.mockImplementation(async () => {
+      connections[0]!.server.destroy();
+      return f.known;
+    });
+    void f.invoke();
+    await flush();
+    expect(f.onImpossible.mock.calls).toEqual([
+      ["CALLER_RELAY_RECEIPT_UNKNOWN"],
+    ]);
+  });
+
+  it("refuses a result whose ticket expires while its response is built", async () => {
+    const f = await signalled();
+    let reads = 0;
+    f.invokeOwned.mockResolvedValue({
+      ...f.known,
+      get onReceived() {
+        // The second read follows the last check of the ticket.
+        if (++reads === 2) vi.setSystemTime(Date.now() + lifetime + 1);
+        return f.onReceived;
+      },
+    });
+    const response = await f.invoke();
+    refused(response, "CALLER_RELAY_TICKET_EXPIRED");
+    expect(response).not.toHaveProperty("receipt");
+    f.turn.close();
+    expect(f.onImpossible.mock.calls).toEqual([
+      ["CALLER_RELAY_TICKET_EXPIRED"],
+    ]);
+    expect(f.onReceived).not.toHaveBeenCalled();
+  });
+
+  it("signals once when the reply fails after its write began", async () => {
+    const f = await signalled();
+    await f.publish();
+    const { written } = connections[0]!.server;
+    written!(new Error("fixture late write failure"));
+    f.turn.close();
+    await vi.advanceTimersByTimeAsync(lifetime + 2);
+    expect(f.onImpossible.mock.calls).toEqual([
+      ["CALLER_RELAY_RECEIPT_UNKNOWN"],
+    ]);
+  });
+
+  it("lets an arrived receipt win over a late write failure", async () => {
+    const f = await signalled();
+    const receipt = await f.publish();
+    const { written } = connections[0]!.server;
+    f.onReceived.mockImplementation(async () => {
+      written!(new Error("fixture late write failure"));
+      return "acknowledged";
+    });
+    await rawRequest(receipt);
+    f.turn.close();
+    await vi.advanceTimersByTimeAsync(lifetime + 2);
+    expect(f.onReceived).toHaveBeenCalledTimes(1);
+    expect(f.onImpossible).not.toHaveBeenCalled();
+  });
+
+  it.each(["throw", "unknown"])(
+    "leaves a failed %s of an arrived receipt to the callback that saw it",
+    async (fault) => {
+      const f = await signalled();
+      const receipt = await f.publish();
+      f.onReceived.mockImplementation(async () => {
+        if (fault === "throw") throw new Error("fixture callback failure");
+        return "unknown" as "acknowledged";
+      });
+      refused(await rawRequest(receipt), "CALLER_RELAY_RECEIPT_UNKNOWN");
+      f.turn.close();
+      await vi.advanceTimersByTimeAsync(lifetime + 2);
+      expect(f.onImpossible).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["close", "expiry", "timer"] as const)(
+    "lets an arrived receipt win over a later %s",
+    async (failure) => {
+      const f = await signalled();
+      const receipt = await f.publish();
+      f.onReceived.mockImplementation(async () => {
+        if (failure === "close") f.turn.close();
+        else if (failure === "expiry")
+          vi.setSystemTime(Date.now() + lifetime + 1);
+        else await vi.advanceTimersByTimeAsync(lifetime + 2);
+        return "acknowledged";
+      });
+      await rawRequest(receipt);
+      f.turn.close();
+      await f.runtime.close();
+      expect(f.onReceived).toHaveBeenCalledTimes(1);
+      expect(f.onImpossible).not.toHaveBeenCalled();
     },
   );
 });

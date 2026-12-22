@@ -13,6 +13,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	browsesvc "github.com/legrch/farol/modules/computer/app/services/browse"
+	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -157,10 +158,10 @@ func TestBrowseChecksBeforeRefresh(t *testing.T) {
 		order := []string{}
 		a := browsing(&browseOwner{size: 3}, &order)
 		a.Ready = false
-		_, ready := browseCall(t, a, ctx, read, "", browseBody(t, read))
+		unready, ready := browseCall(t, a, ctx, read, "", browseBody(t, read))
 		a.Ready = true
 		a.Refresh = func(context.Context) error { order = append(order, "refresh"); return workspacect.StoreUnavailable() }
-		_, ended := browseCall(t, a, dead, read, "", browseBody(t, read))
+		cancelled, ended := browseCall(t, a, dead, read, "", browseBody(t, read))
 		if read == "snapshot" {
 			// Its native check belongs to the selection; the refresh runs.
 			if !refused(ended) || strings.Join(order, ",") != "refresh,select publication,refresh" {
@@ -168,8 +169,11 @@ func TestBrowseChecksBeforeRefresh(t *testing.T) {
 			}
 			continue
 		}
-		if !refused(ready) || !refused(ended) || len(order) != 0 {
-			t.Fatal(read, ready, ended, order)
+		// Only the refresh knows whether the root is unknown, so it, and not
+		// the route, refuses an ended context.
+		if unready == nil || unready.Status != "refused" || unready.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" ||
+			cancelled != nil || !refused(ended) || strings.Join(order, ",") != "refresh" {
+			t.Fatal(read, unready, ready, cancelled, ended, order)
 		}
 	}
 	order := []string{}
@@ -216,6 +220,81 @@ func TestBrowseKeepsTheReadsRefusalCode(t *testing.T) {
 		out, err := browseCall(t, a, context.Background(), read, "", browseBody(t, read))
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Data != nil {
 			t.Fatal(read, out, err)
+		}
+	}
+}
+
+// A refusal of the refresh or the selection that claimed nothing is a refused
+// outcome: a coded cause keeps its code. The same errors untyped stay unknown.
+func TestBrowseDisclosesAnUnclaimedRefusal(t *testing.T) {
+	expired := authority.Fail("AUTHORITY_EXPIRED", "computer-approval")
+	for _, read := range browseReads {
+		for code, cause := range map[string]error{
+			"COMPUTER_AUTHORITY_STORE_UNAVAILABLE": workspacect.StoreUnavailable(),
+			"AUTHORITY_EXPIRED":                    expired,
+		} {
+			for _, stage := range []string{"refresh", "selection"} {
+				for _, typed := range []bool{true, false} {
+					refusal := cause
+					if typed {
+						refusal = &publicationsvc.Refusal{Cause: cause}
+					} else if cause == error(expired) {
+						continue // A classified failure is refused either way.
+					}
+					order := []string{}
+					a := browsing(&browseOwner{}, &order)
+					if stage == "refresh" {
+						a.Refresh = func(context.Context) error { return refusal }
+					} else {
+						a.Select = func(context.Context, wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
+							return nil, refusal
+						}
+					}
+					out, err := browseCall(t, a, context.Background(), read, "", browseBody(t, read))
+					if !typed {
+						if out != nil || err != refusal {
+							t.Fatal(read, stage, "unclassified refusal became known", out, err)
+						}
+						continue
+					}
+					if err != nil || out == nil || out.Status != "refused" || out.Code != code || out.Data != nil {
+						t.Fatal(read, stage, code, out, err)
+					}
+				}
+			}
+		}
+	}
+}
+
+// An unknown root stays unknown whatever its failure is classified or typed as.
+func TestBrowseKeepsAnUncertainRootUnknown(t *testing.T) {
+	for _, read := range browseReads {
+		for name, cause := range map[string]error{
+			"classified": authority.Fail("WORKSPACE_REQUEST_CANCELLED", "authority-store"),
+			"browse":     &browsect.Failure{Code: "WORKSPACE_NOT_FOUND"},
+		} {
+			uncertain := &publicationsvc.Uncertain{Cause: cause}
+			order := []string{}
+			a := browsing(&browseOwner{}, &order)
+			a.Refresh = func(context.Context) error { return uncertain }
+			if out, err := browseCall(t, a, context.Background(), read, "", browseBody(t, read)); out != nil || err != error(uncertain) {
+				t.Fatal(read, name, out, err)
+			}
+		}
+	}
+}
+
+// The route's own checks precede the refresh, so their refusal is typed.
+func TestBrowseTypesItsOwnRefusals(t *testing.T) {
+	order := []string{}
+	a := browsing(&browseOwner{}, &order)
+	ctx := context.Background()
+	for _, err := range []error{
+		second(a.List(ctx, wire.ComputerSettingsListRequest{})), second(a.Snapshot(ctx, wire.ComputerSettingsSnapshotRequest{})),
+	} {
+		var refusal *publicationsvc.Refusal
+		if !errors.As(err, &refusal) || len(order) != 0 {
+			t.Fatal("invalid value", err, order)
 		}
 	}
 }

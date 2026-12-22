@@ -16,7 +16,7 @@ func readAccountInput(a wire.ChatComputerAdmissionResponse) wire.ChatReadIntentA
 }
 func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a wire.ChatComputerAdmissionResponse) *wire.ChatReadIntentAccountApproved {
 	t.Helper()
-	computer.accountClock = &accountSendClock{now: 1}
+	computer.setAccountClock(&accountSendClock{now: 1})
 	receipt, err := computer.approveReadAccount(context.Background(), "explicit-account", readAccountInput(a))
 	if err != nil || receipt == nil {
 		t.Fatal("explicit account approval", receipt, err)
@@ -62,7 +62,7 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 		t.Run(variant, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
 			clock := &accountSendClock{now: 1}
-			computer.accountClock = clock
+			computer.setAccountClock(clock)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			in := readAccountInput(a)
@@ -108,7 +108,7 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 				t.Fatal("invalid confirmation accepted", r, err)
 			}
 			c, err := computer.capturedRead(a)
-			if err != nil || c.account != nil || c.accountOwner != nil || len(f.journal.entries) != before || f.physical.sends != 0 {
+			if err != nil || c.Account() != nil || len(f.journal.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal retained authority or performed effect", err)
 			}
 		})
@@ -119,7 +119,7 @@ func TestReadIntentAccountRevokeBlocksQueuedSendAndCannotBeReapproved(t *testing
 	f, computer, a := readIntentFixture(t)
 	ctx := context.Background()
 	c, _ := computer.capturedRead(a)
-	receipt := *c.accountReceipt
+	receipt := *c.Approved()
 	h, err := computer.promoteRead(ctx, "queued-send", readIntentPromotion(a))
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +127,7 @@ func TestReadIntentAccountRevokeBlocksQueuedSendAndCannotBeReapproved(t *testing
 	if _, err = f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
-	request := wire.ChatReadIntentAccountRevoke{Admission: a, ApprovalId: receipt.ApprovalId}
+	request := wire.ChatReadIntentAccountRevoke{Admission: a, ApprovalId: receipt.ApprovalID}
 	wrong := request
 	wrong.ApprovalId = "copied-unowned"
 	if _, err = computer.revokeReadAccount(ctx, "wrong-revoke", wrong); err == nil {
@@ -163,7 +163,7 @@ func readAccountWireFixture(t *testing.T) (*chatComputerFixture, *ComputerIngres
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	computer.accountClock = &accountSendClock{now: 1}
+	computer.setAccountClock(&accountSendClock{now: 1})
 	peer := chatComputerWireConnect(t, f, computer)
 	a := taskWireTestData[wire.ChatComputerAdmissionResponse](t, peer.call("chat.turn", "wire-read", chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"}})), "ChatComputerAdmissionResponse")
 	return f, computer, a, peer
@@ -194,11 +194,11 @@ func TestReadIntentAccountWireClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 			var body any = input
 			switch variant {
 			case "stale":
-				computer.accountClock = &accountSendClock{now: 5002}
+				computer.setAccountClock(&accountSendClock{now: 5002})
 				input.Observation.ExpiresAtMillis = "10000"
 				body = input
 			case "expired":
-				computer.accountClock = &accountSendClock{now: 100}
+				computer.setAccountClock(&accountSendClock{now: 100})
 			case "principal":
 				input.ConfirmedPrincipalKey = strings.Repeat("d", 64)
 				body = input
@@ -217,7 +217,7 @@ func TestReadIntentAccountWireClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 				t.Fatal("known refusal lost", result)
 			}
 			c, err := computer.capturedRead(a)
-			if err != nil || (variant != "revoke-id" && c.account != nil) || (variant == "revoke-id" && c.accountRevoked) || len(f.journal.entries) != before || f.physical.sends != 0 {
+			if err != nil || (variant != "revoke-id" && c.Account() != nil) || (variant == "revoke-id" && c.Revoked()) || len(f.journal.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal changed grant/journal or sent", err)
 			}
 			if (variant == "stale" || variant == "expired") && computer.claims().State("known-refusal") == fence.Absent {
@@ -233,12 +233,12 @@ func TestReadIntentAccountWireKeepsLateGrantOutcomeUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	computer.accountClock = readAccountHookClock{hook: func() { _, _ = computer.rootState().Withdraw() }}
+	computer.setAccountClock(readAccountHookClock{hook: func() { _, _ = computer.rootState().Withdraw() }})
 	result := peer.call("chat.readintent.account.approve", "late-withdrawal", chatComputerWireJSON(t, readAccountInput(a)))
 	if result.Result == nil || result.Result.Status != "unknown" || (result.Result.Code == nil || *result.Result.Code != "owner_outcome_unknown") || (result.Result.OperationId == nil || *result.Result.OperationId != "late-withdrawal") || result.Result.Context != computer.peer {
 		t.Fatal("late grant outcome upgraded", result)
 	}
-	if c.account == nil || c.accountReceipt != nil || !computer.rootState().Unknown() || f.physical.sends != 0 {
+	if c.Account() == nil || c.Approved() != nil || !computer.rootState().Unknown() || f.physical.sends != 0 {
 		t.Fatal("late grant was not fenced")
 	}
 	if _, err = computer.approveReadAccount(context.Background(), "replacement", readAccountInput(a)); err == nil {

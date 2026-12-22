@@ -91,8 +91,8 @@ func TestReadIntentSelectionPinsDetachedPolicyAndExactReplay(t *testing.T) {
 	if err != nil || h == nil {
 		t.Fatal(h, err)
 	}
-	c, _ := s.capturedRead(a)
-	if *c.modelCapture != want {
+	pinned, err := s.resolveRead(context.Background(), "after-promotion", readSelectionInput(a))
+	if err != nil || *pinned != want {
 		t.Fatal("promotion changed pinned model")
 	}
 	if _, err = s.resolveRead(context.Background(), "queued-config-change", in); err == nil || f.physical.sends != 0 {
@@ -177,7 +177,7 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 				t.Fatal("invalid selection had effects", out, err)
 			}
 			c, err := s.capturedRead(a)
-			if err == nil && c.modelCapture != nil {
+			if err == nil && c.Capture() != nil {
 				t.Fatal("invalid capture retained")
 			}
 		})
@@ -206,9 +206,12 @@ func TestReadIntentSelectionWireRefusalIsClassified(t *testing.T) {
 // policy hash above is also exercised by the framed read/promote integration.
 func TestReadSelectionFixtureHasFullProof(t *testing.T) {
 	f, s, a := readIntentFixture(t)
-	c, _ := s.capturedRead(a)
+	c, err := s.resolveRead(context.Background(), "fixture-proof", readSelectionInput(a))
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := readIntentPromotion(a)
-	if !reflect.DeepEqual(c.modelCapture.Selection, want.Selection) || c.modelCapture.Resolution.ConfigSHA256 == "" || f.physical.sends != 0 {
+	if !reflect.DeepEqual(c.Selection, want.Selection) || c.Resolution.ConfigSHA256 == "" || f.physical.sends != 0 {
 		t.Fatal("fixture lacks selection proof")
 	}
 }

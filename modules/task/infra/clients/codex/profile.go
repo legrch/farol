@@ -1,0 +1,145 @@
+package codex
+
+import (
+	"context"
+	"time"
+
+	"github.com/legrch/farol/modules/task/app/port"
+	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+// ProfileSelection is the comparable selection a profile lifetime seals.
+type ProfileSelection struct {
+	Selection Selection
+	Followup  FollowupQualification
+}
+
+func (s ProfileSelection) Binding() task.Binding { return s.Selection.Binding }
+func (s ProfileSelection) Follows() bool         { return s.Followup != (FollowupQualification{}) }
+
+// SelectedProfile returns the concrete selection behind a retained one.
+func SelectedProfile(selection port.ProfileSelection) ProfileSelection {
+	original, _ := selection.(ProfileSelection)
+	return original
+}
+
+// ProfileClients opens the lifetime's lazy clients. New is the one constructor,
+// so composition names the native boundary exactly once.
+type ProfileClients struct {
+	New func(Selection, FollowupQualification, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*Client, error)
+}
+
+// NativeProfileClients constructs inert clients over the native boundary.
+func NativeProfileClients() *ProfileClients {
+	return &ProfileClients{New: func(s Selection, q FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+		return New(Options{Selection: s, Followup: q, Boundary: NativeBoundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
+	}}
+}
+
+// Open hands out the original client itself as the handle, and no handle at all
+// rather than a typed nil one.
+func (c *ProfileClients) Open(selection port.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (port.ProfileClient, error) {
+	selected := SelectedProfile(selection)
+	client, err := c.New(selected.Selection, selected.Followup, grant, dispatch)
+	if client == nil {
+		return nil, err
+	}
+	return client, err
+}
+
+// ProfileClient returns the concrete original behind a retained handle.
+func ProfileClient(client port.ProfileClient) *Client {
+	original, _ := client.(*Client)
+	return original
+}
+
+// ProfileAuthority defers the construction of an immutable selection authority
+// until the lifetime has accepted the selection.
+func ProfileAuthority(o SelectionAuthorityOptions) func() (port.ProfileAuthority, error) {
+	return func() (port.ProfileAuthority, error) {
+		selected, err := NewSelectionAuthority(o)
+		if err != nil {
+			return nil, err
+		}
+		return selected, nil
+	}
+}
+
+// ProfileRead is one selected read over a live publication. Source identifies
+// that publication and Current reads it afresh on every call.
+type ProfileRead struct {
+	Source              any
+	HostID, ScratchRoot string
+	// The identity the scratch owner qualified for ScratchRoot.
+	ScratchDevice, ScratchInode uint64
+	Current                     func(ctx context.Context, hostID, scratch string) (AuthoritySnapshot, controlct.Reference, error)
+	Verifier                    SelectionVerifier
+	Now                         func() time.Time
+}
+
+// Seal captures the publication once. A selected read always has a qualified
+// scratch: without its identity there is no read.
+func (r ProfileRead) Seal(ctx context.Context) (port.ProfileSeal, error) {
+	if r.ScratchDevice == 0 || r.ScratchInode == 0 {
+		return port.ProfileSeal{}, task.ErrIdentity
+	}
+	snapshot, ref, err := r.Current(ctx, r.HostID, r.ScratchRoot)
+	if err != nil {
+		return port.ProfileSeal{}, err
+	}
+	selected := ReadSelection(snapshot.Selection.Binding, ref)
+	snapshot = snapshot.WithScratchIdentity(r.ScratchDevice, r.ScratchInode)
+	return port.ProfileSeal{
+		Selection: ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup},
+		Source:    r.Source, Snapshot: snapshot, Selected: selected,
+		Authority: func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error) {
+			read := func(ctx context.Context) (AuthoritySnapshot, error) {
+				if err := fence(ctx); err != nil {
+					return AuthoritySnapshot{}, err
+				}
+				current, exact, err := r.Current(ctx, r.HostID, r.ScratchRoot)
+				if denied := fence(ctx); denied != nil {
+					return AuthoritySnapshot{}, denied
+				}
+				if err != nil {
+					return AuthoritySnapshot{}, err
+				}
+				if exact != ref {
+					return AuthoritySnapshot{}, task.ErrIdentity
+				}
+				return current.WithScratchIdentity(r.ScratchDevice, r.ScratchInode), nil
+			}
+			authority, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: r.Verifier, Now: r.Now})
+			if err != nil {
+				return nil, err
+			}
+			return authority.Recheck, nil
+		},
+		Reader: func(client port.ProfileClient, grant func(context.Context, task.Binding) error) (any, error) {
+			reader, err := NewSelectedThreadReader(ProfileClient(client), selected, func(ctx context.Context, got selectedthread.Selection) error {
+				if got != selected {
+					return task.ErrIdentity
+				}
+				return grant(ctx, snapshot.Selection.Binding)
+			})
+			if err != nil {
+				return nil, err
+			}
+			return reader, nil
+		},
+	}, nil
+}
+
+// ReadSelection is the published form of one bound thread reference.
+func ReadSelection(b task.Binding, ref controlct.Reference) selectedthread.Selection {
+	root := func(r task.Root) controlct.Root {
+		return controlct.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
+	}
+	return selectedthread.Selection{Binding: controlct.Binding{
+		Provider: controlct.Provider(b.Provider), ProfileID: b.ProfileID, HostID: b.HostID,
+		ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Project: root(b.Project), Writer: root(b.Writer),
+		ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest,
+	}, Reference: ref}
+}

@@ -51,7 +51,7 @@ func (s *computerConnector) codexReadSeal(slot *connectorSlot) *connectorCodexRe
 			return task.ErrUnavailable
 		}
 		a := *p.codex
-		selected := taskReadSelection(a.Selection.Binding, taskReference(*p.read))
+		selected := codexclient.ReadSelection(a.Selection.Binding, taskReference(*p.read))
 		selected.Binding.HostID = s.codexRead.hostID
 		value := wire.TaskSelectedCodexReadSelection{Binding: taskWireBinding(selected.Binding), Reference: *p.read}
 		if desktop.ValidateValue("TaskSelectedCodexReadSelection", value) != nil || value.Binding.Provider != "codex" {

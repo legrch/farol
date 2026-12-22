@@ -86,34 +86,41 @@ type Model = PortsOf<typeof createConfigurationModel>;
 type Observed = PortsOf<typeof createConfigurationObserved>;
 type Support = PortsOf<typeof createConfigurationSupport>;
 
+/** Named as members: a quoted constant name reads as a produced outcome code. */
+type Constants = {
+  SIGN_IN_WINDOW_TITLE: string;
+  DEV_MCP_PROOF_ALLOWED_PATH: "sentinel.txt";
+  DEV_MCP_PROOF_DENIED_PATH: "outside-link.txt";
+};
+
 export type ConfigurationAssemblyPorts = Readonly<
-  Pick<
-    Chatgpt,
-    | "chatGptE2eOrigin"
-    | "goChatStartupProfile"
-    | "setDirectChatStart"
-    | "setGoReadonlyConversation"
-    | "setPendingChatGptReadonlyTask"
-    | "setPendingChatGptAttachmentTask"
-    | "attachmentStagingReady"
-    | "setAttachmentStagingReady"
-    | "chatGptSignInBlocked"
-    | "readonlyAccountConfirmations"
-    | "SIGN_IN_WINDOW_TITLE"
-    | "applyLayout"
-    | "chatGptConversationContinuity"
-    | "retainChatGptConversation"
-    | "chatGptJournalObservation"
-    | "chatGptAppPreSubmitObservation"
-    | "chatGptAttachmentTaskPreview"
-    | "chatGptReadonlyTaskPreview"
-    | "attachmentStagingFailure"
-    | "discardPreparedChatGptTask"
-    | "discardPreparedReadonlyTask"
-    | "withdrawGoReadonlyAdmission"
-    | "readonlyAccountCurrent"
-    | "selectedChatGptAttachmentPaths"
-  > &
+  Constants &
+    Pick<
+      Chatgpt,
+      | "chatGptE2eOrigin"
+      | "goChatStartupProfile"
+      | "setDirectChatStart"
+      | "setGoReadonlyConversation"
+      | "setPendingChatGptReadonlyTask"
+      | "setPendingChatGptAttachmentTask"
+      | "attachmentStagingReady"
+      | "setAttachmentStagingReady"
+      | "chatGptSignInBlocked"
+      | "readonlyAccountConfirmations"
+      | "applyLayout"
+      | "chatGptConversationContinuity"
+      | "retainChatGptConversation"
+      | "chatGptJournalObservation"
+      | "chatGptAppPreSubmitObservation"
+      | "chatGptAttachmentTaskPreview"
+      | "chatGptReadonlyTaskPreview"
+      | "attachmentStagingFailure"
+      | "discardPreparedChatGptTask"
+      | "discardPreparedReadonlyTask"
+      | "withdrawGoReadonlyAdmission"
+      | "readonlyAccountCurrent"
+      | "selectedChatGptAttachmentPaths"
+    > &
     Pick<
       Computer,
       | "getPendingWorkspacePick"
@@ -197,8 +204,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "readDevMcpProofPreparation"
       | "readDevMcpProofReceipt"
       | "writeDevMcpProofPreparation"
-      | "DEV_MCP_PROOF_ALLOWED_PATH"
-      | "DEV_MCP_PROOF_DENIED_PATH"
       | "runtime"
     > &
     Pick<

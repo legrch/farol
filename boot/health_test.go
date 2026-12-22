@@ -771,7 +771,7 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 					}
 					s.mutations.fixture().Gate().Lock()
 					defer s.mutations.fixture().Gate().Unlock()
-					s.mutations.fixture().Records()["late"] = &settingsMutationOperation{pending: mode == "operation pending after the observation"}
+					s.mutations.fixture().Put("late", &settingsMutationOperation{Pending: mode == "operation pending after the observation"})
 				}
 			case "expected instance of another runtime":
 				query.ExpectedInstanceId = "another-runtime"

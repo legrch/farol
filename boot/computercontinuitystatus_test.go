@@ -9,11 +9,12 @@ import (
 	continuitysvc "github.com/legrch/farol/modules/computer/app/services/continuity"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 type continuityStatusStore struct {
-	computerIngressStore
+	accessrepo.Held
 	state          journal.Custody
 	readErr        error
 	qualified      bool

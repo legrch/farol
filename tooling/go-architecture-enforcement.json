@@ -25,22 +25,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/chataccountsend.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatcomputer.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chatcomputermutation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatcomputermutationrelay.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -100,11 +85,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/connectorrecovery.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/freshsession.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -140,82 +120,12 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/readintent.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/readintentaccount.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/readintentselection.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/selectedcodexread.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/selftestcleanup.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/selftestfactory.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestfile.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestobservation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestparentgate.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestplanowner.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestregistry.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestrungate.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestrunshell.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestscratch.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selftestshell.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selfteststagegate.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -306,80 +216,8 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/chataccountsend.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chataccountsend.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputer.go",
-      "detail": "conditions other than err != nil",
-      "amount": 27
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputermutation.go",
-      "detail": "conditions other than err != nil",
-      "amount": 15
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputermutation.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputermutation.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputermutation.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputermutationrelay.go",
-      "detail": "conditions other than err != nil",
-      "amount": 26
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputermutationrelay.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputermutationrelay.go",
-      "detail": "switch statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/chatcomputerrelay.go",
       "detail": "conditions other than err != nil",
-      "amount": 17
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputerrelay.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputerrelay.go",
-      "detail": "top-level types beyond one namespace type",
       "amount": 3
     },
     {
@@ -410,13 +248,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 38
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeringress.go",
-      "detail": "for statements",
-      "amount": 4
+      "amount": 14
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -428,13 +260,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringressmethods.go",
       "detail": "conditions other than err != nil",
-      "amount": 6
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringressmethods.go",
       "detail": "for statements",
-      "amount": 5
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -470,13 +302,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorprocess.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/connectorrecovery.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -534,24 +360,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/readintent.go",
-      "detail": "conditions other than err != nil",
-      "amount": 25
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/readintentaccount.go",
-      "detail": "conditions other than err != nil",
-      "amount": 19
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/readintentselection.go",
-      "detail": "conditions other than err != nil",
-      "amount": 10
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/selectedcodexread.go",
       "detail": "conditions other than err != nil",
       "amount": 12
@@ -564,69 +372,9 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestcleanup.go",
-      "detail": "conditions other than err != nil",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/selftestfactory.go",
       "detail": "conditions other than err != nil",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestfile.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestobservation.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestparentgate.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestplanowner.go",
-      "detail": "conditions other than err != nil",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestregistry.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestrunshell.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestscratch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selftestshell.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selfteststagegate.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -638,19 +386,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsmutation.go",
       "detail": "conditions other than err != nil",
-      "amount": 17
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsmutation.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsmutation.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -662,25 +398,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskprofile.go",
       "detail": "conditions other than err != nil",
-      "amount": 30
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskprofile.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskprofile.go",
-      "detail": "select statements",
-      "amount": 2
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskprofile.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 4
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -693,18 +417,6 @@
       "file": "boot/taskpublication.go",
       "detail": "for statements",
       "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadsource.go",
-      "detail": "conditions other than err != nil",
-      "amount": 13
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadsource.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -728,29 +440,11 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskselector.go",
       "detail": "conditions other than err != nil",
-      "amount": 18
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskselector.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskselector.go",
-      "detail": "top-level types beyond one namespace type",
       "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/tasksource.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/tasksource.go",
+      "file": "boot/taskselector.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 1
     },
@@ -1574,23 +1268,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/chataccountsend.go",
-      "detail": "File name outside the admitted vocabulary: chataccountsend"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatcomputer.go",
-      "detail": "File name outside the admitted vocabulary: chatcomputer"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/chatcomputermutation.go",
       "detail": "File name outside the admitted vocabulary: chatcomputermutation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatcomputermutationrelay.go",
-      "detail": "File name outside the admitted vocabulary: chatcomputermutationrelay"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1649,11 +1328,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/connectorrecovery.go",
-      "detail": "File name outside the admitted vocabulary: connectorrecovery"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/freshsession.go",
       "detail": "File name outside the admitted vocabulary: freshsession"
     },
@@ -1674,83 +1348,13 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/readintent.go",
-      "detail": "File name outside the admitted vocabulary: readintent"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/readintentaccount.go",
-      "detail": "File name outside the admitted vocabulary: readintentaccount"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/readintentselection.go",
-      "detail": "File name outside the admitted vocabulary: readintentselection"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/selectedcodexread.go",
       "detail": "File name outside the admitted vocabulary: selectedcodexread"
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/selftestcleanup.go",
-      "detail": "File name outside the admitted vocabulary: selftestcleanup"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/selftestfactory.go",
       "detail": "File name outside the admitted vocabulary: selftestfactory"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestfile.go",
-      "detail": "File name outside the admitted vocabulary: selftestfile"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestobservation.go",
-      "detail": "File name outside the admitted vocabulary: selftestobservation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestparentgate.go",
-      "detail": "File name outside the admitted vocabulary: selftestparentgate"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestplanowner.go",
-      "detail": "File name outside the admitted vocabulary: selftestplanowner"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestregistry.go",
-      "detail": "File name outside the admitted vocabulary: selftestregistry"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestrungate.go",
-      "detail": "File name outside the admitted vocabulary: selftestrungate"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestrunshell.go",
-      "detail": "File name outside the admitted vocabulary: selftestrunshell"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestscratch.go",
-      "detail": "File name outside the admitted vocabulary: selftestscratch"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selftestshell.go",
-      "detail": "File name outside the admitted vocabulary: selftestshell"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selfteststagegate.go",
-      "detail": "File name outside the admitted vocabulary: selfteststagegate"
     },
     {
       "code": "GO_FILE_WORD",

@@ -72,7 +72,7 @@ func TestTaskSurfaceCommonConnectionRetainsExactTurnFacades(t *testing.T) {
 	in.Scope.TaskEpoch = 2
 	in.Scope.TurnID = "follow-up"
 	h2, err := s.SelectCodex(ctx, in)
-	if err != nil || h2 == nil || h2.HandleId == h.HandleId || len(f.profile.tasks) != 1 || len(f.profile.clients) != 1 {
+	if err != nil || h2 == nil || h2.HandleId == h.HandleId || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("new turn replaced original owner/client", h2, err)
 	}
 	continued := taskWireTestData[wire.TaskMutation](t, p.call("task.continue", "follow", taskSurfaceBody(t, h2, wire.TaskContinue{DispatchId: "create", Message: "same exact task"})), "TaskMutation")
@@ -274,7 +274,7 @@ func TestTaskSurfaceDeadlineReachesOriginalCodexQualificationAndDispatch(t *test
 	f := taskProfileTestSetup(t, false)
 	deadline := time.Now().Add(2500 * time.Millisecond).Truncate(time.Millisecond)
 	boundary := &taskDeadlineCodexBoundary{Boundary: f.task.pipe, t: t, want: deadline.Add(-2 * time.Second)}
-	f.profile.newClient = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		return codexclient.New(codexclient.Options{Selection: selection, Followup: q, Boundary: boundary, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
 	s, err := NewTaskSurface(f.profile)
@@ -293,7 +293,7 @@ func TestTaskSurfaceDeadlineReachesOriginalCodexQualificationAndDispatch(t *test
 	if json.Unmarshal(out.Data, &mutation) != nil || mutation.OperationId != "original-operation" || mutation.Receipt.Reference.ThreadId == nil || mutation.Receipt.Reference.TurnId == nil {
 		t.Fatal("deadline mapping changed original operation/lineage", string(out.Data))
 	}
-	if len(boundary.observed) < 2 || len(f.profile.clients) != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+	if len(boundary.observed) < 2 || len(f.profile.ownedClients()) != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
 		t.Fatal("qualification/dispatch did not retain original selected client")
 	}
 }
@@ -539,7 +539,7 @@ func TestTaskSurfaceDeadlineKeepsExistingCodexAndGrantCeilings(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			deadline := time.Now().Add(29 * time.Second).Truncate(time.Millisecond)
 			boundary := &taskDeadlineCodexBoundary{Boundary: f.task.pipe, t: t, ceiling: cap}
-			f.profile.newClient = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 				now := selection.GrantedAt.Add(time.Minute)
 				if cap < 20*time.Second {
 					now = selection.ExpiresAt.Add(-cap)

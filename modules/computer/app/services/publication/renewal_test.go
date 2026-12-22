@@ -567,3 +567,75 @@ func TestRefreshRecordsTheRenewalUnderTheRootGates(t *testing.T) {
 		})
 	}
 }
+
+// A refresh refused before its claim is typed as one, keeping its cause; after
+// the claim or over an unknown effect it is not, and on an unknown root it is
+// Uncertain, whatever its cause is classified as.
+func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
+	taken := errors.New("claim taken")
+	unconfirmed := authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "connector-owner")
+	classified := authority.Fail("WORKSPACE_REQUEST_CANCELLED", "authority-store")
+	dead, cancel := context.WithCancel(context.Background())
+	cancel()
+	withdraw := func(h *harness) {
+		if _, err := h.svc.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+			panic(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		edit    func(*harness)
+		ctx     context.Context
+		cause   error
+		typed   bool
+		claimed int
+		unknown bool
+	}{
+		"ended context":     {ctx: dead, cause: errUnavailable, typed: true},
+		"retiring":          {edit: func(h *harness) { h.svc.retiring = true }, cause: errUnavailable, typed: true},
+		"withdrawn":         {edit: withdraw, cause: errUnavailable, typed: true},
+		"not renewable":     {edit: func(h *harness) { h.notRenewable = true }, cause: errUnavailable, typed: true},
+		"claim refused":     {edit: func(h *harness) { h.refuse = taken }, cause: taken, typed: true},
+		"unknown root":      {edit: func(h *harness) { h.svc.unknown = true }, cause: errUnavailable, unknown: true},
+		"unknown and ended": {edit: func(h *harness) { h.svc.unknown = true }, ctx: dead, cause: errUnavailable, unknown: true},
+		"unknown, classified store": {edit: func(h *harness) {
+			h.svc.unknown = true
+			h.ownerErr = func(int) error { return classified }
+		}, cause: classified, unknown: true},
+		"classified readback": {edit: func(h *harness) {
+			h.ownerErr = func(read int) error {
+				if read == 2 {
+					return classified
+				}
+				return nil
+			}
+		}, cause: classified, claimed: 1, unknown: true},
+		"unknown effect":   {edit: func(h *harness) { h.refuse = unconfirmed }, cause: unconfirmed},
+		"crossed at write": {edit: func(h *harness) { h.afterClaim = func() { withdraw(h) } }, cause: errUnavailable, claimed: 1, unknown: true},
+		"failed write":     {edit: func(h *harness) { h.renewErr = errStatus }, cause: errStatus, claimed: 1, unknown: true},
+		"crossed after":    {edit: func(h *harness) { h.afterRenew = func() { withdraw(h) } }, cause: errUnavailable, claimed: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			if tc.edit != nil {
+				tc.edit(h)
+			}
+			ctx := tc.ctx
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			out, err := h.svc.Refresh(ctx, RefreshCommand{})
+			var refusal *Refusal
+			var uncertain *Uncertain
+			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &refusal) != tc.typed || len(h.claimed) != tc.claimed ||
+				errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown {
+				t.Fatal(out, err, h.claimed)
+			}
+			if tc.typed && (refusal.Error() != tc.cause.Error() || refusal.Unwrap() != tc.cause) {
+				t.Fatal("cause changed", refusal.Error())
+			}
+			if tc.unknown && (uncertain.Error() != tc.cause.Error() || uncertain.Unwrap() != tc.cause) {
+				t.Fatal("cause changed", uncertain.Error())
+			}
+		})
+	}
+}

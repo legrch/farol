@@ -5,10 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
@@ -19,13 +23,16 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// settingsMutationOperation is the data of one ledger record, which only the
+// test seam reaches.
+type settingsMutationOperation = operationsvc.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
 
 // Real root/app/contract and framed Server with injected journal and native
 // adapter. No profile/disk/process/Electron/provider effects occur here.
@@ -43,10 +50,6 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 	return joined, store, journal, native, wire.ComputerSettingsEditRequest{Publication: list.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
 }
 
-// Methods is the two owner routes over this ingress; production serves neither.
-func (s *SettingsMutationIngress) Methods() map[string]desktop.Method {
-	return settingsdesktop.Mutation{Edit: s.edit, Read: s.observe}.Methods()
-}
 func settingsRead(operation string, in wire.ComputerSettingsEditRequest) wire.ComputerSettingsMutationRead {
 	return wire.ComputerSettingsMutationRead{OperationId: operation, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: in.Publication.Generation}
 }
@@ -56,7 +59,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 	if err != nil || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.Replacements != 1 {
 		t.Fatalf("%#v %v", out, err)
 	}
-	if n.calls != 1 || j.admits != 1 || j.saves != 1 || store.admits != 0 || s.computer.chat != nil || len(s.computer.tasks) != 0 || len(s.computer.turns) != 0 {
+	if n.calls != 1 || j.admits != 1 || j.saves != 1 || store.admits != 0 || s.computer.reads().Chat() != nil || s.computer.consumed() != 0 {
 		t.Fatal("wrong composition or duplicate effect")
 	}
 	for key, record := range j.records {
@@ -208,37 +211,6 @@ func TestSettingsMutationUnknownPublicationAndPendingNeverReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-func TestSettingsMutationClosedWireAndActualServer(t *testing.T) {
-	s, store, j, n, in := settingsEditFixture(t)
-	now := time.Now().Truncate(time.Millisecond)
-	s.computer.clock.(*computerClockFixture).now = now
-	store.approval.ExpiresAt = now.Add(time.Hour)
-	s.computer.known().Approval.ExpiresAt = store.approval.ExpiresAt
-	p := taskWireTestConnectMethods(t, s.Methods(), s.computer.peer)
-	out := taskWireTestData[wire.ComputerSettingsMutationResponse](t, p.call("computer.settings.edit", "op", chatComputerWireJSON(t, in)), "ComputerSettingsMutationResponse")
-	if out.Phase != "completed" || out.OperationId != "op" {
-		t.Fatal("wire effect result crossed")
-	}
-	observed := taskWireTestData[wire.ComputerSettingsMutationResponse](t, p.call("computer.settings.mutation.read", "", chatComputerWireJSON(t, settingsRead("op", in))), "ComputerSettingsMutationResponse")
-	if observed.Receipt.AfterSHA256 != out.Receipt.AfterSHA256 || n.calls != 1 || j.saves != 1 {
-		t.Fatal("wire observer repeated effect")
-	}
-	for _, r := range []desktop.Request{
-		{RequestID: "no-op", Body: []byte(chatComputerWireJSON(t, in))},
-		{RequestID: "unknown-field", OperationID: "unknown-field", Body: []byte(strings.TrimSuffix(chatComputerWireJSON(t, in), "}") + `,"ownerId":"other"}`)},
-		{RequestID: "empty", OperationID: "empty", Body: []byte(`{}`)},
-	} {
-		result, err := s.Methods()["computer.settings.edit"].Handle(context.Background(), r)
-		if err != nil || result == nil || result.Status != "refused" {
-			t.Fatal("open wire accepted")
-		}
-	}
-	raw, _ := json.Marshal(settingsRead("op", in))
-	result, err := s.Methods()["computer.settings.mutation.read"].Handle(context.Background(), desktop.Request{RequestID: "effect-read", OperationID: "effect-read", Body: raw})
-	if err != nil || result.Status != "refused" || n.calls != 1 || j.admits != 1 || j.saves != 1 {
-		t.Fatal("observer minted permission")
-	}
-}
 
 type settingsHeldMutation struct {
 	entered, release chan struct{}
@@ -258,77 +230,74 @@ func (n *settingsHeldMutation) Mutate(ctx context.Context, r computerport.Mutati
 	n.effects++
 	return nil, errors.New("fixture must be withdrawn before effect")
 }
+
+// Withdrawal is served on the connection whose delivery edit is held in the
+// native guard, and the held edit neither publishes nor discloses success.
 func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
-	s, store, j, _, in := settingsEditFixture(t)
-	now := time.Now().Truncate(time.Millisecond)
-	s.computer.clock.(*computerClockFixture).now = now
-	store.approval.ExpiresAt = now.Add(time.Hour)
-	s.computer.known().Approval.ExpiresAt = store.approval.ExpiresAt
+	root, _, j, _, in := deliveryFixture(t)
+	s := root.mutations
 	held := &settingsHeldMutation{entered: make(chan struct{}), release: make(chan struct{})}
-	defer func() {
-		select {
-		case <-held.release:
-		default:
-			close(held.release)
-		}
-	}()
+	release := sync.OnceFunc(func() { close(held.release) })
+	defer release()
 	s.dependencies.native = held
 	methods := s.computer.Methods()
-	for name, method := range s.Methods() {
-		methods[name] = method
-	}
+	maps.Copy(methods, root.Methods())
 	p := taskWireTestConnectMethods(t, methods, s.computer.peer)
-	// Labels name the frames; each takes the connection's next sequence.
-	frame := func(_, method, operation string, body any) []byte {
+	send := func(method, operation string, body any) string {
 		p.sequence++
 		id := wireTestID(p.sequence)
 		raw, _ := json.Marshal(body)
-		v, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &p.scope, OperationId: taskWireOptional(operation), Body: raw}})
+		frame, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &p.scope, OperationId: taskWireOptional(operation), Body: raw}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return v
+		written := make(chan error, 1)
+		go func() { written <- ipc.WriteFrame(p.in, frame) }()
+		select {
+		case err = <-written:
+		case <-time.After(5 * time.Second):
+			t.Fatal(method, "was not taken off the connection")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
 	}
-	if err := ipc.WriteFrame(p.in, frame("held-edit", "computer.settings.edit", "op", in)); err != nil {
-		t.Fatal(err)
+	receive := func(id string) wire.Outcome {
+		type frame struct {
+			raw []byte
+			err error
+		}
+		read := make(chan frame, 1)
+		go func() { raw, err := ipc.ReadFrame(p.out); read <- frame{raw, err} }()
+		select {
+		case got := <-read:
+			var response wire.Response
+			if got.err != nil || json.Unmarshal(got.raw, &response) != nil || response.Id == nil || *response.Id != id || response.Result == nil {
+				t.Fatalf("expected %s: %s %v", id, got.raw, got.err)
+			}
+			return *response.Result
+		case <-time.After(5 * time.Second):
+			t.Fatal("no response while the native mutation waits", id)
+		}
+		return wire.Outcome{}
 	}
+	edit := send("computer.settings.delivery.apply", deliveryOperation, in)
 	select {
 	case <-held.entered:
-	case <-time.After(time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("mutation never reached controlled native")
 	}
-	type result struct {
-		raw []byte
-		err error
+	if out := receive(send("computer.authority.deactivate", "withdraw", wire.Empty{})); out.Status != "ok" {
+		t.Fatalf("withdrawal %+v", out)
 	}
-	ack := make(chan result, 1)
-	go func() {
-		if err := ipc.WriteFrame(p.in, frame("withdraw", "computer.authority.deactivate", "withdraw", wire.Empty{})); err != nil {
-			ack <- result{err: err}
-			return
-		}
-		raw, err := ipc.ReadFrame(p.out)
-		ack <- result{raw, err}
-	}()
-	select {
-	case got := <-ack:
-		var response wire.Response
-		if got.err != nil || json.Unmarshal(got.raw, &response) != nil || response.Id == nil || *response.Id != wireTestID(3) || response.Result == nil || response.Result.Status != "ok" {
-			t.Fatalf("withdrawal blocked %#v %v", response, got.err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("withdrawal waited behind native mutation")
+	release()
+	late := receive(edit)
+	var delivered wire.SettingsDeliveryResult
+	if late.Status == "ok" && (json.Unmarshal(late.Data, &delivered) != nil || delivered.Result.Phase == "completed") {
+		t.Fatalf("late mutation disclosed success %+v", late)
 	}
-	close(held.release)
-	raw, err := ipc.ReadFrame(p.out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var response wire.Response
-	if json.Unmarshal(raw, &response) != nil || response.Result == nil || response.Result.Status == "ok" {
-		t.Fatal("late mutation disclosed success")
-	}
-	out, err := s.observe(context.Background(), settingsRead("op", in))
+	out, err := s.observe(context.Background(), settingsRead(deliveryOperation, in.Request))
 	if err != nil || out.Phase != "failed" || held.effects != 0 || j.admits != 1 || j.saves != 1 {
 		t.Fatalf("guard lost %#v %v effects=%d", out, err, held.effects)
 	}
@@ -409,8 +378,8 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() operationsvc.LedgerFixture[*settingsMutationOperation] {
-	return operationsvc.LedgerFixtureOf(s.ledger)
+func (s *SettingsMutationIngress) fixture() operationsvc.RecordsFixture[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt] {
+	return operationsvc.RecordsFixtureOf(s.Records)
 }
 
 // claims reads the root's claim set without its lock.
@@ -424,6 +393,10 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	root.root = service
+	root.intents, err = computerIntents(root)
+	if err != nil {
+		panic(err)
+	}
 	return root
 }
 
@@ -474,7 +447,7 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 		panic(err)
 	}
 	for id, record := range records {
-		s.fixture().Records()[id] = record
+		s.fixture().Put(id, record)
 	}
 	return s
 }
@@ -508,14 +481,14 @@ func fillSettledLedger(t *testing.T, s *SettingsMutationIngress, n int) {
 	s.fixture().Gate().Lock()
 	defer s.fixture().Gate().Unlock()
 	for i := range n {
-		s.fixture().Records()[fmt.Sprint("settled-filler-", i)] = &settingsMutationOperation{settled: true}
+		s.fixture().Put(fmt.Sprint("settled-filler-", i), &settingsMutationOperation{Settled: true})
 	}
 }
 
 func dropLedgerRecord(s *SettingsMutationIngress, operation string) {
 	s.fixture().Gate().Lock()
 	defer s.fixture().Gate().Unlock()
-	delete(s.fixture().Records(), operation)
+	s.fixture().Delete(operation)
 }
 
 func operationClaimed(root *ComputerIngress, operation string) bool {
@@ -589,8 +562,8 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
 	}
 	record, ok := ledgerRecord(s, "preclaimed")
-	if !ok || record.pending || !record.settled || record.failure != err || record.contract != nil || record.connectorScope ||
-		record.workspace != in.WorkspaceId || record.path != in.RelativePath || record.generation != 3 {
+	if !ok || record.Pending || !record.Settled || record.Failure != err || record.Observer != nil || record.ConnectorScope ||
+		record.Workspace != in.WorkspaceId || record.Path != in.RelativePath || record.Generation != 3 {
 		t.Fatalf("preclaimed edit left the wrong record %#v", record)
 	}
 	if journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
@@ -640,39 +613,78 @@ func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
 	selftestsvc.EditRun(run, edit)
 }
 
-// The two mutation routes keep their closed bounds, and only classified
-// failures become outcomes: a consumed attempt stays a method error.
-func TestSettingsMutationRoutesBoundsAndUnclassifiedFailures(t *testing.T) {
-	s, _, j, n, in := settingsEditFixture(t)
-	methods := s.Methods()
-	if len(methods) != 2 || !methods["computer.settings.edit"].Concurrent || !methods["computer.settings.mutation.read"].Concurrent {
-		t.Fatal("method set", methods)
-	}
-	body := []byte(chatComputerWireJSON(t, in))
-	read := []byte(chatComputerWireJSON(t, settingsRead("op", in)))
-	refused := func(name, method, operation string, raw []byte) {
-		t.Helper()
-		out, err := methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
-		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
-			t.Fatalf("%s: %+v %v", name, out, err)
-		}
-	}
-	refused("oversized", "computer.settings.edit", "op", append(append([]byte{}, body...), []byte(strings.Repeat(" ", 512*1024))...))
-	refused("duplicate", "computer.settings.edit", "op", append([]byte(`{"workspaceId":"work",`), body[1:]...))
-	refused("duplicate-read", "computer.settings.mutation.read", "", append([]byte(`{"workspaceId":"work",`), read[1:]...))
-	refused("empty-read", "computer.settings.mutation.read", "", []byte(`{}`))
-	if n.calls != 0 || j.admits != 0 {
-		t.Fatal("refused request reached the engine")
-	}
-	out, err := methods["computer.settings.edit"].Handle(context.Background(), desktop.Request{OperationID: "op", Body: body})
-	if err != nil || out.Status != "ok" {
-		t.Fatal(out, err)
-	}
-	out, err = methods["computer.settings.edit"].Handle(context.Background(), desktop.Request{OperationID: "op", Body: body})
+// The early exclusion check refuses before the approval renewal: a refused
+// edit reads no approval, records nothing and claims nothing.
+func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
+	s, store, journal, native, in := settingsEditFixture(t)
+	reads := 0
+	store.after = func() { reads++ }
+	claims := s.computer.claims().Len()
+	s.fixture().State().Reserved = true
+	out, err := s.edit(context.Background(), "early", in)
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
-		t.Fatal("unclassified failure was mapped", out, err)
+		t.Fatal("reserved ledger did not refuse", out, err)
 	}
-	if n.calls != 1 {
-		t.Fatal("replayed effect")
+	if reads != 0 || ledgerSize(s) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || native.calls != 0 {
+		t.Fatal("early refusal renewed, recorded or claimed", reads)
+	}
+}
+
+// The closed request bounds are judged on their side of the renewal: a bad
+// edit count before it, the encoded size and the generation after it. None
+// records or claims.
+func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
+	large := wire.ComputerTextEdit{OldText: "old", NewText: strings.Repeat("n", 200*1024)}
+	many := make([]wire.ComputerTextEdit, 257)
+	for i := range many {
+		many[i] = wire.ComputerTextEdit{OldText: "old", NewText: "new"}
+	}
+	for _, test := range []struct {
+		name    string
+		change  func(*wire.ComputerSettingsEditRequest)
+		renewed bool
+	}{
+		{"no edits", func(r *wire.ComputerSettingsEditRequest) { r.Edits = []wire.ComputerTextEdit{} }, false},
+		{"too many edits", func(r *wire.ComputerSettingsEditRequest) { r.Edits = many }, false},
+		{"encoded size", func(r *wire.ComputerSettingsEditRequest) {
+			r.Edits = []wire.ComputerTextEdit{large, large, large}
+		}, true},
+		{"unsafe generation", func(r *wire.ComputerSettingsEditRequest) { r.Publication.Generation = "9007199254740992" }, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, store, journal, native, in := settingsEditFixture(t)
+			reads := 0
+			store.after = func() { reads++ }
+			claims := s.computer.claims().Len()
+			test.change(&in)
+			out, err := s.edit(context.Background(), "bounded", in)
+			var failure *mutationct.Failure
+			if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_INVALID_REQUEST" {
+				t.Fatal("bound not classified", out, err)
+			}
+			if (reads != 0) != test.renewed || ledgerSize(s) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || native.calls != 0 {
+				t.Fatal("bound judged on the wrong side", reads)
+			}
+		})
+	}
+}
+
+// An observation settles only a durable terminal: a result kept in memory
+// only, however often it is read, leaves retirement unknown.
+func TestSettingsMutationUndurableObservationDoesNotSettle(t *testing.T) {
+	for _, fault := range []string{"before", "after"} {
+		t.Run(fault, func(t *testing.T) {
+			s, _, journal, _, in := settingsEditFixture(t)
+			journal.saveFault = fault
+			if out, err := s.edit(context.Background(), "op", in); err != nil || out.Publication != "memory_only" {
+				t.Fatal("fixture did not keep the result in memory", out, err)
+			}
+			if out, err := s.observe(context.Background(), settingsRead("op", in)); err != nil || out.Publication != "memory_only" {
+				t.Fatal("memory-only result lost", out, err)
+			}
+			if record, ok := ledgerRecord(s, "op"); !ok || record.Settled || s.freezeForRetirement() == nil {
+				t.Fatal("undurable observation settled the edit")
+			}
+		})
 	}
 }
