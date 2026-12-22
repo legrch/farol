@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -55,9 +56,8 @@ func (p *codexReadProfiles) Select(ctx context.Context, root port.SelectedScratc
 	if err == task.ErrUnavailable && reader == nil {
 		// The read slot is claimed BEFORE any client factory/registration; its
 		// absence under the same mutex proves none was attempted.
-		p.profile.mu.Lock()
-		selected.Unattempted = !p.profile.closed.Load() && p.profile.read == nil && len(p.profile.clients) == 0
-		p.profile.mu.Unlock()
+		retained, _ := p.profile.lifetime.Retained(context.Background(), profile.RetainedQuery{Clients: true})
+		selected.Unattempted = !retained.Closed && retained.Read == nil && len(retained.Clients) == 0
 	}
 	return selected, err
 }

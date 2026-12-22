@@ -1,0 +1,89 @@
+// Package profile owns Task's backend lifetime: one journal owner per Task ID,
+// the original lazy provider clients, turn selection, the dispatch recheck and
+// the ordered close. It composes existing owners and holds no lifecycle engine,
+// admission epoch producer, account qualification, reconnect or recovery policy.
+package profile
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+const (
+	maxRoutes = 4096
+	maxTasks  = 1024
+)
+
+// Dependencies are the lifetime's ports and the trusted identity it serves.
+type Dependencies struct {
+	OwnerID, ProfileID string
+	// Bound reports that composition still joins this owner, backend and Chat.
+	Bound   func() bool
+	Journal port.ProfileJournal
+	Clients port.ProfileClients
+	Chats   port.ProfileChats
+	Gate    port.ProfileGate
+	Closed  port.ProfileFlag
+	// Missing reports an absent port, a typed nil included.
+	Missing func(any) bool
+	// Refuse and Classify express refusals in the composition's vocabulary.
+	Refuse   func(code string) error
+	Classify func(error) error
+}
+
+// Service retains what one lifetime selected. Retained state is written only
+// while holding the gate, and the gate is never held across authority, clock,
+// verifier, parent or provider calls.
+type Service struct {
+	d         Dependencies
+	tasks     map[string]*owned
+	clients   map[port.ProfileClient]string
+	routes    []port.SelectedJournal
+	read      *slot
+	closeDone chan struct{}
+	closeErr  error
+}
+
+type owned struct {
+	owner     port.ProfileOwner
+	selection port.ProfileSelection
+	parent    task.Parent
+	client    port.ProfileClient
+	turns     map[port.CurrentBinding]turn
+}
+
+type turn struct {
+	route      port.SelectedJournal
+	authority  authority
+	control    any
+	chatHandle string
+}
+
+// New is inert: it opens no journal, client or Chat turn.
+func New(d Dependencies) *Service {
+	return &Service{d: d, tasks: make(map[string]*owned), clients: make(map[port.ProfileClient]string), closeDone: make(chan struct{})}
+}
+
+type AvailableQuery struct{}
+
+type AvailableResult struct{}
+
+// Available lets a surface refuse a closed lifetime.
+func (s *Service) Available(ctx context.Context, _ AvailableQuery) (*AvailableResult, error) {
+	if err := s.available(ctx); err != nil {
+		return nil, err
+	}
+	return &AvailableResult{}, nil
+}
+
+func (s *Service) available(ctx context.Context) error {
+	if s == nil || ctx == nil || ctx.Err() != nil {
+		return task.ErrUnavailable
+	}
+	if s.d.Closed.Load() {
+		return task.ErrUnavailable
+	}
+	return nil
+}

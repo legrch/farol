@@ -45,6 +45,12 @@ perform no provider calls and own no cross-operation singleton state. Chat
 model turns and browser slots remain outside this module. No nested Go module or private transport is
 introduced.
 
+`app/services/profile` owns one backend's Task lifetime: the one journal, one
+owner per Task ID, the original lazy clients, the recheck before a dispatch
+writes, the slot of the one selected read, turn selection with completed
+follow-up, and close. It reaches the journal, the client and the Chat parent
+through passive `app/port` values; composition only constructs it.
+
 ## Identity and effects
 
 A task binds the selected provider host/profile, saved project and physical
