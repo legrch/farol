@@ -13,7 +13,7 @@ var _ port.SelectedDirectory = Selected{}
 
 func (s Selected) Open(ctx context.Context) (port.SelectedScratch, error) {
 	root, err := s.Resource.Open(ctx)
-	return port.SelectedScratch{Path: root.Path}, err
+	return port.SelectedScratch{Path: root.Path, Device: root.Device, Inode: root.Inode}, err
 }
 
 // Close keeps the retention evidence with the Resource; the port carries only

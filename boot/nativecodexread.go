@@ -49,7 +49,7 @@ func (p *codexReadProfiles) OpenSelected(context.Context) (port.SelectedSource, 
 
 func (p *codexReadProfiles) Select(ctx context.Context, root port.SelectedScratch) (port.SelectedSelection, error) {
 	input := p.source
-	input.ScratchRoot = root.Path
+	input.ScratchRoot, input.ScratchDevice, input.ScratchInode = root.Path, root.Device, root.Inode
 	reader, err := p.profile.SelectPublishedCodexRead(ctx, input)
 	selected := port.SelectedSelection{Reader: codexclient.SelectedPort(reader)}
 	if err == task.ErrUnavailable && reader == nil {

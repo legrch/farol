@@ -12,7 +12,7 @@ func TestSelectedServesThePortOverTheOriginalResource(t *testing.T) {
 	resource := NewWith("/app/tmp", d)
 	selected := Selected{Resource: resource}
 	root, err := selected.Open(context.Background())
-	if err != nil || root != (port.SelectedScratch{Path: resource.Retention().Child.Path}) || root.Path == "" {
+	if err != nil || root != (port.SelectedScratch{Path: resource.Retention().Child.Path, Device: 7, Inode: 4}) || root.Path == "" {
 		t.Fatal("qualified path was not served", root, err)
 	}
 	if err := selected.Close(context.Background(), port.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true}); err != nil || !resource.Retention().Released {

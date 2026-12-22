@@ -67,7 +67,10 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 		return task.ErrIdentity
 	}
 	st, n, err := metadata(s.ScratchRoot)
-	if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 || n.Uid != uint32(os.Getuid()) {
+	// The qualified identity is compared on every verification, so a directory
+	// swapped in before the first one never becomes this boundary's baseline.
+	if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 || n.Uid != uint32(os.Getuid()) ||
+		(s.ScratchDevice != 0 || s.ScratchInode != 0) && (uint64(n.Dev) != s.ScratchDevice || n.Ino != s.ScratchInode) {
 		return task.ErrIdentity
 	}
 	identities["scratch"] = identity(n)

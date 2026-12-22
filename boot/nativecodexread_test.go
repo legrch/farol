@@ -184,6 +184,8 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 	// Script only the trusted launcher mapping and CPU scratch physical spelling.
 	f.source.publication.f.task.pipe.selection.Binding.HostID = input.HostID
 	f.source.publication.f.task.pipe.selection.ScratchRoot = "/app/tmp/" + f.dirs.childName
+	// The scripted boundary accepts only the identity the scratch double reports.
+	f.source.publication.f.task.pipe.selection.ScratchDevice, f.source.publication.f.task.pipe.selection.ScratchInode = 7, 4
 	f.scratch = scratch.NewWith("/app/tmp", f.dirs)
 	f.directory = &nativeReadDirectory{SelectedDirectory: scratch.Selected{Resource: f.scratch}, released: make(chan struct{})}
 	f.profiles = &codexReadProfiles{source: input, open: func() (*TaskProfile, error) {

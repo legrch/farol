@@ -501,3 +501,87 @@ func TestNativeOriginalProxyLifetimeQualification(t *testing.T) {
 	// Last: retained original cleanup uncertainty must never cause another launch.
 	t.Run("expired-original-registration-retained", func(t *testing.T) { nativeProxyLateRegistration(t, ctx, true) })
 }
+
+// A real selection under one synthetic root. Verify reads physical metadata
+// only; the image is launched only if the scratch pin fails to refuse it.
+func pinnedScratchSelection(t *testing.T) Selection {
+	t.Helper()
+	root, err := os.MkdirTemp("/private/tmp", "farol-pin-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	s := testSelection()
+	s.ScratchRoot, s.ExecutablePath = filepath.Join(root, "s"), filepath.Join(root, "proxy")
+	s.SocketPath, s.ExpectedCodexHome = filepath.Join(root, "p.sock"), filepath.Join(root, "unused-home")
+	repo := filepath.Join(root, "repo")
+	for _, dir := range []string{s.ScratchRoot, filepath.Join(repo, ".git", "objects"), filepath.Join(repo, ".git", "refs")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/unborn\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, stat, err := metadata(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Binding.Project = task.Root{Path: repo, Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10), GitCommonDirectory: filepath.Join(repo, ".git")}
+	s.Binding.Writer = s.Binding.Project
+	if err := os.WriteFile(s.ExecutablePath, []byte(nativeProxyFixtureImage), 0700); err != nil {
+		t.Fatal(err)
+	}
+	s.ExecutableSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(nativeProxyFixtureImage)))
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: s.SocketPath, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	_, stat, err = metadata(s.ScratchRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ScratchDevice, s.ScratchInode = uint64(stat.Dev), stat.Ino
+	return s
+}
+
+func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *testing.T) {
+	ctx := context.Background()
+	s := pinnedScratchSelection(t)
+	if err := NativeBoundary().Verify(ctx, s); err != nil {
+		t.Fatal("original scratch was refused", err)
+	}
+	for name, change := range map[string]func(*Selection){
+		"device": func(s *Selection) { s.ScratchDevice++ },
+		"inode":  func(s *Selection) { s.ScratchInode++ },
+	} {
+		crossed := s
+		change(&crossed)
+		if err := NativeBoundary().Verify(ctx, crossed); !errors.Is(err, task.ErrIdentity) {
+			t.Error("crossed scratch identity accepted", name, err)
+		}
+	}
+	// Keep the original inode alive so the replacement cannot reuse it.
+	if err := os.Rename(s.ScratchRoot, s.ScratchRoot+".original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(s.ScratchRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	boundary := NativeBoundary()
+	if err := boundary.Verify(ctx, s); !errors.Is(err, task.ErrIdentity) {
+		t.Error("replaced scratch became the first baseline", err)
+	}
+	process, err := boundary.Launch(ctx, s)
+	if process != nil {
+		_ = process.Close()
+		wait, cancel := context.WithTimeout(ctx, 12*time.Second)
+		defer cancel()
+		_ = process.Wait(wait)
+		t.Fatal("proxy launched into a replaced scratch")
+	}
+	if !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("replaced scratch launch was not refused", err)
+	}
+}

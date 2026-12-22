@@ -7,7 +7,11 @@ import (
 )
 
 // SelectedScratch is the qualified private directory one selected read is given.
-type SelectedScratch struct{ Path string }
+// Device and Inode let the client boundary refuse a directory swapped in later.
+type SelectedScratch struct {
+	Path          string
+	Device, Inode uint64
+}
 
 // SelectedJoins are the two original facts a scratch release requires. Neither
 // is inferred from cancellation or from a close request.
