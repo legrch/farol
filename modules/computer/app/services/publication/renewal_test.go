@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -635,6 +636,239 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 			}
 			if tc.unknown && (uncertain.Error() != tc.cause.Error() || uncertain.Unwrap() != tc.cause) {
 				t.Fatal("cause changed", uncertain.Error())
+			}
+		})
+	}
+}
+
+// pollBound is the bound of one proactive tick.
+const pollBound = 5 * time.Second
+
+// tick is one refresh in flight under its own cancellable context, as the
+// slot's renewal runs it: cancel then wait on done is what Close does.
+type tick struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	out    *RefreshResult
+	err    error
+}
+
+func startTick(t *testing.T, h *harness, cmd RefreshCommand) *tick {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	k := &tick{cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(k.done)
+		k.out, k.err = h.svc.Refresh(ctx, cmd)
+	}()
+	return k
+}
+
+// returned reports whether the tick returns within d.
+func (k *tick) returned(d time.Duration) bool {
+	select {
+	case <-k.done:
+		return true
+	case <-time.After(d):
+		return false
+	}
+}
+
+// waiting returns once the tick waits for a gate by timer. The limit lets a
+// wait that no timer paces go on to fail its own assertion.
+func waiting(h *harness) {
+	limit := time.After(5 * time.Second)
+	for {
+		select {
+		case d := <-h.timers.armed:
+			if d == gateRetry {
+				return
+			}
+		case <-limit:
+			return
+		}
+	}
+}
+
+// heldGates are the two gates a refresh waits for, each held by another owner.
+var heldGates = map[string]func(*harness) (release func()){
+	"effects":           func(h *harness) func() { h.effects.Lock(); return h.effects.Unlock },
+	"projection writer": func(h *harness) func() { h.projection.Lock(); return h.projection.Unlock },
+	"projection reader": func(h *harness) func() { h.projection.RLock(); return h.projection.RUnlock },
+}
+
+// A poll that is cancelled or expires while another owner holds a gate returns
+// while the gate is still held, with nothing read, claimed or written and the
+// root still known. It keeps no gate and leaves no waiter behind, and the next
+// poll renews once.
+func TestRefreshPollGivesUpItsWaitForAGate(t *testing.T) {
+	ends := map[string]func(*harness, *tick){
+		"cancelled": func(_ *harness, k *tick) { k.cancel() },
+		"expired":   func(h *harness, _ *tick) { h.timers.expireFirst() },
+	}
+	for gate, hold := range heldGates {
+		for how, end := range ends {
+			t.Run(gate+" "+how, func(t *testing.T) {
+				h := renewable(t)
+				h.timers.armed = make(chan time.Duration, 8)
+				release := hold(h)
+				k := startTick(t, h, RefreshCommand{Bound: pollBound})
+				waiting(h)
+				end(h, k)
+				if !k.returned(2 * time.Second) {
+					release()
+					<-k.done
+					t.Fatal("the poll outlived its end behind a held gate", k.err)
+				}
+				if k.err != nil || k.out == nil || !k.out.NotAttempted {
+					t.Fatal(k.out, k.err)
+				}
+				if h.ownerReads != 0 || len(h.claimed) != 0 || len(h.renewed) != 0 || h.svc.unknown || h.svc.known.RefreshCount != 0 {
+					t.Fatal(h.ownerReads, h.claimed, h.renewed, h.svc.unknown)
+				}
+				if made, stopped := h.timers.counts(); made != stopped {
+					t.Fatal("timers left", made, stopped)
+				}
+				if gate != "effects" && mutexHeld(&h.effects) {
+					t.Fatal("effects kept after the projection wait ended")
+				}
+				release()
+				if mutexHeld(&h.effects) || !h.projection.TryLock() {
+					t.Fatal("a gate was taken after the poll returned")
+				}
+				h.projection.Unlock()
+				out, err := h.svc.Refresh(context.Background(), RefreshCommand{Bound: pollBound})
+				if err != nil || out.NotAttempted || len(h.claimed) != 1 || len(h.renewed) != 1 || h.svc.known.RefreshCount != 1 {
+					t.Fatal("the next poll did not renew once", out, err, h.claimed)
+				}
+			})
+		}
+	}
+}
+
+// A poll tries a held gate once per retry timer, and renews when a try finds it
+// free.
+func TestRefreshPollTakesAGateOnceItIsFree(t *testing.T) {
+	for gate, hold := range heldGates {
+		t.Run(gate, func(t *testing.T) {
+			h := renewable(t)
+			h.timers.armed = make(chan time.Duration, 8)
+			release := hold(h)
+			k := startTick(t, h, RefreshCommand{Bound: pollBound})
+			waiting(h)
+			if k.returned(20 * time.Millisecond) {
+				t.Fatal("returned behind a held gate", k.out, k.err)
+			}
+			if made, _ := h.timers.counts(); made != 2 {
+				release()
+				t.Fatal("waited without its retry timer", made)
+			}
+			release()
+			h.timers.expire()
+			<-k.done
+			if k.err != nil || k.out.NotAttempted || h.svc.known.RefreshCount != 1 {
+				t.Fatal(k.out, k.err)
+			}
+		})
+	}
+}
+
+// announcedProjection is announcedGate for P.
+type announcedProjection struct {
+	*sync.RWMutex
+	entering chan struct{}
+}
+
+func (g announcedProjection) Lock() {
+	close(g.entering)
+	g.RWMutex.Lock()
+}
+
+// An owner-requested refresh has no bound and keeps its place in the queue: its
+// cancellation does not take it out of a gate wait, and it refuses once it has
+// the gate.
+func TestRefreshOwnerRequestWaitsThroughCancellation(t *testing.T) {
+	for name, hold := range map[string]func(*harness, chan struct{}) func(){
+		"effects": func(h *harness, entering chan struct{}) func() {
+			h.effects.Lock()
+			h.svc.effects = &announcedGate{Mutex: &h.effects, entering: entering}
+			return h.effects.Unlock
+		},
+		"projection writer": func(h *harness, entering chan struct{}) func() {
+			h.projection.Lock()
+			h.svc.projection = announcedProjection{&h.projection, entering}
+			return h.projection.Unlock
+		},
+		"projection reader": func(h *harness, entering chan struct{}) func() {
+			h.projection.RLock()
+			h.svc.projection = announcedProjection{&h.projection, entering}
+			return h.projection.RUnlock
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			entering := make(chan struct{})
+			release := hold(h, entering)
+			k := startTick(t, h, RefreshCommand{})
+			select {
+			case <-entering:
+			case <-time.After(5 * time.Second):
+				release()
+				t.Fatal("an owner request did not queue for the gate")
+			}
+			k.cancel()
+			if k.returned(50 * time.Millisecond) {
+				release()
+				t.Fatal("an owner request gave up its wait", k.err)
+			}
+			release()
+			<-k.done
+			if k.out != nil || !errors.Is(k.err, errUnavailable) || len(h.claimed) != 0 {
+				t.Fatal(k.out, k.err, h.claimed)
+			}
+		})
+	}
+}
+
+// loggedGate records the order the gates are taken and released in.
+type loggedGate struct {
+	RWGate
+	name string
+	log  *[]string
+}
+
+func (g loggedGate) Lock() {
+	g.RWGate.Lock()
+	*g.log = append(*g.log, "+"+g.name)
+}
+
+func (g loggedGate) TryLock() bool {
+	taken := g.RWGate.TryLock()
+	if taken {
+		*g.log = append(*g.log, "+"+g.name)
+	}
+	return taken
+}
+
+func (g loggedGate) Unlock() {
+	*g.log = append(*g.log, "-"+g.name)
+	g.RWGate.Unlock()
+}
+
+// A refresh takes E before P and releases them in reverse, polled or not.
+func TestRefreshReleasesItsGatesInReverseOrder(t *testing.T) {
+	for name, bound := range map[string]time.Duration{"owner": 0, "poll": pollBound} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			var log []string
+			h.svc.effects = loggedGate{&sync.RWMutex{}, "E", &log}
+			h.svc.projection = loggedGate{&h.projection, "P", &log}
+			if _, err := h.svc.Refresh(context.Background(), RefreshCommand{Bound: bound}); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Join(log, " ") != "+E +P -P -E" {
+				t.Fatal(log)
 			}
 		})
 	}

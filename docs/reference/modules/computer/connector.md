@@ -52,6 +52,16 @@ operations) are implemented by `desktop/connector`. Boot constructs it with the
 root's parts, reads of which happen when used, and wires the self-test and the
 selected Codex read, which the adapter cannot import.
 
+A started connector's proactive renewal is one refresh per minute, bounded to
+five seconds. It shares the effects gate and then the approval projection with
+every other refresh, but its wait for them ends with that bound or with the
+slot's Close: it tries each gate on a short injected timer instead of queueing,
+releases what it took and reports the poll as not attempted, without a failure,
+so the next tick runs. Nothing has been read or written at that point, so it is
+never an unknown outcome. A gate that is never free when tried is not taken in
+that tick. An owner-requested refresh still blocks on both gates, and the
+independent readback of an acknowledged write keeps its own bound.
+
 `ExecutionCeiling(ctx)` returns an independent deep copy of
 `port.ConnectorExecutionCeiling` only after known original publication while the
 owner is current. The trusted connector route maps its Participant/Approval to
