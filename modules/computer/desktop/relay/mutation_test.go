@@ -3,8 +3,11 @@ package relay
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
+
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
@@ -92,5 +95,23 @@ func TestOutcomeReportsPublication(t *testing.T) {
 	}
 	if phase, publication = (Outcome{}).Published(); phase != "" || publication != "" {
 		t.Fatal("empty outcome published")
+	}
+}
+
+func TestQualifiedRefusesPartialWriteOwners(t *testing.T) {
+	complete := port.RelayMutations{Repository: struct{ port.MutationRepository }{}, Native: struct{ port.MutableWorkspace }{}, Digester: struct{ port.MutationDigester }{}}
+	if err := Qualified(complete); err != nil {
+		t.Fatal(err)
+	}
+	repository, native, digester := complete, complete, complete
+	repository.Repository, native.Native, digester.Digester = nil, nil, nil
+	for name, owners := range map[string]port.RelayMutations{"none": {}, "repository": repository, "native": native, "digester": digester} {
+		if err := Qualified(owners); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Fatal(name, err)
+		}
+	}
+	var failure *mutationct.Failure
+	if !errors.As(Invalid(), &failure) || *failure != (mutationct.Failure{Code: "COMPUTER_INVALID_REQUEST", Source: "contract", Retry: "never"}) {
+		t.Fatal(Invalid())
 	}
 }

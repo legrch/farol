@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep } from "../support/composition";
 import { defaultNavigationShortcuts } from "../../src/pkg/ipc/navigation-shortcuts";
 
 import {
@@ -21,9 +22,9 @@ import {
 // (if any) produced it. Nothing about what `publishShellAction` DOES
 // changed: same actions, same recipient, same ordering.
 
-const mainSource = path.resolve(
+const routeSource = path.resolve(
   import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
+  "../../apps/desktop/chat/route.ts",
 );
 const navigationSource = path.resolve(
   import.meta.dirname,
@@ -44,14 +45,16 @@ const chatgptSource = path.resolve(
 // The publisher and the navigation commands live in the navigation module;
 // the updates and settings requests live in the request module; the
 // sign-in generation is stamped by the ChatGPT sign-in command module; the
-// other publishers are still in main.ts. Provenance is checked over all of them.
+// route's sign-in callbacks are in chat/route.ts and the composition lends them.
+// Provenance is checked over all of them.
 const signinSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/signin.ts",
 );
 async function publisherSources(): Promise<string> {
   return (
-    (await readFile(mainSource, "utf8")) +
+    everyStep() +
+    (await readFile(routeSource, "utf8")) +
     (await readFile(navigationSource, "utf8")) +
     (await readFile(requestSource, "utf8")) +
     (await readFile(outcomeSource, "utf8")) +
@@ -336,9 +339,13 @@ describe("shell action provenance", () => {
     // delayed close from an older window reports the older number rather
     // than whatever is current.
     // `take` reads and clears in one step (apps/desktop/host/state.test.ts).
-    expect(source).toContain("const closing = signIn.openGeneration.take();");
-    expect(source).toContain(
-      "void recordChatGptSignInOutcome(closing, status)",
+    expect(source).toContain("const closing = ports.openGeneration.take();");
+    expect(source).toContain("void ports.recordSignInOutcome(closing, status)");
+    expect(composition("recover")).toContain(
+      "openGeneration: cells.signIn.openGeneration,",
+    );
+    expect(composition("recover")).toContain(
+      "recordSignInOutcome: done.recordChatGptSignInOutcome,",
     );
     // The other three publishers carry no generation.
     expect(source).toContain(

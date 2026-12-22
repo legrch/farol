@@ -12,9 +12,13 @@ import (
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -369,4 +373,65 @@ func TestChatComputerWireReadOutlivesFormerLifetimeCallBudgetAndDropsSettledPayl
 	}
 	chatComputerWireNotOK(t, p.call("chat.computer.return", "returned-again", chatComputerWireJSON(t, result.Receipt)))
 	chatComputerWireNotOK(t, p.call("chat.computer.read", "read-again", chatComputerWireJSON(t, in)))
+}
+
+// The relay joins only the Chat host of this root and owner, over complete
+// write owners, and refuses anything else with the one unavailable refusal.
+func TestChatComputerCompositionRefusesAForeignHostOrPartialWriteOwners(t *testing.T) {
+	f := newChatComputerFixture(t)
+	deps, _, _ := chatMutationDependencies()
+	for name, edit := range map[string]func(*ComputerIngress){
+		"peer":  func(s *ComputerIngress) { s.peer.BackendGeneration = "other" },
+		"owner": func(s *ComputerIngress) { s.ownerID = "other" },
+	} {
+		ingress, _, _, _ := f.computer(t)
+		edit(ingress)
+		if out, err := NewChatComputerIngress(f.ingress, ingress); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Fatal(name, out, err)
+		}
+	}
+	ingress, _, _, _ := f.computer(t)
+	for name, compose := range map[string]func() (bool, error){
+		"chat": func() (bool, error) {
+			out, err := NewChatComputerIngress(nil, ingress)
+			return out != nil, err
+		},
+		"computer": func() (bool, error) {
+			out, err := NewChatComputerIngress(f.ingress, nil)
+			return out != nil, err
+		},
+		"journal": func() (bool, error) {
+			out, err := NewChatComputerMutationIngress(f.ingress, ingress, nil, &filesystem.Mutable{})
+			return out != nil, err
+		},
+		"native": func() (bool, error) {
+			out, err := NewChatComputerMutationIngress(f.ingress, ingress, &mutationrepo.Repository{}, nil)
+			return out != nil, err
+		},
+		"repository port": func() (bool, error) {
+			partial := deps
+			partial.Repository = nil
+			out, err := chatComputerMutationIngress(f.ingress, ingress, partial)
+			return out != nil, err
+		},
+		"native port": func() (bool, error) {
+			partial := deps
+			partial.Native = nil
+			out, err := chatComputerMutationIngress(f.ingress, ingress, partial)
+			return out != nil, err
+		},
+		"digester port": func() (bool, error) {
+			partial := deps
+			partial.Digester = nil
+			out, err := chatComputerMutationIngress(f.ingress, ingress, partial)
+			return out != nil, err
+		},
+	} {
+		if composed, err := compose(); composed || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Error(name, composed, err)
+		}
+	}
+	if ingress.reads().Shared() {
+		t.Fatal("a refused composition shared its Chat host")
+	}
 }

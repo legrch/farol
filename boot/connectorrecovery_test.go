@@ -114,7 +114,7 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing.T) {
 	s, journal, child, in := processWireFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	started := processWireStarted(t, s)
 	originalSlot := connectorSlotHandle(t, s)
 	child.terminal = true
@@ -194,7 +194,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			case "draining":
 				s.mutations.fixture().State().Draining, want = true, "unavailable"
 			case "unqualified":
-				s.mutations.dependencies.digester, want = nil, "unavailable"
+				s.mutations.dependencies.Digester, want = nil, "unavailable"
 			case "shared-authority-unknown":
 				connectorEndpointOf(t, s).afterClose = func() { s.root.rootState().SetUnknown(true) }
 				want = "authority_unknown"
@@ -289,7 +289,7 @@ func TestConnectorRecoveryRechecksLedgerAfterClose(t *testing.T) {
 		t.Fatal(disposition)
 	}
 	// An actual Settings admission follows Close; its effect is held in flight.
-	depsNative := s.mutations.dependencies.native.(*chatMutationNative)
+	depsNative := s.mutations.dependencies.Native.(*chatMutationNative)
 	entered, release := make(chan struct{}), make(chan struct{})
 	depsNative.after = func() { close(entered); <-release }
 	edit := recoverySettingsEdit(in)

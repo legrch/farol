@@ -39,3 +39,15 @@ export function chatStartupProfile<Profile>(
     return null;
   }
 }
+
+/** The saved settings, or null while configuration is not ready. */
+export function readySettings<Settings>(
+  configuration: Readonly<{
+    snapshot: () =>
+      | Readonly<{ status: "ready"; settings: Settings }>
+      | Readonly<{ status: "error" }>;
+  }>,
+): Settings | null {
+  const snapshot = configuration.snapshot();
+  return snapshot.status === "ready" ? snapshot.settings : null;
+}

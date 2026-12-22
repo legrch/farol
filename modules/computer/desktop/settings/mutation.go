@@ -10,8 +10,11 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	editsvc "github.com/legrch/farol/modules/computer/app/services/edit"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
@@ -33,6 +36,43 @@ type Mutation struct {
 	Digester   port.MutationDigester
 	// Clock is the root's; Fallback serves a root without one.
 	Clock, Fallback port.Clock
+}
+
+// Qualified refuses a mutation owner without an identified root or without one
+// of its write owners.
+func Qualified(profileID, ownerID, computerID string, writes port.RelayMutations) error {
+	if !desktop.ValidID(profileID) || !desktop.ValidID(ownerID) || !desktop.ValidID(computerID) || writes.Repository == nil || writes.Native == nil || writes.Digester == nil {
+		return workspacect.StoreUnavailable()
+	}
+	return nil
+}
+
+// Parent is the self-test parent admission retirement closes and Ledger the
+// mutation owner's one record it freezes.
+type (
+	Parent interface {
+		FreezeParent(context.Context, selftestsvc.FreezeParentCommand) (*selftestsvc.FreezeParentResult, error)
+	}
+	Ledger interface {
+		Freeze(context.Context, operationsvc.FreezeCommand) (*operationsvc.FreezeResult, error)
+	}
+)
+
+// Retire blocks new admissions before judging the actual owner. Pending or
+// unknown publication and memory-only results cannot be replaced by a fresh
+// journal owner, even if visible disk bytes later look complete. A known
+// durable result remains observable after clean restart; delivery ACK is
+// separate.
+func Retire(ctx context.Context, parent Parent, ledger Ledger) error {
+	// A parent that did not confirm its closure may still be running.
+	stopped, err := parent.FreezeParent(ctx, selftestsvc.FreezeParentCommand{})
+	unconfirmed := err != nil || stopped == nil || stopped.Busy
+	out, err := ledger.Freeze(ctx, operationsvc.FreezeCommand{Unconfirmed: unconfirmed,
+		Unknown: &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}})
+	if err != nil {
+		return err
+	}
+	return out.Retired
 }
 
 func invalidMutation() error {

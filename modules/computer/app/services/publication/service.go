@@ -12,7 +12,8 @@
 // Locks. The Service adds no lock of its own; it takes four injected gates,
 // each constructed once by the composition root:
 //   - E, the effects Gate, serializes publication, admission, renewal,
-//     retirement and continuity IO. Entry is not cancellable.
+//     retirement and continuity IO. Entry is not cancellable, except for the
+//     proactive renewal poll, which stops trying E and P when it ends.
 //   - P, the approval projection RWGate, joins acknowledged time-only Store
 //     changes with Settings reads: a refresh holds it for writing from
 //     planning through readback.
@@ -50,9 +51,11 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
-// Gate is one non-recursive lock.
+// Gate is one non-recursive lock. TryLock takes it only when it is free and
+// never waits.
 type Gate interface {
 	Lock()
+	TryLock() bool
 	Unlock()
 }
 
@@ -80,7 +83,8 @@ func (f ClaimFunc) Claim(operation string) error { return f(operation) }
 // gate and the root's revocation, which it may read only with State held;
 // New calls it once. Store is the access Store the root holds and Codec the
 // receipt's bytes. Identity, Clock and NewID are read when used, never at
-// construction. Timers bound a renewal readback and a bounded refresh.
+// construction. Timers bound a renewal readback and a bounded refresh, and
+// pace that refresh's wait for a gate.
 // Unavailable builds the one refusal and PublicationUnknown the outcome of a
 // publication whose Store effect may have happened.
 type Dependencies struct {
@@ -122,6 +126,14 @@ func (k *Known) CurrentApproval() authority.Approval {
 		return k.Current.Clone()
 	}
 	return k.Approval.Clone()
+}
+
+// Carried is the selection the record carries, nil without a record.
+func (k *Known) Carried() any {
+	if k == nil {
+		return nil
+	}
+	return k.Task
 }
 
 // Renewal joins one live connector slot to the publication it renews: the

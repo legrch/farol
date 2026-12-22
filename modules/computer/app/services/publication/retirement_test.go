@@ -32,7 +32,8 @@ func (p *fenceProbe) Lock() {
 	p.seen = append(p.seen, mutexHeld(&p.h.effects))
 	p.h.fence.Lock()
 }
-func (p *fenceProbe) Unlock() { p.h.fence.Unlock() }
+func (p *fenceProbe) TryLock() bool { return p.h.fence.TryLock() }
+func (p *fenceProbe) Unlock()       { p.h.fence.Unlock() }
 
 // Freeze withdraws with the effects gate held, so it joins in-flight
 // publication and admission work before it closes.

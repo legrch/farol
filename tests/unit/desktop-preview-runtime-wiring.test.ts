@@ -1,92 +1,107 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep } from "../support/composition";
 
 // The preview runtime child lives in apps/desktop/runtime/host.ts and is tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads or writes, so a swapped getter or setter would pass every other
-// test. This asserts the wiring as text; it executes nothing from main.ts.
+// test. This asserts the wiring as text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
+const assemblySource = path.resolve(
   import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
+  "../../apps/desktop/runtime/assembly.ts",
 );
 
-async function factoryBody(): Promise<{ source: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
-  const begin = source.indexOf("function previewRuntime() {");
+// `source` is main, `owner` the assembly, `body` the builder there and `lent`
+// what main hands the assembly, which spreads it into the host.
+async function factoryBody() {
+  const source = composition("views");
+  const owner = await readFile(assemblySource, "utf8");
+  const begin = owner.indexOf("function previewRuntime() {");
   expect(begin).toBeGreaterThanOrEqual(0);
-  const body = source
-    .slice(begin, source.indexOf("\n}\n", begin) + 2)
+  const body = owner
+    .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  return { source, body };
+  const from = source.indexOf("assemblePreviewRuntime({");
+  expect(from).toBeGreaterThanOrEqual(0);
+  const lent = source
+    .slice(from, source.indexOf("\n});\n", from) + 4)
+    .replace(/\s+/g, " ");
+  return { source, owner, body, lent };
 }
 
 describe("preview runtime wiring in main", () => {
-  it("lends the stopping flag as a late getter and keeps every let declared", async () => {
-    const { source, body } = await factoryBody();
-    expect(body).toContain("runtimeStopping: () => runtimeStopping,");
-    // The lets stay declared in main: Quit, status and support read them too.
+  it("lends the stopping flag as a late getter", async () => {
+    const { owner, body, lent } = await factoryBody();
+    expect(body).toContain("{ ...ports, readySchema,");
+    expect(lent).toContain("runtimeStopping: cells.run.stopping.get,");
+    // Quit, status and support read the same cells.
+    const state = await readFile(
+      path.resolve(import.meta.dirname, "../../apps/desktop/host/state.ts"),
+      "utf8",
+    );
     for (const declaration of [
-      "let runtime: RuntimeReady | null = null;",
-      'let runtimeState: "starting" | "ready" | "offline" | "failed" = "starting";',
-      "let runtimeError: string | null = null;",
-      "let runtimeStopping = false;",
-      "let taskCountsBeforeRuntimeExit: Readonly<{",
+      "ready: createCell<RuntimeReady | null>(null),",
+      'state: createCell<"starting" | "ready" | "offline" | "failed">("starting"),',
+      "error: createCell<string | null>(null),",
+      "stopping: createCell(false),",
+      "taskState: taskCells(),",
     ])
-      expect(source).toContain(declaration);
-    expect(source).toContain("let previewRuntimeCache");
+      expect(state).toContain(declaration);
+    expect(owner).toContain("let previewRuntimeCache");
   });
 
-  it("gives each setter an assignment to the let it names", async () => {
-    const { body } = await factoryBody();
-    for (const [setter, name] of Object.entries({
-      setRuntimeStopping: "runtimeStopping",
-      setRuntime: "runtime",
-      setRuntimeState: "runtimeState",
-      setRuntimeError: "runtimeError",
-      setTaskCountsBeforeRuntimeExit: "taskCountsBeforeRuntimeExit",
+  it("gives each setter the cell it names", async () => {
+    const { lent } = await factoryBody();
+    for (const [setter, cell] of Object.entries({
+      setRuntimeStopping: "run.stopping",
+      setRuntime: "run.ready",
+      setRuntimeState: "run.state",
+      setRuntimeError: "run.error",
+      setTaskCountsBeforeRuntimeExit: "taskState.countsBeforeRuntimeExit",
     }))
-      expect(body).toContain(`${setter}: (value) => { ${name} = value; },`);
-    // Exactly these five lets are assigned by the runtime, and no other.
-    expect(body.match(/\(value\) => \{/g)).toHaveLength(5);
+      expect(lent).toContain(` ${setter}: cells.${cell}.set,`);
+    // Exactly these five cells are written by the runtime, and no other.
+    expect(lent.match(/\.set\b/g)).toHaveLength(5);
+    expect(lent).not.toMatch(/\(value\) =>/);
   });
 
   it("owns the child and its generation in the factory, not in main", async () => {
-    const { source } = await factoryBody();
-    expect(source).not.toMatch(/\nlet runtimeChild\b/);
-    expect(source).not.toMatch(/\nlet localRuntimeGeneration\b/);
+    const { owner } = await factoryBody();
+    const source = everyStep();
+    expect(source + owner).not.toMatch(/\blet runtimeChild\b/);
+    expect(source + owner).not.toMatch(/\blet localRuntimeGeneration\b/);
   });
 
-  it("shares each const owner and main helper by reference", async () => {
-    const { source, body } = await factoryBody();
+  it("shares each owner and helper by reference", async () => {
+    const { lent } = await factoryBody();
     for (const name of [
-      "desktopAdmission",
-      "ownedLocalRuntimes",
-      "installedUpdates",
+      "desktopAdmission: done.desktopAdmission",
+      "ownedLocalRuntimes: cells.run.owned",
+      "installedUpdates: done.installedUpdates",
       "activeDesktopIdentity",
       "demoMode",
       "expectedTasks",
-      "readySchema",
       "streamControllers",
       "pendingComputer",
       "taskSurfaceFailures",
-      "stopStreams",
-      "disposeTaskViews",
-      "publishRuntimeStatus",
-      "observeLocalRuntime",
-    ]) {
-      expect(body).toContain(` ${name},`);
-      // A shared owner must stay a const or a function, not become a lent `let`.
-      expect(source).not.toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
-    expect(source).toContain(
-      "const ownedLocalRuntimes = new Map<LocalRuntimeLifetime, string>();",
-    );
+      "stopStreams: windowSurfaces.stopStreams",
+      "disposeTaskViews: windowSurfaces.disposeTaskViews",
+      "publishRuntimeStatus: later.publishRuntimeStatus",
+    ])
+      expect(lent).toContain(` ${name},`);
+    expect(
+      await readFile(
+        path.resolve(import.meta.dirname, "../../apps/desktop/host/state.ts"),
+        "utf8",
+      ),
+    ).toContain("owned: new Map<LocalRuntimeLifetime, string>(),");
   });
 
   it("launches from the factory file, not through a port or from main", async () => {
-    const { source, body } = await factoryBody();
+    const { owner, lent } = await factoryBody();
+    const source = everyStep();
     const host = await readFile(
       path.resolve(import.meta.dirname, "../../apps/desktop/runtime/host.ts"),
       "utf8",
@@ -97,34 +112,35 @@ describe("preview runtime wiring in main", () => {
       'import { spawn, type ChildProcess } from "node:child_process";',
     );
     expect(host).toContain("const child = spawn(");
-    expect(body).not.toContain(" spawn,");
-    expect(source).not.toContain("node:child_process");
+    expect(lent).not.toContain(" spawn,");
+    expect(source + owner).not.toContain("node:child_process");
   });
 
   it("reads the real clock, environment and arguments", async () => {
-    const { body } = await factoryBody();
-    for (const fragment of [
-      " setTimeout, clearTimeout, env: process.env, argv: process.argv,",
-    ])
-      expect(body).toContain(fragment);
+    const { body, lent } = await factoryBody();
+    expect(body).toContain(
+      " readySchema, observeLocalRuntime, setTimeout, clearTimeout, }",
+    );
+    expect(lent).toContain(" env: process.env, argv: process.argv,");
   });
 
-  it("keeps only a thin wrapper in main, reaching the one lazily built instance", async () => {
-    const { source } = await factoryBody();
-    const header = "function startRuntime(): Promise<void> {";
-    const begin = source.indexOf(header);
-    expect(begin).toBeGreaterThanOrEqual(0);
-    expect(source.slice(begin, source.indexOf("\n}\n", begin) + 3)).toBe(
-      `${header}\n  return previewRuntime().start();\n}\n`,
+  it("keeps only a thin wrapper, reaching the one lazily built instance", async () => {
+    const { source, owner } = await factoryBody();
+    expect(owner).toContain(
+      "startRuntime(): Promise<void> {\n      return previewRuntime().start();\n    },",
+    );
+    expect(source).toContain(
+      "const { startRuntime } = assemblePreviewRuntime(",
     );
     // The one remaining caller still reaches it by the same name.
-    expect(source).toContain(
-      'await runDesktopStartupBoundary("local-runtime", startRuntime);',
+    expect(composition("present")).toContain(
+      'await runDesktopStartupBoundary("local-runtime", done.startRuntime);',
     );
   });
 
   it("leaves none of the moved bodies behind", async () => {
-    const { source } = await factoryBody();
+    const { owner } = await factoryBody();
+    const source = everyStep();
     for (const fragment of [
       "function handleRuntimeExit",
       "LOCAL_RUNTIME_ALREADY_OWNED",
@@ -136,6 +152,6 @@ describe("preview runtime wiring in main", () => {
       "FAROL_PREVIEW_SCENARIO",
       "ELECTRON_RUN_AS_NODE",
     ])
-      expect(source).not.toContain(fragment);
+      expect(source + owner).not.toContain(fragment);
   });
 });

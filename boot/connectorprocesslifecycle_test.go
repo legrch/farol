@@ -46,7 +46,7 @@ func awaitProcessCollectionDone(t *testing.T, done <-chan struct{}) {
 func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing.T) {
 	s, access, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	ctx, cancel := context.WithCancel(context.Background())
 	start, err := s.startProcess(ctx, connectorSlotHandle(t, s), "process-operation", "process-call", child.selectLaunch)
 	if err != nil {
@@ -77,7 +77,7 @@ func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing
 func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
 	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); err != nil || out.State != processct.Terminal {
@@ -97,7 +97,7 @@ func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	child.afterSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 	start, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "process-call", child.selectLaunch)
 	if start != nil || err == nil || child.spawns != 1 {
@@ -125,7 +125,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, _, journal, child, _ := connectorProcessFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal = true
 			switch fault {
@@ -174,7 +174,7 @@ func TestConnectorProcessLifecycleRetirementWaitsForKnownPublication(t *testing.
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	entered, release := make(chan struct{}), make(chan struct{})
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64), after: func() { close(entered); <-release }}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
 	close(child.completed)
@@ -204,7 +204,7 @@ func TestConnectorProcessLifecycleRetirementWaitsForKnownPublication(t *testing.
 func TestConnectorProcessLifecycleUncompletedQuitRemainsFenced(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -260,7 +260,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 		t.Run(map[bool]string{false: "known", true: "unknown"}[unknown], func(t *testing.T) {
 			s, journal, child, _ := processWireFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			start := processWireStarted(t, s)
 			collectionDone := processCollectionDone(s, start.OperationId)
 			entered, release := make(chan struct{}), make(chan struct{})
@@ -306,7 +306,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 func TestConnectorProcessWireReopenDeliversTerminalOnlyToCurrentSlot(t *testing.T) {
 	s, journal, n, launch := processWireFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	processWireStarted(t, s)
 	replaced := maps.Clone(connectorEndpointOf(t, s).methods)
 	oldRead, oldCancel := processWireRead(t, s), processWireCancel(t, s)
@@ -354,7 +354,7 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			s, journal, n, _ := processWireFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			processWireStarted(t, s)
 			n.terminal = true
 			done := processCollectionDone(s, "wire-process")

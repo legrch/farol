@@ -24,10 +24,12 @@ import (
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -61,7 +63,7 @@ type NativeRuntime struct {
 	cancel                   context.CancelFunc
 	browser                  *browserdesktop.Exchange
 	conversations            *ChatIngress
-	chatComputer             *ChatComputerIngress
+	chatComputer             *relaydesktop.Adapter
 	results                  *results.Native
 	profile                  *QualifiedProfile
 	store                    *accessrepo.Store
@@ -180,7 +182,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	if err != nil {
 		return fail(err)
 	}
-	runtime.connector, err = newComputerConnector(lifetime, runtime.ingress, connectorJournal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	runtime.connector, err = newComputerConnector(lifetime, runtime.ingress, connectorJournal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerport.ConnectorTransport, error) {
 		listener, err := desktop.StartConnector(ctx, binding, methods)
 		return connectordesktop.NewListener(listener), err
 	}, runtime.store, runtime.store)
@@ -229,7 +231,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if err != nil {
 			return fail(err)
 		}
-		runtime.mutations, err = settingsMutationIngress(runtime.ingress, computerMutationDependencies{repository: runtime.mutationStore, native: fileOwners, digester: filesystem.Digester{}})
+		runtime.mutations, err = settingsMutationIngress(runtime.ingress, computerport.RelayMutations{Repository: runtime.mutationStore, Native: fileOwners, Digester: filesystem.Digester{}})
 		if err != nil {
 			return fail(err)
 		}

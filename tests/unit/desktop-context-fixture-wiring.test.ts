@@ -1,25 +1,22 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, entry } from "../support/composition";
 
 // The E2E context fixture lives in apps/desktop/dev/fixture.ts and is tested
 // there with injected ports. Nothing else checks which main-process owner each
 // port is, that the one wrapper main keeps still reaches the module, or that
 // the IPC table still gets it by its old name, so a port left on a stale copy
 // or a fixture reachable outside the E2E gate would pass every other test. This
-// asserts the wiring as text; it executes nothing from main.ts.
+// asserts the wiring as text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 const fixtureSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/dev/fixture.ts",
 );
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("status");
   const begin = source.indexOf("function contextFixture() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = source
@@ -32,19 +29,21 @@ describe("context fixture wiring in main", () => {
   it("shares the const owners and the context module's functions by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " env: process.env, demoMode, liveTaskRegistry, contextHost, contextBinding, contextModel, buildHostCompactionHandoff, }",
+      " env: process.env, demoMode, liveTaskRegistry: done.liveTaskRegistry, contextHost: done.contextHost, contextBinding: done.contextBinding, contextModel: base.contextModel, buildHostCompactionHandoff: parts.buildHostCompactionHandoff, }",
     );
     // The demo flag is fixed at launch by the launch host.
     expect(source).toMatch(
-      /\nconst \{[^}]*\bdemoMode,[^}]*\} = readDesktopEnvironment\(/,
+      /\nconst \{[^}]*\bdemoMode,[^}]*\} = base\.environment;/,
     );
-    for (const owner of ["liveTaskRegistry", "contextHost", "contextModel"])
-      expect(source).toMatch(new RegExp(`\\nconst ${owner}\\b`));
-    expect(source).toMatch(/\nfunction contextBinding\(/);
-    // The codec is the chat module's own, never a copy in main.
-    expect(source).toContain(
+    expect(composition("base")).toContain("contextModel: ROUTE_B_MODEL,");
+    // The registry, the context host and the binding are the task assembly's.
+    expect(composition("tasks")).toContain("const tasks = assembleTasks({");
+    expect(composition("tasks")).toContain("...tasks,");
+    // The codec is the chat module's own, lent by the entry, never a copy.
+    expect(entry()).toContain(
       'import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/host-compaction-codec";',
     );
+    expect(entry()).toMatch(/\n {4}buildHostCompactionHandoff,\n/);
   });
 
   it("builds the fixture lazily and caches it", async () => {

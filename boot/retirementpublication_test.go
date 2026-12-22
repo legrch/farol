@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
@@ -138,7 +139,7 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 	// The one storage read fails, so the original freeze keeps that answer.
 	store := deliveryLoadFault{&deliveryStoreFixture{}, errors.New("controlled unsettled Settings snapshot")}
 	owner, err := delivery.NewDelivery(delivery.DeliveryDependencies{Gate: new(sync.Mutex), ServiceGate: new(sync.Mutex), Store: store,
-		Outcomes: settingsOutcomes{}, Clock: p.ingress.publicationClock(), NewID: desktop.NewID})
+		Outcomes: settingsdesktop.Outcomes{}, Clock: p.ingress.publicationClock(), NewID: desktop.NewID})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -81,5 +84,20 @@ func TestReceiptKeepsEveryField(t *testing.T) {
 	got := receipt(wire.ChatComputerReceipt{ReceiptId: "1", HandleId: "2", CallId: "3", RelayBinding: "4", RequestSHA256: "5", OutputSHA256: "6", OutputBytes: "7"})
 	if got != (port.RelayReceipt{ReceiptID: "1", HandleID: "2", CallID: "3", RelayBinding: "4", RequestSHA256: "5", OutputSHA256: "6", OutputBytes: "7"}) {
 		t.Fatal(got)
+	}
+}
+
+func TestHostServesOnlyItsOwnRoot(t *testing.T) {
+	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+	complete := Host{Facade: true, Peer: peer, Owner: "owner"}
+	if err := complete.Serves(peer, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	blind, foreign, stranger := complete, complete, complete
+	blind.Facade, foreign.Peer.BackendGeneration, stranger.Owner = false, "other", "other"
+	for name, host := range map[string]Host{"facade": blind, "peer": foreign, "owner": stranger} {
+		if err := host.Serves(peer, "owner"); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Fatal(name, err)
+		}
 	}
 }

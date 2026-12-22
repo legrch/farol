@@ -14,7 +14,8 @@ import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 // Actual source composition of the Codex agent check workspace selection. The
-// selection lives in the workspace commands owner; main lends its inputs.
+// selection lives in the workspace commands owner; the composition lends its
+// inputs.
 const main = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
 const workspaceCommands = fs.readFileSync(
   "apps/desktop/configuration/files.ts",
@@ -477,8 +478,6 @@ describe("Codex agent check workspace in a Go-aware build", () => {
 });
 
 describe("main process and renderer wiring", () => {
-  const flat = main.replace(/\s+/gu, " ");
-
   it("builds the Codex agent check probe from the Go-aware selection", () => {
     expect(configurationHost.replace(/\s+/gu, " ")).toContain(
       "new CodexAgentWorkspaceProbe( settings, codexAgentCheckWorkspace(settings), () => Date.now(), )",
@@ -489,7 +488,13 @@ describe("main process and renderer wiring", () => {
     expect(runtimeStatus.replace(/\s+/gu, " ")).toContain(
       "gitVerificationAvailable: compiledGoCore === null",
     );
-    // Main still lends the compiled declaration it reads that from.
-    expect(flat).toContain("compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV,");
+    // The status step still lends the compiled declaration it reads that from.
+    expect(
+      fs
+        .readFileSync("apps/desktop/boot/status.ts", "utf8")
+        .replace(/\s+/gu, " "),
+    ).toContain(
+      "compiledGoCore: base.declarations.compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV,",
+    );
   });
 });

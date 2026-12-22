@@ -202,6 +202,8 @@ type fakeTimers struct {
 	bounds  []time.Duration
 	fires   []chan time.Time
 	stopped int
+	// armed, when set, receives each new timer's bound.
+	armed chan time.Duration
 }
 
 func (f *fakeTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
@@ -209,6 +211,12 @@ func (f *fakeTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	defer f.mu.Unlock()
 	c := make(chan time.Time, 1)
 	f.bounds, f.fires = append(f.bounds, d), append(f.fires, c)
+	if f.armed != nil {
+		select {
+		case f.armed <- d:
+		default:
+		}
+	}
 	return c, func() bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -224,6 +232,20 @@ func (f *fakeTimers) expire() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fires[len(f.fires)-1] <- time.Time{}
+}
+
+// expireFirst fires the first timer: a bounded refresh's own bound.
+func (f *fakeTimers) expireFirst() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fires[0] <- time.Time{}
+}
+
+// counts reports how many timers were made and stopped.
+func (f *fakeTimers) counts() (made, stopped int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.bounds), f.stopped
 }
 
 // mutexHeld reports whether m is held, releasing it at once when free.

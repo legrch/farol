@@ -269,3 +269,35 @@ func TestDeliveryRoutesReportAFailureAfterDispatchAsUnknown(t *testing.T) {
 		}
 	}
 }
+
+// The delivery owner's dispatch and read reach the mutation owner under the
+// original operation, and its answer or failure comes back unchanged.
+func TestOutcomesReachTheOriginalEdit(t *testing.T) {
+	_, _, _, in := deliveryRoute(t)
+	ctx := context.Background()
+	cause := errors.New("cause")
+	var edited, read []string
+	o := Outcomes{
+		Edit: func(_ context.Context, operation string, got wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
+			edited = append(edited, operation)
+			if !reflect.DeepEqual(got, in.Request) {
+				t.Fatalf("dispatched %+v", got)
+			}
+			return nil, cause
+		},
+		Read: func(_ context.Context, got wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
+			read = append(read, got.OperationId+" "+got.WorkspaceId+" "+got.RelativePath+" "+got.ComputerGeneration)
+			return &wire.ComputerSettingsMutationResponse{OperationId: got.OperationId, WorkspaceId: got.WorkspaceId, ComputerGeneration: got.ComputerGeneration, Phase: "completed", Publication: "durable"}, nil
+		},
+	}
+	selected := delivery.Selection{OperationID: routeOperation, ComputerGeneration: 3}
+	request := delivery.EditRequest{WorkspaceID: routeWorkspace, Authority: publicationFromWire(in.Request.Publication),
+		Operation: delivery.Edit{RelativePath: "note.md", ExpectedSHA256: in.Request.ExpectedSHA256, Edits: []delivery.TextEdit{{OldText: "old", NewText: "new"}}}}
+	if out, err := o.Execute(ctx, selected, request); out != nil || err != cause || !reflect.DeepEqual(edited, []string{routeOperation}) {
+		t.Fatal(out, err, edited)
+	}
+	out, err := o.Observe(ctx, selected, delivery.Observation{WorkspaceID: routeWorkspace, RelativePath: "note.md"})
+	if err != nil || out.OperationID != routeOperation || out.ComputerGeneration != 3 || out.Phase != "completed" || !reflect.DeepEqual(read, []string{routeOperation + " " + routeWorkspace + " note.md 3"}) {
+		t.Fatal(out, err, read)
+	}
+}

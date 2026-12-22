@@ -1,13 +1,16 @@
 package boot
 
 import (
+	"cmp"
 	"context"
 	"maps"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
@@ -19,10 +22,30 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	processinfra "github.com/legrch/farol/modules/computer/infra/process"
 	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-type connectorEndpoint = port.ConnectorTransport
+// This file holds the Computer types that cannot share computer.go's one
+// namespace type, with the connector and shell wiring over them.
+
+// taskSelection is the Task selection a publication carries: the Codex
+// authority and the optional read pair. The publication service keeps it
+// opaque (until the Task peer replaces it, P10e); the Computer active bit
+// and the journal and publication revisions are not its identity.
+type taskSelection struct {
+	codex *codexclient.AuthoritySnapshot
+	read  *wire.TaskCodexReadSelection
+}
+
+// selectionOf is the Task selection a publication record carries, empty
+// without a record. The selection is never mutated after Publish.
+func selectionOf(known *publication.Known) taskSelection {
+	selection, _ := known.Carried().(*taskSelection)
+	return *cmp.Or(selection, &taskSelection{})
+}
 
 // computerConnector is the module connector beside the root parts it reads
 // late: trusted composition assigns the mutation owner, the shell producer and
@@ -47,16 +70,16 @@ type connectorParts struct {
 	route codexRoute
 }
 
-type codexRoute struct{ *ComputerRoute }
+type codexRoute struct{ *connectordesktop.Route }
 
 func (r codexRoute) admit(ctx context.Context, kind authority.Capability) (*execution.Lease, error) {
 	return r.Admit(ctx, kind)
 }
 
 // The one connector admission is constructed here, once per backend lifetime.
-func newComputerConnector(ctx context.Context, root *ComputerIngress, journal port.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (connectorEndpoint, error), originalStop port.OriginalStopValidator, restriction port.StopRestriction) (*computerConnector, error) {
-	if root == nil {
-		return nil, workspacect.StoreUnavailable()
+func newComputerConnector(ctx context.Context, root *ComputerIngress, journal port.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (port.ConnectorTransport, error), originalStop port.OriginalStopValidator, restriction port.StopRestriction) (*computerConnector, error) {
+	if err := connectordesktop.Owned(root != nil); err != nil {
+		return nil, err
 	}
 	s := &computerConnector{root: root}
 	var err error
@@ -92,7 +115,7 @@ func (s *computerConnector) writer() (w connectordesktop.Writer) {
 		return w
 	}
 	return connectordesktop.Writer{Records: m, Joined: m.computer == s.root,
-		Repository: m.dependencies.repository, Native: m.dependencies.native, Digester: m.dependencies.digester}
+		Repository: m.dependencies.Repository, Native: m.dependencies.Native, Digester: m.dependencies.Digester}
 }
 
 // codexMethods is the selected Codex read of one slot, sealed under the slot
@@ -199,4 +222,28 @@ func selfTestRoute(slot *connectordesktop.Slot) selftestdesktop.Route {
 		Catalogue: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding) (*workspacect.Contract, error) {
 			return slot.Attachment().Route.Over(workspace).Catalogue(ctx, binding)
 		}}
+}
+
+const shellLaunchMaximumBytes = shellinfra.LaunchMaximumBytes
+
+func shellLaunchRefusal() error { return connectorProcessRefusal("SHELL_LAUNCH_METADATA_INVALID") }
+
+// Run owns descriptor 3 in this child, selected only by the explicit flag. No
+// filename, alternate descriptor, stdin fallback or second read attempt exists.
+// A bounded EOF read must finish before parsing or native composition.
+func readShellLaunchPipe() ([]byte, error) {
+	raw, err := cli.ReadPipe(3, "farol-shell-launch", time.Now().Add(2*time.Second), shellLaunchMaximumBytes)
+	if err != nil {
+		return nil, shellLaunchRefusal()
+	}
+	return raw, nil
+}
+
+func decodeShellLaunch(raw []byte, launch NativeLaunch) (*shellinfra.Config, error) {
+	config, err := shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, ProfileID: launch.Profile.ProfileID, HostLifetimeID: launch.HostLifetimeID,
+		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, desktop.ValidID)
+	if err != nil {
+		return nil, shellLaunchRefusal()
+	}
+	return config, nil
 }

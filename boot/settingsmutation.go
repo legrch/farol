@@ -10,15 +10,13 @@ import (
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -31,7 +29,7 @@ import (
 // The host route and legacy writer cutover have separate acceptance gates.
 type SettingsMutationIngress struct {
 	computer     *ComputerIngress
-	dependencies computerMutationDependencies
+	dependencies computerport.RelayMutations
 	// The one ledger owns the records, their admission state and the one
 	// ledger lock; the self-test service owns the self-test state that lock
 	// guards and reaches it only through its own view.
@@ -39,15 +37,12 @@ type SettingsMutationIngress struct {
 	selftest *selftestsvc.Service
 }
 
-func NewSettingsMutationIngress(computer *ComputerIngress, journal *mutationrepo.Repository, native *filesystem.Mutable) (*SettingsMutationIngress, error) {
-	if journal == nil || native == nil {
-		return nil, workspacect.StoreUnavailable()
+func settingsMutationIngress(computer *ComputerIngress, d computerport.RelayMutations) (*SettingsMutationIngress, error) {
+	if err := connectordesktop.Owned(computer != nil); err != nil {
+		return nil, err
 	}
-	return settingsMutationIngress(computer, computerMutationDependencies{repository: journal, native: native, digester: filesystem.Digester{}})
-}
-func settingsMutationIngress(computer *ComputerIngress, d computerMutationDependencies) (*SettingsMutationIngress, error) {
-	if computer == nil || !desktop.ValidID(computer.peer.ProfileId) || !desktop.ValidID(computer.ownerID) || !desktop.ValidID(computer.computerID) || d.repository == nil || d.native == nil || d.digester == nil {
-		return nil, workspacect.StoreUnavailable()
+	if err := settingsdesktop.Qualified(computer.peer.ProfileId, computer.ownerID, computer.computerID, d); err != nil {
+		return nil, err
 	}
 	s := &SettingsMutationIngress{computer: computer, dependencies: d}
 	if err := settingsLedger(s, computer); err != nil {
@@ -81,7 +76,7 @@ func settingsLedger(s *SettingsMutationIngress, root *ComputerIngress) error {
 
 // The ledger reads this with its lock held.
 func (s *SettingsMutationIngress) ledgerReady() bool {
-	return s.dependencies.repository != nil && s.dependencies.native != nil && s.dependencies.digester != nil
+	return s.dependencies.Repository != nil && s.dependencies.Native != nil && s.dependencies.Digester != nil
 }
 
 // mutation is the Settings edit adapter over this owner as it is now. A nil
@@ -96,7 +91,7 @@ func (s *SettingsMutationIngress) mutation() (m settingsdesktop.Mutation) {
 		Authority: func(ctx context.Context, publication wire.ComputerAuthorityPublication) (computerport.CurrentOwnerApproval, error) {
 			return s.computer.settingsAuthority(ctx, publication)
 		},
-		Repository: s.dependencies.repository, Native: s.dependencies.native, Digester: s.dependencies.digester,
+		Repository: s.dependencies.Repository, Native: s.dependencies.Native, Digester: s.dependencies.Digester,
 		Clock: s.computer.clock, Fallback: accessrepo.Clock{}}
 }
 func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
@@ -113,7 +108,7 @@ func (s *SettingsMutationIngress) selfTestOwner() (o selftestdesktop.Owner) {
 	if s == nil {
 		return o
 	}
-	o = selftestdesktop.Owner{Service: s.selftest, Repository: s.dependencies.repository, Native: s.dependencies.native, Digester: s.dependencies.digester, Fallback: accessrepo.Clock{}}
+	o = selftestdesktop.Owner{Service: s.selftest, Repository: s.dependencies.Repository, Native: s.dependencies.Native, Digester: s.dependencies.Digester, Fallback: accessrepo.Clock{}}
 	if s.computer == nil {
 		return o
 	}
@@ -125,20 +120,24 @@ func (s *SettingsMutationIngress) selfTestOwner() (o selftestdesktop.Owner) {
 	return o
 }
 
-// freezeForRetirement blocks new admissions before judging this actual owner.
-// Pending/unknown publication and memory-only results cannot be replaced by a
-// fresh journal owner, even if visible disk bytes later look complete. A known
-// durable result remains observable after clean restart; delivery ACK is separate.
+// freezeForRetirement retires this owner; a runtime without one has nothing to
+// retire.
 func (s *SettingsMutationIngress) freezeForRetirement() error {
 	if s == nil {
 		return nil
 	}
-	parent, _ := s.selftest.FreezeParent(context.Background(), selftestsvc.FreezeParentCommand{})
-	unconfirmed := parent.Busy
-	out, err := s.Freeze(context.Background(), operationsvc.FreezeCommand{Unconfirmed: unconfirmed,
-		Unknown: &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}})
-	if err != nil {
-		return err
+	return settingsdesktop.Retire(context.Background(), s.selftest, s.Records)
+}
+
+// newSettingsDelivery composes pending edit delivery over the sole mutation
+// owner. NativeRuntime exposes this route instead of the raw owner edit methods.
+func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {
+	if mutations == nil || mutations.computer == nil {
+		return nil, delivery.ErrInvalid
 	}
-	return out.Retired
+	computer := mutations.computer
+	return delivery.NewDelivery(delivery.DeliveryDependencies{
+		Identity: delivery.Identity{ProfileID: computer.peer.ProfileId, OwnerID: computer.ownerID, ComputerID: computer.computerID},
+		Gate:     new(sync.Mutex), ServiceGate: new(sync.Mutex),
+		Store: store, Outcomes: settingsdesktop.Outcomes{Edit: mutations.edit, Read: mutations.observe}, Clock: computer.publicationClock(), NewID: desktop.NewID})
 }

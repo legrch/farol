@@ -38,6 +38,32 @@ func (b *bounded) Err() error {
 	return nil
 }
 
+// gateRetry paces an interruptible wait for a gate.
+const gateRetry = 10 * time.Millisecond
+
+// enter takes gate and reports whether it holds it. An interruptible entry
+// tries the gate between timer waits and gives up once ctx has ended, so it
+// leaves no waiter that could take the gate later. It does not queue for the
+// gate: one that is never free when tried is never taken.
+func (s *Service) enter(ctx context.Context, gate Gate, interruptible bool) bool {
+	if !interruptible {
+		gate.Lock()
+		return true
+	}
+	for ctx.Err() == nil {
+		if gate.TryLock() {
+			return true
+		}
+		retry, stop := s.timers.Timer(gateRetry)
+		select {
+		case <-ctx.Done():
+		case <-retry:
+		}
+		stop()
+	}
+	return false
+}
+
 // bound returns parent bounded by d and its stop. One watcher goroutine ends
 // the context; stop ends the watcher, joins it and withdraws the timer, so
 // nothing outlives the caller.

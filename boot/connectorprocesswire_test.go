@@ -408,7 +408,7 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 		t.Run(mode, func(t *testing.T) {
 			s, journal, n, _ := processWireFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			started := processWireStarted(t, s)
 			n.terminal = true
 			if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId); err != nil {
@@ -450,7 +450,7 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 func TestConnectorNoOpCancelBeforeExitPublicationDrainsWithoutRewritingResult(t *testing.T) {
 	s, journal, child, _ := processWireFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	processWireStarted(t, s)
 	child.terminal, child.cancelStatus = true, processsvc.AlreadyTerminal
 	out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-after-reap", processWireCancel(t, s))
@@ -565,7 +565,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			insert(s, "scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
 		{name: "start-no-reservation-owner", prepare: func(s *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
-			s.mutations.dependencies.repository = j.chatMutationJournal
+			s.mutations.dependencies.Repository = j.chatMutationJournal
 		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
 		{name: "start-lost-reservation", prepare: func(_ *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
 			j.reserveFail = true

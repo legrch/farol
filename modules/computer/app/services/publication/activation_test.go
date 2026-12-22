@@ -88,7 +88,8 @@ func (g *attemptGate) Lock() {
 	}
 	g.h.fence.Lock()
 }
-func (g *attemptGate) Unlock() { g.h.fence.Unlock() }
+func (g *attemptGate) TryLock() bool { return g.h.fence.TryLock() }
+func (g *attemptGate) Unlock()       { g.h.fence.Unlock() }
 
 // The fence is held across inspect, so a withdrawal that reaches the fence
 // during a disclosure waits for it.

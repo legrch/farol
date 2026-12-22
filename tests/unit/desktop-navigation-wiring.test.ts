@@ -1,16 +1,12 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep } from "../support/composition";
 
 // Surface navigation lives in apps/desktop/shell/navigation.ts and is tested
-// there with injected ports. Nothing else checks which main-process variable
+// there with injected ports. Nothing else checks which cell
 // each state accessor and port reads, so a swapped one would pass every other
-// test. This asserts the wiring as text; it executes nothing from main.ts.
-
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
+// test. This asserts the wiring as text; it executes nothing from the composition.
 
 const functions = [
   "publishLayout",
@@ -25,68 +21,79 @@ const functions = [
 ];
 
 describe("surface navigation wiring in main", () => {
-  it("lends the state and each port from its own main-process owner", async () => {
-    const source = await readFile(mainSource, "utf8");
-    const begin = source.indexOf("} = surfaceNavigation({");
+  it("lends the state and each port from its own owner", async () => {
+    const source = composition("navigation");
+    const begin = source.indexOf("return surfaceNavigation({");
     expect(begin).toBeGreaterThanOrEqual(0);
     const body = source.slice(begin, source.indexOf("\n});\n", begin) + 1);
-    for (const name of [
-      "section",
-      "selectedTaskId",
-      "setupOpen",
-      "checkFeedbackVisible",
-      "sidebarMode",
-      "sidebarWidth",
-      "shellOverlay",
+    expect(body).toContain("\n  state: navigationState(cells.surface),\n");
+    const state = await readFile(
+      path.resolve(import.meta.dirname, "../../apps/desktop/shell/state.ts"),
+      "utf8",
+    );
+    const accessors = state.slice(
+      state.indexOf("export function navigationState("),
+    );
+    for (const [name, cell] of [
+      ["section", "section"],
+      ["selectedTaskId", "selectedTaskId"],
+      ["setupOpen", "setupOpen"],
+      ["checkFeedbackVisible", "checkFeedbackVisible"],
+      ["sidebarMode", "sidebarMode"],
+      ["sidebarWidth", "sidebarWidth"],
+      ["shellOverlay", "overlay"],
     ]) {
-      expect(body).toContain(
-        `\n    get ${name}() {\n      return ${name};\n    },\n`,
+      expect(accessors).toContain(
+        `\n    get ${name}() {\n      return surface.${cell}.get();\n    },\n`,
       );
-      expect(body).toContain(
-        `\n    set ${name}(value) {\n      ${name} = value;\n    },\n`,
+      expect(accessors).toContain(
+        `\n    set ${name}(value) {\n      surface.${cell}.set(value);\n    },\n`,
       );
     }
     // Navigation reads these two and never writes them.
-    for (const name of ["browserHomeSurfaceOpen", "navigationShortcuts"]) {
-      expect(body).toContain(
-        `\n    get ${name}() {\n      return ${name};\n    },\n`,
+    for (const [name, cell] of [
+      ["browserHomeSurfaceOpen", "browserHomeOpen"],
+      ["navigationShortcuts", "navigationShortcuts"],
+    ]) {
+      expect(accessors).toContain(
+        `\n    get ${name}() {\n      return surface.${cell}.get();\n    },\n`,
       );
-      expect(body).not.toContain(`set ${name}(`);
+      expect(accessors).not.toContain(`set ${name}(`);
     }
-    for (const name of [
-      "window",
-      "runtimeState",
-      "taskViews",
-      "taskViewKinds",
-      "nativeViewVisibility",
+    for (const lent of [
+      "window: cells.view.window.get",
+      "runtimeState: cells.run.state.get",
+      "taskViews: () => cells.views.taskViews",
+      "taskViewKinds: () => cells.views.taskViewKinds",
+      "nativeViewVisibility: () => cells.views.nativeViewVisibility",
+      "quitInProgress: () => done.desktopAdmission.quitInProgress",
+      "signInSurfaceId: base.signInSurfaceId",
+      "liveTaskRoutes: done.liveTaskRoutes",
+      "productTasksState: done.productTasksState",
+      "openLiveTaskSurface: done.openLiveTaskSurface",
+      "requestSettings: later.requestSettings",
     ])
-      expect(body).toContain(`\n  ${name}: () => ${name},\n`);
-    for (const name of ["quitInProgress", "installedUpdateAdmission"])
-      expect(body).toContain(`\n  ${name}: () => desktopAdmission.${name},\n`);
-    expect(body).toContain("\n  signInSurfaceId: SIGN_IN_SURFACE_ID,\n");
-    expect(body).toMatch(
-      /attachTaskView: \(taskId, view, bounds\) =>\s+attachTaskView\(taskId, view, bounds\)/,
+      expect(body).toContain(`\n  ${lent},\n`);
+    expect(body.replace(/\s+/g, " ")).toContain(
+      "installedUpdateAdmission: () => done.desktopAdmission.installedUpdateAdmission,",
     );
     expect(body).toMatch(
-      /\n  compactBrowser: \(\) =>\n    compactBrowserSelected\(\{\n      environment: runtimeEnvironment,\n      demoMode,\n      legacySetupTestMode,\n    \}\),\n/,
+      /attachTaskView: \(taskId, view, bounds\) =>\s+later\.attachTaskView\(taskId, view, bounds\)/,
     );
-    for (const name of [
-      "liveTaskRoutes",
-      "productTasksState",
-      "openLiveTaskSurface",
-      "requestSettings",
-    ])
-      expect(body).toContain(`\n  ${name},\n`);
+    expect(body).toMatch(
+      /\n {2}compactBrowser: \(\) =>\n {4}compactBrowserSelected\(\{\n {6}environment: runtimeEnvironment,\n {6}demoMode,\n {6}legacySetupTestMode,\n {4}\}\),\n/,
+    );
+    const host = composition("host").replace(/\s+/g, " ");
+    expect(host).toContain(
+      "attachTaskView: (taskId, view, bounds) => views.attachTaskView(taskId, view, bounds),",
+    );
+    expect(host).toContain("requestSettings: shell.requestSettings,");
   });
 
-  it("uses the navigation module's functions, not a local copy", async () => {
-    const source = await readFile(mainSource, "utf8");
-    const begin = source.indexOf("// Surface navigation writes the layout");
-    const names = source
-      .slice(source.indexOf("const {", begin), source.indexOf("} =", begin))
-      .match(/\w+/g)
-      ?.slice(1);
-    expect(names).toEqual(functions);
+  it("uses the navigation module's functions, not a local copy", () => {
+    // The step hands on exactly what the module builds.
+    expect(composition("navigation")).toContain("return surfaceNavigation({");
+    const source = everyStep();
     for (const name of [...functions, "focusForLayout", "closeShellOverlay"])
       expect(source).not.toMatch(
         new RegExp(`\\n(?:async )?function ${name}\\(`),
@@ -94,7 +101,11 @@ describe("surface navigation wiring in main", () => {
     expect(source).not.toMatch(/\nlet sectionNavigationSequence\b/);
     // The window hands native input to it, and the IPC table the renderer's
     // layout report.
-    expect(source).toContain("\n  handleShortcut,\n");
-    expect(source).toContain("\n    applyRendererLayout,\n  }).install();\n");
+    expect(composition("views")).toContain(
+      "\n  handleShortcut: done.handleShortcut,\n",
+    );
+    expect(composition("status")).toContain(
+      "\n    applyRendererLayout: done.applyRendererLayout,\n  }).install();\n",
+    );
   });
 });

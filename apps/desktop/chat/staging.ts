@@ -13,3 +13,11 @@ export async function cleanupAttachmentStaging(
     return false;
   }
 }
+
+/** Marks attachments unavailable for this run when the cleanup fails. */
+export async function settleAttachmentStaging(
+  cleanup: () => Promise<void>,
+  markUnready: () => void,
+): Promise<void> {
+  if (!(await cleanupAttachmentStaging(cleanup))) markUnready();
+}

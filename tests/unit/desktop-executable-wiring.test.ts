@@ -1,21 +1,22 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The executable host lives in apps/desktop/host/executable.ts and is tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads, that the wrappers main keeps still reach the one owner, or that
 // every consumer still gets them by their old names, so a swapped getter or a
 // port left on a stale copy would pass every other test. This asserts the
-// wiring as text; it executes nothing from main.ts.
+// wiring as text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
+const connectorAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
+  "../../apps/desktop/connector/assembly.ts",
 );
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("status");
   const begin = source.indexOf("function executableHost() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = source
@@ -24,33 +25,39 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
   return { source, flat: source.replace(/\s+/g, " "), body };
 }
 
+async function lentTo(step: string, assembly: string): Promise<string> {
+  const source = composition(step);
+  const begin = source.indexOf(` = ${assembly}({`);
+  expect(begin).toBeGreaterThanOrEqual(0);
+  return source
+    .slice(begin, source.indexOf("\n});\n", begin) + 1)
+    .replace(/\s+/g, " ");
+}
+
 describe("executable host wiring in main", () => {
-  it("lends each main let as a late getter and keeps every let declared", async () => {
-    const { source, body } = await read();
-    for (const name of [
-      "configuration",
-      "window",
-      "secureMcpConnectorRuntime",
-    ]) {
-      expect(body).toContain(`${name}: () => ${name},`);
-      // A lent variable stays a `let` main owns, not a copy taken at creation.
-      expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
+  it("lends each cell as a late getter", async () => {
+    const { body } = await read();
+    expect(body).toContain(
+      "secureMcpConnectorRuntime: cells.connector.runtime.get,",
+    );
+    expect(body).toContain(lends("configuration"));
+    expect(body).toContain(lends("window"));
   });
 
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " statePaths, buildIdentity, directory, configurationFailure, probeCodexHost, probeTunnelClient,",
+      " statePaths, buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost, probeTunnelClient,",
     );
-    expect(source).toMatch(/\nconst \{\n  buildIdentity,/);
-    expect(source).toMatch(/\nconst directory\b/);
+    expect(source).toMatch(/\nconst \{ cells, parts, directory \} = base;/);
     expect(source).toMatch(
-      /\n  statePaths,\n[^}]*\} = readDesktopEnvironment\(/,
+      /\n {2}buildIdentity,\n[^}]*\bstatePaths,[^}]*\} = base\.environment;/,
     );
-    expect(source).toMatch(/\nfunction configurationFailure\(/);
+    expect(composition("base")).toContain(
+      "...configurationFailures(cells.desk.configuration.get),",
+    );
     expect(source).toContain(
-      'import { probeCodexHost } from "./codex-host-probe";',
+      'import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";',
     );
   });
 
@@ -75,7 +82,7 @@ describe("executable host wiring in main", () => {
       'function e2eCodexExecutable(): string | "invalid" | undefined { return executableHost().e2eCodexExecutable(); }',
     );
     expect(flat).toContain(
-      'function selectedCodexExecutable(): Promise<string | "cancelled" | "invalid"> { return executableHost().selectedCodexExecutable(); }',
+      'function selectedCodexExecutable(): Promise< string | "cancelled" | "invalid" > { return executableHost().selectedCodexExecutable(); }',
     );
     expect(flat).toContain(
       "return executableHost().verifyCodexExecutable( executablePath, expectedDiscovery, ); }",
@@ -92,7 +99,7 @@ describe("executable host wiring in main", () => {
   });
 
   it("no longer owns the E2E overrides, the picker or the probes' error mapping", async () => {
-    const { source } = await read();
+    const source = everyStep();
     for (const moved of [
       "FAROL_E2E_CODEX_EXECUTABLE",
       "FAROL_E2E_TUNNEL_CLIENT",
@@ -110,19 +117,36 @@ describe("executable host wiring in main", () => {
   });
 
   it("still lends the wrappers to every consumer by their old names", async () => {
-    const { flat } = await read();
     // The connector start takes the fixture check and the verification.
-    expect(flat).toContain(
-      " e2eTunnelClientExecutable, verifyTunnelClientExecutable, verifySelectedTunnelClient,",
+    expect(await lentTo("services", "assembleConnector")).toContain(
+      " e2eTunnelClientExecutable: later.e2eTunnelClientExecutable, verifyTunnelClientExecutable: later.verifyTunnelClientExecutable,",
     );
-    // The tunnel-client step takes the selection, the fixture check and the
-    // verification.
-    expect(flat).toContain(
-      " selectedTunnelClientExecutable, e2eTunnelClientExecutable,",
+    const host = composition("host").replace(/\s+/g, " ");
+    expect(host).toContain(
+      "e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),",
     );
-    // The Codex step takes the selection, the fixture check and the verification.
-    expect(flat).toContain(
-      " selectedCodexExecutable, e2eCodexExecutable, verifyCodexExecutable,",
+    expect(host).toContain(
+      "verifyTunnelClientExecutable: (...args) => status.verifyTunnelClientExecutable(...args),",
     );
+    expect(
+      (await readFile(connectorAssemblySource, "utf8")).replace(/\s+/g, " "),
+    ).toContain(
+      " e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable, verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable, verifySelectedTunnelClient,",
+    );
+    // The tunnel-client and Codex steps take the selection, the fixture check
+    // and the verification.
+    const configuration = await lentTo(
+      "configuration",
+      "assembleConfiguration",
+    );
+    for (const name of [
+      "selectedTunnelClientExecutable",
+      "e2eTunnelClientExecutable",
+      "verifyTunnelClientExecutable",
+      "selectedCodexExecutable",
+      "e2eCodexExecutable",
+      "verifyCodexExecutable",
+    ])
+      expect(configuration).toContain(` ${name}: done.${name},`);
   });
 });

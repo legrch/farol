@@ -105,6 +105,27 @@ func TestRefreshesNameTheirScopeAndBound(t *testing.T) {
 	}
 }
 
+// A poll that ends behind a held gate is no error, so the slot's renewal goes
+// on with its next tick.
+func TestRenewEndingBehindAHeldGateIsNoError(t *testing.T) {
+	root, effects := renewalRoot(t, &renewalStore{})
+	c := &Connector{Dependencies: Dependencies{Publications: root}}
+	effects.Lock()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- c.Renew(ctx, &Parts{}) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("the poll outlived its context behind a held gate")
+	}
+	effects.Unlock()
+}
+
 // A stale or missing slot never detaches the scope a newer slot attached.
 func TestRenewalDetachesOnlyItsOwnScope(t *testing.T) {
 	root, _ := renewalRoot(t, &renewalStore{})

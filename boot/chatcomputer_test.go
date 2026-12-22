@@ -27,11 +27,15 @@ import (
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// ChatComputerIngress is the composed Chat/Computer join as these tests hold it.
+type ChatComputerIngress = relaydesktop.Adapter
 
 type chatComputerJournal struct {
 	revision uint64
@@ -673,7 +677,7 @@ func relayFixture(relay *ChatComputerIngress) relaysvc.Fixture {
 // joins builds a relay owner of this root for its joins alone, without a call
 // table of its own.
 func (s *ComputerIngress) joins(d computerMutationDependencies) relaysvc.Fixture {
-	owner, err := s.relayOwner(relaypeer.New(nil, workspacect.StoreUnavailable), computerport.RelayMutations{Repository: d.repository, Native: d.native, Digester: d.digester})
+	owner, err := s.relayOwner(relaypeer.New(nil, workspacect.StoreUnavailable), computerport.RelayMutations{Repository: d.Repository, Native: d.Native, Digester: d.Digester})
 	if err != nil {
 		panic(err)
 	}

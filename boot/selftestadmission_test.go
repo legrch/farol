@@ -19,7 +19,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 			t.Run(map[bool]string{false: "absent-child", true: "cold-unknown-child"}[coldChild]+"/"+map[bool]string{false: "saved", true: "lost-save"}[lostSave], func(t *testing.T) {
 				s, _, journal, native, in := connectorMutationFixture(t)
 				store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-				s.mutations.dependencies.repository = store
+				s.mutations.dependencies.Repository = store
 				withStaging(s.mutations, false, nil, nil)
 				const id = "00000000-0000-4000-8000-000000000001"
 				execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
