@@ -703,24 +703,30 @@ func TestSettleCells(t *testing.T) {
 // event's answer and how the turn then ended are stated for each.
 
 // arrive runs an event from inside a port call. It returns once the event has
-// been answered, waits for the Stop that is out, or has taken its place behind
-// the registry call that is out.
+// been answered or, when it cannot be until the call returns, once it waits: for
+// the Stop that was already out, or in the line behind a registry call.
 func (f *flow) arrive(event string) {
 	before := f.w.line("t")
 	done := make(chan string, 1)
 	round := f.round
 	state, _ := f.w.service.Inspect(ctx, InspectQuery{"t"})
 	caller := &watched{Context: ctx, waiting: make(chan struct{})}
+	f.w.gate.Lock()
+	var joins chan struct{}
+	if len(f.w.service.stops) > 0 {
+		joins = caller.waiting
+	}
+	f.w.gate.Unlock()
 	go func() { done <- f.event(caller, event, round, state.Epoch) }()
 	f.w.eventually(event+" arrived", func() bool {
 		select {
 		case answer := <-done:
 			done <- answer
 			return true
-		case <-caller.waiting:
+		case <-joins:
 			return true
 		default:
-			return f.w.line("t") != before
+			return before != nil && f.w.line("t") != before
 		}
 	})
 	f.pending = done
@@ -892,7 +898,11 @@ func (f *flow) outcome() string {
 	if f.w.records.has(keyOf("t", "a")) {
 		record = "kept"
 	}
-	return strings.Join(f.steps, " ") + " | record " + record + " | task " + f.w.tasks.wrote("t")
+	task := f.w.tasks.wrote("t")
+	if task == "" {
+		task = "none"
+	}
+	return strings.Join(f.steps, " ") + " | record " + record + " | task " + task
 }
 
 // The answers, one line a barrier: the port call and the event, then what the
@@ -900,15 +910,15 @@ func (f *flow) outcome() string {
 // writes.
 const barrierAnswers = `
 records.admit cancel -> page_changed | completed | record kept | task idle
-records.admit lost -> ended | admit:FAROL_PROVIDER_CLOSED | record absent | task 
-records.admit drain -> drained | admit:FAROL_PROVIDER_CLOSED | record absent | task 
+records.admit lost -> ended | admit:FAROL_PROVIDER_CLOSED | record absent | task none
+records.admit drain -> drained | admit:FAROL_PROVIDER_CLOSED | record absent | task none
 records.admit expire -> nothing | completed | record kept | task idle
-records.admit second -> begun | begin:ROUTE_B_THREAD_BUSY | record absent | task 
+records.admit second -> begun | begin:ROUTE_B_THREAD_BUSY | record absent | task none
 clock.after cancel -> page_changed | completed | record kept | task idle
-clock.after lost -> ended | admit:FAROL_PROVIDER_CLOSED | record absent | task 
-clock.after drain -> drained | admit:FAROL_PROVIDER_CLOSED | record absent | task 
+clock.after lost -> ended | begin:FAROL_TURN_STATE_INVALID | record absent | task none
+clock.after drain -> drained | begin:FAROL_PROVIDER_CLOSED | record absent | task none
 clock.after expire -> nothing | completed | record kept | task idle
-clock.after second -> begun | begin:ROUTE_B_THREAD_BUSY | record absent | task 
+clock.after second -> begun | begin:ROUTE_B_THREAD_BUSY | record absent | task none
 tasks.begin cancel -> page_changed | completed | record kept | task idle
 tasks.begin lost -> ended | denied:ended nothing | record absent | task idle
 tasks.begin drain -> drained | denied:drained failed:FAROL_PROVIDER_RESULT_INVALID | record absent | task idle
@@ -959,11 +969,11 @@ tasks.finish lost -> ended | stop:cancelled nothing | record kept | task cancell
 tasks.finish drain -> drained | stop:cancelled failed:FAROL_PROVIDER_RESULT_INVALID | record kept | task cancelled
 tasks.finish expire -> ended | stop:cancelled nothing | record kept | task cancelled
 tasks.finish second -> ROUTE_B_THREAD_BUSY | stop:cancelled failed:FAROL_PROVIDER_RESULT_INVALID | record kept | task cancelled
-host.ended cancel -> page_changed | elapsed | record absent | task 
-host.ended lost -> nothing | elapsed | record absent | task 
-host.ended drain -> drained | elapsed | record absent | task 
-host.ended expire -> nothing | elapsed | record absent | task 
-host.ended second -> begun | elapsed | record absent | task 
+host.ended cancel -> page_changed | elapsed | record absent | task none
+host.ended lost -> nothing | elapsed | record absent | task none
+host.ended drain -> drained | elapsed | record absent | task none
+host.ended expire -> nothing | elapsed | record absent | task none
+host.ended second -> begun | elapsed | record absent | task none
 `
 
 func TestEveryEventAtEveryPortCall(t *testing.T) {
@@ -1257,7 +1267,7 @@ func TestConcurrentTurnsKeepTheRules(t *testing.T) {
 			}
 		}
 		if w.active() != 0 || len(w.service.turns) != 0 || len(w.service.stops) != 0 || w.clock.armed() != 0 ||
-			w.service.running != 0 {
+			w.service.running != 0 || len(w.service.writes) != 0 {
 			t.Fatal("seed", seed, "unfinished", w.active(), len(w.service.turns), len(w.service.stops), w.clock.armed())
 		}
 		for thread := range w.tasks.tasks {

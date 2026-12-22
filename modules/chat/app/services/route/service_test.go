@@ -396,6 +396,8 @@ type clock struct {
 	mu     sync.Mutex
 	now    time.Time
 	alarms map[*alarm]struct{}
+	// rings makes the next alarms run before After returns.
+	rings bool
 }
 
 func (c *clock) Now() time.Time {
@@ -410,6 +412,14 @@ func (c *clock) After(d time.Duration, run func()) client.Alarm {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	a := &alarm{c, c.now.Add(d), run}
+	// One that is due at once, or made to ring, has run before it is returned.
+	if d <= 0 || c.rings {
+		c.now = c.now.Add(max(d, 0))
+		c.mu.Unlock()
+		defer c.mu.Lock()
+		run()
+		return a
+	}
 	c.alarms[a] = struct{}{}
 	return a
 }
@@ -605,8 +615,9 @@ func (w *world) active() int {
 
 func (w *world) close() {
 	w.t.Helper()
-	if _, err := w.service.Close(ctx, CloseCommand{}); err != nil {
-		w.t.Fatal(err)
+	result, err := w.service.Close(ctx, CloseCommand{})
+	if err != nil || !result.Confirmed {
+		w.t.Fatal(result, err)
 	}
 }
 

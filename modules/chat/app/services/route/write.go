@@ -13,13 +13,15 @@ import (
 
 // slot is one call's place in the line of its thread. Every slot taken is run.
 type slot struct {
+	owner        *Service
+	thread       string
 	before, done chan struct{}
 }
 
 // slot takes the next place. The gate is held, in the same hold as the
 // transition that decided the call.
 func (s *Service) slot(thread string) *slot {
-	place := &slot{before: s.writes[thread], done: make(chan struct{})}
+	place := &slot{owner: s, thread: thread, before: s.writes[thread], done: make(chan struct{})}
 	s.writes[thread] = place.done
 	return place
 }
@@ -28,8 +30,18 @@ func (w *slot) run(call func()) {
 	if w.before != nil {
 		<-w.before
 	}
-	defer close(w.done)
+	defer w.leave()
 	call()
+}
+
+// leave frees the next place, and forgets the line that has none.
+func (w *slot) leave() {
+	w.owner.parts.Gate.Lock()
+	defer w.owner.parts.Gate.Unlock()
+	if w.owner.writes[w.thread] == w.done {
+		delete(w.owner.writes, w.thread)
+	}
+	close(w.done)
 }
 
 // release removes the record of a turn that provably never reached the provider.

@@ -83,27 +83,26 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 
 	answer := record(s.parts.Records.Admit(ctx, key, cmd.Intent))
 	now := s.parts.Clock.Now()
-	// The alarm is armed before the transition, outside the gate: a turn that
-	// the transition refuses stops it again.
-	alarm := s.arm(answer == turn.RecordAdmitted)
 
 	s.parts.Gate.Lock()
 	next, step := s.route.Admit(cmd.Turn, answer, now)
 	s.route = next
 	if step.Code == "" {
-		kept.stage, kept.alarm, alarm = admitted, alarm, nil
+		kept.stage = admitted
 	} else {
 		delete(s.turns, cmd.Turn)
 	}
 	s.parts.Gate.Unlock()
 
-	s.stop(alarm)
 	if step.Release {
 		s.release(ctx, key)
 	}
 	if step.Code != "" {
 		return nil, step.Code
 	}
+	// The admission and its deadline are published before the alarm is armed,
+	// so that whatever the alarm finds is this turn.
+	s.watch(cmd.Turn, kept, now.Add(turn.Lifetime))
 	return &AdmitResult{}, nil
 }
 

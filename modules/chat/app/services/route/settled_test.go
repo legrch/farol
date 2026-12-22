@@ -46,7 +46,7 @@ func TestSettleReleasesThenAcknowledgesThenWritesTheTask(t *testing.T) {
 		len(w.host.acked) != 1 || w.tasks.wrote("t") != "idle,idle" {
 		t.Fatal(*seen, w.tasks.wrote("t"))
 	}
-	if w.clock.armed() != 0 || len(w.service.turns) != 0 || w.service.running != 0 {
+	if w.clock.armed() != 0 || len(w.service.turns) != 0 || w.service.running != 0 || len(w.service.writes) != 0 {
 		t.Fatal("an expiry was left armed", w.clock.armed())
 	}
 }

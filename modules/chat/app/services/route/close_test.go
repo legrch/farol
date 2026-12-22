@@ -1,8 +1,10 @@
 package route
 
 import (
+	"context"
 	"errors"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 
@@ -125,4 +127,77 @@ func TestCloseWaitsForARingingAlarm(t *testing.T) {
 	}
 	close(release)
 	got(t, closed)
+}
+
+// shut is a Close whose caller has given up.
+func (w *world) shut() bool {
+	w.t.Helper()
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	result, err := w.service.Close(gone, CloseCommand{})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return result.Confirmed
+}
+
+// A registry call that hangs, or a place in the line behind one, does not keep
+// Close from answering; the call is neither cancelled nor overtaken.
+func TestCloseEndsWithItsContextWhileTheRegistryHangs(t *testing.T) {
+	for _, hung := range []string{"tasks.start", "tasks.finish"} {
+		before := runtime.NumGoroutine()
+		w := newWorld(t)
+		w.strict = false
+		w.page.stop = func(context.Context, string, uint64) turn.Stop { return turn.StopUnknown }
+		r := w.sent("t", "a")
+		blocked, release := make(chan struct{}), make(chan struct{})
+		w.at[hung] = func() {
+			close(blocked)
+			<-release
+		}
+		answers := make(chan turn.Stop, 2)
+		cancel := func() { answers <- w.cancel("t", r.epoch) }
+		go cancel()
+		got(t, blocked)
+		calls := []string{"begin t 1", "launch t 1"}
+		if hung == "tasks.finish" {
+			// The next Cancel waits for its place behind the hung write.
+			place := w.line("t")
+			go cancel()
+			w.eventually("the second Cancel took its place", func() bool { return w.line("t") != place })
+			calls = append(calls, "start t 1")
+		}
+
+		caller, give := context.WithCancel(ctx)
+		closed := make(chan bool, 1)
+		go func() {
+			result, _ := w.service.Close(caller, CloseCommand{})
+			closed <- result.Confirmed
+		}()
+		w.eventually("Close waits", func() bool {
+			w.gate.Lock()
+			defer w.gate.Unlock()
+			return w.service.quiet != nil
+		})
+		give()
+		if got(t, closed) || w.shut() {
+			t.Fatal(hung, "confirmed while a call hangs")
+		}
+		if _, err := w.service.Receive(ctx, ReceiveCommand{requestOf("u", "a")}); !errors.Is(err, turn.ProviderClosed) {
+			t.Fatal(hung, err)
+		}
+		if seen := w.tasks.seen(); !slices.Equal(seen, calls) {
+			t.Fatal(hung, "a call passed the hung one", seen)
+		}
+		close(release)
+		w.close()
+		got(t, answers)
+		if hung == "tasks.finish" {
+			got(t, answers)
+		}
+		if len(w.tasks.faults) != 0 || len(w.service.writes) != 0 || w.service.running != 0 {
+			t.Fatal(hung, w.tasks.faults, len(w.service.writes))
+		}
+		w.eventually("no goroutine is left", func() bool { return runtime.NumGoroutine() <= before })
+	}
 }

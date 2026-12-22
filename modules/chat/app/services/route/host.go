@@ -2,6 +2,7 @@ package route
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -23,9 +24,15 @@ type LostResult struct {
 	Call  string
 }
 
-// Lost takes a response that could not be written, named by its round.
+// Lost takes a response that could not be written, named by its round. Only the
+// response that is open now can be lost: a report that comes after its Finish
+// changes nothing, and its continuation is still accepted.
 func (s *Service) Lost(ctx context.Context, cmd LostCommand) (*LostResult, error) {
 	s.parts.Gate.Lock()
+	if kept := s.turns[cmd.Turn]; kept == nil || cmd.Round == 0 || kept.round != cmd.Round {
+		s.parts.Gate.Unlock()
+		return &LostResult{}, nil
+	}
 	next, ending := s.route.Lost(cmd.Turn, cmd.Round)
 	s.route = next
 	if ending.Turn == 0 {
@@ -72,13 +79,21 @@ func (s *Service) tell(ctx context.Context, endings []hostEnding, notify bool) {
 	}
 }
 
-// arm sets the alarm of one turn's lifetime, when it is wanted and the Service
-// is not closing: a closing one refuses the turn anyway.
-func (s *Service) arm(wanted bool) client.Alarm {
-	if !wanted || !s.enter() {
-		return nil
+// watch arms the alarm of an admitted turn for what is left of its lifetime,
+// none if it has passed, and keeps it only if the same turn still has a host
+// side. The alarm may run before this returns. A closing Service arms none: it
+// ends the turn itself.
+func (s *Service) watch(id turn.ID, kept *held, deadline time.Time) {
+	if !s.enter() {
+		return
 	}
-	return s.parts.Clock.After(turn.Lifetime, s.expire)
+	alarm := s.parts.Clock.After(max(deadline.Sub(s.parts.Clock.Now()), 0), s.expire)
+	s.parts.Gate.Lock()
+	if s.turns[id] == kept && !kept.ended {
+		kept.alarm, alarm = alarm, nil
+	}
+	s.parts.Gate.Unlock()
+	s.stop(alarm)
 }
 
 // expire ends every turn whose lifetime has passed. It runs on an alarm.

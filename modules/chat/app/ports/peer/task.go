@@ -59,6 +59,9 @@ type TaskCancel struct {
 
 // Tasks is what Chat asks of the registry of live tasks for one Route B turn.
 // The calls of one thread arrive one at a time, in the order Chat decided them.
+// Every call is bounded: it answers in finite time, as unreadable if it must.
+// Chat does not cancel a call and makes no later one of the thread before it
+// has answered.
 type Tasks interface {
 	// Begin marks the thread's task running at the epoch, admitting the task
 	// first when the thread has none, and names that admission.

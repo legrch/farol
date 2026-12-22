@@ -62,3 +62,24 @@ func TestLostTakesOnlyTheOpenResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Once a response is finished nothing about it can be lost: the report that
+// comes late leaves the turn, and its continuation is accepted.
+func TestLostAfterFinishChangesNothing(t *testing.T) {
+	w := newWorld(t)
+	r := w.sent("t", "a")
+	call, _ := w.call(r, "one")
+	w.service.Finish(ctx, FinishCommand{r.id, r.round})
+	for _, round := range []turn.RoundID{r.round, 0} {
+		if lost, err := w.service.Lost(ctx, LostCommand{r.id, round}); err != nil || *lost != (LostResult{}) {
+			t.Fatal(round, lost, err)
+		}
+	}
+	reply, err := w.service.Output(ctx, OutputCommand{r.id, replay("t", "a", [2]string{call.CallID, "one"})})
+	if err != nil || w.active() != 1 {
+		t.Fatal(reply, err)
+	}
+	if lost, _ := w.service.Lost(ctx, LostCommand{r.id, reply.Round}); !lost.Ended {
+		t.Fatal("the continuation's response could not be lost")
+	}
+}

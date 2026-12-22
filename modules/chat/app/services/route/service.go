@@ -44,7 +44,8 @@ type Service struct {
 	route turn.Route
 	turns map[turn.ID]*held
 	stops map[turn.StopID]*asked
-	// writes is the end of the latest task registry call of each thread.
+	// writes is the end of the latest task registry call of each thread that
+	// has one out or waiting.
 	writes map[string]chan struct{}
 	// running counts the armed alarms and the page attempts, quiet is closed
 	// when a closing Service has none left, and closed when Close is done.
@@ -84,6 +85,8 @@ type held struct {
 	task string
 	// round is the response open to the host, 0 for none.
 	round turn.RoundID
+	// ended: the host side is over, so the turn needs no alarm.
+	ended bool
 	// denied: a Stop refused this turn a grant.
 	denied bool
 	// calls has the entropy drawn for each request of the page that was issued.
@@ -145,7 +148,7 @@ func (s *Service) over(id turn.ID) client.Alarm {
 		return s.drop(id)
 	}
 	alarm := kept.alarm
-	kept.alarm, kept.round = nil, 0
+	kept.alarm, kept.round, kept.ended = nil, 0, true
 	return alarm
 }
 

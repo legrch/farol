@@ -2,6 +2,7 @@ package route
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -102,5 +103,46 @@ func TestAdmitStartsTheLifetime(t *testing.T) {
 	w.clock.advance(1)
 	if w.active() != 0 || w.clock.armed() != 0 || len(w.host.endings()) != 1 {
 		t.Fatal("did not expire")
+	}
+}
+
+// The alarm may run, and finish, before arming returns; and the lifetime may
+// have passed before there is an alarm to arm. Either way the turn expires.
+func TestAdmitExpiresATurnWhoseAlarmIsAlreadyDue(t *testing.T) {
+	for name, arrange := range map[string]func(w *world){
+		"rings while arming": func(w *world) { w.clock.rings = true },
+		"passed before arming": func(w *world) {
+			// The first reading is the admission's, the second the alarm's.
+			w.at["clock.now"] = func() { w.at["clock.now"] = func() { w.clock.advance(turn.Lifetime) } }
+		},
+	} {
+		w := newWorld(t)
+		got := w.receive("t", "a")
+		arrange(w)
+		if _, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent}); err != nil {
+			t.Fatal(name, err)
+		}
+		want := []turn.Ending{{Turn: got.Turn, Code: turn.TurnExpired, Release: true}}
+		if !slices.Equal(w.host.endings(), want) || w.active() != 0 || w.records.has(keyOf("t", "a")) ||
+			w.clock.armed() != 0 || len(w.service.turns) != 0 || w.service.running != 0 {
+			t.Fatal(name, w.host.endings(), w.active(), w.clock.armed(), w.service.running)
+		}
+	}
+}
+
+// A turn that ended while its alarm was being armed keeps none.
+func TestAdmitKeepsNoAlarmOfATurnThatEndedMeanwhile(t *testing.T) {
+	w := newWorld(t)
+	got := w.receive("t", "a")
+	w.at["clock.after"] = func() {
+		if lost, _ := w.service.Lost(ctx, LostCommand{got.Turn, got.Round}); !lost.Ended {
+			t.Error("not published before the alarm")
+		}
+	}
+	if _, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent}); err != nil {
+		t.Fatal(err)
+	}
+	if w.clock.armed() != 0 || w.service.running != 0 || len(w.service.turns) != 0 {
+		t.Fatal(w.clock.armed(), w.service.running)
 	}
 }
