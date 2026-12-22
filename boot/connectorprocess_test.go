@@ -27,6 +27,11 @@ import (
 type connectorProcessSelection = processsvc.Selection
 type connectorProcessObservation = processsvc.ReadLease
 
+// connectorProcessRefusal is a settled process refusal of code.
+func connectorProcessRefusal(code string) error {
+	return &processct.Failure{Code: code, Outcome: "refused", Retry: "never"}
+}
+
 func connectorProcessUnknown() error {
 	return &processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}
 }
