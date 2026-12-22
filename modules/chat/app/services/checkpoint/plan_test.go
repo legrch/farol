@@ -306,7 +306,10 @@ func TestPlanGoldenBytes(t *testing.T) {
 		t.Errorf("changed bytes: PlanProvider %s", v.ProviderJSON)
 	}
 	// The source on preparation, then items, provider request and receipt.
-	if len(d.inputs) != 4 || d.inputs[1] != items || d.inputs[2] != provider || d.inputs[3] != receipt {
-		t.Errorf("changed bytes: PlanReceipt %s %d", d.inputs[len(d.inputs)-1], len(d.inputs))
+	if len(d.inputs) != 4 {
+		t.Fatalf("changed digest count: %d", len(d.inputs))
+	}
+	if d.inputs[1] != items || d.inputs[2] != provider || d.inputs[3] != receipt {
+		t.Errorf("changed bytes: PlanReceipt %s", d.inputs[3])
 	}
 }

@@ -144,3 +144,17 @@ func TestResultRecordGoldenBytes(t *testing.T) {
 		t.Fatal("record written today no longer reads", err)
 	}
 }
+
+// The index name is the SHA-256 of
+// ["chat-results-v1","profile\u003c\u0026\u003e","backend\u2028ж","op\"\\"],
+// an identity the validator admits and JSON escapes.
+func TestResultKeyGoldenDigest(t *testing.T) {
+	q := requestFixture()
+	q.Binding.ProfileID, q.Binding.BackendGeneration, q.Binding.OperationID = "profile<&>", "backend\u2028ж", `op"\`
+	if !validBinding(q.Binding) {
+		t.Fatal("fixture binding refused")
+	}
+	if got := resultKey(q); got != "ebddc40afd07caf33f98bfb0a52453cddafedd2d148c4efb7a1b48b7935cd3d3" {
+		t.Fatalf("changed digest: %s", got)
+	}
+}
