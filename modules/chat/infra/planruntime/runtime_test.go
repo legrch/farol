@@ -315,14 +315,15 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.policy = cb.Policy{Limit: cb.Metrics{Bytes: 14000, CodePoints: 12000, EstimatedTokens: 8000}, Reserve: cb.Metrics{Bytes: 2000, CodePoints: 2000, EstimatedTokens: 1000}}
-	prepared, err := f.context.Prepare(context.Background(), binding, "checkpoint", "context-operation", f.policy)
+	prepared, err := f.context.Prepare(context.Background(), cp.PrepareCommand{Binding: binding, CheckpointID: "checkpoint", OperationID: "context-operation", Policy: f.policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.materialized, err = f.context.MaterializePlan(context.Background(), prepared, binding)
+	planned, err := f.context.MaterializePlan(context.Background(), cp.MaterializePlanQuery{Prepared: prepared.Prepared, Binding: binding})
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.materialized = planned.Plan
 	f.original, err = f.materialized.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -560,15 +561,15 @@ func TestRuntimeOriginalCompleteIntentChangesForSameProviderBytes(t *testing.T) 
 				if err != nil {
 					t.Fatal(err)
 				}
-				prepared, err := s.Prepare(context.Background(), f.source.value.Binding, "checkpoint", "context-operation", f.policy)
+				prepared, err := s.Prepare(context.Background(), cp.PrepareCommand{Binding: f.source.value.Binding, CheckpointID: "checkpoint", OperationID: "context-operation", Policy: f.policy})
 				if err != nil {
 					t.Fatal(err)
 				}
-				projection, err := s.MaterializePlan(context.Background(), prepared, f.source.value.Binding)
+				projection, err := s.MaterializePlan(context.Background(), cp.MaterializePlanQuery{Prepared: prepared.Prepared, Binding: f.source.value.Binding})
 				if err != nil {
 					t.Fatal(err)
 				}
-				view, err := projection.View(context.Background())
+				view, err := projection.Plan.View(context.Background())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -576,7 +577,7 @@ func TestRuntimeOriginalCompleteIntentChangesForSameProviderBytes(t *testing.T) 
 					t.Fatal("not a same-provider/different-original counterexample")
 				}
 				c := f.capture
-				c.Plan = projection
+				c.Plan = projection.Plan
 				snap := c.Estimate.Snapshot()
 				snap.Estimate.InputTokens.Value = view.Receipt.EstimatedTokens
 				c.Estimate, err = ms.CaptureEstimate(c.Resolved, view.Receipt.InputHash, snap.Observation, snap.Estimate)

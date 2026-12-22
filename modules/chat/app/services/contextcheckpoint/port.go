@@ -16,7 +16,9 @@ type Source interface {
 	Check(context.Context, contextbudget.SourceRef) error
 }
 type Digester interface{ Digest([]byte) (string, error) }
-type PublishRequest struct {
+
+// Intent is the one publication as the store admits it and later observes it.
+type Intent struct {
 	Checkpoint contextbudget.Checkpoint
 	Expected   contextbudget.SourceRef
 	SHA256     string
@@ -35,10 +37,12 @@ type Publication struct {
 // Observe nil,nil means proven absence of an operation, including admission or
 // UNKNOWN intent. Uncertain/missing bookkeeping must return error, never absence.
 type CheckpointStore interface {
-	Publish(context.Context, PublishRequest) (*Publication, error)
-	Observe(context.Context, string, string) (*PublishRequest, error)
+	Publish(context.Context, Intent) (*Publication, error)
+	Observe(context.Context, string, string) (*Intent, error)
 }
-type SummaryRequest struct {
+
+// SummaryInput is the detached original selection one summary may read.
+type SummaryInput struct {
 	CheckpointID, OperationID string
 	Source                    contextbudget.SourceRef
 	PromptVersion             string
@@ -49,5 +53,5 @@ type SummaryRequest struct {
 // its own accepted durable one-shot admission and observation semantics and
 // separately approved provider usage. None is composed by this package.
 type Summarizer interface {
-	Summarize(context.Context, SummaryRequest) (*contextbudget.Summary, error)
+	Summarize(context.Context, SummaryInput) (*contextbudget.Summary, error)
 }

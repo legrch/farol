@@ -185,15 +185,15 @@ func TestActualLifecycleOriginalContextMaterializesPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := contextbudget.Policy{Limit: contextbudget.Metrics{Bytes: 65536, CodePoints: 65536, EstimatedTokens: 65536}, Reserve: contextbudget.Metrics{Bytes: 100, CodePoints: 100, EstimatedTokens: 100}}
-	prepared, err := selector.Prepare(context.Background(), binding, "checkpoint-original", "context-operation-original", policy)
+	prepared, err := selector.Prepare(context.Background(), contextcheckpoint.PrepareCommand{Binding: binding, CheckpointID: "checkpoint-original", OperationID: "context-operation-original", Policy: policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := selector.MaterializePlan(context.Background(), prepared, binding)
+	planned, err := selector.MaterializePlan(context.Background(), contextcheckpoint.MaterializePlanQuery{Prepared: prepared.Prepared, Binding: binding})
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := plan.View(context.Background())
+	view, err := planned.Plan.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,22 +328,22 @@ func TestActualSourceGateHoldsOriginalOwnerAndPreservesCallbackFailure(t *testin
 		t.Fatal(err)
 	}
 	policy := contextbudget.Policy{Limit: contextbudget.Metrics{Bytes: 65536, CodePoints: 65536, EstimatedTokens: 65536}}
-	prepared, err := selector.Prepare(context.Background(), binding, "checkpoint-gate", "operation-gate", policy)
+	prepared, err := selector.Prepare(context.Background(), contextcheckpoint.PrepareCommand{Binding: binding, CheckpointID: "checkpoint-gate", OperationID: "operation-gate", Policy: policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	window, err := selector.Window(context.Background(), prepared)
+	window, err := selector.Window(context.Background(), contextcheckpoint.WindowQuery{Prepared: prepared.Prepared})
 	if err != nil {
 		t.Fatal(err)
 	}
 	exactFailure := errors.New("original callback failure")
 	calls := 0
-	if err = source.WithCurrent(context.Background(), window.Source, func() error { calls++; return exactFailure }); err != exactFailure || calls != 1 {
+	if err = source.WithCurrent(context.Background(), window.Window.Source, func() error { calls++; return exactFailure }); err != exactFailure || calls != 1 {
 		t.Fatalf("callback wasn't exact: %v / %d", err, calls)
 	}
 	started := make(chan struct{})
 	completed := make(chan error, 1)
-	if err = source.WithCurrent(context.Background(), window.Source, func() error {
+	if err = source.WithCurrent(context.Background(), window.Window.Source, func() error {
 		// The callback performs no owner reentry. A separate goroutine requests
 		// the ordinary owner action; it cannot finish until this guard exits.
 		go func() { close(started); completed <- s.FreezeAdmissions(context.Background()) }()
@@ -361,10 +361,10 @@ func TestActualSourceGateHoldsOriginalOwnerAndPreservesCallbackFailure(t *testin
 		t.Fatal(err)
 	}
 	calls = 0
-	if err = source.WithCurrent(context.Background(), window.Source, func() error { calls++; return nil }); err == nil || calls != 0 {
+	if err = source.WithCurrent(context.Background(), window.Window.Source, func() error { calls++; return nil }); err == nil || calls != 0 {
 		t.Fatal("frozen source invoked guarded consumer")
 	}
-	foreign := window.Source
+	foreign := window.Window.Source
 	foreign.SHA256 = strings.Repeat("a", 64)
 	if err = source.WithCurrent(context.Background(), foreign, func() error { t.Fatal("partial reference entered source"); return nil }); err == nil {
 		t.Fatal("foreign source accepted")
