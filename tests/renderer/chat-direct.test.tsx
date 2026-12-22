@@ -319,7 +319,11 @@ describe("ChatDirect with the actual window controller", () => {
       expect(
         (
           await h.c.configure(
-            { kind: "chatgpt.submit-readonly-task", operationId },
+            {
+              kind: "chatgpt.submit-readonly-task",
+              operationId,
+              attemptId: "99999999-9999-4999-8999-999999999999",
+            },
             "start-read",
           )
         ).state,
