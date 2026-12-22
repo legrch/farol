@@ -2,7 +2,11 @@
 // It neither owns a settings database nor admits native effects.
 package settingsdelivery
 
-import "context"
+import (
+	"context"
+
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+)
 
 // Selection carries the exact original preview identity from trusted root.
 // Settings operation/profile/workspace/computer IDs must be lowercase UUIDv4.
@@ -17,6 +21,9 @@ type Selection struct {
 type EditRequest struct {
 	WorkspaceID string
 	Operation   Edit
+	// Authority is the publication the original Apply reserved. Delivery sets it
+	// at dispatch; Service neither captures nor reads it.
+	Authority connector.Publication
 }
 type Edit struct {
 	RelativePath   string

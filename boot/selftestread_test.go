@@ -128,11 +128,7 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 			connectorSlotHandle(t, s).Attachment().route.workspace = native
 			if scenario == "withdraw" {
 				guard := connectorSlotHandle(t, s).Attachment().guard
-				native.after = func() {
-					guard.mu.Lock()
-					guard.closed = true
-					guard.mu.Unlock()
-				}
+				native.after = guard.Close
 			}
 			if scenario == "missing-custody" {
 				editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = nil })

@@ -98,7 +98,10 @@ func (s *Service) cleanup(ctx context.Context, cancel context.CancelFunc) {
 	}
 	s.gate.Lock()
 	s.closeErr = errors.Join(s.closeErr, initialization, clientErr, scratchErr)
-	if ctx.Err() != nil || !joined.OriginalClientExit || !joined.ReadHandlersDrained {
+	// The clock decides too: a late finish must not pass while the deadline's
+	// notification is still on its way.
+	deadline, bounded := ctx.Deadline()
+	if ctx.Err() != nil || bounded && !s.now().Before(deadline) || !joined.OriginalClientExit || !joined.ReadHandlersDrained {
 		s.closeErr = errors.Join(task.ErrUnknown, s.closeErr)
 	}
 	close(s.closeDone)

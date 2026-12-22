@@ -63,7 +63,7 @@ func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted 
 	if interrupted {
 		// This in-process fixture has no desktop Settings responder. Preserve
 		// the same explicit store double used by the first fixture lifetime.
-		current.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+		withDeliveryStore(t, current, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
 		prepared := retirementCall(t, current, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "interrupted-handoff"})
 		var publication wire.CoreRetirementPrepared
 		if prepared.Status != "ok" || json.Unmarshal(prepared.Data, &publication) != nil {

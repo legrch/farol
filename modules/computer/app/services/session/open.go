@@ -152,16 +152,29 @@ func (s *Service[A]) consumeRecovery(cmd OpenCommand) (*Closed[A], error) {
 	return &origin, nil
 }
 
+// currentApproval copies the approval behind the publication under its hold.
+func (s *Service[A]) currentApproval(ctx context.Context, publication connector.Publication) (authority.Approval, error) {
+	var approval authority.Approval
+	err := s.settings.WithApproval(ctx, publication, func(value *authority.Approval) error {
+		if value == nil {
+			return s.unavailable()
+		}
+		approval = value.Clone()
+		return nil
+	})
+	return approval, err
+}
+
 // publish runs the rest of Open under the publication gate: current approval,
 // recovery reservation, the launch, the participant publication and the
 // endpoint.
 func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Closed[A]) (*OpenResult, error) {
-	approval, err := s.settings.CurrentApproval(ctx, cmd.Publication)
+	approval, err := s.currentApproval(ctx, cmd.Publication)
 	if err != nil {
 		return nil, err
 	}
 	if origin != nil {
-		if err = s.recovery.ReserveRecovery(ctx, origin.Recovery()); err != nil {
+		if err = s.reserveRecovery(ctx, origin.Recovery()); err != nil {
 			return nil, err
 		}
 		// The exact ledger the Close named stays the owner.
@@ -210,11 +223,9 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 		guard.Close()
 		return nil, &BeforePublication{cause: err}
 	}
-	if origin != nil {
-		if err = s.recovery.CheckRecovery(ctx, origin.Recovery()); err != nil {
-			guard.Close()
-			return nil, err
-		}
+	if err = s.checkRecovery(ctx, origin); err != nil {
+		guard.Close()
+		return nil, err
 	}
 	// A manual Open also retires the old recovery opportunity. It still uses
 	// the ordinary retained-observation route, even with an unsettled ledger.
@@ -313,5 +324,5 @@ func (s *Service[A]) checkRecovery(ctx context.Context, origin *Closed[A]) error
 	if origin == nil {
 		return nil
 	}
-	return s.recovery.CheckRecovery(ctx, origin.Recovery())
+	return s.recheckRecovery(ctx, origin.Recovery())
 }

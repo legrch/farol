@@ -45,7 +45,7 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 				go func() {
 					err := taskProfileWaitForDispatchGate()
 					if err == nil {
-						err = f.parent.handle.Cancel(ctx)
+						err = f.parent.Conversation.Cancel(ctx)
 					}
 					close(release)
 					monitorDone <- errors.Join(err, <-holderDone)

@@ -68,13 +68,13 @@ func (r *NativeRuntime) selectNativeCodexRead(ctx context.Context, input NativeC
 	r.codexRead = newCodexRead(ctx, scratch.Selected{Resource: scratch.New(input.TrustedTemp)}, &codexReadProfiles{
 		source: PublishedCodexReadSource{Current: r.ingress, HostID: input.HostID, Verifier: codexclient.NativeBoundary(), Now: time.Now},
 		open: func() (*TaskProfile, error) {
-			return OpenTaskProfile(r.profile, r.conversations.peer, r.conversations.owner, r.conversations)
+			return OpenTaskProfile(r.profile, r.conversations.Peer(), r.conversations.Owner(), r.conversations)
 		},
 	})
 }
 
 func newCodexRead(ctx context.Context, directory port.SelectedDirectory, profiles port.SelectedProfiles) *selection.Service {
-	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout})
+	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})
 }
 
 // ReadSelectedCodex exposes only IncludeResult. Selection remains sealed by the

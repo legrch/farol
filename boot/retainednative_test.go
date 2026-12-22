@@ -13,6 +13,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/port"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -112,7 +113,7 @@ func (p *retainedNativePeer) run(action func(uint64) error, kinds ...string) {
 			reply = wire.BrowserSent{Binding: r.Binding, VerificationId: r.Verification.EvidenceId, Status: "submitted"}
 		case "observe":
 			r := decodeChat[wire.BrowserObserve](p.t, c.Body)
-			e := wire.BrowserObservation{Binding: r.Binding, Sequence: desktop.Decimal(wireUint(r.AfterSequence) + 1), ObservedAtMillis: desktop.Decimal(uint64(time.Now().UnixMilli())), Kind: kind, UserTurnId: "user-" + r.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + r.Binding.Lease.Identity.TurnId}
+			e := wire.BrowserObservation{Binding: r.Binding, Sequence: desktop.Decimal(desktop.Uint(r.AfterSequence) + 1), ObservedAtMillis: desktop.Decimal(uint64(time.Now().UnixMilli())), Kind: kind, UserTurnId: "user-" + r.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + r.Binding.Lease.Identity.TurnId}
 			if kind == "accepted" && r.Binding.ProviderState == "home" {
 				e.ProviderConversationId = "controlled-provider-conversation"
 			}
@@ -262,7 +263,7 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 				t.Fatal("authorized history lost original result", err)
 			}
 		}
-		if len(next.conversations.handles) != 0 || next.conversations.used.Len() != 0 {
+		if turndesktop.FixtureOf(next.conversations.Ingress).Retained() != 0 || turndesktop.FixtureOf(next.conversations.Ingress).Claimed() != 0 {
 			t.Fatal("historical read reconstructed live handles")
 		}
 		store := any(next.results).(port.DurableResults)

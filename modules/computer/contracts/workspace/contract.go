@@ -26,6 +26,12 @@ func (f *Failure) Error() string { return f.Code + " (" + f.Source + ")" }
 func StoreUnavailable() error {
 	return &Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
 }
+
+// Refusal is the boundary form of an error a consumer took from the workspace
+// application service itself: only allowlisted codes, sources and path-free
+// diagnostics cross. err must not be nil.
+func Refusal(err error) error { return failure(err) }
+
 func failure(err error) error {
 	var classified *authority.Failure
 	if errors.As(err, &classified) && codes[classified.Code] && sources[classified.Source] {

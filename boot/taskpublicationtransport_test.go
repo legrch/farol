@@ -59,9 +59,9 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	}
 	p.f.chat.finish(t, p.f.parent)
 	nextChat := chatComputerInput(true)
-	nextChat.PreviousHandle = &p.f.parent.id
+	nextChat.PreviousHandle = &p.f.parent.ID
 	parent := p.f.chat.start(t, "published-follow-parent", nextChat)
-	next, err := p.selector.ContinueCodex(ctx, *h, "published-create", parent.id)
+	next, err := p.selector.ContinueCodex(ctx, *h, "published-create", parent.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

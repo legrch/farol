@@ -1,0 +1,133 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
+)
+
+// recoveryOrigin is a closed slot whose recovery the harness's consent and
+// ledger allow.
+func (h *harness) recoveryOrigin() port.ConnectorRecoveryOrigin {
+	h.t.Helper()
+	h.closeForRecovery()
+	return h.service.closed.Recovery()
+}
+
+// Consent is judged before the ledger: the backend lifetime, the exact
+// identity of the closed slot and, under its hold, a current approval of the
+// publication's generation that has not expired. Anything else classifies the
+// recovery as unknown authority, reserves nothing and never asks the ledger.
+func TestRecoveryNeedsCurrentAuthorityBeforeTheLedger(t *testing.T) {
+	for name, arrange := range map[string]func(*harness, *port.ConnectorRecoveryOrigin){
+		"ended lifetime": func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.service.cancel() },
+		"origin owner":   func(_ *harness, o *port.ConnectorRecoveryOrigin) { o.OwnerID = "other" },
+		"origin computer": func(_ *harness, o *port.ConnectorRecoveryOrigin) {
+			o.ComputerID = "other"
+		},
+		"profile":            func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.identity.ProfileID = "other" },
+		"backend":            func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.identity.BackendGeneration = "other" },
+		"build":              func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.identity.BuildID = "other" },
+		"not current":        func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.approvalErr = errors.New("withdrawn") },
+		"approval withdrawn": func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.withdrawn = true },
+		"generation":         func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.approval.Generation++ },
+		"expired":            func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.clock.now = h.ports.approval.ExpiresAt },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			origin := h.recoveryOrigin()
+			arrange(h, &origin)
+			if got := h.service.recoveryDisposition(context.Background(), origin, false); got != "authority_unknown" {
+				t.Fatal(got)
+			}
+			if err := h.service.reserveRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+				t.Fatal(err)
+			}
+			if err := h.service.recheckRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+				t.Fatal(err)
+			}
+			for _, entry := range h.calls.take() {
+				if entry != "approval 1" {
+					t.Fatal("the ledger was asked without authority", entry)
+				}
+			}
+		})
+	}
+	h := newHarness(t)
+	origin := h.recoveryOrigin()
+	h.clock.now = h.ports.approval.ExpiresAt.Add(-time.Millisecond)
+	if err := h.service.reserveRecovery(context.Background(), origin); err != nil {
+		t.Fatal("consent refused before its expiry", err)
+	}
+	requireCalls(t, h.calls.take(), "approval 1", "reserve runtime")
+}
+
+// Only the very ledger the Close named is asked: a replacement, another one at
+// the Close or none leaves the recovery unavailable.
+func TestRecoveryAsksOnlyTheOriginalLedger(t *testing.T) {
+	for name, arrange := range map[string]func(*harness, *port.ConnectorRecoveryOrigin){
+		"replaced":       func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.ledger = &ledgerDouble{p: h.ports} },
+		"none now":       func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.ledger = nil },
+		"none at Close":  func(_ *harness, o *port.ConnectorRecoveryOrigin) { o.Ledger = nil },
+		"none both ways": func(h *harness, o *port.ConnectorRecoveryOrigin) { h.ports.ledger, o.Ledger = nil, nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			origin := h.recoveryOrigin()
+			arrange(h, &origin)
+			if got := h.service.recoveryDisposition(context.Background(), origin, false); got != string(ledger.Unavailable) {
+				t.Fatal(got)
+			}
+			if err := h.service.reserveRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+				t.Fatal(err)
+			}
+			requireCalls(t, h.calls.take(), "approval 1", "approval 1")
+		})
+	}
+}
+
+// The ledger's answer is passed on; its failure is unavailable. A reservation
+// needs a positive answer and a recheck a settled ledger, asked as the holder
+// of the reservation.
+func TestRecoveryLedgerAnswers(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	origin := h.recoveryOrigin()
+	h.ports.ledger.disposition = ledger.PendingOperation
+	if got := h.service.recoveryDisposition(ctx, origin, false); got != string(ledger.PendingOperation) {
+		t.Fatal(got)
+	}
+	h.ports.ledger.err = errors.New("ledger")
+	if got := h.service.recoveryDisposition(ctx, origin, false); got != string(ledger.Unavailable) {
+		t.Fatal(got)
+	}
+	if err := h.service.recheckRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+		t.Fatal("a failed recheck passed", err)
+	}
+	h.ports.ledger.err = nil
+	h.ports.unreserved = true
+	if err := h.service.reserveRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+		t.Fatal("an unreserved ledger was taken", err)
+	}
+	h.ports.unreserved, h.ports.reserveErr = false, errors.New("ledger")
+	if err := h.service.reserveRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+		t.Fatal("a failed reservation was taken", err)
+	}
+	h.ports.reserveErr = nil
+	h.calls.take()
+	if err := h.service.recheckRecovery(ctx, origin); err != nil {
+		t.Fatal(err)
+	}
+	requireCalls(t, h.calls.take(), "approval 1", "check 2 runtime")
+	if err := h.service.checkRecovery(ctx, &Closed[parts]{Binding: connector.Binding{}, Publication: origin.Publication}); !errors.Is(err, errUnavailable) {
+		t.Fatal("another origin passed the recheck", err)
+	}
+	if err := h.service.checkRecovery(ctx, nil); err != nil {
+		t.Fatal("an ordinary Open has nothing to recheck", err)
+	}
+}

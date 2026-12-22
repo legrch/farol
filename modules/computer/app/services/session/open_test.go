@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/pkg/fake"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
@@ -28,28 +29,35 @@ type openPorts struct {
 
 	settingsErr, refreshErr, approvalErr error
 	approval                             authority.Approval
-	reserveErr                           error
-	checkErr                             map[int]error
-	checks                               int
-	identity                             port.ConnectorIdentity
-	composition                          port.ConnectorComposition
-	invalidRoot                          bool
-	idErrAt, ids                         int
-	endpoint                             *connector.Endpoint
-	invalidEndpoint, invalidOpened       bool
-	encodeErr, launchErr                 error
-	ownerErr, routeErr, startErr         error
-	startNil                             bool
-	codexRead                            *connector.CodexRead
-	participant                          *participantDouble
-	launch                               port.ConnectorLaunch
-	routeSlot                            *Slot[parts]
-	startLifetime                        context.Context
-	encoded                              []byte
-	snapshotErr                          error
-	live                                 *authority.Participant
-	renewErr                             error
-	renewed                              chan parts
+	// holding is set while WithApproval runs its inspection; withdrawn hands
+	// it no approval.
+	holding, withdrawn             bool
+	ledger                         *ledgerDouble
+	reserveErr                     error
+	unreserved                     bool
+	checkErr                       map[int]error
+	checks                         int
+	identity                       port.ConnectorIdentity
+	composition                    port.ConnectorComposition
+	invalidRoot                    bool
+	idErrAt, ids                   int
+	endpoint                       *connector.Endpoint
+	invalidEndpoint, invalidOpened bool
+	encodeErr, launchErr           error
+	ownerErr, routeErr, startErr   error
+	startNil                       bool
+	codexRead                      *connector.CodexRead
+	participant                    *participantDouble
+	launch                         port.ConnectorLaunch
+	routeSlot                      *Slot[parts]
+	startLifetime                  context.Context
+	encoded                        []byte
+	snapshotErr                    error
+	live                           *authority.Participant
+	renewErr                       error
+	renewed                        chan parts
+	// onRenew runs inside Renew, after it reported.
+	onRenew func(context.Context)
 }
 
 func newOpenPorts(c *calls, now time.Time) *openPorts {
@@ -59,6 +67,7 @@ func newOpenPorts(c *calls, now time.Time) *openPorts {
 			Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}},
 			Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork,
 			Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}}
+	p.ledger = &ledgerDouble{p: p, disposition: ledger.SettledLedger}
 	p.participant = &participantDouble{ownerDouble: &ownerDouble{calls: c}, p: p}
 	return p
 }
@@ -75,9 +84,18 @@ func (p *openPorts) SettingsCurrent(_ context.Context, publication connector.Pub
 	return p.settingsErr
 }
 func (p *openPorts) RefreshApproval(context.Context) error { p.step("refresh"); return p.refreshErr }
-func (p *openPorts) CurrentApproval(_ context.Context, publication connector.Publication) (authority.Approval, error) {
+func (p *openPorts) WithApproval(_ context.Context, publication connector.Publication, inspect func(*authority.Approval) error) error {
 	p.step("approval " + publication.Fence)
-	return p.approval.Clone(), p.approvalErr
+	if p.approvalErr != nil {
+		return p.approvalErr
+	}
+	p.holding = true
+	defer func() { p.holding = false }()
+	if p.withdrawn {
+		return inspect(nil)
+	}
+	approval := p.approval.Clone()
+	return inspect(&approval)
 }
 func (p *openPorts) HoldPublication(fn func() error) error {
 	p.calls.add("gate")
@@ -88,17 +106,14 @@ func (p *openPorts) HoldPublication(fn func() error) error {
 	}()
 	return fn()
 }
-func (p *openPorts) ReserveRecovery(_ context.Context, origin port.ConnectorRecoveryOrigin) error {
-	p.step("reserve %s", origin.Binding.RuntimeID)
-	return p.reserveErr
-}
-func (p *openPorts) CheckRecovery(_ context.Context, origin port.ConnectorRecoveryOrigin) error {
-	p.checks++
-	p.step("check %d %s", p.checks, origin.Binding.RuntimeID)
-	return p.checkErr[p.checks]
-}
 func (p *openPorts) Identity() port.ConnectorIdentity       { return p.identity }
 func (p *openPorts) Composition() port.ConnectorComposition { return p.composition }
+func (p *openPorts) Ledger() port.ConnectorLedger {
+	if p.ledger == nil {
+		return nil
+	}
+	return p.ledger
+}
 func (p *openPorts) NewID() (string, error) {
 	p.ids++
 	if p.ids == p.idErrAt {
@@ -151,10 +166,13 @@ func (p *openPorts) Start(lifetime context.Context, a parts, binding connector.B
 	return &openTransport{p: p, endpoint: endpoint}, p.startErr
 }
 func (p *openPorts) AttachRenewal(a parts) { p.step("attach renewal %s", a.name) }
-func (p *openPorts) Renew(_ context.Context, a parts) error {
+func (p *openPorts) Renew(ctx context.Context, a parts) error {
 	err := p.renewErr // read before the report: the test changes it after
 	p.calls.add("renew %s", a.name)
 	p.renewed <- a
+	if p.onRenew != nil {
+		p.onRenew(ctx)
+	}
 	return err
 }
 
@@ -212,9 +230,45 @@ func (d *participantDouble) Reconnect(context.Context) (*port.TaskBinding, error
 	return nil, d.reconnectErr
 }
 
-type ledgerDouble struct{ calls *calls }
+// ledgerDouble is the original mutation ledger. It logs the closed slot it is
+// asked about, and a call made under the approval hold.
+type ledgerDouble struct {
+	p           *openPorts
+	disposition ledger.Disposition
+	err         error
+	// onDisposition runs inside each unreserved disposition, before it answers.
+	onDisposition func()
+}
 
-func (l ledgerDouble) ReleaseRecovery() { l.calls.add("release recovery") }
+func (l *ledgerDouble) called() {
+	if l.p.holding {
+		l.p.calls.add("ledger under the approval hold")
+	}
+}
+
+func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (ledger.Disposition, error) {
+	l.called()
+	closed := l.p.service.closed
+	if reserved {
+		l.p.checks++
+		l.p.step("check %d %s", l.p.checks, closed.Binding.RuntimeID)
+		if err := l.p.checkErr[l.p.checks]; err != nil {
+			return "", err
+		}
+		return ledger.SettledLedger, l.err
+	}
+	l.p.step("disposition %s", closed.Attachment.name)
+	if l.onDisposition != nil {
+		l.onDisposition()
+	}
+	return l.disposition, l.err
+}
+func (l *ledgerDouble) ReserveRecovery(context.Context) (bool, error) {
+	l.called()
+	l.p.step("reserve %s", l.p.service.closed.Binding.RuntimeID)
+	return !l.p.unreserved, l.p.reserveErr
+}
+func (l *ledgerDouble) ReleaseRecovery() { l.p.calls.add("release recovery") }
 
 func challengeOf(b byte) *string {
 	text := strings.Repeat(fmt.Sprintf("%02x", b), 32)
@@ -621,7 +675,7 @@ func (h *harness) closeForRecovery() {
 	h.t.Helper()
 	h.open("first")
 	if _, err := h.close("stop", func(c *CloseCommand) {
-		c.Ordinary, c.OwnerStop, c.Ledger = false, true, ledgerDouble{h.calls}
+		c.Ordinary, c.OwnerStop = false, true
 	}); err != nil {
 		h.t.Fatal(err)
 	}
@@ -659,9 +713,9 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 	if _, err := h.openWith(cmd); err != nil {
 		t.Fatal(err)
 	}
-	requireCalls(t, h.calls.take(), "claim recover", "settings 1", "refresh", "gate", "approval 1*", "reserve runtime*", "guard recovered 1 1*",
-		"owner id-4*", "check 1 runtime*", "publish*", "ceiling*", "route opened id-4*", "check 2 runtime*", "start opened recovered*",
-		"check 3 runtime*", "encode id-5 /profile/lifecycle "+*cmd.Challenge+"*", "launch 6*", "reconnect*", "check 4 runtime*",
+	requireCalls(t, h.calls.take(), "claim recover", "settings 1", "refresh", "gate", "approval 1*", "approval 1*", "reserve runtime*", "guard recovered 1 1*",
+		"owner id-4*", "approval 1*", "check 1 runtime*", "publish*", "ceiling*", "route opened id-4*", "approval 1*", "check 2 runtime*", "start opened recovered*",
+		"approval 1*", "check 3 runtime*", "encode id-5 /profile/lifecycle "+*cmd.Challenge+"*", "launch 6*", "reconnect*", "approval 1*", "check 4 runtime*",
 		"attach renewal opened*", "release recovery", "gate free")
 	if closed := h.service.closed; closed == nil || !closed.Consumed {
 		t.Fatal("a recovery Open forgot its origin", closed)
@@ -675,7 +729,7 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 			cause := errors.New("unsettled")
 			h.ports.checkErr[check] = cause
 			_, err := h.openWith(cmd)
-			if !errors.Is(err, cause) || unknownPublication(err) == plain {
+			if !errors.Is(err, errUnavailable) || unknownPublication(err) == plain {
 				t.Fatal(err)
 			}
 			log := h.calls.take()
@@ -688,10 +742,10 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 	h = newHarness(t)
 	h.closeForRecovery()
 	h.ports.reserveErr = errors.New("unsettled")
-	if _, err := h.openWith(h.recoveryCommand()); !errors.Is(err, h.ports.reserveErr) || unknownPublication(err) {
+	if _, err := h.openWith(h.recoveryCommand()); !errors.Is(err, errUnavailable) || unknownPublication(err) {
 		t.Fatal(err)
 	}
-	requireCalls(t, h.calls.take(), "claim recover", "settings 1", "refresh", "gate", "approval 1*", "reserve runtime*", "gate free")
+	requireCalls(t, h.calls.take(), "claim recover", "settings 1", "refresh", "gate", "approval 1*", "approval 1*", "reserve runtime*", "gate free")
 }
 
 // A manual Open retires the closed origin only once its owner is constructed

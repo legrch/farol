@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/app/port"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -169,9 +171,9 @@ func TestTaskPublicationRetainsOriginalClientAcrossIdenticalPublicationAndFollow
 	}
 	p.f.chat.finish(t, p.f.parent)
 	nextChat := chatComputerInput(true)
-	nextChat.PreviousHandle = &p.f.parent.id
+	nextChat.PreviousHandle = &p.f.parent.ID
 	parent := p.f.chat.start(t, "follow-parent", nextChat)
-	next, err := p.selector.ContinueCodex(ctx, *h, "create", parent.id)
+	next, err := p.selector.ContinueCodex(ctx, *h, "create", parent.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -618,7 +620,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	root := p.ingress
 	binding := conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
 	host := port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-	guard := &connectorHostGuard{root: root, lifetime: ctx, host: host, publication: connectordesktop.PublicationFromWire(*receipt), fence: 2}
+	guard := publication.NewGuard(root.root, &sync.Mutex{}, ctx, host, connectordesktop.PublicationFromWire(*receipt), 2)
 	serialized := map[string]func() error{
 		"publish": func() error {
 			_, err := root.Publish(ctx, "gate-publish", wire.ComputerAuthorityPublishRequest{})

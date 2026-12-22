@@ -84,7 +84,7 @@ func (p *fakeProfiles) OpenSelected(ctx context.Context) (port.SelectedSource, e
 }
 
 func dependencies(directory port.SelectedDirectory, profiles port.SelectedProfiles) Dependencies {
-	return Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout}
+	return Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now}
 }
 
 type fixture struct {
