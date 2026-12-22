@@ -198,6 +198,21 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 	return f
 }
 
+type nativeReadAnswer struct {
+	out *selectedthread.Response
+	err error
+}
+
+// Carries the late response beside its original error, so neither hides the other.
+func nativeReadLate(f *nativeCodexReadFixture) <-chan nativeReadAnswer {
+	done := make(chan nativeReadAnswer, 1)
+	go func() {
+		out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{IncludeResult: true})
+		done <- nativeReadAnswer{out, err}
+	}()
+	return done
+}
+
 func nativeReadCode(t *testing.T, out *selectedthread.Response, err error, code string) {
 	t.Helper()
 	var failure *selectedthread.Failure
@@ -425,14 +440,7 @@ func TestNativeCodexReadCloseJoinsHandlersBeforeScratchReleaseAndRefusesLateRead
 		once.Do(func() { handling = ctx; close(entered); <-release })
 		return nil
 	}
-	readDone := make(chan error, 1)
-	go func() {
-		out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{IncludeResult: true})
-		if out != nil || err == nil {
-			err = errors.New("late result was disclosed")
-		}
-		readDone <- err
-	}()
+	readDone := nativeReadLate(f)
 	nativeReadAwait(t, entered)
 	closeDone := make(chan error, 1)
 	go func() { closeDone <- f.run.Close() }()
@@ -448,9 +456,8 @@ func TestNativeCodexReadCloseJoinsHandlersBeforeScratchReleaseAndRefusesLateRead
 		t.Fatal("scratch released before handler drain", retained)
 	}
 	close(release)
-	if err := <-readDone; err == nil {
-		t.Fatal("late read became known")
-	}
+	late := <-readDone
+	nativeReadCode(t, late.out, late.err, "TASK_UNAVAILABLE")
 	if err := <-closeDone; err != nil {
 		t.Fatal("joined cleanup failed", err)
 	}
@@ -499,14 +506,7 @@ func TestNativeCodexReadFirstCleanupBudgetNeverRearmsAfterLateKnownExit(t *testi
 		f.source.client = client
 		return client, err
 	}
-	readDone := make(chan error, 1)
-	go func() {
-		out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{IncludeResult: true})
-		if out != nil || err == nil {
-			err = errors.New("late launch disclosed output")
-		}
-		readDone <- err
-	}()
+	readDone := nativeReadLate(f)
 	nativeReadAwait(t, b.started)
 	started := time.Now()
 	if err := f.close(); !errors.Is(err, task.ErrUnknown) {
@@ -516,9 +516,8 @@ func TestNativeCodexReadFirstCleanupBudgetNeverRearmsAfterLateKnownExit(t *testi
 		t.Fatal("first bounded cleanup exceeded its budget")
 	}
 	release.Do(func() { close(b.release) })
-	if err := <-readDone; err == nil {
-		t.Fatal("late read became known")
-	}
+	late := <-readDone
+	nativeReadCode(t, late.out, late.err, "TASK_UNAVAILABLE")
 	nativeReadAwait(t, f.directory.released)
 	if err := f.close(); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("late known exit erased the original unknown outcome", err)
