@@ -1,0 +1,201 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { spawnCore, type Client } from "../../apps/desktop/bridge/client.ts";
+import {
+  TaskRegistryBridge,
+  type RegistryAnswer,
+} from "../../apps/desktop/bridge/registry.ts";
+import { PrivateLiveTaskStore } from "../../apps/desktop/task/store.ts";
+
+// The desktop's registry client against the real Go service, its file and its
+// lease, over the real frames and launch arguments. The peer is the
+// tests/fixtures/task-registry command: `farol serve` takes a state directory
+// only with a macOS profile. Nothing native, no window and no installed state.
+
+let directory: string;
+let executable: string;
+beforeAll(() => {
+  directory = realpathSync(mkdtempSync(join(tmpdir(), "farol-registry-")));
+  executable = join(directory, "task-registry");
+  execFileSync(
+    "go",
+    ["build", "-o", executable, "./tests/fixtures/task-registry"],
+    { cwd: process.cwd() },
+  );
+}, 300_000);
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const launch = (stateDirectory: string): Promise<Client> =>
+  spawnCore(executable, "profile", "task-registry-cpu", 15_000, {
+    profile: {
+      beforeSpawn: () => ({
+        state: "qualified",
+        binding: {
+          profileId: "profile",
+          root: stateDirectory,
+          home: stateDirectory,
+          device: "1",
+          inode: "1",
+        },
+      }),
+      close: () => ({ state: "closed" }),
+    },
+    ownerId: "owner",
+    computerId: "computer",
+    storeMode: "open",
+    stateDirectory,
+  });
+
+function done<T>(answer: RegistryAnswer<T>): T {
+  if (answer.status !== "done")
+    throw new Error(`${answer.status}: ${answer.code}`);
+  return answer.value;
+}
+
+describe("desktop task registry client over the Go service", () => {
+  it("follows every command without reading, and the next run restores what it left", async () => {
+    const state = join(directory, "state");
+    const client = await launch(state);
+    const methods: string[] = [];
+    const bridge = new TaskRegistryBridge({
+      get verifiedContext() {
+        return client.verifiedContext;
+      },
+      request: (method, body, options) => {
+        methods.push(method);
+        return client.request(method, body, options);
+      },
+    });
+    // What Go holds, asked by a second reader of the same connection.
+    const witness = new TaskRegistryBridge(client);
+    const follows = async () => {
+      done(await witness.read());
+      expect(bridge.state).toEqual(witness.state);
+    };
+    try {
+      expect(await bridge.read()).toMatchObject({ status: "refused" });
+      expect(done(await bridge.open())).toEqual({ revision: 0, tasks: [] });
+
+      const own = done(await bridge.admit({ origin: "owner" }));
+      const mine = bridge.ref(own.taskId)!;
+      done(await bridge.observe(mine, { window: "opened" }));
+      done(
+        await bridge.observe(mine, {
+          conversation: "https://chatgpt.com/c/mine",
+        }),
+      );
+      await follows();
+
+      const threaded = done(
+        await bridge.admit({
+          origin: "thread",
+          threadId: "thread-1",
+          epoch: 1,
+        }),
+      );
+      expect(threaded).toMatchObject({
+        taskId: "thread-1",
+        lifecycle: "running",
+      });
+      const thread = bridge.ref("thread-1")!;
+      expect(done(await bridge.launch(thread, 1)).turnInFlight).toBe(true);
+      const { ticket } = done(await bridge.cancel(thread, 1));
+      expect(
+        done(await bridge.cancelled(ticket, 1, "cancelled")).lifecycle,
+      ).toBe("cancelled");
+      done(await bridge.settle(thread, 1, "completed"));
+      await follows();
+
+      // A turn that ends unknown moves two steps at once.
+      done(await bridge.begin(mine, 1));
+      done(await bridge.launch(mine, 1));
+      expect(
+        done(await bridge.settle(mine, 1, "outcome_unknown")).lifecycle,
+      ).toBe("outcome_unknown");
+      const agent = {
+        phase: "running",
+        workspaceId: "workspace",
+        parentDelivery: "pending",
+        workspaceEnforcement: "verified",
+        resultAvailable: false,
+      } as const;
+      done(await bridge.observe(mine, { agentStart: agent }));
+      done(
+        await bridge.observe(mine, {
+          agent: { ...agent, phase: "completed", resultAvailable: true },
+        }),
+      );
+      done(
+        await bridge.observe(mine, {
+          context: { epoch: 2, phase: "active", source: null, code: null },
+        }),
+      );
+      done(await bridge.observe(mine, { activity: "idle" }));
+      done(await bridge.edit(mine, { label: "Renamed" }));
+      done(await bridge.edit(thread, { pinned: true }));
+      expect(bridge.state!.tasks.map((task) => task.taskId)).toEqual([
+        "thread-1",
+        own.taskId,
+      ]);
+      await follows();
+      // Nothing above made the client doubt what it holds.
+      expect(methods.filter((name) => name === "task.registry.read")).toEqual([
+        "task.registry.read",
+      ]);
+
+      expect(
+        await bridge.begin({ taskId: own.taskId, turnId: "replaced" }, 3),
+      ).toEqual({ status: "refused", code: "TASK_TURN_STALE" });
+      expect(
+        await bridge.begin({ taskId: "nobody", turnId: "nothing" }, 1),
+      ).toEqual({ status: "refused", code: "TASK_NOT_FOUND" });
+
+      // The file has one owner: a second core is refused and writes nothing.
+      const other = await launch(state);
+      try {
+        expect(await new TaskRegistryBridge(other).open()).toEqual({
+          status: "unavailable",
+          code: "TASK_STATE_UNAVAILABLE",
+        });
+      } finally {
+        await other.close();
+      }
+
+      done(await bridge.close(thread));
+      await follows();
+      expect(done(await bridge.drain())).toMatchObject({ running: [] });
+      expect(await bridge.admit({ origin: "owner" })).toEqual({
+        status: "refused",
+        code: "TASK_OPERATION_IN_PROGRESS",
+      });
+    } finally {
+      await client.close();
+    }
+    const left = bridge.state!;
+
+    // The store the desktop ships reads the file Go wrote.
+    const file = await new PrivateLiveTaskStore({
+      root: join(state, "live-tasks"),
+    }).load();
+    expect(file).toMatchObject({
+      revision: left.revision,
+      tasks: [
+        { label: "Renamed", conversationUrl: "https://chatgpt.com/c/mine" },
+      ],
+    });
+
+    const next = await launch(state);
+    try {
+      const restored = new TaskRegistryBridge(next);
+      expect(done(await restored.open())).toEqual(left);
+      expect(restored.conversationUrl(left.tasks[0]!.taskId)).toBe(
+        "https://chatgpt.com/c/mine",
+      );
+    } finally {
+      await next.close();
+    }
+  }, 60_000);
+});
