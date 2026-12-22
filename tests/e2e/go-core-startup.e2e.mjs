@@ -580,7 +580,7 @@ async function attest(selected) {
       "src/apps/desktop/main.ts",
       "src/apps/desktop/chatgpt-route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
-      "src/ui/renderer/chat-readonly.tsx",
+      "src/ui/renderer/readonly.tsx",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "apps/desktop/read-account-confirmation.ts",
@@ -659,8 +659,8 @@ async function attest(selected) {
       "src/apps/desktop/chatgpt-readonly-task.ts",
       "src/apps/desktop/chatgpt-route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
-      "src/ui/renderer/chat-readonly.tsx",
-      "src/ui/renderer/read-conversation.tsx",
+      "src/ui/renderer/readonly.tsx",
+      "src/ui/renderer/reading.tsx",
       "src/ui/renderer/read-conversation-state.ts",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
@@ -676,7 +676,7 @@ async function attest(selected) {
         ? [
             // Type-only renderer/contract.ts is erased, not a runtime input.
             // The exact whole-source tree check above still binds its bytes.
-            "src/ui/renderer/chat-direct.tsx",
+            "src/ui/renderer/direct.tsx",
             "src/ui/renderer/conversation-draft.ts",
             "src/ui/renderer/shell.tsx",
             "src/pkg/product-settings/contract.ts",
@@ -688,7 +688,7 @@ async function attest(selected) {
         : []),
       ...(selected.chatHistoryReopen
         ? [
-            "src/ui/renderer/chat-history.tsx",
+            "src/ui/renderer/history.tsx",
             "src/pkg/ipc/chat-history.ts",
             "apps/desktop/chat-history-view.ts",
             "apps/desktop/bridge/chat-history.ts",

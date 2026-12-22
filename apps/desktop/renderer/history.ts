@@ -1,4 +1,4 @@
-import type { ShellAction } from "../../../src/pkg/ipc/shell-state";
+import type { ShellAction } from "../../../src/pkg/ipc/shell";
 import type { Destination } from "../../../src/ui/renderer/contract";
 import { home } from "./snapshot";
 

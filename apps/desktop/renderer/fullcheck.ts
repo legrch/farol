@@ -1,4 +1,4 @@
-import { chatGptPreSubmitRemedy } from "../../../src/ui/chatgpt-pre-submit-remedy";
+import { chatGptPreSubmitRemedy } from "../../../src/ui/remedy";
 
 // A refused Full check sent nothing, so the owner can simply run it again.
 export function fullCheckNotSent(code: string | null | undefined): string {

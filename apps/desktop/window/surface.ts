@@ -10,7 +10,7 @@ import {
   ClientEventSchema,
   type ClientEventDto,
 } from "../../../src/modules/chat/contract/client-event";
-import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/task-surface-status";
+import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,

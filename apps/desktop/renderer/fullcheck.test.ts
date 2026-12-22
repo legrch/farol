@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatGptPreSubmitRemedy } from "../../../src/ui/chatgpt-pre-submit-remedy";
+import { chatGptPreSubmitRemedy } from "../../../src/ui/remedy";
 import { fullCheckNotSent } from "./fullcheck";
 
 describe("fullCheckNotSent", () => {

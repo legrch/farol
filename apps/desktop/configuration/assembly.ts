@@ -54,7 +54,7 @@ import type {
 import type { WorkspaceConfigurationCommand } from "../../../src/apps/desktop/workspace-configuration-drain";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/connector-workspace-selection";
+import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import { createConfigurationChatgpt } from "./chatgpt";
 import { createConfigurationComputer } from "./computer";
 import { createConfigurationConnector } from "./connector";

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { channels } from "../../../src/pkg/ipc/channels";
-import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/navigation-shortcuts";
+import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 import {
   surfaceNavigation,
   type NavigationState,

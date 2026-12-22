@@ -11,7 +11,7 @@ import {
   sectionForShortcut,
   sidebarShortcutMatches,
   type NavigationShortcuts,
-} from "../../../src/pkg/ipc/navigation-shortcuts";
+} from "../../../src/pkg/ipc/shortcuts";
 import {
   ShellLayoutSchema,
   type ShellAction,
@@ -19,7 +19,7 @@ import {
   type ShellOverlay,
   type SidebarMode,
   type SurfaceSection,
-} from "../../../src/pkg/ipc/shell-state";
+} from "../../../src/pkg/ipc/shell";
 import type { NativeViewVisibility } from "../bridge/native-view-visibility";
 
 // Surface navigation of the one main window: what the shell shows (section,

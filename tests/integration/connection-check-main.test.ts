@@ -24,7 +24,7 @@ import { currentConnectorAttachment } from "../../src/apps/desktop/connector-app
 import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
 import { createGoComputerMcpServer } from "../../apps/desktop/bridge/computer-mcp.ts";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection.ts";
-import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/connector-workspace-selection.ts";
+import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice.ts";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,

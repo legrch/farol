@@ -10,7 +10,7 @@ import {
   type ProductTask,
   type ProductTaskCommandResult,
 } from "../../../src/modules/chat/contract/product-task";
-import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/task-surface-status";
+import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
 
 // The live-task surface helpers over scripted owners. Main's window is a field

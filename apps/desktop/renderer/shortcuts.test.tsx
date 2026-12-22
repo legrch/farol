@@ -1,7 +1,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/navigation-shortcuts";
+import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 import type { PageProps } from "./page";
 import { Shortcuts } from "./shortcuts";
 

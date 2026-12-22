@@ -4,7 +4,7 @@ import {
 } from "../../../apps/desktop/renderer/updates/entry";
 import { isUpdatesDocument } from "../../../apps/desktop/renderer/updates/contract";
 import { isCompactShell } from "../../pkg/shell-layout/geometry";
-import { parseNavigationShortcuts } from "../../pkg/ipc/navigation-shortcuts";
+import { parseNavigationShortcuts } from "../../pkg/ipc/shortcuts";
 import { StrictMode, useLayoutEffect, useRef } from "react";
 import { ConnectionGuide } from "./connection-guide";
 import { createRoot } from "react-dom/client";

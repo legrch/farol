@@ -7,7 +7,7 @@ import {
   menuBarAttentionTemplate1x,
   menuBarAttentionTemplate2x,
 } from "./menu-bar-assets";
-import type { ConnectionStatusView } from "../../../apps/desktop/renderer/connection-status";
+import type { ConnectionStatusView } from "../../../apps/desktop/renderer/status";
 
 type IconState = "filled" | "hollow" | "attention";
 export function menuBarIconState(

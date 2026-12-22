@@ -3,7 +3,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { createIpc, type IpcPorts } from "../../apps/desktop/shell/ipc";
 import { channels } from "../../src/pkg/ipc/channels";
-import { defaultNavigationShortcuts } from "../../src/pkg/ipc/navigation-shortcuts";
+import { defaultNavigationShortcuts } from "../../src/pkg/ipc/shortcuts";
 
 // S35-TA-9. This guards REGISTRATION COMPLETENESS and the sender check each
 // registration makes.

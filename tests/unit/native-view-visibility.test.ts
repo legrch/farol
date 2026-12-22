@@ -15,7 +15,7 @@ import {
 } from "../../apps/desktop/bridge/native-view-visibility";
 import { deriveSurfaceLayout } from "../../src/apps/desktop/surface-layout";
 import { preventEmbeddedWindowDrag } from "../../src/apps/desktop/embedded-web-drag";
-import { ShellLayoutSchema } from "../../src/pkg/ipc/shell-state";
+import { ShellLayoutSchema } from "../../src/pkg/ipc/shell";
 import {
   shellCommands,
   surfaceFocus,

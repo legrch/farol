@@ -34,6 +34,7 @@ export const integrationUnitFiles = Object.freeze([
   "tests/unit/core-host-context.test.ts",
   "tests/unit/go-core-host.test.ts",
   "tests/unit/go-computer-authority.test.ts",
+  "src/ui/root.test.ts",
 ]);
 export const propertyUnitFiles = Object.freeze([
   "tests/hunt/model.test.ts",

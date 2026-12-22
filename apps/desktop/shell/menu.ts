@@ -4,7 +4,7 @@ import type {
   Rectangle,
 } from "electron";
 import type { WindowOpenOutcome } from "../../../src/apps/desktop/lifecycle-policy";
-import type { SidebarShortcut } from "../../../src/pkg/ipc/navigation-shortcuts";
+import type { SidebarShortcut } from "../../../src/pkg/ipc/shortcuts";
 import type { AboutPanelOptions } from "../about-panel";
 
 /** The owner commands the application menu invokes. Each one decides on its
