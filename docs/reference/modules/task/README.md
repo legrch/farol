@@ -331,6 +331,10 @@ cancellation withheld for those would stay pending while the provider runs. The
 intention is already durable at that point, so the outcome stays unknown. Damage
 that no operation has met yet is not detected: this check does no IO.
 
+For the same reason a cancellation whose route was fenced or revoked while its
+own intention was being written is still claimed and sent. Every other action
+whose route closed during that write ends unknown and is not sent.
+
 Claude waits again after this check (lease and preparation) and is covered there
 by its native reservation on the route. Delivery to the parent
 (`app/services/task/deliver.go`) asks the route the same way after its own parent
