@@ -998,21 +998,19 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 			t.Fatal(err)
 		}
 		launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "host-2", "child-2", drained
-		state, err := newNativeRetirement(context.Background(), launch, generation, chat)
-		if err != nil {
-			t.Fatal(err)
-		}
-		journal, err := state.openJournal(context.Background(), mode, chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}, limits)
-		opened := journal != nil
+		state := &NativeRuntime{}
+		launch.StoreMode = mode
+		err = state.composeHandoff(context.Background(), launch, generation, chat, chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}, limits)
+		opened := state.journal != nil
 		if opened {
-			if err := journal.Close(); err != nil {
+			if err := state.journal.Close(); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := state.repo.Close(); err != nil {
+		if err := state.handoffRepo.Close(); err != nil {
 			t.Fatal(err)
 		}
-		return opened, state.history != nil, err
+		return opened, state.historyOrigin != nil, err
 	}
 	before := recoverySnapshot(t, launch.Profile.Root)
 	for name, c := range map[string]struct {
@@ -1107,7 +1105,7 @@ func TestNativeRetirementSuccessorCarriesHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer next.Close()
-	if next.retirement.history == nil || next.history == nil {
+	if next.historyOrigin == nil || next.history == nil {
 		t.Fatal("successor lost its predecessor")
 	}
 }

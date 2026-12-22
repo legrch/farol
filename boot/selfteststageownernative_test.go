@@ -19,6 +19,7 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -278,10 +279,11 @@ func TestNativeRuntimeCloseJoinsStageFinalization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lifetime, cancel := context.WithCancel(context.Background())
+	runtime := &NativeRuntime{lifetime: desktop.NewLifetime(context.Background()), profile: q, stageOwner: owner, mutationStore: journal}
+	lifetime := runtime.lifetime.Context()
 	stageOperation := "00000000-0000-4000-8000-000000000002"
 	ledger := withStagingLedger(true, owner, lifetime, map[string]*settingsMutationOperation{stageOperation: {Pending: true, Path: mutation.ScratchPath(stageOperation), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
-	runtime := &NativeRuntime{profile: q, stageOwner: owner, mutations: ledger, mutationStore: journal, cancel: cancel}
+	runtime.mutations = ledger
 	entered, nativeRelease, finalEntered, finalRelease := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	attempt := make(chan error, 1)
 	go func() {

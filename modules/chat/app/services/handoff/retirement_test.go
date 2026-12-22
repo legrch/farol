@@ -12,21 +12,20 @@ import (
 
 // retirementCells is the lifetime a Retirement runs in.
 type retirementCells struct {
-	gate        trackingGate
-	attempted   bool
-	publication *port.HandoffPublication
-	freezes     int
-	releases    int
-	freeze      error
-	release     error
+	gate     trackingGate
+	freezes  int
+	releases int
+	freeze   error
+	release  error
 }
 
 func (c *retirementCells) retirement(t *testing.T, owner *Service) *Retirement {
 	t.Helper()
-	return NewRetirement(RetirementDependencies{Gate: &c.gate, Attempted: &c.attempted, Publication: &c.publication, Owner: owner, Binding: binding(),
+	var retirement *Retirement
+	retirement = NewRetirement(RetirementDependencies{Gate: &c.gate, Owner: owner, Binding: binding(),
 		Freeze: func(context.Context) (port.CleanRetirement, error) {
 			c.freezes++
-			if !c.attempted || !c.gate.inside {
+			if !retirement.attempted || !c.gate.inside {
 				t.Fatal("froze before the claim or outside the gate")
 			}
 			if c.freeze != nil {
@@ -42,18 +41,19 @@ func (c *retirementCells) retirement(t *testing.T, owner *Service) *Retirement {
 			return c.release
 		},
 	})
+	return retirement
 }
 
 func TestRetirementPreparesOnceAndKeepsItsPublication(t *testing.T) {
 	m := &memoryStore{}
 	s, _ := New(m)
 	cells := &retirementCells{}
-	out, err := cells.retirement(t, s).Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"})
-	if err != nil || out.Publication.HandoffID != "handoff-1" || out.Publication.Binding != binding() || cells.publication == nil || *cells.publication != out.Publication {
+	r := cells.retirement(t, s)
+	out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"})
+	if err != nil || out.Publication.HandoffID != "handoff-1" || out.Publication.Binding != binding() || r.publication == nil || *r.publication != out.Publication {
 		t.Fatal("prepare", out, err)
 	}
-	// Another service over the same cells is the same one attempt.
-	if out, err = cells.retirement(t, s).Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-2"}); out != nil || err != Refused {
+	if out, err = r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-2"}); out != nil || err != Refused {
 		t.Fatal("second prepare", out, err)
 	}
 	if cells.freezes != 1 || m.calls != 1 || cells.gate.inside {
@@ -86,7 +86,10 @@ func TestRetirementPrepareKeepsTheFirstFailureAndStaysClaimed(t *testing.T) {
 			if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != Refused {
 				t.Fatal("claim released", out, err)
 			}
-			if cells.publication != nil || cells.freezes != 1 || m.calls != c.calls {
+			if ack, err := r.Acknowledge(context.Background(), AcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("ab", 32)}); ack != nil || err != Refused || cells.releases != 0 {
+				t.Fatal("ACK after a failed prepare", ack, err)
+			}
+			if r.publication != nil || cells.freezes != 1 || m.calls != c.calls {
 				t.Fatal("failed prepare published or repeated", cells.freezes, m.calls)
 			}
 		})
@@ -137,8 +140,8 @@ func TestRetirementRefusesAnUnpublishableHandoffBeforeTheClaim(t *testing.T) {
 	s, _ := New(m)
 	cells := &retirementCells{}
 	r := cells.retirement(t, s)
-	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: strings.Repeat("h", 121)}); out != nil || err != Invalid || cells.attempted || cells.freezes != 0 || m.calls != 0 {
-		t.Fatal("an oversized handoff cost the attempt", out, err, cells.attempted, cells.freezes)
+	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: strings.Repeat("h", 121)}); out != nil || err != Invalid || r.attempted || cells.freezes != 0 || m.calls != 0 {
+		t.Fatal("an oversized handoff cost the attempt", out, err, r.attempted, cells.freezes)
 	}
 	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: strings.Repeat("h", 120)}); err != nil || out == nil || cells.freezes != 1 {
 		t.Fatal("longest handoff", out, err)

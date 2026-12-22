@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // These fixtures contain no filesystem/process proof. They exercise storage
@@ -864,5 +865,16 @@ func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
 				t.Fatal("an unsettled step was completed", err, len(d.records), d.released)
 			}
 		})
+	}
+}
+
+func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
+	roots := RootsOf(profile.Binding{ProfileID: "profile", Root: "/p", Device: 1, Inode: 2},
+		profile.Root{Path: "/p/chat", ProfileID: "other", Device: 3, Inode: 4, OwnerUID: 501})
+	want := Roots{ProfileID: "profile",
+		Parent: Root{Path: "/p", Identity: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}},
+		Chat:   Root{Path: "/p/chat", Identity: port.JournalRoot{Device: 3, Inode: 4, OwnerUID: 501}}}
+	if roots != want {
+		t.Fatalf("roots %+v", roots)
 	}
 }

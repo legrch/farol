@@ -26,6 +26,7 @@ import (
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
+	"github.com/legrch/farol/transport/desktop"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
@@ -540,8 +541,8 @@ func (g *closeProbeGate) Unlock() { g.mu.Unlock() }
 // Historical read authority is revoked first, the lifetime is cancelled next
 // and only then is stage admission closed.
 func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testing.T) {
-	lifetime, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	rt := &NativeRuntime{lifetime: desktop.NewLifetime(context.Background())}
+	lifetime := rt.lifetime.Context()
 	var seen []string
 	note := func(step string) {
 		state := " live"
@@ -560,7 +561,7 @@ func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testin
 	underLedgerGate(ledger, func() {
 		ledger.staging().SetRun(selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { note("stage admission") }))
 	})
-	rt := &NativeRuntime{historyAuthority: authority, cancel: cancel, mutations: ledger}
+	rt.historyAuthority, rt.mutations = authority, ledger
 	if err := rt.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -679,7 +680,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	}
 
 	rt := &NativeRuntime{mutations: ledger, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector, chat: unsettled,
-		journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, retirement: &nativeRetirement{repo: &handoffrepo.Repository{}}}
+		journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}
 	closed := rt.Close()
 	want := strings.Join([]string{
 		"custody close unconfirmed",

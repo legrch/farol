@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
+	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
@@ -143,7 +144,8 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime := &NativeRuntime{ingress: p.ingress, retirement: &nativeRetirement{}, settingsDelivery: owner}
+	runtime := &NativeRuntime{ingress: p.ingress, settingsDelivery: owner}
+	runtime.composeRetirement(nil, chatport.HandoffBinding{})
 	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +155,7 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 	if err != nil || outcome == nil || outcome.Status == "ok" || !p.ingress.rootState().Retiring() || p.ingress.rootState().Active() {
 		t.Fatal("failed prepare did not permanently close publication", outcome, err)
 	}
-	if _, err := owner.Observe(context.Background(), delivery.ObserveCommand{}); !errors.Is(err, delivery.ErrEffectUnsettled) || !runtime.retirement.attempted {
+	if _, err := owner.Observe(context.Background(), delivery.ObserveCommand{}); !errors.Is(err, delivery.ErrEffectUnsettled) {
 		t.Fatal("original snapshot failure was not retained")
 	}
 	d, err := p.ingress.Deactivate(context.Background(), "pump-stop-after-failed-prepare")
@@ -230,7 +232,11 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 // Both routes await a reciprocal desktop capability, so both stay concurrent. A
 // malformed request or one without an operation identity claims nothing.
 func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *testing.T) {
-	runtime := &NativeRuntime{retirement: &nativeRetirement{}}
+	freezes := 0
+	runtime := &NativeRuntime{retirement: chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Freeze: func(context.Context) (chatport.CleanRetirement, error) {
+		freezes++
+		return nil, errors.New("controlled unfrozen owner")
+	}})}
 	methods := runtime.retirementMethods()
 	if len(methods) != 2 {
 		t.Fatal("retirement routes", len(methods))
@@ -255,8 +261,12 @@ func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *tes
 			}
 		}
 	}
-	if runtime.retirement.attempted {
-		t.Fatal("a malformed request claimed the retirement")
+	if freezes != 0 {
+		t.Fatal("a malformed request reached the freeze")
+	}
+	// The one attempt is still unclaimed: a well-formed prepare reaches it.
+	if out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"}); out.Status != "unknown" || freezes != 1 {
+		t.Fatal("a malformed request claimed the retirement", out, freezes)
 	}
 }
 
@@ -265,6 +275,7 @@ func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *tes
 // keeps it when the drain is unconfirmed.
 func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 	runtime := &NativeRuntime{fresh: &fresh.Session{}, historicalProcessUnknown: true}
+	runtime.composeSession()
 	methods := runtime.freshSessionMethods()
 	status, closing := methods["core.fresh.status"], methods["core.fresh.close"]
 	if len(methods) != 2 || status.Concurrent || !closing.Concurrent {
@@ -337,12 +348,12 @@ func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.retirement.service = service
+	f.run.composeRetirement(service, nativeReadBinding(f))
 	out := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "lost-handoff"})
 	if out.Status != "unknown" || out.Code != "CHAT_HANDOFF_UNKNOWN" || out.Data != nil {
 		t.Fatal("lost publication", out)
 	}
-	if f.run.retirement.publication != nil || journal.retireCalls != 1 || store.publishes != 1 || lost.fences != 1 {
+	if journal.retireCalls != 1 || store.publishes != 1 || lost.fences != 1 {
 		t.Fatal("lost publication was kept or repeated", journal.retireCalls, store.publishes, lost.fences)
 	}
 	out = retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "second-handoff"})
@@ -433,7 +444,8 @@ func TestRuntimeCloseDoesNotWaitForAPendingPrepare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime := &NativeRuntime{ingress: p.ingress, retirement: &nativeRetirement{}, settingsDelivery: owner}
+	runtime := &NativeRuntime{ingress: p.ingress, settingsDelivery: owner, handoffRepo: &handoffrepo.Repository{}}
+	runtime.composeRetirement(nil, chatport.HandoffBinding{})
 	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
 	if err != nil {
 		t.Fatal(err)
@@ -453,7 +465,7 @@ func TestRuntimeCloseDoesNotWaitForAPendingPrepare(t *testing.T) {
 		t.Fatal("prepare did not reach its freeze")
 	}
 	closed := make(chan error, 1)
-	// The handoff repository of this fixture is absent; only the return matters.
+	// The handoff repository of this fixture is unopened; only the return matters.
 	go func() { closed <- runtime.Close() }()
 	select {
 	case <-closed:

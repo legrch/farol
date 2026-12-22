@@ -3,8 +3,6 @@ package boot
 import (
 	"context"
 	"errors"
-	"sync"
-	"sync/atomic"
 
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
@@ -20,9 +18,12 @@ import (
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
+	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
+	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
@@ -47,7 +48,7 @@ import (
 type NativeLaunch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
 
 type NativeRuntime struct {
-	cancel                   context.CancelFunc
+	lifetime                 desktop.Lifetime
 	browser                  *browserdesktop.Exchange
 	conversations            *ChatIngress
 	chatComputer             *relaydesktop.Adapter
@@ -63,13 +64,11 @@ type NativeRuntime struct {
 	settingsStore            *settingsdesktop.Exchange
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
-	closed                   atomic.Bool
-	closeOnce                sync.Once
-	closeErr                 error
-	retirement               *nativeRetirement
+	handoffRepo              *handoffrepo.Repository
+	historyOrigin            *chathandoff.HistoryOrigin
+	retirement               *chathandoff.Retirement
 	fresh                    *fresh.Session
-	freshCloseMu             sync.Mutex
-	freshCloseAttempted      bool
+	session                  *chatsession.Service
 	historicalProcessUnknown bool
 	historyAuthority         *chathistory.Authority
 	history                  *chathandoff.HistoryReader
@@ -88,8 +87,8 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	if err != nil {
 		return nil, err
 	}
-	lifetime, cancel := context.WithCancel(ctx)
-	runtime := &NativeRuntime{profile: qualified, cancel: cancel}
+	runtime := &NativeRuntime{profile: qualified, lifetime: desktop.NewLifetime(ctx)}
+	lifetime := runtime.lifetime.Context()
 	fail := func(err error) (*NativeRuntime, error) { return nil, errors.Join(err, runtime.Close()) }
 	computer, chat, err := qualified.Roots()
 	if err != nil {
@@ -109,6 +108,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if err != nil {
 			return fail(err)
 		}
+		runtime.composeSession()
 		chat = runtime.fresh.Root()
 	}
 	journalRoot := chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
@@ -116,11 +116,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	if launch.StartupMode == "fresh" {
 		runtime.journal, err = chatrepo.New(ctx, journalRoot, limits)
 	} else if launch.HostLifetimeID != "" {
-		runtime.retirement, err = newNativeRetirement(ctx, launch, generation, chat)
-		if err != nil {
-			return fail(err)
-		}
-		runtime.journal, err = runtime.retirement.openJournal(ctx, launch.StoreMode, journalRoot, limits)
+		err = runtime.composeHandoff(ctx, launch, generation, chat, journalRoot, limits)
 	} else {
 		// Legacy/test launch without an exact host lifetime can create only the
 		// original strict owner. It receives no retirement or successor capability.
@@ -266,77 +262,98 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 // reopen, admission restoration, a new root or recovery of an unknown publication.
 // Previous-session successors retain their receipt/ACK/terminal requirements.
 // Fresh admission qualifies new owners separately and never reopens this session.
+// The order spans Task, Computer and Chat, so it stays with the runtime.
 func (r *NativeRuntime) Close() error {
 	if r == nil {
 		return nil
 	}
-	r.closeOnce.Do(func() {
-		r.closed.Store(true)
-		r.closeErr = r.closeResources()
-	})
-	return r.closeErr
+	return r.lifetime.Close(
+		func() error { r.historyAuthority.Close(); return nil },
+		r.lifetime.Cancel,
+		// Close admission under the ledger lock before joining native and terminal work.
+		desktop.Owned(r.mutations, (*SettingsMutationIngress).stopSelfTest),
+		desktop.Owned(r.stageOwner, (*stageinfra.Owner).Close),
+		desktop.Owned(r.mutations, (*SettingsMutationIngress).joinSelfTest),
+		r.closeCodexRead,
+		desktop.Owned(r.ingress, func(s *ComputerIngress) error {
+			_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
+			return err
+		}),
+		desktop.Owned(r.connector, (*computerConnector).Shutdown),
+		desktop.Owned(r.mutations, (*SettingsMutationIngress).joinCollectors),
+		desktop.Owned(r.chat, func(s *chatlifecycle.Service) error { return s.FreezeAdmissions(context.Background()) }),
+		desktop.Owned(r.results, (*results.Native).Close),
+		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
+		desktop.Owned(r.store, (*accessrepo.Store).Close),
+		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close),
+		desktop.Owned(r.handoffRepo, (*handoffrepo.Repository).Close),
+		desktop.Owned(r.fresh, (*fresh.Session).Close),
+		desktop.Owned(r.profile, (*QualifiedProfile).Close),
+	)
 }
 
-func (r *NativeRuntime) closeResources() error {
+// freezeForRetirement joins and freezes every owner of this runtime, in the one
+// order retirement and a fresh-session close share, and returns Chat's clean
+// retirement. The order spans Task, Computer and Chat, so it stays with the
+// runtime lifetime. The first failed step ends it.
+func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.CleanRetirement, error) {
+	// Task's original selected read/client and every read handler must be
+	// joined before Chat retirement can snapshot or publish any receipt.
+	if err := r.closeCodexRead(); err != nil {
+		return nil, err
+	}
+	// Join all original publication/admission IO, then permanently close that
+	// existing owner before any retirement snapshot. Later negative withdrawal
+	// for the Settings pump remains possible, never publication.
+	if err := r.ingress.freezeForRetirement(ctx); err != nil {
+		return nil, err
+	}
+	// Close the reader before any retirement IO. This releases its gate before
+	// Capture takes the handoff gate; no reverse lock ordering.
 	r.historyAuthority.Close()
-	if r.cancel != nil {
-		r.cancel()
+	if _, err := r.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{}); err != nil {
+		return nil, err
 	}
-	var failures []error
-	// Close admission under the ledger lock before joining native and terminal work.
-	if r.mutations != nil {
-		_, _ = r.mutations.selftest.CloseStageAdmission(context.Background(), selftestsvc.CloseStageAdmissionCommand{})
-		_, _ = r.mutations.selftest.StopParent(context.Background(), selftestsvc.StopParentCommand{})
+	if err := r.connector.drainProcessesForRetirement(ctx); err != nil {
+		return nil, err
 	}
-	if r.stageOwner != nil {
-		failures = append(failures, r.stageOwner.Close())
+	if err := r.mutations.freezeForRetirement(); err != nil {
+		return nil, err
 	}
-	if r.mutations != nil {
-		_, _ = r.mutations.selftest.WaitStage(context.Background(), selftestsvc.WaitStageCommand{})
-		_, _ = r.mutations.selftest.WaitParent(context.Background(), selftestsvc.WaitParentCommand{})
-		_, err := r.mutations.selftest.CloseCustody(context.Background(), selftestsvc.CloseCustodyCommand{})
-		failures = append(failures, err)
+	if err := r.chat.FreezeAdmissions(ctx); err != nil {
+		return nil, err
 	}
-	failures = append(failures, r.closeCodexRead())
-	if r.ingress != nil {
-		_, err := r.ingress.root.Withdraw(context.Background(), publication.WithdrawCommand{})
-		failures = append(failures, err)
+	origin, err := r.chat.Retire(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if r.connector != nil {
-		failures = append(failures, r.connector.Shutdown())
+	if err := r.browser.QuiescePolling(); err != nil {
+		return nil, err
 	}
-	if r.mutations != nil {
-		_, _ = r.mutations.selftest.JoinCollectors(context.Background(), selftestsvc.JoinCollectorsCommand{})
+	quiesceSettings := desktop.Owned(r.settingsStore, (*settingsdesktop.Exchange).QuiescePolling)
+	if err := quiesceSettings(); err != nil {
+		return nil, err
 	}
-	if r.chat != nil {
-		failures = append(failures, r.chat.FreezeAdmissions(context.Background()))
-	}
-	if r.results != nil {
-		failures = append(failures, r.results.Close())
-	}
-	if r.journal != nil {
-		failures = append(failures, r.journal.Close())
-	}
-	if r.store != nil {
-		failures = append(failures, r.store.Close())
-	}
-	if r.mutationStore != nil {
-		failures = append(failures, r.mutationStore.Close())
-	}
-	if r.retirement != nil {
-		failures = append(failures, r.retirement.repo.Close())
-	}
-	if r.fresh != nil {
-		failures = append(failures, r.fresh.Close())
-	}
-	if r.profile != nil {
-		failures = append(failures, r.profile.Close())
-	}
-	return errors.Join(failures...)
+	return origin, nil
+}
+
+// drainSession is the same sequence for a fresh session, which publishes no
+// receipt of its retirement.
+func (r *NativeRuntime) drainSession(ctx context.Context) error {
+	_, err := r.freezeForRetirement(ctx)
+	return err
+}
+
+func (r *NativeRuntime) retirementMethods() map[string]desktop.Method {
+	return retirementdesktop.Methods(r.retirement)
+}
+
+func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
+	return sessiondesktop.Methods(r.session, r.historicalProcessUnknown)
 }
 
 func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
-	if r == nil || r.closed.Load() || r.ingress == nil || r.browser == nil || r.conversations == nil || r.chatComputer == nil {
+	if r == nil || r.lifetime.Closed() {
 		return nil, errors.New("native_runtime_unavailable")
 	}
 	// Every set is conflict-checked against every other, history and the retired
@@ -355,9 +372,6 @@ func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}
-	if r.fresh == nil {
-		return merged, nil
-	}
-	admitted := func() bool { return !r.closed.Load() && r.fresh.Verify() == nil }
-	return desktop.Guard(merged, admitted, sessiondesktop.Unconfirmed), nil
+	admitted := sessiondesktop.Admitted(r.lifetime.Closed, r.fresh)
+	return desktop.GuardWhen(r.fresh != nil, merged, admitted, sessiondesktop.Unconfirmed), nil
 }

@@ -169,10 +169,11 @@ func TestNativeSettingsMutationUnknownBlocksRetirement(t *testing.T) {
 			_, runtime := retirementStorageFixture(t, true)
 			runtime.mutations.fixture().Put("uncertain", &settingsMutationOperation{Pending: stage == "pending", Settled: false})
 			out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-uncertain"})
-			if out.Status != "unknown" || runtime.retirement.publication != nil {
-				t.Fatal("uncertain mutation licensed successor", out)
+			ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "handoff-uncertain", ReceiptDigest: strings.Repeat("a", 64)})
+			if out.Status != "unknown" || ack.Status != "refused" {
+				t.Fatal("uncertain mutation licensed successor", out, ack)
 			}
-			head, err := runtime.retirement.repo.Load(context.Background())
+			head, err := runtime.handoffRepo.Load(context.Background())
 			if err != nil || head.Record != nil {
 				t.Fatal("retirement publication preceded mutation gate", err)
 			}

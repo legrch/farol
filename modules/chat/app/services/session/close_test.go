@@ -14,12 +14,12 @@ func (g *gate) Unlock() { g.locked = false }
 
 // lifetime records the order of one close; claims fail at the listed checks.
 type lifetime struct {
-	gate      gate
-	attempted bool
-	steps     []string
-	lost      int
-	drain     error
-	checks    int
+	gate   gate
+	built  *Service
+	steps  []string
+	lost   int
+	drain  error
+	checks int
 }
 
 func (l *lifetime) Verify() error {
@@ -32,22 +32,26 @@ func (l *lifetime) Verify() error {
 }
 
 func (l *lifetime) record(step string) {
-	if !l.attempted || !l.gate.locked {
+	if !l.built.attempted || !l.gate.locked {
 		step += " unclaimed"
 	}
 	l.steps = append(l.steps, step)
 }
 
+// service is the one service of this lifetime, as composition builds it.
 func (l *lifetime) service() *Service {
-	return New(Dependencies{Gate: &l.gate, Attempted: &l.attempted, Claim: l, Drain: func(context.Context) error {
-		l.record("drain")
-		return l.drain
-	}})
+	if l.built == nil {
+		l.built = New(Dependencies{Gate: &l.gate, Claim: l, Drain: func(context.Context) error {
+			l.record("drain")
+			return l.drain
+		}})
+	}
+	return l.built
 }
 
 func TestCloseDrainsBetweenTwoClaimChecksOnce(t *testing.T) {
 	l := &lifetime{}
-	if out, err := l.service().Close(context.Background(), CloseCommand{Malformed: true}); out != nil || err != Refused || l.attempted || l.steps != nil {
+	if out, err := l.service().Close(context.Background(), CloseCommand{Malformed: true}); out != nil || err != Refused || l.service().attempted || l.steps != nil {
 		t.Fatal("malformed close claimed or acted", out, err, l.steps)
 	}
 	if out, err := l.service().Close(context.Background(), CloseCommand{}); out == nil || err != nil {

@@ -703,7 +703,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s.root.guard.mu.Unlock()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
-	runtime := &NativeRuntime{ingress: s.root, connector: s, cancel: s.Cancel}
+	runtime := &NativeRuntime{ingress: s.root, connector: s}
 	done := make(chan error, 1)
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing
