@@ -15,7 +15,7 @@ For current source ownership, follow [Go authority](../../../../modules/computer
 [published workspace contracts](../../../../modules/computer/contracts/workspace/),
 [native filesystem guards](../../../../modules/computer/infra/filesystem/), the
 [durable authority owner](../../../../modules/computer/infra/repos/access/), and
-[trusted operation composition](../../../../boot/computer.go).
+[trusted operation composition](../../../../boot/container/computer.go).
 
 Current [file-policy meanings](../../../../modules/computer/domain/authority/policy.go) distinguish
 trusted root-scoped `approved-roots-v1` from legacy protected-file policy.

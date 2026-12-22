@@ -179,7 +179,7 @@ qualifies normal Electron execution, installation or a live provider.
   the separate React presentation replacement is outside this checkpoint.
 
 The current source connects [the Electron Go host](../../apps/desktop/core/host.ts)
-to [native Go composition](../../boot/boot.go). Trusted authority publication
+to [native Go composition](../../boot/container/serve.go). Trusted authority publication
 and Chat admission precede Computer catalogue/bootstrap/read. The native Chat
 owner now composes its browser exchange, bounded in-memory result retention and
 typed conversation API. Controlled-peer tests through the normal Go CLI prove

@@ -184,7 +184,7 @@ existing configuration owner and generation transition in
 [`configuration/product.ts`](../apps/desktop/configuration/product.ts).
 The Computer filesystem adapter selects matching legacy or root-scoped read and
 mutation owners in [`policy.go`](../modules/computer/infra/filesystem/policy.go),
-assembled by [`boot.go`](../boot/boot.go). The selected policy
+assembled by [`serve.go`](../boot/container/serve.go). The selected policy
 is carried by trusted Computer authority; it is not accepted from an MCP request.
 Existing admitted operations retain their captured policy, and a mode change is
 not a retrospective grant or retry permit. These source changes wire File API
