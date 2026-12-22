@@ -130,19 +130,27 @@ func TestAdmitExpiresATurnWhoseAlarmIsAlreadyDue(t *testing.T) {
 	}
 }
 
-// A turn that ended while its alarm was being armed keeps none.
+// A turn that ended while its alarm was being armed keeps none, whether it was
+// forgotten or, already begun, is still held for its page.
 func TestAdmitKeepsNoAlarmOfATurnThatEndedMeanwhile(t *testing.T) {
-	w := newWorld(t)
-	got := w.receive("t", "a")
-	w.at["clock.after"] = func() {
-		if lost, _ := w.service.Lost(ctx, LostCommand{got.Turn, got.Round}); !lost.Ended {
-			t.Error("not published before the alarm")
+	for _, begun := range []bool{false, true} {
+		w := newWorld(t)
+		got := w.receive("t", "a")
+		w.at["clock.after"] = func() {
+			if begun {
+				if _, err := w.service.Begin(ctx, BeginCommand{got.Turn}); err != nil {
+					t.Error("not published before the alarm", err)
+				}
+			}
+			if lost, _ := w.service.Lost(ctx, LostCommand{got.Turn, got.Round}); !lost.Ended {
+				t.Error("not published before the alarm")
+			}
 		}
-	}
-	if _, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent}); err != nil {
-		t.Fatal(err)
-	}
-	if w.clock.armed() != 0 || w.service.running != 0 || len(w.service.turns) != 0 {
-		t.Fatal(w.clock.armed(), w.service.running)
+		if _, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent}); err != nil {
+			t.Fatal(begun, err)
+		}
+		if w.clock.armed() != 0 || w.service.running != 0 || (len(w.service.turns) != 0) != begun {
+			t.Fatal(begun, w.clock.armed(), w.service.running, len(w.service.turns))
+		}
 	}
 }
