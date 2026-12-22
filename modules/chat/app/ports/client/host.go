@@ -1,10 +1,6 @@
 package client
 
-import (
-	"context"
-
-	"github.com/legrch/farol/modules/chat/domain/turn"
-)
+import "github.com/legrch/farol/modules/chat/domain/turn"
 
 // Host is the side of Route B that serves the Codex host, for what the owner of
 // the turns decides without being asked. It must not call back into that owner
@@ -14,7 +10,4 @@ type Host interface {
 	// if the host still listens, fails with the code, and the pending call, if
 	// there is one, is rejected.
 	Ended(turn.Ending)
-	// Acknowledge: the context delivered with the turn reached its
-	// conversation.
-	Acknowledge(ctx context.Context, id turn.ID)
 }

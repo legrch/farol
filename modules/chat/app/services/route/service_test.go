@@ -339,13 +339,11 @@ func (p *page) held() (arrived chan uint64, answer chan turn.Stop) {
 }
 
 type host struct {
-	w     *world
-	mu    sync.Mutex
-	ends  []turn.Ending
-	acked []turn.ID
-	// told and ack run for each ending and acknowledgement.
+	w    *world
+	mu   sync.Mutex
+	ends []turn.Ending
+	// told runs for each ending.
 	told func(turn.Ending)
-	ack  func(turn.ID)
 }
 
 func (h *host) Ended(ending turn.Ending) {
@@ -356,17 +354,6 @@ func (h *host) Ended(ending turn.Ending) {
 	h.mu.Unlock()
 	if told != nil {
 		told(ending)
-	}
-}
-
-func (h *host) Acknowledge(_ context.Context, id turn.ID) {
-	h.w.probe("host.ack")
-	h.mu.Lock()
-	h.acked = append(h.acked, id)
-	ack := h.ack
-	h.mu.Unlock()
-	if ack != nil {
-		ack(id)
 	}
 }
 

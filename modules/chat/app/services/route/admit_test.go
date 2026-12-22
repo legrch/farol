@@ -122,7 +122,7 @@ func TestAdmitExpiresATurnWhoseAlarmIsAlreadyDue(t *testing.T) {
 		if _, err := w.service.Admit(ctx, AdmitCommand{got.Turn, intent}); err != nil {
 			t.Fatal(name, err)
 		}
-		want := []turn.Ending{{Turn: got.Turn, Code: turn.TurnExpired, Release: true}}
+		want := []turn.Ending{{Turn: got.Turn, Round: got.Round, Code: turn.TurnExpired, Release: true}}
 		if !slices.Equal(w.host.endings(), want) || w.active() != 0 || w.records.has(keyOf("t", "a")) ||
 			w.clock.armed() != 0 || len(w.service.turns) != 0 || w.service.running != 0 {
 			t.Fatal(name, w.host.endings(), w.active(), w.clock.armed(), w.service.running)

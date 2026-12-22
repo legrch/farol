@@ -16,7 +16,8 @@ func TestEndFreesTheSlotAndLeavesThePageItsThread(t *testing.T) {
 		route, id, _ := runningTurn(t, "t", "a")
 		route, call := called(t, route, id, first16)
 		next, ending := end(route, id)
-		if ending != (Ending{Turn: id, Code: code, Call: call.ID}) || next.Active() != 0 || !next.Held("t") {
+		want := Ending{Turn: id, Round: route.turns[id].round, Code: code, Call: call.ID}
+		if ending != want || next.Active() != 0 || !next.Held("t") {
 			t.Fatal(ending)
 		}
 		if _, again := next.Lost(id, route.turns[id].round); again != (Ending{}) {
@@ -53,7 +54,8 @@ func TestOnlyTheOpenResponseCanBeLost(t *testing.T) {
 	if _, ending := route.Lost(id, 0); ending != (Ending{}) {
 		t.Fatal(ending)
 	}
-	if _, ending := route.Lost(id, reply.Round); ending.Code != HostLost {
+	// The ending names the continuation's response, not the first one.
+	if _, ending := route.Lost(id, reply.Round); ending.Code != HostLost || ending.Round != reply.Round {
 		t.Fatal(ending)
 	}
 }
