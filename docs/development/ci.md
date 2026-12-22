@@ -78,6 +78,9 @@ behaves differently on APFS. The full Mac core is therefore `task ci`, which
 contains the whole `task test:core`: the unstable build runs it daily when `main`
 has changed (see below), and every tag or prepare run of the release workflow
 runs it. A failure of an earlier `task ci` step stops it before the core gate.
+The delivery policy pins the step that starts `task ci` in both workflows and
+expands `ci` as Task runs it on macOS down to the `check-core.mjs` command, so a
+platform limit, a condition or an ignored failure on the way is refused.
 
 One macOS runner is used per pull request. The Darwin core gate stays in
 `native` because it reuses the Go build cache that the native selection warms

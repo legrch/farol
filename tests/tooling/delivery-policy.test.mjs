@@ -396,6 +396,113 @@ describe("dry unstable build workflow", () => {
   });
 });
 
+describe("full Mac core gate of the tagged and daily builds", () => {
+  const source = "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py --";
+  const reference = (tf) =>
+    tf.tasks.ci.cmds.findIndex((cmd) => cmd.task === "test:core");
+  const gateStep = (job) =>
+    job.steps.find((step) => /^task ci$/mu.test(step.run ?? ""));
+
+  it("is executed by `task ci` on macOS", () => {
+    expect(taskCommands(taskfile, "ci", "darwin")).toContain(
+      `${source} node tooling/check-core.mjs`,
+    );
+  });
+
+  it.each([
+    ["ci without macOS", (tf) => (tf.tasks.ci.platforms = ["linux"])],
+    [
+      "the core gate without macOS",
+      (tf) => (tf.tasks["test:core"].platforms = ["linux"]),
+    ],
+    [
+      "the core gate for another Mac only",
+      (tf) => (tf.tasks["test:core"].platforms = ["darwin/amd64"]),
+    ],
+    ["status on ci", (tf) => (tf.tasks.ci.status = ["true"])],
+    [
+      "status on the core gate",
+      (tf) => (tf.tasks["test:core"].status = ["true"]),
+    ],
+    ["preconditions on ci", (tf) => (tf.tasks.ci.preconditions = ["false"])],
+    ["if on the core gate", (tf) => (tf.tasks["test:core"].if = "false")],
+    [
+      "ignore_error on the core gate",
+      (tf) => (tf.tasks["test:core"].ignore_error = true),
+    ],
+    [
+      "ignore_error on the reference",
+      (tf) => (tf.tasks.ci.cmds[reference(tf)].ignore_error = true),
+    ],
+    [
+      "if on the reference",
+      (tf) => (tf.tasks.ci.cmds[reference(tf)].if = "false"),
+    ],
+    [
+      "platforms on the reference",
+      (tf) => (tf.tasks.ci.cmds[reference(tf)].platforms = ["linux"]),
+    ],
+    [
+      "the Darwin selection instead",
+      (tf) => (tf.tasks.ci.cmds[reference(tf)].task = "test:core:native"),
+    ],
+    ["no core gate", (tf) => tf.tasks.ci.cmds.splice(reference(tf), 1)],
+    [
+      "a command that hides failure",
+      (tf) => (tf.tasks["test:core"].cmds[0] += " || true"),
+    ],
+    ["a Taskfile environment", (tf) => (tf.env = { GOFLAGS: "-run=NONE" })],
+  ])("refuses %s", (_name, mutate) => {
+    const tf = structuredClone(taskfile);
+    mutate(tf);
+    expect(() => assertUnstablePolicy(unstable, tf)).toThrow(/Taskfile|ci /u);
+    expect(() =>
+      assertDeliveryPolicy(policy, pr, release, setup, tf),
+    ).toThrow();
+  });
+
+  it.each([
+    ["a condition on the step", (_w, job) => (gateStep(job).if = "false")],
+    [
+      "continue-on-error on the step",
+      (_w, job) => (gateStep(job)["continue-on-error"] = true),
+    ],
+    ["a shell on the step", (_w, job) => (gateStep(job).shell = "bash {0}")],
+    [
+      "an environment on the step",
+      (_w, job) => (gateStep(job).env = { PATH: "/tmp" }),
+    ],
+    [
+      "an ignored result",
+      (_w, job) => {
+        const step = gateStep(job);
+        step.run = step.run.replace("task ci", "task ci\ntrue || task ci");
+      },
+    ],
+    [
+      "continue-on-error on the job",
+      (_w, job) => (job["continue-on-error"] = true),
+    ],
+    [
+      "another environment on the job",
+      (_w, job) => (job.env = { ...job.env, PATH: "/tmp" }),
+    ],
+    [
+      "workflow defaults",
+      (workflow) => (workflow.defaults = { run: { shell: "bash {0}" } }),
+    ],
+  ])("refuses %s", (_name, mutate) => {
+    const u = structuredClone(unstable),
+      r = structuredClone(release);
+    mutate(u, u.jobs.build);
+    mutate(r, r.jobs.build);
+    expect(() => assertUnstablePolicy(u)).toThrow(/full gate/u);
+    expect(() => assertDeliveryPolicy(policy, pr, r, setup)).toThrow(
+      /full gate/u,
+    );
+  });
+});
+
 // The reviewed command list of the single-job graph that this split replaced:
 // `checks`, `portable` (= `task ci:cloud` expanded through Taskfile.yml) and
 // `native`, each with the platform it runs on. The split may move a command
@@ -584,14 +691,6 @@ describe("parallel pull request graph", () => {
       "narrow the full core gate to the Darwin selection",
       (_p, tf) => {
         tf.tasks["test:core"].cmds = tf.tasks["test:core:native"].cmds;
-      },
-    ],
-    [
-      "drop the full core from task ci",
-      (_p, tf) => {
-        tf.tasks.ci.cmds = tf.tasks.ci.cmds.filter(
-          (cmd) => cmd.task !== "test:core",
-        );
       },
     ],
     [
