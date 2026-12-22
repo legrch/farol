@@ -117,13 +117,49 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	if unix.Flock(int(s.held[0].Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
 		return fail()
 	}
+	claims := ownerClaims()
+	examine := func(present int) error {
+		// A partial legacy owner cannot be interpreted as an unused resource.
+		if present != 0 && present != len(claims) {
+			return errUnexplainedEntry
+		}
+		// A root no legacy owner used may hold only this claim and earlier
+		// sessions.
+		return list(ctx, int(s.held[0].Fd()), func(name string) error {
+			if present == 0 && name != "fresh-session.claim" && !(len(name) == 70 && name[:6] == "fresh-") {
+				return errUnexplainedEntry
+			}
+			return nil
+		})
+	}
+	// A refusal must not create the session claim: in a root without legacy
+	// claims it would refuse every ordinary owner from then on. A claim already
+	// there is left to the checks below.
+	var existing unix.Stat_t
+	switch e := unix.Fstatat(int(s.held[0].Fd()), "fresh-session.claim", &existing, unix.AT_SYMLINK_NOFOLLOW); {
+	case errors.Is(e, unix.ENOENT):
+		present := 0
+		for _, name := range claims {
+			var claim unix.Stat_t
+			e := unix.Fstatat(int(s.held[0].Fd()), name, &claim, unix.AT_SYMLINK_NOFOLLOW)
+			if e == nil {
+				present++
+			} else if !errors.Is(e, unix.ENOENT) {
+				return fail()
+			}
+		}
+		if examine(present) != nil {
+			return fail()
+		}
+	case e != nil:
+		return fail()
+	}
 	if hold(filepath.Join(original.Path, "fresh-session.claim"), true, false) != nil {
 		return fail()
 	}
 	if s.held[len(s.held)-1].Sync() != nil {
 		return fail()
 	}
-	claims := ownerClaims()
 	present := 0
 	for _, name := range claims {
 		p := filepath.Join(original.Path, name)
@@ -141,18 +177,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		}
 		present++
 	}
-	// A partial legacy owner cannot be interpreted as an unused resource.
-	if present != 0 && present != len(claims) {
-		return fail()
-	}
-	// A root no legacy owner used may hold only this claim and earlier sessions.
-	unused := present == 0
-	if list(ctx, int(s.held[0].Fd()), func(name string) error {
-		if unused && name != "fresh-session.claim" && !(len(name) == 70 && name[:6] == "fresh-") {
-			return errUnexplainedEntry
-		}
-		return nil
-	}) != nil {
+	if examine(present) != nil {
 		return fail()
 	}
 	if ctx.Err() != nil || s.Verify() != nil {

@@ -161,7 +161,8 @@ Historical UNKNOWN stays UNKNOWN. Every native request rechecks retained claims.
 A claim file cannot exclude an owner that has not created it yet, so the Chat root
 directory itself carries a non-blocking `flock`. It adds no file, name or format.
 A fresh session takes it exclusive after checking the directory's identity and
-before it creates `fresh-session.claim`. The ordinary handoff and lifecycle
+before it creates `fresh-session.claim`; a partial legacy owner or an unexplained
+entry is refused before a missing claim is created. The ordinary handoff and lifecycle
 writers and a result owner in `create` mode take it shared before their first
 create, so the three owners of one process coexist and the existing claims still
 decide between two ordinary processes. A held lock is that owner's existing

@@ -393,3 +393,29 @@ func TestAcquireHoldsTheRootExclusivelyUntilClose(t *testing.T) {
 		t.Fatal("closed session still holds the root", err)
 	}
 }
+
+// A refusal must not leave the session claim behind: in a root without legacy
+// claims that claim alone would refuse every ordinary owner from then on.
+func TestAcquireRefusesBeforeCreatingItsClaim(t *testing.T) {
+	for name, tc := range map[string]struct {
+		legacy []string
+		file   string
+	}{
+		"unrelated file": {file: "journal"},
+		"partial claims": {legacy: []string{"chat-handoff.claim"}},
+		"results claim":  {legacy: []string{filepath.Join("chat-results", "chat-results.claim")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := claimRoot(t, tc.legacy...)
+			if tc.file != "" {
+				if err := os.WriteFile(filepath.Join(root.Path, tc.file), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			acquireRefused(t, root, "generation")
+			if _, err := os.Lstat(filepath.Join(root.Path, "fresh-session.claim")); !os.IsNotExist(err) {
+				t.Fatal("refused session created its claim", err)
+			}
+		})
+	}
+}

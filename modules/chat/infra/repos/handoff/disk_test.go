@@ -1349,6 +1349,21 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 			t.Fatal("refused fresh session changed the root", before, after)
 		}
 	})
+	t.Run("session refused for an unrelated file", func(t *testing.T) {
+		root, path := setup(t)
+		if err := os.WriteFile(filepath.Join(path, "unrelated"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		before := rootEntries(t, path)
+		s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+		if s != nil || err == nil {
+			t.Fatal("fresh session admitted", err)
+		}
+		if after := rootEntries(t, path); !slices.Equal(before, after) {
+			t.Fatal("refused fresh session changed the root", before, after)
+		}
+		openRepo(t, root)
+	})
 	t.Run("fresh session before its claim", func(t *testing.T) {
 		_, path := setup(t)
 		release, ok := rootLock(t, path, unix.LOCK_EX)
