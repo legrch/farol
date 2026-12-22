@@ -61,10 +61,10 @@ the [workflow](infra/workflow.md) captured over turns it already selected.
 
 ## Live task file and promotion lease
 
-The Go owner of the live tasks (the ChatGPT tabs, `domain/registry`) has its
-file and its lease, and nothing opens them yet: no service, wire method or boot
-wiring. `apps/desktop/task/store.ts` and `apps/desktop/update/lease.ts` still do
-all the work of the shipping app.
+The Go owner of the live tasks (the ChatGPT tabs, `domain/registry`) is composed
+and served as `task.registry.*`, and the desktop app does not call any of these
+methods yet: `apps/desktop/task/store.ts` and `apps/desktop/update/lease.ts`
+still do all the work of the shipping app.
 
 `app/ports/repo.Registry` is implemented by `infra/repos/registry` over an
 explicit absolute directory. It reads and writes the store's `live-tasks.json`:
@@ -78,9 +78,10 @@ One difference remains: the domain's address rule is looser than the URL parser
 the store uses. Go takes what IDNA refuses in a non-ASCII or `xn--` host, a
 non-ASCII host that ends in a number and is no IPv4 address, and whatever follows
 a scheme other than `http`, `https`, `ws`, `wss` and `ftp`, `file` included. The
-rule therefore does not stand in for that parser: the later wire adapter must
-pass only addresses that the browser parser accepted, or the TypeScript readers
-may be unable to read the file.
+rule therefore does not stand in for that parser: the caller of
+`task.registry.observe` must pass only addresses that the browser parser
+accepted, as the schema says, or the TypeScript readers may be unable to read the
+file.
 
 A save checks the target, writes and syncs `.live-tasks.json.<uuid>.tmp`,
 verifies the caller's lease hold if one was given, renames and syncs the
@@ -106,6 +107,72 @@ TypeScript lease run from source; it needs macOS and Node 24 and skips
 otherwise. The hosted `native` job runs it through `task test:core`; the Linux
 `portable_core` job skips it. Both packages build for macOS and Linux and answer
 unavailable elsewhere.
+
+## Live task service and its desktop methods
+
+`app/services/registry` is the one owner of the live tasks of a run. It holds the
+committed state in memory and takes one change at a time: the domain gives the
+next state, the repository saves it, and only then is it what the service holds
+and answers. A change that leaves the file as it is saves nothing. The adapter is
+`desktop/registry`; none of its methods is concurrent, so answers leave in the
+order of their revisions.
+
+The host names the state directory with the launch flag
+`--state-directory <absolute clean path>`, the one directory that holds
+`live-tasks/` and `promotion.lease`. It is given once or not at all, and only
+with a profile root. Constructing the service touches nothing. Only
+`task.registry.open` reads the file and may create a directory; a stored
+`running` task becomes `outcome_unknown` and is saved before it is answered. A
+second open answers the current state. Without the flag open is unavailable, and
+every other method is refused until an open succeeded.
+
+| Method      | Lease | After drain | Answer                             |
+| ----------- | ----- | ----------- | ---------------------------------- |
+| `open`      | no    | yes         | the whole state                    |
+| `read`      | no    | yes         | the whole state                    |
+| `admit`     | yes   | refused     | revision and the new task          |
+| `begin`     | yes   | refused     | revision and the task              |
+| `launch`    | no    | refused     | revision and the task              |
+| `settle`    | no    | yes         | revision and the task              |
+| `cancel`    | no    | yes         | revision and a ticket, no write    |
+| `cancelled` | no    | yes         | revision and the task              |
+| `observe`   | \*    | \*          | revision and the task              |
+| `edit`      | no    | refused     | revision and the task              |
+| `close`     | no    | refused     | revision                           |
+| `drain`     | no    | yes         | revision and what is still running |
+
+\* `observe` with `agentStart` is new work: it holds the lease and a drained
+service refuses it. Its other facts take no lease and are still recorded.
+
+A change answer carries only the changed task. A pin can reorder the list, which
+`read` shows. The epoch is Chat's: the service compares and stores it. A ticket
+names one `cancel`, is bound to the task, its admission and the epoch, is replaced
+by the next one, is used up by the result it wrote and dies with the process.
+`drain` is not reversible in the process; it answers once the running save has
+ended.
+
+A save that was not made changes nothing and may be repeated. When its outcome is
+unknown the file is read once: the new state is a save, the old one is not, and
+anything else fences the service, which then refuses every change until a restart
+and still answers `read`. A lease release that fails after a save is only logged.
+
+| Code                               | Meaning                                                    |
+| ---------------------------------- | ---------------------------------------------------------- |
+| `TASK_STATE_UNAVAILABLE`           | not open, fenced, not saved, or (as `unavailable`) no open |
+| `TASK_STATE_UNCONFIRMED`           | status `unknown`: the change may be stored; now fenced     |
+| `TASK_ROUTE_UNAVAILABLE`           | an update holds the lease; `admit`: the identity is taken  |
+| `TASK_OPERATION_IN_PROGRESS`       | the service is drained                                     |
+| `TASK_CAPACITY_REACHED`            | five tasks are live                                        |
+| `TASK_IDENTITY_INVALID`            | `admit`: the host thread's identity is not usable          |
+| `TASK_TURN_STALE`                  | the epoch or ticket belongs to a replaced turn             |
+| `TASK_NOT_FOUND`                   | no such task                                               |
+| `TASK_NOT_RUNNING`                 | nothing to cancel                                          |
+| `TASK_COMMAND_INVALID`             | a value the domain does not take                           |
+| `AGENT_ALREADY_RUNNING`            | the task has a running Agent                               |
+| `AGENT_ASSIGNMENT_OUTCOME_UNKNOWN` | an earlier Agent assignment is unresolved                  |
+
+A string that holds half of a surrogate pair, which the file allows and no frame
+does, is answered with U+FFFD in its place.
 
 ## Identity and effects
 
