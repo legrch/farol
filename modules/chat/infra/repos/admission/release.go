@@ -1,0 +1,44 @@
+//go:build darwin || linux
+
+package admission
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/pkg/kernel/domain/digest"
+	"golang.org/x/sys/unix"
+)
+
+// Release removes the record of a turn. An absent record is released too, once
+// the directory is synced, so that an earlier removal whose sync failed is not
+// taken for a durable one without it.
+func (r *Repository) Release(ctx context.Context, keySHA256 string) repo.TurnRelease {
+	if !digest.Valid(keySHA256) || ctx.Err() != nil {
+		return repo.ReleaseUnavailable
+	}
+	records, err := r.directory()
+	if errors.Is(err, unix.ENOENT) {
+		return repo.TurnReleased
+	}
+	if err != nil {
+		return repo.ReleaseUnavailable
+	}
+	defer records.file.Close()
+	if !records.current() {
+		return repo.ReleaseUnavailable
+	}
+	name := keySHA256 + suffix
+	err = r.system.unlinkat(records.descriptor(), name, 0)
+	if err != nil && !errors.Is(err, unix.ENOENT) {
+		if records.absent(name) {
+			return repo.ReleaseUnknown
+		}
+		return repo.ReleaseUnavailable
+	}
+	if r.system.sync(records.file) != nil || !records.current() {
+		return repo.ReleaseUnknown
+	}
+	return repo.TurnReleased
+}
