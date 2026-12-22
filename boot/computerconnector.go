@@ -119,14 +119,6 @@ func (s *computerConnector) HoldPublication(fn func() error) error {
 	return connectordesktop.Gate{Publications: s.root.root}.HoldPublication(fn)
 }
 
-// Shutdown of a runtime without a connector has nothing to settle.
-func (s *computerConnector) Shutdown() error {
-	if s == nil {
-		return nil
-	}
-	return s.Connector.Shutdown()
-}
-
 // drainProcessesForRetirement drains the connector process operations for a
 // native retirement; temporary until P10, when retirement wires the process
 // service itself.
