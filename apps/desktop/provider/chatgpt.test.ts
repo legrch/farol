@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -134,6 +135,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
   afterEach(async () => {
     await runtime?.close();
     runtime = null;
+    vi.restoreAllMocks();
   });
 
   it("retains coalesced SSE frames between sequential expectations", async () => {
@@ -1362,6 +1364,130 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       Array<number>(10).fill(200),
     );
     expect(runtime.diagnostics().activeTurns).toBe(10);
+  });
+
+  const refusedRun: CodexChatGptConversation = {
+    run: async () => ({
+      state: "failed_before_submit",
+      code: "CHATGPT_SUBMIT_UNAVAILABLE",
+      outputText: "",
+      observedProvider: null,
+      observedModel: null,
+      observedMode: null,
+    }),
+  };
+  const postTurn = (provider: CodexChatGptProviderRuntime, body: unknown) =>
+    fetch(`${provider.baseUrl}/v1/responses`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer route-b-test-token",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+
+  it("releases the record and starts no run for a host that left before its response opened", async () => {
+    const release = vi.fn(async () => undefined);
+    const run = vi.fn(refusedRun.run);
+    runtime = await startCodexChatGptProvider({
+      model: "legacy-route/mind",
+      token: "route-b-test-token",
+      conversation: { run },
+      turns: { admit: async () => "admitted", release },
+    });
+    vi.spyOn(ServerResponse.prototype, "writeHead").mockImplementationOnce(
+      function (this: ServerResponse) {
+        this.destroy();
+        return this;
+      },
+    );
+    await expect(postTurn(runtime, requestBody())).rejects.toThrow();
+    await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+    expect(run).not.toHaveBeenCalled();
+    expect(runtime.diagnostics().activeTurns).toBe(0);
+  });
+
+  it("removes the record before the host hears that nothing was submitted", async () => {
+    let finish!: () => void;
+    const released = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const release = vi.fn(() => released);
+    runtime = await startCodexChatGptProvider({
+      model: "legacy-route/mind",
+      token: "route-b-test-token",
+      conversation: refusedRun,
+      turns: { admit: async () => "admitted", release },
+    });
+    let heard = false;
+    const body = postTurn(runtime, requestBody())
+      .then((response) => response.text())
+      .then((text) => {
+        heard = true;
+        return text;
+      });
+    await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+    for (let trip = 0; trip < 3; trip += 1) {
+      await (
+        await fetch(`${runtime.baseUrl}/v1/models`, {
+          headers: { authorization: "Bearer route-b-test-token" },
+        })
+      ).text();
+    }
+    expect(heard).toBe(false);
+    finish();
+    expect(await body).toContain("CHATGPT_SUBMIT_UNAVAILABLE");
+  });
+
+  it("tells the host the refusal when the record cannot be removed, and keeps refusing the repeat", async () => {
+    const admitted = memoryJournal();
+    runtime = await startCodexChatGptProvider({
+      model: "legacy-route/mind",
+      token: "route-b-test-token",
+      conversation: refusedRun,
+      turns: {
+        admit: admitted.admit,
+        release: async () => {
+          throw new Error("DISK_FAILED");
+        },
+      },
+    });
+    const first = await (await postTurn(runtime, requestBody())).text();
+    expect(first).toContain("CHATGPT_SUBMIT_UNAVAILABLE");
+    const repeat = await postTurn(runtime, requestBody());
+    expect(repeat.status).toBe(409);
+    await expect(repeat.json()).resolves.toEqual({
+      error: { code: "FAROL_TURN_ALREADY_SUBMITTED" },
+    });
+  });
+
+  it("refuses a second tool call with the state code before looking at what it asks", async () => {
+    let second: Promise<unknown> | null = null;
+    runtime = await startCodexChatGptProvider({
+      model: "legacy-route/mind",
+      token: "route-b-test-token",
+      turns: memoryJournal(),
+      conversation: {
+        run: async (_input, observer) => {
+          const first = observer.onToolCall({
+            name: "exec_command",
+            arguments: { cmd: "one" },
+          });
+          second = observer
+            .onToolCall({ name: "no_such_tool", arguments: {} })
+            .then(
+              () => "issued",
+              (error: Error) => error.message,
+            );
+          await first.catch(() => undefined);
+          return await new Promise(() => undefined);
+        },
+      },
+    });
+    const response = await postTurn(runtime, toolRequestBody());
+    expect(await response.text()).toContain("function_call");
+    await expect(second).resolves.toBe("FAROL_TOOL_CALL_STATE_INVALID");
+    expect(runtime.diagnostics().toolCalls).toBe(1);
   });
 
   it("refuses unauthenticated and unsupported-model requests before dispatch", async () => {
