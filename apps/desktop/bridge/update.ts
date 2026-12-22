@@ -490,7 +490,10 @@ export class UpdateDriver {
     return this.write<AutomaticUpdatePreferenceResult>(
       "automatic",
       { enabled, ...(scope ? { scope } : {}) },
-      "UPDATE_AUTOMATIC_PREFERENCE",
+      {
+        unavailable: "UPDATE_AUTOMATIC_PREFERENCE_UNAVAILABLE",
+        unknown: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+      },
       () => this.automatic,
     );
   }
@@ -509,7 +512,10 @@ export class UpdateDriver {
     return this.write<InstallOnQuitPreferenceResult>(
       "onquit",
       { enabled },
-      "UPDATE_QUIT_PREFERENCE",
+      {
+        unavailable: "UPDATE_QUIT_PREFERENCE_UNAVAILABLE",
+        unknown: "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
+      },
       () => this.onQuit,
     );
   }
@@ -646,7 +652,7 @@ export class UpdateDriver {
   >(
     method: "automatic" | "onquit",
     fields: Readonly<Record<string, Json>>,
-    family: "UPDATE_AUTOMATIC_PREFERENCE" | "UPDATE_QUIT_PREFERENCE",
+    codes: Readonly<{ unavailable: string; unknown: string }>,
     held: () => AutomaticUpdatePreference | InstallOnQuitPreference,
   ): Promise<T> {
     this.writing = true;
@@ -662,22 +668,20 @@ export class UpdateDriver {
           status: choice.status === "unknown" ? "unknown" : "refused",
           code: choice.code,
         });
-      return result({ status: "unknown", code: `${family}_OUTCOME_UNKNOWN` });
+      return result({ status: "unknown", code: codes.unknown });
     };
     try {
       const reply = await this.inOrder(() => this.command(method, fields));
       if (reply.kind === "pending") {
         await this.watch(quiet);
-        return this.lost
-          ? result({ status: "unknown", code: `${family}_OUTCOME_UNKNOWN` })
-          : settled(held());
+        return settled(this.lost ? null : held());
       }
       if (
         reply.kind === "busy" ||
         reply.kind === "refused" ||
         (reply.kind === "unavailable" && reply.code === "update_closed")
       )
-        return result({ status: "refused", code: `${family}_UNAVAILABLE` });
+        return result({ status: "refused", code: codes.unavailable });
       if (
         reply.kind !== "ok" ||
         !validate("ReleaseUpdatePreference", reply.data)
@@ -1414,34 +1418,29 @@ export class UpdateDriver {
       held: AutomaticUpdatePreference | InstallOnQuitPreference,
       write: Kind,
       read: Kind,
-      family: string,
+      unknown: string,
+      unreadable: string,
     ) => {
       const code = held.status === "confirmed" ? "" : held.code;
       if (any(write) || code.endsWith("_WRITING"))
-        return {
-          status: "unknown",
-          enabled: false,
-          code: `${family}_OUTCOME_UNKNOWN`,
-        } as const;
+        return { status: "unknown", enabled: false, code: unknown } as const;
       if (any(read) || code.endsWith("_NOT_LOADED"))
-        return {
-          status: "blocked",
-          enabled: false,
-          code: `${family}_UNREADABLE`,
-        } as const;
+        return { status: "blocked", enabled: false, code: unreadable } as const;
       return held;
     };
     this.automatic = lostChoice(
       this.automatic,
       "writeAutomaticUpdatePreference",
       "readAutomaticUpdatePreference",
-      "UPDATE_AUTOMATIC_PREFERENCE",
+      "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+      "UPDATE_AUTOMATIC_PREFERENCE_UNREADABLE",
     ) as AutomaticUpdatePreference;
     this.onQuit = lostChoice(
       this.onQuit,
       "writeInstallOnQuitPreference",
       "readInstallOnQuitPreference",
-      "UPDATE_QUIT_PREFERENCE",
+      "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
+      "UPDATE_QUIT_PREFERENCE_UNREADABLE",
     ) as InstallOnQuitPreference;
   }
 }
