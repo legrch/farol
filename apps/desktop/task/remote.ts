@@ -42,7 +42,7 @@ export type RemoteTaskOwner = TaskOwner &
     loaded(): boolean;
     /**
      * Every command sent before this one ended, and no task is in doubt; always
-     * so where open was never answered done or unknown.
+     * so where open gave this run no tasks and was not unknown.
      */
     saved(): Promise<boolean>;
     /** Quit: waits for `writers` and the queue, drains, takes no more. */
@@ -61,6 +61,8 @@ type Doubt = "lifecycle" | "conversation";
 type About = Readonly<{
   taskId?: string | undefined;
   reports?: Doubt;
+  // A window report: Go changes nothing by one while the task runs.
+  window?: boolean;
   closes?: boolean;
 }>;
 
@@ -76,7 +78,7 @@ export function createRemoteTaskOwner(
 ): RemoteTaskOwner {
   // Open did not give this run the tasks.
   let closedOff = false;
-  // Open was answered done or unknown: a change may have been sent.
+  // A change may still be unsaved: open was unknown, or gave this run the tasks.
   let reached = false;
   let restored = false;
   // Quit: no command is taken, and then none that still waits is sent.
@@ -130,7 +132,8 @@ export function createRemoteTaskOwner(
   }
 
   // A lifecycle report that is stored ends both doubts of its task, a stored
-  // address only its own; no other answer about the task says either.
+  // address only its own; no other answer about the task says either. A window
+  // report of a task Go still holds as running says nothing of its lifecycle.
   function note<T>(
     answer: RegistryAnswer<T>,
     about: About,
@@ -141,7 +144,13 @@ export function createRemoteTaskOwner(
     if (taskId === undefined) return;
     const was = doubted(taskId);
     if (answer.status === "done") {
-      if (closes || reports === "lifecycle") doubts.lifecycle.delete(taskId);
+      const running =
+        about.window &&
+        held()?.tasks.find((task) => task.taskId === taskId)?.lifecycle ===
+          "running";
+      if (closes || (reports === "lifecycle" && !running)) {
+        doubts.lifecycle.delete(taskId);
+      }
       if (closes || reports) doubts.conversation.delete(taskId);
     } else if (
       reports &&
@@ -241,7 +250,7 @@ export function createRemoteTaskOwner(
           closedOff = true;
           if (!go || sealed) return UNAVAILABLE;
           const answer = await ask(() => go.open());
-          reached ||= answer.status === "done" || answer.status === "unknown";
+          reached ||= answer.status === "unknown";
           note(answer, {}, false);
           if (answer.status !== "done") return answer;
           try {
@@ -250,6 +259,7 @@ export function createRemoteTaskOwner(
             return UNAVAILABLE;
           }
           closedOff = false;
+          reached = true;
           return answer;
         }),
       ),
@@ -298,7 +308,11 @@ export function createRemoteTaskOwner(
       command(
         (go) => go.observe(task, fact),
         "window" in fact || "activity" in fact
-          ? { taskId: task.taskId, reports: "lifecycle" }
+          ? {
+              taskId: task.taskId,
+              reports: "lifecycle",
+              window: "window" in fact,
+            }
           : "conversation" in fact
             ? { taskId: task.taskId, reports: "conversation" }
             : {},
@@ -327,8 +341,8 @@ export function createRemoteTaskOwner(
     saved: async () => {
       // An open still running is waited for, like any command.
       await enqueue(async () => undefined);
-      // A run that was never given the tasks has sent no change, so nothing of
-      // it is being saved. Holding an update here would keep a build that
+      // A run that was never given the tasks sends no change, and an open that
+      // was answered has ended its write, so nothing of it is being saved. Holding an update here would keep a build that
       // cannot open them from being replaced.
       if (!reached) return true;
       // Go answers a read after the change it was running.

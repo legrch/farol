@@ -92,7 +92,8 @@ remote owner keeps no rule of its own:
   conversation that was not stored shows its task as `outcome_unknown`. A stored
   turn start or end, Cancel result, window or activity report ends that, a
   stored conversation address only the doubt about the address, and closing the
-  task forgets it; no other answer does. This is for display only: it is not sent
+  task forgets it; no other answer does. A window report of a task Go still
+  holds as `running` ends no doubt about its lifecycle. This is for display only: it is not sent
   to Go and makes no command legal. The revision it publishes is Go's plus one
   for every such change.
 - `open` builds the routes of the stored tasks, all or none. With no Go core, or
@@ -102,11 +103,12 @@ remote owner keeps no rule of its own:
   unsent one keeps it.
 
 An update takes the promotion lease, then waits for a `read` sent behind the
-earlier commands; a read that is not done, or a task in doubt, holds the update.
-It does not drain, so an aborted update leaves the tasks usable. A run whose
-open was never answered done or unknown (no Go core, open refused) has sent no
-change and does not hold an update, so that a build which cannot open the tasks
-can be replaced; `update/obligations.ts` still reads the file for owed work.
+earlier commands; a read that is not done, or a task in doubt, holds the
+update. It does not drain, so an aborted update leaves the tasks usable. A run
+that was not given the tasks (no Go core, open refused, or a route that could
+not be built) and whose open was not unknown sends no change and does not hold
+an update, so that a build which cannot open the tasks can be replaced;
+`update/obligations.ts` still reads the file for owed work.
 
 Quit admits no further Route B turn, then waits, within one deadline, for each
 admitted turn to report its end and for the queued commands, sends

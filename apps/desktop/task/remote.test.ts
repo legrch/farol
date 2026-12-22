@@ -338,7 +338,6 @@ describe("which later answer ends a doubt", () => {
         return h.owner.cancelled(ticket, 1, "cancelled");
       },
     ],
-    ["a window report", (h) => h.owner.observe(h.ref, { window: "opened" })],
     ["an activity report", (h) => facts.lifecycle(h)],
   ])(
     "is %s, for the lifecycle and the conversation",
@@ -348,6 +347,29 @@ describe("which later answer ends a doubt", () => {
       await expect(h.owner.saved()).resolves.toBe(true);
     },
   );
+
+  // A window report changes nothing about a running task, so it says nothing
+  // of a turn's end that was not stored.
+  it.each(["opened", "failed"] as const)(
+    "is not a window report (%s) of a task Go holds as running",
+    async (window) => {
+      const h = await doubted("lifecycle");
+      value(await h.owner.observe(h.ref, { window }));
+      expect(h.registry.get(h.ref.taskId)?.lifecycle).toBe("running");
+      expect(h.held()?.lifecycle).toBe("outcome_unknown");
+      await expect(h.owner.saved()).resolves.toBe(false);
+    },
+  );
+
+  it("is a window report of a task Go does not hold as running", async () => {
+    const h = await build();
+    h.state.fail = new Error("DISK");
+    await facts.lifecycle(h);
+    h.state.fail = null;
+    value(await h.owner.observe(h.ref, { window: "opened" }));
+    expect(h.held()?.lifecycle).toBe("idle");
+    await expect(h.owner.saved()).resolves.toBe(true);
+  });
 
   it("is a conversation report only for the conversation", async () => {
     const address = await doubted("conversation");
@@ -722,6 +744,9 @@ describe("opening", () => {
     await expect(h.owner.admit({ origin: "owner" })).resolves.toEqual(
       unavailable,
     );
+    expect(h.go.sent).toEqual(["open"]);
+    // The write of the open ended, and nothing is sent after it.
+    await expect(h.owner.saved()).resolves.toBe(true);
     expect(h.go.sent).toEqual(["open"]);
   });
 });
