@@ -2,8 +2,10 @@ package turn
 
 import (
 	"context"
+	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -14,7 +16,15 @@ func (s *Ingress) serveSend(ctx context.Context, r desktop.Request) (*desktop.Ou
 
 func (s *Ingress) serveObserve(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 	return s.serveAction(ctx, r, func(h Handle, ctx context.Context, deadline uint64) error {
-		return h.Conversation.Observe(ctx, deadline)
+		// A busy observation took nothing that is not written and its event is
+		// served again. The caller is answered like one that found no news and
+		// asks again at its own pace; a refusal would end its response.
+		err := h.Conversation.Observe(ctx, deadline)
+		var failed *conversation.Failure
+		if errors.As(err, &failed) && failed.Code == conversation.BusyCode {
+			return nil
+		}
+		return err
 	})
 }
 

@@ -417,6 +417,14 @@ rejects oversized pages, invalid UTF-8/kinds, wrong binding, non-contiguous sequ
 and gaps before application; Core independently bounds the encoded wire frame. Cancellation
 requested, confirmed terminal, already terminal and unknown are distinct.
 
+An observation only reads. While another journal write is pending, or when the
+turn moved under the read, the owner answers `CHAT_LIFECYCLE_BUSY` and keeps its
+browser cursor, so the next observation asks for the same event; the desktop
+adapter answers such an observation like one with no news. An event whose write is
+already confirmed is published even then, and a quiescent event whose release
+found the journal held is read again without a second settlement. A write that was
+started and not confirmed stays unknown.
+
 After K0, the application owner must freeze mappings with Desktop, validate every
 unknown boundary response, reject stale/gap events, require durable intent before
 Send and retained result before delivery, and classify IO errors without retry.

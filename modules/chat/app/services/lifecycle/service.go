@@ -461,7 +461,7 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 		}
 		return nil, Busy
 	}
-	if closing && s.pending != nil {
+	if closing && s.pending != nil && ctx.Value(rereadKey{}) != h {
 		h.closed = true
 		s.unknown = true
 		// Pointer plus monotonic closure invalidates the exact candidate even at
