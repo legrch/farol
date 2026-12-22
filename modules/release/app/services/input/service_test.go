@@ -266,7 +266,7 @@ func parse(s *Service, ctx context.Context, input []byte) (release.HelperRequest
 	return result.Request, nil
 }
 
-// The protocol owners read this service only through port.HelperRequestParser.
+// The protocol owners read this service only through capability.HelperRequestParser.
 func TestRequestsParserForwardsTheOriginalOutcome(t *testing.T) {
 	parser := NewRequests(&decoder{request: valid()})
 	got, err := parser.Parse(context.Background(), []byte("fixture"))

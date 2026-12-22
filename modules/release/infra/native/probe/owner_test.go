@@ -3,17 +3,16 @@ package probe
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"io"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 type observationResult struct {
-	value port.ProcessObservation
+	value client.ProcessObservation
 	err   error
 }
 
@@ -136,7 +135,7 @@ func TestCancellationDeadlineAndOverflowShareOriginalStop(t *testing.T) {
 			} else {
 				requireKind(t, r.err, want)
 			}
-			if r.value.Presence != port.ProcessUnknown || c.starts.Load() != 1 || c.waits.Load() != 1 || c.kills.Load() != 1 || b.exists.Load() != 0 {
+			if r.value.Presence != client.ProcessUnknown || c.starts.Load() != 1 || c.waits.Load() != 1 || c.kills.Load() != 1 || b.exists.Load() != 0 {
 				t.Fatalf("lost exact child or disclosed late result: %#v starts=%d waits=%d kills=%d", r.value, c.starts.Load(), c.waits.Load(), c.kills.Load())
 			}
 			_, err := p.Observe(context.Background(), time.Now().Add(time.Second))
@@ -186,7 +185,7 @@ func TestBoundedCallerRetainsLateStartAndOriginalChild(t *testing.T) {
 	if p.retained != owner || c.starts.Load() != 1 || c.waits.Load() != 1 || c.kills.Load() != 1 || b.prepares.Load() != 1 {
 		t.Fatal("late Start changed owner or launched another child")
 	}
-	if r.value.Presence != port.ProcessUnknown {
+	if r.value.Presence != client.ProcessUnknown {
 		t.Fatal("late Start upgraded result")
 	}
 }
@@ -276,7 +275,7 @@ func TestLateExistenceCannotBecomeAbsence(t *testing.T) {
 	close(unblock)
 	r := awaitResult(t, done)
 	requireKind(t, r.err, release.ProcessProbeCanceled)
-	if r.value.Presence != port.ProcessUnknown || c.kills.Load() != 0 {
+	if r.value.Presence != client.ProcessUnknown || c.kills.Load() != 0 {
 		t.Fatal("late absence or stale Kill")
 	}
 }

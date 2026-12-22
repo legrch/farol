@@ -3,16 +3,15 @@ package execution
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"reflect"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 func TestApplyMovesOnlyTheCapturedPairAndWritesVerified(t *testing.T) {
 	s, r := bindFixture(t, "apply")
 	result, err := s.Apply(context.Background(), ApplyCommand{})
-	if err != nil || result == nil || result.Result != (Result{Phase: "verified"}) || r.phase != "verified" || r.reject || len(r.trees) != 2 || r.trees[port.App].build != r.request.Target || r.trees[port.Previous].build != r.request.Source {
+	if err != nil || result == nil || result.Result != (Result{Phase: "verified"}) || r.phase != "verified" || r.reject || len(r.trees) != 2 || r.trees[client.EntryApp].build != r.request.Target || r.trees[client.EntryPrevious].build != r.request.Source {
 		t.Fatalf("apply result=%#v err=%v state=%#v", result, err, r)
 	}
 	want := []string{"entries", "verify:0:alpha-1", "verify:1:alpha-2", "prepare", "exchange:0:1", "verify:1:alpha-1", "fence", "rename:1:2", "write:new_installed", "matches", "write:verified"}
@@ -25,7 +24,7 @@ func TestRejectedTargetRestoresSourceBeforeSettledResult(t *testing.T) {
 	s, r := bindFixture(t, "apply")
 	r.match = false
 	result, err := s.Apply(context.Background(), ApplyCommand{})
-	if err != nil || result == nil || result.Result != (Result{Phase: "rolled_back", Code: "target_verification"}) || !r.reject || r.phase != "rolled_back" || len(r.trees) != 2 || r.trees[port.App].build != r.request.Source || r.trees[port.Failed].build != r.request.Target {
+	if err != nil || result == nil || result.Result != (Result{Phase: "rolled_back", Code: "target_verification"}) || !r.reject || r.phase != "rolled_back" || len(r.trees) != 2 || r.trees[client.EntryApp].build != r.request.Source || r.trees[client.EntryFailed].build != r.request.Target {
 		t.Fatalf("settlement=%#v err=%v state=%#v", result, err, r)
 	}
 	want := []string{"read", "entries", "verify:2:alpha-1", "write:rollback_started", "fence", "exchange:0:2", "fence", "rename:2:3", "reject", "verify:0:alpha-1", "write:rolled_back"}
@@ -43,7 +42,7 @@ func TestTargetVerificationReadErrorRollsBackKnownPair(t *testing.T) {
 		return nil
 	}
 	result, err := s.Apply(context.Background(), ApplyCommand{})
-	if err != nil || result == nil || result.Result.Phase != "rolled_back" || result.Result.Code != "apply_failed" || r.trees[port.App].build != r.request.Source || r.phase != "rolled_back" {
+	if err != nil || result == nil || result.Result.Phase != "rolled_back" || result.Result.Code != "apply_failed" || r.trees[client.EntryApp].build != r.request.Source || r.phase != "rolled_back" {
 		t.Fatal("known pair was not restored after verification error", result, err, r.trace)
 	}
 }
@@ -55,26 +54,26 @@ func TestApplyPreflightRefusesWithoutEffects(t *testing.T) {
 			code := "operation_exists"
 			switch kind {
 			case "app":
-				delete(r.trees, port.App)
+				delete(r.trees, client.EntryApp)
 				code = "app_missing"
 			case "staged":
-				delete(r.trees, port.Staged)
+				delete(r.trees, client.EntryStaged)
 				code = "staged_missing"
 			case "previous":
-				r.trees[port.Previous] = r.trees[port.App]
+				r.trees[client.EntryPrevious] = r.trees[client.EntryApp]
 			case "failed":
-				r.trees[port.Failed] = r.trees[port.Staged]
+				r.trees[client.EntryFailed] = r.trees[client.EntryStaged]
 			case "rejected":
 				r.reject = true
 			case "device":
-				tree := r.trees[port.Staged]
+				tree := r.trees[client.EntryStaged]
 				tree.identity.Device = "2"
-				r.trees[port.Staged] = tree
+				r.trees[client.EntryStaged] = tree
 				code = "exchange_unsupported"
 			case "source-tree", "target-tree":
-				entry := port.App
+				entry := client.EntryApp
 				if kind == "target-tree" {
-					entry = port.Staged
+					entry = client.EntryStaged
 				}
 				tree := r.trees[entry]
 				tree.build.Digest = "different"
@@ -83,7 +82,7 @@ func TestApplyPreflightRefusesWithoutEffects(t *testing.T) {
 			case "journal":
 				r.phase = "prepared"
 			}
-			before := make(map[port.HelperRecoveryEntry]treeFixture)
+			before := make(map[client.HelperRecoveryEntry]treeFixture)
 			for k, v := range r.trees {
 				before[k] = v
 			}

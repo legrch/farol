@@ -1,4 +1,4 @@
-package port
+package client
 
 import (
 	"context"
@@ -26,25 +26,23 @@ type Discovery struct{ Available bool }
 type Action uint8
 
 const (
-	Apply Action = iota + 1
-	Recover
-	Rollback
+	ActionApply Action = iota + 1
+	ActionRecover
+	ActionRollback
 )
 
 type Decision uint8
 
 const (
-	Accepted Decision = iota + 1
-	Blocked
-	Unknown
+	DecisionAccepted Decision = iota + 1
+	DecisionBlocked
+	DecisionUnknown
 )
 
 type Handoff struct {
 	Decision Decision
 	Code     string
 }
-
-type Clock interface{ NowMilliseconds() int64 }
 
 type Runtime interface {
 	// Reconcile observes/reverifies the same retained operation. No dispatch,

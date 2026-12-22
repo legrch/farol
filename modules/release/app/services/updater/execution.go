@@ -2,11 +2,13 @@ package updater
 
 import (
 	"context"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	"github.com/legrch/farol/modules/release/app/ports/store"
 	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
+	"time"
 )
 
 // journalAdmission is the ONE JournalAdmission of the updater. Unlike
@@ -24,7 +26,7 @@ type journalAdmission struct {
 	binding   release.JournalDirectory
 }
 
-var _ port.JournalAdmission = (*journalAdmission)(nil)
+var _ repo.JournalAdmission = (*journalAdmission)(nil)
 
 // held is the explicit proof that AcquireUpdate succeeded. The admission's
 // Check verifies the update lease only when one exists, so a scope that never
@@ -61,12 +63,12 @@ func (a *journalAdmission) RetainJournalUnknown(release.Operation) {
 // execution is everything the one execution step may use. The request is the
 // scope's captured copy; the helper is the same custody owner.
 type execution struct {
-	files     port.UpdaterFiles
+	files     client.UpdaterFiles
 	request   release.HelperRequest
 	until     time.Time
 	helper    helper
-	milestone port.UpdaterMilestone
-	readiness port.UpdaterReadiness
+	milestone capability.UpdaterMilestone
+	readiness capability.UpdaterReadiness
 	// relaunch carries the launch capabilities of the LIVE updater only. The
 	// closed updater leaves it nil, so a relaunch can never resolve there: the
 	// runtime refuses with launch_helper_identity before any launch effect.
@@ -82,7 +84,7 @@ type relaunch struct {
 }
 
 // executor is the seam behind helper.execute.
-type executor func(context.Context, execution) (*port.UpdaterResult, error)
+type executor func(context.Context, execution) (*capability.UpdaterResult, error)
 
 // execute opens the existing journal and rejection repositories over the
 // borrowed operation directory with ONE admission and ONE gate, then runs
@@ -91,7 +93,7 @@ type executor func(context.Context, execution) (*port.UpdaterResult, error)
 // asked for relaunch AND the execution carries the live updater's relaunch
 // capabilities; the closed updater refuses relaunch before any IO and supplies
 // none.
-func (s *Service) execute(ctx context.Context, in execution) (result *port.UpdaterResult, err error) {
+func (s *Service) execute(ctx context.Context, in execution) (result *capability.UpdaterResult, err error) {
 	binding, ok := bindingOf(in.files)
 	if ctx == nil || in.milestone == nil || in.readiness == nil || !ok {
 		return nil, fail(false)
@@ -127,7 +129,7 @@ func (s *Service) execute(ctx context.Context, in execution) (result *port.Updat
 	}
 	defer closeOwner(rejected.Close)
 	logTo(in.files, "rejection_opened", "")
-	err = installation.Install(ctx, nativeConfig(in, repository, rejected), func(native port.UpdaterRuntime) error {
+	err = installation.Install(ctx, nativeConfig(in, repository, rejected), func(native client.UpdaterRuntime) error {
 		executed, e := in.milestone.Execute(ctx, native, in.readiness)
 		if e == nil {
 			result = executed
@@ -146,8 +148,8 @@ func (s *Service) execute(ctx context.Context, in execution) (result *port.Updat
 // nativeConfig is the installation runtime's configuration for one execution.
 // The launch capabilities are the live updater's alone: an execution without
 // them leaves both nil, so the runtime refuses any launch.
-func nativeConfig(in execution, repository port.HelperJournalRepository, rejected port.HelperTargetRejectionRepository) port.UpdaterConfig {
-	config := port.UpdaterConfig{
+func nativeConfig(in execution, repository repo.HelperJournalRepository, rejected store.HelperTargetRejectionRepository) client.UpdaterConfig {
+	config := client.UpdaterConfig{
 		Request: in.request, Files: in.files, Journal: repository, Rejection: rejected, Until: in.until,
 		Reverify: in.helper.reverify, Unknown: in.helper.unknown, RetainUnknown: in.helper.retainUnknown,
 	}
@@ -186,7 +188,7 @@ func cleanRefusal(err error) bool {
 // Execute returned can never be a success, whatever Execute reported. A
 // direct, clean application refusal is returned unchanged and retains nothing;
 // every other failure is retained as sticky unknown and returned wrapped.
-func (h helper) execute(ctx context.Context) (result *port.UpdaterResult, err error) {
+func (h helper) execute(ctx context.Context) (result *capability.UpdaterResult, err error) {
 	if h.state == nil {
 		return nil, fail(false)
 	}
@@ -214,7 +216,7 @@ func (h helper) execute(ctx context.Context) (result *port.UpdaterResult, err er
 	logTo(o.files, "execution_recheck_completed", "")
 	effective, cancel := o.clock.Effective(ctx, o.original, o.until)
 	defer cancel()
-	var executed *port.UpdaterResult
+	var executed *capability.UpdaterResult
 	err = call(func() (e error) {
 		executed, e = o.execution(effective, execution{
 			files: o.files, request: requestCopy(o.request), until: o.until,

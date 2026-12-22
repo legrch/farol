@@ -2,8 +2,8 @@ package execution
 
 import (
 	"context"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -12,9 +12,9 @@ import (
 // Closed rollback additionally binds the exact original revision and pair.
 type Readiness struct {
 	request         release.HelperRequest
-	entries         port.HelperRecoveryEntries
+	entries         client.HelperRecoveryEntries
 	revision, phase string
-	recovery        port.HelperRecoveryPolicies
+	recovery        capability.HelperRecoveryPolicies
 }
 
 func expectedOperation(r release.HelperRequest) release.Operation {
@@ -27,12 +27,12 @@ func expectedOperation(r release.HelperRequest) release.Operation {
 // InspectInstallation completes application readiness using observation-only
 // ports. It opens no route, acquires no lock, prepares no journal and consumes
 // no mutation attempt. Native admission must independently precede Execute.
-func InspectInstallation(ctx context.Context, request release.HelperRequest, observation port.HelperInstallationObservation, policies ...port.HelperRecoveryPolicies) (*Readiness, error) {
+func InspectInstallation(ctx context.Context, request release.HelperRequest, observation client.HelperInstallationObservation, policies ...capability.HelperRecoveryPolicies) (*Readiness, error) {
 	if ctx == nil || observation == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
 	r := captureRequest(request)
-	var policy port.HelperRecoveryPolicies
+	var policy capability.HelperRecoveryPolicies
 	if len(policies) > 1 {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
@@ -78,10 +78,10 @@ func InspectInstallation(ctx context.Context, request release.HelperRequest, obs
 		if !owned(e.Staged) {
 			return nil, o.refuse("staged_missing")
 		}
-		if err := o.verify(port.App, r.Source); err != nil {
+		if err := o.verify(client.EntryApp, r.Source); err != nil {
 			return nil, err
 		}
-		if err := o.verify(port.Staged, r.Target); err != nil {
+		if err := o.verify(client.EntryStaged, r.Target); err != nil {
 			return nil, err
 		}
 		if e.App.Identity.Device != e.Staged.Identity.Device {
@@ -119,10 +119,10 @@ func InspectInstallation(ctx context.Context, request release.HelperRequest, obs
 			}
 			return nil, o.refuse(code)
 		}
-		if err := o.verify(port.App, r.Target); err != nil {
+		if err := o.verify(client.EntryApp, r.Target); err != nil {
 			return nil, err
 		}
-		if err := o.verify(port.Previous, r.Source); err != nil {
+		if err := o.verify(client.EntryPrevious, r.Source); err != nil {
 			return nil, err
 		}
 	case "recover":
@@ -183,7 +183,7 @@ func InspectInstallation(ctx context.Context, request release.HelperRequest, obs
 // Recheck repeats the actual observations after continuation/Quit under the
 // real admission. Only closed rollback requires an identical pre-ACK journal
 // revision and inode pair; a successful comparison grants no native authority.
-func (r *Readiness) Recheck(ctx context.Context, observation port.HelperInstallationObservation) error {
+func (r *Readiness) Recheck(ctx context.Context, observation client.HelperInstallationObservation) error {
 	if r == nil {
 		return &Failure{Code: "readiness_required", Phase: "refused"}
 	}

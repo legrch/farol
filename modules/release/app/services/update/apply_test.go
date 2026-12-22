@@ -2,17 +2,16 @@ package update
 
 import (
 	"context"
-	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	"testing"
 )
 
 // Policy-port evidence only: no package, helper, filesystem or installed effects.
 func TestReadyBlockCannotRedispatchBeforeExplicitRecheck(t *testing.T) {
 	s, r, _ := fixture()
-	r.apply = func(context.Context, port.Archive) (*port.Handoff, error) {
-		return &port.Handoff{Decision: port.Blocked, Code: "UPDATE_WORK_PENDING"}, nil
+	r.apply = func(context.Context, client.Archive) (*client.Handoff, error) {
+		return &client.Handoff{Decision: client.DecisionBlocked, Code: "UPDATE_WORK_PENDING"}, nil
 	}
 	initialize(t, s)
 	check(t, s, false)
@@ -27,8 +26,8 @@ func TestManualCheckPreservesNonRecheckableReadyBlock(t *testing.T) {
 	for _, code := range []string{"UPDATE_BROWSER_STATE_UNKNOWN", "UPDATE_BROWSER_RELEASE_UNCONFIRMED", "UPDATE_STATE_UNREADABLE", "UPDATE_NEW_UNCLASSIFIED_BLOCK"} {
 		t.Run(code, func(t *testing.T) {
 			s, r, _ := fixture()
-			r.apply = func(context.Context, port.Archive) (*port.Handoff, error) {
-				return &port.Handoff{Decision: port.Blocked, Code: code}, nil
+			r.apply = func(context.Context, client.Archive) (*client.Handoff, error) {
+				return &client.Handoff{Decision: client.DecisionBlocked, Code: code}, nil
 			}
 			initialize(t, s)
 			check(t, s, false)
@@ -54,8 +53,8 @@ func TestExplicitKnownAdmissionRecheckPreservesArchiveAndAllowsOneIntention(t *t
 	for _, code := range []string{"UPDATE_CONNECTOR_ACTIVE", "UPDATE_TASK_ROUTE_NEEDS_DRAIN", "UPDATE_BROWSER_OPEN", "UPDATE_BROWSER_BUSY", "UPDATE_BROWSER_DRAFT", "UPDATE_WORK_PENDING"} {
 		t.Run(code, func(t *testing.T) {
 			s, r, _ := fixture()
-			r.apply = func(context.Context, port.Archive) (*port.Handoff, error) {
-				return &port.Handoff{Decision: port.Blocked, Code: code}, nil
+			r.apply = func(context.Context, client.Archive) (*client.Handoff, error) {
+				return &client.Handoff{Decision: client.DecisionBlocked, Code: code}, nil
 			}
 			initialize(t, s)
 			check(t, s, false)
@@ -81,8 +80,8 @@ func TestExplicitKnownAdmissionRecheckPreservesArchiveAndAllowsOneIntention(t *t
 
 func TestUnknownHandoffNeverBecomesRecheckableAdmissionBlock(t *testing.T) {
 	s, r, _ := fixture()
-	r.apply = func(context.Context, port.Archive) (*port.Handoff, error) {
-		return &port.Handoff{Decision: port.Unknown, Code: "UPDATE_HANDOFF_UNKNOWN"}, nil
+	r.apply = func(context.Context, client.Archive) (*client.Handoff, error) {
+		return &client.Handoff{Decision: client.DecisionUnknown, Code: "UPDATE_HANDOFF_UNKNOWN"}, nil
 	}
 	initialize(t, s)
 	check(t, s, false)
@@ -104,21 +103,21 @@ func TestUnknownHandoffNeverBecomesRecheckableAdmissionBlock(t *testing.T) {
 func TestHandoffNeverReplaysAfterAcceptedUnknownOrMalformedResult(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		h     *port.Handoff
+		h     *client.Handoff
 		err   error
 		phase string
 	}{
-		{"accepted", &port.Handoff{Decision: port.Accepted}, nil, "applying"},
-		{"unknown", &port.Handoff{Decision: port.Unknown, Code: "UPDATE_HANDOFF_UNKNOWN"}, nil, "failed"},
+		{"accepted", &client.Handoff{Decision: client.DecisionAccepted}, nil, "applying"},
+		{"unknown", &client.Handoff{Decision: client.DecisionUnknown, Code: "UPDATE_HANDOFF_UNKNOWN"}, nil, "failed"},
 		{"nil result", nil, nil, "failed"},
-		{"invalid decision", &port.Handoff{Decision: 99}, nil, "failed"},
-		{"unbound blocker", &port.Handoff{Decision: port.Blocked}, nil, "failed"},
-		{"private blocker text", &port.Handoff{Decision: port.Blocked, Code: "private fixture text"}, nil, "failed"},
+		{"invalid decision", &client.Handoff{Decision: 99}, nil, "failed"},
+		{"unbound blocker", &client.Handoff{Decision: client.DecisionBlocked}, nil, "failed"},
+		{"private blocker text", &client.Handoff{Decision: client.DecisionBlocked, Code: "private fixture text"}, nil, "failed"},
 		{"error after dispatch", nil, &release.Refusal{Code: "UPDATE_WORK_PENDING"}, "failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, r, _ := fixture()
-			r.apply = func(context.Context, port.Archive) (*port.Handoff, error) { return tc.h, tc.err }
+			r.apply = func(context.Context, client.Archive) (*client.Handoff, error) { return tc.h, tc.err }
 			initialize(t, s)
 			check(t, s, false)
 			for range 3 {
@@ -139,8 +138,8 @@ func TestHandoffNeverReplaysAfterAcceptedUnknownOrMalformedResult(t *testing.T) 
 
 func TestKnownAdmissionBlockRetainsArchiveAndNeedsExplicitIntention(t *testing.T) {
 	s, r, _ := fixture()
-	r.apply = func(context.Context, port.Archive) (*port.Handoff, error) {
-		return &port.Handoff{Decision: port.Blocked, Code: "UPDATE_WORK_PENDING"}, nil
+	r.apply = func(context.Context, client.Archive) (*client.Handoff, error) {
+		return &client.Handoff{Decision: client.DecisionBlocked, Code: "UPDATE_WORK_PENDING"}, nil
 	}
 	initialize(t, s)
 	check(t, s, false)
@@ -165,17 +164,17 @@ func TestKnownAdmissionBlockRetainsArchiveAndNeedsExplicitIntention(t *testing.T
 
 func TestObservedRollbackStillNeedsRuntimeAdmission(t *testing.T) {
 	s, r, _ := fixture()
-	r.reconcile = func(context.Context) (*port.Restored, error) {
-		return &port.Restored{RollbackVersion: "0.1.8-owner.beta.1"}, nil
+	r.reconcile = func(context.Context) (*client.Restored, error) {
+		return &client.Restored{RollbackVersion: "0.1.8-owner.beta.1"}, nil
 	}
 	initialize(t, s)
 	// This double supplies an explicit pre-dispatch admission refusal. It does
 	// not supply physical helper or native lease evidence.
-	r.restore = func(_ context.Context, action port.Action) (*port.Handoff, error) {
-		if action != port.Rollback {
+	r.restore = func(_ context.Context, action client.Action) (*client.Handoff, error) {
+		if action != client.ActionRollback {
 			t.Fatalf("wrong restoration action: %v", action)
 		}
-		return &port.Handoff{Decision: port.Blocked, Code: "UPDATE_WORK_PENDING"}, nil
+		return &client.Handoff{Decision: client.DecisionBlocked, Code: "UPDATE_WORK_PENDING"}, nil
 	}
 	s.Restore(context.Background(), RestoreCommand{Action: Rollback})
 	if v := snapshot(t, s); v.Phase == "applying" || v.BlockedBy != "UPDATE_WORK_PENDING" || v.RollbackVersion == "" {

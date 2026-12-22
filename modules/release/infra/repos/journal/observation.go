@@ -3,12 +3,11 @@ package journal
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	release "github.com/legrch/farol/modules/release/domain"
 	"os"
 	"strconv"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // WithObservation opens only the existing original operation. The physical
@@ -16,7 +15,7 @@ import (
 // Its sealed projection exposes no CAS, prepare, repair or writer constructor.
 // The same operation owner must later prove full JournalAdmission and REOBSERVE
 // under its update/instance exclusion before the first effect.
-func WithObservation(ctx context.Context, directory string, borrowed *os.File, binding release.JournalDirectory, op release.Operation, admission port.HelperJournalObservationAdmission, fn func(*Observation) error) (result error) {
+func WithObservation(ctx context.Context, directory string, borrowed *os.File, binding release.JournalDirectory, op release.Operation, admission repo.HelperJournalObservationAdmission, fn func(*Observation) error) (result error) {
 	if ctx == nil || borrowed == nil || admission == nil || fn == nil {
 		return release.JournalInvalid
 	}

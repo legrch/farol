@@ -4,11 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"reflect"
-	"testing"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
@@ -19,6 +16,9 @@ import (
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
+	"reflect"
+	"testing"
+	"time"
 )
 
 // The updater's own tests drive the private compositions through PRIVATE
@@ -28,7 +28,7 @@ import (
 
 // testProtocols is the production protocol owner over the real parser and
 // codec.
-func testProtocols() port.UpdaterProtocols {
+func testProtocols() capability.UpdaterProtocols {
 	return protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}
 }
 
@@ -42,7 +42,7 @@ func testState(s state) *state { return testShared().state(s) }
 
 // testService is the Service over the production pure owners and the given
 // installation effects.
-func testService(installation port.UpdaterInstallation) *Service {
+func testService(installation client.UpdaterInstallation) *Service {
 	return New(Dependencies{
 		Installation: installation, Clock: updaternative.Clock{}, Gates: updaternative.Gates{},
 		Protocols: testProtocols(), Milestones: executionapp.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{},
@@ -111,7 +111,7 @@ func liveEntryLine(ctx context.Context, until time.Time, deps liveDependencies) 
 	return lineOf(liveEntry(ctx, until, deps))
 }
 
-func terminalLine(operationID string, result *port.UpdaterResult, err error) ([]byte, int) {
+func terminalLine(operationID string, result *capability.UpdaterResult, err error) ([]byte, int) {
 	return lineOf(terminal(operationID, result, err))
 }
 
@@ -166,8 +166,8 @@ func TestClosedHelperEntrySuccessWritesVerifiedLine(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			f := newClosedHelperFixture(t)
 			phase := map[string]string{"apply": "verified", "rollback": "rolled_back"}[action]
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
-				return &port.UpdaterResult{Phase: phase}, nil
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+				return &capability.UpdaterResult{Phase: phase}, nil
 			}
 			line, exit := closedHelperEntryRun(t, f)
 			want := `{"phase": "` + phase + `", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"
@@ -181,7 +181,7 @@ func TestClosedHelperEntrySuccessWritesVerifiedLine(t *testing.T) {
 
 func TestClosedHelperEntryCleanRefusalIsSeventy(t *testing.T) {
 	f := newClosedHelperFixture(t)
-	f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 		return nil, &executionapp.Failure{Phase: "prepared", Code: "staged_changed"}
 	}
 	line, exit := closedHelperEntryRun(t, f)
@@ -194,8 +194,8 @@ func TestClosedHelperEntryCleanRefusalIsSeventy(t *testing.T) {
 
 func TestClosedHelperEntryResultCodeIsRefusal(t *testing.T) {
 	f := newClosedHelperFixture(t)
-	f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
-		return &port.UpdaterResult{Phase: "rolled_back", Code: "target_unverified"}, nil
+	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+		return &capability.UpdaterResult{Phase: "rolled_back", Code: "target_unverified"}, nil
 	}
 	line, exit := closedHelperEntryRun(t, f)
 	want := `{"phase": "rolled_back", "error": "target_unverified", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"
@@ -206,23 +206,23 @@ func TestClosedHelperEntryResultCodeIsRefusal(t *testing.T) {
 
 func TestClosedHelperEntryUnknownFailuresAreSeventyNine(t *testing.T) {
 	unknown := `{"phase": "unknown", "error": "internal", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"
-	for name, fn := range map[string]func(context.Context, execution) (*port.UpdaterResult, error){
-		"uncertain": func(context.Context, execution) (*port.UpdaterResult, error) {
+	for name, fn := range map[string]func(context.Context, execution) (*capability.UpdaterResult, error){
+		"uncertain": func(context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, &executionapp.Failure{Phase: "new_installed", Code: "x", Uncertain: true}
 		},
-		"internal": func(context.Context, execution) (*port.UpdaterResult, error) {
+		"internal": func(context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, &executionapp.Failure{Phase: "new_installed", Code: "x", Internal: true}
 		},
-		"foreign": func(context.Context, execution) (*port.UpdaterResult, error) {
+		"foreign": func(context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, errors.New("foreign")
 		},
-		"wrapped": func(context.Context, execution) (*port.UpdaterResult, error) {
+		"wrapped": func(context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, errors.Join(&executionapp.Failure{Phase: "prepared", Code: "staged_changed"})
 		},
-		"panic": func(context.Context, execution) (*port.UpdaterResult, error) {
+		"panic": func(context.Context, execution) (*capability.UpdaterResult, error) {
 			panic("executor")
 		},
-		"nil-result": func(context.Context, execution) (*port.UpdaterResult, error) {
+		"nil-result": func(context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, nil
 		},
 	} {
@@ -291,7 +291,7 @@ func TestClosedHelperEntryRelaunchIsRefusedBeforeACK(t *testing.T) {
 func TestClosedHelperEntryPanicIsSeventyNine(t *testing.T) {
 	f := newClosedHelperFixture(t)
 	deps := f.deps()
-	deps.take = func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) { panic("take") }
+	deps.take = func() (client.UpdaterInput, client.UpdaterChannels, client.UpdaterLease, error) { panic("take") }
 	line, exit := closedEntryLine(context.Background(), time.Now().Add(time.Second), deps)
 	if exit != 79 || string(line) != "{\"phase\": \"unknown\", \"error\": \"internal\"}\n" {
 		t.Fatalf("exit %d line %q", exit, line)
@@ -349,7 +349,7 @@ func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
 			"success": func(*closedHelperFixture, *closedDependencies) {},
 			"take": func(f *closedHelperFixture, d *closedDependencies) {
 				take := d.take
-				d.take = func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) {
+				d.take = func() (client.UpdaterInput, client.UpdaterChannels, client.UpdaterLease, error) {
 					i, c, l, _ := take()
 					return i, c, l, boom
 				}
@@ -368,21 +368,21 @@ func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
 			"update-lock":    func(f *closedHelperFixture, _ *closedDependencies) { f.acquireErr = boom },
 			"post-ack-fence": func(f *closedHelperFixture, _ *closedDependencies) { f.failCheck, f.checkErr = 3, boom },
 			"execute-clean": func(f *closedHelperFixture, _ *closedDependencies) {
-				f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { return nil, clean }
+				f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { return nil, clean }
 			},
 			"execute-uncertain": func(f *closedHelperFixture, _ *closedDependencies) {
-				f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+				f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 					return nil, &executionapp.Failure{Phase: "new_installed", Code: "move_uncertain", Uncertain: true}
 				}
 			},
 			"execute-opaque": func(f *closedHelperFixture, _ *closedDependencies) {
-				f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { return nil, boom }
+				f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { return nil, boom }
 			},
 			"execute-panic": func(f *closedHelperFixture, _ *closedDependencies) {
-				f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { panic("execute") }
+				f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { panic("execute") }
 			},
 			"execute-nil": func(f *closedHelperFixture, _ *closedDependencies) {
-				f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { return nil, nil }
+				f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { return nil, nil }
 			},
 			"final-fence": func(f *closedHelperFixture, _ *closedDependencies) { f.failCheck, f.checkErr = closedFinal, boom },
 			"cleanup": func(f *closedHelperFixture, _ *closedDependencies) {
@@ -390,7 +390,7 @@ func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
 			},
 			"routes-close": func(f *closedHelperFixture, _ *closedDependencies) { f.routeClose = boom },
 			"open-opaque": func(f *closedHelperFixture, d *closedDependencies) {
-				d.open = func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
+				d.open = func(context.Context, release.HelperRequest, time.Time) (client.UpdaterRoutes, error) {
 					f.event("open")
 					return nil, boom
 				}
@@ -437,21 +437,21 @@ func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
 			"quit":            func(f *liveHelperFixture, _ *liveDependencies) { f.quitErr = boom },
 			"post-quit-fence": func(f *liveHelperFixture, _ *liveDependencies) { f.failCheck, f.checkErr = 5, boom },
 			"execute-clean": func(f *liveHelperFixture, _ *liveDependencies) {
-				f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { return nil, clean }
+				f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { return nil, clean }
 			},
 			"execute-uncertain": func(f *liveHelperFixture, _ *liveDependencies) {
-				f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+				f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 					return nil, &executionapp.Failure{Phase: "new_installed", Code: "move_uncertain", Uncertain: true}
 				}
 			},
 			"execute-panic": func(f *liveHelperFixture, _ *liveDependencies) {
-				f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { panic("execute") }
+				f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { panic("execute") }
 			},
 			"final-fence":  func(f *liveHelperFixture, _ *liveDependencies) { f.failCheck, f.checkErr = liveFinal, boom },
 			"cleanup":      func(f *liveHelperFixture, _ *liveDependencies) { f.channelClose = boom },
 			"routes-close": func(f *liveHelperFixture, _ *liveDependencies) { f.routeClose = boom },
 			"milestone": func(f *liveHelperFixture, d *liveDependencies) {
-				d.milestone = func(context.Context, release.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+				d.milestone = func(context.Context, release.HelperRequest, ...capability.HelperRecoveryPolicies) (capability.UpdaterMilestone, error) {
 					f.event("milestone")
 					return nil, clean
 				}
@@ -477,7 +477,7 @@ func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
 // the one Execute result through custody and cleanup without remapping it.
 func TestHelperEntryPassesEveryOutcomeCodeThrough(t *testing.T) {
 	type outcome struct {
-		result *port.UpdaterResult
+		result *capability.UpdaterResult
 		err    error
 		phase  string
 		code   string
@@ -485,15 +485,15 @@ func TestHelperEntryPassesEveryOutcomeCodeThrough(t *testing.T) {
 	}
 	var outcomes []outcome
 	for _, phase := range []string{"verified", "rolled_back", "completed", "cancelled", "rollback_completed"} {
-		outcomes = append(outcomes, outcome{result: &port.UpdaterResult{Phase: phase}, phase: phase, exit: 0})
+		outcomes = append(outcomes, outcome{result: &capability.UpdaterResult{Phase: phase}, phase: phase, exit: 0})
 	}
-	for _, r := range []port.UpdaterResult{
+	for _, r := range []capability.UpdaterResult{
 		{Phase: "launch_requested", Code: "launch_failed"},
 		{Phase: "rolled_back", Code: "target_verification"},
 		{Phase: "rolled_back", Code: "target_uncertain"},
 		{Phase: "verified", Code: "launch_unavailable"},
 	} {
-		outcomes = append(outcomes, outcome{result: &port.UpdaterResult{Phase: r.Phase, Code: r.Code}, phase: r.Phase, code: r.Code, exit: 70})
+		outcomes = append(outcomes, outcome{result: &capability.UpdaterResult{Phase: r.Phase, Code: r.Code}, phase: r.Phase, code: r.Code, exit: 70})
 	}
 	for _, phase := range []string{"refused", "prepared", "new_installed", "verified", "rolled_back", "launch_requested"} {
 		for _, code := range []string{"app_missing", "canceled", "closed_rollback_journal_changed", "closed_rollback_pair", "closed_rollback_pair_changed", "digest", "effect", "exchange_identity", "exchange_unsupported", "failed_type", "failed_unexpected", "failure", "input", "journal_invalid", "journal_mismatch", "launch_failed", "launch_helper_identity", "launch_phase", "launch_unavailable", "lease_changed", "move_uncertain", "operation_exists", "predecessor_missing", "predecessor_state_unqualified", "readiness_required", "record_unknown", "recovery_pair", "recovery_policy_required", "rename_identity", "rollback_pair", "rollback_phase", "rollback_uncertain", "source_replaced", "staged_changed", "staged_missing", "staged_unexpected", "target_uncertain", "target_verification", "tree"} {
@@ -509,7 +509,7 @@ func TestHelperEntryPassesEveryOutcomeCodeThrough(t *testing.T) {
 			want += `, "error": "` + o.code + `"`
 		}
 		want += `, "operationId": "` + closedHelperEntryTestID + `"}` + "\n"
-		execute := func(context.Context, execution) (*port.UpdaterResult, error) {
+		execute := func(context.Context, execution) (*capability.UpdaterResult, error) {
 			if o.result != nil {
 				copied := *o.result
 				return &copied, o.err
@@ -533,28 +533,28 @@ func TestHelperEntryPassesEveryOutcomeCodeThrough(t *testing.T) {
 
 // refusingCustody takes nothing: every run ends before any request work.
 type refusingCustody struct {
-	port.UpdaterCustody
+	client.UpdaterCustody
 	err   error
 	pid   int
-	probe port.UpdaterProbe
+	probe client.UpdaterProbe
 }
 
-func (c refusingCustody) TakeClosed() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) {
+func (c refusingCustody) TakeClosed() (client.UpdaterInput, client.UpdaterChannels, client.UpdaterLease, error) {
 	return nil, nil, nil, c.err
 }
-func (c refusingCustody) TakeLive() (port.UpdaterInput, port.UpdaterAck, error) {
+func (c refusingCustody) TakeLive() (client.UpdaterInput, client.UpdaterAck, error) {
 	return nil, nil, c.err
 }
-func (c refusingCustody) Self() (int, port.UpdaterProbe, error) { return c.pid, c.probe, c.err }
+func (c refusingCustody) Self() (int, client.UpdaterProbe, error) { return c.pid, c.probe, c.err }
 
 // measureWaits records the measurement it was asked for.
 type measureWaits struct {
-	port.UpdaterWaits
+	capability.UpdaterWaits
 	pid   *int
-	probe *port.UpdaterProbe
+	probe *client.UpdaterProbe
 }
 
-func (w measureWaits) Measure(_ context.Context, _ time.Time, pid int, probe port.UpdaterProbe, _ port.ProcessWaitClock) (release.HelperSelfIdentity, error) {
+func (w measureWaits) Measure(_ context.Context, _ time.Time, pid int, probe client.UpdaterProbe, _ client.ProcessWaitClock) (release.HelperSelfIdentity, error) {
 	*w.pid, *w.probe = pid, probe
 	return release.HelperSelfIdentity{PID: int64(pid), ProcessStart: "birth"}, nil
 }
@@ -578,11 +578,11 @@ func TestServiceFoldsEveryFailureIntoTheOutcome(t *testing.T) {
 // and the process-wait owner, and refuses when custody cannot name it.
 func TestServiceMeasuresThroughCustodyAndWaits(t *testing.T) {
 	var pid int
-	var probe port.UpdaterProbe
-	own := struct{ port.UpdaterProbe }{}
+	var probe client.UpdaterProbe
+	own := struct{ client.UpdaterProbe }{}
 	s := New(Dependencies{Custody: refusingCustody{pid: 4321, probe: own}, Clock: updaternative.Clock{}, Waits: measureWaits{pid: &pid, probe: &probe}})
 	self, err := s.measure(context.Background(), time.Now().Add(time.Second))
-	if err != nil || self != (release.HelperSelfIdentity{PID: 4321, ProcessStart: "birth"}) || pid != 4321 || probe != port.UpdaterProbe(own) {
+	if err != nil || self != (release.HelperSelfIdentity{PID: 4321, ProcessStart: "birth"}) || pid != 4321 || probe != client.UpdaterProbe(own) {
 		t.Fatal(self, err, pid, probe)
 	}
 	cause := errors.New("private")

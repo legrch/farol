@@ -10,17 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"reflect"
-	"runtime"
-	"strings"
-	"testing"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
@@ -30,6 +21,15 @@ import (
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 	"golang.org/x/sys/unix"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
 )
 
 // Root alone enables this fresh disposable process lane. It is a declared
@@ -126,8 +126,8 @@ func TestClosedHelperNativeChild(t *testing.T) {
 	// is read and closed: all four inherited roles are still their original
 	// descriptors, so no reused number can stand in for a closed role.
 	take := deps.take
-	var borrowed port.UpdaterLease
-	deps.take = func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) {
+	var borrowed client.UpdaterLease
+	deps.take = func() (client.UpdaterInput, client.UpdaterChannels, client.UpdaterLease, error) {
 		input, channels, lease, err := take()
 		borrowed = lease
 		if err == nil {
@@ -139,13 +139,13 @@ func TestClosedHelperNativeChild(t *testing.T) {
 		// Custody-only lane: the disposable fixture has no app/staged trees, so
 		// readiness is a SYMBOLIC pass here. Only "readiness-refused" exercises the
 		// production readiness composition over the real borrowed routes.
-		deps.ready = func(context.Context, port.UpdaterMilestone, helper) (port.UpdaterReadiness, error) {
+		deps.ready = func(context.Context, capability.UpdaterMilestone, helper) (capability.UpdaterReadiness, error) {
 			return &executionapp.Readiness{}, nil
 		}
 	}
 	err := withClosed(context.Background(), until, func(scope helper) error {
 		receipt.Callback = true
-		return scope.withFiles(context.Background(), func(ctx context.Context, files port.UpdaterFiles, request release.HelperRequest, bound time.Time) error {
+		return scope.withFiles(context.Background(), func(ctx context.Context, files client.UpdaterFiles, request release.HelperRequest, bound time.Time) error {
 			if !bound.Equal(until) {
 				return errors.New("fixture bound changed")
 			}
@@ -390,11 +390,11 @@ func TestClosedHelperNativeInheritedCustody(t *testing.T) {
 			}
 			// Only the existing bound native observer reads this disposable PID. No scan.
 			probe, err := probe.New(predecessor.cmd.Process.Pid)
-			var observed port.ProcessObservation
+			var observed client.ProcessObservation
 			if err == nil {
 				observed, err = probe.Observe(context.Background(), time.Now().Add(2*time.Second))
 			}
-			if err != nil || observed.Presence != port.ProcessPresent || observed.Start == "" {
+			if err != nil || observed.Presence != client.ProcessPresent || observed.Start == "" {
 				_ = stop.Close()
 				waitErr := predecessor.wait(t)
 				_ = closeLease()

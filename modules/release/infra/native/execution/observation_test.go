@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	release "github.com/legrch/farol/modules/release/domain"
 	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // Symbolic reader, route and admission seams. These tests perform no filesystem,
@@ -20,21 +20,21 @@ func observationFixture() (ObservationConfig, *testJournal) {
 	journal := &testJournal{view: release.JournalView{Revision: "observed", Value: &release.Journal{Operation: operation(request), Phase: "verified"}}}
 	return ObservationConfig{Request: request, Journal: journal, Until: time.Now().Add(time.Minute), Reverify: func(ctx context.Context, _ release.HelperRequest) error { return ctx.Err() }, Unknown: func() error { return nil }, RetainUnknown: func(error) {}}, journal
 }
-func observationScope(ctx context.Context, c ObservationConfig, fn func(port.HelperInstallationObservation) error) error {
+func observationScope(ctx context.Context, c ObservationConfig, fn func(client.HelperInstallationObservation) error) error {
 	return withObservation(ctx, c, func(c context.Context) error { return c.Err() }, fn)
 }
 func TestObservationScopeHasNoWriterAndEndsAfterReturn(t *testing.T) {
 	c, j := observationFixture()
-	var kept port.HelperInstallationObservation
-	if err := observationScope(context.Background(), c, func(o port.HelperInstallationObservation) error {
+	var kept client.HelperInstallationObservation
+	if err := observationScope(context.Background(), c, func(o client.HelperInstallationObservation) error {
 		kept = o
-		if _, writer := any(o).(port.HelperInstallationRuntime); writer {
+		if _, writer := any(o).(client.HelperInstallationRuntime); writer {
 			t.Fatal("observer exported installation effects")
 		}
-		if _, writer := any(o).(port.HelperRecoveryRuntime); writer {
+		if _, writer := any(o).(client.HelperRecoveryRuntime); writer {
 			t.Fatal("observer exported recovery effects")
 		}
-		if _, writer := any(o).(port.JournalRepository); writer {
+		if _, writer := any(o).(repo.JournalRepository); writer {
 			t.Fatal("observer exported journal writer")
 		}
 		view, err := o.ReadJournal(context.Background())
@@ -61,8 +61,8 @@ func TestObservationPhaseDoesNotSeedWriterRevision(t *testing.T) {
 	for _, seeded := range []bool{false, true} {
 		t.Run(map[bool]string{false: "unseeded", true: "existing-admitted-revision"}[seeded], func(t *testing.T) {
 			c, journal := observationFixture()
-			var kept port.HelperInstallationObservation
-			err := observationScope(context.Background(), c, func(o port.HelperInstallationObservation) error {
+			var kept client.HelperInstallationObservation
+			err := observationScope(context.Background(), c, func(o client.HelperInstallationObservation) error {
 				kept = o
 				owner := o.(observation).owner
 				if seeded {
@@ -100,7 +100,7 @@ func TestObservationPhaseDoesNotSeedWriterRevision(t *testing.T) {
 func TestObservationScopeRejectsRawFilesAndInvalidReaderResults(t *testing.T) {
 	c, j := observationFixture()
 	called := false
-	if err := WithObservation(context.Background(), c, func(port.HelperInstallationObservation) error { called = true; return nil }); err == nil || called {
+	if err := WithObservation(context.Background(), c, func(client.HelperInstallationObservation) error { called = true; return nil }); err == nil || called {
 		t.Fatal("raw descriptors replaced live borrow")
 	}
 	for _, kind := range []string{"absent", "nil", "revision", "operation", "opaque"} {
@@ -123,7 +123,7 @@ func TestObservationScopeRejectsRawFilesAndInvalidReaderResults(t *testing.T) {
 					return nil, errors.Join(cause, context.Canceled)
 				}
 			}
-			err := observationScope(context.Background(), c, func(o port.HelperInstallationObservation) error {
+			err := observationScope(context.Background(), c, func(o client.HelperInstallationObservation) error {
 				v, err := o.ReadJournal(context.Background())
 				if kind == "absent" && err == nil && (v == nil || v.Value != nil || v.Revision != "absent") {
 					t.Fatal("absence semantics changed")
@@ -157,7 +157,7 @@ func TestObservationScopeJoinsEnteredReaderAndSuppressesLateResult(t *testing.T)
 	j.read = func(context.Context) (*release.JournalView, error) { close(entered); <-drain; return nil, cause }
 	method, scope := make(chan error, 1), make(chan error, 1)
 	go func() {
-		scope <- observationScope(ctx, c, func(o port.HelperInstallationObservation) error {
+		scope <- observationScope(ctx, c, func(o client.HelperInstallationObservation) error {
 			go func() {
 				v, err := o.ReadJournal(context.Background())
 				if v != nil {
@@ -194,7 +194,7 @@ func TestObservationScopeKeepsOriginalAbsoluteBound(t *testing.T) {
 	ctx := laggingContext{Context: context.Background(), until: time.Now().Add(-time.Second)}
 	calls := 0
 	j.read = func(context.Context) (*release.JournalView, error) { calls++; return &j.view, nil }
-	err := observationScope(ctx, c, func(o port.HelperInstallationObservation) error {
+	err := observationScope(ctx, c, func(o client.HelperInstallationObservation) error {
 		_, err := o.ReadJournal(context.Background())
 		return err
 	})
@@ -225,7 +225,7 @@ func TestObservationCallbackDiagnosticsStayPrivate(t *testing.T) {
 			case "classified":
 				callback = classified
 			}
-			result := observationScope(context.Background(), c, func(port.HelperInstallationObservation) error { return callback })
+			result := observationScope(context.Background(), c, func(client.HelperInstallationObservation) error { return callback })
 			failure, ok := result.(*release.HelperRecoveryFailure)
 			if !ok || failure == nil || result.Error() != "helper_recovery_failure" {
 				t.Fatal("callback did not return a closed classified failure")

@@ -8,16 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	release "github.com/legrch/farol/modules/release/domain"
 	"os"
 	"reflect"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 type parserFunc func(context.Context, []byte) (release.HelperRequest, error)
@@ -39,7 +38,7 @@ func requestFixture() release.HelperRequest {
 var entryNames = [...]string{"app", "staged", "previous", "failed", "rejected"}
 
 type fixtureEntry struct {
-	meta  port.HelperRecoveryEntrySnapshot
+	meta  client.HelperRecoveryEntrySnapshot
 	build release.HelperBuild
 }
 
@@ -59,7 +58,7 @@ func newRuntime(t *testing.T, r release.HelperRequest, phase, pattern string) *r
 		if kind == '-' {
 			continue
 		}
-		f.entries[i].meta = port.HelperRecoveryEntrySnapshot{Present: true, Directory: true, OwnedByEffectiveUser: true, Identity: release.HelperIdentity{Device: "1", Inode: fmt.Sprint(i + 1)}}
+		f.entries[i].meta = client.HelperRecoveryEntrySnapshot{Present: true, Directory: true, OwnedByEffectiveUser: true, Identity: release.HelperIdentity{Device: "1", Inode: fmt.Sprint(i + 1)}}
 		switch kind {
 		case 's':
 			f.entries[i].build = r.Source
@@ -88,9 +87,9 @@ func (f *runtimeFixture) ReadPhase(ctx context.Context) (string, error) {
 	err := f.call(ctx, "phase")
 	return f.phase, err
 }
-func (f *runtimeFixture) Entries(ctx context.Context) (port.HelperRecoveryEntries, error) {
+func (f *runtimeFixture) Entries(ctx context.Context) (client.HelperRecoveryEntries, error) {
 	err := f.call(ctx, "entries")
-	return port.HelperRecoveryEntries{App: f.entries[0].meta, Staged: f.entries[1].meta, Previous: f.entries[2].meta, Failed: f.entries[3].meta, RejectedTarget: f.entries[4].meta}, err
+	return client.HelperRecoveryEntries{App: f.entries[0].meta, Staged: f.entries[1].meta, Previous: f.entries[2].meta, Failed: f.entries[3].meta, RejectedTarget: f.entries[4].meta}, err
 }
 func (f *runtimeFixture) buildName(b release.HelperBuild) string {
 	if b == f.request.Source {
@@ -102,11 +101,11 @@ func (f *runtimeFixture) buildName(b release.HelperBuild) string {
 	f.t.Fatal("unexpected build")
 	return ""
 }
-func (f *runtimeFixture) MatchesTree(ctx context.Context, e port.HelperRecoveryEntry, b release.HelperBuild) (bool, error) {
+func (f *runtimeFixture) MatchesTree(ctx context.Context, e client.HelperRecoveryEntry, b release.HelperBuild) (bool, error) {
 	err := f.call(ctx, "matches:"+entryNames[e]+":"+f.buildName(b))
 	return f.entries[e].meta.Present && f.entries[e].build == b, err
 }
-func (f *runtimeFixture) VerifyTree(ctx context.Context, e port.HelperRecoveryEntry, b release.HelperBuild) error {
+func (f *runtimeFixture) VerifyTree(ctx context.Context, e client.HelperRecoveryEntry, b release.HelperBuild) error {
 	if err := f.call(ctx, "verify:"+entryNames[e]+":"+f.buildName(b)); err != nil {
 		return err
 	}
@@ -116,7 +115,7 @@ func (f *runtimeFixture) VerifyTree(ctx context.Context, e port.HelperRecoveryEn
 	return nil
 }
 func (f *runtimeFixture) Fence(ctx context.Context) error { return f.call(ctx, "fence") }
-func (f *runtimeFixture) Rename(ctx context.Context, a, b port.HelperRecoveryEntry, id release.HelperIdentity) error {
+func (f *runtimeFixture) Rename(ctx context.Context, a, b client.HelperRecoveryEntry, id release.HelperIdentity) error {
 	if err := f.call(ctx, "rename:"+entryNames[a]+":"+entryNames[b]); err != nil {
 		return err
 	}
@@ -129,7 +128,7 @@ func (f *runtimeFixture) Rename(ctx context.Context, a, b port.HelperRecoveryEnt
 	f.entries[b], f.entries[a] = f.entries[a], fixtureEntry{}
 	return nil
 }
-func (f *runtimeFixture) Exchange(ctx context.Context, a, b port.HelperRecoveryEntry, aid, bid release.HelperIdentity) error {
+func (f *runtimeFixture) Exchange(ctx context.Context, a, b client.HelperRecoveryEntry, aid, bid release.HelperIdentity) error {
 	if err := f.call(ctx, "exchange:"+entryNames[a]+":"+entryNames[b]); err != nil {
 		return err
 	}
@@ -150,7 +149,7 @@ func nativeRefusal(code string) error {
 	return &release.HelperRecoveryFailure{Code: code, Phase: "refused"}
 }
 
-func bind(t *testing.T, r release.HelperRequest, runtime port.HelperRecoveryRuntime) *Service {
+func bind(t *testing.T, r release.HelperRequest, runtime client.HelperRecoveryRuntime) *Service {
 	t.Helper()
 	s, err := Bind(context.Background(), []byte("captured"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil }), runtime)
 	if err != nil {
@@ -990,15 +989,15 @@ func TestPoliciesAdaptTheOriginalOwner(t *testing.T) {
 type capturedObservation struct{ calls int }
 
 func (o *capturedObservation) ReadPhase(context.Context) (string, error) { o.calls++; return "", nil }
-func (o *capturedObservation) Entries(context.Context) (port.HelperRecoveryEntries, error) {
+func (o *capturedObservation) Entries(context.Context) (client.HelperRecoveryEntries, error) {
 	o.calls++
-	return port.HelperRecoveryEntries{}, nil
+	return client.HelperRecoveryEntries{}, nil
 }
-func (o *capturedObservation) MatchesTree(context.Context, port.HelperRecoveryEntry, release.HelperBuild) (bool, error) {
+func (o *capturedObservation) MatchesTree(context.Context, client.HelperRecoveryEntry, release.HelperBuild) (bool, error) {
 	o.calls++
 	return false, nil
 }
-func (o *capturedObservation) VerifyTree(context.Context, port.HelperRecoveryEntry, release.HelperBuild) error {
+func (o *capturedObservation) VerifyTree(context.Context, client.HelperRecoveryEntry, release.HelperBuild) error {
 	o.calls++
 	return nil
 }

@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	release "github.com/legrch/farol/modules/release/domain"
 )
@@ -15,7 +17,7 @@ import (
 func TestClosedHelperJournalObservationAdmissionRefusals(t *testing.T) {
 	op := release.Operation{ID: strings.Repeat("1", 32)}
 	binding := release.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}
-	if _, writer := any(&journalObservation{}).(port.JournalAdmission); writer {
+	if _, writer := any(&journalObservation{}).(repo.JournalAdmission); writer {
 		t.Fatal("observation admission impersonates the writer admission")
 	}
 	ctx := context.Background()
@@ -83,15 +85,15 @@ func TestClosedHelperReadyRefusesUnboundInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, call := range map[string]func() (port.UpdaterReadiness, error){
-		"nil-context": func() (port.UpdaterReadiness, error) { return testService(nil).ready(nil, m, helper{}) },
-		"nil-milestone": func() (port.UpdaterReadiness, error) {
+	for name, call := range map[string]func() (capability.UpdaterReadiness, error){
+		"nil-context": func() (capability.UpdaterReadiness, error) { return testService(nil).ready(nil, m, helper{}) },
+		"nil-milestone": func() (capability.UpdaterReadiness, error) {
 			return testService(nil).ready(context.Background(), nil, helper{})
 		},
-		"nil-state": func() (port.UpdaterReadiness, error) {
+		"nil-state": func() (capability.UpdaterReadiness, error) {
 			return testService(nil).ready(context.Background(), m, helper{})
 		},
-		"no-route": func() (port.UpdaterReadiness, error) {
+		"no-route": func() (capability.UpdaterReadiness, error) {
 			return testService(nil).ready(context.Background(), m, helper{&state{}})
 		},
 	} {
@@ -104,12 +106,12 @@ func TestClosedHelperReadyRefusesUnboundInputs(t *testing.T) {
 // observeInstallation is a symbolic installation whose Observe hands the
 // callback no projection and reports what it was given.
 type observeInstallation struct {
-	port.UpdaterInstallation
-	observed *port.UpdaterObservation
+	client.UpdaterInstallation
+	observed *client.UpdaterObservation
 	err      error
 }
 
-func (i observeInstallation) Observe(_ context.Context, o port.UpdaterObservation, fn func(port.HelperInstallationObservation) error) error {
+func (i observeInstallation) Observe(_ context.Context, o client.UpdaterObservation, fn func(client.HelperInstallationObservation) error) error {
 	*i.observed = o
 	if i.err != nil {
 		return i.err
@@ -120,12 +122,12 @@ func (i observeInstallation) Observe(_ context.Context, o port.UpdaterObservatio
 // inspectMilestone is a symbolic Milestone whose Inspect reports err, or a
 // readiness when err is nil.
 type inspectMilestone struct {
-	port.UpdaterMilestone
+	capability.UpdaterMilestone
 	err    error
 	before func()
 }
 
-func (m inspectMilestone) Inspect(context.Context, port.HelperInstallationObservation) (port.UpdaterReadiness, error) {
+func (m inspectMilestone) Inspect(context.Context, client.HelperInstallationObservation) (capability.UpdaterReadiness, error) {
 	if m.before != nil {
 		m.before()
 	}
@@ -163,7 +165,7 @@ func TestReadyRecordsOnlyACleanInspectRefusal(t *testing.T) {
 			files := &recordFiles{binding: binding, bound: true}
 			s := testState(state{files: files, request: request, original: context.Background(), until: f.until, admission: closedHelperFixtureAdmission{f}})
 			h := helper{s}
-			var observed port.UpdaterObservation
+			var observed client.UpdaterObservation
 			service := testService(observeInstallation{observed: &observed, err: tc.observe})
 			milestone := inspectMilestone{err: tc.inspect}
 			if tc.sticky {
@@ -198,7 +200,7 @@ func TestReadyRecordsOnlyACleanInspectRefusal(t *testing.T) {
 		})
 	}
 	// No borrowed operation directory is refused before any observation.
-	var observed port.UpdaterObservation
+	var observed client.UpdaterObservation
 	s := testState(state{files: &recordFiles{}, request: request})
 	if ready, err := testService(observeInstallation{observed: &observed}).ready(context.Background(), inspectMilestone{}, helper{s}); ready != nil || err == nil || observed.Files != nil {
 		t.Fatal("an unbound route set was observed", ready, err)

@@ -3,14 +3,13 @@ package recovery
 import (
 	"context"
 	"encoding/json"
-	"reflect"
-	"strings"
-	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	release "github.com/legrch/farol/modules/release/domain"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	"reflect"
+	"strings"
+	"testing"
 )
 
 // This composes the actual native JSON decoder and existing input application
@@ -47,9 +46,9 @@ func TestActualInputOwnerBindsRecoveryWithoutStartingPreparedExchange(t *testing
 	if err != nil || phase != "cancelled" || !reflect.DeepEqual(runtime.trace, traceCases[0].trace) {
 		t.Fatal("pre-exchange recovery did not cancel preparation", phase, err, runtime.trace)
 	}
-	if !runtime.entries[port.App].meta.Present || runtime.entries[port.App].build != request.Source ||
-		!runtime.entries[port.Staged].meta.Present || runtime.entries[port.Staged].build != request.Target ||
-		runtime.entries[port.Previous].meta.Present || runtime.entries[port.Failed].meta.Present {
+	if !runtime.entries[client.EntryApp].meta.Present || runtime.entries[client.EntryApp].build != request.Source ||
+		!runtime.entries[client.EntryStaged].meta.Present || runtime.entries[client.EntryStaged].build != request.Target ||
+		runtime.entries[client.EntryPrevious].meta.Present || runtime.entries[client.EntryFailed].meta.Present {
 		t.Fatal("prepared recovery moved application entries")
 	}
 }

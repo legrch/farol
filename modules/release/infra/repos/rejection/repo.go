@@ -5,15 +5,15 @@ package rejection
 import (
 	"context"
 	"errors"
-	"os"
-	"strconv"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	"github.com/legrch/farol/modules/release/app/ports/store"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
+	"os"
+	"strconv"
+	"time"
 )
 
 const filename = "rejected-target.json"
@@ -62,7 +62,7 @@ type state struct {
 	directory               *os.File
 	binding                 release.JournalDirectory
 	operation               release.Operation
-	admission               port.JournalAdmission
+	admission               repo.JournalAdmission
 	gate                    release.StateGate
 	original                context.Context
 	until                   time.Time
@@ -78,7 +78,7 @@ type state struct {
 	create  func(int, string, int, uint32) (int, error)
 }
 
-var _ port.HelperTargetRejectionRepository = (*Repository)(nil)
+var _ store.HelperTargetRejectionRepository = (*Repository)(nil)
 
 func failure(code string, internal, uncertain bool, cause error) error {
 	return &release.HelperRecoveryFailure{Code: code, Phase: "refused", Internal: internal, Uncertain: uncertain, Cause: cause}
@@ -192,7 +192,7 @@ func (s *state) effective(ctx context.Context, until time.Time) (callContext, fu
 
 // New performs no namespace mutation. The caller retains the SAME original
 // journal admission and borrowed directory through every actual native return.
-func New(ctx context.Context, directory *os.File, binding release.JournalDirectory, operation release.Operation, admission port.JournalAdmission, until time.Time) (repo *Repository, result error) {
+func New(ctx context.Context, directory *os.File, binding release.JournalDirectory, operation release.Operation, admission repo.JournalAdmission, until time.Time) (repo *Repository, result error) {
 	if ctx == nil || directory == nil || admission == nil || until.IsZero() {
 		return nil, failure("input", false, false, nil)
 	}

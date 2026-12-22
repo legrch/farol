@@ -2,15 +2,14 @@ package execution
 
 import (
 	"context"
-	"github.com/legrch/farol/modules/release/infra/native/protocol"
-	"os"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	helperprocess "github.com/legrch/farol/modules/release/infra/native/process"
+	"github.com/legrch/farol/modules/release/infra/native/protocol"
+	"os"
 )
 
-var _ port.HelperRelaunchEffects = (*runtime)(nil)
+var _ client.HelperRelaunchEffects = (*runtime)(nil)
 
 func (r *runtime) SelfIdentity(ctx context.Context) (release.HelperSelfIdentity, error) {
 	var self release.HelperSelfIdentity
@@ -58,7 +57,7 @@ func (r *runtime) LaunchTarget(ctx context.Context, self release.HelperSelfIdent
 			if view == nil || view.Value == nil || view.Value.Operation != operation(r.config.Request) || view.Value.Phase != "launch_requested" {
 				return fail("launch_phase", false, false, nil)
 			}
-			location, err := r.location(port.App)
+			location, err := r.location(client.EntryApp)
 			if err != nil {
 				return err
 			}
@@ -146,7 +145,7 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 			if view == nil || view.Value == nil || view.Value.Operation != operation(r.config.Request) || view.Value.Phase != "rollback_launch_requested" {
 				return fail("launch_phase", false, false, nil)
 			}
-			negative, err := r.tree(ctx, port.App, r.config.Request.Source)
+			negative, err := r.tree(ctx, client.EntryApp, r.config.Request.Source)
 			if err != nil {
 				return err
 			}
@@ -158,7 +157,7 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 		if err := verify(c); err != nil {
 			return err
 		}
-		hint, err := (protocol.JSONCodec{}).Relaunch(port.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
+		hint, err := (protocol.JSONCodec{}).Relaunch(client.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
 		if err != nil {
 			return err
 		}

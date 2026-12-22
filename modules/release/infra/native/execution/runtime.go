@@ -7,14 +7,15 @@ package execution
 import (
 	"context"
 	"errors"
-	"sync"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	"github.com/legrch/farol/modules/release/app/ports/store"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/move"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 	"github.com/legrch/farol/modules/release/infra/repos/codec"
+	"sync"
+	"time"
 )
 
 // Config borrows one live route.WithFiles scope and the existing journal
@@ -27,10 +28,10 @@ type Config struct {
 	PhaseLog func(phase, code string)
 	Request  release.HelperRequest
 	Files    route.Files
-	Journal  port.HelperJournalRepository
+	Journal  repo.HelperJournalRepository
 	// Rejection is required only by WithAdmittedInstallation. It borrows the same
 	// operation descriptor and original JournalAdmission/gate as Journal.
-	Rejection port.HelperTargetRejectionRepository
+	Rejection store.HelperTargetRejectionRepository
 	Until     time.Time
 	Reverify  func(context.Context, release.HelperRequest) error
 	// Unknown and RetainUnknown belong to the same operation owner. Neither
@@ -61,14 +62,14 @@ type runtime struct {
 	attempts map[string]bool
 	unknown  error
 	view     *release.JournalView
-	reader   port.HelperJournalObservationReader
+	reader   store.HelperJournalObservationReader
 	routes   func(context.Context) error
 	effected bool
 	self     release.HelperSelfIdentity
 }
 
-var _ port.HelperRecoveryRuntime = (*runtime)(nil)
-var _ port.HelperInstallationRuntime = (*runtime)(nil)
+var _ client.HelperRecoveryRuntime = (*runtime)(nil)
+var _ client.HelperInstallationRuntime = (*runtime)(nil)
 
 func copyRequest(r release.HelperRequest) release.HelperRequest {
 	if r.RelaunchPresentation != nil {
@@ -104,20 +105,20 @@ func fail(code string, internal, uncertain bool, cause error) error {
 // With serializes methods and joins their actual return before ending scope.
 // A retained interface refuses after this callback, even with a fresh context.
 // Cancellation never closes a borrowed descriptor or abandons a native call.
-func With(ctx context.Context, config Config, fn func(port.HelperRecoveryRuntime) error) (result error) {
+func With(ctx context.Context, config Config, fn func(client.HelperRecoveryRuntime) error) (result error) {
 	return with(ctx, config, config.Files.Reverify, fn)
 }
 
 // The route seam is private to package tests; production always uses the live
 // route borrow. It is not a runtime alternate root or admission option.
-func with(ctx context.Context, config Config, routes func(context.Context) error, fn func(port.HelperRecoveryRuntime) error) error {
+func with(ctx context.Context, config Config, routes func(context.Context) error, fn func(client.HelperRecoveryRuntime) error) error {
 	if config.Journal == nil {
 		return fail("internal", true, false, nil)
 	}
 	return withReader(ctx, config, config.Journal, routes, fn)
 }
 
-func withReader(ctx context.Context, config Config, reader port.HelperJournalObservationReader, routes func(context.Context) error, fn func(port.HelperRecoveryRuntime) error) (result error) {
+func withReader(ctx context.Context, config Config, reader store.HelperJournalObservationReader, routes func(context.Context) error, fn func(client.HelperRecoveryRuntime) error) (result error) {
 	if ctx == nil || reader == nil || config.Reverify == nil || config.Unknown == nil || config.RetainUnknown == nil || config.Until.IsZero() || fn == nil {
 		return fail("internal", true, false, nil)
 	}

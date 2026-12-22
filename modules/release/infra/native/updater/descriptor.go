@@ -8,7 +8,7 @@ import (
 	"os"
 
 	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"github.com/legrch/farol/modules/release/infra/native/channel"
 	"golang.org/x/sys/unix"
 )
@@ -37,7 +37,7 @@ const (
 	continuationFD = 6
 )
 
-// lease is the borrowed closed-updater lease (port.UpdaterLease).
+// lease is the borrowed closed-updater lease (client.UpdaterLease).
 type lease struct{ file *os.File }
 
 func (l lease) Borrow(fn func() error) error { return borrowLease(l.file, fn) }
@@ -141,7 +141,7 @@ func borrowLease(file *os.File, fn func() error) error {
 	return outcome.Join(false, result, err)
 }
 
-func takeClosed(f closedFiles) (port.UpdaterInput, port.UpdaterChannels, error) {
+func takeClosed(f closedFiles) (client.UpdaterInput, client.UpdaterChannels, error) {
 	held, leaseErr := inspectRole(f.Lease, leaseFD)
 	if leaseErr == nil {
 		// Before any request IO: a flag failure refuses while the one-shot
@@ -186,7 +186,7 @@ func takeClosed(f closedFiles) (port.UpdaterInput, port.UpdaterChannels, error) 
 // takeLive applies the closed role checks to the two live descriptors: fd3
 // request and fd4 ACK, each a unique FIFO or stream socket. Ownership of both
 // transfers on call, including failure.
-func takeLive(f liveFiles) (port.UpdaterInput, port.UpdaterAck, error) {
+func takeLive(f liveFiles) (client.UpdaterInput, client.UpdaterAck, error) {
 	var result error
 	seen := map[*os.File]bool{}
 	var consumed []role

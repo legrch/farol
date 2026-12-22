@@ -11,7 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -42,8 +43,8 @@ type Service struct{ session *session }
 
 type session struct {
 	expected string
-	probe    port.ProcessProbe
-	clock    port.ProcessWaitClock
+	probe    client.ProcessProbe
+	clock    client.ProcessWaitClock
 	gate     chan struct{}
 	confirm  bool
 	witness  bool
@@ -53,7 +54,7 @@ type session struct {
 // New requires trusted, non-panicking ports without typed-nil implementations.
 // Trusted native composition owns concrete dependency validation. Construction
 // performs no calls into either port.
-func New(expected string, probe port.ProcessProbe, clock port.ProcessWaitClock) (*Service, error) {
+func New(expected string, probe client.ProcessProbe, clock client.ProcessWaitClock) (*Service, error) {
 	if !token(expected) {
 		return nil, failure("process_input", false)
 	}
@@ -66,7 +67,7 @@ func New(expected string, probe port.ProcessProbe, clock port.ProcessWaitClock) 
 // Capture accepts only a valid positively observed identity, preserving its exact
 // already-trimmed bytes. All time comes from clock; until is never renewed.
 // Its ports have the same trusted non-panicking, non-typed-nil precondition as New.
-func Capture(ctx context.Context, until time.Time, probe port.ProcessProbe, clock port.ProcessWaitClock) (string, error) {
+func Capture(ctx context.Context, until time.Time, probe client.ProcessProbe, clock client.ProcessWaitClock) (string, error) {
 	if probe == nil || clock == nil {
 		return "", failure("process_dependency", false)
 	}
@@ -78,7 +79,7 @@ func Capture(ctx context.Context, until time.Time, probe port.ProcessProbe, cloc
 	if err != nil {
 		return "", err
 	}
-	if observation.Presence != port.ProcessPresent {
+	if observation.Presence != client.ProcessPresent {
 		return "", failure("process_unknown", false)
 	}
 	if err := op.check(false); err != nil {
@@ -114,10 +115,10 @@ func (s *Service) ConfirmIdentity(ctx context.Context, cmd ConfirmIdentityComman
 	if err != nil {
 		return nil, err
 	}
-	if observation.Presence == port.ProcessUnknown {
+	if observation.Presence == client.ProcessUnknown {
 		return nil, failure("process_unknown", false)
 	}
-	if observation.Presence != port.ProcessPresent || observation.Start != p.expected {
+	if observation.Presence != client.ProcessPresent || observation.Start != p.expected {
 		return nil, failure("process_identity", false)
 	}
 	if err := op.check(false); err != nil {
@@ -164,12 +165,12 @@ func (s *Service) WaitExit(ctx context.Context, cmd WaitExitCommand) (*WaitExitR
 			return nil, err
 		}
 		switch observation.Presence {
-		case port.ProcessAbsent:
+		case client.ProcessAbsent:
 			if err := op.check(false); err != nil {
 				return nil, err
 			}
 			return &WaitExitResult{}, nil
-		case port.ProcessPresent:
+		case client.ProcessPresent:
 			if observation.Start != p.expected {
 				return nil, failure("process_reused", false)
 			}
@@ -198,11 +199,11 @@ type operation struct {
 	ctx     context.Context
 	until   time.Time
 	end     time.Time
-	clock   port.ProcessWaitClock
+	clock   client.ProcessWaitClock
 	started bool
 }
 
-func operationFor(ctx context.Context, until time.Time, clock port.ProcessWaitClock) (*operation, error) {
+func operationFor(ctx context.Context, until time.Time, clock client.ProcessWaitClock) (*operation, error) {
 	if ctx == nil || until.IsZero() {
 		return nil, failure("process_input", false)
 	}
@@ -240,20 +241,20 @@ func (op *operation) remaining(running bool) (time.Duration, error) {
 	return op.end.Sub(now), nil
 }
 
-func (op *operation) observe(probe port.ProcessProbe, running bool) (port.ProcessObservation, error) {
+func (op *operation) observe(probe client.ProcessProbe, running bool) (client.ProcessObservation, error) {
 	if err := op.check(running); err != nil {
-		return port.ProcessObservation{}, err
+		return client.ProcessObservation{}, err
 	}
 	op.started = true
 	observation, err := probe.Observe(op.ctx, op.until)
 	if checkErr := op.check(false); checkErr != nil {
-		return port.ProcessObservation{}, checkErr
+		return client.ProcessObservation{}, checkErr
 	}
 	if err != nil {
-		return port.ProcessObservation{}, observationError(err)
+		return client.ProcessObservation{}, observationError(err)
 	}
 	if !validObservation(observation) {
-		return port.ProcessObservation{}, failure("process_unknown", false)
+		return client.ProcessObservation{}, failure("process_unknown", false)
 	}
 	return observation, nil
 }
@@ -281,11 +282,11 @@ func contextFailure(err error, started bool) error {
 	return failure("process_unknown", started)
 }
 
-func validObservation(o port.ProcessObservation) bool {
+func validObservation(o client.ProcessObservation) bool {
 	switch o.Presence {
-	case port.ProcessAbsent, port.ProcessUnknown:
+	case client.ProcessAbsent, client.ProcessUnknown:
 		return o.Start == ""
-	case port.ProcessPresent:
+	case client.ProcessPresent:
 		return token(o.Start)
 	default:
 		return false
@@ -308,13 +309,13 @@ func failure(code string, uncertain bool) error {
 	return &Failure{Code: code, Uncertain: uncertain}
 }
 
-// Waits is the live release updater's process-wait owner (port.UpdaterWaits).
+// Waits is the live release updater's process-wait owner (capability.UpdaterWaits).
 type Waits struct{}
 
-var _ port.UpdaterWaits = Waits{}
+var _ capability.UpdaterWaits = Waits{}
 
 // New binds a waiter; a typed-nil service is never returned as a waiter.
-func (Waits) New(expected string, probe port.ProcessProbe, clock port.ProcessWaitClock) (port.ProcessWaiter, error) {
+func (Waits) New(expected string, probe client.ProcessProbe, clock client.ProcessWaitClock) (capability.ProcessWaiter, error) {
 	s, err := New(expected, probe, clock)
 	if s == nil {
 		return nil, err
@@ -322,7 +323,7 @@ func (Waits) New(expected string, probe port.ProcessProbe, clock port.ProcessWai
 	return waiter{service: s}, err
 }
 
-// waiter is port.ProcessWaiter over one original service.
+// waiter is capability.ProcessWaiter over one original service.
 type waiter struct{ service *Service }
 
 func (w waiter) ConfirmIdentity(ctx context.Context, until time.Time) error {
@@ -340,7 +341,7 @@ func (w waiter) WaitExit(ctx context.Context, until time.Time) error {
 // probe before returning, on every path. A clean, certain capture refusal is a
 // launch_helper_identity refusal; a join failure or anything else stays an
 // opaque failure the runtime classifies as uncertain.
-func (Waits) Measure(ctx context.Context, until time.Time, pid int, probe port.UpdaterProbe, clock port.ProcessWaitClock) (release.HelperSelfIdentity, error) {
+func (Waits) Measure(ctx context.Context, until time.Time, pid int, probe client.UpdaterProbe, clock client.ProcessWaitClock) (release.HelperSelfIdentity, error) {
 	start, captureErr := Capture(ctx, until, probe, clock)
 	joinErr := probe.Join()
 	if joinErr != nil || captureErr != nil {

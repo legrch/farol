@@ -3,13 +3,12 @@ package journal
 import (
 	"context"
 	"errors"
-	"os"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"github.com/legrch/farol/pkg/limit"
+	"os"
+	"time"
 )
 
 type observation struct {
@@ -188,7 +187,7 @@ func (r *Repo) readWithOptions(options readOptions) (observed *observation, resu
 	return &observation{view: &release.JournalView{Value: &value, Revision: r.revision(&before, data)}, state: &before, data: data}, nil
 }
 
-var _ port.HelperJournalRepository = (*Repo)(nil)
+var _ repo.HelperJournalRepository = (*Repo)(nil)
 
 // ReadHelper observes physical bytes only; it grants no helper exit, startup or
 // effect authority and never changes retained uncertainty or borrowed ownership.

@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
+	release "github.com/legrch/farol/modules/release/domain"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/app/services/recovery"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // Symbolic application composition only. These ports provide no native image,
@@ -105,7 +105,7 @@ func (l *milestoneLaunch) LaunchTarget(_ context.Context, self release.HelperSel
 
 func (l *milestoneLaunch) LaunchPrevious(context.Context) error {
 	return l.runtime.call("launch-previous", func() error {
-		if l.runtime.phase != "rollback_launch_requested" || l.runtime.trees[port.App].build != l.runtime.request.Source {
+		if l.runtime.phase != "rollback_launch_requested" || l.runtime.trees[client.EntryApp].build != l.runtime.request.Source {
 			return errors.New("source not restored before launch")
 		}
 		return l.err
@@ -229,9 +229,9 @@ func TestHelperMilestoneRecoverRollbackAndHistoricalLaunch(t *testing.T) {
 			if state != "rollback" {
 				r.phase = state
 				if state != "prepared" {
-					r.trees[port.Previous] = r.trees[port.App]
-					r.trees[port.App] = r.trees[port.Staged]
-					delete(r.trees, port.Staged)
+					r.trees[client.EntryPrevious] = r.trees[client.EntryApp]
+					r.trees[client.EntryApp] = r.trees[client.EntryStaged]
+					delete(r.trees, client.EntryStaged)
 				}
 			}
 			r.request = captureRequest(request)
@@ -361,10 +361,10 @@ func TestHelperMilestoneInterruptedApplyJournalWrites(t *testing.T) {
 			if r.phase != tc.want {
 				t.Fatalf("persisted phase %q, want %q; trace=%v", r.phase, tc.want, r.trace)
 			}
-			app, hasApp := r.trees[port.App]
-			prev, hasPrevious := r.trees[port.Previous]
+			app, hasApp := r.trees[client.EntryApp]
+			prev, hasPrevious := r.trees[client.EntryPrevious]
 			if tc.phase == "prepared" {
-				staged, hasStaged := r.trees[port.Staged]
+				staged, hasStaged := r.trees[client.EntryStaged]
 				if !hasApp || app.build != request.Source || !hasStaged || staged.build != request.Target || hasPrevious {
 					t.Fatalf("interrupted preparation pair changed: trees=%+v", r.trees)
 				}
@@ -442,9 +442,9 @@ func TestHelperMilestoneInterruptedRollbackJournalWrites(t *testing.T) {
 			if r.phase != tc.want {
 				t.Fatalf("persisted phase %q, want %q; trace=%v", r.phase, tc.want, r.trace)
 			}
-			app, hasApp := r.trees[port.App]
-			previous, hasPrevious := r.trees[port.Previous]
-			failed, hasFailed := r.trees[port.Failed]
+			app, hasApp := r.trees[client.EntryApp]
+			previous, hasPrevious := r.trees[client.EntryPrevious]
+			failed, hasFailed := r.trees[client.EntryFailed]
 			if (tc.want == "verified" || tc.want == "rollback_started") && tc.phase != "rolled_back" {
 				if !hasApp || app.build != request.Target || !hasPrevious || previous.build != request.Source || hasFailed {
 					t.Fatalf("rollback had not yet restored source: trees=%+v", r.trees)
@@ -550,10 +550,10 @@ func TestHelperMilestoneCancellationAndMissingReadinessConsume(t *testing.T) {
 // Boot-like adapter of the ORIGINAL recovery owner for pure composition tests.
 type testRecoveryPolicies struct{}
 
-func (testRecoveryPolicies) Observe(ctx context.Context, r release.HelperRequest, o port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
+func (testRecoveryPolicies) Observe(ctx context.Context, r release.HelperRequest, o client.HelperRecoveryObservation) (capability.HelperRecoveryInspection, error) {
 	return recovery.Policies{}.Observe(ctx, r, o)
 }
-func (testRecoveryPolicies) Bind(ctx context.Context, r release.HelperRequest, n port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
+func (testRecoveryPolicies) Bind(ctx context.Context, r release.HelperRequest, n client.HelperRecoveryRuntime) (capability.HelperRecoveryReconciliation, error) {
 	return recovery.Policies{}.Bind(ctx, r, n)
 }
 func testMilestone(ctx context.Context, r release.HelperRequest) (*Milestone, error) {
@@ -563,10 +563,10 @@ func testMilestone(ctx context.Context, r release.HelperRequest) (*Milestone, er
 // Missing composition is a closed refusal, not a substitute policy or panic.
 type missingRecoveryPolicies struct{}
 
-func (missingRecoveryPolicies) Observe(context.Context, release.HelperRequest, port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
+func (missingRecoveryPolicies) Observe(context.Context, release.HelperRequest, client.HelperRecoveryObservation) (capability.HelperRecoveryInspection, error) {
 	return nil, nil
 }
-func (missingRecoveryPolicies) Bind(context.Context, release.HelperRequest, port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
+func (missingRecoveryPolicies) Bind(context.Context, release.HelperRequest, client.HelperRecoveryRuntime) (capability.HelperRecoveryReconciliation, error) {
 	return nil, nil
 }
 func TestHelperMilestoneMissingRecoveryPoliciesRefuse(t *testing.T) {
@@ -574,7 +574,7 @@ func TestHelperMilestoneMissingRecoveryPoliciesRefuse(t *testing.T) {
 		t.Run(fmt.Sprint(returnedNil), func(t *testing.T) {
 			request, native := milestoneFixture("recover", false)
 			native.phase = "prepared"
-			var policies []port.HelperRecoveryPolicies
+			var policies []capability.HelperRecoveryPolicies
 			if returnedNil {
 				policies = append(policies, missingRecoveryPolicies{})
 			}
@@ -624,9 +624,9 @@ func TestHelperMilestoneClosedRollbackKeepsOriginalBinding(t *testing.T) {
 				changed = true
 				switch fault {
 				case "app", "previous":
-					entry := port.App
+					entry := client.EntryApp
 					if fault == "previous" {
-						entry = port.Previous
+						entry = client.EntryPrevious
 					}
 					tree := r.trees[entry]
 					tree.identity.Inode = "999"
@@ -648,7 +648,7 @@ func TestHelperMilestoneClosedRollbackKeepsOriginalBinding(t *testing.T) {
 }
 
 func TestHelperMilestoneClosedRollbackNeverAdoptsLatePair(t *testing.T) {
-	for _, entry := range []port.HelperRecoveryEntry{port.App, port.Previous} {
+	for _, entry := range []client.HelperRecoveryEntry{client.EntryApp, client.EntryPrevious} {
 		t.Run(fmt.Sprint(entry), func(t *testing.T) {
 			request, r := milestoneFixture("rollback", true)
 			milestone, err := testMilestone(context.Background(), request)

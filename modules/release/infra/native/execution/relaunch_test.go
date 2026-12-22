@@ -5,15 +5,14 @@ package execution
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	release "github.com/legrch/farol/modules/release/domain"
 	"os"
 	"os/exec"
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // Original native runtime/physical disposable route fixture, with a symbolic
@@ -43,9 +42,9 @@ func TestRelaunchSelfMeasurementUsesCapturedPortAndOriginalBound(t *testing.T) {
 			if fault == "missing" {
 				f.config.MeasureSelf = nil
 			}
-			var kept port.HelperRelaunchEffects
-			err := withInstallation(context.Background(), f.config, func(context.Context) error { return nil }, func(native port.HelperInstallationRuntime) error {
-				kept = native.(port.HelperRelaunchEffects)
+			var kept client.HelperRelaunchEffects
+			err := withInstallation(context.Background(), f.config, func(context.Context) error { return nil }, func(native client.HelperInstallationRuntime) error {
+				kept = native.(client.HelperRelaunchEffects)
 				self, err := kept.SelfIdentity(context.Background())
 				if fault == "none" {
 					if err != nil || self.PID != int64(os.Getpid()) || self.ProcessStart != "declared fixture birth" {

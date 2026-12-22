@@ -6,8 +6,8 @@ package execution
 import (
 	"context"
 	"errors"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
@@ -58,7 +58,7 @@ type Result struct{ Phase, Code string }
 
 type Service struct {
 	request release.HelperRequest
-	runtime port.HelperInstallationRuntime
+	runtime client.HelperInstallationRuntime
 	attempt chan struct{}
 }
 
@@ -66,7 +66,7 @@ type Service struct {
 // non-panicking/non-typed-nil ports bound to that same immutable request and the
 // existing admitted native owner. Only apply/rollback belong to this service;
 // recovery remains the existing recovery application owner.
-func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, runtime port.HelperInstallationRuntime) (*Service, error) {
+func Bind(ctx context.Context, input []byte, parser capability.HelperRequestParser, runtime client.HelperInstallationRuntime) (*Service, error) {
 	bad := func(code string, internal bool, cause error) (*Service, error) {
 		return nil, &Failure{Code: code, Phase: "refused", Internal: internal, Cause: cause}
 	}
@@ -105,7 +105,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 // protocol owner. It copies all pointer fields and performs no parsing, native
 // work or admission. Only trusted composition of that same captured request and
 // an independently admitted runtime may use it; values grant no authority.
-func NewCaptured(ctx context.Context, r release.HelperRequest, runtime port.HelperInstallationRuntime) (*Service, error) {
+func NewCaptured(ctx context.Context, r release.HelperRequest, runtime client.HelperInstallationRuntime) (*Service, error) {
 	if ctx == nil || runtime == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
@@ -141,8 +141,8 @@ func captureRequest(r release.HelperRequest) release.HelperRequest {
 type operation struct {
 	ctx         context.Context
 	request     release.HelperRequest
-	runtime     port.HelperInstallationRuntime
-	observation port.HelperRecoveryObservation
+	runtime     client.HelperInstallationRuntime
+	observation client.HelperRecoveryObservation
 	phase       string
 	effected    bool
 }
@@ -237,15 +237,15 @@ func (o *operation) call(effect bool, fn func() error) error {
 	}
 	return nil
 }
-func (o *operation) entries() (port.HelperRecoveryEntries, error) {
-	var v port.HelperRecoveryEntries
+func (o *operation) entries() (client.HelperRecoveryEntries, error) {
+	var v client.HelperRecoveryEntries
 	err := o.call(false, func() error { var err error; v, err = o.observation.Entries(o.ctx); return err })
 	if err != nil {
-		return port.HelperRecoveryEntries{}, err
+		return client.HelperRecoveryEntries{}, err
 	}
 	return v, nil
 }
-func (o *operation) verify(entry port.HelperRecoveryEntry, build release.HelperBuild) error {
+func (o *operation) verify(entry client.HelperRecoveryEntry, build release.HelperBuild) error {
 	return o.call(false, func() error { return o.observation.VerifyTree(o.ctx, entry, build) })
 }
 func (o *operation) fence() error {
@@ -258,12 +258,12 @@ func (o *operation) write(phase string) error {
 	o.phase = phase
 	return nil
 }
-func (o *operation) rename(from, to port.HelperRecoveryEntry, id release.HelperIdentity) error {
+func (o *operation) rename(from, to client.HelperRecoveryEntry, id release.HelperIdentity) error {
 	return o.call(true, func() error { return o.runtime.Rename(o.ctx, from, to, id) })
 }
-func (o *operation) exchange(left, right port.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
+func (o *operation) exchange(left, right client.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
 	return o.call(true, func() error { return o.runtime.Exchange(o.ctx, left, right, leftID, rightID) })
 }
-func owned(v port.HelperRecoveryEntrySnapshot) bool {
+func owned(v client.HelperRecoveryEntrySnapshot) bool {
 	return v.Present && v.Directory && v.OwnedByEffectiveUser
 }

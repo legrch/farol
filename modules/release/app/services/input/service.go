@@ -4,19 +4,19 @@ package input
 
 import (
 	"context"
-	"strings"
-	"unicode/utf8"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
+	"strings"
+	"unicode/utf8"
 )
 
 const maxInputBytes = 8192
 
-type Service struct{ decoder port.HelperInputDecoder }
+type Service struct{ decoder client.HelperInputDecoder }
 
-func New(decoder port.HelperInputDecoder) *Service { return &Service{decoder: decoder} }
+func New(decoder client.HelperInputDecoder) *Service { return &Service{decoder: decoder} }
 
 // Failure exposes only a stable refusal code, never input or adapter details.
 type Failure struct{ Code string }
@@ -114,13 +114,13 @@ func (s *Service) Parse(ctx context.Context, query ParseQuery) (*ParseResult, er
 	return &ParseResult{Request: r}, nil
 }
 
-// requests is port.HelperRequestParser over one original service.
+// requests is capability.HelperRequestParser over one original service.
 type requests struct{ service *Service }
 
-var _ port.HelperRequestParser = requests{}
+var _ capability.HelperRequestParser = requests{}
 
 // NewRequests returns the port over a new service.
-func NewRequests(decoder port.HelperInputDecoder) port.HelperRequestParser {
+func NewRequests(decoder client.HelperInputDecoder) capability.HelperRequestParser {
 	return requests{service: New(decoder)}
 }
 

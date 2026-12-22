@@ -5,15 +5,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	"github.com/legrch/farol/modules/release/app/ports/store"
+	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	release "github.com/legrch/farol/modules/release/domain"
+	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	release "github.com/legrch/farol/modules/release/domain"
-	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 )
 
 func TestClosedHelperJournalAdmissionRefusals(t *testing.T) {
@@ -114,7 +116,7 @@ func TestClosedHelperUpdateHeldOnlyInCallbackScope(t *testing.T) {
 
 func TestClosedHelperExecuteIsSingleConsume(t *testing.T) {
 	f := newClosedHelperFixture(t)
-	var first, second *port.UpdaterResult
+	var first, second *capability.UpdaterResult
 	var firstErr, secondErr, withFilesErr error
 	err := f.run(context.Background(), func(h helper) error {
 		first, firstErr = h.execute(context.Background())
@@ -122,7 +124,7 @@ func TestClosedHelperExecuteIsSingleConsume(t *testing.T) {
 		withFilesErr = h.withFiles(context.Background(), nil)
 		return nil
 	})
-	if firstErr != nil || first == nil || *first != (port.UpdaterResult{Phase: "verified"}) {
+	if firstErr != nil || first == nil || *first != (capability.UpdaterResult{Phase: "verified"}) {
 		t.Fatal("first execute did not return the result", first, firstErr)
 	}
 	if second != nil || secondErr == nil || withFilesErr == nil {
@@ -141,12 +143,12 @@ func TestClosedHelperExecuteFencesAroundExecuteAndPassesCopy(t *testing.T) {
 	f := newClosedHelperFixture(t)
 	var seen execution
 	checksDuring := 0
-	f.execFn = func(_ context.Context, in execution) (*port.UpdaterResult, error) {
+	f.execFn = func(_ context.Context, in execution) (*capability.UpdaterResult, error) {
 		seen, checksDuring = in, f.checks
 		in.request.PID = 9 // A mutation of the copy must not reach the scope.
-		return &port.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}, nil
+		return &capability.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}, nil
 	}
-	var result *port.UpdaterResult
+	var result *capability.UpdaterResult
 	var before int
 	if err := f.run(context.Background(), func(h helper) error {
 		before = f.checks
@@ -162,7 +164,7 @@ func TestClosedHelperExecuteFencesAroundExecuteAndPassesCopy(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if result == nil || *result != (port.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}) {
+	if result == nil || *result != (capability.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}) {
 		t.Fatal("result changed", result)
 	}
 	if checksDuring != before+1 || f.checks < before+2 {
@@ -180,46 +182,46 @@ func TestClosedHelperExecuteFailureClassification(t *testing.T) {
 	digest := &executionapp.Failure{Code: "digest", Phase: "refused", Cause: errors.Join(&release.HelperRecoveryFailure{Code: "digest", Phase: "refused"}, nil)}
 	cases := []struct {
 		name      string
-		fn        func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error)
+		fn        func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error)
 		wantErr   error // returned unchanged when non-nil
 		retained  bool
 		wantNilOK bool
 	}{
-		{name: "clean-refusal-is-direct-and-retains-nothing", fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
+		{name: "clean-refusal-is-direct-and-retains-nothing", fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, clean
 		}, wantErr: clean},
-		{name: "uncertain-failure", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
+		{name: "uncertain-failure", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, &executionapp.Failure{Code: "x", Phase: "refused", Uncertain: true}
 		}},
-		{name: "internal-failure", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
+		{name: "internal-failure", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, &executionapp.Failure{Code: "x", Phase: "refused", Internal: true}
 		}},
-		{name: "digest-refusal-shaped-like-the-application", fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
+		{name: "digest-refusal-shaped-like-the-application", fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, digest
 		}, wantErr: digest},
-		{name: "opaque-error", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
+		{name: "opaque-error", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, errors.New("opaque")
 		}},
-		{name: "wrapped-clean-failure", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
+		{name: "wrapped-clean-failure", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, fmt.Errorf("wrapped: %w", clean)
 		}},
-		{name: "nil-nil", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
+		{name: "nil-nil", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
 			return nil, nil
 		}},
-		{name: "panic", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
+		{name: "panic", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
 			panic("boom")
 		}},
-		{name: "error-beside-result", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error) {
-			return &port.UpdaterResult{Phase: "verified"}, errors.New("late")
+		{name: "error-beside-result", retained: true, fn: func(*closedHelperFixture, context.Context, execution) (*capability.UpdaterResult, error) {
+			return &capability.UpdaterResult{Phase: "verified"}, errors.New("late")
 		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newClosedHelperFixture(t)
-			f.execFn = func(ctx context.Context, in execution) (*port.UpdaterResult, error) {
+			f.execFn = func(ctx context.Context, in execution) (*capability.UpdaterResult, error) {
 				return c.fn(f, ctx, in)
 			}
-			var result *port.UpdaterResult
+			var result *capability.UpdaterResult
 			var execErr error
 			var state *state
 			outer := f.run(context.Background(), func(h helper) error {
@@ -262,11 +264,11 @@ func TestClosedHelperFinalCheckFailureAfterExecuteIsUnknown(t *testing.T) {
 	t.Run("post-execute-fence", func(t *testing.T) {
 		f := newClosedHelperFixture(t)
 		f.checkErr = cause
-		f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+		f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 			f.failCheck = f.checks + 1 // The fence that follows Execute.
-			return &port.UpdaterResult{Phase: "verified"}, nil
+			return &capability.UpdaterResult{Phase: "verified"}, nil
 		}
-		var result *port.UpdaterResult
+		var result *capability.UpdaterResult
 		var execErr error
 		outer := f.run(context.Background(), func(h helper) error {
 			result, execErr = h.execute(context.Background())
@@ -285,14 +287,14 @@ func TestClosedHelperFinalCheckFailureAfterExecuteIsUnknown(t *testing.T) {
 	t.Run("scope-final-check", func(t *testing.T) {
 		f := newClosedHelperFixture(t)
 		f.checkErr = cause
-		var result *port.UpdaterResult
+		var result *capability.UpdaterResult
 		var execErr error
 		outer := f.run(context.Background(), func(h helper) error {
 			result, execErr = h.execute(context.Background())
 			f.failCheck = f.checks + 1 // The scope's check after the callback.
 			return nil
 		})
-		if execErr != nil || result == nil || *result != (port.UpdaterResult{Phase: "verified"}) {
+		if execErr != nil || result == nil || *result != (capability.UpdaterResult{Phase: "verified"}) {
 			t.Fatal("setup: Execute should have succeeded", result, execErr)
 		}
 		if outer == nil || !errors.Is(outer, cause) {
@@ -322,7 +324,7 @@ func TestClosedHelperNativeConfigCarriesTheLiveQuitNoteOnly(t *testing.T) {
 	until := time.Now().Add(time.Minute)
 	for _, tc := range []struct {
 		name      string
-		admission port.UpdaterAdmission
+		admission client.UpdaterAdmission
 		note      string
 	}{
 		{"live", quitNoteAdmission{note: "predecessor_drain_unconfirmed"}, "predecessor_drain_unconfirmed"},
@@ -415,17 +417,17 @@ func TestReleaseHelperLogExecutionOrder(t *testing.T) {
 // scriptInstallation is a symbolic installation runtime: it opens owners that
 // record their Close, and Install hands the callback no native runtime.
 type scriptInstallation struct {
-	port.UpdaterInstallation
+	client.UpdaterInstallation
 	events                               *[]string
 	journalErr, rejectionErr, installErr error
 	journalClose, rejectionClose         error
-	admission                            *port.JournalAdmission
-	config                               *port.UpdaterConfig
+	admission                            *repo.JournalAdmission
+	config                               *client.UpdaterConfig
 }
 
 type scriptOwner struct {
-	port.HelperJournalRepository
-	port.HelperTargetRejectionRepository
+	repo.HelperJournalRepository
+	store.HelperTargetRejectionRepository
 	name   string
 	events *[]string
 	err    error
@@ -433,7 +435,7 @@ type scriptOwner struct {
 
 func (o scriptOwner) Close() error { *o.events = append(*o.events, o.name+"-close"); return o.err }
 
-func (i scriptInstallation) OpenJournal(_ context.Context, _ string, _ release.Operation, a port.JournalAdmission) (port.UpdaterJournal, error) {
+func (i scriptInstallation) OpenJournal(_ context.Context, _ string, _ release.Operation, a repo.JournalAdmission) (repo.UpdaterJournal, error) {
 	*i.events = append(*i.events, "journal")
 	*i.admission = a
 	if i.journalErr != nil {
@@ -442,7 +444,7 @@ func (i scriptInstallation) OpenJournal(_ context.Context, _ string, _ release.O
 	return scriptOwner{name: "journal", events: i.events, err: i.journalClose}, nil
 }
 
-func (i scriptInstallation) OpenRejection(_ context.Context, _ port.UpdaterFiles, _ release.JournalDirectory, _ release.Operation, a port.JournalAdmission, _ time.Time) (port.UpdaterRejection, error) {
+func (i scriptInstallation) OpenRejection(_ context.Context, _ client.UpdaterFiles, _ release.JournalDirectory, _ release.Operation, a repo.JournalAdmission, _ time.Time) (store.UpdaterRejection, error) {
 	*i.events = append(*i.events, "rejection")
 	if a != *i.admission {
 		panic("a second admission")
@@ -453,7 +455,7 @@ func (i scriptInstallation) OpenRejection(_ context.Context, _ port.UpdaterFiles
 	return scriptOwner{name: "rejection", events: i.events, err: i.rejectionClose}, nil
 }
 
-func (i scriptInstallation) Install(ctx context.Context, c port.UpdaterConfig, fn func(port.UpdaterRuntime) error) error {
+func (i scriptInstallation) Install(ctx context.Context, c client.UpdaterConfig, fn func(client.UpdaterRuntime) error) error {
 	*i.events = append(*i.events, "install")
 	*i.config = c
 	if i.installErr != nil {
@@ -464,13 +466,13 @@ func (i scriptInstallation) Install(ctx context.Context, c port.UpdaterConfig, f
 
 // resultMilestone reports one Execute outcome.
 type resultMilestone struct {
-	port.UpdaterMilestone
-	result *port.UpdaterResult
+	capability.UpdaterMilestone
+	result *capability.UpdaterResult
 	err    error
 	calls  *int
 }
 
-func (m resultMilestone) Execute(context.Context, port.UpdaterRuntime, port.UpdaterReadiness) (*port.UpdaterResult, error) {
+func (m resultMilestone) Execute(context.Context, client.UpdaterRuntime, capability.UpdaterReadiness) (*capability.UpdaterResult, error) {
 	*m.calls++
 	return m.result, m.err
 }
@@ -486,16 +488,16 @@ func TestExecuteOpensOneAdmissionAndClosesEveryOwner(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
 		script          scriptInstallation
-		result          *port.UpdaterResult
+		result          *capability.UpdaterResult
 		executeErr      error
 		events, records []string
 		executes        int
 		ok              bool
 		unknown         bool
 	}{
-		{name: "success", result: &port.UpdaterResult{Phase: "verified"}, events: []string{"journal", "rejection", "install", "rejection-close", "journal-close"},
+		{name: "success", result: &capability.UpdaterResult{Phase: "verified"}, events: []string{"journal", "rejection", "install", "rejection-close", "journal-close"},
 			records: []string{"execution_started:", "journal_opened:", "rejection_opened:", "verified:"}, executes: 1, ok: true},
-		{name: "result-code", result: &port.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}, events: []string{"journal", "rejection", "install", "rejection-close", "journal-close"},
+		{name: "result-code", result: &capability.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}, events: []string{"journal", "rejection", "install", "rejection-close", "journal-close"},
 			records: []string{"execution_started:", "journal_opened:", "rejection_opened:", "rolled_back:target_verification"}, executes: 1, ok: true},
 		{name: "clean-refusal", executeErr: clean, events: []string{"journal", "rejection", "install", "rejection-close", "journal-close"},
 			records: []string{"execution_started:", "journal_opened:", "rejection_opened:", "execution_failed:staged_changed"}, executes: 1},
@@ -505,13 +507,13 @@ func TestExecuteOpensOneAdmissionAndClosesEveryOwner(t *testing.T) {
 			records: []string{"execution_started:", "journal_opened:", "execution_failed:helper_failed"}},
 		{name: "install-refused", script: scriptInstallation{installErr: cause}, events: []string{"journal", "rejection", "install", "rejection-close", "journal-close"},
 			records: []string{"execution_started:", "journal_opened:", "rejection_opened:", "execution_failed:helper_failed"}},
-		{name: "close-failure", script: scriptInstallation{journalClose: cause}, result: &port.UpdaterResult{Phase: "verified"}, events: []string{"journal", "rejection", "install", "rejection-close", "journal-close"},
+		{name: "close-failure", script: scriptInstallation{journalClose: cause}, result: &capability.UpdaterResult{Phase: "verified"}, events: []string{"journal", "rejection", "install", "rejection-close", "journal-close"},
 			records: []string{"execution_started:", "journal_opened:", "rejection_opened:", "verified:", "execution_failed:helper_failed"}, executes: 1, unknown: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var events []string
-			var admission port.JournalAdmission
-			var config port.UpdaterConfig
+			var admission repo.JournalAdmission
+			var config client.UpdaterConfig
 			script := tc.script
 			script.events, script.admission, script.config = &events, &admission, &config
 			files := &recordFiles{bound: true, binding: release.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}}
@@ -538,7 +540,7 @@ func TestExecuteOpensOneAdmissionAndClosesEveryOwner(t *testing.T) {
 			if _, isWriter := admission.(*journalAdmission); !isWriter {
 				t.Fatalf("admission %T", admission)
 			}
-			if executes == 1 && (config.Files != port.UpdaterFiles(files) || !sameRequest(config.Request, request) || config.Journal == nil || config.Rejection == nil) {
+			if executes == 1 && (config.Files != client.UpdaterFiles(files) || !sameRequest(config.Request, request) || config.Journal == nil || config.Rejection == nil) {
 				t.Fatal("the runtime was not configured over the scope's owners")
 			}
 		})

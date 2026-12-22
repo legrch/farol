@@ -1,4 +1,4 @@
-package port
+package client
 
 import (
 	"context"
@@ -6,15 +6,25 @@ import (
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
+// HelperRecoveryObservation is the read-only part of the existing recovery
+// runtime. A pre-ACK observer cannot obtain mutation, lock or journal authority
+// by implementing this interface. Every method still requires physical custody.
+type HelperRecoveryObservation interface {
+	ReadPhase(context.Context) (string, error)
+	Entries(context.Context) (HelperRecoveryEntries, error)
+	MatchesTree(context.Context, HelperRecoveryEntry, release.HelperBuild) (bool, error)
+	VerifyTree(context.Context, HelperRecoveryEntry, release.HelperBuild) error
+}
+
 // HelperRecoveryEntry names only existing fixed entries, never caller paths.
 type HelperRecoveryEntry uint8
 
 const (
-	App HelperRecoveryEntry = iota
-	Staged
-	Previous
-	Failed
-	RejectedTarget
+	EntryApp HelperRecoveryEntry = iota
+	EntryStaged
+	EntryPrevious
+	EntryFailed
+	EntryRejectedTarget
 )
 
 type HelperRecoveryEntrySnapshot struct {

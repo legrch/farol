@@ -3,6 +3,9 @@ package probe
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/services/wait"
+	release "github.com/legrch/farol/modules/release/domain"
 	"io"
 	"math"
 	"os"
@@ -11,10 +14,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/app/services/wait"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 const birth = "Thu Oct 15 12:34:56 2026"
@@ -141,30 +140,30 @@ func TestCompletedObservations(t *testing.T) {
 		name, stdout, stderr string
 		code                 int
 		absent               bool
-		presence             port.ProcessPresence
+		presence             client.ProcessPresence
 		start                string
 		exists               int32
 	}{
-		{"present0", "  " + birth + "\n", "", 0, false, port.ProcessPresent, birth, 0},
-		{"present1", birth, "", 1, false, port.ProcessPresent, birth, 0},
-		{"absent0", "", "", 0, true, port.ProcessAbsent, "", 1},
-		{"absent1", "", "", 1, true, port.ProcessAbsent, "", 1},
-		{"trimEmpty", "\x1c\t \n\u0085", "", 1, true, port.ProcessAbsent, "", 1},
-		{"stillExists", "", "", 1, false, port.ProcessUnknown, "", 1},
-		{"stderrWhitespace", birth, "\n", 0, false, port.ProcessUnknown, "", 0},
-		{"exit2", "", "", 2, true, port.ProcessUnknown, "", 0},
-		{"signal", "", "", -1, true, port.ProcessUnknown, "", 0},
-		{"multiline", birth + "\nother", "", 0, true, port.ProcessUnknown, "", 0},
-		{"control", "a\x00b", "", 0, true, port.ProcessUnknown, "", 0},
-		{"invalidUTF8", "\xff", "", 0, true, port.ProcessUnknown, "", 0},
-		{"unicodeLine", "a\u2028b", "", 0, true, port.ProcessUnknown, "", 0},
-		{"longBirth", strings.Repeat("a", 129), "", 0, true, port.ProcessUnknown, "", 0},
+		{"present0", "  " + birth + "\n", "", 0, false, client.ProcessPresent, birth, 0},
+		{"present1", birth, "", 1, false, client.ProcessPresent, birth, 0},
+		{"absent0", "", "", 0, true, client.ProcessAbsent, "", 1},
+		{"absent1", "", "", 1, true, client.ProcessAbsent, "", 1},
+		{"trimEmpty", "\x1c\t \n\u0085", "", 1, true, client.ProcessAbsent, "", 1},
+		{"stillExists", "", "", 1, false, client.ProcessUnknown, "", 1},
+		{"stderrWhitespace", birth, "\n", 0, false, client.ProcessUnknown, "", 0},
+		{"exit2", "", "", 2, true, client.ProcessUnknown, "", 0},
+		{"signal", "", "", -1, true, client.ProcessUnknown, "", 0},
+		{"multiline", birth + "\nother", "", 0, true, client.ProcessUnknown, "", 0},
+		{"control", "a\x00b", "", 0, true, client.ProcessUnknown, "", 0},
+		{"invalidUTF8", "\xff", "", 0, true, client.ProcessUnknown, "", 0},
+		{"unicodeLine", "a\u2028b", "", 0, true, client.ProcessUnknown, "", 0},
+		{"longBirth", strings.Repeat("a", 129), "", 0, true, client.ProcessUnknown, "", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, b, c := completeFixture(tt.stdout, tt.stderr, tt.code, tt.absent)
 			got, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-			if tt.presence == port.ProcessUnknown {
+			if tt.presence == client.ProcessUnknown {
 				requireKind(t, err, release.ProcessProbeUnknown)
 			} else if err != nil {
 				t.Fatal(err)
@@ -273,7 +272,7 @@ func TestSuccessfulSnapshotsMayObserveAgain(t *testing.T) {
 	until := time.Now().Add(time.Second)
 	for range 2 {
 		got, err := p.Observe(context.Background(), until)
-		if err != nil || got.Presence != port.ProcessPresent || got.Start != birth {
+		if err != nil || got.Presence != client.ProcessPresent || got.Start != birth {
 			t.Fatalf("clean snapshot: %#v %v", got, err)
 		}
 	}

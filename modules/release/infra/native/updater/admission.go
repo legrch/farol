@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/modules/release/infra/native/lock"
@@ -16,7 +17,7 @@ import (
 	"github.com/legrch/farol/modules/release/infra/native/slot"
 )
 
-// closedAdmission is the closed custody proof (port.UpdaterAdmission).
+// closedAdmission is the closed custody proof (client.UpdaterAdmission).
 type closedAdmission struct {
 	files     route.Files
 	until     time.Time
@@ -41,16 +42,16 @@ func (p process) Observe(ctx context.Context, pid int, start string) (handoff.Pr
 	return processResult(observation, err)
 }
 
-func processResult(observation port.ProcessObservation, err error) (handoff.ProcessState, error) {
+func processResult(observation client.ProcessObservation, err error) (handoff.ProcessState, error) {
 	if err != nil {
 		return handoff.ProcessUnknown, err
 	}
 	switch observation.Presence {
-	case port.ProcessAbsent:
+	case client.ProcessAbsent:
 		if observation.Start == "" {
 			return handoff.ProcessAbsent, nil
 		}
-	case port.ProcessPresent:
+	case client.ProcessPresent:
 		// A reused PID remains present and refuses, irrespective of its birth token.
 		if observation.Start != "" {
 			return handoff.ProcessPresent, nil
@@ -59,7 +60,7 @@ func processResult(observation port.ProcessObservation, err error) (handoff.Proc
 	return handoff.ProcessUnknown, outcome.Fail(true)
 }
 
-func newClosedAdmission(files route.Files, lease *os.File, r release.HelperRequest, expected []byte, until time.Time) (port.UpdaterAdmission, error) {
+func newClosedAdmission(files route.Files, lease *os.File, r release.HelperRequest, expected []byte, until time.Time) (client.UpdaterAdmission, error) {
 	probe, err := probe.New(int(r.PID))
 	if err != nil {
 		return nil, err
@@ -132,7 +133,7 @@ const (
 	phaseQuit
 )
 
-// liveAdmission is the live custody proof (port.UpdaterLiveAdmission).
+// liveAdmission is the live custody proof (client.UpdaterLiveAdmission).
 type liveAdmission struct {
 	quitNote          string
 	files             route.Files
@@ -144,7 +145,7 @@ type liveAdmission struct {
 	phase             atomic.Int32
 }
 
-func newLiveAdmission(files route.Files, r release.HelperRequest, expected []byte, until time.Time, waits port.UpdaterWaits) (port.UpdaterLiveAdmission, error) {
+func newLiveAdmission(files route.Files, r release.HelperRequest, expected []byte, until time.Time, waits capability.UpdaterWaits) (client.UpdaterLiveAdmission, error) {
 	probe, err := probe.New(int(r.PID))
 	if err != nil {
 		return nil, err

@@ -3,16 +3,15 @@ package journal
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 type admissionFixture struct {
@@ -202,7 +201,7 @@ func TestConstructorBindingAndAuthority(t *testing.T) {
 			f := newFixture(t)
 			privateCause := errors.New("private fixture error")
 			dir, op := f.path, f.operation
-			var admission port.JournalAdmission = f.admission
+			var admission repo.JournalAdmission = f.admission
 			ctx := context.Background()
 			switch kind {
 			case "nil-admission":

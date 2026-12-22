@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	release "github.com/legrch/farol/modules/release/domain"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,9 +13,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 type observationOwner struct {
@@ -41,7 +40,7 @@ func (a *observationOwner) ReverifyHelperJournalObservation(ctx context.Context,
 
 func TestObservationJournalDeterministicNoWriterOrRenewal(t *testing.T) {
 	a := &observationOwner{}
-	if _, writer := any(a).(port.JournalAdmission); writer {
+	if _, writer := any(a).(repo.JournalAdmission); writer {
 		t.Fatal("observation impersonates writer admission")
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
@@ -52,10 +51,10 @@ func TestObservationJournalDeterministicNoWriterOrRenewal(t *testing.T) {
 		t.Fatal("expired observation entered native work", err)
 	}
 	reader := &Observation{repo: &Repo{gate: &a.gate, closed: true}, original: context.Background(), until: time.Now().Add(time.Minute)}
-	if _, writer := any(reader).(port.HelperJournalRepository); writer {
+	if _, writer := any(reader).(repo.HelperJournalRepository); writer {
 		t.Fatal("reader exported CAS")
 	}
-	if _, writer := any(reader).(port.JournalRepository); writer {
+	if _, writer := any(reader).(repo.JournalRepository); writer {
 		t.Fatal("reader exported writer")
 	}
 	ctx, cancel = context.WithTimeout(context.Background(), time.Second)
@@ -271,7 +270,7 @@ func TestObservationCallbackFailuresKeepPrivateCauses(t *testing.T) {
 				if view, err := reader.ReadHelper(ctx); view != nil || !errors.Is(err, release.JournalClosed) {
 					t.Fatal("failed callback retained a live reader")
 				}
-				if _, writer := any(reader).(port.JournalRepository); writer {
+				if _, writer := any(reader).(repo.JournalRepository); writer {
 					t.Fatal("observation exposed a writer")
 				}
 			}

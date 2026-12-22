@@ -1,4 +1,4 @@
-package port
+package client
 
 import (
 	release "github.com/legrch/farol/modules/release/domain"

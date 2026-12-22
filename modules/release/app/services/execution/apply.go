@@ -3,8 +3,7 @@ package execution
 import (
 	"context"
 	"errors"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -36,10 +35,10 @@ func (s *Service) apply(ctx context.Context) (result *ApplyResult, failure error
 	if e.Previous.Present || e.Failed.Present || e.RejectedTarget.Present {
 		return nil, o.refuse("operation_exists")
 	}
-	if err := o.verify(port.App, o.request.Source); err != nil {
+	if err := o.verify(client.EntryApp, o.request.Source); err != nil {
 		return nil, err
 	}
-	if err := o.verify(port.Staged, o.request.Target); err != nil {
+	if err := o.verify(client.EntryStaged, o.request.Target); err != nil {
 		return nil, err
 	}
 	if e.App.Identity.Device != e.Staged.Identity.Device {
@@ -49,7 +48,7 @@ func (s *Service) apply(ctx context.Context) (result *ApplyResult, failure error
 		return nil, err
 	}
 	o.phase = "prepared"
-	if err := o.exchange(port.App, port.Staged, e.App.Identity, e.Staged.Identity); err != nil {
+	if err := o.exchange(client.EntryApp, client.EntryStaged, e.App.Identity, e.Staged.Identity); err != nil {
 		return nil, err
 	}
 	// The exchange returned success. On every later failure, compensate only
@@ -82,13 +81,13 @@ func (s *Service) apply(ctx context.Context) (result *ApplyResult, failure error
 		}
 		failure = nil
 	}()
-	if err := o.verify(port.Staged, o.request.Source); err != nil {
+	if err := o.verify(client.EntryStaged, o.request.Source); err != nil {
 		return nil, err
 	}
 	if err := o.fence(); err != nil {
 		return nil, err
 	}
-	if err := o.rename(port.Staged, port.Previous, e.App.Identity); err != nil {
+	if err := o.rename(client.EntryStaged, client.EntryPrevious, e.App.Identity); err != nil {
 		return nil, err
 	}
 	if err := o.write("new_installed"); err != nil {
@@ -97,7 +96,7 @@ func (s *Service) apply(ctx context.Context) (result *ApplyResult, failure error
 	match := false
 	if err := o.call(false, func() error {
 		var err error
-		match, err = o.runtime.MatchesTree(o.ctx, port.App, o.request.Target)
+		match, err = o.runtime.MatchesTree(o.ctx, client.EntryApp, o.request.Target)
 		return err
 	}); err != nil {
 		return nil, err
@@ -119,15 +118,15 @@ func (o *operation) reject(target, source release.HelperIdentity) (*ApplyResult,
 	if !owned(e.App) || e.App.Identity != target {
 		return nil, o.refuse("target_uncertain")
 	}
-	predecessor := port.Previous
+	predecessor := client.EntryPrevious
 	if !e.Previous.Present && owned(e.Staged) && e.Staged.Identity == source {
-		predecessor = port.Staged
+		predecessor = client.EntryStaged
 	}
 	pair := e.Previous
-	if predecessor == port.Staged {
+	if predecessor == client.EntryStaged {
 		pair = e.Staged
 	}
-	if !owned(pair) || pair.Identity != source || (predecessor == port.Previous && e.Staged.Present) || e.Failed.Present || e.RejectedTarget.Present {
+	if !owned(pair) || pair.Identity != source || (predecessor == client.EntryPrevious && e.Staged.Present) || e.Failed.Present || e.RejectedTarget.Present {
 		return nil, o.refuse("rollback_pair")
 	}
 	if err := o.verify(predecessor, o.request.Source); err != nil {
@@ -141,10 +140,10 @@ func (o *operation) reject(target, source release.HelperIdentity) (*ApplyResult,
 	}
 	// Reverse operand order for an early rollback: this is compensation, not
 	// another attempt at the original App/Staged exchange.
-	if predecessor == port.Staged {
-		err = o.exchange(port.Staged, port.App, source, target)
+	if predecessor == client.EntryStaged {
+		err = o.exchange(client.EntryStaged, client.EntryApp, source, target)
 	} else {
-		err = o.exchange(port.App, port.Previous, target, source)
+		err = o.exchange(client.EntryApp, client.EntryPrevious, target, source)
 	}
 	if err != nil {
 		return nil, err
@@ -152,13 +151,13 @@ func (o *operation) reject(target, source release.HelperIdentity) (*ApplyResult,
 	if err := o.fence(); err != nil {
 		return nil, err
 	}
-	if err := o.rename(predecessor, port.Failed, target); err != nil {
+	if err := o.rename(predecessor, client.EntryFailed, target); err != nil {
 		return nil, err
 	}
 	if err := o.call(true, func() error { return o.runtime.RejectTarget(o.ctx, target) }); err != nil {
 		return nil, err
 	}
-	if err := o.verify(port.App, o.request.Source); err != nil {
+	if err := o.verify(client.EntryApp, o.request.Source); err != nil {
 		return nil, err
 	}
 	if err := o.write("rolled_back"); err != nil {

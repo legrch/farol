@@ -1,20 +1,19 @@
 package install
 
 import (
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"os"
 	"os/user"
 	"path/filepath"
 	"runtime"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 var (
-	_ port.InstallHost      = Host{}
-	_ port.InstallFiles     = Files{}
-	_ port.InstallProfile   = Profile{}
-	_ port.InstallProcesses = Processes{}
+	_ client.InstallHost      = Host{}
+	_ client.InstallFiles     = Files{}
+	_ client.InstallProfile   = Profile{}
+	_ client.InstallProcesses = Processes{}
 )
 
 func code(err error) string {

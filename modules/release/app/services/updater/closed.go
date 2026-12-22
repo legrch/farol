@@ -2,25 +2,25 @@ package updater
 
 import (
 	"context"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
+	"time"
 )
 
 // closedDependencies are the closed updater's private deterministic seams. The
 // only production caller supplies the Service's fixed ports. No caller can
 // supply an allowed bool or authenticator.
 type closedDependencies struct {
-	take      func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error)
-	borrow    func(port.UpdaterLease, func() error) error
-	open      func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error)
-	admission func(port.UpdaterFiles, port.UpdaterLease, release.HelperRequest, []byte, time.Time) (port.UpdaterAdmission, error)
+	take      func() (client.UpdaterInput, client.UpdaterChannels, client.UpdaterLease, error)
+	borrow    func(client.UpdaterLease, func() error) error
+	open      func(context.Context, release.HelperRequest, time.Time) (client.UpdaterRoutes, error)
+	admission func(client.UpdaterFiles, client.UpdaterLease, release.HelperRequest, []byte, time.Time) (client.UpdaterAdmission, error)
 	// ready completes pre-ACK application readiness inside the borrowed routes.
 	// The updater wraps ONLY the preflight scope (observation-only); it ends
 	// before the ready frame and is never the post-continuation callback scope.
-	ready func(context.Context, port.UpdaterMilestone, helper) (port.UpdaterReadiness, error)
+	ready func(context.Context, capability.UpdaterMilestone, helper) (capability.UpdaterReadiness, error)
 	// execute composes the single post-continuation Milestone.Execute under the
 	// callback scope's own custody. Only helper.execute reaches it.
 	execute executor
@@ -29,10 +29,10 @@ type closedDependencies struct {
 
 // shared are the protocol, Milestone, clock and gate owners of both updaters.
 type shared struct {
-	bind      func(context.Context, []byte) (port.UpdaterProtocol, error)
-	milestone func(context.Context, release.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error)
-	clock     port.UpdaterClock
-	gates     port.UpdaterGates
+	bind      func(context.Context, []byte) (capability.UpdaterProtocol, error)
+	milestone func(context.Context, release.HelperRequest, ...capability.HelperRecoveryPolicies) (capability.UpdaterMilestone, error)
+	clock     client.UpdaterClock
+	gates     capability.UpdaterGates
 }
 
 func (d shared) bound(ctx context.Context, until time.Time) error { return bound(d.clock, ctx, until) }
@@ -143,7 +143,7 @@ func withClosed(ctx context.Context, until time.Time, fn func(helper) error, dep
 			return routes.Close()
 		}
 		defer func() { err = join(exposed, err, closeRoutes()) }()
-		return refusal.beforeCallback(routes.WithFiles(effective, refusal.settle(func(borrow port.UpdaterFiles) (err error) {
+		return refusal.beforeCallback(routes.WithFiles(effective, refusal.settle(func(borrow client.UpdaterFiles) (err error) {
 			admission, err := deps.admission(borrow, lease, request, expected, until)
 			if err != nil {
 				return refusal.refuse(err)
@@ -166,7 +166,7 @@ func withClosed(ctx context.Context, until time.Time, fn func(helper) error, dep
 			// the frame. A provably clean refusal here sends the one refused
 			// frame; any other failure exposes nothing and is unknown.
 			preflight := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission})
-			var readiness port.UpdaterReadiness
+			var readiness capability.UpdaterReadiness
 			err = call(func() (e error) {
 				if deps.ready == nil {
 					return fail(true)

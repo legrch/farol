@@ -6,17 +6,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"io"
 	"strconv"
 	"unicode/utf8"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 type JSONDecoder struct{}
 
-var _ port.HelperInputDecoder = JSONDecoder{}
+var _ client.HelperInputDecoder = JSONDecoder{}
 var errInput = errors.New("input")
 
 func (JSONDecoder) Decode(input []byte) (release.HelperRequest, error) {

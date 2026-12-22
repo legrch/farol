@@ -3,13 +3,12 @@ package update
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 func TestReadyRequiresDurableRetainAndLaterNeverApplies(t *testing.T) {
@@ -17,7 +16,7 @@ func TestReadyRequiresDurableRetainAndLaterNeverApplies(t *testing.T) {
 	initialize(t, s)
 	initialize(t, s)
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	r.retain = func(a port.Archive) error { close(entered); <-release; return nil }
+	r.retain = func(a client.Archive) error { close(entered); <-release; return nil }
 	go func() { s.Check(context.Background(), CheckCommand{}); close(done) }()
 	wait(t, entered)
 	if snapshot(t, s).Phase != "downloading" {
@@ -43,17 +42,17 @@ func TestReadyRequiresDurableRetainAndLaterNeverApplies(t *testing.T) {
 func TestRecoveryInitializationObservesAndDoesNotDispatch(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		recovered *port.Restored
+		recovered *client.Restored
 		action    RestoreAction
 		expected  string
 	}{
-		{"ready", &port.Restored{Archive: ptrArchive(staged())}, 0, "ready"},
-		{"recover", &port.Restored{RecoveryVersion: "0.1.8-owner.beta.1"}, Recover, "recovery"},
-		{"rollback", &port.Restored{RollbackVersion: "0.1.8-owner.beta.1"}, Rollback, "idle"},
+		{"ready", &client.Restored{Archive: ptrArchive(staged())}, 0, "ready"},
+		{"recover", &client.Restored{RecoveryVersion: "0.1.8-owner.beta.1"}, Recover, "recovery"},
+		{"rollback", &client.Restored{RollbackVersion: "0.1.8-owner.beta.1"}, Rollback, "idle"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, r, _ := fixture()
-			r.reconcile = func(context.Context) (*port.Restored, error) { return tc.recovered, nil }
+			r.reconcile = func(context.Context) (*client.Restored, error) { return tc.recovered, nil }
 			initialize(t, s)
 			if snapshot(t, s).Phase != tc.expected {
 				t.Fatal("wrong restored view")
@@ -77,14 +76,14 @@ func TestRecoveryInitializationObservesAndDoesNotDispatch(t *testing.T) {
 	}
 }
 
-func ptrArchive(a port.Archive) *port.Archive { return &a }
+func ptrArchive(a client.Archive) *client.Archive { return &a }
 
 func TestKnownOfflineCheckPreservesMeasuredRollback(t *testing.T) {
 	s, r, _ := fixture()
-	r.reconcile = func(context.Context) (*port.Restored, error) {
-		return &port.Restored{RollbackVersion: "0.1.8-owner.beta.1"}, nil
+	r.reconcile = func(context.Context) (*client.Restored, error) {
+		return &client.Restored{RollbackVersion: "0.1.8-owner.beta.1"}, nil
 	}
-	r.discover = func(context.Context) (*port.Discovery, error) {
+	r.discover = func(context.Context) (*client.Discovery, error) {
 		return nil, &release.Refusal{Code: "UPDATE_NETWORK_FAILURE"}
 	}
 	initialize(t, s)
@@ -92,15 +91,15 @@ func TestKnownOfflineCheckPreservesMeasuredRollback(t *testing.T) {
 	if v := snapshot(t, s); v.Phase != "failed" || v.RecoveryRequired || v.RollbackVersion == "" {
 		t.Fatalf("view %+v", v)
 	}
-	r.restore = func(context.Context, port.Action) (*port.Handoff, error) {
-		return &port.Handoff{Decision: port.Blocked, Code: "UPDATE_WORK_PENDING"}, nil
+	r.restore = func(context.Context, client.Action) (*client.Handoff, error) {
+		return &client.Handoff{Decision: client.DecisionBlocked, Code: "UPDATE_WORK_PENDING"}, nil
 	}
 	s.Restore(context.Background(), RestoreCommand{Action: Rollback})
 	if v := snapshot(t, s); v.Code != "UPDATE_WORK_PENDING" || v.RollbackVersion == "" {
 		t.Fatalf("view %+v", v)
 	}
-	r.restore = func(context.Context, port.Action) (*port.Handoff, error) {
-		return &port.Handoff{Decision: port.Unknown}, nil
+	r.restore = func(context.Context, client.Action) (*client.Handoff, error) {
+		return &client.Handoff{Decision: client.DecisionUnknown}, nil
 	}
 	s.Restore(context.Background(), RestoreCommand{Action: Rollback})
 	s.Restore(context.Background(), RestoreCommand{Action: Rollback})
@@ -120,15 +119,15 @@ func TestUncertainStagingRetentionAndRecoveryFenceFurtherWork(t *testing.T) {
 			err := errors.New("private fixture detail must not escape")
 			switch stage {
 			case "download":
-				r.download = func(context.Context) (*port.Archive, error) { return nil, err }
+				r.download = func(context.Context) (*client.Archive, error) { return nil, err }
 			case "retain":
-				r.retain = func(port.Archive) error { return err }
+				r.retain = func(client.Archive) error { return err }
 			case "classified-reconcile":
-				r.reconcile = func(context.Context) (*port.Restored, error) {
+				r.reconcile = func(context.Context) (*client.Restored, error) {
 					return nil, &release.Refusal{Code: "UPDATE_RECOVERY_UNAVAILABLE"}
 				}
 			case "reconcile":
-				r.reconcile = func(context.Context) (*port.Restored, error) { return nil, err }
+				r.reconcile = func(context.Context) (*client.Restored, error) { return nil, err }
 			}
 			initialize(t, s)
 			check(t, s, false)
@@ -148,7 +147,7 @@ func TestUncertainStagingRetentionAndRecoveryFenceFurtherWork(t *testing.T) {
 
 func TestSixHourClockAndSnapshotIsolation(t *testing.T) {
 	s, r, c := fixture()
-	r.discover = func(context.Context) (*port.Discovery, error) { return &port.Discovery{}, nil }
+	r.discover = func(context.Context) (*client.Discovery, error) { return &client.Discovery{}, nil }
 	check(t, s, true)
 	if r.count("discover") != 0 {
 		t.Fatal("checked before initialization")
@@ -188,7 +187,12 @@ func TestConcurrentChecksAndApplyCoalesce(t *testing.T) {
 	s, r, _ := fixture()
 	initialize(t, s)
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	r.download = func(context.Context) (*port.Archive, error) { close(entered); <-release; a := staged(); return &a, nil }
+	r.download = func(context.Context) (*client.Archive, error) {
+		close(entered)
+		<-release
+		a := staged()
+		return &a, nil
+	}
 	go func() { s.Check(context.Background(), CheckCommand{}); close(done) }()
 	wait(t, entered)
 	var wg sync.WaitGroup
@@ -220,9 +224,9 @@ func TestInvalidPortRepliesCannotExposeReadyOrPermitRetry(t *testing.T) {
 			bad := staged()
 			bad.BuildID = "unmeasured"
 			if stage == "reconcile" {
-				r.reconcile = func(context.Context) (*port.Restored, error) { return &port.Restored{Archive: &bad}, nil }
+				r.reconcile = func(context.Context) (*client.Restored, error) { return &client.Restored{Archive: &bad}, nil }
 			} else {
-				r.download = func(context.Context) (*port.Archive, error) { return &bad, nil }
+				r.download = func(context.Context) (*client.Archive, error) { return &bad, nil }
 			}
 			initialize(t, s)
 			check(t, s, false)
@@ -247,7 +251,7 @@ func TestInvalidPortRepliesCannotExposeReadyOrPermitRetry(t *testing.T) {
 
 func TestUnclassifiedFailureTextDoesNotEscape(t *testing.T) {
 	s, r, _ := fixture()
-	r.discover = func(context.Context) (*port.Discovery, error) {
+	r.discover = func(context.Context) (*client.Discovery, error) {
 		return nil, &release.Refusal{Code: "private fixture text"}
 	}
 	initialize(t, s)

@@ -3,12 +3,11 @@ package updater
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // unheldAdmission is a writer admission whose scope never acquired the update
@@ -35,10 +34,10 @@ func TestInstallationRefusesUnadmittedOwners(t *testing.T) {
 		}
 	}
 	called := false
-	refused("observe", Installation{}.Observe(ctx, port.UpdaterObservation{Files: foreignFiles{}}, func(port.HelperInstallationObservation) error { called = true; return nil }))
+	refused("observe", Installation{}.Observe(ctx, client.UpdaterObservation{Files: foreignFiles{}}, func(client.HelperInstallationObservation) error { called = true; return nil }))
 	rejection, err := Installation{}.OpenRejection(ctx, foreignFiles{}, release.JournalDirectory{}, operation, unheldAdmission{}, time.Now().Add(time.Second))
 	refused("rejection", err)
-	refused("install", Installation{}.Install(ctx, port.UpdaterConfig{Files: foreignFiles{}}, func(port.UpdaterRuntime) error { called = true; return nil }))
+	refused("install", Installation{}.Install(ctx, client.UpdaterConfig{Files: foreignFiles{}}, func(client.UpdaterRuntime) error { called = true; return nil }))
 	if called || rejection != nil {
 		t.Fatal("an unadmitted owner reached its callback or opened")
 	}

@@ -2,12 +2,11 @@ package probe
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"io"
 	"sync"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // These private primitives are fixture seams, never caller-supplied authority.
@@ -44,7 +43,7 @@ type observation struct {
 	started, waited, stopped, finished, closed bool
 	killStarted, killFinished, killFailed      bool
 	clean                                      bool
-	value                                      port.ProcessObservation
+	value                                      client.ProcessObservation
 	failure                                    error
 }
 
@@ -118,7 +117,7 @@ func (o *observation) run() {
 		return
 	}
 	if token != "" {
-		o.finish(port.ProcessObservation{Presence: port.ProcessPresent, Start: token}, nil, true)
+		o.finish(client.ProcessObservation{Presence: client.ProcessPresent, Start: token}, nil, true)
 		return
 	}
 	// Only this clean empty snapshot permits signal0, never a nonzero signal.
@@ -127,7 +126,7 @@ func (o *observation) run() {
 		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
-	o.finish(port.ProcessObservation{Presence: port.ProcessAbsent}, nil, true)
+	o.finish(client.ProcessObservation{Presence: client.ProcessAbsent}, nil, true)
 }
 
 func (o *observation) stop() {
@@ -170,7 +169,7 @@ func (o *observation) kill() {
 	o.mu.Unlock()
 }
 
-func (o *observation) finish(value port.ProcessObservation, err error, clean bool) {
+func (o *observation) finish(value client.ProcessObservation, err error, clean bool) {
 	o.mu.Lock()
 	o.value, o.failure, o.clean = value, err, clean
 	o.finished = true
@@ -192,7 +191,7 @@ func (o *observation) cleanupKnown() bool {
 	return o.closed && o.clean && !o.killFailed
 }
 
-func (o *observation) result() (port.ProcessObservation, error) {
+func (o *observation) result() (client.ProcessObservation, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if !o.closed || !o.clean || o.killFailed {

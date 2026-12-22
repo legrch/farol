@@ -7,21 +7,22 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/probe"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
-// Custody is the updater's native custody (port.UpdaterCustody). Waits is the
+// Custody is the updater's native custody (client.UpdaterCustody). Waits is the
 // process-wait owner the live admission binds to the predecessor.
-type Custody struct{ Waits port.UpdaterWaits }
+type Custody struct{ Waits capability.UpdaterWaits }
 
-var _ port.UpdaterCustody = Custody{}
+var _ client.UpdaterCustody = Custody{}
 
 // TakeClosed wraps fd3-6 here and nowhere else and takes the transports; the
 // lease stays borrowed.
-func (Custody) TakeClosed() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) {
+func (Custody) TakeClosed() (client.UpdaterInput, client.UpdaterChannels, client.UpdaterLease, error) {
 	f := closedFiles{
 		Request:      os.NewFile(requestFD, "farol-closed-helper-request"),
 		ACK:          os.NewFile(ackFD, "farol-closed-helper-ack"),
@@ -33,7 +34,7 @@ func (Custody) TakeClosed() (port.UpdaterInput, port.UpdaterChannels, port.Updat
 }
 
 // TakeLive wraps fd3 and fd4 here and nowhere else and takes them.
-func (Custody) TakeLive() (port.UpdaterInput, port.UpdaterAck, error) {
+func (Custody) TakeLive() (client.UpdaterInput, client.UpdaterAck, error) {
 	return takeLive(liveFiles{
 		Request: os.NewFile(requestFD, "farol-live-helper-request"),
 		ACK:     os.NewFile(ackFD, "farol-live-helper-ack"),
@@ -41,7 +42,7 @@ func (Custody) TakeLive() (port.UpdaterInput, port.UpdaterAck, error) {
 }
 
 // Open pins the request's existing helper routes. Only darwin has them.
-func (Custody) Open(ctx context.Context, r release.HelperRequest, until time.Time) (port.UpdaterRoutes, error) {
+func (Custody) Open(ctx context.Context, r release.HelperRequest, until time.Time) (client.UpdaterRoutes, error) {
 	if runtime.GOOS != "darwin" {
 		return nil, outcome.Fail(false)
 	}
@@ -52,7 +53,7 @@ func (Custody) Open(ctx context.Context, r release.HelperRequest, until time.Tim
 	return routes{opened}, nil
 }
 
-func (Custody) AdmitClosed(borrowed port.UpdaterFiles, l port.UpdaterLease, r release.HelperRequest, expected []byte, until time.Time) (port.UpdaterAdmission, error) {
+func (Custody) AdmitClosed(borrowed client.UpdaterFiles, l client.UpdaterLease, r release.HelperRequest, expected []byte, until time.Time) (client.UpdaterAdmission, error) {
 	f, err := files(borrowed)
 	held, ok := l.(lease)
 	if err != nil || !ok {
@@ -61,7 +62,7 @@ func (Custody) AdmitClosed(borrowed port.UpdaterFiles, l port.UpdaterLease, r re
 	return newClosedAdmission(f, held.file, r, expected, until)
 }
 
-func (c Custody) AdmitLive(borrowed port.UpdaterFiles, r release.HelperRequest, expected []byte, until time.Time) (port.UpdaterLiveAdmission, error) {
+func (c Custody) AdmitLive(borrowed client.UpdaterFiles, r release.HelperRequest, expected []byte, until time.Time) (client.UpdaterLiveAdmission, error) {
 	f, err := files(borrowed)
 	if err != nil {
 		return nil, err
@@ -70,7 +71,7 @@ func (c Custody) AdmitLive(borrowed port.UpdaterFiles, r release.HelperRequest, 
 }
 
 // Self is this process and a fresh probe bound to it.
-func (Custody) Self() (int, port.UpdaterProbe, error) {
+func (Custody) Self() (int, client.UpdaterProbe, error) {
 	pid := os.Getpid()
 	probe, err := probe.New(pid)
 	if err != nil {

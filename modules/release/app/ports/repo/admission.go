@@ -1,4 +1,4 @@
-package port
+package repo
 
 import (
 	"context"
@@ -24,16 +24,6 @@ type JournalAdmission interface {
 	RetainJournalUnknown(release.Operation)
 }
 
-// JournalRepository stores the existing alpha journal for one immutable full
-// operation. CompareAndSwap success proves this call's completed persistence
-// sequence only. The application owns phase transitions and dispatch policy.
-// Close releases repository descriptors only, never the borrowed admission.
-type JournalRepository interface {
-	Read(context.Context) (*release.JournalView, error)
-	CompareAndSwap(context.Context, string, release.Journal) (*release.JournalView, error)
-	Close() error
-}
-
 // HelperJournalObservationAdmission borrows the original operation's gate and
 // retained uncertainty for existing-only preflight. It deliberately does not
 // implement JournalAdmission: no stopped-writer or exclusion proof is implied.
@@ -43,19 +33,4 @@ type HelperJournalObservationAdmission interface {
 	ReverifyHelperJournalObservation(context.Context, release.Operation, release.JournalDirectory) error
 	JournalUnknown(release.Operation) bool
 	RetainJournalUnknown(release.Operation)
-}
-
-// HelperJournalRepository borrows the existing operation journal and exclusion
-// owner; it is not a second journal, admission source or recovery authority.
-// Trusted composition retains the repository and its admission through the
-// helper runtime's actual synchronous return, including cancellation.
-type HelperJournalRepository interface {
-	JournalRepository
-	// ReadHelper preserves the original helper's 8192-byte input boundary.
-	// It requires an original absolute context deadline, checks it independently
-	// of timer delivery before native I/O and after actual return, and refuses
-	// oversized input before parsing. The same directory/operation binding and
-	// physical read checks apply as Read. An expired observation is not success.
-	// It never writes, repairs, clears retained uncertainty or grants dispatch.
-	ReadHelper(context.Context) (*release.JournalView, error)
 }

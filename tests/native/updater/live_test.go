@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	releaseport "github.com/legrch/farol/modules/release/app/port"
+	releaseclient "github.com/legrch/farol/modules/release/app/ports/client"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
@@ -165,11 +165,11 @@ func (f *liveNativeFixture) armCommand(t *testing.T, markerStart string, cmd *ex
 	}
 	f.pred = &liveNativePredecessor{cmd: cmd, stdin: stdin}
 	probe, err := probe.New(cmd.Process.Pid)
-	var observed releaseport.ProcessObservation
+	var observed releaseclient.ProcessObservation
 	if err == nil {
 		observed, err = probe.Observe(context.Background(), time.Now().Add(3*time.Second))
 	}
-	if err != nil || observed.Presence != releaseport.ProcessPresent || observed.Start == "" {
+	if err != nil || observed.Presence != releaseclient.ProcessPresent || observed.Start == "" {
 		t.Fatal("scratch predecessor identity unavailable", err)
 	}
 	f.pred.start = observed.Start
@@ -454,7 +454,7 @@ func TestLiveHelperNativeMeasuresThisProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	observed, err := probe.Observe(context.Background(), until)
-	if err != nil || probe.Join() != nil || observed.Presence != releaseport.ProcessPresent || observed.Start != self.ProcessStart {
+	if err != nil || probe.Join() != nil || observed.Presence != releaseclient.ProcessPresent || observed.Start != self.ProcessStart {
 		t.Fatalf("independent observation %+v (%v) differs from %+v", observed, err, self)
 	}
 	expired, cancel := context.WithCancel(context.Background())
@@ -739,10 +739,10 @@ func TestLiveHelperNativeApplyAfterElectronQuit(t *testing.T) {
 				t.Error("detached helper cleanup unconfirmed", err)
 				return
 			}
-			if observed.Presence == releaseport.ProcessAbsent {
+			if observed.Presence == releaseclient.ProcessAbsent {
 				return
 			}
-			if observed.Presence != releaseport.ProcessPresent || observed.Start != identity.Start {
+			if observed.Presence != releaseclient.ProcessPresent || observed.Start != identity.Start {
 				t.Error("detached helper identity changed; refusing termination")
 				return
 			}

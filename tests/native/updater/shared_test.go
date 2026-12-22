@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	releaseport "github.com/legrch/farol/modules/release/app/port"
+	releaseclient "github.com/legrch/farol/modules/release/app/ports/client"
+	releaserepo "github.com/legrch/farol/modules/release/app/ports/repo"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
@@ -34,7 +35,7 @@ var errSharedProbeWriteBarrier = errors.New("shared-read-only-probe-write-barrie
 // Reads are genuine. The first case rejects every CAS. The second forwards
 // only the first prepared CAS into the disposable operation's real repository.
 type sharedProbeJournal struct {
-	releaseport.UpdaterJournal
+	releaserepo.UpdaterJournal
 	calls         int
 	value         release.Journal
 	allowPrepared bool
@@ -53,8 +54,8 @@ func (j *sharedProbeJournal) CompareAndSwap(ctx context.Context, revision string
 // effect through this wrapper. Journal writes stay in the disposable home;
 // its launch port refuses as a barrier effect.
 type sharedProbeRuntime struct {
-	releaseport.HelperInstallationObservation
-	native                  releaseport.HelperInstallationRuntime
+	releaseclient.HelperInstallationObservation
+	native                  releaseclient.HelperInstallationRuntime
 	exchanges, otherEffects int
 }
 
@@ -64,11 +65,11 @@ func (r *sharedProbeRuntime) WritePhase(context.Context, string) error {
 	r.otherEffects++
 	return errSharedProbeWriteBarrier
 }
-func (r *sharedProbeRuntime) Exchange(context.Context, releaseport.HelperRecoveryEntry, releaseport.HelperRecoveryEntry, release.HelperIdentity, release.HelperIdentity) error {
+func (r *sharedProbeRuntime) Exchange(context.Context, releaseclient.HelperRecoveryEntry, releaseclient.HelperRecoveryEntry, release.HelperIdentity, release.HelperIdentity) error {
 	r.exchanges++
 	return errSharedProbeWriteBarrier
 }
-func (r *sharedProbeRuntime) Rename(context.Context, releaseport.HelperRecoveryEntry, releaseport.HelperRecoveryEntry, release.HelperIdentity) error {
+func (r *sharedProbeRuntime) Rename(context.Context, releaseclient.HelperRecoveryEntry, releaseclient.HelperRecoveryEntry, release.HelperIdentity) error {
 	r.otherEffects++
 	return errSharedProbeWriteBarrier
 }
@@ -118,11 +119,11 @@ func (sharedProbeInput) Close() error { return nil }
 // descriptors replaced by test-owned values.
 type sharedProbeCustody struct {
 	updaternative.Custody
-	input releaseport.UpdaterInput
-	ack   releaseport.UpdaterAck
+	input releaseclient.UpdaterInput
+	ack   releaseclient.UpdaterAck
 }
 
-func (c sharedProbeCustody) TakeLive() (releaseport.UpdaterInput, releaseport.UpdaterAck, error) {
+func (c sharedProbeCustody) TakeLive() (releaseclient.UpdaterInput, releaseclient.UpdaterAck, error) {
 	return c.input, c.ack, nil
 }
 
@@ -137,7 +138,7 @@ type sharedProbeInstallation struct {
 	cause         bool
 }
 
-func (i *sharedProbeInstallation) OpenJournal(ctx context.Context, directory string, operation release.Operation, admission releaseport.JournalAdmission) (releaseport.UpdaterJournal, error) {
+func (i *sharedProbeInstallation) OpenJournal(ctx context.Context, directory string, operation release.Operation, admission releaserepo.JournalAdmission) (releaserepo.UpdaterJournal, error) {
 	repo, err := i.Installation.OpenJournal(ctx, directory, operation, admission)
 	if err != nil {
 		return nil, err
@@ -146,11 +147,11 @@ func (i *sharedProbeInstallation) OpenJournal(ctx context.Context, directory str
 	return i.barrier, nil
 }
 
-func (i *sharedProbeInstallation) Install(ctx context.Context, c releaseport.UpdaterConfig, fn func(releaseport.UpdaterRuntime) error) error {
+func (i *sharedProbeInstallation) Install(ctx context.Context, c releaseclient.UpdaterConfig, fn func(releaseclient.UpdaterRuntime) error) error {
 	if c.Request.Action != "apply" || c.Request.Relaunch {
 		return errors.New("shared read-only probe action refused")
 	}
-	result := i.Installation.Install(ctx, c, func(native releaseport.UpdaterRuntime) error {
+	result := i.Installation.Install(ctx, c, func(native releaseclient.UpdaterRuntime) error {
 		i.runtime = &sharedProbeRuntime{HelperInstallationObservation: native, native: native}
 		return fn(i.runtime)
 	})

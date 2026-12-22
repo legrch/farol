@@ -3,16 +3,15 @@ package protocol
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"strings"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
-type relaunchCodecFunc func(port.HelperRelaunchHint) ([]byte, error)
+type relaunchCodecFunc func(client.HelperRelaunchHint) ([]byte, error)
 
-func (f relaunchCodecFunc) Relaunch(h port.HelperRelaunchHint) ([]byte, error) { return f(h) }
+func (f relaunchCodecFunc) Relaunch(h client.HelperRelaunchHint) ([]byte, error) { return f(h) }
 
 func TestSidecarRelaunchAddsOnlyClosedExistingPresentationArguments(t *testing.T) {
 	r := requestFixture()
@@ -21,7 +20,7 @@ func TestSidecarRelaunchAddsOnlyClosedExistingPresentationArguments(t *testing.T
 	r.RelaunchPresentation = &mode
 	s := bindFixture(t, r, codecFixture{})
 	mode = "primary"
-	args, err := relaunch(s, context.Background(), "completed", release.HelperSelfIdentity{PID: 5678, ProcessStart: "original helper"}, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil }))
+	args, err := relaunch(s, context.Background(), "completed", release.HelperSelfIdentity{PID: 5678, ProcessStart: "original helper"}, relaunchCodecFunc(func(client.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil }))
 	if err != nil || len(args) != 7 || args[2] != "/Applications/Farol.app" || args[4] != "--farol-installed-update-relaunch={}" || args[5] != "--preview-window-mode=secondary-visible" || args[6] != "--sidecar-display-only" {
 		t.Fatalf("presentation binding changed: %v %v", args, err)
 	}
@@ -36,8 +35,8 @@ func TestRelaunchBindsTargetAndOwnHelperWithoutDispatch(t *testing.T) {
 	s := bindFixture(t, r, codecFixture{})
 	helper := release.HelperSelfIdentity{PID: 5678, ProcessStart: "original helper"}
 	encoded := []byte(`{"synthetic":"hint"}`)
-	var seen port.HelperRelaunchHint
-	codec := relaunchCodecFunc(func(h port.HelperRelaunchHint) ([]byte, error) {
+	var seen client.HelperRelaunchHint
+	codec := relaunchCodecFunc(func(h client.HelperRelaunchHint) ([]byte, error) {
 		seen = h
 		return encoded, nil
 	})
@@ -62,7 +61,7 @@ func TestRelaunchRefusalsAndCancellation(t *testing.T) {
 	r := requestFixture()
 	s := bindFixture(t, r, codecFixture{})
 	helper := release.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
-	codec := relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil })
+	codec := relaunchCodecFunc(func(client.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil })
 	for _, completion := range []string{"", "verified", "launch_requested", "rolled_back", "cancel_completed", "rollback_completed"} {
 		_, err := relaunch(s, context.Background(), completion, helper, codec)
 		requireFailure(t, err, "launch_phase", false)
@@ -79,11 +78,11 @@ func TestRelaunchRefusalsAndCancellation(t *testing.T) {
 	}{
 		{nil, nil, "launch_hint_bound", false},
 		{[]byte(strings.Repeat("x", 2049)), nil, "launch_hint_bound", false},
-		{nil, port.ErrHelperSize, "launch_hint_bound", false},
-		{nil, port.ErrHelperEncoding, "internal", true},
+		{nil, client.ErrHelperSize, "launch_hint_bound", false},
+		{nil, client.ErrHelperEncoding, "internal", true},
 		{nil, errors.New("private adapter details"), "internal", true},
 	} {
-		_, err := relaunch(s, context.Background(), "completed", helper, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return failureCase.raw, failureCase.err }))
+		_, err := relaunch(s, context.Background(), "completed", helper, relaunchCodecFunc(func(client.HelperRelaunchHint) ([]byte, error) { return failureCase.raw, failureCase.err }))
 		requireFailure(t, err, failureCase.code, failureCase.internal)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -91,7 +90,7 @@ func TestRelaunchRefusalsAndCancellation(t *testing.T) {
 	_, err := relaunch(s, ctx, "completed", helper, codec)
 	requireFailure(t, err, "canceled", false)
 	ctx, cancel = context.WithCancel(context.Background())
-	_, err = relaunch(s, ctx, "completed", helper, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { cancel(); return []byte(`{}`), nil }))
+	_, err = relaunch(s, ctx, "completed", helper, relaunchCodecFunc(func(client.HelperRelaunchHint) ([]byte, error) { cancel(); return []byte(`{}`), nil }))
 	requireFailure(t, err, "canceled", false)
 	_, err = relaunch(s, context.Background(), "completed", helper, nil)
 	requireFailure(t, err, "internal", true)
@@ -104,7 +103,7 @@ func TestRelaunchLegacyHasNoPrivatePathAndKeepsOriginalHome(t *testing.T) {
 	r.InstallLocation = nil
 	s := bindFixture(t, r, codecFixture{})
 	helper := release.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
-	codec := relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil })
+	codec := relaunchCodecFunc(func(client.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil })
 	arguments, err := relaunch(s, context.Background(), "completed", helper, codec)
 	if err != nil || arguments[2] != r.Home+"/Applications/Farol.app" {
 		t.Fatalf("legacy route changed: %v %v", arguments, err)
@@ -117,7 +116,7 @@ func TestRelaunchClassifiesTheCodecFailure(t *testing.T) {
 	for _, row := range codecRows(map[string]string{"helper_protocol_size": "launch_hint_bound"}) {
 		for _, canceled := range []bool{false, true} {
 			ctx, cancel := context.WithCancel(context.Background())
-			_, err := relaunch(s, ctx, "completed", helper, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) {
+			_, err := relaunch(s, ctx, "completed", helper, relaunchCodecFunc(func(client.HelperRelaunchHint) ([]byte, error) {
 				if canceled {
 					cancel()
 				}

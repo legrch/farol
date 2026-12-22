@@ -6,13 +6,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"os"
 	"path/filepath"
 	"strconv"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 const filename = "journal.json"
@@ -44,8 +43,8 @@ type Repo struct {
 	path            string
 	directory       fileState
 	operation       release.Operation
-	admission       port.JournalAdmission
-	observation     port.HelperJournalObservationAdmission
+	admission       repo.JournalAdmission
+	observation     repo.HelperJournalObservationAdmission
 	gate            release.StateGate
 	closed, unknown bool
 	closeErr        error
@@ -55,14 +54,14 @@ type Repo struct {
 	publish    func(*os.File, string, bool) error
 }
 
-var _ port.JournalRepository = (*Repo)(nil)
+var _ repo.JournalRepository = (*Repo)(nil)
 
 // New opens an existing, canonical operation directory; it creates no directory
 // or lock. Boot supplies a fixed trusted path and the same borrowed gate from
 // the authoritative Release exclusion domain to every journal consumer. This
 // gate serializes existing ownership; it does not create or prove authority.
 // Admission must not recursively acquire that gate during its callbacks.
-func New(ctx context.Context, directory string, operation release.Operation, admission port.JournalAdmission) (*Repo, error) {
+func New(ctx context.Context, directory string, operation release.Operation, admission repo.JournalAdmission) (*Repo, error) {
 	if admission == nil {
 		return nil, release.JournalInvalid
 	}
@@ -71,7 +70,7 @@ func New(ctx context.Context, directory string, operation release.Operation, adm
 
 // Only the writer constructor supplies JournalAdmission. Observation shares
 // physical parsing/opening code, never a weakened writer or an exported Repo.
-func openRepository(ctx context.Context, directory string, operation release.Operation, admission port.JournalAdmission, observation port.HelperJournalObservationAdmission) (repo *Repo, result error) {
+func openRepository(ctx context.Context, directory string, operation release.Operation, admission repo.JournalAdmission, observation repo.HelperJournalObservationAdmission) (repo *Repo, result error) {
 	if ctx == nil || (admission == nil) == (observation == nil) {
 		return nil, release.JournalInvalid
 	}

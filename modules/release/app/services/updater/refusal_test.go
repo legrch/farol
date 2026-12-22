@@ -5,10 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"testing"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
@@ -22,6 +20,8 @@ import (
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 	"github.com/legrch/farol/modules/release/infra/native/slot"
+	"testing"
+	"time"
 )
 
 // The pre-ACK refusal contract (see refusal.go) is asserted for the
@@ -86,12 +86,12 @@ func closedRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCheck:
 		f.failCheck, f.checkErr = max(in.boundary, 1), in.err
 	case siteAdmission:
-		deps.admission = func(port.UpdaterFiles, port.UpdaterLease, release.HelperRequest, []byte, time.Time) (port.UpdaterAdmission, error) {
+		deps.admission = func(client.UpdaterFiles, client.UpdaterLease, release.HelperRequest, []byte, time.Time) (client.UpdaterAdmission, error) {
 			f.event("admission")
 			return nil, in.err
 		}
 	case siteOpen:
-		deps.open = func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
+		deps.open = func(context.Context, release.HelperRequest, time.Time) (client.UpdaterRoutes, error) {
 			f.event("open")
 			return nil, in.err
 		}
@@ -127,12 +127,12 @@ func liveRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCheck:
 		f.failCheck, f.checkErr = max(in.boundary, 1), in.err
 	case siteAdmission:
-		deps.admission = func(port.UpdaterFiles, release.HelperRequest, []byte, time.Time) (port.UpdaterLiveAdmission, error) {
+		deps.admission = func(client.UpdaterFiles, release.HelperRequest, []byte, time.Time) (client.UpdaterLiveAdmission, error) {
 			f.event("admission")
 			return nil, in.err
 		}
 	case siteOpen:
-		deps.open = func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
+		deps.open = func(context.Context, release.HelperRequest, time.Time) (client.UpdaterRoutes, error) {
 			f.event("open")
 			return nil, in.err
 		}
@@ -143,7 +143,7 @@ func liveRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCapture:
 		f.captureErr = in.err
 	case siteMilestone:
-		deps.milestone = func(context.Context, release.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+		deps.milestone = func(context.Context, release.HelperRequest, ...capability.HelperRecoveryPolicies) (capability.UpdaterMilestone, error) {
 			f.event("milestone")
 			return nil, in.err
 		}

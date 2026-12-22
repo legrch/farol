@@ -9,20 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"reflect"
-	stdruntime "runtime"
-	"strings"
-	"sync"
-	"sync/atomic"
-	"syscall"
-	"testing"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	"github.com/legrch/farol/modules/release/app/services/recovery"
@@ -36,6 +24,18 @@ import (
 	"github.com/legrch/farol/modules/release/infra/repos/journal"
 	"github.com/legrch/farol/modules/release/infra/repos/rejection"
 	"golang.org/x/sys/unix"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	stdruntime "runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
 )
 
 // Native filesystem primitives are real, disposable Darwin/Linux operations.
@@ -125,7 +125,7 @@ func newFixture(t *testing.T) *fixture {
 	}, verifyExecutables: func(context.Context, time.Time, string) error { return nil }, Unknown: func() error { f.mu.Lock(); defer f.mu.Unlock(); return f.unknown }, RetainUnknown: func(e error) { f.mu.Lock(); defer f.mu.Unlock(); f.unknown = errors.Join(f.unknown, e) }}
 	return f
 }
-func (f *fixture) with(ctx context.Context, fn func(port.HelperRecoveryRuntime) error) error {
+func (f *fixture) with(ctx context.Context, fn func(client.HelperRecoveryRuntime) error) error {
 	return with(ctx, f.config, f.routes, fn)
 }
 func classified(t *testing.T, err error, code string, unknown bool) {
@@ -139,7 +139,7 @@ func classified(t *testing.T, err error, code string, unknown bool) {
 func TestProductionRequiresActualLiveBorrow(t *testing.T) {
 	f := newFixture(t)
 	called := false
-	err := With(context.Background(), f.config, func(port.HelperRecoveryRuntime) error { called = true; return nil })
+	err := With(context.Background(), f.config, func(client.HelperRecoveryRuntime) error { called = true; return nil })
 	if err == nil || called {
 		t.Fatal("raw descriptors substituted for actual route scope")
 	}
@@ -149,8 +149,8 @@ func TestProductionRequiresActualLiveBorrow(t *testing.T) {
 }
 func TestReadWriteJournalCopiesAndScope(t *testing.T) {
 	f := newFixture(t)
-	var kept port.HelperRecoveryRuntime
-	must(t, f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	var kept client.HelperRecoveryRuntime
+	must(t, f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		kept = r
 		phase, err := r.ReadPhase(context.Background())
 		must(t, err)
@@ -172,14 +172,14 @@ func TestReadWriteJournalCopiesAndScope(t *testing.T) {
 }
 func TestCopiesAndPanicDoNotExtendScope(t *testing.T) {
 	f := newFixture(t)
-	var kept port.HelperRecoveryRuntime
+	var kept client.HelperRecoveryRuntime
 	func() {
 		defer func() {
 			if recover() == nil {
 				t.Error("panic disappeared")
 			}
 		}()
-		_ = f.with(context.Background(), func(r port.HelperRecoveryRuntime) error { kept = r; panic("test callback") })
+		_ = f.with(context.Background(), func(r client.HelperRecoveryRuntime) error { kept = r; panic("test callback") })
 	}()
 	classified(t, kept.Fence(context.Background()), "runtime_closed", false)
 }
@@ -198,7 +198,7 @@ func TestRequestPointersCannotChangeOwnerBinding(t *testing.T) {
 		r.LeaseIdentity.Inode = "99"
 		return nil
 	}
-	must(t, f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	must(t, f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		location = "shared"
 		identity.Inode = "88"
 		return r.Fence(context.Background())
@@ -217,7 +217,7 @@ func TestWithJoinsAnAlreadyRunningMethodBeforeScopeEnds(t *testing.T) {
 	}
 	method, done := make(chan error, 1), make(chan error, 1)
 	go func() {
-		done <- f.with(ctx, func(r port.HelperRecoveryRuntime) error {
+		done <- f.with(ctx, func(r client.HelperRecoveryRuntime) error {
 			go func() { _, err := r.ReadPhase(context.Background()); method <- err }()
 			<-entered
 			close(callbackReturned)
@@ -271,7 +271,7 @@ func TestOriginalDeadlineNoLateReadAndActualReturn(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() {
-				done <- f.with(ctx, func(r port.HelperRecoveryRuntime) error {
+				done <- f.with(ctx, func(r client.HelperRecoveryRuntime) error {
 					phase, err := r.ReadPhase(context.Background())
 					if phase != "" {
 						return errors.New("late phase success")
@@ -324,19 +324,19 @@ func TestNativeEntriesAndOneAttemptRename(t *testing.T) {
 	f := newFixture(t)
 	must(t, os.Mkdir(filepath.Join(f.operation, "staged.app"), 0700))
 	must(t, os.WriteFile(filepath.Join(f.operation, "rejected-target.json"), []byte("preserved"), 0600))
-	err := f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	err := f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		entries, err := r.Entries(context.Background())
 		must(t, err)
 		if entries.App.Present || !entries.Staged.Directory || !entries.Staged.OwnedByEffectiveUser || !entries.RejectedTarget.Present || entries.RejectedTarget.Directory {
 			t.Fatal("incorrect fixed entry observation")
 		}
-		requireNativeRename(t, r.Rename(context.Background(), port.Staged, port.App, entries.Staged.Identity))
+		requireNativeRename(t, r.Rename(context.Background(), client.EntryStaged, client.EntryApp, entries.Staged.Identity))
 		again, err := r.Entries(context.Background())
 		must(t, err)
 		if again.Staged.Present || again.App.Identity != entries.Staged.Identity {
 			t.Fatal("rename readback differs")
 		}
-		classified(t, r.Rename(context.Background(), port.Staged, port.App, entries.Staged.Identity), "recovery_attempt_unknown", true)
+		classified(t, r.Rename(context.Background(), client.EntryStaged, client.EntryApp, entries.Staged.Identity), "recovery_attempt_unknown", true)
 		return nil
 	})
 	classified(t, err, "recovery_attempt_unknown", true)
@@ -344,14 +344,14 @@ func TestNativeEntriesAndOneAttemptRename(t *testing.T) {
 func TestUnknownEffectSurvivesNewRuntime(t *testing.T) {
 	f := newFixture(t)
 	must(t, os.Mkdir(filepath.Join(f.operation, "staged.app"), 0700))
-	_ = f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	_ = f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		e, err := r.Entries(context.Background())
 		must(t, err)
-		requireNativeRename(t, r.Rename(context.Background(), port.Staged, port.App, e.Staged.Identity))
-		return r.Rename(context.Background(), port.Staged, port.App, e.Staged.Identity)
+		requireNativeRename(t, r.Rename(context.Background(), client.EntryStaged, client.EntryApp, e.Staged.Identity))
+		return r.Rename(context.Background(), client.EntryStaged, client.EntryApp, e.Staged.Identity)
 	})
 	called := false
-	err := f.with(context.Background(), func(port.HelperRecoveryRuntime) error { called = true; return nil })
+	err := f.with(context.Background(), func(client.HelperRecoveryRuntime) error { called = true; return nil })
 	if err == nil || called || f.unknown == nil {
 		t.Fatal("fresh runtime cleared original unknown")
 	}
@@ -371,23 +371,23 @@ func TestNativeTreePositiveNegativeAndErrors(t *testing.T) {
 	treeFixture(t, f)
 	build := f.config.Request.Source
 	build.Digest = "6fffca33b1a4831aecd152a758c4b819e7cc60a844afda73b906b874a8d3f6f3"
-	must(t, f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
-		match, err := r.MatchesTree(context.Background(), port.App, build)
+	must(t, f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
+		match, err := r.MatchesTree(context.Background(), client.EntryApp, build)
 		must(t, err)
 		if !match {
 			t.Fatal("original pinned tree did not match")
 		}
-		must(t, r.VerifyTree(context.Background(), port.App, build))
+		must(t, r.VerifyTree(context.Background(), client.EntryApp, build))
 		for _, kind := range []string{"digest", "identity", "absent"} {
 			bad := build
-			entry := port.App
+			entry := client.EntryApp
 			switch kind {
 			case "digest":
 				bad.Digest = strings.Repeat("f", 64)
 			case "identity":
 				bad.Version = "2.0.0"
 			case "absent":
-				entry = port.Staged
+				entry = client.EntryStaged
 			}
 			match, err := r.MatchesTree(context.Background(), entry, bad)
 			must(t, err)
@@ -397,10 +397,10 @@ func TestNativeTreePositiveNegativeAndErrors(t *testing.T) {
 		}
 		bad := build
 		bad.Digest = "unparsed"
-		if match, err := r.MatchesTree(context.Background(), port.App, bad); err == nil || match {
+		if match, err := r.MatchesTree(context.Background(), client.EntryApp, bad); err == nil || match {
 			t.Fatal("invalid verifier input downgraded to negative match")
 		}
-		if match, err := r.MatchesTree(context.Background(), port.RejectedTarget, build); err == nil || match {
+		if match, err := r.MatchesTree(context.Background(), client.EntryRejectedTarget, build); err == nil || match {
 			t.Fatal("record entry treated as tree")
 		}
 		return nil
@@ -531,7 +531,7 @@ func (f *compositionFixture) open(t *testing.T) *journal.Repo {
 	t.Cleanup(func() { must(t, r.Close()) })
 	return r
 }
-func (f *compositionFixture) with(ctx context.Context, fn func(port.HelperRecoveryRuntime) error) error {
+func (f *compositionFixture) with(ctx context.Context, fn func(client.HelperRecoveryRuntime) error) error {
 	// This private route seam grants only symbolic authority to disposable files.
 	return with(ctx, f.config, func(ctx context.Context) error { return ctx.Err() }, fn)
 }
@@ -632,7 +632,7 @@ func TestCompositionJournalReadAndCAS(t *testing.T) {
 	f := newCompositionFixture(t)
 	f.put(t, f.encoded(t, "prepared"))
 	before := f.physical(t, f.repo, "prepared")
-	must(t, f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	must(t, f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		phase, err := r.ReadPhase(context.Background())
 		must(t, err)
 		if phase != "prepared" {
@@ -668,7 +668,7 @@ func TestCompositionMoveAndJournalShareOwner(t *testing.T) {
 	stage := filepath.Join(f.path, "staged.app")
 	must(t, os.Mkdir(stage, 0700))
 	must(t, os.WriteFile(filepath.Join(stage, "marker"), []byte("disposable tree"), 0600))
-	must(t, f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	must(t, f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		phase, err := r.ReadPhase(context.Background())
 		must(t, err)
 		if phase != "prepared" {
@@ -679,7 +679,7 @@ func TestCompositionMoveAndJournalShareOwner(t *testing.T) {
 		if before.App.Present || !before.Staged.Directory || !before.Staged.OwnedByEffectiveUser {
 			t.Fatal("unexpected native fixed entries")
 		}
-		requireNativeRename(t, r.Rename(context.Background(), port.Staged, port.App, before.Staged.Identity))
+		requireNativeRename(t, r.Rename(context.Background(), client.EntryStaged, client.EntryApp, before.Staged.Identity))
 		after, err := r.Entries(context.Background())
 		must(t, err)
 		if after.Staged.Present || !after.App.Directory || after.App.Identity != before.Staged.Identity {
@@ -729,7 +729,7 @@ func TestCompositionJournalBoundsAndRefusals(t *testing.T) {
 				f.put(t, data)
 			}
 			before := compositionSnapshot(t, f.root)
-			err := f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+			err := f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 				phase, err := r.ReadPhase(context.Background())
 				if kind == "8192" {
 					if err != nil || phase != "prepared" {
@@ -769,7 +769,7 @@ func TestCompositionAdmissionRefusalRetainsOneOwner(t *testing.T) {
 	f.put(t, f.encoded(t, "prepared"))
 	alias := f.open(t)
 	before := compositionSnapshot(t, f.root)
-	err := f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	err := f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		_, err := r.ReadPhase(context.Background())
 		must(t, err)
 		f.owner.verify = func(context.Context) error { return errors.New("symbolic admission refused") }
@@ -784,7 +784,7 @@ func TestCompositionAdmissionRefusalRetainsOneOwner(t *testing.T) {
 	must(t, f.repo.Close())
 	f.config.Journal = alias
 	called := false
-	err = f.with(context.Background(), func(port.HelperRecoveryRuntime) error { called = true; return nil })
+	err = f.with(context.Background(), func(client.HelperRecoveryRuntime) error { called = true; return nil })
 	classified(t, err, "recovery_attempt_unknown", true)
 	if called {
 		t.Fatal("another runtime entered after shared owner refusal")
@@ -809,7 +809,7 @@ func TestCompositionOriginalDeadlineBeforeJournalCreate(t *testing.T) {
 	until := time.Now().Add(200 * time.Millisecond)
 	ctx := laggingContext{Context: context.Background(), until: until}
 	admitted := false
-	err := f.with(ctx, func(r port.HelperRecoveryRuntime) error {
+	err := f.with(ctx, func(r client.HelperRecoveryRuntime) error {
 		_, err := r.ReadPhase(context.Background())
 		must(t, err)
 		f.owner.verify = func(c context.Context) error {
@@ -859,7 +859,7 @@ func TestCompositionPostCASFenceRefusalRetainsUnknown(t *testing.T) {
 				}
 				return nil
 			}
-			err := f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+			err := f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 				_, err := r.ReadPhase(context.Background())
 				must(t, err)
 				return r.WritePhase(context.Background(), "verified")
@@ -874,7 +874,7 @@ func TestCompositionPostCASFenceRefusalRetainsUnknown(t *testing.T) {
 			// Physical readback is possible but cannot clear the retained owner.
 			f.physical(t, f.repo, "verified")
 			called := false
-			err = f.with(context.Background(), func(port.HelperRecoveryRuntime) error { called = true; return nil })
+			err = f.with(context.Background(), func(client.HelperRecoveryRuntime) error { called = true; return nil })
 			classified(t, err, "recovery_attempt_unknown", true)
 			if called || f.owner.retained() == nil {
 				t.Fatal("new runtime rearmed after post-write refusal")
@@ -907,13 +907,13 @@ func TestCompositionFailureAfterConfirmedEffectRetainsOwner(t *testing.T) {
 				}
 			}
 			phaseAfter := "verified"
-			err := f.with(ctx, func(r port.HelperRecoveryRuntime) error {
+			err := f.with(ctx, func(r client.HelperRecoveryRuntime) error {
 				_, err := r.ReadPhase(context.Background())
 				must(t, err)
 				if kind == "move-then-fence" {
 					before, err := r.Entries(context.Background())
 					must(t, err)
-					requireNativeRename(t, r.Rename(context.Background(), port.Staged, port.Previous, before.Staged.Identity))
+					requireNativeRename(t, r.Rename(context.Background(), client.EntryStaged, client.EntryPrevious, before.Staged.Identity))
 					// The next method refuses before CAS: its own call has no
 					// unknown effect, but the scope already changed the namespace.
 					phaseAfter = "prepared"
@@ -935,7 +935,7 @@ func TestCompositionFailureAfterConfirmedEffectRetainsOwner(t *testing.T) {
 			}
 			f.physical(t, f.repo, phaseAfter)
 			called := false
-			err = f.with(context.Background(), func(port.HelperRecoveryRuntime) error { called = true; return nil })
+			err = f.with(context.Background(), func(client.HelperRecoveryRuntime) error { called = true; return nil })
 			classified(t, err, "recovery_attempt_unknown", true)
 			if called || f.owner.retained() == nil {
 				t.Fatal("fresh adapter entered after incomplete effect scope")
@@ -953,7 +953,7 @@ func TestCompositionPanicAfterEffectRetainsOwner(t *testing.T) {
 				t.Error("original callback panic disappeared")
 			}
 		}()
-		_ = f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+		_ = f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 			_, err := r.ReadPhase(context.Background())
 			must(t, err)
 			must(t, r.WritePhase(context.Background(), "verified"))
@@ -965,7 +965,7 @@ func TestCompositionPanicAfterEffectRetainsOwner(t *testing.T) {
 	}
 	f.physical(t, f.repo, "verified")
 	called := false
-	err := f.with(context.Background(), func(port.HelperRecoveryRuntime) error { called = true; return nil })
+	err := f.with(context.Background(), func(client.HelperRecoveryRuntime) error { called = true; return nil })
 	classified(t, err, "recovery_attempt_unknown", true)
 	if called {
 		t.Fatal("fresh adapter entered after an incomplete panicking scope")
@@ -1137,7 +1137,7 @@ func (f *lifecycleFixture) input(t *testing.T, action string) []byte {
 func (f *lifecycleFixture) apply(t *testing.T) (result *executionapp.ApplyResult, err error) {
 	t.Helper()
 	wire := f.input(t, "apply")
-	err = installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
+	err = installScope(f.compositionFixture, context.Background(), func(native client.HelperInstallationRuntime) error {
 		f.execution, err = executionapp.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
 		if err != nil {
 			return err
@@ -1151,7 +1151,7 @@ func (f *lifecycleFixture) apply(t *testing.T) (result *executionapp.ApplyResult
 func (f *lifecycleFixture) recover(t *testing.T) (phase string, err error) {
 	t.Helper()
 	wire := f.input(t, "recover")
-	err = installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
+	err = installScope(f.compositionFixture, context.Background(), func(native client.HelperInstallationRuntime) error {
 		s, err := recovery.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
 		if err != nil {
 			return err
@@ -1189,11 +1189,11 @@ func TestLifecycleCompositionApplyRecoverRollback(t *testing.T) {
 			} else {
 				// Construct a physically witnessed intermediate state. This is
 				// not an actual helper crash, lost ACK or permission to replay.
-				must(t, installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
+				must(t, installScope(f.compositionFixture, context.Background(), func(native client.HelperInstallationRuntime) error {
 					if err := native.Prepare(context.Background()); err != nil {
 						return err
 					}
-					return native.Exchange(context.Background(), port.App, port.Staged, f.sourceID, f.targetID)
+					return native.Exchange(context.Background(), client.EntryApp, client.EntryStaged, f.sourceID, f.targetID)
 				}))
 				f.physical(t, f.repo, "prepared")
 				lifecycleRequireTree(t, filepath.Join(f.path, "staged.app"), f.source)
@@ -1214,7 +1214,7 @@ func TestLifecycleCompositionApplyRecoverRollback(t *testing.T) {
 			lifecycleRequireTree(t, filepath.Join(f.config.Files.Applications.Name(), "Farol.app"), f.target)
 			lifecycleRequireTree(t, filepath.Join(f.path, "previous.app"), f.source)
 			wire := f.input(t, "rollback")
-			must(t, installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
+			must(t, installScope(f.compositionFixture, context.Background(), func(native client.HelperInstallationRuntime) error {
 				s, err := executionapp.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
 				if err != nil {
 					return err
@@ -1468,7 +1468,7 @@ func (f *lifecycleFixture) inspect(t *testing.T, m *executionapp.Milestone) (*ex
 	err := withObservation(context.Background(), ObservationConfig{
 		Request: f.config.Request, Files: f.config.Files, Journal: f.repo, Until: f.config.Until,
 		Reverify: f.config.Reverify, Unknown: f.config.Unknown, RetainUnknown: f.config.RetainUnknown,
-	}, milestoneRoutes, func(observation port.HelperInstallationObservation) error {
+	}, milestoneRoutes, func(observation client.HelperInstallationObservation) error {
 		var e error
 		ready, e = m.Inspect(context.Background(), observation)
 		return e
@@ -1571,7 +1571,7 @@ func TestMilestoneCompositionRefusesWithoutFreshReadiness(t *testing.T) {
 		m, ready := f.milestone(t, "apply", true)
 		// A journal appears after inspection: operation_exists on Recheck.
 		scope := f.execute
-		must(t, installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error { return native.Prepare(context.Background()) }))
+		must(t, installScope(f.compositionFixture, context.Background(), func(native client.HelperInstallationRuntime) error { return native.Prepare(context.Background()) }))
 		result, err := scope(t, m, ready)
 		var failure *executionapp.Failure
 		if result != nil || !errors.As(err, &failure) || failure.Code != "operation_exists" {
@@ -1657,20 +1657,20 @@ func TestMilestoneCompositionChangedStagedContentIsACleanRefusal(t *testing.T) {
 // recovery.Policies composes it for the updater.
 type recoverPolicies struct{}
 
-func (recoverPolicies) Observe(ctx context.Context, r release.HelperRequest, o port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
+func (recoverPolicies) Observe(ctx context.Context, r release.HelperRequest, o client.HelperRecoveryObservation) (capability.HelperRecoveryInspection, error) {
 	return recovery.Policies{}.Observe(ctx, r, o)
 }
-func (recoverPolicies) Bind(ctx context.Context, r release.HelperRequest, n port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
+func (recoverPolicies) Bind(ctx context.Context, r release.HelperRequest, n client.HelperRecoveryRuntime) (capability.HelperRecoveryReconciliation, error) {
 	return recovery.Policies{}.Bind(ctx, r, n)
 }
 
 // stage constructs a journal/tree state through the runtime's own effects.
-func (f *relaunchLifecycle) stage(t *testing.T, fn func(port.HelperInstallationRuntime) error) {
+func (f *relaunchLifecycle) stage(t *testing.T, fn func(client.HelperInstallationRuntime) error) {
 	t.Helper()
 	must(t, installScope(f.compositionFixture, context.Background(), fn))
 }
 
-func (f *relaunchLifecycle) recoverMilestone(t *testing.T, policies ...port.HelperRecoveryPolicies) (*executionapp.Milestone, *executionapp.Readiness, error) {
+func (f *relaunchLifecycle) recoverMilestone(t *testing.T, policies ...capability.HelperRecoveryPolicies) (*executionapp.Milestone, *executionapp.Readiness, error) {
 	t.Helper()
 	m, err := executionapp.NewMilestone(context.Background(), f.relaunchRequest("recover", true), policies...)
 	must(t, err)
@@ -1690,11 +1690,11 @@ func (f *relaunchLifecycle) requireNoLaunch(t *testing.T) {
 // with the hint naming the recover action and phase "completed".
 func TestMilestoneRecoverRelaunchCompletesAfterReconcilingToVerified(t *testing.T) {
 	f := newFakeRelaunchLifecycle(t)
-	f.stage(t, func(native port.HelperInstallationRuntime) error {
+	f.stage(t, func(native client.HelperInstallationRuntime) error {
 		if err := native.Prepare(context.Background()); err != nil {
 			return err
 		}
-		return native.Exchange(context.Background(), port.App, port.Staged, f.sourceID, f.targetID)
+		return native.Exchange(context.Background(), client.EntryApp, client.EntryStaged, f.sourceID, f.targetID)
 	})
 	f.physical(t, f.repo, "prepared")
 	m, ready, err := f.recoverMilestone(t, recoverPolicies{})
@@ -1764,7 +1764,7 @@ func TestMilestoneRecoverRelaunchLaunchesAnAlreadyVerifiedJournal(t *testing.T) 
 // cancelled by the recovery. Cancelled is not verified: nothing is launched.
 func TestMilestoneRecoverRelaunchCancelledNeverLaunches(t *testing.T) {
 	f := newFakeRelaunchLifecycle(t)
-	f.stage(t, func(native port.HelperInstallationRuntime) error { return native.Prepare(context.Background()) })
+	f.stage(t, func(native client.HelperInstallationRuntime) error { return native.Prepare(context.Background()) })
 	f.physical(t, f.repo, "prepared")
 	m, ready, err := f.recoverMilestone(t, recoverPolicies{})
 	must(t, err)
@@ -1825,11 +1825,11 @@ func TestMilestoneRecoverRelaunchRollbackRepairLaunchesSource(t *testing.T) {
 func TestMilestoneRecoverRelaunchCleanLaunchFailure(t *testing.T) {
 	f := newFakeRelaunchLifecycle(t)
 	f.fake.err = fail("launch_failed", false, false, nil)
-	f.stage(t, func(native port.HelperInstallationRuntime) error {
+	f.stage(t, func(native client.HelperInstallationRuntime) error {
 		if err := native.Prepare(context.Background()); err != nil {
 			return err
 		}
-		return native.Exchange(context.Background(), port.App, port.Staged, f.sourceID, f.targetID)
+		return native.Exchange(context.Background(), client.EntryApp, client.EntryStaged, f.sourceID, f.targetID)
 	})
 	m, ready, err := f.recoverMilestone(t, recoverPolicies{})
 	must(t, err)
@@ -1851,7 +1851,7 @@ func TestMilestoneRecoverRelaunchCleanLaunchFailure(t *testing.T) {
 // nothing.
 func TestMilestoneRecoverSecondReconcileIsAttemptUnknown(t *testing.T) {
 	f := newFakeRelaunchLifecycle(t)
-	f.stage(t, func(native port.HelperInstallationRuntime) error { return native.Prepare(context.Background()) })
+	f.stage(t, func(native client.HelperInstallationRuntime) error { return native.Prepare(context.Background()) })
 	request := f.relaunchRequest("recover", true)
 	err := withAdmittedInstallation(context.Background(), f.config, milestoneRoutes, func(native AdmittedInstallation) error {
 		service, err := recoverPolicies{}.Bind(context.Background(), request, native)
@@ -1878,7 +1878,7 @@ func TestMilestoneRecoverSecondReconcileIsAttemptUnknown(t *testing.T) {
 // readiness, before anything could be told to quit and with nothing changed.
 func TestMilestoneRecoverRelaunchUnrecognisedPairRefusesAtReadiness(t *testing.T) {
 	f := newFakeRelaunchLifecycle(t)
-	f.stage(t, func(native port.HelperInstallationRuntime) error { return native.Prepare(context.Background()) })
+	f.stage(t, func(native client.HelperInstallationRuntime) error { return native.Prepare(context.Background()) })
 	must(t, os.RemoveAll(filepath.Join(f.path, "staged.app")))
 	before := compositionSnapshot(t, f.root)
 	_, ready, err := f.recoverMilestone(t, recoverPolicies{})
@@ -1899,7 +1899,7 @@ func TestMilestoneRecoverRelaunchUnrecognisedPairRefusesAtReadiness(t *testing.T
 // recovery: no journal, entry or launch effect follows.
 func TestMilestoneRecoverRelaunchWithoutAPolicyRefusesAtReadiness(t *testing.T) {
 	f := newFakeRelaunchLifecycle(t)
-	f.stage(t, func(native port.HelperInstallationRuntime) error { return native.Prepare(context.Background()) })
+	f.stage(t, func(native client.HelperInstallationRuntime) error { return native.Prepare(context.Background()) })
 	before := compositionSnapshot(t, f.root)
 	ready, err := func() (*executionapp.Readiness, error) {
 		_, ready, err := f.recoverMilestone(t)
@@ -2002,7 +2002,7 @@ func newRelaunchLifecycle(t *testing.T, exe string, open func(*relaunchLifecycle
 		f.builds++
 		f.atBuild = append(f.atBuild, f.diskPhase(t))
 		app := f.app
-		hint, err := protocol.JSONCodec{}.Relaunch(port.HelperRelaunchHint{
+		hint, err := protocol.JSONCodec{}.Relaunch(client.HelperRelaunchHint{
 			OperationID: f.config.Request.OperationID, Action: f.config.Request.Action, Phase: "completed",
 			BuildID: f.config.Request.Target.BuildID, Helper: self,
 		})
@@ -2639,7 +2639,7 @@ func newRelaunchFixture(t *testing.T, open openFunc, exe string) *relaunchFixtur
 		self: release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "scratch-" + hex.EncodeToString(nonce)}}
 	f.config.MeasureSelf = func(context.Context, time.Time) (release.HelperSelfIdentity, error) { return rf.self, nil }
 	f.config.RelaunchArguments = func(_ context.Context, self release.HelperSelfIdentity) ([]string, error) {
-		hint, err := protocol.JSONCodec{}.Relaunch(port.HelperRelaunchHint{OperationID: request.OperationID, Action: request.Action, Phase: "completed", BuildID: request.Target.BuildID, Helper: self})
+		hint, err := protocol.JSONCodec{}.Relaunch(client.HelperRelaunchHint{OperationID: request.OperationID, Action: request.Action, Phase: "completed", BuildID: request.Target.BuildID, Helper: self})
 		if err != nil {
 			return nil, err
 		}

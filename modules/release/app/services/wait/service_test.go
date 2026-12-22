@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"github.com/legrch/farol/modules/release/app/services/wait"
 	release "github.com/legrch/farol/modules/release/domain"
 )
@@ -20,9 +20,9 @@ const birth = "Thu Oct 15 12:34:56 2026"
 
 var epoch = time.Unix(1000, 0)
 
-type probeFunc func(context.Context, time.Time) (port.ProcessObservation, error)
+type probeFunc func(context.Context, time.Time) (client.ProcessObservation, error)
 
-func (f probeFunc) Observe(ctx context.Context, until time.Time) (port.ProcessObservation, error) {
+func (f probeFunc) Observe(ctx context.Context, until time.Time) (client.ProcessObservation, error) {
 	return f(ctx, until)
 }
 
@@ -61,11 +61,13 @@ func (c *clock) Sleep(ctx context.Context, d time.Duration) error {
 	return nil
 }
 
-func present(start string) port.ProcessObservation {
-	return port.ProcessObservation{Presence: port.ProcessPresent, Start: start}
+func present(start string) client.ProcessObservation {
+	return client.ProcessObservation{Presence: client.ProcessPresent, Start: start}
 }
 
-func absent() port.ProcessObservation { return port.ProcessObservation{Presence: port.ProcessAbsent} }
+func absent() client.ProcessObservation {
+	return client.ProcessObservation{Presence: client.ProcessAbsent}
+}
 
 func checkFailure(t *testing.T, err error, code string, uncertain bool) {
 	t.Helper()
@@ -75,7 +77,7 @@ func checkFailure(t *testing.T, err error, code string, uncertain bool) {
 	}
 }
 
-func service(t *testing.T, p port.ProcessProbe, c port.ProcessWaitClock) *wait.Service {
+func service(t *testing.T, p client.ProcessProbe, c client.ProcessWaitClock) *wait.Service {
 	t.Helper()
 	s, err := wait.New(birth, p, c)
 	if err != nil {
@@ -84,10 +86,10 @@ func service(t *testing.T, p port.ProcessProbe, c port.ProcessWaitClock) *wait.S
 	return s
 }
 
-func confirmed(t *testing.T, p port.ProcessProbe, c port.ProcessWaitClock) *wait.Service {
+func confirmed(t *testing.T, p client.ProcessProbe, c client.ProcessWaitClock) *wait.Service {
 	t.Helper()
 	var first atomic.Bool
-	s := service(t, probeFunc(func(ctx context.Context, until time.Time) (port.ProcessObservation, error) {
+	s := service(t, probeFunc(func(ctx context.Context, until time.Time) (client.ProcessObservation, error) {
 		if first.CompareAndSwap(false, true) {
 			return present(birth), nil
 		}
@@ -101,7 +103,7 @@ func confirmed(t *testing.T, p port.ProcessProbe, c port.ProcessWaitClock) *wait
 
 func TestConstructorAndPreflightHaveNoObservationEffects(t *testing.T) {
 	var calls atomic.Int32
-	p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+	p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 		calls.Add(1)
 		return present(birth), nil
 	})
@@ -159,14 +161,14 @@ func TestConstructorAndPreflightHaveNoObservationEffects(t *testing.T) {
 }
 
 func TestCaptureValidatesEveryObservationAndPreservesBytes(t *testing.T) {
-	for _, o := range []port.ProcessObservation{
-		{}, absent(), {Presence: port.ProcessPresence(99)},
-		{Presence: port.ProcessAbsent, Start: birth}, {Presence: port.ProcessUnknown, Start: birth},
+	for _, o := range []client.ProcessObservation{
+		{}, absent(), {Presence: client.ProcessPresence(99)},
+		{Presence: client.ProcessAbsent, Start: birth}, {Presence: client.ProcessUnknown, Start: birth},
 		present(""), present(" x"), present("x\tq"), present("x\nq"), present("x\u0085q"), present("x\u2028q"), present("x\u2029q"),
 		present(string([]byte{0xff})), present(strings.Repeat("x", 129)), present(strings.Repeat("é", 65)),
 	} {
 		t.Run(fmt.Sprintf("%d/%q", o.Presence, o.Start), func(t *testing.T) {
-			p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) { return o, nil })
+			p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) { return o, nil })
 			got, err := wait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
 			if got != "" {
 				t.Fatal("invalid observation leaked token")
@@ -175,7 +177,7 @@ func TestCaptureValidatesEveryObservationAndPreservesBytes(t *testing.T) {
 		})
 	}
 	for _, expected := range []string{birth, strings.Repeat("é", 64), "two  spaces"} {
-		p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) { return present(expected), nil })
+		p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) { return present(expected), nil })
 		got, err := wait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
 		if got != expected || err != nil {
 			t.Fatalf("capture got %q %v", got, err)
@@ -184,15 +186,15 @@ func TestCaptureValidatesEveryObservationAndPreservesBytes(t *testing.T) {
 }
 
 func TestConfirmationWitnessIsStickyAndBoundToTheOriginalProbe(t *testing.T) {
-	for _, o := range []port.ProcessObservation{absent(), present("another birth"), {}} {
+	for _, o := range []client.ProcessObservation{absent(), present("another birth"), {}} {
 		var calls atomic.Int32
-		p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+		p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 			calls.Add(1)
 			return o, nil
 		})
 		s := service(t, p, &clock{now: epoch})
 		code := "process_identity"
-		if o.Presence == port.ProcessUnknown {
+		if o.Presence == client.ProcessUnknown {
 			code = "process_unknown"
 		}
 		checkFailure(t, waitExit(s, context.Background(), epoch.Add(time.Second)), "process_identity", false)
@@ -204,7 +206,7 @@ func TestConfirmationWitnessIsStickyAndBoundToTheOriginalProbe(t *testing.T) {
 		}
 	}
 	var calls atomic.Int32
-	p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+	p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 		if calls.Add(1) == 1 {
 			return present(birth), nil
 		}
@@ -235,7 +237,7 @@ func TestWaitPreservesAbsoluteBudgetAndClampsEverySleep(t *testing.T) {
 	c := &clock{now: epoch}
 	until := epoch.Add(250 * time.Millisecond)
 	var polls int
-	p := probeFunc(func(ctx context.Context, got time.Time) (port.ProcessObservation, error) {
+	p := probeFunc(func(ctx context.Context, got time.Time) (client.ProcessObservation, error) {
 		polls++
 		if got != until {
 			t.Fatalf("renewed probe budget: %v want %v", got, until)
@@ -266,7 +268,7 @@ func TestEarlierContextDeadlineDoesNotReplaceTheOriginalProbeArgument(t *testing
 	until := epoch.Add(time.Second)
 	early := epoch.Add(35 * time.Millisecond)
 	ctx := deadlineContext{context.Background(), early}
-	p := probeFunc(func(gotCtx context.Context, gotUntil time.Time) (port.ProcessObservation, error) {
+	p := probeFunc(func(gotCtx context.Context, gotUntil time.Time) (client.ProcessObservation, error) {
 		if gotCtx != ctx || gotUntil != until {
 			t.Fatal("changed caller context or original absolute deadline")
 		}
@@ -282,11 +284,11 @@ func TestEarlierContextDeadlineDoesNotReplaceTheOriginalProbeArgument(t *testing
 }
 
 func TestLateResultsCannotEstablishIdentityExitReuseOrRunning(t *testing.T) {
-	for _, o := range []port.ProcessObservation{absent(), present(birth), present("new birth")} {
+	for _, o := range []client.ProcessObservation{absent(), present(birth), present("new birth")} {
 		for _, method := range []string{"capture", "confirm", "wait"} {
 			t.Run(fmt.Sprintf("%s/%d/%s", method, o.Presence, o.Start), func(t *testing.T) {
 				c := &clock{now: epoch}
-				p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+				p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 					c.advance(time.Second)
 					return o, nil
 				})
@@ -316,7 +318,7 @@ func TestExpiryAtFinalSuccessBoundaryCannotPublishAWitnessOrExit(t *testing.T) {
 	for _, method := range []string{"capture", "confirm", "wait"} {
 		t.Run(method, func(t *testing.T) {
 			c := &clock{now: epoch}
-			p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+			p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 				if method == "wait" {
 					return absent(), nil
 				}
@@ -375,7 +377,7 @@ func TestObservationFailureClassificationAndNoAbsenceFromError(t *testing.T) {
 		{context.DeadlineExceeded, "process_unknown", true},
 		{typedNil, "process_unknown", true},
 	} {
-		p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+		p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 			return absent(), fmt.Errorf("wrapped: %w", tt.err)
 		})
 		_, err := wait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
@@ -386,7 +388,7 @@ func TestObservationFailureClassificationAndNoAbsenceFromError(t *testing.T) {
 	// An earlier completed matching poll cannot make a later unknown probe running.
 	c := &clock{now: epoch}
 	var count int
-	p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+	p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 		count++
 		if count == 1 {
 			return present(birth), nil
@@ -399,12 +401,12 @@ func TestObservationFailureClassificationAndNoAbsenceFromError(t *testing.T) {
 }
 
 func TestWaitRejectsReuseAndConsumesFailedOrInvalidWait(t *testing.T) {
-	for _, o := range []port.ProcessObservation{present("new birth"), {}, {Presence: port.ProcessAbsent, Start: birth}} {
+	for _, o := range []client.ProcessObservation{present("new birth"), {}, {Presence: client.ProcessAbsent, Start: birth}} {
 		var calls int
-		p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) { calls++; return o, nil })
+		p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) { calls++; return o, nil })
 		s := confirmed(t, p, &clock{now: epoch})
 		code := "process_unknown"
-		if o.Presence == port.ProcessPresent {
+		if o.Presence == client.ProcessPresent {
 			code = "process_reused"
 		}
 		checkFailure(t, waitExit(s, context.Background(), epoch.Add(time.Second)), code, false)
@@ -425,7 +427,7 @@ func TestWaitRejectsReuseAndConsumesFailedOrInvalidWait(t *testing.T) {
 		{context.Background(), epoch, "process_unknown"},
 		{canceled, epoch.Add(time.Second), "context_cancelled"},
 	} {
-		p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+		p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 			t.Fatal("invalid wait probed")
 			return absent(), nil
 		})
@@ -441,7 +443,7 @@ func TestCancellationAfterProbeOrSleepRefusesSuccess(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			c := &clock{now: epoch}
-			p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+			p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 				if method != "sleep" {
 					cancel()
 					return absent(), nil
@@ -472,7 +474,10 @@ func TestSleepFailureAndLateSleepNeverTriggerAnotherProbe(t *testing.T) {
 		c := &clock{now: epoch}
 		c.onSleep = func(context.Context, time.Duration) error { c.advance(time.Second); return sleepErr }
 		var calls int
-		p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) { calls++; return present(birth), nil })
+		p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
+			calls++
+			return present(birth), nil
+		})
 		s := confirmed(t, p, c)
 		err := waitExit(s, context.Background(), epoch.Add(time.Second))
 		if sleepErr == nil {
@@ -491,7 +496,7 @@ func TestConcurrentConfirmationAndWaitReserveBeforeCallingPorts(t *testing.T) {
 		t.Run(method, func(t *testing.T) {
 			entered, release := make(chan struct{}), make(chan struct{})
 			var calls atomic.Int32
-			p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+			p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 				calls.Add(1)
 				close(entered)
 				<-release
@@ -541,7 +546,7 @@ func TestReentrantProbeClockAndSleepNeverHoldServiceGate(t *testing.T) {
 	c := &clock{now: epoch}
 	var s *wait.Service
 	var phase int
-	p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
+	p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
 		checkFailure(t, confirmIdentity(s, context.Background(), epoch.Add(time.Second)), "process_consumed", false)
 		if phase == 0 {
 			checkFailure(t, waitExit(s, context.Background(), epoch.Add(time.Second)), "process_identity", false)
@@ -591,14 +596,14 @@ func TestFailureClassifiesForTheUpdater(t *testing.T) {
 
 // measureProbe scripts one observation and counts the joins of it.
 type measureProbe struct {
-	observation port.ProcessObservation
+	observation client.ProcessObservation
 	observeErr  error
 	joinErr     error
 	observed    int
 	joined      int
 }
 
-func (p *measureProbe) Observe(context.Context, time.Time) (port.ProcessObservation, error) {
+func (p *measureProbe) Observe(context.Context, time.Time) (client.ProcessObservation, error) {
 	p.observed++
 	return p.observation, p.observeErr
 }
@@ -609,7 +614,7 @@ func (p *measureProbe) Join() error { p.joined++; return p.joinErr }
 // launch_helper_identity refusal; everything else stays opaque and uncertain.
 func TestWaitsMeasureJoinsTheObservationOnEveryPath(t *testing.T) {
 	until := epoch.Add(time.Second)
-	present := port.ProcessObservation{Presence: port.ProcessPresent, Start: "Mon Oct 19 12:00:00 2026"}
+	present := client.ProcessObservation{Presence: client.ProcessPresent, Start: "Mon Oct 19 12:00:00 2026"}
 	for _, tc := range []struct {
 		name    string
 		probe   measureProbe
@@ -617,7 +622,7 @@ func TestWaitsMeasureJoinsTheObservationOnEveryPath(t *testing.T) {
 		refusal bool // a clean launch_helper_identity refusal
 	}{
 		{"present", measureProbe{observation: present}, true, false},
-		{"absent", measureProbe{observation: port.ProcessObservation{Presence: port.ProcessAbsent}}, false, true},
+		{"absent", measureProbe{observation: client.ProcessObservation{Presence: client.ProcessAbsent}}, false, true},
 		{"observation failed", measureProbe{observeErr: &release.ProcessProbeFailure{Kind: release.ProcessProbeStartFailure}}, false, false},
 		{"join failed after a good observation", measureProbe{observation: present, joinErr: &release.ProcessProbeFailure{Kind: release.ProcessProbeCleanupUnknown}}, false, false},
 	} {
@@ -651,8 +656,8 @@ func TestWaitsMeasureJoinsTheObservationOnEveryPath(t *testing.T) {
 }
 
 func TestWaitsNewNeverReturnsATypedNilWaiter(t *testing.T) {
-	probe := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
-		return port.ProcessObservation{}, nil
+	probe := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
+		return client.ProcessObservation{}, nil
 	})
 	waiter, err := wait.Waits{}.New(birth, probe, &clock{now: epoch})
 	if err != nil || waiter == nil {
@@ -665,11 +670,11 @@ func TestWaitsNewNeverReturnsATypedNilWaiter(t *testing.T) {
 	}
 }
 
-// The updater reaches the wait only through port.ProcessWaiter: the absolute
+// The updater reaches the wait only through capability.ProcessWaiter: the absolute
 // bound reaches the probe unchanged and both one-shot attempts stay consumed.
 func TestWaitsWaiterKeepsTheBoundAndTheOneShotAttempts(t *testing.T) {
 	var bounds []time.Time
-	probe := probeFunc(func(_ context.Context, until time.Time) (port.ProcessObservation, error) {
+	probe := probeFunc(func(_ context.Context, until time.Time) (client.ProcessObservation, error) {
 		bounds = append(bounds, until)
 		if len(bounds) == 1 {
 			return present(birth), nil

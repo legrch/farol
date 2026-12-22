@@ -2,16 +2,16 @@ package execution
 
 import (
 	"context"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // AdmittedRuntime is the existing installation runtime plus its read-only
 // projection. Supplying it is trusted composition, never a grant from readiness.
 type AdmittedRuntime interface {
-	port.HelperInstallationRuntime
-	port.HelperInstallationObservation
+	client.HelperInstallationRuntime
+	client.HelperInstallationObservation
 }
 
 // Milestone composes existing policy owners for one immutable parsed request.
@@ -21,10 +21,10 @@ type AdmittedRuntime interface {
 type Milestone struct {
 	request  release.HelperRequest
 	attempt  chan struct{}
-	recovery port.HelperRecoveryPolicies
+	recovery capability.HelperRecoveryPolicies
 }
 
-func NewMilestone(ctx context.Context, r release.HelperRequest, recovery ...port.HelperRecoveryPolicies) (*Milestone, error) {
+func NewMilestone(ctx context.Context, r release.HelperRequest, recovery ...capability.HelperRecoveryPolicies) (*Milestone, error) {
 	if ctx == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
@@ -44,7 +44,7 @@ func NewMilestone(ctx context.Context, r release.HelperRequest, recovery ...port
 	return s, nil
 }
 
-func (s *Milestone) Inspect(ctx context.Context, observation port.HelperInstallationObservation) (*Readiness, error) {
+func (s *Milestone) Inspect(ctx context.Context, observation client.HelperInstallationObservation) (*Readiness, error) {
 	if s == nil || s.attempt == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
@@ -56,7 +56,7 @@ func (s *Milestone) Inspect(ctx context.Context, observation port.HelperInstalla
 // effect. Offline recovery keeps the original crash-gap reconciliation path.
 // Unknown native effects remain fenced. Apply compensates a confirmed swap
 // only while its original runtime retains known custody.
-func (s *Milestone) Execute(ctx context.Context, native AdmittedRuntime, ready *Readiness, launch port.HelperRelaunchEffects) (*Result, error) {
+func (s *Milestone) Execute(ctx context.Context, native AdmittedRuntime, ready *Readiness, launch client.HelperRelaunchEffects) (*Result, error) {
 	if s == nil || s.attempt == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
@@ -145,7 +145,7 @@ func (s *Milestone) Execute(ctx context.Context, native AdmittedRuntime, ready *
 		result.Phase = o.phase
 	}
 	if s.request.Relaunch && result.Phase == "rolled_back" {
-		previous, ok := launch.(port.HelperRollbackRelaunchEffects)
+		previous, ok := launch.(client.HelperRollbackRelaunchEffects)
 		if !ok {
 			return nil, o.refuse("launch_unavailable")
 		}
@@ -167,7 +167,7 @@ func (s *Milestone) Execute(ctx context.Context, native AdmittedRuntime, ready *
 	return &result, nil
 }
 
-func (o *operation) completeLaunch(launch port.HelperRelaunchEffects) error {
+func (o *operation) completeLaunch(launch client.HelperRelaunchEffects) error {
 	if launch == nil {
 		return &Failure{Code: "launch_unavailable", Phase: o.phase, Uncertain: true}
 	}
@@ -178,7 +178,7 @@ func (o *operation) completeLaunch(launch port.HelperRelaunchEffects) error {
 	if phase != "verified" {
 		return o.refuse("launch_phase")
 	}
-	if err := o.verify(port.App, o.request.Target); err != nil {
+	if err := o.verify(client.EntryApp, o.request.Target); err != nil {
 		return err
 	}
 	if err := o.fence(); err != nil {
@@ -211,13 +211,13 @@ func (o *operation) completeLaunch(launch port.HelperRelaunchEffects) error {
 }
 
 // Milestones constructs the release updater's Milestones
-// (port.UpdaterMilestones). The readiness it returns is opaque to the updater
+// (capability.UpdaterMilestones). The readiness it returns is opaque to the updater
 // and only its own Milestone reads it back.
 type Milestones struct{}
 
-var _ port.UpdaterMilestones = Milestones{}
+var _ capability.UpdaterMilestones = Milestones{}
 
-func (Milestones) New(ctx context.Context, r release.HelperRequest, recovery ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+func (Milestones) New(ctx context.Context, r release.HelperRequest, recovery ...capability.HelperRecoveryPolicies) (capability.UpdaterMilestone, error) {
 	m, err := NewMilestone(ctx, r, recovery...)
 	if m == nil {
 		return nil, err
@@ -227,7 +227,7 @@ func (Milestones) New(ctx context.Context, r release.HelperRequest, recovery ...
 
 type updaterMilestone struct{ milestone *Milestone }
 
-func (u updaterMilestone) Inspect(ctx context.Context, observation port.HelperInstallationObservation) (port.UpdaterReadiness, error) {
+func (u updaterMilestone) Inspect(ctx context.Context, observation client.HelperInstallationObservation) (capability.UpdaterReadiness, error) {
 	ready, err := u.milestone.Inspect(ctx, observation)
 	if ready == nil {
 		return nil, err
@@ -237,11 +237,11 @@ func (u updaterMilestone) Inspect(ctx context.Context, observation port.HelperIn
 
 // Execute hands native to Milestone.Execute as both the admitted runtime and
 // its launch port, exactly as the composition always did.
-func (u updaterMilestone) Execute(ctx context.Context, native port.UpdaterRuntime, ready port.UpdaterReadiness) (*port.UpdaterResult, error) {
+func (u updaterMilestone) Execute(ctx context.Context, native client.UpdaterRuntime, ready capability.UpdaterReadiness) (*capability.UpdaterResult, error) {
 	readiness, _ := ready.(*Readiness)
 	result, err := u.milestone.Execute(ctx, native, readiness, native)
 	if result == nil {
 		return nil, err
 	}
-	return &port.UpdaterResult{Phase: result.Phase, Code: result.Code}, err
+	return &capability.UpdaterResult{Phase: result.Phase, Code: result.Code}, err
 }

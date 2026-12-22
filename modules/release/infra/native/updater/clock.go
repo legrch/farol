@@ -2,19 +2,19 @@ package updater
 
 import (
 	"context"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	releasestate "github.com/legrch/farol/modules/release/infra/native/state"
 	kitclock "github.com/legrch/farol/pkg/clock"
+	"time"
 )
 
 // Clock is the updater's wall time, cancelable sleep and effective context
-// (port.UpdaterClock and port.ProcessWaitClock).
+// (client.UpdaterClock and client.ProcessWaitClock).
 type Clock struct{ kitclock.System }
 
-var _ port.UpdaterClock = Clock{}
+var _ client.UpdaterClock = Clock{}
 
 func (Clock) Sleep(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
@@ -56,9 +56,9 @@ func (c bounded) Err() error {
 	return nil
 }
 
-// Gates returns a fresh private gate on each call (port.UpdaterGates).
+// Gates returns a fresh private gate on each call (capability.UpdaterGates).
 type Gates struct{}
 
-var _ port.UpdaterGates = Gates{}
+var _ capability.UpdaterGates = Gates{}
 
 func (Gates) Gate() release.StateGate { return releasestate.New() }

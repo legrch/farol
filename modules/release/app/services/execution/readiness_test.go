@@ -4,11 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"strings"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 func TestReadinessComparesPresentationValuesRatherThanPointers(t *testing.T) {
@@ -33,23 +32,27 @@ func TestInstallationReadinessRejectsBeforeAnyEffect(t *testing.T) {
 		change     func(*milestoneRuntime)
 	}{
 		{"existing-journal", "operation_exists", func(r *milestoneRuntime) { r.phase = "prepared" }},
-		{"previous", "operation_exists", func(r *milestoneRuntime) { r.trees[port.Previous] = r.trees[port.App] }},
-		{"failed", "operation_exists", func(r *milestoneRuntime) { r.trees[port.Failed] = r.trees[port.App] }},
+		{"previous", "operation_exists", func(r *milestoneRuntime) { r.trees[client.EntryPrevious] = r.trees[client.EntryApp] }},
+		{"failed", "operation_exists", func(r *milestoneRuntime) { r.trees[client.EntryFailed] = r.trees[client.EntryApp] }},
 		{"rejection", "operation_exists", func(r *milestoneRuntime) { r.reject = true }},
-		{"app-missing", "app_missing", func(r *milestoneRuntime) { delete(r.trees, port.App) }},
-		{"stage-missing", "staged_missing", func(r *milestoneRuntime) { delete(r.trees, port.Staged) }},
+		{"app-missing", "app_missing", func(r *milestoneRuntime) { delete(r.trees, client.EntryApp) }},
+		{"stage-missing", "staged_missing", func(r *milestoneRuntime) { delete(r.trees, client.EntryStaged) }},
 		{"cross-device", "exchange_unsupported", func(r *milestoneRuntime) {
-			v := r.trees[port.Staged]
+			v := r.trees[client.EntryStaged]
 			v.identity.Device = "2"
-			r.trees[port.Staged] = v
+			r.trees[client.EntryStaged] = v
 		}},
-		{"source-mismatch", "tree", func(r *milestoneRuntime) { v := r.trees[port.App]; v.build.Version = "other"; r.trees[port.App] = v }},
+		{"source-mismatch", "tree", func(r *milestoneRuntime) {
+			v := r.trees[client.EntryApp]
+			v.build.Version = "other"
+			r.trees[client.EntryApp] = v
+		}},
 		{"pair-replaced", "readiness_pair_changed", func(r *milestoneRuntime) {
 			r.after = func(s string) {
 				if strings.HasPrefix(s, "verify:1:") {
-					v := r.trees[port.Staged]
+					v := r.trees[client.EntryStaged]
 					v.identity.Inode = "303"
-					r.trees[port.Staged] = v
+					r.trees[client.EntryStaged] = v
 				}
 			}
 		}},
@@ -119,9 +122,9 @@ func TestInstallationReadinessRollbackRefusalPhaseParity(t *testing.T) {
 						code = "closed_rollback_pair"
 					}
 				case "tree":
-					v := r.trees[port.App]
+					v := r.trees[client.EntryApp]
 					v.build.Version = "changed"
-					r.trees[port.App] = v
+					r.trees[client.EntryApp] = v
 					code = "tree"
 				case "pair-change":
 					code = "readiness_pair_changed"
@@ -130,9 +133,9 @@ func TestInstallationReadinessRollbackRefusalPhaseParity(t *testing.T) {
 					}
 					r.after = func(s string) {
 						if strings.HasPrefix(s, "verify:2:") {
-							v := r.trees[port.Previous]
+							v := r.trees[client.EntryPrevious]
 							v.identity.Inode = "303"
-							r.trees[port.Previous] = v
+							r.trees[client.EntryPrevious] = v
 						}
 					}
 				case "journal-change":

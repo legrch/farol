@@ -4,19 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/modules/release/infra/native/identity"
+	"github.com/legrch/farol/modules/release/infra/native/move"
+	"github.com/legrch/farol/modules/release/infra/native/tree"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/native/identity"
-	"github.com/legrch/farol/modules/release/infra/native/move"
-	"github.com/legrch/farol/modules/release/infra/native/tree"
-	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 func TestOpaqueFailuresNeverInheritNestedRefusal(t *testing.T) {
@@ -30,7 +29,7 @@ func TestOpaqueFailuresNeverInheritNestedRefusal(t *testing.T) {
 		(*release.HelperRecoveryFailure)(nil),
 	} {
 		f.journal.read = func(context.Context) (*release.JournalView, error) { return nil, cause }
-		err := f.with(context.Background(), func(r port.HelperRecoveryRuntime) error { _, err := r.ReadPhase(context.Background()); return err })
+		err := f.with(context.Background(), func(r client.HelperRecoveryRuntime) error { _, err := r.ReadPhase(context.Background()); return err })
 		var failure *release.HelperRecoveryFailure
 		if !errors.As(err, &failure) || !failure.Internal || failure.Code != "internal" {
 			t.Fatalf("opaque dependency downgraded: %#v", err)
@@ -50,7 +49,7 @@ func TestInspectedRecordFailuresRemainKnown(t *testing.T) {
 		code  string
 	}{{codec.Invalid, "journal_invalid"}, {codec.Oversized, "journal_invalid"}, {codec.EncodingInvalid, "journal_invalid"}, {codec.BindingMismatch, "journal_mismatch"}} {
 		f.journal.read = func(context.Context) (*release.JournalView, error) { return nil, tc.cause }
-		err := f.with(context.Background(), func(r port.HelperRecoveryRuntime) error { _, err := r.ReadPhase(context.Background()); return err })
+		err := f.with(context.Background(), func(r client.HelperRecoveryRuntime) error { _, err := r.ReadPhase(context.Background()); return err })
 		var failure *release.HelperRecoveryFailure
 		if !errors.As(err, &failure) || failure.Internal || failure.Uncertain || failure.Code != tc.code || !errors.Is(err, tc.cause) {
 			t.Fatal("record classification/provenance changed", err)
@@ -77,9 +76,9 @@ func TestNativeEntriesRetainMutationAndUnreadability(t *testing.T) {
 				}
 				return nil
 			}
-			err := f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+			err := f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 				entries, err := r.Entries(context.Background())
-				if entries != (port.HelperRecoveryEntries{}) {
+				if entries != (client.HelperRecoveryEntries{}) {
 					t.Fatal("failed scan returned partial entries")
 				}
 				return err
@@ -97,13 +96,13 @@ func TestOriginalDeadlineAndAttemptAreNeverRenewed(t *testing.T) {
 	f := newFixture(t)
 	f.config.Until = time.Now().Add(40 * time.Millisecond)
 	ctx := laggingContext{Context: context.Background(), until: f.config.Until}
-	err := f.with(ctx, func(r port.HelperRecoveryRuntime) error {
+	err := f.with(ctx, func(r client.HelperRecoveryRuntime) error {
 		time.Sleep(time.Until(f.config.Until) + time.Millisecond)
-		err := r.Rename(context.Background(), port.Staged, port.App, release.HelperIdentity{Device: "1", Inode: "2"})
+		err := r.Rename(context.Background(), client.EntryStaged, client.EntryApp, release.HelperIdentity{Device: "1", Inode: "2"})
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal("fresh caller renewed original budget")
 		}
-		classified(t, r.Rename(context.Background(), port.Staged, port.App, release.HelperIdentity{Device: "1", Inode: "2"}), "recovery_attempt_unknown", true)
+		classified(t, r.Rename(context.Background(), client.EntryStaged, client.EntryApp, release.HelperIdentity{Device: "1", Inode: "2"}), "recovery_attempt_unknown", true)
 		return err
 	})
 	if err == nil || f.unknown == nil {
@@ -114,10 +113,10 @@ func TestNativeExchangeReadsBackBothIdentities(t *testing.T) {
 	f := newFixture(t)
 	must(t, os.Mkdir(filepath.Join(f.apps, "Farol.app"), 0700))
 	must(t, os.Mkdir(filepath.Join(f.operation, "previous.app"), 0700))
-	must(t, f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	must(t, f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		before, err := r.Entries(context.Background())
 		must(t, err)
-		err = r.Exchange(context.Background(), port.App, port.Previous, before.App.Identity, before.Previous.Identity)
+		err = r.Exchange(context.Background(), client.EntryApp, client.EntryPrevious, before.App.Identity, before.Previous.Identity)
 		// Linux filesystems may lack exchange. The known refusal remains a
 		// refusal, with zero claim of native qualification on that host.
 		if e, ok := err.(*release.HelperRecoveryFailure); ok && e.Code == "exchange_unsupported" && !e.Internal && !e.Uncertain {
@@ -147,10 +146,10 @@ func TestProductionRenameRefusalOnUnsupportedHosts(t *testing.T) {
 	f := newCompositionFixture(t)
 	must(t, os.Mkdir(filepath.Join(f.path, "staged.app"), 0700))
 	before := compositionSnapshot(t, f.root)
-	must(t, f.with(context.Background(), func(r port.HelperRecoveryRuntime) error {
+	must(t, f.with(context.Background(), func(r client.HelperRecoveryRuntime) error {
 		entries, err := r.Entries(context.Background())
 		must(t, err)
-		err = r.Rename(context.Background(), port.Staged, port.App, entries.Staged.Identity)
+		err = r.Rename(context.Background(), client.EntryStaged, client.EntryApp, entries.Staged.Identity)
 		classified(t, err, "rename_unsupported", false)
 		var failure *release.HelperRecoveryFailure
 		if !errors.As(err, &failure) || failure.Internal {

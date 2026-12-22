@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/modules/release/infra/native/lock"
 )
@@ -18,18 +18,18 @@ import (
 func TestClosedHelperDeterministicProcessMapping(t *testing.T) {
 	cause := errors.New("private-process-observation")
 	for _, tc := range []struct {
-		v      port.ProcessObservation
+		v      client.ProcessObservation
 		err    error
 		want   handoff.ProcessState
 		failed bool
 	}{
-		{port.ProcessObservation{Presence: port.ProcessAbsent}, nil, handoff.ProcessAbsent, false},
-		{port.ProcessObservation{Presence: port.ProcessAbsent, Start: "invalid"}, nil, handoff.ProcessUnknown, true},
-		{port.ProcessObservation{Presence: port.ProcessPresent, Start: "original birth"}, nil, handoff.ProcessPresent, false},
-		{port.ProcessObservation{Presence: port.ProcessPresent, Start: "reused birth"}, nil, handoff.ProcessPresent, false},
-		{port.ProcessObservation{Presence: port.ProcessPresent}, nil, handoff.ProcessUnknown, true},
-		{port.ProcessObservation{Presence: port.ProcessUnknown}, nil, handoff.ProcessUnknown, true},
-		{port.ProcessObservation{Presence: port.ProcessAbsent}, cause, handoff.ProcessUnknown, true},
+		{client.ProcessObservation{Presence: client.ProcessAbsent}, nil, handoff.ProcessAbsent, false},
+		{client.ProcessObservation{Presence: client.ProcessAbsent, Start: "invalid"}, nil, handoff.ProcessUnknown, true},
+		{client.ProcessObservation{Presence: client.ProcessPresent, Start: "original birth"}, nil, handoff.ProcessPresent, false},
+		{client.ProcessObservation{Presence: client.ProcessPresent, Start: "reused birth"}, nil, handoff.ProcessPresent, false},
+		{client.ProcessObservation{Presence: client.ProcessPresent}, nil, handoff.ProcessUnknown, true},
+		{client.ProcessObservation{Presence: client.ProcessUnknown}, nil, handoff.ProcessUnknown, true},
+		{client.ProcessObservation{Presence: client.ProcessAbsent}, cause, handoff.ProcessUnknown, true},
 	} {
 		got, err := processResult(tc.v, tc.err)
 		if got != tc.want || (err != nil) != tc.failed {

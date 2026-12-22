@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	releaseport "github.com/legrch/farol/modules/release/app/port"
+	releaseclient "github.com/legrch/farol/modules/release/app/ports/client"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
@@ -205,11 +205,11 @@ func newExecNativeFixture(t *testing.T, trees bool) *execNativeFixture {
 		t.Fatal(err)
 	}
 	probe, err := probe.New(predecessor.cmd.Process.Pid)
-	var observed releaseport.ProcessObservation
+	var observed releaseclient.ProcessObservation
 	if err == nil {
 		observed, err = probe.Observe(context.Background(), time.Now().Add(2*time.Second))
 	}
-	if err != nil || observed.Presence != releaseport.ProcessPresent || observed.Start == "" {
+	if err != nil || observed.Presence != releaseclient.ProcessPresent || observed.Start == "" {
 		_ = stop.Close()
 		_ = predecessor.wait(t)
 		t.Fatal("predecessor identity unavailable", err)

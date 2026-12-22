@@ -2,11 +2,11 @@ package updater
 
 import (
 	"context"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
+	"time"
 )
 
 // The live updater composes the LIVE-predecessor apply and rollback path of
@@ -32,10 +32,10 @@ import (
 // and fd4 the ACK, exactly the live launch layout of installed-update-helper.ts.
 
 type liveDependencies struct {
-	take      func() (port.UpdaterInput, port.UpdaterAck, error)
-	open      func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error)
-	admission func(port.UpdaterFiles, release.HelperRequest, []byte, time.Time) (port.UpdaterLiveAdmission, error)
-	ready     func(context.Context, port.UpdaterMilestone, helper) (port.UpdaterReadiness, error)
+	take      func() (client.UpdaterInput, client.UpdaterAck, error)
+	open      func(context.Context, release.HelperRequest, time.Time) (client.UpdaterRoutes, error)
+	admission func(client.UpdaterFiles, release.HelperRequest, []byte, time.Time) (client.UpdaterLiveAdmission, error)
+	ready     func(context.Context, capability.UpdaterMilestone, helper) (capability.UpdaterReadiness, error)
 	execute   executor
 	// measure observes this very process for the relaunch hint (Python
 	// process_start of os.getpid()). It is consulted only through a request
@@ -45,14 +45,14 @@ type liveDependencies struct {
 	now func() time.Time
 	// recovery is the policy owner attached to the Milestone of a recover
 	// request ONLY (apply and rollback never carry it).
-	recovery port.HelperRecoveryPolicies
+	recovery capability.HelperRecoveryPolicies
 	shared
 }
 
 // liveMilestone constructs the request's Milestone. The recovery policy owner
 // is attached for a recover request alone: apply and rollback keep the
 // policy-free Milestone, exactly as the closed updater does.
-func liveMilestone(ctx context.Context, request release.HelperRequest, deps liveDependencies) (port.UpdaterMilestone, error) {
+func liveMilestone(ctx context.Context, request release.HelperRequest, deps liveDependencies) (capability.UpdaterMilestone, error) {
 	if request.Action == "recover" {
 		return deps.milestone(ctx, request, deps.recovery)
 	}
@@ -172,7 +172,7 @@ func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps 
 			return routes.Close()
 		}
 		defer func() { err = join(exposed, err, closeRoutes()) }()
-		return refusal.beforeCallback(routes.WithFiles(effective, refusal.settle(func(borrow port.UpdaterFiles) (err error) {
+		return refusal.beforeCallback(routes.WithFiles(effective, refusal.settle(func(borrow client.UpdaterFiles) (err error) {
 			logTo(borrow, "starting", "")
 			defer func() {
 				if err != nil {
@@ -213,7 +213,7 @@ func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps 
 				return err
 			}
 			preflight := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission})
-			var readiness port.UpdaterReadiness
+			var readiness capability.UpdaterReadiness
 			err = call(func() (e error) {
 				if deps.ready == nil {
 					return fail(true)

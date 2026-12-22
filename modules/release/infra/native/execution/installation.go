@@ -2,8 +2,7 @@ package execution
 
 import (
 	"context"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -18,9 +17,9 @@ import (
 // MeasureSelf, and Execute reaches them only for a verified apply that asked for
 // relaunch, or a restored source that requested relaunch.
 type AdmittedInstallation interface {
-	port.HelperInstallationRuntime
-	port.HelperInstallationObservation
-	port.HelperRelaunchEffects
+	client.HelperInstallationRuntime
+	client.HelperInstallationObservation
+	client.HelperRelaunchEffects
 }
 
 var _ AdmittedInstallation = (*runtime)(nil)
@@ -39,7 +38,7 @@ func withAdmittedInstallation(ctx context.Context, config Config, routes func(co
 	if fn == nil {
 		return fail("internal", true, false, nil)
 	}
-	return withInstallation(ctx, config, routes, func(native port.HelperInstallationRuntime) error {
+	return withInstallation(ctx, config, routes, func(native client.HelperInstallationRuntime) error {
 		// withInstallation hands out only this package's concrete runtime, which
 		// also implements the read-only projection. A failed assertion is an
 		// internal defect, never a weaker substitute.
@@ -52,11 +51,11 @@ func withAdmittedInstallation(ctx context.Context, config Config, routes func(co
 }
 
 // The route seam remains private and grants no production alternate root.
-func withInstallation(ctx context.Context, config Config, routes func(context.Context) error, fn func(port.HelperInstallationRuntime) error) error {
+func withInstallation(ctx context.Context, config Config, routes func(context.Context) error, fn func(client.HelperInstallationRuntime) error) error {
 	if config.Rejection == nil || fn == nil {
 		return fail("internal", true, false, nil)
 	}
-	return with(ctx, config, routes, func(native port.HelperRecoveryRuntime) error {
+	return with(ctx, config, routes, func(native client.HelperRecoveryRuntime) error {
 		// with constructs only this package's concrete runtime. The adapter
 		// does not accept a caller-supplied recovery port as native authority.
 		return fn(native.(*runtime))

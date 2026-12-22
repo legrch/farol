@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
-	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	release "github.com/legrch/farol/modules/release/domain"
+	"sync"
+	"testing"
 )
 
 // These are symbolic policy fixtures. No real parser/admission, filesystem,
@@ -34,7 +33,7 @@ type treeFixture struct {
 
 type runtimeFixture struct {
 	request release.HelperRequest
-	trees   map[port.HelperRecoveryEntry]treeFixture
+	trees   map[client.HelperRecoveryEntry]treeFixture
 	phase   string
 	trace   []string
 	match   bool
@@ -48,13 +47,13 @@ func requestFixture(action string) release.HelperRequest {
 	return release.HelperRequest{Action: action, Source: release.HelperBuild{Version: "alpha-1", Digest: "source", BuildID: "source-id"}, Target: release.HelperBuild{Version: "alpha-2", Digest: "target", BuildID: "target-id"}, InstallLocation: &location, LeaseIdentity: &release.HelperIdentity{Device: "1", Inode: "9"}, Predecessor: &release.HelperPredecessor{Kind: "symbolic"}}
 }
 func newRuntime(request release.HelperRequest) *runtimeFixture {
-	r := &runtimeFixture{request: request, trees: make(map[port.HelperRecoveryEntry]treeFixture), match: true}
+	r := &runtimeFixture{request: request, trees: make(map[client.HelperRecoveryEntry]treeFixture), match: true}
 	source := treeFixture{release.HelperIdentity{Device: "1", Inode: "101"}, request.Source}
 	target := treeFixture{release.HelperIdentity{Device: "1", Inode: "202"}, request.Target}
 	if request.Action == "rollback" {
-		r.trees[port.App], r.trees[port.Previous], r.phase = target, source, "verified"
+		r.trees[client.EntryApp], r.trees[client.EntryPrevious], r.phase = target, source, "verified"
 	} else {
-		r.trees[port.App], r.trees[port.Staged] = source, target
+		r.trees[client.EntryApp], r.trees[client.EntryStaged] = source, target
 	}
 	return r
 }
@@ -71,12 +70,12 @@ func (r *runtimeFixture) call(name string, fn func() error) error {
 	}
 	return err
 }
-func (r *runtimeFixture) Entries(context.Context) (v port.HelperRecoveryEntries, err error) {
+func (r *runtimeFixture) Entries(context.Context) (v client.HelperRecoveryEntries, err error) {
 	err = r.call("entries", func() error {
-		entries := []*port.HelperRecoveryEntrySnapshot{&v.App, &v.Staged, &v.Previous, &v.Failed}
+		entries := []*client.HelperRecoveryEntrySnapshot{&v.App, &v.Staged, &v.Previous, &v.Failed}
 		for i, out := range entries {
-			if tree, ok := r.trees[port.HelperRecoveryEntry(i)]; ok {
-				*out = port.HelperRecoveryEntrySnapshot{Present: true, Directory: true, OwnedByEffectiveUser: true, Identity: tree.identity}
+			if tree, ok := r.trees[client.HelperRecoveryEntry(i)]; ok {
+				*out = client.HelperRecoveryEntrySnapshot{Present: true, Directory: true, OwnedByEffectiveUser: true, Identity: tree.identity}
 			}
 		}
 		v.RejectedTarget.Present = r.reject
@@ -88,7 +87,7 @@ func (r *runtimeFixture) ReadPhase(context.Context) (string, error) {
 	err := r.call("read", func() error { return nil })
 	return r.phase, err
 }
-func (r *runtimeFixture) VerifyTree(_ context.Context, entry port.HelperRecoveryEntry, build release.HelperBuild) error {
+func (r *runtimeFixture) VerifyTree(_ context.Context, entry client.HelperRecoveryEntry, build release.HelperBuild) error {
 	return r.call(fmt.Sprintf("verify:%d:%s", entry, build.Version), func() error {
 		if tree, ok := r.trees[entry]; !ok || tree.build != build {
 			return &release.HelperRecoveryFailure{Code: "tree", Phase: "refused"}
@@ -96,7 +95,7 @@ func (r *runtimeFixture) VerifyTree(_ context.Context, entry port.HelperRecovery
 		return nil
 	})
 }
-func (r *runtimeFixture) MatchesTree(_ context.Context, entry port.HelperRecoveryEntry, build release.HelperBuild) (bool, error) {
+func (r *runtimeFixture) MatchesTree(_ context.Context, entry client.HelperRecoveryEntry, build release.HelperBuild) (bool, error) {
 	err := r.call("matches", func() error { return nil })
 	return r.match && r.trees[entry].build == build, err
 }
@@ -115,7 +114,7 @@ func (r *runtimeFixture) Prepare(context.Context) error {
 func (r *runtimeFixture) WritePhase(_ context.Context, phase string) error {
 	return r.call("write:"+phase, func() error { r.phase = phase; return nil })
 }
-func (r *runtimeFixture) Rename(_ context.Context, from, to port.HelperRecoveryEntry, expected release.HelperIdentity) error {
+func (r *runtimeFixture) Rename(_ context.Context, from, to client.HelperRecoveryEntry, expected release.HelperIdentity) error {
 	return r.call(fmt.Sprintf("rename:%d:%d", from, to), func() error {
 		tree, ok := r.trees[from]
 		_, collision := r.trees[to]
@@ -127,7 +126,7 @@ func (r *runtimeFixture) Rename(_ context.Context, from, to port.HelperRecoveryE
 		return nil
 	})
 }
-func (r *runtimeFixture) Exchange(_ context.Context, left, right port.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
+func (r *runtimeFixture) Exchange(_ context.Context, left, right client.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
 	return r.call(fmt.Sprintf("exchange:%d:%d", left, right), func() error {
 		l, lok := r.trees[left]
 		rightTree, rok := r.trees[right]
@@ -140,7 +139,7 @@ func (r *runtimeFixture) Exchange(_ context.Context, left, right port.HelperReco
 }
 func (r *runtimeFixture) RejectTarget(_ context.Context, expected release.HelperIdentity) error {
 	return r.call("reject", func() error {
-		if r.reject || r.trees[port.Failed].identity != expected {
+		if r.reject || r.trees[client.EntryFailed].identity != expected {
 			return &release.HelperRecoveryFailure{Code: "target_uncertain", Phase: "refused"}
 		}
 		r.reject = true
@@ -323,7 +322,7 @@ func TestControlledPostSwapFailuresAlwaysSettle(t *testing.T) {
 				return nil
 			}
 			result, err := s.Apply(context.Background(), ApplyCommand{})
-			if !injected || err != nil || result == nil || r.phase != "rolled_back" || r.trees[port.App].build != r.request.Source {
+			if !injected || err != nil || result == nil || r.phase != "rolled_back" || r.trees[client.EntryApp].build != r.request.Source {
 				t.Fatal("controlled error did not settle", result, err, r.phase, r.trace)
 			}
 		})

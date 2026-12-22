@@ -1,4 +1,4 @@
-package port
+package client
 
 import (
 	"context"
@@ -32,19 +32,8 @@ type ProcessProbe interface {
 	Observe(context.Context, time.Time) (ProcessObservation, error)
 }
 
-// Clock/timer effects remain outside the pure application owner. Implementations
-// must preserve monotonic time in process and honor cancellation while sleeping.
-type ProcessWaitClock interface {
-	Now() time.Time
-	Sleep(context.Context, time.Duration) error
-}
-
-// ProcessWaiter is the live handoff consumer's prepared process lifecycle port.
-// Boot binds the original application service to one probe/start token. Neither
-// a successful wait nor this interface grants closed custody or writer admission.
-// Implementations retain the original absolute bound and trusted non-typed-nil
-// dependency contract; the native handoff owner never constructs app policy.
-type ProcessWaiter interface {
-	ConfirmIdentity(context.Context, time.Time) error
-	WaitExit(context.Context, time.Time) error
+// UpdaterProbe observes one process and joins that original observation.
+type UpdaterProbe interface {
+	ProcessProbe
+	Join() error
 }

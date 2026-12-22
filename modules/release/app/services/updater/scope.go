@@ -5,7 +5,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -22,17 +23,17 @@ type state struct {
 	// ended scope returns.
 	calls     int
 	idle      chan struct{}
-	clock     port.UpdaterClock
-	files     port.UpdaterFiles
+	clock     client.UpdaterClock
+	files     client.UpdaterFiles
 	request   release.HelperRequest
 	original  context.Context
 	until     time.Time
-	admission port.UpdaterAdmission
+	admission client.UpdaterAdmission
 	retained  error
 	// Retained for the single execution step. Only helper.execute consumes
 	// them, once. relaunch is set by the live updater alone.
-	milestone port.UpdaterMilestone
-	readiness port.UpdaterReadiness
+	milestone capability.UpdaterMilestone
+	readiness capability.UpdaterReadiness
 	execution executor
 	relaunch  *relaunch
 	// updateHeld is set only at construction of the post-AcquireUpdate
@@ -43,7 +44,7 @@ type state struct {
 }
 
 // newState activates s with its own fresh gates and clock.
-func newState(gates port.UpdaterGates, clock port.UpdaterClock, s state) *state {
+func newState(gates capability.UpdaterGates, clock client.UpdaterClock, s state) *state {
 	s.mu, s.native, s.clock, s.active = gates.Gate(), gates.Gate(), clock, true
 	return &s
 }
@@ -114,7 +115,7 @@ func (h helper) retainUnknown(e error) {
 	}
 }
 
-func bound(clock port.UpdaterClock, ctx context.Context, until time.Time) error {
+func bound(clock client.UpdaterClock, ctx context.Context, until time.Time) error {
 	return outcome.Bound(ctx, until, clock.Now)
 }
 
@@ -152,7 +153,7 @@ func (h helper) reverify(ctx context.Context, r release.HelperRequest) (err erro
 	return join(false, o.admission.Check(effective), bound(o.clock, effective, o.until))
 }
 
-func (h helper) withFiles(ctx context.Context, fn func(context.Context, port.UpdaterFiles, release.HelperRequest, time.Time) error) (err error) {
+func (h helper) withFiles(ctx context.Context, fn func(context.Context, client.UpdaterFiles, release.HelperRequest, time.Time) error) (err error) {
 	if h.state == nil {
 		return fail(false)
 	}
@@ -224,7 +225,7 @@ func sameRequest(a, b release.HelperRequest) bool {
 }
 
 // logTo writes a best-effort diagnostic record when a route set is borrowed.
-func logTo(files port.UpdaterFiles, phase, code string) {
+func logTo(files client.UpdaterFiles, phase, code string) {
 	if files != nil {
 		files.Log(phase, code)
 	}

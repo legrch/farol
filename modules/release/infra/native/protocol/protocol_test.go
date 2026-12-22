@@ -5,19 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	"github.com/legrch/farol/modules/release/infra/native/channel"
+	nativeinput "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"io"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
-	"github.com/legrch/farol/modules/release/infra/native/channel"
-	nativeinput "github.com/legrch/farol/modules/release/infra/native/input"
-	"github.com/legrch/farol/modules/release/infra/native/protocol"
 )
 
 // These portable pipe compositions are executed as Linux mechanism evidence.
@@ -61,7 +60,7 @@ func compositionJSON(t *testing.T, value any) []byte {
 	return b
 }
 
-func compositionBind(t *testing.T, ctx context.Context) port.UpdaterProtocol {
+func compositionBind(t *testing.T, ctx context.Context) capability.UpdaterProtocol {
 	t.Helper()
 	s, err := protocolapp.Binder{Parser: inputapp.NewRequests(nativeinput.JSONDecoder{}), Codec: protocol.JSONCodec{}}.Bind(ctx, compositionJSON(t, compositionInput()))
 	if err != nil {

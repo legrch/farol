@@ -5,11 +5,10 @@ package probe
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"math"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
 )
 
 const (
@@ -32,7 +31,7 @@ type probeState struct {
 	retained  *observation // accessed only while holding gate; late owner retains itself
 }
 
-var _ port.ProcessProbe = (*Probe)(nil)
+var _ client.ProcessProbe = (*Probe)(nil)
 
 // New has no target-process effects. Production observation is Darwin-only;
 // portable fixtures do not qualify native token or updater behavior.
@@ -88,7 +87,7 @@ func (p *Probe) Join() error {
 // Observe preserves until's original absolute deadline, including its monotonic
 // component. Serialization, native observation and result publication share one
 // budget. Cleanup has a separate fixed cap and cannot authorize a late result.
-func (p *Probe) Observe(ctx context.Context, until time.Time) (port.ProcessObservation, error) {
+func (p *Probe) Observe(ctx context.Context, until time.Time) (client.ProcessObservation, error) {
 	if p == nil || p.probeState == nil || !validPID(p.pid) || p.gate == nil || p.boundary == nil || ctx == nil || until.IsZero() {
 		return unknown(), failure(release.ProcessProbeInput)
 	}
@@ -171,7 +170,9 @@ func (p *Probe) Observe(ctx context.Context, until time.Time) (port.ProcessObser
 	return unknown(), failure(frozen)
 }
 
-func unknown() port.ProcessObservation { return port.ProcessObservation{Presence: port.ProcessUnknown} }
+func unknown() client.ProcessObservation {
+	return client.ProcessObservation{Presence: client.ProcessUnknown}
+}
 func failure(kind release.ProcessProbeFailureKind) error {
 	return &release.ProcessProbeFailure{Kind: kind}
 }
