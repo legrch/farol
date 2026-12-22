@@ -1150,3 +1150,90 @@ func TestTaskPublicationReadRebindsHostScratchAndFollowupTogether(t *testing.T) 
 		t.Fatal("absent follow-up was invented", got, err)
 	}
 }
+
+// A published selection refuses a withdrawn lifetime first, then a publication
+// of another backend, then whatever its own read refuses. None of them reaches a
+// provider or issues an address.
+func TestTaskPublicationBeginRefusesInOrderBeforeAnyEffect(t *testing.T) {
+	ctx := context.Background()
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	for name, c := range map[string]struct {
+		change func(*taskPublicationFixture, *PublishedCodexTaskSource)
+		ctx    context.Context
+		want   string
+	}{
+		"unpublished":    {nil, ctx, "TASK_RUNTIME_UNAVAILABLE"},
+		"no-publication": {func(_ *taskPublicationFixture, in *PublishedCodexTaskSource) { in.Current = nil }, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		"other-owner": {func(p *taskPublicationFixture, _ *PublishedCodexTaskSource) {
+			p.publish(t, &p.metadata)
+			p.ingress.ownerID = "other"
+		}, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		"route": {func(p *taskPublicationFixture, in *PublishedCodexTaskSource) {
+			p.publish(t, &p.metadata)
+			in.ScratchRoot = "relative"
+		}, ctx, "TASK_RUNTIME_UNAVAILABLE"},
+		"nil-context": {nil, nil, "TASK_RUNTIME_INPUT_INVALID"},
+		"cancelled":   {nil, cancelled, ""},
+		"closed": {func(p *taskPublicationFixture, in *PublishedCodexTaskSource) {
+			in.Current = nil
+			if err := p.f.profile.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}, ctx, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTaskPublicationFixture(t)
+			input := p.input
+			if c.change != nil {
+				c.change(p, &input)
+			}
+			h, err := p.selector.BeginPublishedCodex(c.ctx, input)
+			failure, coded := err.(*TaskRuntimeFailure)
+			switch {
+			case h != nil || err == nil:
+				t.Fatal("refused publication was selected", h, err)
+			case c.want == "" && err != task.ErrUnavailable:
+				t.Fatal("withdrawn lifetime", err)
+			case c.want != "" && (!coded || failure.Code != c.want):
+				t.Fatal(err, "want", c.want)
+			}
+			if len(p.selector.surface.handles) != 0 || p.f.task.pipe.launches.Load() != 0 || len(p.f.task.store.ops) != 0 {
+				t.Fatal("refusal had an effect")
+			}
+		})
+	}
+}
+
+// Nothing is visited for a read that cannot name a publication.
+func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
+	p := newTaskPublicationFixture(t)
+	p.publish(t, &p.metadata)
+	ctx := context.Background()
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	var absent *ComputerIngress
+	for name, read := range map[string]func() error{
+		"ingress": func() error {
+			_, err := absent.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot)
+			return err
+		},
+		"context": func() error {
+			_, err := p.ingress.currentCodexAuthority(nil, p.input.HostID, p.input.ScratchRoot)
+			return err
+		},
+		"cancelled": func() error {
+			_, err := p.ingress.currentCodexAuthority(cancelled, p.input.HostID, p.input.ScratchRoot)
+			return err
+		},
+		"host": func() error { _, err := p.ingress.currentCodexAuthority(ctx, "", p.input.ScratchRoot); return err },
+		"scratch": func() error {
+			_, err := p.ingress.currentCodexAuthority(ctx, p.input.HostID, "/")
+			return err
+		},
+	} {
+		if err := read(); err != task.ErrUnavailable {
+			t.Fatal(name, err)
+		}
+	}
+}
