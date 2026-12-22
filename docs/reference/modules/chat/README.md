@@ -54,10 +54,17 @@ reached the provider.
 The record directory must be an absolute path to a private directory of the
 current user; another mode is repaired, and a directory swapped during a call is
 noticed. At its first admission a repository removes regular record files whose
-modification time is strictly older than 30 days. Darwin and Linux have the
-adapter; other systems admit nothing. As in the TypeScript journal, the entry of
-a newly created record directory in its parent is not synced. The tests inject
-faults and kill processes; they are no power-loss or installed evidence.
+modification time is strictly older than 30 days.
+
+Every `Admit` and `Release` holds an exclusive kernel lock (`flock`) on the
+opened directory, the sweep included, so that repositories in one process or in
+several cannot remove each other's new records. A call waits for it for at most
+two seconds, or until its context ends, and then answers `unavailable`; there is
+no lock file. The TypeScript provider does not take the lock, so only one of the
+two owners runs at a time. Darwin and Linux have the adapter; other systems admit
+nothing. As in the TypeScript journal, the entry of a newly created record
+directory in its parent is not synced. The tests inject faults and kill
+processes; they are no power-loss or installed evidence.
 
 ## Turn and five-slot scheduling
 
