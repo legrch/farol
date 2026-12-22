@@ -16,8 +16,9 @@ The updater policy and controller are not cut over. The active updater remains
 the TypeScript `app/installed.ts` and `update/runtime.ts`, which
 decide when to check, download, apply, recover or roll back and then start the
 selected Go helper. The Go policy in `domain/update.go` and
-`app/services/update` has no production caller. Package, installation and
-release acceptance of the helper switch are still open.
+`app/services/update` has no production caller, and neither has
+[the state machine](#updater-state-machine) in `domain/update`. Package,
+installation and release acceptance of the helper switch are still open.
 
 The module began as additive preparation from accepted base
 `1eb30bd23df22c9581d277280f8e0699612786b5`, without changes to the installed
@@ -64,6 +65,42 @@ See `apps/desktop/update/runtime.ts` (settled startup classification
 and `restore`) and `docs/installed-update-runtime.md`. The paired domain regression
 and service admission-refusal test keep observation separate from effect authority;
 they do not qualify a native adapter.
+
+## Updater state machine
+
+`domain/update` is the whole TypeScript updater controller as a reducer:
+`Reduce(state, clock, input)` returns the next state, an ordered list of effects
+(one kind per port of `InstalledUpdaterPorts`) and the commands that input
+completed. It has no clock, lock or I/O. Its future owner serializes inputs,
+performs the effects in order and answers each one that has an identity; an
+effect without one (a notification) is not answered. A publication with an
+identity holds the operation until it is answered, and `Lost` is its failure.
+A command that the publication itself issues is applied before that answer. An
+answer to an effect that is not outstanding, or of another kind, changes nothing
+and is reported.
+
+Its acceptance is the shared
+[scenario table](../../../../tests/fixtures/release-updater-cases.json), replayed
+in Go and in TypeScript. It differs from TypeScript on purpose, always towards
+safety: an outcome that may be unknown stays fenced until it is reconciled, and
+nothing is sent without present consent.
+
+- An `UNKNOWN` code or unresolved stage code from discovery, download,
+  retention, local import, startup recovery, skip or defer requires recovery,
+  whether `recoveryRequired` is absent or `false`.
+- An unrecognized restart or restore status is unknown instead of staying
+  `applying`.
+- A lost publication of a result that already requires recovery keeps its view
+  and publishes it once more, instead of replacing it.
+- A download or install the updater starts on its own checks, after its
+  announcement, that the opt-in is still confirmed and enabled (with the
+  installing scope for an install) and that no preference write is outstanding.
+  Otherwise nothing is sent, the previous view returns and the command completes
+  without an error. An explicit download or restart is its own consent.
+
+The Go test also names the rows that belong to a later decoder, because their
+values have no Go type. `domain/update.go` and `app/services/update` are the
+older, partial policy that this package is to replace.
 
 ## Preserved lifecycle behavior
 
