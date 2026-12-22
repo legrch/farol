@@ -208,6 +208,7 @@
       "gen",
       "pkg",
       "release",
+      "task",
       "transport"
     ]
   },
@@ -1141,192 +1142,27 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/chat/contracts/conversation/account.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/ports/client"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/account.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/approval"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/authority.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/ports/capability"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/authority.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/caller.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/ports/peer"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/caller.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/contract.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/ports/capability"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
       "file": "modules/chat/contracts/conversation/contract.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/delivery.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/history.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/ports/repo"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/chat/contracts/conversation/history.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/intent.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/admission"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/intent.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/chat/contracts/conversation/model.go",
       "detail": "github.com/legrch/farol/modules/chat/app/ports/client"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/model.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/selection"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/relay.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/ports/peer"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/relay.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/admission"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/relay.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/retained.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/retained.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/chat/contracts/conversation/submission.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/browse/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/browse/inspect.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/browse/list.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/browse/search.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/browse/snapshot.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/inspection/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/ports/repo"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/inspection/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/inspection"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/mutation/connector.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/mutation/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/mutation/execute.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/computer/contracts/mutation/mutate.go",
       "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/mutation/owner.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/mutation/read.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/observation/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/observation"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/admission.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/port"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/admission.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/execution"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/admission.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1350,11 +1186,6 @@
     },
     {
       "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/prepare.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
       "file": "modules/computer/contracts/process/read.go",
       "detail": "github.com/legrch/farol/modules/computer/app/services/process"
     },
@@ -1367,81 +1198,6 @@
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/computer/contracts/process/start.go",
       "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/workspace/bootstrap.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/workspace/catalogue.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/workspace/context.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/workspace/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/workspace/search.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/admission/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/capabilities/admission"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/control/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/task"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/observation/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/task"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/policy/catalogue.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/policy"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/policy/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/policy"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/reservation/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/ports/repo"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/settings/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/settings"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/source/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/source"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/thread/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/ports/client"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/thread/contract.go",
-      "detail": "github.com/legrch/farol/modules/task/app/services/selection"
     },
     {
       "code": "GO_ERROR_INLINE",

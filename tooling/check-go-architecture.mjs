@@ -372,12 +372,6 @@ function dependencyReports(from, to, specifier, file, report) {
       (from.port !== to.port && portRank[from.port] <= portRank[to.port]))
   )
     report("GO_PORT_IMPORT", file, specifier);
-  if (
-    from.layer === "contracts" &&
-    from.module === to.module &&
-    (to.service || to.capability || to.ports)
-  )
-    report("GO_CONTRACT_SERVICE", file, specifier);
 }
 
 // Files under app/port/** and app/ports/<kind>/** of a module.
@@ -787,6 +781,272 @@ function aliasReports(file, tokens, dependencies, report) {
         if (part === "}") nestedBraces--;
       }
     }
+  }
+}
+
+// ADR-0004 section 5: a contract holds no concrete service or capability, and
+// what a neighbor can reach through it names only contract and kernel types.
+// Rows keep the file and the import path that brings the type in.
+const exported = (name) => /^\p{Lu}/u.test(name);
+
+// Specs of the statements between two token indexes, one per Go statement.
+function statements(tokens, start, end) {
+  const found = [];
+  let depth = 0;
+  let from = start;
+  const close = (to) => {
+    let spec = tokens
+      .slice(from, to)
+      .map((token, k) => ({ token, k: from + k }));
+    if (spec.at(-1)?.token.value === ";") spec = spec.slice(0, -1);
+    if (spec.length) found.push([spec[0].k, spec.at(-1).k + 1]);
+    from = to;
+  };
+  for (let k = start; k < end; k++) {
+    if (k > from && !depth && boundary(tokens, k)) close(k);
+    if (tokens[k].kind !== "punctuation") continue;
+    if (openers.has(tokens[k].value)) depth++;
+    else if (closers.has(tokens[k].value)) depth--;
+  }
+  close(end);
+  return found;
+}
+
+// Every top-level spec introduced by one keyword, grouped or single.
+function specs(tokens, keyword) {
+  const found = [];
+  let depth = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.kind === "punctuation") {
+      if (openers.has(token.value)) depth++;
+      else if (closers.has(token.value)) depth--;
+      continue;
+    }
+    if (depth || token.kind !== "identifier" || token.value !== keyword)
+      continue;
+    if (tokens[i + 1]?.value === "(") {
+      const end = closing(tokens, i + 1);
+      found.push(...statements(tokens, i + 2, end));
+      i = end;
+      continue;
+    }
+    let inner = 0;
+    let j = i + 2;
+    for (; j < tokens.length; j++) {
+      if (!inner && (tokens[j].value === ";" || boundary(tokens, j))) break;
+      if (tokens[j].kind !== "punctuation") continue;
+      if (openers.has(tokens[j].value)) inner++;
+      else if (closers.has(tokens[j].value)) inner--;
+    }
+    found.push([i + 1, j]);
+    i = j - 1;
+  }
+  return found;
+}
+
+// A service or capability is assembled by an exported New... function of its
+// package (or is called a Service); a handle one of them issues is neither.
+function assembled(files) {
+  const structs = new Set();
+  const built = new Set();
+  for (const { tokens } of files) {
+    for (const [start, end] of specs(tokens, "type")) {
+      const name = tokens[start].value;
+      if (
+        tokens.slice(start + 1, end).some(({ value }) => value === "struct")
+      ) {
+        structs.add(name);
+        if (name.endsWith("Service")) built.add(name);
+      }
+    }
+    for (const fn of declarations(tokens).functions) {
+      if (fn.receiver || !/^New(?:\p{Lu}|$)/u.test(fn.name)) continue;
+      for (let k = fn.results[0]; k < fn.results[1]; k++)
+        if (tokens[k - 1]?.value !== ".") built.add(tokens[k].value);
+    }
+  }
+  return new Set([...structs].filter((name) => built.has(name)));
+}
+
+// Holding: any mention of a concrete service or capability type, except the
+// typed-nil comparison a constructor needs to keep refusing a nil one.
+function heldTypes({ tokens, imported }, concrete, report) {
+  for (let k = 0; k + 2 < tokens.length; k++) {
+    if (tokens[k].kind !== "identifier" || tokens[k + 1].value !== ".")
+      continue;
+    const target = imported.get(tokens[k].value);
+    if (!concrete.get(target?.directory)?.has(tokens[k + 2].value)) continue;
+    const around = (from, to) =>
+      tokens
+        .slice(from, to)
+        .map(({ value }) => value)
+        .join(" ");
+    if (around(k - 2, k) === "( *" && around(k + 3, k + 7) === ") ( nil )")
+      continue;
+    report(target.specifier);
+  }
+}
+
+// Publishing: walk what a neighbor can reach from the exported declarations of
+// one contract package, following its own unexported types. An unexported
+// interface a parameter takes is the private interface the ADR asks for.
+function publishedTypes(files, report) {
+  const types = new Map();
+  const methods = new Map();
+  const roots = [];
+  for (const file of files) {
+    const { tokens } = file;
+    for (const [start, end] of specs(tokens, "type")) {
+      const name = tokens[start].value;
+      const from = tokens[start + 1]?.value === "=" ? start + 2 : start + 1;
+      types.set(name, { file, from, end });
+    }
+    for (const fn of declarations(tokens).functions) {
+      const entry = { file, fn };
+      if (!fn.receiver) {
+        if (exported(fn.name)) roots.push(entry);
+        continue;
+      }
+      const owner = receiverType(tokens, fn.receiver);
+      methods.set(owner, [...(methods.get(owner) ?? []), entry]);
+    }
+  }
+  const followed = new Set();
+  function signatureOf({ file, fn }) {
+    const open = fn.params[0] - 1;
+    if (file.tokens[open - 1]?.value === "]") {
+      let k = fn.at;
+      while (k < open && file.tokens[k].value !== "[") k++;
+      walk(file, k, open, false);
+    }
+    walk(file, ...fn.params, false);
+    walk(file, ...fn.results, true);
+  }
+  function follow(name, handedOut) {
+    const key = `${name} ${handedOut}`;
+    const type = types.get(name);
+    if (!type || followed.has(key)) return;
+    if (
+      !exported(name) &&
+      !handedOut &&
+      type.file.tokens[type.from]?.value === "interface"
+    )
+      return;
+    followed.add(key);
+    walk(type.file, type.from, type.end, handedOut);
+    for (const method of methods.get(name) ?? [])
+      if (exported(method.fn.name)) signatureOf(method);
+  }
+  function walk(file, start, end, handedOut) {
+    const { tokens, imported } = file;
+    for (let k = start; k < end; k++) {
+      const { value, kind } = tokens[k];
+      if (kind !== "identifier") continue;
+      if (
+        (value === "struct" || value === "interface") &&
+        tokens[k + 1]?.value === "{"
+      ) {
+        const close = closing(tokens, k + 1);
+        for (const spec of statements(tokens, k + 2, close))
+          (value === "struct" ? field : member)(file, ...spec, handedOut);
+        k = close;
+      } else if (tokens[k + 1]?.value === "." && imported.has(value)) {
+        const target = imported.get(value);
+        if (target.internal) report(file.name, target.specifier);
+        k += 2;
+      } else if (tokens[k - 1]?.value !== "." || tokens[k - 2]?.value === ".")
+        follow(value, handedOut);
+    }
+  }
+  // An embedded field promotes what it holds whatever its own name is.
+  function field(file, start, end, handedOut) {
+    const { tokens } = file;
+    if (tokens[end - 1].kind === "string") end--;
+    if (
+      tokens[start].value === "*" ||
+      end - start === 1 ||
+      tokens[start + 1].value === "."
+    )
+      return walk(file, start, end, handedOut);
+    let k = start;
+    let shown = exported(tokens[k].value);
+    while (tokens[k + 1]?.value === ",") {
+      k += 2;
+      shown ||= exported(tokens[k].value);
+    }
+    if (shown) walk(file, k + 1, end, handedOut);
+  }
+  function member(file, start, end, handedOut) {
+    const { tokens } = file;
+    if (tokens[start + 1]?.value !== "(") walk(file, start, end, handedOut);
+    else if (exported(tokens[start].value)) {
+      const close = closing(tokens, start + 1);
+      walk(file, start + 2, close, false);
+      walk(file, close + 1, end, true);
+    }
+  }
+  for (const name of types.keys()) if (exported(name)) follow(name, true);
+  for (const root of roots) signatureOf(root);
+  for (const file of files)
+    for (const keyword of ["var", "const"])
+      for (const [start, end] of specs(file.tokens, keyword)) {
+        const { tokens } = file;
+        let k = start;
+        let shown = exported(tokens[k].value);
+        while (tokens[k + 1]?.value === ",") {
+          k += 2;
+          shown ||= exported(tokens[k].value);
+        }
+        let to = k + 1;
+        while (to < end && tokens[to].value !== "=") to++;
+        if (shown) walk(file, k + 1, to, true);
+      }
+}
+
+function contractReports(sources, report) {
+  const packages = new Map();
+  const concrete = new Map();
+  for (const source of sources) {
+    const directory = path.posix.dirname(source.name);
+    packages.set(directory, [...(packages.get(directory) ?? []), source]);
+  }
+  for (const [directory, files] of packages) {
+    const zone = classify(directory);
+    if (zone.service || zone.capability)
+      concrete.set(directory, assembled(files));
+  }
+  for (const [directory, files] of packages) {
+    const zone = classify(directory);
+    if (zone.layer !== "contracts") continue;
+    const seen = new Set();
+    const row = (file, specifier) => {
+      if (seen.has(`${file} ${specifier}`)) return;
+      seen.add(`${file} ${specifier}`);
+      report("GO_CONTRACT_SERVICE", file, specifier);
+    };
+    for (const file of files) {
+      file.imported = new Map(
+        file.dependencies.map(({ alias, specifier }) => {
+          const target = specifier.startsWith(`${modulePath}/`)
+            ? specifier.slice(modulePath.length + 1)
+            : null;
+          const to = target ? classify(target) : {};
+          return [
+            alias,
+            {
+              specifier,
+              directory: target,
+              internal:
+                to.module === zone.module &&
+                ["app", "domain", "infra"].includes(to.layer),
+            },
+          ];
+        }),
+      );
+      heldTypes(file, concrete, (specifier) => row(file.name, specifier));
+    }
+    publishedTypes(files, row);
   }
 }
 
@@ -1596,6 +1856,7 @@ export function checkGoArchitecture(root, options = {}) {
   );
   const behavior = new Map();
   const clauses = new Map();
+  const sources = [];
   for (const file of files) {
     const directory = path.posix.dirname(file);
     const zone = classify(directory);
@@ -1662,7 +1923,8 @@ export function checkGoArchitecture(root, options = {}) {
       const shape = declarations(parsed.tokens);
       behavior.set(file, hasBehavior(parsed.tokens, shape));
       operationReports(file, zone, parsed.tokens, shape, report);
-      if (zone.kind === "module")
+      if (zone.kind === "module") {
+        sources.push({ name: file, tokens: parsed.tokens, dependencies });
         moduleReports(
           file,
           parsed.tokens,
@@ -1670,6 +1932,7 @@ export function checkGoArchitecture(root, options = {}) {
           dependencies,
           report,
         );
+      }
       if (zone.kind === "boot")
         bootReports(file, source, parsed.tokens, report);
     }
@@ -1794,6 +2057,7 @@ export function checkGoArchitecture(root, options = {}) {
   }
   for (const node of graph.keys()) visit(node);
   structureReports(files, bootTestdata, behavior, clauses, report);
+  contractReports(sources, report);
   const result = enforce(root, reports, add, options.write ?? null);
   return {
     module: modulePath,

@@ -205,7 +205,7 @@ Each code reports everywhere and blocks in a module once that module is clean.
 | `GO_APP_FORMAT`        | The application layer imports `encoding/json` or declares a `json` struct tag.                                            |
 | `GO_ERROR_TEXT`        | A comparison or a switch on the text of an error.                                                                         |
 | `GO_ERROR_INLINE`      | `errors.New` inside a function.                                                                                           |
-| `GO_CONTRACT_SERVICE`  | A contract imports a service, capability or port of its module.                                                           |
+| `GO_CONTRACT_SERVICE`  | A contract holds a concrete service or capability, or publishes an app, domain or infra type of its module.               |
 
 The rules read tokens, not types. `GO_ERROR_TEXT` does not see a parenthesized or
 concatenated text, or a text stored by an earlier statement. A name that hides
