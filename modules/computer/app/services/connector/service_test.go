@@ -34,7 +34,9 @@ type guard struct {
 	check   func()
 }
 
-func (g *guard) WithConnectorCurrent(_ context.Context, host port.ConnectorHost, cb func(bool) error) error {
+// WithConnectorCurrent, like the real guard, reads a done request as not
+// current once it holds its gate.
+func (g *guard) WithConnectorCurrent(c context.Context, host port.ConnectorHost, cb func(bool) error) error {
 	g.gate.Lock()
 	defer g.gate.Unlock()
 	if g.check != nil {
@@ -43,7 +45,7 @@ func (g *guard) WithConnectorCurrent(_ context.Context, host port.ConnectorHost,
 	if g.err != nil {
 		return g.err
 	}
-	return cb(g.current && host == g.host)
+	return cb(g.current && host == g.host && c.Err() == nil)
 }
 func (g *guard) change(fn func(*guard)) { g.gate.Lock(); defer g.gate.Unlock(); fn(g) }
 
@@ -998,4 +1000,44 @@ func TestFencedPublicationWithAcknowledgedWriteIsUnknownDespiteRefusal(t *testin
 	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, refusal) || !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal("fenced acknowledged write became a refusal", err)
 	}
+}
+
+func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
+	f := newFixture(t)
+	if err := f.owner.Publish(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c, cancel := context.WithCancel(ctx)
+	defer cancel()
+	f.guard.check = cancel
+	inspected := false
+	err := f.owner.WithCurrent(c, func(*port.TaskBinding) error { inspected = true; return nil })
+	var failure *authority.Failure
+	if !errors.As(err, &failure) || failure.Code != "WORKSPACE_REQUEST_CANCELLED" || inspected {
+		t.Fatal("cancelled request", inspected, err)
+	}
+	f.guard.check = nil
+	if binding, err := f.owner.Reconnect(ctx); err != nil || binding == nil {
+		t.Fatal("a cancelled request revoked the live owner", err)
+	}
+	// Lost host authority stays terminal, whoever asks.
+	f.guard.change(func(g *guard) { g.current = false })
+	refused(t, f.owner.WithCurrent(ctx, func(*port.TaskBinding) error { return nil }))
+	f.guard.change(func(g *guard) { g.current = true })
+	refused(t, f.owner.WithCurrent(ctx, func(*port.TaskBinding) error { return nil }))
+}
+
+// A publication is the opposite case: one cancelled under the guard never
+// becomes a live owner.
+func TestCancelledPublicationUnderTheGuardStaysClosed(t *testing.T) {
+	f := newFixture(t)
+	c, cancel := context.WithCancel(ctx)
+	defer cancel()
+	f.guard.check = cancel
+	refused(t, f.owner.Publish(c))
+	f.guard.check = nil
+	if f.journal.publishes.Load() != 0 {
+		t.Fatal("cancelled dispatch")
+	}
+	refused(t, f.owner.Publish(ctx))
 }
