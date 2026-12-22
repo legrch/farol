@@ -11,22 +11,37 @@ const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
 );
+const assemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/task/assembly.ts",
+);
 
-async function factoryBody(): Promise<{ source: string; body: string }> {
+// `source` is main, `owner` the assembly, `body` the builder there and `lent`
+// what main hands the assembly.
+async function factoryBody() {
   const source = await readFile(mainSource, "utf8");
-  const begin = source.indexOf("function taskRoutes() {");
+  const owner = await readFile(assemblySource, "utf8");
+  const begin = owner.indexOf("function taskRoutes() {");
   expect(begin).toBeGreaterThanOrEqual(0);
-  const body = source
-    .slice(begin, source.indexOf("\n}\n", begin) + 2)
+  const body = owner
+    .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  return { source, body };
+  const from = source.indexOf("} = assembleTasks({");
+  expect(from).toBeGreaterThanOrEqual(0);
+  const lent = source
+    .slice(from, source.indexOf("\n});\n", from) + 4)
+    .replace(/\s+/g, " ");
+  return { source, owner, body, lent };
 }
 
 describe("task routes wiring in main", () => {
   it("lends each main-process let as a late getter", async () => {
-    const { source, body } = await factoryBody();
+    const { source, owner, body, lent } = await factoryBody();
     for (const name of ["window", "chatGptHomeUrl", "chatGptE2eOrigin"])
-      expect(body).toContain(`${name}: () => ${name},`);
+      expect(lent).toContain(` ${name}: () => ${name},`);
+    expect(body).toContain(
+      "window, chatGptHomeUrl, chatGptE2eOrigin: ports.chatGptE2eOrigin,",
+    );
     // The lets stay declared in main: their other readers are untouched.
     for (const declaration of [
       "let window: BrowserWindow | null = null;",
@@ -34,62 +49,76 @@ describe("task routes wiring in main", () => {
       "let chatGptE2eOrigin: string | null = null;",
     ])
       expect(source).toContain(declaration);
-    expect(source).toContain("let taskRoutesCache");
+    expect(owner).toContain("let taskRoutesCache");
   });
 
   it("shares each const owner and main helper by reference", async () => {
-    const { source, body } = await factoryBody();
+    const { owner, body, lent } = await factoryBody();
     for (const name of [
       "managedChatGptRoutes",
       "liveTaskRegistry",
       "liveTaskConversationUrls",
-      "activeDesktopIdentity",
       "channels",
-      "displayProductName",
-      "runtimeEnvironment",
       "persistLiveTaskState",
       "surfaceLiveTaskPersistenceFailure",
       "setLiveTaskLifecycle",
-      "chatGptWindowPresentationOption",
-      "liveChatGptSurfaceFactory",
     ]) {
       expect(body).toContain(` ${name},`);
       // A shared owner must stay a const, not become a lent `let`.
-      expect(source).not.toMatch(new RegExp(`\\nlet ${name}\\b`));
+      expect(owner).not.toMatch(new RegExp(`\\blet ${name}\\b`));
+    }
+    for (const name of [
+      "activeDesktopIdentity",
+      "displayProductName",
+      "runtimeEnvironment",
+    ]) {
+      expect(body).toContain(` ${name}: ports.${name},`);
+      expect(lent).toContain(` ${name},`);
+    }
+    for (const [name, given] of [
+      [
+        "chatGptWindowPresentationOption",
+        "() => chatGptWindowPresentationOption()",
+      ],
+      [
+        "liveChatGptSurfaceFactory",
+        "(taskId) => liveChatGptSurfaceFactory(taskId)",
+      ],
+    ]) {
+      expect(body).toContain(` ${name}: ports.${name},`);
+      expect(lent).toContain(` ${name}: ${given},`);
     }
   });
 
   it("builds the real route, writes stderr unchanged and reads the real environment", async () => {
-    const { body } = await factoryBody();
+    const { body, lent } = await factoryBody();
     expect(body).toContain(
       "openRoute: (options) => new ChatGptRoute(options),",
     );
     expect(body).toContain(
       "writeStderr: (text) => { process.stderr.write(text); },",
     );
-    expect(body).toContain("env: process.env,");
+    expect(body).toContain(" env, }");
+    expect(lent).toContain(" env: process.env,");
   });
 
-  it("keeps only thin wrappers in main, reaching the one lazily built instance", async () => {
-    const { source } = await factoryBody();
+  it("keeps only thin wrappers, reaching the one lazily built instance", async () => {
+    const { source, owner } = await factoryBody();
     const wrapper = (header: string, call: string) => {
-      const begin = source.indexOf(header);
-      expect(begin, header).toBeGreaterThanOrEqual(0);
-      expect(source.slice(begin, source.indexOf("\n}\n", begin) + 3)).toBe(
-        `${header}\n  return taskRoutes().${call};\n}\n`,
-      );
+      const text = `${header}\n  ${call};\n}\n`.replace(/^(?=.)/gm, "  ");
+      expect(owner, header).toContain(text);
     };
     wrapper(
-      "function createManagedChatGptRoute(options: ChatGptRouteOptions): ChatGptRoute {",
-      "managed(options)",
+      "function createManagedChatGptRoute(\n  options: ChatGptRouteOptions,\n): ChatGptRoute {",
+      "return taskRoutes().managed(options)",
     );
     wrapper(
       "function createLiveChatGptRoute(\n  taskId: string,\n  label: string,\n  initialUrl?: string,\n): ChatGptRoute {",
-      "live(taskId, label, initialUrl)",
+      "return taskRoutes().live(taskId, label, initialUrl)",
     );
     wrapper(
       "function createContextSummaryFallbackRoute(\n  binding: ContextBinding,\n  recoveredConversationUrl?: string,\n): ChatGptRoute {",
-      "contextSummaryFallback(binding, recoveredConversationUrl)",
+      "return taskRoutes().contextSummaryFallback(\n    binding,\n    recoveredConversationUrl,\n  )",
     );
     // None of the moved bodies is left behind.
     for (const fragment of [
@@ -99,7 +128,9 @@ describe("task routes wiring in main", () => {
       "recordConversationUrl",
       "recordTaskActivity",
       "Context recovery",
-    ])
+    ]) {
       expect(source).not.toContain(fragment);
+      expect(owner).not.toContain(fragment);
+    }
   });
 });

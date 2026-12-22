@@ -14,6 +14,10 @@ const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
 );
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const dispatchSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/dispatch.ts",
@@ -24,25 +28,37 @@ function flat(text: string): string {
 }
 
 async function factoryBody(): Promise<{ source: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
+  const source = await readFile(configurationAssemblySource, "utf8");
   const begin = source.indexOf("function configurationDispatch() {");
   expect(begin).toBeGreaterThanOrEqual(0);
-  const body = flat(source.slice(begin, source.indexOf("\n}\n", begin) + 2));
+  const body = flat(source.slice(begin, source.indexOf("\n  }\n", begin) + 4));
   return { source, body };
+}
+
+async function lentTo(assembly: string): Promise<string> {
+  const source = await readFile(mainSource, "utf8");
+  const begin = source.indexOf(` = ${assembly}({`);
+  expect(begin).toBeGreaterThanOrEqual(0);
+  return source
+    .slice(begin, source.indexOf("\n});\n", begin) + 1)
+    .replace(/\s+/g, " ");
 }
 
 describe("configuration dispatch wiring in main", () => {
   it("lends the settings let as a late getter and keeps it declared", async () => {
     const { source, body } = await factoryBody();
-    expect(body).toContain("configuration: () => configuration,");
-    expect(source).toMatch(/\nlet configuration\b/);
+    expect(body).toContain("({ configuration, configurationFailure,");
+    expect(await lentTo("assembleConfiguration")).toContain(
+      " configuration: () => configuration,",
+    );
+    expect(await readFile(mainSource, "utf8")).toMatch(/\nlet configuration\b/);
     expect(source).toContain("let configurationDispatchCache");
   });
 
   it("lends each configuration accessor late, read at the moment a command arrives", async () => {
     const { body } = await factoryBody();
+    expect(body).toContain("connectorCheck: () => connector.check(),");
     for (const name of [
-      "connectorCheck",
       "configurationDeep",
       "configurationComputer",
       "configurationChatgpt",
@@ -66,31 +82,44 @@ describe("configuration dispatch wiring in main", () => {
       "configurationReplyFault",
     ])
       expect(body).toContain(` ${name},`);
-    // The fault's dropped-reply count is one budget for the whole process.
+    // The fault's dropped-reply count is one budget for the whole process:
+    // main builds one host, and the host one fault from main's environment.
     expect(
       source.match(
-        /\nconst configurationReplyFault = createConfigurationReplyFault\(process\.env\);/g,
+        /\n {2}const configurationReplyFault = createConfigurationReplyFault\(ports\.env\);/g,
       ),
     ).toHaveLength(1);
     expect(source.match(/createConfigurationReplyFault\(/g)).toHaveLength(1);
+    const main = await readFile(mainSource, "utf8");
+    expect(main.match(/assembleConfiguration\(\{/g)).toHaveLength(1);
+    expect(main).not.toContain("createConfigurationReplyFault(");
+    expect(await lentTo("assembleConfiguration")).toContain(
+      " env: process.env,",
+    );
   });
 
   it("keeps thin wrappers under the old names for every remaining caller", async () => {
     const { source } = await factoryBody();
     for (const wrapper of [
-      "function configureProduct(value: unknown): Promise<ProductConfigurationResult> { return configurationDispatch().configureProduct(value); }",
-      "function deliverConfigurationReply( commandKind: string, result: ProductConfigurationResult, ): ProductConfigurationResult | Promise<ProductConfigurationResult> { return configurationDispatch().deliverConfigurationReply(commandKind, result); }",
+      "function configureProduct( value: unknown, ): Promise<ProductConfigurationResult> { return configurationDispatch().configureProduct(value); }",
+      "function deliverConfigurationReply( commandKind: string, result: ProductConfigurationResult, ): ProductConfigurationResult | Promise<ProductConfigurationResult> { return configurationDispatch().deliverConfigurationReply( commandKind, result, ); }",
       "async function configureAdmittedProduct( command: ProductConfigurationCommand, ): Promise<ProductConfigurationResult> { return configurationDispatch().configureAdmittedProduct(command); }",
     ])
       expect(flat(source)).toContain(wrapper);
-    // Each consumer still receives main's own function, not a dispatch member.
-    expect(source).toContain("\n    configureProduct,\n");
-    expect(source.match(/\n {4}configureAdmittedProduct,\n/g)).toHaveLength(3);
-    expect(source.match(/\n {4}deliverConfigurationReply,\n/g)).toHaveLength(2);
+    // Each consumer still receives the wrapper, not a dispatch member.
+    const main = await readFile(mainSource, "utf8");
+    expect(main).toContain(
+      "\nconst { configureProduct } = configurationHosts;\n",
+    );
+    expect(main).toContain("\n    configureProduct,\n");
+    expect(source.match(/\n {6}configureAdmittedProduct,\n/g)).toHaveLength(3);
+    expect(source.match(/\n {6}deliverConfigurationReply,\n/g)).toHaveLength(2);
   });
 
   it("no longer holds the dispatch's own bodies", async () => {
-    const source = await readFile(mainSource, "utf8");
+    const source =
+      (await readFile(mainSource, "utf8")) +
+      (await readFile(configurationAssemblySource, "utf8"));
     for (const gone of [
       "farol-e2e:reply-dropped",
       "CODEX_HOST_MODEL_UNAVAILABLE",

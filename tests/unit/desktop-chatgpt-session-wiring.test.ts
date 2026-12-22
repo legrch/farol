@@ -7,9 +7,17 @@ import { describe, expect, it } from "vitest";
 // port reads or writes, so a swapped getter or setter would pass every other
 // test. This asserts the wiring as text; it executes nothing from main.ts.
 
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
+);
+const assemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/chat/assembly.ts",
 );
 
 const statusSource = path.resolve(
@@ -17,39 +25,50 @@ const statusSource = path.resolve(
   "../../apps/desktop/runtime/status.ts",
 );
 
-async function factoryBody(): Promise<{ source: string; body: string }> {
+// `source` is main, `owner` the assembly, `body` the builder there and `lent`
+// what main hands the assembly.
+async function factoryBody() {
   const source = await readFile(mainSource, "utf8");
-  const begin = source.indexOf("function chatGptSession() {");
+  const owner = await readFile(assemblySource, "utf8");
+  const begin = owner.indexOf("function chatGptSession() {");
   expect(begin).toBeGreaterThanOrEqual(0);
-  const body = source
-    .slice(begin, source.indexOf("\n}\n", begin) + 2)
+  const body = owner
+    .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  return { source, body };
+  const from = source.indexOf("} = assembleChatTasks({");
+  expect(from).toBeGreaterThanOrEqual(0);
+  const lent = source
+    .slice(from, source.indexOf("\n});\n", from) + 4)
+    .replace(/\s+/g, " ");
+  return { source, owner, body, lent };
 }
 
 describe("ChatGPT session wiring in main", () => {
   it("lends each main-process let as a late getter", async () => {
-    const { source, body } = await factoryBody();
+    const { source, owner, body, lent } = await factoryBody();
     for (const name of [
       "chatGptRoute",
       "goReadonlyConversation",
       "directChatStart",
-      "chatGptTaskJournal",
       "window",
-    ])
-      expect(body).toContain(`${name}: () => ${name},`);
+    ]) {
+      expect(body).toContain(` ${name}: ports.${name},`);
+      expect(lent).toContain(` ${name}: () => ${name},`);
+    }
+    expect(body).toContain(" chatGptTaskJournal: chatTask.journal.get,");
     // The lets stay declared in main: their other readers are untouched.
     for (const declaration of [
       "let chatGptRoute: ChatGptRoute | null = null;",
       "let goReadonlyConversation: GoReadonlyConversation | null = null;",
       "let directChatStart: DirectChatStart | null = null;",
-      "let chatGptTaskJournal: PrivateChatGptTaskJournal | null = null;",
       "let window: BrowserWindow | null = null;",
+      "const chatTask = chatTaskCells();",
     ])
       expect(source).toContain(declaration);
-    expect(source).toContain("let chatGptSessionCache");
+    expect(owner).toContain("let chatGptSessionCache");
     // The retained conversation lives in the recovery cells.
     expect(source).toContain("\nconst recovery = recoveryCells();\n");
+    expect(lent).toContain(" recovery, chatTask,");
   });
 
   it("gives each port the cell it names", async () => {
@@ -67,71 +86,61 @@ describe("ChatGPT session wiring in main", () => {
   });
 
   it("shares each const owner and main helper by reference", async () => {
-    const { source, body } = await factoryBody();
+    const { source, body, lent } = await factoryBody();
     for (const name of [
       "activeDesktopIdentity",
       "buildIdentity",
       "configurationFailure",
     ]) {
-      expect(body).toContain(` ${name},`);
+      expect(body).toContain(` ${name}: ports.${name},`);
+      expect(lent).toContain(` ${name},`);
       // A shared owner must stay a const or a function, not become a lent `let`.
       expect(source).not.toMatch(new RegExp(`\\nlet ${name}\\b`));
     }
   });
 
   it("opens the real dialog and reads the real environment", async () => {
-    const { body } = await factoryBody();
-    expect(body).toContain(
+    const { body, lent } = await factoryBody();
+    expect(body).toContain("showOpenDialog: ports.showOpenDialog,");
+    expect(body).toContain("env: ports.env,");
+    expect(lent).toContain(
       "showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),",
     );
-    expect(body).toContain("env: process.env,");
+    expect(lent).toContain("env: process.env,");
   });
 
-  it("keeps only thin wrappers in main, each reaching the one lazily built instance", async () => {
-    const { source } = await factoryBody();
-    for (const [header, call] of [
-      [
-        'function chatGptConversationState():\n  "new" | "retained" | "review_required" | "unavailable" {',
-        "chatGptSession().conversationState()",
-      ],
-      [
-        "function chatGptConversationAdmissionFailure(): ProductConfigurationResult | null {",
-        "chatGptSession().admissionFailure()",
-      ],
-      [
-        'function chatGptConversationContinuity():\n  "retained" | "not_observed" | "review_required" | "unavailable" {',
-        "chatGptSession().continuity()",
-      ],
-      [
-        "function chatGptAppPreSubmitObservation(code: string | null) {",
-        "chatGptSession().preSubmitObservation(code)",
-      ],
-      [
-        'function retainChatGptConversation(\n  operationId: string,\n  taskState:\n    | "completed"\n    | "not_authenticated"\n    | "failed_before_submit"\n    | "outcome_unknown",\n): Promise<"retained" | "not_observed" | "review_required" | "unavailable"> {',
-        "chatGptSession().retain(operationId, taskState)",
-      ],
-      [
-        "function chatGptJournalObservation(result: ChatGptTaskJournalResult) {",
-        "chatGptSession().journalObservation(result)",
-      ],
-      [
-        "function discardPreparedChatGptTask(operationId: string): Promise<boolean> {",
-        "chatGptSession().discardPrepared(operationId)",
-      ],
-      [
-        'function selectedChatGptAttachmentPaths(): Promise<\n  readonly string[] | "cancelled" | "invalid"\n> {',
-        "chatGptSession().selectedAttachmentPaths()",
-      ],
-      [
-        "function attachmentStagingFailure(error: unknown): ProductConfigurationResult {",
-        "chatGptSession().attachmentStagingFailure(error)",
-      ],
-    ] as const) {
-      const begin = source.indexOf(header);
-      expect(begin, header).toBeGreaterThanOrEqual(0);
-      expect(source.slice(begin, source.indexOf("\n}\n", begin) + 3)).toBe(
-        `${header}\n  return ${call};\n}\n`,
-      );
+  it("keeps only thin wrappers, each reaching the one lazily built instance", async () => {
+    const { source, owner } = await factoryBody();
+    const flatOwner = owner.replace(/\s+/g, " ");
+    for (const call of [
+      "conversationState()",
+      "admissionFailure()",
+      "continuity()",
+      "preSubmitObservation(code)",
+      "retain(operationId, taskState)",
+      "journalObservation(result)",
+      "discardPrepared(operationId)",
+      "selectedAttachmentPaths()",
+      "attachmentStagingFailure(error)",
+    ])
+      expect(flatOwner).toContain(`{ return chatGptSession().${call}; }`);
+    // Each keeps the name main binds, over that call.
+    for (const [name, call] of [
+      ["chatGptConversationState", "conversationState"],
+      ["chatGptConversationAdmissionFailure", "admissionFailure"],
+      ["chatGptConversationContinuity", "continuity"],
+      ["chatGptAppPreSubmitObservation", "preSubmitObservation"],
+      ["retainChatGptConversation", "retain"],
+      ["chatGptJournalObservation", "journalObservation"],
+      ["discardPreparedChatGptTask", "discardPrepared"],
+      ["selectedChatGptAttachmentPaths", "selectedAttachmentPaths"],
+      ["attachmentStagingFailure", "attachmentStagingFailure"],
+    ]) {
+      const at = flatOwner.indexOf(` ${name}(`);
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      expect(
+        flatOwner.slice(flatOwner.indexOf("return chatGptSession().", at)),
+      ).toMatch(new RegExp(`^return chatGptSession\\(\\)\\.${call}\\(`));
     }
     // The bootstrap payload moved with the runtime status; it still reads the
     // state through the main wrapper that is lent to it by its old name.
@@ -150,9 +159,7 @@ describe("ChatGPT session wiring in main", () => {
     // Startup recovery writes each owner through its own setter: a swapped or
     // dropped mapping would publish state to the wrong owner.
     const flat = source.replace(/\s+/g, " ");
-    expect(flat).toContain(
-      "setJournal: (value) => { chatGptTaskJournal = value; },",
-    );
+    expect(flat).toContain("setJournal: chatTask.journal.set,");
     for (const [setter, cell] of [
       ["setRecoverableTask", "task"],
       ["setObservationPersisted", "observationPersisted"],
@@ -178,12 +185,20 @@ describe("ChatGPT session wiring in main", () => {
       "attachmentStagingFailure,",
       "discardPreparedChatGptTask,",
       "selectedChatGptAttachmentPaths,",
-    ])
-      expect(source).toContain(`\n    ${port}\n`);
+    ]) {
+      expect(source).toContain(`\n  ${port}\n`);
+      const lent = port.slice(0, -1);
+      expect(
+        (await readFile(configurationAssemblySource, "utf8")).replace(
+          /\s+/g,
+          " ",
+        ),
+      ).toContain(` ${lent}: ports.${lent},`);
+    }
   });
 
   it("leaves none of the moved bodies behind", async () => {
-    const { source } = await factoryBody();
+    const { source, owner } = await factoryBody();
     for (const fragment of [
       "const chatGptAppPreSubmitCodes",
       "chatgpt-page-app-binding-block/1",
@@ -196,6 +211,6 @@ describe("ChatGPT session wiring in main", () => {
       "ATTACHMENT_TYPE_UNSUPPORTED",
       "CHATGPT_ATTACHMENT_STAGING_FAILED",
     ])
-      expect(source).not.toContain(fragment);
+      expect(source + owner).not.toContain(fragment);
   });
 });

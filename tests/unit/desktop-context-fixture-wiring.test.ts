@@ -38,9 +38,12 @@ describe("context fixture wiring in main", () => {
     expect(source).toMatch(
       /\nconst \{[^}]*\bdemoMode,[^}]*\} = readDesktopEnvironment\(/,
     );
-    for (const owner of ["liveTaskRegistry", "contextHost", "contextModel"])
-      expect(source).toMatch(new RegExp(`\\nconst ${owner}\\b`));
-    expect(source).toMatch(/\nfunction contextBinding\(/);
+    expect(source).toMatch(/\nconst contextModel\b/);
+    // The registry, the context host and the binding are the task assembly's.
+    for (const owner of ["liveTaskRegistry", "contextHost", "contextBinding"])
+      expect(source).toMatch(
+        new RegExp(`\\nconst \\{[^}]*\\b${owner},[^}]*\\} = assembleTasks\\(`),
+      );
     // The codec is the chat module's own, never a copy in main.
     expect(source).toContain(
       'import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/host-compaction-codec";',
