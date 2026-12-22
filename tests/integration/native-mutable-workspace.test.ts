@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
   WorkspaceMutationOperation,
   WorkspaceMutationRequest,
-} from "../../src/modules/computer/app/port/mutable-workspace";
+} from "../../src/modules/computer/app/port/mutable";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/readonly";
 import { approvedRootOf } from "../fixtures/root-identity";
 
 const nextRoot = path.resolve(import.meta.dirname, "../..");

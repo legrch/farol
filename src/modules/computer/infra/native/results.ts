@@ -1,7 +1,7 @@
 import type {
   ReadonlyWorkspaceRequest,
   ReadonlyWorkspaceResult,
-} from "../../app/port/readonly-workspace";
+} from "../../app/port/readonly";
 
 export type VerificationOperation = Extract<
   ReadonlyWorkspaceRequest["operation"],

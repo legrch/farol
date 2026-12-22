@@ -6,7 +6,7 @@ import path from "node:path";
 import {
   promotionLeasePath,
   verifyPromotionLease,
-} from "../src/apps/desktop/promotion-lease.ts";
+} from "../apps/desktop/update/lease.ts";
 import { treeDigest } from "./artifact-digest.mjs";
 import { observeUpdateSlot } from "./update-slot-observer.mjs";
 

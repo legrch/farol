@@ -117,7 +117,7 @@
     }
   ],
   "watchdogSource": {
-    "path": "src/modules/computer/infra/native/shell-watchdog-source.ts",
+    "path": "src/modules/computer/infra/native/watchdog.ts",
     "fileSHA256": "fd9ab143f959faece257ce9d2cdc1b862a0585c41ce41e3d5750ffc2cb1ec5f9",
     "sourceSHA256": "48c1f613543ab960ac712f4718b83eb9732a81db9f678ee6e4f5a7b3877dc1a1"
   },

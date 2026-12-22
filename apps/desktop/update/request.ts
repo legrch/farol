@@ -1,4 +1,4 @@
-import type { ClosedInstalledPredecessor } from "../../../src/apps/desktop/installed-predecessor";
+import type { ClosedInstalledPredecessor } from "./predecessor";
 import type { z } from "zod";
 import type { AcceptedBuild, Operation } from "./record";
 

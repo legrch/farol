@@ -11,7 +11,7 @@ import {
   ProductSettingsSchema,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 
 // Synthetic approval only: no real workspace, provider, native picker or Go
 // transition is involved. A parsed record remains untrusted persisted data.

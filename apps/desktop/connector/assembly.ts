@@ -10,7 +10,7 @@ import {
 import { waitForConnectorAppReceipt } from "./wait";
 import { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SummaryFenceRecovery } from "../../../src/apps/desktop/summary-fence-recovery";
+import type { SummaryFenceRecovery } from "../recovery/fence";
 import { verifySelectedTunnelClient } from "./executable";
 import type {
   ProductConfigurationResult,

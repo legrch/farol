@@ -41,7 +41,7 @@ describe("context fixture wiring in main", () => {
     expect(composition("tasks")).toContain("...tasks,");
     // The codec is the chat module's own, lent by the entry, never a copy.
     expect(entry()).toContain(
-      'import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/host-compaction-codec";',
+      'import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/codec";',
     );
     expect(entry()).toMatch(/\n {4}buildHostCompactionHandoff,\n/);
   });

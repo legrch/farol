@@ -13,8 +13,8 @@ export {
   previewFarolModelProviderSelection,
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
-} from "../../src/apps/desktop/farol-model-config-block";
-export { ROUTE_B_MODEL } from "../../src/apps/desktop/route-b-runtime";
+} from "../../apps/desktop/model/block";
+export { ROUTE_B_MODEL } from "../../apps/desktop/runtime/route";
 // The application's own orchestration, so the journey phases below drive
 // what the desktop drives rather than the pieces underneath it.
 export { FarolModelLifecycle } from "../../src/apps/desktop/farol-model-lifecycle";
@@ -22,4 +22,4 @@ export { discoverExecutables } from "../../apps/desktop/host/discovery";
 export {
   detectCodexHostPresence,
   psProcessLister,
-} from "../../src/apps/desktop/farol-model-host-presence";
+} from "../../apps/desktop/model/presence";

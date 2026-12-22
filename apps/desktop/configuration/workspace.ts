@@ -17,7 +17,7 @@ import {
   reverifyDiscoveredCandidate as reverifyDiscoveredCandidateImpl,
   untrustedCandidateDialogDecision,
   type ConfirmUntrustedCandidate,
-} from "../../../src/apps/desktop/reverify-discovered-candidate";
+} from "../update/reverify";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type {
   ProductSettings,
@@ -255,7 +255,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
   // closes the gap between "the owner clicked a card that was true a moment
   // ago" and "this exact path is still what discovery would offer right now".
   //
-  // The decision logic itself lives in `reverify-discovered-candidate.ts`,
+  // The decision logic itself lives in `update/reverify.ts`,
   // injectable and unit-tested there; this wrapper supplies the real
   // discovery function and the real owner-facing confirmation dialog.
   async function reverifyDiscoveredCandidate(

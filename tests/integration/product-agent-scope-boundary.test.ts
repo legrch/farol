@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type {
   AgentHost,
   AgentSpawnRequest,
-} from "../../src/modules/agent/app/port/agent-host";
+} from "../../src/modules/agent/app/port/host";
 import { InMemoryAssignments } from "../../src/modules/agent/infra/repo/in-memory-assignments";
 import {
   runProductAgentAssignment,
@@ -15,9 +15,9 @@ import {
 import {
   productAgentInputMatchesContext,
   type ProductAgentContext,
-} from "../../src/apps/desktop/product-agent-context";
-import { resolveProductAgentScope } from "../../src/apps/desktop/product-agent-scope";
-import type { ProductAgentInput } from "../../src/apps/desktop/product-agent-store";
+} from "../../apps/desktop/task/background";
+import { resolveProductAgentScope } from "../../apps/desktop/task/scope";
+import type { ProductAgentInput } from "../../apps/desktop/task/inputs";
 import type { ProductAgentScopeSelection } from "../../src/modules/chat/contract/product-task";
 import { ProductTaskSchema } from "../../src/modules/chat/contract/product-task";
 import {
@@ -325,7 +325,7 @@ describe("S35-TA-5 an owner's selection on the wire", () => {
       at("docs", "plan.md"),
     ]);
     // An exact grant is an allowlist matched by literal path equality
-    // (`execution-authority.ts` `scope.paths.includes(path)`), so it reaches
+    // (`domain/authority.ts` `scope.paths.includes(path)`), so it reaches
     // the host carrying no exclusions at all: nothing outside the listed
     // files is reachable for an exclusion to subtract. Each listed path was
     // already checked against the owner's configured exclusions when the
@@ -422,7 +422,7 @@ describe("S35-TA-5 an owner's selection on the wire", () => {
 // case the workspace-wide rows above do not reach: with `docs/private`
 // excluded by configuration, a subtree selection rooted at `docs` naming no
 // exclusions of its own does pass the matcher, because `denied()`
-// (`product-agent-scope.ts:95-96`) asks whether the scope root sits *inside*
+// (`task/scope.ts:95-96`) asks whether the scope root sits *inside*
 // an exclusion, not whether it contains one. The matcher is not where that is
 // enforced: `runProductAgentAssignment` puts every configured exclusion into
 // the task admission (`product-agent-assignment.ts:118-121`), and a narrowing

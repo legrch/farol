@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
+import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle";
 
 // Darwin execution exercises the actual filesystem and native lifetime claim.
 // Hashes, stale markers and caller proofs are synthetic: they establish no real

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   AgentHost,
   AgentSpawnRequest,
-} from "../../src/modules/agent/app/port/agent-host";
+} from "../../src/modules/agent/app/port/host";
 import { PrivateAssignmentStore } from "../../src/modules/agent/infra/repo/private-assignment-store";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { runCodexNativeAgentCheck } from "../../src/apps/desktop/codex-native-agent-check";

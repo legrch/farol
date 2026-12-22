@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   AgentAuthorityPort,
   DelegatedAgentAuthority,
-} from "../../src/modules/agent/app/port/execution-authority";
+} from "../../src/modules/agent/app/port/authority";
 import type {
   AgentHost,
   AgentSpawnRequest,
-} from "../../src/modules/agent/app/port/agent-host";
+} from "../../src/modules/agent/app/port/host";
 import {
   RunAgentAssignment,
   type AgentAssignmentCommand,

@@ -1,4 +1,4 @@
-import type { QuitDrainReceipt } from "../../../src/apps/desktop/quit-drain";
+import type { QuitDrainReceipt } from "../quit/drain";
 import type { QuitTrace } from "../quit/trace";
 
 // Quit's record step: the receipt first, then, only for a confirmed drain, the

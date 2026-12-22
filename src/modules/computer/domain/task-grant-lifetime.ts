@@ -5,7 +5,7 @@ import {
   type ParticipantAuthority,
   type TaskAdmission,
   type TaskGrant,
-} from "./execution-authority";
+} from "./authority";
 
 // Reissue changes time only. The admitted task remains the ceiling, including
 // its identity, generation, exclusions, roots and capabilities. Current owner

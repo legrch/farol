@@ -8,7 +8,7 @@ import {
   CodexSocketAdmissionError,
   existingCodexSocket,
   SharedCodexProxyHost,
-} from "../../src/modules/chat/infra/native/shared-codex-proxy-host";
+} from "../../src/modules/chat/infra/native/proxy";
 import { codexTaskRouteFailureCode } from "../../src/apps/desktop/codex-task-route-error";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
 

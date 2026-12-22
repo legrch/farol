@@ -1,8 +1,8 @@
 import type {
   WorkspaceApprovedRoot,
   ReadonlyWorkspaceRequest,
-} from "../../app/port/readonly-workspace";
-import type { WorkspaceMutationRequest } from "../../app/port/mutable-workspace";
+} from "../../app/port/readonly";
+import type { WorkspaceMutationRequest } from "../../app/port/mutable";
 import { deniedPaths, writeDeniedPaths } from "./denied";
 import { WorkspaceRefusal } from "./errors";
 import { MAX_SOURCE_BYTES } from "./limits";

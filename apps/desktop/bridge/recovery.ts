@@ -18,16 +18,16 @@ import {
   acquirePromotionLease,
   releasePromotionLease,
   verifyPromotionLease,
-} from "../../../src/apps/desktop/promotion-lease";
+} from "../update/lease";
 import {
   MAX_RUN_MARKER_BYTES,
   RunMarkerSchema,
 } from "../../../src/apps/desktop/run-marker";
-import { QuitReceiptSchema } from "../../../src/apps/desktop/quit-receipt";
-import { retainEmptyChatForArchival } from "../../../src/apps/desktop/retained-empty-archive";
-import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/execution-fence";
-import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
-import { assertClosedConnectorDurableWork } from "../../../src/apps/desktop/closed-computer-recovery";
+import { QuitReceiptSchema } from "../quit/receipt";
+import { retainEmptyChatForArchival } from "../recovery/retained";
+import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/fence";
+import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/lifecycle";
+import { assertClosedConnectorDurableWork } from "../recovery/computer";
 
 export type ClosedPreservedRecoveryInput = Omit<
   ClosedEmptyChatRecoveryInput,

@@ -42,7 +42,7 @@ import {
 } from "../../tooling/build-identity-contract.mjs";
 import { parseOwnerLaunchResult } from "../../tooling/owner-launch-result.mjs";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import { parseQuitReceipt } from "../../src/apps/desktop/quit-receipt.ts";
+import { parseQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import { runBoundedProcess } from "./bounded-process.mjs";
 import { qualifyGoBuild } from "./qualified-go-build.mjs";
 import { predecessorPackagePaths } from "./predecessor-package-path.mjs";

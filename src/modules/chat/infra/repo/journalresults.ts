@@ -1,4 +1,4 @@
-import type { HandoffRecord } from "../../app/service/persistent-codex-handoff";
+import type { HandoffRecord } from "../../app/service/codex";
 import { stringRecord, type ReservationRecord } from "./journalrecords";
 
 /** The raw progress records read beside a reservation. `null` means absent. */

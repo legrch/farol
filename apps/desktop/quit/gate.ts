@@ -1,4 +1,4 @@
-import type { QuitStage } from "../../../src/apps/desktop/quit-drain";
+import type { QuitStage } from "./drain";
 
 // Whether the whole record phase of a Quit succeeded in time: the drain's own
 // `record-end` result is "recorded" (a late settlement is classified

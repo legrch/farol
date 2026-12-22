@@ -25,11 +25,11 @@ import {
   ChatGptRoute,
   type ChatGptReadonlyTaskResult,
 } from "../../src/apps/desktop/chatgpt/route";
-import { chatGptTaskConversation } from "../../src/apps/desktop/route-b-runtime";
-import { startCodexChatGptProvider } from "../../src/apps/desktop/codex-chatgpt-provider";
+import { chatGptTaskConversation } from "../../apps/desktop/runtime/route";
+import { startCodexChatGptProvider } from "../../apps/desktop/provider/chatgpt";
 import { startCodexCallerRelay } from "../../src/apps/desktop/codex-caller-relay";
 import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-caller-relay-client";
-import type { ProviderTurnJournal } from "../../src/apps/desktop/provider-turn-journal";
+import type { ProviderTurnJournal } from "../../apps/desktop/provider/journal";
 import { CHATGPT_MODEL_ID } from "../../src/pkg/model-route/contract";
 
 function journal(): ProviderTurnJournal {

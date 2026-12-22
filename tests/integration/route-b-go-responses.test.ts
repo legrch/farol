@@ -20,12 +20,12 @@ import type {
   ChatCallerHandle,
   ChatCallerAccept,
 } from "../../apps/desktop/bridge/wire.ts";
-import { startRouteBRuntime } from "../../src/apps/desktop/route-b-runtime.ts";
+import { startRouteBRuntime } from "../../apps/desktop/runtime/route.ts";
 import {
   PrivateProviderTurnJournal,
   type ProviderTurnJournal,
-} from "../../src/apps/desktop/provider-turn-journal.ts";
-import type { CodexChatGptCompaction } from "../../src/apps/desktop/codex-chatgpt-provider.ts";
+} from "../../apps/desktop/provider/journal.ts";
+import type { CodexChatGptCompaction } from "../../apps/desktop/provider/chatgpt.ts";
 import { startCodexCallerRelay } from "../../src/apps/desktop/codex-caller-relay.ts";
 import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-caller-relay-client.ts";
 

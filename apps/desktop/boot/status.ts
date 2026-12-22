@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, nativeImage } from "electron";
 import os from "node:os";
-import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
+import { probeCodexHost } from "../provider/probe";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
   WORKSPACE_EDIT_ACK_HOLD_INVALID,

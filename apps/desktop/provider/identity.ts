@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { canonicalJson } from "../../../src/apps/desktop/codex-native-tool-registry";
+import { canonicalJson } from "./registry";
 import { record } from "./shape";
 
 // How the provider names a turn and its tool calls, and reads what the host

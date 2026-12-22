@@ -9,7 +9,7 @@ import type {
 import type {
   HandoffModelBinding,
   HandoffWorkspace,
-} from "../../app/service/persistent-codex-handoff";
+} from "../../app/service/codex";
 export type ClaudePrintHostSelection = Readonly<{
   qualification: "fixture-only";
   executablePath: string;

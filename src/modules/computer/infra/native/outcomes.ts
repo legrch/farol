@@ -1,11 +1,11 @@
 import type {
   WorkspaceMutationErrorCode,
   WorkspaceMutationResult,
-} from "../../app/port/mutable-workspace";
+} from "../../app/port/mutable";
 import type {
   ReadonlyWorkspaceErrorCode,
   ReadonlyWorkspaceResult,
-} from "../../app/port/readonly-workspace";
+} from "../../app/port/readonly";
 
 // Result builders. Every failure is final: retry is always "never".
 

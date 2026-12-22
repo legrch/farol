@@ -93,14 +93,11 @@ vi.mock("../bridge/core-resources.ts", async (original) => ({
 vi.mock("../bridge/shell-runtime.ts", () => ({
   attestShellRuntime: ports.runtime,
 }));
-vi.mock(
-  "../../../src/modules/computer/infra/native/native-readonly-workspace",
-  () => ({
-    NativeReadonlyWorkspace: class {
-      execute = ports.legacyRead;
-    },
-  }),
-);
+vi.mock("../../../src/modules/computer/infra/native/readonly", () => ({
+  NativeReadonlyWorkspace: class {
+    execute = ports.legacyRead;
+  },
+}));
 
 const context = {
   profileId: "00000000-0000-4000-8000-00000000000a",

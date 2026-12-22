@@ -1,4 +1,4 @@
-import type { QuitDrainPorts } from "../../../src/apps/desktop/quit-drain";
+import type { QuitDrainPorts } from "./drain";
 import type { Sequence } from "../host/sequence";
 
 /**

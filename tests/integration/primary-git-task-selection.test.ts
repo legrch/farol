@@ -14,8 +14,8 @@ import {
   selectedCodexTaskRouteLaunch,
 } from "../../apps/desktop/connector/contract";
 import { materializeReadonlyComputerLaunch } from "../../src/modules/computer/infra/mcp/launch-contract";
-import { discoverWorkspaceGitMetadata } from "../../src/modules/computer/infra/native/native-verification-command";
-import { PhysicalCodexHandoffAuthority } from "../../src/modules/chat/infra/native/physical-codex-handoff-authority";
+import { discoverWorkspaceGitMetadata } from "../../src/modules/computer/infra/native/verification";
+import { PhysicalCodexHandoffAuthority } from "../../src/modules/chat/infra/native/authority";
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 
 const execute = promisify(execFile);

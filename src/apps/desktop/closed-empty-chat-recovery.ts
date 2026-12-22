@@ -11,16 +11,16 @@ import {
 } from "../../../apps/desktop/bridge/empty";
 import type { ProfileLaunchBinding } from "../../../apps/desktop/bridge/profile";
 import { recordTerminal } from "../../../apps/desktop/bridge/recorder";
-import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/execution-fence";
-import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/private-mcp-lifecycle";
+import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/fence";
+import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/lifecycle";
 import {
   acquirePromotionLease,
   releasePromotionLease,
   verifyPromotionLease,
   type PromotionLeaseHandle,
-} from "./promotion-lease";
+} from "../../../apps/desktop/update/lease";
 import { MAX_RUN_MARKER_BYTES } from "./run-marker";
-import type { ClosedRecoveryState } from "./closed-computer-recovery";
+import type { ClosedRecoveryState } from "../../../apps/desktop/recovery/computer";
 import {
   installedEmptyQuitScope,
   installedPreservedQuitScope,
@@ -44,7 +44,7 @@ import {
 import {
   retainEmptyArchive,
   retainEmptyChatForArchival,
-} from "./retained-empty-archive";
+} from "../../../apps/desktop/recovery/retained";
 import type { PreservedRecoveryBinding } from "../../../apps/desktop/bridge/preserved";
 import { LEGACY_PREPARATION_ARCHIVE_NAME } from "./chatgpt-task-journal-record";
 

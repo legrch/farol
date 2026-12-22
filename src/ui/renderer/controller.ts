@@ -85,7 +85,7 @@ import {
   ProductTasksStateSchema,
 } from "../../modules/chat/contract/product-task";
 import { InstalledUpdateViewSchema } from "../../modules/release/contract/installed-update";
-import { ClientEventSchema } from "../../modules/chat/contract/client-event";
+import { ClientEventSchema } from "../../modules/chat/contract/events";
 import {
   ShellActionSchema,
   ShellLayoutSchema,

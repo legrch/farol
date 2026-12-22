@@ -13,7 +13,7 @@ vi.mock("node:child_process", async (original) => ({
 import {
   publishInstalledOperationBinding,
   installedSlotBindingBytes,
-} from "../../src/modules/release/infra/native/installed-update-helper";
+} from "../../src/modules/release/infra/native/helper";
 
 // All owner-directory metadata, process streams and process lifetime are pure
 // fixtures. No real app/profile/process or bundled backend is used.

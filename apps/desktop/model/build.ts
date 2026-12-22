@@ -8,7 +8,7 @@ import {
 /**
  * The host-side retry contract the managed block pins, so an ordinary Codex
  * never retries or re-streams a Farol turn on its own: these are the same
- * values `codex-app-server-process.ts` passes for the host Farol launches
+ * values `provider/process.ts` passes for the host Farol launches
  * itself. A retried turn would be a second submission of the same request.
  */
 export const FAROL_MODEL_HOST_TUNING = Object.freeze({

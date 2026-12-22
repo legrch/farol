@@ -5,7 +5,7 @@ import {
   connectorReceiptBindingIsCurrent,
   ConnectorVerificationReceiptSchema,
   type ConnectorVerificationReceipt,
-} from "../../src/modules/computer/infra/mcp/connector-verification-receipt";
+} from "../../src/modules/computer/infra/mcp/receipt";
 
 // S35-TA-6. Whether a connector counts as attached was decided inside
 // `main.ts`, which exports nothing and which no test loads, so the decision

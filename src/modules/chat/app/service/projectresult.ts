@@ -4,16 +4,13 @@ import type {
   ProjectPreferenceRecord,
   ProjectPreferenceRequest,
   ProjectPreferenceResult,
-} from "../port/codex-project-preference";
-import type { ProjectResolutionResult } from "../port/codex-project-catalogue";
+} from "../port/preference";
+import type { ProjectResolutionResult } from "../port/projects";
 import type {
   ProjectTaskDiscoveryRequest,
   ProjectTaskDiscoveryResult,
-} from "../port/codex-project-tasks";
-import type {
-  TaskHistoryRequest,
-  TaskHistoryResult,
-} from "../port/codex-task-history";
+} from "../port/tasks";
+import type { TaskHistoryRequest, TaskHistoryResult } from "../port/history";
 import type { HandoffWorkspace } from "../port/handoff";
 import { sameProject } from "./handoffvalidation";
 

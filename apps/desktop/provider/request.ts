@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { canonicalJson } from "../../../src/apps/desktop/codex-native-tool-registry";
+import { canonicalJson } from "./registry";
 import { digest } from "./identity";
 
 // The shape of a Responses request the provider accepts, and what binds a

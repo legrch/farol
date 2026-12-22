@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { observeOperation } from "../operations/observe";
 import type { OperationsRecorder } from "../renderer/operations-contract";
-import { drainOwnedChildren } from "../../../src/apps/desktop/quit-drain";
+import { drainOwnedChildren } from "../quit/drain";
 import {
   drainComputerConnector,
   type ComputerConnectorDrainPorts,

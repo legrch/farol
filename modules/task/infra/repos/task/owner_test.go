@@ -84,6 +84,52 @@ func TestAnotherBindingCannotFenceTheActiveRoute(t *testing.T) {
 	reservationCurrent(t, active, false)
 }
 
+// One journal serves several tasks. When another task's operation leaves it
+// uncertain, an already admitted route stops answering positively at once, by the
+// journal's flag alone.
+func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
+	for name, fail := range map[string]func(*testing.T, *Filesystem, *filesystemMemory, *Route){
+		"unreadable": func(_ *testing.T, _ *Filesystem, m *filesystemMemory, other *Route) {
+			m.data = []byte("{")
+			_, _ = other.Lookup(filesystemCtx, "missing")
+		},
+		"uncertain": func(_ *testing.T, _ *Filesystem, m *filesystemMemory, other *Route) {
+			m.uncertain = true
+			_, _ = other.Lookup(filesystemCtx, "missing")
+		},
+		"closed": func(t *testing.T, j *Filesystem, _ *filesystemMemory, _ *Route) {
+			if err := j.Close(); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			j, m := filesystemFixture(t)
+			_, active, _, _ := reservationOwner(t, j)
+			reservationCurrent(t, active, true)
+			selection := ownerSelection()
+			selection.TaskID = "other"
+			o, err := New(j, "other")
+			if err != nil {
+				t.Fatal(err)
+			}
+			other, err := o.Select(selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fail(t, j, m, other)
+			if !j.Fenced() {
+				t.Fatal("the shared journal is not fenced")
+			}
+			reads, called := m.reads, false
+			err = active.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { called = true; return nil })
+			if err != task.ErrUnavailable || called || m.reads != reads {
+				t.Fatal("an uncertain journal still admits", err, called, m.reads-reads)
+			}
+		})
+	}
+}
+
 // blockingParent parks the last parent recheck of a Create, the one between the
 // durable intention and the provider call, until the test releases it.
 type blockingParent struct {

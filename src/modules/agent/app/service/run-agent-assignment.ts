@@ -7,19 +7,19 @@ import {
   containsLexically,
   isCanonicalAbsolutePath,
 } from "../../../../pkg/kernel/domain/within";
-import type { AgentHost, AgentRejoin } from "../port/agent-host";
+import type { AgentHost, AgentRejoin } from "../port/host";
 import type { AgentCommandDigester } from "../port/agent-command-digester";
-import type { AgentAssignmentIntent } from "../port/agent-host";
+import type { AgentAssignmentIntent } from "../port/host";
 import type {
   AgentAuthorityNarrowing,
   AgentAuthorityPort,
   AgentWorkspaceScope,
   DelegatedAgentAuthority,
-} from "../port/execution-authority";
+} from "../port/authority";
 import type {
   AssignmentRepository,
   StoredAssignment,
-} from "../port/assignment-repository";
+} from "../port/assignments";
 import {
   completeAssignment,
   createAssignment,

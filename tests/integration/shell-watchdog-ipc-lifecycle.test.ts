@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { expect, it } from "vitest";
 
-import { SHELL_WATCHDOG_SIGNAL_REFUSED_EXIT_CODE } from "../../src/modules/computer/infra/native/shell-watchdog-source";
+import { SHELL_WATCHDOG_SIGNAL_REFUSED_EXIT_CODE } from "../../src/modules/computer/infra/native/watchdog";
 
 // One owned Node IPC fixture, no shell, OS signal, sandbox, provider or owner state.
 // It self-terminates; no kill/relaunch cleanup fallback exists.

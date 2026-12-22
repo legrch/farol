@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { success } from "../../src/pkg/kernel/domain/result";
-import type { ChatComputerResult } from "../../src/modules/chat/app/port/computer-capability";
-import type { ActivityRecord } from "../../src/modules/chat/app/port/activity-recorder";
-import type { ClientEvent } from "../../src/modules/chat/app/port/event-publisher";
+import type { ChatComputerResult } from "../../src/modules/chat/app/port/computer";
+import type { ActivityRecord } from "../../src/modules/chat/app/port/recorder";
+import type { ClientEvent } from "../../src/modules/chat/app/port/events";
 import type {
   ChatProvider,
   ProviderEvent,
   ProviderSession,
 } from "../../src/modules/chat/app/port/provider";
-import type { TurnRepository } from "../../src/modules/chat/app/port/turn-repository";
+import type { TurnRepository } from "../../src/modules/chat/app/port/turns";
 import { RunTurn } from "../../src/modules/chat/app/service/run-turn";
 import type { Turn } from "../../src/modules/chat/domain/turn";
 import { InMemoryTurns } from "../../src/modules/chat/infra/repo/in-memory-turns";

@@ -8,19 +8,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
 import type { ChatGptReadonlyTaskResult } from "../../src/apps/desktop/chatgpt/route";
-import { createCodexContextController } from "../../src/apps/desktop/codex-context-runtime";
+import { createCodexContextController } from "../../apps/desktop/provider/context";
 import {
   startRouteBRuntime,
   type RouteBRuntime,
-} from "../../src/apps/desktop/route-b-runtime";
-import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/run-readonly-computer-action";
-import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
+} from "../../apps/desktop/runtime/route";
+import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/readonly";
+import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly";
 import {
   createParticipantAuthority,
   deriveTaskGrant,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";

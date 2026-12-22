@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import type { AgentSpawnRequest } from "../../src/modules/agent/app/port/agent-host";
-import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/execution-authority";
-import type { AgentWorkspaceProbe } from "../../src/modules/agent/app/port/workspace-probe";
+import type { AgentSpawnRequest } from "../../src/modules/agent/app/port/host";
+import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/authority";
+import type { AgentWorkspaceProbe } from "../../src/modules/agent/app/port/probe";
 import {
   CodexNativeAgentHost,
   type CodexNativeAgentHostOptions,

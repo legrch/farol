@@ -1,5 +1,5 @@
-import type { ContextSummaryReceipt } from "../../../modules/chat/app/port/context-summarizer";
-import type { SourceRetirementReceipt } from "../../../modules/chat/app/port/context-source-control";
+import type { ContextSummaryReceipt } from "../../../modules/chat/app/port/summarizer";
+import type { SourceRetirementReceipt } from "../../../modules/chat/app/port/source";
 import {
   reconcileCheckpointContent,
   validateCheckpointContent,
@@ -13,18 +13,18 @@ import {
 import {
   authoritativeHistoryFacts,
   replayHostCheckpoint,
-} from "../../../modules/chat/infra/client/host-compaction-codec";
+} from "../../../modules/chat/infra/client/codec";
 import {
   PrivateContextStore,
   type StoredContextSummary,
   type StoredContextSummaryAttempt,
   type StoredContextSource,
-} from "../../../modules/chat/infra/repo/private-context-store";
+} from "../../../modules/chat/infra/repo/context";
 import type { ChatGptReadonlyTaskResult, ChatGptTaskObserver } from "./route";
 import type {
   CodexContextSummaryDriver,
   CodexContextSummaryInput,
-} from "../codex-context-continuity";
+} from "../../../../apps/desktop/provider/continuity";
 import { summaryAttemptRecord } from "../../../../apps/desktop/chat/attempt";
 import {
   conversationSourceCursor,

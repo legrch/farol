@@ -17,7 +17,7 @@ import { identityBoundWorkspaces } from "../host/workspaces";
 import {
   ownerSettingsComputerApproval,
   COMPUTER_TASK_GRANT_LIFETIME_MS,
-} from "../../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+} from "../../../src/modules/computer/infra/repo/settings";
 import { resolveOwnerTaskModel } from "../configuration/owner";
 import type { DevMcpProofPreparation } from "../../../src/modules/computer/infra/mcp/dev-mcp-proof";
 

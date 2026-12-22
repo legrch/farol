@@ -1,4 +1,4 @@
-import { createQuitDrain } from "../../../src/apps/desktop/quit-drain.ts";
+import { createQuitDrain } from "../../../apps/desktop/quit/drain.ts";
 import { writeFileSync } from "node:fs";
 
 const receiptFile = process.argv[2];

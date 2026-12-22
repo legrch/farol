@@ -1,6 +1,6 @@
 import type { DeferredGate } from "../../../../pkg/async/deferred-gate";
 import { failure, success } from "../../../../pkg/kernel/domain/result";
-import type { ChatComputerOutput } from "../../app/port/computer-capability";
+import type { ChatComputerOutput } from "../../app/port/computer";
 import type {
   ChatProvider,
   ProviderEvent,

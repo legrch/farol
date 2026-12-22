@@ -11,13 +11,13 @@ import { connectorLaunchBasename } from "../bridge/connector-launch";
 import { runGoComputerMcp } from "./entry";
 
 import { RunMutableComputerAction } from "../../../src/modules/computer/app/service/run-mutable-computer-action";
-import { RunReadonlyComputerAction } from "../../../src/modules/computer/app/service/run-readonly-computer-action";
+import { RunReadonlyComputerAction } from "../../../src/modules/computer/app/service/readonly";
 import { createReadonlyComputerMcpServer } from "../../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { MutableComputerContractHandler } from "../../../src/modules/computer/infra/mutable-contract-handler";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../../src/modules/computer/infra/native/readonly";
 import { Sha256WorkspaceMutationDigester } from "../../../src/modules/computer/infra/native/sha256-workspace-mutation-digester";
 import { ReadonlyComputerContractHandler } from "../../../src/modules/computer/infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../../src/modules/computer/infra/repo/in-memory-authorities";
@@ -35,19 +35,19 @@ import {
   serializeReadonlyComputerLaunchContract,
   ReadonlyComputerLaunchContractSchema,
 } from "../../../src/modules/computer/infra/mcp/launch-contract";
-import { PrivateConnectorVerificationRecorder } from "../../../src/modules/computer/infra/mcp/connector-verification-receipt";
-import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/execution-fence";
-import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
+import { PrivateConnectorVerificationRecorder } from "../../../src/modules/computer/infra/mcp/receipt";
+import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/fence";
+import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/lifecycle";
 import { PrivateDevMcpProofRecorder } from "../../../src/modules/computer/infra/mcp/dev-mcp-proof";
 import { CodexCallerRelayClient } from "./codex-caller-relay-client";
 import { SavedChatBridgeClient } from "./saved-chat-bridge-client";
 import { SandboxedWorkspaceShell } from "../../../src/modules/computer/infra/native/sandboxed-workspace-shell";
-import { PersistentCodexHandoff } from "../../../src/modules/chat/app/service/persistent-codex-handoff";
+import { PersistentCodexHandoff } from "../../../src/modules/chat/app/service/codex";
 import { AdmittedCodexTaskRoute } from "../../../src/modules/chat/infra/native/admitted-codex-task-route";
-import { PhysicalCodexHandoffAuthority } from "../../../src/modules/chat/infra/native/physical-codex-handoff-authority";
+import { PhysicalCodexHandoffAuthority } from "../../../src/modules/chat/infra/native/authority";
 import { Sha256HandoffRequestDigester } from "../../../src/modules/chat/infra/native/sha256-handoff-request-digester";
-import { SharedCodexProxyHost } from "../../../src/modules/chat/infra/native/shared-codex-proxy-host";
-import { PrivateCodexHandoffJournal } from "../../../src/modules/chat/infra/repo/private-codex-handoff-journal";
+import { SharedCodexProxyHost } from "../../../src/modules/chat/infra/native/proxy";
+import { PrivateCodexHandoffJournal } from "../../../src/modules/chat/infra/repo/journal";
 
 function launchContractArgument(arguments_: readonly string[]): string {
   if (

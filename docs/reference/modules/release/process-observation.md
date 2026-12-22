@@ -6,7 +6,7 @@ observer and wait service are called by those entries through the Release update
 (`modules/release/app/services/updater`). The retained Python
 [`process_start` and `wait_exit`](../../../../resources/native/update_helper.py)
 are the behavioural reference and are no longer dispatched. The TypeScript
-[`installed-update-helper` adapter](../../../../src/modules/release/infra/native/installed-update-helper.ts)
+[`installed-update-helper` adapter](../../../../src/modules/release/infra/native/helper.ts)
 captures the process-start token and supervises the helper protocol. This page
 records the source contract and the remaining gates; it does not claim Python
 retirement or installed acceptance.
@@ -91,8 +91,11 @@ and prevents another launch. Invalid or expired preflight does not launch a chil
 
 `wait.Failure` exposes a closed code and `Uncertain` flag. Completed native
 unknown/refusal remains `process_unknown` with `Uncertain=false`. Startup,
-deadline, cleanup and unclassified failures remain uncertain. Cancellation after
-observation begins is uncertain. Neither flag value authorizes retry or settles
+deadline, cleanup and unclassified failures remain uncertain. A joined error is
+certain only when every branch is a certain probe failure and the whole graph
+fits the updater's 128-cause walk, and no cause in it reports an unknown outcome.
+A probe cancellation in any branch reports `context_cancelled`. Cancellation
+after observation begins is uncertain. Neither flag value authorizes retry or settles
 an application effect. An absent snapshot accompanied by an error proves nothing.
 
 Two seams were listed here as blockers before selection:

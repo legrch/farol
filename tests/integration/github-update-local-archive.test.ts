@@ -105,12 +105,12 @@ import path from "node:path";
 import {
   createGithubUpdateTransport,
   type GithubUpdateTransport,
-} from "../../src/modules/release/infra/native/github-update-transport";
+} from "../../src/modules/release/infra/native/transport";
 import {
   MAX_ARCHIVE_BYTES,
   type ReleaseManifest,
   type RetainedReleaseManifest,
-} from "../../src/modules/release/domain/github-release-contract";
+} from "../../src/modules/release/domain/github";
 
 // The filesystem cases use disposable roots and scripted race points. Their
 // payload is synthetic archive bytes, and the package verifier is doubled:

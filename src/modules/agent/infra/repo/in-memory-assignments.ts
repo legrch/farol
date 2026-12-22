@@ -1,7 +1,7 @@
 import type {
   AssignmentRepository,
   StoredAssignment,
-} from "../../app/port/assignment-repository";
+} from "../../app/port/assignments";
 import {
   matchesChildCorrelation,
   type AssignmentIdentity,

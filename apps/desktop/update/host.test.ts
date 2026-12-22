@@ -2,8 +2,8 @@ import fs from "node:fs/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesktopAdmission } from "../host/admission";
 import { AuthorityTransitionReservation } from "../host/transition";
-import { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
-import type { InstalledUpdateRuntimeOptions } from "../../../src/apps/desktop/installed-update-runtime";
+import { TaskMutationGate } from "../task/gate";
+import type { InstalledUpdateRuntimeOptions } from "./runtime";
 import {
   InstalledUpdateCommandSchema,
   type InstalledUpdateView,

@@ -1,5 +1,5 @@
 import { CHATGPT_MODEL_ID } from "../../../../pkg/model-route/contract";
-import type { AgentSpawnRequest } from "../../app/port/agent-host";
+import type { AgentSpawnRequest } from "../../app/port/host";
 import { computerProof, workspaceProof } from "./proof";
 
 export function assignmentEnvelope(request: AgentSpawnRequest) {

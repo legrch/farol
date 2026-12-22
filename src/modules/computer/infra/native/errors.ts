@@ -1,5 +1,5 @@
-import type { WorkspaceMutationErrorCode } from "../../app/port/mutable-workspace";
-import type { ReadonlyWorkspaceErrorCode } from "../../app/port/readonly-workspace";
+import type { WorkspaceMutationErrorCode } from "../../app/port/mutable";
+import type { ReadonlyWorkspaceErrorCode } from "../../app/port/readonly";
 
 // How the adapter names its failures: one internal code set, the helper's exit
 // code table, and the mapping onto each public port's own code set.

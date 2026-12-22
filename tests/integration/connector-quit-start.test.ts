@@ -16,7 +16,7 @@ import { collectFromContext } from "../support/quit-collect";
 import { createCell } from "../../apps/desktop/host/cell";
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { drainComputerConnector } from "../../apps/desktop/connector/drain";
-import { createQuitDrain } from "../../src/apps/desktop/quit-drain";
+import { createQuitDrain } from "../../apps/desktop/quit/drain";
 
 // Execute the actual start observer with Main's actual stop and the real Quit collection,
 // with controlled ports and time. No Electron, provider, process or profile evidence is claimed.
