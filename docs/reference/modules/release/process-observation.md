@@ -58,7 +58,7 @@ dependencies before exposure; the app does not inspect runtime object identity.
 
 Production `probe.New` accepts PID 2..MaxInt32 and supports Darwin only.
 Unsupported platforms refuse before native observation. Its
-[`native boundary`](../../../../modules/release/infra/native/probe/native.go)
+[`native boundary`](../../../../modules/release/infra/native/probe/boundary.go)
 runs only `/bin/ps -p <decimal> -o lstart=`, with cwd `/`, no stdin or shell, and
 exactly `LANG=C.UTF-8` plus `PATH=/usr/bin:/bin`. It inherits no timezone or other
 environment. The token preserves the exact trimmed opaque UTF-8 bytes, 1..128
