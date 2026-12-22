@@ -286,6 +286,11 @@ class ActiveProviderTurn {
   // The facts the owner was told. The page's end is told after their answers,
   // so that it cannot overtake one.
   private told: Promise<unknown> = Promise.resolve();
+  // Set once the page's end is told: nothing more of the page is asked, and an
+  // output waits for the answer.
+  private ending: Promise<unknown> | null = null;
+  // Releases the output that the page's end waits for.
+  private handOver: () => void = () => undefined;
   private claimed = false;
   private started = false;
   // Set when the owner ended the turn before it reached a page.
@@ -323,7 +328,7 @@ class ActiveProviderTurn {
       await this.ask(this.owner.end(this.ref, "unstarted"));
       throw error;
     }
-    this.state = "running";
+    if (this.endCode === null) this.state = "running";
     void Promise.resolve()
       .then(() =>
         this.conversation.run(this.input, {
@@ -358,35 +363,48 @@ class ActiveProviderTurn {
     // open: the owner does not know about responses.
     if (this.answering || (this.writer && this.awaited)) return invalid;
     this.answering = true;
-    let reply;
+    // Until the page has the output the owner may have taken, or the turn is
+    // known to be lost, the page's end is not told.
+    const handed = deferred<void>();
+    this.handOver = () => handed.resolve();
+    let taken = false;
+    let writer: ResponseRound | null = null;
+    let answered = false;
     try {
-      reply = await this.ask(
+      if (this.ending) await this.ending;
+      else this.told = Promise.all([this.told, handed.promise]);
+      const reply = await this.ask(
         this.owner.output(this.ref, replayOf(data, this.tag)),
       );
-    } finally {
-      this.answering = false;
-    }
-    if (reply.lost) {
-      // The owner may have taken the output; the page must not get one it
-      // may not have, nor wait for it.
-      this.lose();
-      this.awaited?.result.reject(new Error(UNKNOWN));
+      if (reply.lost) {
+        // The owner may have taken the output; the page must not get one it
+        // may not have, nor wait for it.
+        this.lose();
+        this.awaited?.result.reject(new Error(UNKNOWN));
+        this.awaited = null;
+        return { kind: "refused", code: UNKNOWN, reason: UNKNOWN };
+      }
+      if (reply.value.kind === "refused") {
+        return { ...invalid, reason: reply.value.reason };
+      }
+      taken = true;
+      if (reply.value.verdict) this.hear(reply.value.verdict);
+      const call = this.awaited;
+      if (!call || call.callId !== reply.value.callId) return invalid;
+      writer = await this.attach(response);
+      if (this.awaited !== call) {
+        this.detach(writer);
+        return invalid;
+      }
       this.awaited = null;
-      return { kind: "refused", code: UNKNOWN, reason: UNKNOWN };
+      call.result.resolve(outputOf(data, call.callId));
+      answered = true;
+    } finally {
+      // Taken by the owner and not by the page: how the turn ends is unknown.
+      if (taken && !answered) this.lose();
+      this.answering = false;
+      handed.resolve();
     }
-    if (reply.value.kind === "refused") {
-      return { ...invalid, reason: reply.value.reason };
-    }
-    if (reply.value.verdict) this.hear(reply.value.verdict);
-    const call = this.awaited;
-    if (!call || call.callId !== reply.value.callId) return invalid;
-    const writer = await this.attach(response);
-    if (this.awaited !== call) {
-      this.detach(writer);
-      return invalid;
-    }
-    this.awaited = null;
-    call.result.resolve(outputOf(data, call.callId));
     await this.finishRound(writer);
     return { kind: "served" };
   }
@@ -397,6 +415,7 @@ class ActiveProviderTurn {
     this.state = "ended";
     this.endCode = code;
     clearTimeout(this.lifetime);
+    this.handOver();
     this.awaited?.result.reject(new Error(code));
     this.awaited = null;
     for (const delivery of this.visibleDeliveries) {
@@ -451,30 +470,49 @@ class ActiveProviderTurn {
     if (this.endCode === null) this.push({ kind: "final", verdict });
   }
 
+  // Why the host side ended, a connection that dropped unnoticed included.
+  private over(): string | null {
+    if (this.writer?.gone) this.cancel("FAROL_HOST_DELIVERY_LOST", "lost");
+    return this.endCode;
+  }
+
+  // One step before the page runs. A host side that ended takes none, before
+  // the owner is asked or after it answered: nothing was sent.
+  private async step<T extends Readonly<{ kind: string }>>(
+    ask: () => Promise<T>,
+    taken: (answer: T) => void,
+  ): Promise<T | Readonly<{ kind: "refused"; code: string }>> {
+    const before = this.over();
+    if (before !== null) return { kind: "refused", code: before };
+    const answer = await this.tell(ask());
+    if (answer.lost) {
+      this.lose();
+      return { kind: "refused", code: UNKNOWN };
+    }
+    taken(answer.value);
+    const after = this.over();
+    return after === null ? answer.value : { kind: "refused", code: after };
+  }
+
   private steps(): RouteTurnSteps {
-    const unknown = { kind: "refused", code: UNKNOWN } as const;
     return {
-      claim: async () => {
-        const answer = await this.ask(this.owner.claim(this.ref));
-        if (answer.lost) {
-          this.lose();
-          return unknown;
-        }
-        if (answer.value.kind === "claimed") this.claimed = true;
-        else this.refused = { kind: "failed", code: answer.value.code };
-        return answer.value;
-      },
-      start: async () => {
-        const answer = await this.ask(this.owner.start(this.ref));
-        if (answer.lost) {
-          this.lose();
-          return unknown;
-        }
-        if (answer.value.kind === "started") this.started = true;
-        return answer.value;
-      },
+      claim: () =>
+        this.step(
+          () => this.owner.claim(this.ref),
+          (answer) => {
+            if (answer.kind === "claimed") this.claimed = true;
+            else this.refused = { kind: "failed", code: answer.code };
+          },
+        ),
+      start: () =>
+        this.step(
+          () => this.owner.start(this.ref),
+          (answer) => {
+            if (answer.kind === "started") this.started = true;
+          },
+        ),
       refuse: async (code) => {
-        const answer = await this.ask(this.owner.refuse(this.ref, code));
+        const answer = await this.tell(this.owner.refuse(this.ref, code));
         if (answer.lost) this.lose();
         else this.refused = { kind: "failed", code };
       },
@@ -503,7 +541,7 @@ class ActiveProviderTurn {
 
   private async runFailed(): Promise<void> {
     if (this.claimed && !this.started && !this.refused) {
-      await this.ask(this.owner.start(this.ref));
+      await this.tell(this.owner.start(this.ref));
     }
     await this.settle("unknown", "FAROL_CONVERSATION_FAILED", false);
   }
@@ -513,8 +551,13 @@ class ActiveProviderTurn {
     code: string | null,
     matches: boolean,
   ): Promise<void> {
-    await this.told;
-    const answer = await this.ask(
+    // Every fact the owner was told is answered first, also one told while this
+    // waited for another.
+    for (let seen: unknown = null; seen !== this.told;) {
+      seen = this.told;
+      await seen;
+    }
+    const ending = this.ask(
       this.owner.settle(
         this.ref,
         this.lost
@@ -522,6 +565,8 @@ class ActiveProviderTurn {
           : { state, code, matches },
       ),
     );
+    this.ending = ending;
+    const answer = await ending;
     if (answer.lost) {
       this.lose();
       this.hear({ kind: "failed", code: UNKNOWN });
@@ -534,6 +579,11 @@ class ActiveProviderTurn {
     // host never got or can no longer answer: the host side ends here.
     else if (host.kind === "waiting" && this.lost && !this.awaited) {
       this.cancel(UNKNOWN, "lost");
+    }
+    // The owner ended the turn and the answer that said so was lost: a host
+    // that still listens hears that once.
+    else if (host.kind === "ended" && this.lost) {
+      this.cancel(UNKNOWN);
     }
     // A run that failed is told so even after the turn was settled.
     else if (host.kind === "ended" && code === "FAROL_CONVERSATION_FAILED") {
@@ -636,6 +686,7 @@ class ActiveProviderTurn {
 
   private async observeDelta(input: CodexChatGptTextDelta): Promise<void> {
     if (this.streamFailure) throw this.streamFailure;
+    if (this.ending) throw new Error("FAROL_PROVIDER_STREAM_INVALID");
     const parsed = textDeltaSchema.safeParse(input);
     if (!parsed.success) this.failStream();
     const delta = parsed.data;
@@ -659,6 +710,7 @@ class ActiveProviderTurn {
 
   private async observeVisibleItem(input: VisibleOutputItem): Promise<void> {
     if (this.streamFailure) throw this.streamFailure;
+    if (this.ending) throw new Error("FAROL_PROVIDER_STREAM_INVALID");
     const parsed = visibleItemSchema.safeParse(input);
     if (!parsed.success) this.failStream();
     const item = parsed.data;
@@ -694,7 +746,7 @@ class ActiveProviderTurn {
   private async requestTool(request: CodexNativeToolRequest): Promise<string> {
     if (this.streamFailure) throw this.streamFailure;
     // Until the page has the output of its call, it gets no other one.
-    if (this.state !== "running" || this.awaited) {
+    if (this.state !== "running" || this.awaited || this.ending) {
       throw new Error("FAROL_TOOL_CALL_STATE_INVALID");
     }
     let resolved: ResolvedCodexNativeToolCall;
@@ -854,6 +906,13 @@ async function handleResponses(
     return;
   }
   const receipt = received.value;
+  // The provider closed while the owner answered, and refused the request.
+  if (response.writableEnded) {
+    if (receipt.kind === "new") {
+      await ask(options.owner.abandon(receipt.turn), answerMs);
+    }
+    return;
+  }
   if (receipt.kind === "refused") {
     refusal(
       response,
@@ -1025,6 +1084,11 @@ async function serveInitialRequest(
     throw error;
   }
   if (!prepared) return;
+  // Refused by a closing provider while it was prepared.
+  if (response.writableEnded) {
+    await abandon();
+    return;
+  }
   let intentSha256: string;
   try {
     intentSha256 = intentOf(data);
@@ -1049,6 +1113,11 @@ async function serveInitialRequest(
       code === "FAROL_TURN_JOURNAL_UNAVAILABLE" ? 503 : 409,
       code,
     );
+    return;
+  }
+  // Refused while the record was written: nothing runs, so the record goes.
+  if (response.writableEnded) {
+    await ask(owner.end(ref, "unstarted"), answerMs);
     return;
   }
   const { prompt, completed } = prepared;
@@ -1197,6 +1266,9 @@ export async function startCodexChatGptProvider(
   let lastRequestKindCompaction = false;
   let lastRequestKindShape: string[] = [];
   const turns = new Map<TurnRef, ActiveProviderTurn>();
+  // Turn requests being handled; those without a response yet are refused by
+  // a close.
+  const requests = new Set<ServerResponse>();
   const server = createServer((request, response) => {
     void (async () => {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -1220,6 +1292,10 @@ export async function startCodexChatGptProvider(
       ) {
         const body = await readProviderBody(request, response);
         if (!body.ok) return;
+        if (!server.listening) {
+          refusal(response, 409, "FAROL_PROVIDER_CLOSED");
+          return;
+        }
         lastInputKinds = inputKinds(body.value);
         lastInputRoles = inputRoles(body.value);
         lastInputContentKinds = inputContentKinds(body.value);
@@ -1251,18 +1327,23 @@ export async function startCodexChatGptProvider(
           return;
         }
         responseRequests += 1;
-        await handleResponses(
-          body.value,
-          response,
-          options,
-          turns,
-          () => {
-            toolCalls += 1;
-          },
-          (code) => {
-            lastRefusalCode = code;
-          },
-        );
+        if (options.owner) requests.add(response);
+        try {
+          await handleResponses(
+            body.value,
+            response,
+            options,
+            turns,
+            () => {
+              toolCalls += 1;
+            },
+            (code) => {
+              lastRefusalCode = code;
+            },
+          );
+        } finally {
+          requests.delete(response);
+        }
         return;
       }
       refusal(response, 404, "FAROL_PROVIDER_NOT_FOUND");
@@ -1309,6 +1390,14 @@ export async function startCodexChatGptProvider(
       lastRequestKindShape: [...lastRequestKindShape],
     }),
     close: async () => {
+      // Nobody new is taken from here on.
+      const stopped = server.listening ? once(server, "close") : null;
+      server.close();
+      for (const response of requests) {
+        if (!response.headersSent) {
+          refusal(response, 409, "FAROL_PROVIDER_CLOSED");
+        }
+      }
       await options.goResponses?.close();
       // Nothing is awaited until the connections are gone, so no host of an
       // unfinished turn hears an end.
@@ -1316,10 +1405,7 @@ export async function startCodexChatGptProvider(
       for (const turn of [...turns.values()]) turn.close(closing);
       turns.clear();
       server.closeAllConnections();
-      await ask(closing, options.answerMs);
-      if (!server.listening) return;
-      server.close();
-      await once(server, "close");
+      await Promise.all([ask(closing, options.answerMs), stopped]);
     },
   };
 }

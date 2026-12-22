@@ -171,11 +171,18 @@ export function localOwner(
     claim: async (ref) => {
       const turn = turns.get(ref);
       if (turn?.stage !== "admitted") return STATE_INVALID;
-      if (!threads.beginTurn(turn.request.thread)) {
+      // A host side that ended runs nothing. Nothing was sent either way, so
+      // the record goes with the refusal.
+      const refused = !turn.open
+        ? STATE_INVALID
+        : threads.beginTurn(turn.request.thread)
+          ? null
+          : ({ kind: "refused", code: "ROUTE_B_THREAD_BUSY" } as const);
+      if (refused) {
         turn.stage = "returned";
         await forget(turn);
         drop(ref, turn);
-        return { kind: "refused", code: "ROUTE_B_THREAD_BUSY" };
+        return refused;
       }
       turn.stage = "claimed";
       return { kind: "claimed" };
@@ -183,7 +190,7 @@ export function localOwner(
 
     start: async (ref) => {
       const turn = turns.get(ref);
-      if (turn?.stage !== "claimed") return STATE_INVALID;
+      if (turn?.stage !== "claimed" || !turn.open) return STATE_INVALID;
       turn.stage = "started";
       return { kind: "started" };
     },

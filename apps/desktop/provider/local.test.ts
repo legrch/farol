@@ -257,6 +257,36 @@ describe("today's Route B turn owner", () => {
     await expect(owner.claim(admitted)).resolves.toEqual({ kind: "claimed" });
   });
 
+  it("claims nothing for an ended host side, and drops the record", async () => {
+    const { owner, journal } = compose();
+    const ref = await received(owner, "a");
+    await owner.admit(ref, sha("1"));
+    await owner.end(ref, "lost");
+
+    await expect(owner.claim(ref)).resolves.toEqual({
+      kind: "refused",
+      code: "FAROL_TURN_STATE_INVALID",
+    });
+    expect(journal.release.mock.calls).toEqual([["a"]]);
+    expect(owner.held("thread")).toBe(false);
+  });
+
+  it("starts nothing for an ended host side, and takes its page's end", async () => {
+    const { owner, journal } = compose();
+    const ref = await received(owner, "a");
+    await owner.admit(ref, sha("1"));
+    await owner.claim(ref);
+    await owner.close();
+
+    await expect(owner.start(ref)).resolves.toEqual({
+      kind: "refused",
+      code: "FAROL_TURN_STATE_INVALID",
+    });
+    await owner.settle(ref, nothing);
+    expect(journal.release.mock.calls).toEqual([["a"]]);
+    expect(owner.held("thread")).toBe(false);
+  });
+
   it("closes every host side and leaves running pages their threads", async () => {
     const { owner } = compose();
     const ref = await started(owner);

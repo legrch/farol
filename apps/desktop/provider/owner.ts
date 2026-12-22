@@ -174,13 +174,15 @@ export type RouteTurnOwner = Readonly<{
   held(thread: string): boolean;
 }>;
 
-type Lost = Readonly<{ kind: "refused"; code: "FAROL_TURN_STATE_UNKNOWN" }>;
+// The adapter's own refusal of a step: the host side ended, under its code, or
+// the owner's answer was lost.
+type Stopped = Readonly<{ kind: "refused"; code: string }>;
 
-// The steps of one turn that the task's admission takes around its run. A lost
-// answer of the owner reads as a refusal of the step, under its own code: the
-// run goes no further and the turn ends unknown.
+// The steps of one turn that the task's admission takes around its run. Both a
+// host side that ended and a lost answer of the owner refuse the step: the run
+// goes no further.
 export type RouteTurnSteps = Readonly<{
-  claim(): Promise<Claimed | Lost>;
-  start(): Promise<Started | Lost>;
+  claim(): Promise<Claimed | Stopped>;
+  start(): Promise<Started | Stopped>;
   refuse(code: string): Promise<void>;
 }>;
