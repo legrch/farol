@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -94,7 +95,13 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 			var f *authority.Failure
 			return errors.As(err, &f) && *f == *missing
 		}},
-		"generation":    {edit: func(h *harness) { h.svc.known.Approval.Generation = 4 }, want: unavailable},
+		"generation": {edit: func(h *harness) { h.svc.known.Approval.Generation = 4 }, want: unavailable},
+		"store generation": {edit: storedAs(func(status *port.ApprovalStatus, _ *authority.Approval) {
+			status.Generation = 4
+		}), want: unavailable},
+		"unacknowledged expiry": {edit: storedAs(func(_ *port.ApprovalStatus, a *authority.Approval) {
+			a.ExpiresAt = a.ExpiresAt.Add(time.Millisecond)
+		}), want: unavailable},
 		"not renewable": {edit: func(h *harness) { h.svc.known.Renewable = false }, want: func(err error) bool { return err == nil }},
 		"fresh":         {edit: func(h *harness) { h.now = renewalNow.Add(-time.Hour) }, want: func(err error) bool { return err == nil }},
 		"store":         {edit: func(h *harness) { h.notRenewable = true }, want: unavailable},
@@ -114,6 +121,18 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 				t.Fatal(err, h.claimed, h.renewed, h.svc.unknown)
 			}
 		})
+	}
+}
+
+// storedAs changes what the owner read reports as stored.
+func storedAs(change func(*port.ApprovalStatus, *authority.Approval)) func(*harness) {
+	return func(h *harness) {
+		owner := h.owner
+		h.owner = func(read int) (port.ApprovalStatus, *authority.Approval) {
+			status, approval := owner(read)
+			change(&status, approval)
+			return status, approval
+		}
 	}
 }
 
@@ -475,6 +494,61 @@ func TestRefreshJoinsItsWatchers(t *testing.T) {
 					t.Fatal(h.timers.bounds, h.timers.stopped)
 				}
 			})
+		})
+	}
+}
+
+// The owner's own currentness holds F, then R, across the inspection.
+func TestWithRenewalCurrentHoldsTheRootGatesForTheOwner(t *testing.T) {
+	h := renewable(t)
+	fence, state := false, false
+	if _, err := h.svc.WithRenewalCurrent(context.Background(), WithRenewalCurrentQuery{Inspect: func() error {
+		fence, state = mutexHeld(&h.fence), mutexHeld(&h.state)
+		return nil
+	}}); err != nil || !fence || !state {
+		t.Fatal(err, fence, state)
+	}
+	if mutexHeld(&h.fence) || mutexHeld(&h.state) {
+		t.Fatal("gate left held")
+	}
+}
+
+// The readback records the renewal only under F and R, so a withdrawal or a
+// record reader in progress holds the record still.
+func TestRefreshRecordsTheRenewalUnderTheRootGates(t *testing.T) {
+	for name, gate := range map[string]func(*harness) *sync.Mutex{
+		"fence": func(h *harness) *sync.Mutex { return &h.fence },
+		"state": func(h *harness) *sync.Mutex { return &h.state },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			reading, proceed := make(chan struct{}), make(chan struct{})
+			h.onOwner = func(context.Context) {
+				if h.ownerReads == 2 {
+					close(reading)
+					<-proceed
+				}
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := h.svc.Refresh(context.Background(), RefreshCommand{})
+				done <- err
+			}()
+			<-reading
+			held := gate(h)
+			held.Lock()
+			close(proceed)
+			select {
+			case err := <-done:
+				held.Unlock()
+				t.Fatal("refresh crossed a held gate", err)
+			case <-time.After(20 * time.Millisecond):
+			}
+			count := h.svc.known.RefreshCount
+			held.Unlock()
+			if err := <-done; err != nil || count != 0 || h.svc.known.RefreshCount != 1 {
+				t.Fatal(err, count, h.svc.known.RefreshCount)
+			}
 		})
 	}
 }

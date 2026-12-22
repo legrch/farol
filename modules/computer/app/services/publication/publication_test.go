@@ -59,7 +59,8 @@ type harness struct {
 	owner        func(read int) (port.ApprovalStatus, *authority.Approval)
 	ownerReads   int
 	ownerCtx     context.Context
-	// ownerHeld records whether each owner read saw the projection held.
+	// ownerHeld records whether each owner read saw the projection held for
+	// writing: a held reader lock would still admit another reader.
 	ownerHeld    []bool
 	notRenewable bool
 	renewed      []authority.Approval
@@ -143,7 +144,11 @@ func (h *harness) UpdateApproval(_ context.Context, _ uint64, a authority.Approv
 func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(port.ApprovalStatus, *authority.Approval) error) error {
 	h.ownerReads++
 	h.ownerCtx = ctx
-	h.ownerHeld = append(h.ownerHeld, !h.projection.TryLock())
+	held := !h.projection.TryRLock()
+	if !held {
+		h.projection.RUnlock()
+	}
+	h.ownerHeld = append(h.ownerHeld, held)
 	if h.owner == nil {
 		return errUnavailable
 	}
