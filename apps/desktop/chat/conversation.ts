@@ -201,9 +201,17 @@ export function createTurnGrants(port: SendGrant): TurnGrants {
       if (send === null) return;
       open = null;
       busy = true;
-      const taken = await send(activation).catch(() => false);
-      if (!taken) lost = true;
-      rest();
+      // A report that throws, at once or later, was not taken. It must not
+      // leave the grant busy, or the run could not end.
+      let taken = false;
+      try {
+        taken = await send(activation);
+      } catch {
+        taken = false;
+      } finally {
+        if (!taken) lost = true;
+        rest();
+      }
     },
     unproven,
     settled: async () => {

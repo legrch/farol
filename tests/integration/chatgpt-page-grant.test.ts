@@ -55,8 +55,9 @@ const prepared = {
 type Press =
   "pressed" | "nothing" | "declined" | "lost" | "unreadable" | "never";
 
-type Permit = "go" | "refused" | "lost" | "rejects";
-type Taken = "taken" | "not taken" | "rejects";
+// `throws` is thrown by the call itself, `rejects` by its promise.
+type Permit = "go" | "refused" | "lost" | "rejects" | "throws";
+type Taken = "taken" | "not taken" | "rejects" | "throws";
 
 function gate() {
   let open!: () => void;
@@ -138,25 +139,33 @@ function harness(script: Script = {}) {
       },
     },
   });
+  const report = (activation: SendActivation): Promise<boolean> => {
+    reported.push(activation);
+    trace.push(`report:${activation}`);
+    const taken = reports.shift() ?? "taken";
+    if (taken === "throws") throw new Error("REPORT_THREW");
+    return (async () => {
+      await script.reporting;
+      if (taken === "rejects") throw new Error("REPORT_LOST");
+      return taken === "taken";
+    })();
+  };
   const grant: SendGrant = {
-    ask: async () => {
+    ask: () => {
       trace.push("ask");
-      await script.asking;
-      const permit = permits.shift() ?? "go";
-      if (permit === "rejects") throw new Error("ASK_LOST");
-      trace.push(`answer:${permit}`);
-      if (permit !== "go") return { kind: permit };
-      return {
-        kind: "go",
-        report: async (activation) => {
-          reported.push(activation);
-          trace.push(`report:${activation}`);
-          await script.reporting;
-          const taken = reports.shift() ?? "taken";
-          if (taken === "rejects") throw new Error("REPORT_LOST");
-          return taken === "taken";
-        },
-      };
+      if (permits[0] === "throws") {
+        permits.shift();
+        throw new Error("ASK_THREW");
+      }
+      return (async () => {
+        await script.asking;
+        const permit = permits.shift() ?? "go";
+        if (permit === "rejects" || permit === "throws") {
+          throw new Error("ASK_LOST");
+        }
+        trace.push(`answer:${permit}`);
+        return permit === "go" ? { kind: permit, report } : { kind: permit };
+      })();
     },
   };
   const run = async (observer: ChatGptTaskObserver = {}) => {
@@ -239,6 +248,7 @@ describe("a Send pressed by grant", () => {
     ["refused", unsent],
     ["lost", unknown],
     ["rejects", unknown],
+    ["throws", unknown],
   ] as const)("presses nothing when the ask is %s", async (permit, result) => {
     const h = harness({ permits: [permit] });
     expect(await h.run()).toEqual(result);
@@ -382,10 +392,26 @@ describe("a Send pressed by grant", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
-  it("keeps a completed turn whose report was not taken", async () => {
-    const h = harness({ reports: ["not taken"] });
-    expect(await h.run()).toEqual(completed);
-  });
+  it.each(["not taken", "rejects", "throws"] as const)(
+    "keeps a completed turn whose report %s",
+    async (taken) => {
+      const h = harness({ reports: [taken] });
+      expect(await h.run()).toEqual(completed);
+    },
+  );
+
+  // The report of an unused grant leaves as the run ends.
+  it.each([
+    ["ask", { permits: ["throws"] }, {}],
+    ["report", { reports: ["throws"] }, { beforeSend: () => false }],
+  ] as const)(
+    "starts the next page turn after a %s that throws",
+    async (_name, script, observer) => {
+      const h = harness({ ...script, presses: ["pressed", "pressed"] });
+      expect(await h.run(observer)).toEqual(unknown);
+      expect(await h.run()).toEqual(completed);
+    },
+  );
 });
 
 describe("a Stop of a turn that presses by grant", () => {
@@ -441,6 +467,7 @@ describe("a Stop of a turn that presses by grant", () => {
     ["the ask is lost", { permits: ["lost"] }],
     ["the report is not taken", { reports: ["not taken"] }],
     ["the report is lost", { reports: ["rejects"] }],
+    ["the report throws", { reports: ["throws"] }],
   ] as const)("is unknown when %s", async (_name, script) => {
     const { outcome, result, h } = await stoppedWhileAsking(script);
     expect(outcome).toBe("outcome_unknown");
