@@ -83,7 +83,7 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 			// The start captures a model before it admits; without one no Send
 			// of this conversation would recheck it.
 			if account.Model == nil {
-				return nil, errors.New("chat_account_authorization_invalid")
+				return nil, errAuthorizationInvalid
 			}
 			authorize, e := authorization(s.consent, &account.Approved, binding, in.Selection.AccountID, account.Model)
 			if e != nil {

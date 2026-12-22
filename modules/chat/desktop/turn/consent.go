@@ -12,12 +12,16 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// errAuthorizationInvalid refuses an account authorization that is malformed or
+// that would leave a Send unchecked.
+var errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
+
 // authorization captures the account consent of a new conversation as the Send
 // guard of the Chat contract. The identifiers and the binding must already have
 // their wire form; the consent itself belongs to the application.
 func authorization(consent capability.ConversationConsent, account *client.ApprovedAccount, original conversation.Binding, selectedAccount string, model capability.CapturedModel) (conversation.SendAuthorization, error) {
 	if account == nil || !desktop.ValidID(account.ApprovalID) || !desktop.ValidID(selectedAccount) || desktop.ValidateValue("ChatTurnBinding", wireBinding(original)) != nil {
-		return nil, errors.New("chat_account_authorization_invalid")
+		return nil, errAuthorizationInvalid
 	}
 	captured, err := consent.Bind(capability.BindConversationCommand{Account: account, Original: turnBinding(original), Selected: selectedAccount, Model: model})
 	if err != nil {
@@ -25,7 +29,7 @@ func authorization(consent capability.ConversationConsent, account *client.Appro
 	}
 	// Admitting without a guard would leave the conversation's Send unchecked.
 	if captured == nil {
-		return nil, errors.New("chat_account_authorization_invalid")
+		return nil, errAuthorizationInvalid
 	}
 	return func(ctx context.Context, current *conversation.SendCurrent) error {
 		if current == nil {
