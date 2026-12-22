@@ -119,7 +119,7 @@ func TestSettingsListRejectsCrossedPublicationBeforeIO(t *testing.T) {
 			case "workspace":
 				request.WorkspaceId = "outside"
 			}
-			out, err := root.settingsList(context.Background(), request)
+			out, err := root.settingsReads().List(context.Background(), request)
 			if err == nil || out != nil || native.calls != 0 {
 				t.Fatalf("crossed %s reached IO: %+v %v calls=%d", field, out, err, native.calls)
 			}
@@ -153,7 +153,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 					root.known().Publication.PublishOperationID = "new"
 				}
 			}
-			out, err := root.settingsList(context.Background(), request)
+			out, err := root.settingsReads().List(context.Background(), request)
 			if err == nil || out != nil || native.calls != 1 {
 				t.Fatalf("late %s disclosed: %+v %v calls=%d", change, out, err, native.calls)
 			}
@@ -164,7 +164,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 func TestSettingsListRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	root, _, native, request := settingsFixture(t)
 	_, _ = root.rootState().Withdraw()
-	if out, err := root.settingsList(context.Background(), request); err == nil || out != nil || native.calls != 0 {
+	if out, err := root.settingsReads().List(context.Background(), request); err == nil || out != nil || native.calls != 0 {
 		t.Fatal("withdrawn owner reached IO")
 	}
 	method := root.Methods()["computer.settings.list"]
@@ -310,7 +310,7 @@ func TestSettingsInspectRejectsCrossedPublicationBeforeIO(t *testing.T) {
 			case "workspace":
 				request.WorkspaceId = "outside"
 			}
-			out, err := root.settingsInspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath})
+			out, err := root.settingsReads().Inspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath})
 			if err == nil || out != nil || native.calls != 0 {
 				t.Fatalf("crossed %s reached IO: %+v %v calls=%d", field, out, err, native.calls)
 			}
@@ -344,7 +344,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 					root.known().Publication.PublishOperationID = "new"
 				}
 			}
-			out, err := root.settingsInspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath})
+			out, err := root.settingsReads().Inspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath})
 			if err == nil || out != nil || native.calls != 1 {
 				t.Fatalf("late %s disclosed: %+v %v calls=%d", change, out, err, native.calls)
 			}
@@ -355,7 +355,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 func TestSettingsInspectRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	root, _, native, request := settingsFixture(t)
 	_, _ = root.rootState().Withdraw()
-	if out, err := root.settingsInspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath}); err == nil || out != nil || native.calls != 0 {
+	if out, err := root.settingsReads().Inspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath}); err == nil || out != nil || native.calls != 0 {
 		t.Fatal("withdrawn owner reached IO")
 	}
 	method := root.Methods()["computer.settings.inspect"]

@@ -306,7 +306,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		if got := p.call(t, "computer.workspace.read", "", read); got.Status != "ok" {
 			t.Fatal("read after modeled hours", hours, got.Status, got.Code)
 		}
-		if got, err := root.settingsSnapshot(ctx, wire.ComputerSettingsSnapshotRequest{Publication: *publication, WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}); err != nil || got == nil {
+		if got, err := root.settingsReads().Snapshot(ctx, wire.ComputerSettingsSnapshotRequest{Publication: *publication, WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}); err != nil || got == nil {
 			t.Fatal("current Settings", hours, err)
 		}
 		if root.known().RefreshCount != refreshes+1 || !reflect.DeepEqual(root.known().Approval, originalApproval) ||
