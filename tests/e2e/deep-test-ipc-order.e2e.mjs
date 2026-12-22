@@ -41,7 +41,7 @@ const configuration = {snapshot:()=>snapshot};
 let sends=0, observedOverlay='';
 const chatGptRoute = {captureManualTaskTarget:()=>()=>true,runReadonlyTask:async(prompt,_attachments,observer)=>{ observedOverlay=shellOverlay; await observer.onDispatchIntent(); assert.equal(observer.beforeSend(),true); assert.equal(observer.manualSubmissionOnly,true); sends++; return {state:'send_requested',code:null,deltaCount:0,observedCharacters:0}; }};
 const liveTaskRoutes=new Map(), buildIdentity={buildId:fixtureBuildId};
-const liveTaskRegistry={withPromotionLease:async(work)=>({ok:true,value:await work(async()=>{})})};
+const promotionFence={withPromotionLease:async(work)=>({ok:true,value:await work(async()=>{})})};
 let selectedTaskId='', deepTestRecoveryReady=true, recoverableDeepTests=[], connectorStartInFlight=null, browserHomeSurfaceOpen=true, section='browser', shellOverlay='task-menu', pendingChatGptReadonlyTask=null, pendingChatGptAttachmentTask=null, recoverableChatGptTask=null;
 const desktopAdmission = new DesktopAdmission({
   chatGptReadonlyTask:()=>pendingChatGptReadonlyTask!==null,
@@ -70,7 +70,7 @@ const { runManualDeepTest } = createConfigurationDeep({
   recoverableChatGptTask: () => recoverableChatGptTask,
   connectorStartInFlight: () => connectorStartInFlight,
   summaryFenceRecovery: () => null,
-  desktopAdmission, liveTaskRegistry, buildIdentity, statePaths, configurationFailure,
+  desktopAdmission, promotionFence, buildIdentity, statePaths, configurationFailure,
   chatGptConversationAdmissionFailure, currentSurfaceLayout, connectorRuntimeUncertain,
   computerConnectorAdmission, currentConnectorAttachment, selectedConnectorApp,
   connectorWorkspaceSelection, connectorAppBindingCurrent,
