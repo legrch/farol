@@ -115,7 +115,7 @@ while retaining the desktop adapter responsibilities and accepted public DTOs.
 
 ## Evidence and retirement criteria
 
-[`composition_test.go`](../../../../modules/release/infra/native/processprobe/composition_test.go)
+[`processprobe_test.go`](../../../../modules/release/infra/native/processprobe/processprobe_test.go)
 imports the real app service into the native package. Controlled private native
 fixtures cover completed refusal versus startup/timeout/EOF uncertainty through
 Capture, Confirm and Wait; valid birth, reused birth, late absence, sticky native

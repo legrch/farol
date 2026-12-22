@@ -1121,16 +1121,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "cmd/faroldevcontrol/nativedarwin.go",
-      "detail": "File name outside the admitted vocabulary: nativedarwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "cmd/faroldevcontrol/nativeunsupported.go",
-      "detail": "File name outside the admitted vocabulary: nativeunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/chat/app/capabilities/archive/retiredempty.go",
       "detail": "File name outside the admitted vocabulary: retiredempty"
     },
@@ -1666,26 +1656,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/release/domain/predecessorstate.go",
-      "detail": "File name outside the admitted vocabulary: predecessorstate"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/apptree/darwin.go",
-      "detail": "File name outside the admitted vocabulary: darwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/apptree/links.go",
-      "detail": "File name outside the admitted vocabulary: links"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/apptree/linux.go",
-      "detail": "File name outside the admitted vocabulary: linux"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/release/infra/native/desktop/darwin.go",
       "detail": "File name outside the admitted vocabulary: darwin"
     },
@@ -1696,68 +1666,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperchannels/channels.go",
-      "detail": "File name outside the admitted vocabulary: channels"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperlocks/darwin.go",
-      "detail": "File name outside the admitted vocabulary: darwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperlocks/linux.go",
-      "detail": "File name outside the admitted vocabulary: linux"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperlocks/locks.go",
-      "detail": "File name outside the admitted vocabulary: locks"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperlocks/unix.go",
-      "detail": "File name outside the admitted vocabulary: unix"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperprotocol/slotbinding.go",
-      "detail": "File name outside the admitted vocabulary: slotbinding"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperroutes/darwin.go",
-      "detail": "File name outside the admitted vocabulary: darwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperroutes/linux.go",
-      "detail": "File name outside the admitted vocabulary: linux"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/helperroutes/routes.go",
-      "detail": "File name outside the admitted vocabulary: routes"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/installmove/darwin.go",
-      "detail": "File name outside the admitted vocabulary: darwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/installmove/unix.go",
-      "detail": "File name outside the admitted vocabulary: unix"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/release/infra/native/process/signatures.go",
       "detail": "File name outside the admitted vocabulary: signatures"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/processprobe/darwin.go",
-      "detail": "File name outside the admitted vocabulary: darwin"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1768,16 +1678,6 @@
       "code": "GO_FILE_WORD",
       "file": "modules/release/infra/native/processprobe/other.go",
       "detail": "File name outside the admitted vocabulary: other"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/slotbinding/darwin.go",
-      "detail": "File name outside the admitted vocabulary: darwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/slotbinding/linux.go",
-      "detail": "File name outside the admitted vocabulary: linux"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1813,11 +1713,6 @@
       "code": "GO_FILE_WORD",
       "file": "modules/task/infra/currentsettings/shape.go",
       "detail": "File name outside the admitted vocabulary: shape"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "transport/desktop/discovery.go",
-      "detail": "File name outside the admitted vocabulary: discovery"
     },
     {
       "code": "GO_INFRA_SERVICE",
@@ -3571,148 +3466,13 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Behavior without apply_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/app/services/update/check.go",
-      "detail": "Behavior without check_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/app/services/update/close.go",
-      "detail": "Behavior without close_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/domain/update.go",
-      "detail": "Behavior without update_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/appidentity/json.go",
-      "detail": "Behavior without json_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/appidentity/xml.go",
-      "detail": "Behavior without xml_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/apptree/darwin.go",
-      "detail": "Behavior without darwin_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/apptree/filesystem.go",
-      "detail": "Behavior without filesystem_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/apptree/linux.go",
-      "detail": "Behavior without linux_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/release/infra/native/desktop/other.go",
       "detail": "Behavior without other_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/helperlocks/darwin.go",
-      "detail": "Behavior without darwin_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/helperlocks/linux.go",
-      "detail": "Behavior without linux_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/helperlocks/unix.go",
-      "detail": "Behavior without unix_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/helperroutes/darwin.go",
-      "detail": "Behavior without darwin_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/helperroutes/filesystem.go",
-      "detail": "Behavior without filesystem_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/helperroutes/linux.go",
-      "detail": "Behavior without linux_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/installmove/unix.go",
-      "detail": "Behavior without unix_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/installmove/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/processprobe/darwin.go",
-      "detail": "Behavior without darwin_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/release/infra/native/processprobe/other.go",
       "detail": "Behavior without other_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/processprobe/owner.go",
-      "detail": "Behavior without owner_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/processprobe/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/slotbinding/darwin.go",
-      "detail": "Behavior without darwin_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/slotbinding/linux.go",
-      "detail": "Behavior without linux_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/repos/records/download.go",
-      "detail": "Behavior without download_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/repos/records/json.go",
-      "detail": "Behavior without json_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/repos/records/restore.go",
-      "detail": "Behavior without restore_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/repos/records/retained.go",
-      "detail": "Behavior without retained_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/repos/records/update.go",
-      "detail": "Behavior without update_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
@@ -3738,16 +3498,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/task/infra/modelpolicy/digest.go",
       "detail": "Behavior without digest_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "pkg/ipc/json.go",
-      "detail": "Behavior without json_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "transport/desktop/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
     },
     {
       "code": "GO_TEST_ORPHAN",
@@ -4341,148 +4091,13 @@
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/app/services/helperrecovery/captured_test.go",
-      "detail": "No captured.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/app/services/helperrecovery/composition_test.go",
-      "detail": "No composition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/app/services/update/admissionblock_test.go",
-      "detail": "No admissionblock.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/apptree/composition_test.go",
-      "detail": "No composition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperchannels/cause_test.go",
-      "detail": "No cause.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperchannels/copysafe_test.go",
-      "detail": "No copysafe.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperchannels/failure_test.go",
-      "detail": "No failure.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
       "file": "modules/release/infra/native/helperchannels/partiallinux_test.go",
       "detail": "No partiallinux.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperchannels/processcomposition_test.go",
-      "detail": "No processcomposition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperchannels/requestnative_test.go",
-      "detail": "No requestnative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperlocks/deadline_test.go",
-      "detail": "No deadline.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperlocks/failure_test.go",
-      "detail": "No failure.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperprotocol/composition_test.go",
-      "detail": "No composition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperprotocol/originalhelper_test.go",
-      "detail": "No originalhelper.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperroutes/borrow_test.go",
-      "detail": "No borrow.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperroutes/faults_test.go",
-      "detail": "No faults.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/installmove/linux_test.go",
-      "detail": "No linux.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/installmove/sharedparent_test.go",
-      "detail": "No sharedparent.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/processprobe/composition_test.go",
-      "detail": "No composition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/processprobe/lifecycle_test.go",
-      "detail": "No lifecycle.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/repos/records/codec_test.go",
-      "detail": "No codec.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
       "file": "modules/task/app/services/currentsource/fixture_test.go",
       "detail": "No fixture.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "transport/desktop/concurrent_test.go",
-      "detail": "No concurrent.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "transport/desktop/connectorcloseassertion_test.go",
-      "detail": "No connectorcloseassertion.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "transport/desktop/connectorpreflight_test.go",
-      "detail": "No connectorpreflight.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "transport/desktop/connectorsocketdiagnostic_test.go",
-      "detail": "No connectorsocketdiagnostic.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "transport/desktop/delivery_test.go",
-      "detail": "No delivery.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "transport/desktop/idle_test.go",
-      "detail": "No idle.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "transport/desktop/sequence_test.go",
-      "detail": "No sequence.go beside this test"
     }
   ]
 }
