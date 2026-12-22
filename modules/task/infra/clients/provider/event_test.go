@@ -2,6 +2,8 @@ package provider
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -90,5 +92,23 @@ func TestContradictoryToolCompletionKeepsIdentityAndConflicts(t *testing.T) {
 	}
 	if len(log.Events) != 1 || log.Events[0].ExitCode != 0 {
 		t.Fatal("first receipt overwritten", log)
+	}
+}
+
+// The retained event identity is the SHA-256 of the event's JSON with the
+// evidence values blanked, so a renamed or reordered field changes every ID.
+func TestEventIdentityGolden(t *testing.T) {
+	const identity = `{"RunID":"run","DispatchID":"dispatch","EventID":"","StreamID":"stream","Generation":1,"SourceSequence":0,"Sequence":0,"TimestampMillis":0,"Kind":"tool_finished","ReportedLifecycle":"","Source":"","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ItemID":"command","HasExitCode":false,"ExitCode":0,"PlanSteps":0,"CompletedSteps":0}`
+	var captured task.ExecutionEvent
+	mapper, _ := NewCodexEvents(eventSelection(), func(context.Context, task.Binding) error { return nil }, func(_ context.Context, e task.ExecutionEvent) error { captured = e; return nil }, func() uint64 { return 100 })
+	if err := mapper.Record(context.Background(), 7, []byte(`{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"command","type":"commandExecution","status":"completed","exitCode":3}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(identity))
+	if captured.EventID != hex.EncodeToString(sum[:]) {
+		key := captured
+		key.Source, key.HasExitCode, key.ExitCode, key.ReportedLifecycle, key.EventID, key.SourceSequence, key.TimestampMillis = "", false, 0, "", "", 0, 0
+		raw, _ := json.Marshal(key)
+		t.Fatalf("GOLDEN EventKey %s GOLDEND %s", raw, captured.EventID)
 	}
 }

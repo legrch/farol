@@ -1,6 +1,8 @@
 package policy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -65,5 +67,17 @@ func TestIdentityClassesAndUnavailable(t *testing.T) {
 	}
 	if got := identified(New(&decoder{p: fixture()}, goodDigest(), nil), make([]byte, MaxPolicyBytes+1)); got.Status != ConfigInvalid {
 		t.Fatal(got)
+	}
+}
+
+// The configured-policy identity: the exact hash input and its digest. A
+// restricted alphabet keeps every string free of JSON escapes.
+func TestIdentityGoldenDigest(t *testing.T) {
+	const input = `["farol-task-policy/1","codex",[["codex","small",[["constructor","fixture/own",null],["plain","fixture/plain",null],["small","fixture/small","medium"]]],["future","small",[["small","fixture/future",null]]]]]`
+	digest := goodDigest()
+	identified(New(&decoder{p: fixture()}, digest, nil), nil)
+	sum := sha256.Sum256(digest.input)
+	if got := hex.EncodeToString(sum[:]); string(digest.input) != input || got != "d9d45d1c556d92281ebe6e2f6e5c8fe2a00b906a7591772c364061c1d34960e1" {
+		t.Fatalf("GOLDEN PolicySHA %s GOLDEND\n%s", got, digest.input)
 	}
 }

@@ -2,8 +2,10 @@ package policy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -319,4 +321,27 @@ func TestConcurrentResolve(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// The answer of Resolve as it is sent: absent effort, selection and digest are
+// omitted.
+func TestResolveResultGoldenBytes(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value ResolveResult
+		want  string
+	}{
+		{"ResolveFull", ResolveResult{Status: Ready, Selection: &Selection{Harness: "codex", ModelAlias: "small", Model: "fixture/<&>", Effort: ptr("medium")}, ConfigSHA256: "digest"}, `{"status":"ready","selection":{"harness":"codex","modelAlias":"small","model":"fixture/\u003c\u0026\u003e","effort":"medium"},"configSha256":"digest"}`},
+		{"ResolveNoEffort", ResolveResult{Status: Ready, Selection: &Selection{Harness: "codex", ModelAlias: "plain", Model: "fixture/plain"}}, `{"status":"ready","selection":{"harness":"codex","modelAlias":"plain","model":"fixture/plain"}}`},
+		{"ResolveRefused", ResolveResult{Status: ModelMissing}, `{"status":"model-missing"}`},
+	} {
+		got, err := json.Marshal(tc.value)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("GOLDEN %s %s GOLDEND %v", tc.name, got, err)
+		}
+		var read ResolveResult
+		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(read, tc.value) {
+			t.Error(tc.name, "no longer reads", err)
+		}
+	}
 }
