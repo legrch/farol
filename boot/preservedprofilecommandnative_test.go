@@ -22,6 +22,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -156,7 +157,7 @@ func (p *preservedCommandPipe) release(t *testing.T, f *os.File) {
 	p.released = append(p.released, fd)
 }
 
-func preservedCommandNativeArgs(profile ProfileBinding) []string {
+func preservedCommandNativeArgs(profile profile.Binding) []string {
 	return []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
 }
 
@@ -266,12 +267,12 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			in, workspace := preservedProfileFixture(t, true)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			var oldChat NativeRoot
+			var oldChat profile.Root
 			var archiveBefore map[string]emptyRecoveryFile
 			if err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
-				oldChat = NativeRoot(v.Chat)
+				oldChat = profile.Root(v.Chat)
 				var err error
-				archiveBefore, err = emptyRecoveryArchiveFiles(ctx, NativeRoot(v.Chat))
+				archiveBefore, err = emptyRecoveryArchiveFiles(ctx, profile.Root(v.Chat))
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -281,7 +282,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			if err != nil {
 				t.Fatal(err)
 			}
-			profile := in.Profile
+			hosted := in.Profile
 			request := in
 			request.Profile = chatport.RecoveryProfile{}
 			raw, err := json.Marshal(request)
@@ -339,7 +340,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 					t.Fatal(err)
 				}
 			}
-			p.start(t, preservedCommandNativeArgs(ProfileBinding(profile)), deadline, fault == "exact", output)
+			p.start(t, preservedCommandNativeArgs(profile.Binding(hosted)), deadline, fault == "exact", output)
 			p.send(t, append(raw, '\n'))
 			if strings.HasPrefix(fault, "publication-") {
 				// No publication reached the observer, so it sent no ACK: the
@@ -354,7 +355,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 						t.Fatal("a short publication delivered bytes", err, len(remaining))
 					}
 				}
-				requireOnlyCapturedAndFenced(t, ProfileBinding(profile))
+				requireOnlyCapturedAndFenced(t, profile.Binding(hosted))
 				requirePreservedArchiveAndPending(t, ctx, in, oldChat, archiveBefore)
 				return
 			}
@@ -372,11 +373,11 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			}
 			publication := prepared.Publication
 			binding := publication.Binding
-			if publication.HandoffID != in.Selection.OperationID || publication.ReceiptDigest == ([32]byte{}) || binding.ProfileID != profile.ProfileID || binding.BuildID != BuildID || binding.BackendGeneration != in.Selection.Next.BackendGeneration || binding.HostLifetimeID != in.Selection.HostLifetimeID || binding.ChildLaunchID != in.Selection.ChildLaunchID || binding.ParentRoot != in.Selection.Current.ParentRoot || binding.ChatRoot == in.Selection.Current.ChatRoot {
+			if publication.HandoffID != in.Selection.OperationID || publication.ReceiptDigest == ([32]byte{}) || binding.ProfileID != hosted.ProfileID || binding.BuildID != BuildID || binding.BackendGeneration != in.Selection.Next.BackendGeneration || binding.HostLifetimeID != in.Selection.HostLifetimeID || binding.ChildLaunchID != in.Selection.ChildLaunchID || binding.ParentRoot != in.Selection.Current.ParentRoot || binding.ChatRoot == in.Selection.Current.ChatRoot {
 				t.Fatal("publication crossed selected identity")
 			}
 			var fresh unix.Stat_t
-			if unix.Lstat(filepath.Join(profile.Root, "chat"), &fresh) != nil || binding.ChatRoot != (chatport.JournalRoot{Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid}) {
+			if unix.Lstat(filepath.Join(hosted.Root, "chat"), &fresh) != nil || binding.ChatRoot != (chatport.JournalRoot{Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid}) {
 				t.Fatal("publication did not name actual fresh Chat root")
 			}
 			if fault == "changed-digest" {
@@ -478,19 +479,19 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			// before the final line: the successes and the final failures leave
 			// the store open at HOST_ACKNOWLEDGED, and a success names its head.
 			if !success && !finalFailure {
-				requireOnlyCapturedAndFenced(t, ProfileBinding(profile))
-			} else if head := requireHostAcknowledged(t, ProfileBinding(profile), publication); success && envelopeDigest != hex.EncodeToString(head[:]) {
+				requireOnlyCapturedAndFenced(t, profile.Binding(hosted))
+			} else if head := requireHostAcknowledged(t, profile.Binding(hosted), publication); success && envelopeDigest != hex.EncodeToString(head[:]) {
 				t.Fatal("acknowledged envelope did not name the durable head", envelopeDigest)
 			}
 			requirePreservedArchiveAndPending(t, ctx, in, oldChat, archiveBefore)
 			// Command success still lacks the real host terminal/marker handoff.
-			beforeWriter := recoverySnapshot(t, profile.Root)
-			writer, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: ProfileBinding(profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
+			beforeWriter := recoverySnapshot(t, hosted.Root)
+			writer, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: profile.Binding(hosted), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
 			if writer != nil {
 				writer.Close()
 				t.Fatal("pending maintenance published a normal writer")
 			}
-			if err == nil || !reflect.DeepEqual(beforeWriter, recoverySnapshot(t, profile.Root)) {
+			if err == nil || !reflect.DeepEqual(beforeWriter, recoverySnapshot(t, hosted.Root)) {
 				t.Fatal("normal writer was not refused without changes", err)
 			}
 			fileAfter, err := os.ReadFile(filepath.Join(workspace, "note.md"))
@@ -513,7 +514,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 // command joined. A delivered host ACK leaves it open at HOST_ACKNOWLEDGED for
 // exactly the publication and its ACK, under a nonzero head digest, which it
 // returns.
-func requireHostAcknowledged(t *testing.T, profile ProfileBinding, publication chatport.HandoffPublication) [32]byte {
+func requireHostAcknowledged(t *testing.T, profile profile.Binding, publication chatport.HandoffPublication) [32]byte {
 	t.Helper()
 	head, err := emptyRecoveryNewHead(t, profile)
 	if err != nil {
@@ -528,7 +529,7 @@ func requireHostAcknowledged(t *testing.T, profile ProfileBinding, publication c
 
 // requirePreservedArchiveAndPending requires the old Chat archived unchanged
 // and the permanent pending intent holding the complete original selection.
-func requirePreservedArchiveAndPending(t *testing.T, ctx context.Context, in preservedProfileInspectionInput, oldChat NativeRoot, archiveBefore map[string]emptyRecoveryFile) {
+func requirePreservedArchiveAndPending(t *testing.T, ctx context.Context, in preservedProfileInspectionInput, oldChat profile.Root, archiveBefore map[string]emptyRecoveryFile) {
 	t.Helper()
 	oldChat.Path = filepath.Join(in.Profile.Root, "chat-retired-"+in.Selection.OperationID)
 	archiveAfter, err := emptyRecoveryArchiveFiles(ctx, oldChat)
@@ -651,7 +652,7 @@ func TestPreservedProfileCommandNativeUnsupportedFileBeforeEffects(t *testing.T)
 	}
 	defer file.Close()
 	var diagnostics bytes.Buffer
-	if code := runPreservedProfilePreparation(preservedCommandNativeArgs(ProfileBinding(in.Profile)), file, preservedCommandUntouched{}, &diagnostics); code != 2 || !reflect.DeepEqual(before, recoverySnapshot(t, in.Profile.Root)) {
+	if code := runPreservedProfilePreparation(preservedCommandNativeArgs(profile.Binding(in.Profile)), file, preservedCommandUntouched{}, &diagnostics); code != 2 || !reflect.DeepEqual(before, recoverySnapshot(t, in.Profile.Root)) {
 		t.Fatal("regular file stream reached preparation", code)
 	}
 }
@@ -660,10 +661,10 @@ func TestPreservedProfileCommandNativeBlockedPublicationKeepsPendingAndArchive(t
 	in, _ := preservedProfileFixture(t, true)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	var oldChat NativeRoot
+	var oldChat profile.Root
 	var before map[string]emptyRecoveryFile
 	if err := inspectPreservedProfile(ctx, in, func(v preservedProfileInspection) error {
-		oldChat = NativeRoot(v.Chat)
+		oldChat = profile.Root(v.Chat)
 		var err error
 		before, err = emptyRecoveryArchiveFiles(ctx, oldChat)
 		return err
@@ -678,7 +679,7 @@ func TestPreservedProfileCommandNativeBlockedPublicationKeepsPendingAndArchive(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.start(t, preservedCommandNativeArgs(ProfileBinding(in.Profile)), time.Now().Add(700*time.Millisecond), false, p.output)
+	p.start(t, preservedCommandNativeArgs(profile.Binding(in.Profile)), time.Now().Add(700*time.Millisecond), false, p.output)
 	p.send(t, append(raw, '\n'))
 	terminal := p.finish(t, 1)
 	if terminal.elapsed < 650*time.Millisecond {
@@ -697,7 +698,7 @@ func TestPreservedProfileCommandNativeRejectsChangedIndependentSelectionsWithout
 		t.Run(changed, func(t *testing.T) {
 			in, _ := preservedProfileFixture(t, true)
 			before := recoverySnapshot(t, in.Profile.Root)
-			profile := in.Profile
+			hosted := in.Profile
 			in.Profile = chatport.RecoveryProfile{}
 			switch changed {
 			case "access-digest":
@@ -714,14 +715,14 @@ func TestPreservedProfileCommandNativeRejectsChangedIndependentSelectionsWithout
 				t.Fatal(err)
 			}
 			p := newPreservedCommandPipe(t)
-			p.start(t, preservedCommandNativeArgs(ProfileBinding(profile)), time.Now().Add(3*time.Second), false, p.output)
+			p.start(t, preservedCommandNativeArgs(profile.Binding(hosted)), time.Now().Add(3*time.Second), false, p.output)
 			p.send(t, append(raw, '\n'))
 			p.finish(t, 1)
 			output, err := io.ReadAll(p.reader)
-			if err != nil || len(output) != 0 || !reflect.DeepEqual(before, recoverySnapshot(t, profile.Root)) {
+			if err != nil || len(output) != 0 || !reflect.DeepEqual(before, recoverySnapshot(t, hosted.Root)) {
 				t.Fatal("changed selection reached effects/publication", err)
 			}
-			if _, err := os.Lstat(emptyRecoveryPendingPath(profile.Root)); !os.IsNotExist(err) {
+			if _, err := os.Lstat(emptyRecoveryPendingPath(hosted.Root)); !os.IsNotExist(err) {
 				t.Fatal("changed selection created pending", err)
 			}
 		})
@@ -737,7 +738,7 @@ func TestPreservedProfileCommandNativeRejectsNoncanonicalOwnerBindingsBeforeEffe
 			if len(in.Mutations) != 1 || in.Mutations[0].Binding.Identity.Scope != domain.ScopeOwnerSettings || !reflect.DeepEqual(in.Mutations[0].Binding.Connector, chatport.ComputerConnectorOrigin{}) {
 				t.Fatal("fixture did not retain its owner-settings mutation with zero Connector")
 			}
-			profile := in.Profile
+			hosted := in.Profile
 			request := in
 			request.Profile = chatport.RecoveryProfile{}
 			raw, err := json.Marshal(request)
@@ -786,7 +787,7 @@ func TestPreservedProfileCommandNativeRejectsNoncanonicalOwnerBindingsBeforeEffe
 			if !reflect.DeepEqual(decoded.Mutations, in.Mutations) || !reflect.DeepEqual(decoded, request) {
 				t.Fatal("noncanonical Connector changed the actual typed selection or mutations")
 			}
-			decoded.Profile = profile
+			decoded.Profile = hosted
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			visits := 0
@@ -799,22 +800,22 @@ func TestPreservedProfileCommandNativeRejectsNoncanonicalOwnerBindingsBeforeEffe
 			}); err != nil || visits != 1 {
 				t.Fatal("canonical typed inspection refused the unchanged mutation binding", err, visits)
 			}
-			before := snapshotPreservedObservationTree(t, profile.Root)
+			before := snapshotPreservedObservationTree(t, hosted.Root)
 			workBefore := snapshotPreservedObservationTree(t, workspace)
 			p := newPreservedCommandPipe(t)
-			p.start(t, preservedCommandNativeArgs(ProfileBinding(profile)), time.Now().Add(3*time.Second), true, p.output)
+			p.start(t, preservedCommandNativeArgs(profile.Binding(hosted)), time.Now().Add(3*time.Second), true, p.output)
 			p.send(t, append(raw, '\n'))
 			p.finish(t, 2)
 			output, err := io.ReadAll(p.reader)
 			if err != nil || len(output) != 0 {
 				t.Fatal("noncanonical binding reached stdout publication", err)
 			}
-			for _, path := range []string{emptyRecoveryPendingPath(profile.Root), filepath.Join(profile.Root, "chat-retired-"+in.Selection.OperationID)} {
+			for _, path := range []string{emptyRecoveryPendingPath(hosted.Root), filepath.Join(hosted.Root, "chat-retired-"+in.Selection.OperationID)} {
 				if _, err := os.Lstat(path); !os.IsNotExist(err) {
 					t.Fatal("noncanonical binding created pending intent or selected archive", path, err)
 				}
 			}
-			unchangedPreservedObservationTree(t, profile.Root, before)
+			unchangedPreservedObservationTree(t, hosted.Root, before)
 			unchangedPreservedObservationTree(t, workspace, workBefore)
 		})
 	}

@@ -85,6 +85,14 @@ func Create(root string, binding Binding, clock port.Clock) (*Store, error) {
 func Open(root string, binding Binding, clock port.Clock) (*Store, error) {
 	return open(root, binding, clock, false)
 }
+
+// OpenMode selects by the trusted launcher's store mode: "create" provisions
+// the first snapshot and every other mode opens the existing one. Neither falls
+// back to the other.
+func OpenMode(mode, root string, binding Binding, clock port.Clock) (*Store, error) {
+	return open(root, binding, clock, mode == "create")
+}
+
 func open(root string, b Binding, clock port.Clock, create bool) (*Store, error) {
 	if !validBinding(b) || clock == nil {
 		return nil, constructorError(unavailable(), ConstructorCleanupNotAcquired)

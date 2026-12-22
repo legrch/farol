@@ -7,12 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
@@ -22,6 +23,7 @@ import (
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	hostprofile "github.com/legrch/farol/pkg/profile"
 )
 
 type taskProfileTestFixture struct {
@@ -783,10 +785,10 @@ func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
 			return OpenTaskProfile(nil, chat.ingress.Peer(), "owner", chat.ingress)
 		},
 		"chat": func() (*TaskProfile, error) {
-			return OpenTaskProfile(&QualifiedProfile{}, chat.ingress.Peer(), "owner", nil)
+			return OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "owner", nil)
 		},
 		"owner": func() (*TaskProfile, error) {
-			return OpenTaskProfile(&QualifiedProfile{}, chat.ingress.Peer(), "other", chat.ingress)
+			return OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "other", chat.ingress)
 		},
 	} {
 		p, err := open()
@@ -794,7 +796,7 @@ func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
 			t.Fatal(name, p, err)
 		}
 	}
-	p, err := OpenTaskProfile(&QualifiedProfile{}, chat.ingress.Peer(), "owner", chat.ingress)
+	p, err := OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "owner", chat.ingress)
 	if p != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OWNER_UNAVAILABLE" {
 		t.Fatal(p, err)
 	}

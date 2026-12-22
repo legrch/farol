@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/pkg/profile"
 )
 
 func shellLaunchFixture(t *testing.T) (json.RawMessage, NativeLaunch) {
@@ -19,7 +21,7 @@ func shellLaunchFixture(t *testing.T) (json.RawMessage, NativeLaunch) {
 	if json.Unmarshal(data, &fixture) != nil {
 		t.Fatal("invalid shared synthetic fixture")
 	}
-	return fixture.Payload, NativeLaunch{Profile: ProfileBinding{ProfileID: "fixture-profile"}, Home: "/Users/fixture",
+	return fixture.Payload, NativeLaunch{Profile: profile.Binding{ProfileID: "fixture-profile"}, Home: "/Users/fixture",
 		HostLifetimeID: "fixture-host", ChildLaunchID: "fixture-child", SettingsMutations: true}
 }
 

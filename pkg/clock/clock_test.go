@@ -18,6 +18,15 @@ func TestSystemNow(t *testing.T) {
 	}
 }
 
+func TestSystemNowMillis(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(1500 * time.Microsecond)
+		if got := (System{}).NowMillis(); got != uint64(time.Now().UnixMilli()) || got == 0 {
+			t.Fatalf("NowMillis() = %d, want the wall clock in Unix milliseconds", got)
+		}
+	})
+}
+
 func TestSystemTimerFires(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ch, stop := System{}.Timer(time.Millisecond)

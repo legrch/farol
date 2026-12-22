@@ -65,3 +65,26 @@ func (s *Service) succeed(ctx context.Context, head *port.HandoffHead, cmd OpenC
 	}
 	return &OpenResult{History: successor.History}, nil
 }
+
+// JournalCommand is how one backend start opens its lifecycle journal.
+type JournalCommand struct {
+	// Fresh reports a start that claimed a new session, and HostLifetimeID the
+	// exact host lifetime the launcher named, if any.
+	Fresh          bool
+	HostLifetimeID string
+	// Strict creates the strict journal; Handoff opens it through the handoff
+	// owner.
+	Strict, Handoff func(context.Context) error
+}
+
+// OpenJournal selects the one way a start opens its journal. A start that names
+// a host lifetime and claimed no session takes part in the handoff. A fresh
+// session, and a legacy or test launch without an exact host lifetime, create
+// only the strict journal and receive no retirement or successor capability.
+// A failure is never answered by the other way.
+func OpenJournal(ctx context.Context, cmd JournalCommand) error {
+	if !cmd.Fresh && cmd.HostLifetimeID != "" {
+		return cmd.Handoff(ctx)
+	}
+	return cmd.Strict(ctx)
+}

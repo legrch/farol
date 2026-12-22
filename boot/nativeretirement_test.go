@@ -31,6 +31,7 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
@@ -38,7 +39,7 @@ import (
 
 // recordNativeTerminal runs the composed terminal record under its former boot
 // name and signature; the native fixtures record their terminal facts with it.
-func recordNativeTerminal(ctx context.Context, profile ProfileBinding, in wire.CoreTerminalObservation, acknowledge func(wire.CoreRetirementAcknowledged) error) error {
+func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.CoreTerminalObservation, acknowledge func(wire.CoreRetirementAcknowledged) error) error {
 	var reply func(chatport.RecoveryAcknowledgement) error
 	if acknowledge != nil {
 		reply = func(a chatport.RecoveryAcknowledgement) error {
@@ -116,7 +117,7 @@ func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool
 	if err := unix.Lstat(root, &st); err != nil {
 		t.Fatal(err)
 	}
-	launch := NativeLaunch{Profile: ProfileBinding{ProfileID: "retirement-profile", Root: root, Device: uint64(st.Dev), Inode: st.Ino}, OwnerID: ownerID, ComputerID: "computer", Home: root, StoreMode: "create", HostLifetimeID: "host-1", ChildLaunchID: "child-1"}
+	launch := NativeLaunch{Profile: profile.Binding{ProfileID: "retirement-profile", Root: root, Device: uint64(st.Dev), Inode: st.Ino}, OwnerID: ownerID, ComputerID: "computer", Home: root, StoreMode: "create", HostLifetimeID: "host-1", ChildLaunchID: "child-1"}
 	launch.SettingsMutations = mutations
 	if mutations {
 		launch.Profile.ProfileID = "00000000-0000-4000-8000-000000000001"
@@ -402,7 +403,7 @@ func (terminalShortCloser) Close() error                { return nil }
 // terminalHead reads the durable handoff head of the closed profile.
 func terminalHead(t *testing.T, launch NativeLaunch, generation string) handoffrepo.ClosedInspection {
 	t.Helper()
-	qualified, err := QualifyProfile(launch.Profile)
+	qualified, err := profile.Qualify(launch.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -903,7 +904,7 @@ func requireTerminalUnknown(t *testing.T, launch NativeLaunch, observation wire.
 	if _, err := os.Lstat(filepath.Join(chat, fmt.Sprintf("chat-handoff-%04d.commit", terminalStep))); !os.IsNotExist(err) {
 		t.Fatal("an unconfirmed terminal was committed:", err)
 	}
-	qualified, err := QualifyProfile(launch.Profile)
+	qualified, err := profile.Qualify(launch.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -989,7 +990,7 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 	limits := chatrepo.Limits{Bytes: 1048576, Records: 4096}
 	open := func(t *testing.T, launch NativeLaunch, mode, generation string, drained bool) (bool, bool, error) {
 		t.Helper()
-		qualified, err := QualifyProfile(launch.Profile)
+		qualified, err := profile.Qualify(launch.Profile)
 		if err != nil {
 			t.Fatal(err)
 		}

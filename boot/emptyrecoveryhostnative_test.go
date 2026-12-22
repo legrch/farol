@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Explicit fresh synthetic descriptor/store shape -> exact BUILT Go child,
@@ -130,16 +132,16 @@ func testEmptyRecoveryHostWithBuiltCore(t *testing.T, interrupted, unacknowledge
 			t.Fatal(err)
 		}
 	}
-	profile := in.Profile
+	hosted := in.Profile
 	in.Profile = emptyRecoveryProfile{}
 	fixture := struct {
 		Input                                   emptyRecoveryInspectionInput
-		Profile                                 ProfileBinding
+		Profile                                 profile.Binding
 		ExpectedRunSha256, ExpectedConfigSha256 string
 		ExpectedQuitSha256                      string `json:",omitempty"`
 		UnacknowledgedDev                       bool   `json:",omitempty"`
 		PreviousConfirmedQuit                   bool   `json:",omitempty"`
-	}{Input: in, Profile: ProfileBinding(profile), ExpectedRunSha256: hex.EncodeToString(sumFixture(run)), ExpectedConfigSha256: hex.EncodeToString(sumFixture(config))}
+	}{Input: in, Profile: profile.Binding(hosted), ExpectedRunSha256: hex.EncodeToString(sumFixture(run)), ExpectedConfigSha256: hex.EncodeToString(sumFixture(config))}
 	fixture.UnacknowledgedDev = unacknowledged
 	fixture.PreviousConfirmedQuit = previousConfirmed
 	if interrupted || unacknowledged || installed {
@@ -173,7 +175,7 @@ func testEmptyRecoveryHostWithBuiltCore(t *testing.T, interrupted, unacknowledge
 	if json.Unmarshal(out, &result) != nil || result.Phase != "prepared_for_cold_start" {
 		t.Fatal("missing exact original host result", string(out))
 	}
-	receipt, err := os.ReadFile(filepath.Join(profile.Root, "chat-retired-"+in.Selection.OperationID, "maintenance-completed.json"))
+	receipt, err := os.ReadFile(filepath.Join(hosted.Root, "chat-retired-"+in.Selection.OperationID, "maintenance-completed.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +199,7 @@ func testEmptyRecoveryHostWithBuiltCore(t *testing.T, interrupted, unacknowledge
 		if previousConfirmed {
 			name = "previous-last-quit.json"
 		}
-		archivedQuit, err := os.ReadFile(filepath.Join(profile.Root, "chat-retired-"+in.Selection.OperationID, name))
+		archivedQuit, err := os.ReadFile(filepath.Join(hosted.Root, "chat-retired-"+in.Selection.OperationID, name))
 		if err != nil || string(archivedQuit) != string(quit) {
 			t.Fatal("original failed Quit not preserved", err)
 		}
@@ -247,17 +249,17 @@ func testEmptyRecoveryHostWithBuiltCore(t *testing.T, interrupted, unacknowledge
 	}
 	if preserved {
 		for _, selected := range in.Preserved {
-			raw, err := os.ReadFile(filepath.Join(profile.Root, "computer", "mutations", selected.Key))
+			raw, err := os.ReadFile(filepath.Join(hosted.Root, "computer", "mutations", selected.Key))
 			sum := sha256.Sum256(raw)
 			if err != nil || hex.EncodeToString(sum[:]) != selected.SHA256 {
 				t.Fatal("maintenance changed retained Computer record", err)
 			}
 		}
 	}
-	if err := refusePendingEmptyRecovery(profile); err != nil {
+	if err := refusePendingEmptyRecovery(hosted); err != nil {
 		t.Fatal(err)
 	}
-	launch := NativeLaunch{Profile: ProfileBinding(profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-cold-start-host", ChildLaunchID: "qualified-cold-start-child", PreviousHostDrainConfirmed: true}
+	launch := NativeLaunch{Profile: profile.Binding(hosted), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: hosted.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-cold-start-host", ChildLaunchID: "qualified-cold-start-child", PreviousHostDrainConfirmed: true}
 	next, err := NewNativeRuntime(context.Background(), launch, "qualified-cold-start")
 	if err != nil {
 		t.Fatal("cold start did not consume real terminal handoff", err)

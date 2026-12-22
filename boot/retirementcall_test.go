@@ -6,11 +6,18 @@ import (
 	"testing"
 
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
+	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// NativeLaunch is the trusted launch these fixtures hand to composition.
+type NativeLaunch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+
 // handoffRoots is the handoff roots of a launch, as composition derives them.
-func handoffRoots(launch NativeLaunch, chat NativeRoot) handoffrepo.Roots {
+func handoffRoots(launch NativeLaunch, chat profile.Root) handoffrepo.Roots {
 	return handoffrepo.RootsOf(launch.Profile, chat)
 }
 

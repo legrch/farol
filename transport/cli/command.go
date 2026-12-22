@@ -64,3 +64,13 @@ func (t Table) Dispatch(args []string, in io.ReadCloser, out io.WriteCloser, dia
 	}
 	return 0, false
 }
+
+// Run dispatches args and answers what no command owns: the usage line on
+// diagnostics, nothing on stdout and exit 2.
+func (t Table) Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer, usage string) int {
+	if code, ok := t.Dispatch(args, in, out, diagnostics); ok {
+		return code
+	}
+	fmt.Fprintln(diagnostics, usage)
+	return 2
+}

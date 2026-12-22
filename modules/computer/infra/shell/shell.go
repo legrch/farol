@@ -103,6 +103,20 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 	return f, nil
 }
 
+// Selection is the shell selection of one launch, nil for none. A launch without
+// trusted shell metadata, and unsupported or changed native support, withhold
+// only the shell: the file Computer keeps its own independently valid route.
+func Selection(ctx context.Context, config *Config, clock port.Clock, state port.Root, valid func(string) bool) port.ShellSelection {
+	if config == nil {
+		return nil
+	}
+	factory, err := New(ctx, *config, clock, state, valid)
+	if err != nil {
+		return nil
+	}
+	return factory.Select
+}
+
 func bash(support nativeprocess.RootScopedPlatformSupport) (nativeprocess.ExecutablePin, bool) {
 	for _, pin := range support.Executables {
 		if pin.Path == "/bin/bash" {

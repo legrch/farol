@@ -12,7 +12,7 @@ import (
 
 // This syntactically valid selection deliberately names no native fixture. Its
 // root is in the Dev namespace and does not exist, so an archive-policy refusal,
-// rather than a native ProfileFailure, guards validation before qualification
+// rather than a native profile.Failure, guards validation before qualification
 // without replacing any production implementation; the control below shows that
 // a valid selection with a live budget does reach qualification.
 func preservedProfileDiscoveryUnopenedInput() preservedProfileInspectionInput {

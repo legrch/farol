@@ -104,14 +104,16 @@ type Command struct {
 }
 func NewTable(commands ...Command) (Table, error)
 func (t Table) Dispatch(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) (int, bool)
+func (t Table) Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer, usage string) int
 ```
 
 `Run` has the exact signature `boot.Run` hands on. `NewTable` refuses an empty
 name, a duplicate name and a missing entry. `Dispatch` matches `args[0]`
 exactly, passes `args[1:]` itself (no copy, no edit) and the caller's stream
 values untouched (an `*os.File` stays an `*os.File`), returns the command's code
-unchanged, and returns `(0, false)` for no match or no arguments, so `boot`
-answers with its usage line. `serve` is a table entry too, owned by
+unchanged, and returns `(0, false)` for no match or no arguments. `Run` is what
+`boot` calls: it dispatches, and answers no match with the usage line on
+diagnostics and exit 2. `serve` is a table entry too, owned by
 `computer/command/launch`, which parses and checks the trusted launch and
 receives the Task read decode, the Shell metadata decode and the server from
 `boot`. The runner adds no deadline, logging or
@@ -210,7 +212,7 @@ Each allowance and refusal has a positive and a negative fixture in
 ## Consequences
 
 - Each family leaves `boot` with zero analyzer rows for its new files, its
-  per-command contract proven, and `boot/application.go` is one registration
+  per-command contract proven, and `boot/boot.go` holds one registration
   table.
 - `transport/cli` gains one public type pair and a reader-visible table; it
   keeps importing only the standard library, kits and kernel domain.

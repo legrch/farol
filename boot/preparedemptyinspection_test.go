@@ -22,6 +22,7 @@ import (
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -53,7 +54,7 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 	return err
 }
 
-func preparedEmptyObservation(in preparedEmptyInspectionInput, chat NativeRoot, head *chatport.HandoffHead, life *lifecyclerepo.Inspection, result results.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
+func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root, head *chatport.HandoffHead, life *lifecyclerepo.Inspection, result results.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
 	var inspected *chatport.RecoveryLifecycleInspection
 	if life != nil {
 		inspected = &chatport.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, WriteCount: life.WriteCount, TurnCount: life.TurnCount, Incarnations: life.Incarnations}
@@ -70,7 +71,7 @@ func preparedEmptyObservation(in preparedEmptyInspectionInput, chat NativeRoot, 
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,
 // original runtime ACK, child facts or recovery effects are established here.
-func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, NativeRoot, *chatport.HandoffHead, *lifecyclerepo.Inspection, results.ClosedInspection, map[string]emptyRecoveryFile) {
+func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profile.Root, *chatport.HandoffHead, *lifecyclerepo.Inspection, results.ClosedInspection, map[string]emptyRecoveryFile) {
 	t.Helper()
 	parent := chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}
 	old := chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}
@@ -81,7 +82,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, Nativ
 		t.Fatal(err)
 	}
 	in := preparedEmptyInspectionInput{Original: original, PendingSHA: sha256.Sum256(pending), OriginalSteps: 4}
-	chat := NativeRoot{Path: original.Profile.Root + "/chat", ProfileID: "profile", Device: 1, Inode: 4, OwnerUID: 501, Mode: 0700}
+	chat := profile.Root{Path: original.Profile.Root + "/chat", ProfileID: "profile", Device: 1, Inode: 4, OwnerUID: 501, Mode: 0700}
 	root := chatport.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	binding := chatport.HandoffBinding{ProfileID: "profile", BackendGeneration: original.Selection.Next.BackendGeneration, BuildID: original.Selection.BuildID, HostLifetimeID: original.Selection.HostLifetimeID, ChildLaunchID: original.Selection.ChildLaunchID, ParentRoot: parent, ChatRoot: root}
 	receipt := chatport.RetirementReceipt{Write: chatport.RetirementWrite{Scope: original.Selection.Next, Root: root, Revision: 1, Turns: []chatport.RetirementTurn{}}, PublicationDigest: [32]byte{9}}
@@ -342,7 +343,7 @@ func TestNativeSeamPreparedEmptyObservationBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := in.Original.Selection.Current.ChatRoot
-	files, err := emptyRecoveryArchiveFiles(context.Background(), NativeRoot{Path: filepath.Join(root, "chat-retired-"+in.Original.Selection.OperationID), ProfileID: in.Original.Profile.ProfileID, Device: old.Device, Inode: old.Inode, OwnerUID: old.OwnerUID, Mode: 0700})
+	files, err := emptyRecoveryArchiveFiles(context.Background(), profile.Root{Path: filepath.Join(root, "chat-retired-"+in.Original.Selection.OperationID), ProfileID: in.Original.Profile.ProfileID, Device: old.Device, Inode: old.Inode, OwnerUID: old.OwnerUID, Mode: 0700})
 	if err != nil {
 		t.Fatal(err)
 	}

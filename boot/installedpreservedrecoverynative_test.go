@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Synthetic closed profile only. Reservation creation never starts a process.
@@ -32,7 +33,7 @@ func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInpu
 		in.Preserved = append(in.Preserved, chatport.ComputerPreservedRecord{Key: selected.Key, SHA256: selected.SHA256, Identity: selected.Binding.Identity})
 	}
 	in.Mutations = []chatport.ComputerSettledRecord{}
-	profile, err := QualifyProfile(ProfileBinding(in.Profile))
+	profile, err := profile.Qualify(profile.Binding(in.Profile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +103,7 @@ func TestNativeInstalledPreservedRecoveryKeepsUnknownReservationsAndWriterClaim(
 
 func TestNativeInstalledPreservedRecoveryAcceptsCompletedRemoval(t *testing.T) {
 	in := installedPreservedRecoveryFixture(t)
-	profile, err := QualifyProfile(ProfileBinding(in.Profile))
+	profile, err := profile.Qualify(profile.Binding(in.Profile))
 	if err != nil {
 		t.Fatal(err)
 	}

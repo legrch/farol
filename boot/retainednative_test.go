@@ -6,11 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/port"

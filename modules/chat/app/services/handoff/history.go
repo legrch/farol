@@ -41,6 +41,39 @@ type HistoryListing struct {
 	Entries       []HistorySummary
 }
 
+// HistorySelection is what one backend start composes its history from.
+type HistorySelection struct {
+	// Retiring reports a start with a retirement owner, Fresh one with a new
+	// session, and StoreMode how its stores opened.
+	Retiring, Fresh bool
+	StoreMode       port.StoreMode
+	// The compositions: the reader authority, one of the two readers, and the
+	// retired archive.
+	Authority, Empty, Recorded, Archive func() error
+}
+
+// ComposeHistory composes history only for a start that can have one: with a
+// retirement owner or a fresh session. A first provisioning or a fresh session
+// has no earlier session and reads the empty history; every other start reads
+// what the retirement owner recorded. The authority precedes the reader and the
+// reader precedes the archive, and the first failure ends it.
+func ComposeHistory(cmd HistorySelection) error {
+	if !cmd.Retiring && !cmd.Fresh {
+		return nil
+	}
+	if err := cmd.Authority(); err != nil {
+		return err
+	}
+	reader := cmd.Recorded
+	if cmd.Fresh || cmd.StoreMode == port.StoreCreate {
+		reader = cmd.Empty
+	}
+	if err := reader(); err != nil {
+		return err
+	}
+	return cmd.Archive()
+}
+
 func NewHistoryReader(origin *HistoryOrigin, deps HistoryDependencies) (*HistoryReader, error) {
 	if origin == nil || origin.owner == nil || origin.owner.guard == nil || origin.anchor.HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > port.MaxResultRecordBytes {
 		return nil, Invalid

@@ -2,11 +2,13 @@ package boot
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
@@ -14,24 +16,44 @@ import (
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/app/services/modelselection"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
+	"github.com/legrch/farol/modules/chat/app/services/start"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
+	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
+	chatintent "github.com/legrch/farol/modules/chat/infra/intent"
+	"github.com/legrch/farol/modules/chat/infra/modelruntime"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	inspectionpeer "github.com/legrch/farol/modules/chat/infra/peer/inspection"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/modules/chat/infra/responses"
 	"github.com/legrch/farol/modules/chat/infra/results"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
 	computerinspection "github.com/legrch/farol/modules/computer/app/services/inspection"
+	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
+	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	inspectionct "github.com/legrch/farol/modules/computer/contracts/inspection"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
+	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
+	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
+	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -56,7 +78,7 @@ func chatRecovery() recoverycommand.Dependencies {
 // codes.
 func chatInspection() inspectioncommand.Dependencies {
 	rules := chatinspection.Rules{Valid: recoverynative.Profiles{}.Valid, ValidID: desktop.ValidID, BuildID: BuildID}
-	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Handoffs: recoverynative.TerminatedHandoffs{}, Stores: recoverynative.Stores{}, Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), Rules: rules, Now: time.Now, Invalid: profileFailure(ProfileInvalid), Unavailable: profileFailure(ProfileUnavailable)})
+	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Handoffs: recoverynative.TerminatedHandoffs{}, Stores: recoverynative.Stores{}, Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
 	return inspectioncommand.Dependencies{State: service.State, Terminated: service.Terminated, Record: service.Record, Admissible: rules.Terminated, BuildID: BuildID, Now: time.Now}
 }
 
@@ -66,9 +88,17 @@ func chatPreservation() *preservation.Service {
 	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.PreservedJournals{}, Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: emptyrecovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
 }
 
-// composeSession builds the one close of this fresh session.
+// composeSession builds the one close of this fresh session. Only a fresh
+// session serves it, so another start never reaches its absent claim.
 func (r *NativeRuntime) composeSession() {
 	r.session = chatsession.New(chatsession.Dependencies{Gate: new(sync.Mutex), Claim: r.fresh, Drain: r.drainSession})
+}
+
+// drainSession is the retirement sequence for a fresh session, which publishes
+// no receipt of its retirement.
+func (r *NativeRuntime) drainSession(ctx context.Context) error {
+	_, err := r.freezeForRetirement(ctx)
+	return err
 }
 
 // composeRetirement builds the one retirement of this backend generation.
@@ -80,11 +110,31 @@ func (r *NativeRuntime) composeRetirement(owner *chathandoff.Service, binding ch
 	r.retirement = chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Owner: owner, Binding: binding, Freeze: r.freezeForRetirement, Release: r.closeCodexRead})
 }
 
+func (r *NativeRuntime) retirementMethods() map[string]desktop.Method {
+	return retirementdesktop.Methods(r.retirement)
+}
+
+func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
+	return sessiondesktop.Methods(r.session, r.historicalProcessUnknown)
+}
+
+// composeJournal opens this start's journal the one way Chat selects for it.
+func (r *NativeRuntime) composeJournal(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string, chat profile.Root) error {
+	root := chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+	limits := chatrepo.Limits{Bytes: 1048576, Records: 4096}
+	return chathandoff.OpenJournal(ctx, chathandoff.JournalCommand{Fresh: r.fresh != nil, HostLifetimeID: launch.HostLifetimeID,
+		Strict: func(ctx context.Context) (err error) {
+			r.journal, err = chatrepo.New(ctx, root, limits)
+			return err
+		},
+		Handoff: func(ctx context.Context) error { return r.composeHandoff(ctx, launch, generation, chat, root, limits) }})
+}
+
 // composeHandoff builds this backend's handoff owner and its retirement, then
 // opens the journal through the owner's rule and keeps the history origin of a
 // consumed predecessor. The repository is kept from its construction, so a
 // later failure still closes it.
-func (r *NativeRuntime) composeHandoff(ctx context.Context, launch NativeLaunch, generation string, chat NativeRoot, root chatrepo.Root, limits chatrepo.Limits) error {
+func (r *NativeRuntime) composeHandoff(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string, chat profile.Root, root chatrepo.Root, limits chatrepo.Limits) error {
 	roots := handoffrepo.RootsOf(launch.Profile, chat)
 	var err error
 	r.handoffRepo, err = handoffrepo.New(ctx, roots)
@@ -109,13 +159,13 @@ func (r *NativeRuntime) composeHandoff(ctx context.Context, launch NativeLaunch,
 // composeChat builds the browser exchange, result store, lifecycle service and
 // conversation ingress, in the order NewNativeRuntime always built them. The
 // caller owns the journal, the scope, the peer identity and the store mode.
-func (r *NativeRuntime) composeChat(ctx, lifetime context.Context, launch NativeLaunch, chat NativeRoot, scope chatport.JournalScope, peer wire.Context, resultsMode string) error {
+func (r *NativeRuntime) composeChat(ctx, lifetime context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], chat profile.Root, scope chatport.JournalScope, peer wire.Context, resultsMode string) error {
 	var err error
 	r.browser, err = browserdesktop.New(lifetime, peer)
 	if err != nil {
 		return err
 	}
-	physical, err := browser.New(lifetime, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, r.browser, browserClock{})
+	physical, err := browser.New(lifetime, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, r.browser, systemclock.System{})
 	if err != nil {
 		return err
 	}
@@ -131,39 +181,108 @@ func (r *NativeRuntime) composeChat(ctx, lifetime context.Context, launch Native
 	return err
 }
 
-// composeHistoryAuthority builds the reader authority that every historical
-// Chat read and the retired archive share.
-func (r *NativeRuntime) composeHistoryAuthority(lifetime context.Context, launch NativeLaunch, scope chatport.JournalScope, qualified *QualifiedProfile) error {
-	var err error
-	r.historyAuthority, err = chathistory.New(lifetime, chatport.HistoryReadScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: launch.OwnerID}, gate.New(), func() error {
-		_, _, err := qualified.Roots()
-		return err
+// composeHistory builds the reader authority that every historical Chat read
+// and the retired archive share, the reader Chat selects for this start and the
+// archive over the profile root.
+func (r *NativeRuntime) composeHistory(lifetime context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], scope chatport.JournalScope, chat profile.Root) error {
+	return chathandoff.ComposeHistory(chathandoff.HistorySelection{
+		Retiring: r.retirement != nil, Fresh: r.fresh != nil, StoreMode: chatport.StoreMode(launch.StoreMode),
+		Authority: func() (err error) {
+			r.historyAuthority, err = chathistory.New(lifetime, chatport.HistoryReadScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: launch.OwnerID}, gate.New(), func() error {
+				_, _, err := r.profile.Roots()
+				return err
+			})
+			return err
+		},
+		Empty: func() (err error) {
+			r.history, err = chathandoff.NewEmptyHistoryReader(scope, r.historyAuthority)
+			return err
+		},
+		Recorded: func() (err error) {
+			r.history, err = chathandoff.NewHistoryReader(r.historyOrigin, chathandoff.HistoryDependencies{Authority: r.historyAuthority, Results: r.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit})
+			return err
+		},
+		Archive: func() (err error) {
+			r.retiredArchive, err = chatarchive.New(scope, chatarchive.Dependencies{Authority: r.historyAuthority, Store: results.NewRetiredArchive(results.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}})})
+			return err
+		},
 	})
+}
+
+// ChatIngress is the desktop surface of one Chat owner: the conversation
+// adapter, which owns the handle registry, and the caller-tool ingress over it.
+type ChatIngress struct {
+	*turndesktop.Ingress
+	caller *turndesktop.Caller
+}
+
+func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
+	starts := start.New(start.Dependencies{
+		Resolver: modelselection.Resolver{Digests: intent.SHA256{}},
+		Owners:   accountapproval.Owners{Gate: func() chatport.Gate { return gate.New() }},
+		Models:   modelruntime.Browser{},
+		NewID:    desktop.NewID,
+	})
+	conversations, err := turndesktop.New(turndesktop.Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Clock: systemclock.System{}})
+	if err != nil {
+		return nil, err
+	}
+	return &ChatIngress{Ingress: conversations, caller: turndesktop.NewCaller(conversations, responses.Encode)}, nil
+}
+
+// Methods adds the caller-tool methods to the conversation methods.
+func (s *ChatIngress) Methods() map[string]desktop.Method {
+	methods := s.caller.Methods()
+	maps.Copy(methods, s.Ingress.Methods())
+	return methods
+}
+
+func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
+	return intentpeer.New(facade, retain, func() conversation.AccountGate { return gate.New() })
+}
+
+// shareChat installs the one Chat facade and turn registry the read intents
+// promote into, before the first admission.
+func (s *ComputerIngress) shareChat(chat *ChatIngress) error {
+	_, err := s.intents.Share(context.Background(), intentsvc.ShareCommand{Chat: intentChat(chat.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+		h := chat.Retain(id, binding, live, beforeSend)
+		return h.ID, h.Binding
+	})})
 	return err
 }
 
-// composeEmptyHistory is the reader of a profile that has no earlier session.
-func (r *NativeRuntime) composeEmptyHistory(scope chatport.JournalScope) error {
-	var err error
-	r.history, err = chathandoff.NewEmptyHistoryReader(scope, r.historyAuthority)
-	return err
+func intentCatalogue(policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (computerport.IntentCatalogue, error) {
+	return intentpeer.Catalogue(conversation.NewModelCatalogues(chatintent.SHA256{}).Read(turndesktop.ModelPolicy(policy, profiles)))
 }
 
-// composeRecordedHistory reads the sessions the retirement owner recorded.
-func (r *NativeRuntime) composeRecordedHistory() error {
-	var err error
-	r.history, err = chathandoff.NewHistoryReader(r.historyOrigin, chathandoff.HistoryDependencies{Authority: r.historyAuthority, Results: r.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit})
-	return err
+// NewChatComputerIngress serves the one existing Chat/Computer join to the Chat
+// host. The join owns neither an executor nor a queue.
+func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*relaydesktop.Adapter, error) {
+	return newChatComputerIngress(chat, computer, computerport.RelayMutations{})
 }
 
-// composeRetiredArchive reads retired conversations from the profile root.
-func (r *NativeRuntime) composeRetiredArchive(launch NativeLaunch, scope chatport.JournalScope, chat NativeRoot) error {
-	var err error
-	r.retiredArchive, err = chatarchive.New(scope, chatarchive.Dependencies{Authority: r.historyAuthority, Store: results.NewRetiredArchive(results.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}})})
-	return err
+// newChatComputerIngress builds the relay over the Chat turn registry and
+// serves it to the Chat host.
+func newChatComputerIngress(chat *ChatIngress, computer *ComputerIngress, mutations computerport.RelayMutations) (*relaydesktop.Adapter, error) {
+	if err := connectordesktop.Owned(chat != nil, computer != nil); err != nil {
+		return nil, err
+	}
+	host := relaydesktop.Host{Facade: chat.Facade() != nil, Peer: chat.Peer(), Owner: chat.Owner()}
+	if err := host.Serves(computer.peer, computer.ownerID); err != nil {
+		return nil, err
+	}
+	// Trusted composition shares the same facade before the first read admission.
+	// Promotion and subsequent Follow must retain the original facade identity.
+	if err := computer.shareChat(chat); err != nil {
+		return nil, err
+	}
+	turns := relaypeer.New(func(id string) (conversation.Binding, *conversation.Handle, error) {
+		h, err := chat.Get(id)
+		return h.Binding, h.Conversation, err
+	}, workspacect.StoreUnavailable)
+	owner, err := computer.relayOwner(turns, mutations)
+	if err != nil {
+		return nil, err
+	}
+	return relaydesktop.New(owner, chat.Peer()), nil
 }
-
-// Real time is read only in composition; the Chat application receives a port.
-type browserClock struct{}
-
-func (browserClock) NowMillis() uint64 { return uint64(time.Now().UnixMilli()) }

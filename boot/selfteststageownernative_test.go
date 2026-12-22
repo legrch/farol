@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -50,12 +51,12 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 	if err := unix.Lstat(root, &stat); err != nil {
 		t.Fatal(err)
 	}
-	q, err := QualifyProfile(ProfileBinding{ProfileID: "stage-test", Root: root, Device: uint64(stat.Dev), Inode: stat.Ino})
+	q, err := profile.Qualify(profile.Binding{ProfileID: "stage-test", Root: root, Device: uint64(stat.Dev), Inode: stat.Ino})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer q.Close()
-	o, err := stageinfra.New(q.retained())
+	o, err := stageinfra.New(q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,10 +95,10 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 			}
 			flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
 			if err != nil || flags&unix.FD_CLOEXEC == 0 {
-				return profileFailure(ProfileRefused)
+				return profile.Fail(profile.Refused)
 			}
 			if strconv.FormatUint(uint64(actual.Dev), 10) != selected.Device || strconv.FormatUint(actual.Ino, 10) != selected.Inode {
-				return profileFailure(ProfileRefused)
+				return profile.Fail(profile.Refused)
 			}
 			close(entered)
 			<-release
@@ -175,7 +176,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 	if err := o.Run(context.Background(), func(context.Context, int, port.Root) error { called = true; return nil }); err == nil || called {
 		t.Fatal("closed owner admitted attempt")
 	}
-	cancelOwner, err := stageinfra.New(q.retained())
+	cancelOwner, err := stageinfra.New(q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +213,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancelLedger.waitSelfTestStage()
-	replayOwner, err := stageinfra.New(q.retained())
+	replayOwner, err := stageinfra.New(q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,11 +262,11 @@ func TestNativeRuntimeCloseJoinsStageFinalization(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "computer", "mutations"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	q, err := QualifyProfile(ProfileBinding{ProfileID: "stage-runtime", Root: root, Device: uint64(st.Dev), Inode: st.Ino})
+	q, err := profile.Qualify(profile.Binding{ProfileID: "stage-runtime", Root: root, Device: uint64(st.Dev), Inode: st.Ino})
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := stageinfra.New(q.retained())
+	owner, err := stageinfra.New(q)
 	if err != nil {
 		t.Fatal(err)
 	}

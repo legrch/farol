@@ -8,6 +8,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
@@ -17,11 +23,6 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
-	"io"
-	"reflect"
-	"strings"
-	"testing"
-	"time"
 )
 
 func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *ComputerIngress) *taskWireTestPeer {

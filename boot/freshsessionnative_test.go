@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -457,7 +458,7 @@ func TestFreshAdmissionRejectsNonWireGenerationBeforeClaim(t *testing.T) {
 		launch, _, _ := recoveryNativeFixture(t)
 		launch.StartupMode = "fresh"
 		r, err := NewNativeRuntime(context.Background(), launch, generation)
-		if r != nil || err == nil || err.Error() != profileFailure(ProfileInvalid).Error() {
+		if r != nil || err == nil || err.Error() != profile.Fail(profile.Invalid).Error() {
 			if r != nil {
 				_ = r.Close()
 			}

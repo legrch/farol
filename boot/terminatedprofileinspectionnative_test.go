@@ -24,6 +24,7 @@ import (
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -84,7 +85,7 @@ func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool)
 	if err := unix.Lstat(root, &identity); err != nil {
 		t.Fatal(err)
 	}
-	launch := NativeLaunch{Profile: ProfileBinding{ProfileID: freshEmptyRecoveryFixtureUUID(t), Root: root, Device: uint64(identity.Dev), Inode: identity.Ino}, OwnerID: "owner", ComputerID: freshEmptyRecoveryFixtureUUID(t), Home: root, StoreMode: "create", SettingsMutations: true}
+	launch := NativeLaunch{Profile: profile.Binding{ProfileID: freshEmptyRecoveryFixtureUUID(t), Root: root, Device: uint64(identity.Dev), Inode: identity.Ino}, OwnerID: "owner", ComputerID: freshEmptyRecoveryFixtureUUID(t), Home: root, StoreMode: "create", SettingsMutations: true}
 	cycles := 1
 	if ancestor {
 		cycles = 2
@@ -122,7 +123,7 @@ func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool)
 		}
 		launch.StoreMode, launch.PreviousHostDrainConfirmed = "open", true // Explicit fixture; not process proof.
 	}
-	qualified, err := QualifyProfile(launch.Profile)
+	qualified, err := profile.Qualify(launch.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +275,7 @@ func TestNativeTerminatedProfileInspectionOriginalOwnersAndExactClaims(t *testin
 				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, accessrepo.Binding(v.Access.Binding), in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
 					t.Fatal("visitor lost access lock")
 				}
-				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: ProfileBinding(in.Profile)}, NativeRoot(v.Chat)), v.Scope); err == nil {
+				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: profile.Binding(in.Profile)}, profile.Root(v.Chat)), v.Scope); err == nil {
 					lease.Close()
 					t.Fatal("visitor lost handoff claim")
 				}

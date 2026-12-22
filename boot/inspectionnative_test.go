@@ -19,6 +19,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -116,7 +117,7 @@ func (inspectionBufferCloser) Close() error { return nil }
 
 // Seam characterization for inspect-native-state over a disposable closed
 // profile (real journals and locks; no app, child or provider).
-func seamNativeStateFixture(t *testing.T) ProfileBinding {
+func seamNativeStateFixture(t *testing.T) profile.Binding {
 	t.Helper()
 	if !*ingressNative {
 		t.Skip("Requires exclusive native lane and -ingress-native")
@@ -166,7 +167,7 @@ func seamNativeStateFixture(t *testing.T) ProfileBinding {
 	if err := mutations.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return ProfileBinding{ProfileID: "inspection-profile", Root: root, Device: uint64(p.Dev), Inode: p.Ino}
+	return profile.Binding{ProfileID: "inspection-profile", Root: root, Device: uint64(p.Dev), Inode: p.Ino}
 }
 
 func TestNativeSeamNativeStateOutputBytes(t *testing.T) {

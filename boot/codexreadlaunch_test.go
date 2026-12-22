@@ -8,6 +8,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 )
 
 func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
@@ -33,13 +35,13 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			flags := flag.NewFlagSet("controlled-launch", flag.ContinueOnError)
-			var host, temp codexReadLaunchFlag
+			var host, temp delegation.LaunchFlag
 			flags.Var(&host, "codex-read-host", "")
 			flags.Var(&temp, "codex-read-temp", "")
 			if err := flags.Parse(test.args); err != nil {
 				t.Fatal(err)
 			}
-			selected, err := decodeCodexReadLaunch(host, temp, test.native)
+			selected, err := delegation.DecodeReadLaunch(host, temp, test.native)
 			if (err == nil) != test.valid {
 				t.Fatal(selected, err)
 			}

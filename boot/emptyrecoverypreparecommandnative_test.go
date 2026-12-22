@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,8 +18,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Synchronous pipe-shaped host fixture: production command, actual native
@@ -312,20 +314,20 @@ func (h *emptyRecoveryScriptedHost) Write(b []byte) (int, error) {
 	return h.out.Write(b)
 }
 
-func emptyRecoveryPreparationArgs(profile ProfileBinding) []string {
+func emptyRecoveryPreparationArgs(profile profile.Binding) []string {
 	return []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
 }
 
 // emptyRecoveryFrame is the selection as the host sends it: no Profile, one line.
-func emptyRecoveryFrame(t *testing.T, in emptyRecoveryInspectionInput) (ProfileBinding, []byte) {
+func emptyRecoveryFrame(t *testing.T, in emptyRecoveryInspectionInput) (profile.Binding, []byte) {
 	t.Helper()
-	profile := in.Profile
+	hosted := in.Profile
 	in.Profile = emptyRecoveryProfile{}
 	raw, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ProfileBinding(profile), append(raw, '\n')
+	return profile.Binding(hosted), append(raw, '\n')
 }
 
 func exactEmptyRecoveryACK(p chatport.HandoffPublication) []byte {
@@ -338,7 +340,7 @@ func exactEmptyRecoveryACK(p chatport.HandoffPublication) []byte {
 // transition (step 1, ORIGIN_CAPTURED, attempt and commit) and the fence
 // marker: no second attempt or commit, so HOST_ACKNOWLEDGED was never
 // persisted, and the store refuses to open as unknown.
-func requireOnlyCapturedAndFenced(t *testing.T, profile ProfileBinding) {
+func requireOnlyCapturedAndFenced(t *testing.T, profile profile.Binding) {
 	t.Helper()
 	chat := filepath.Join(profile.Root, "chat")
 	entries, err := os.ReadDir(chat)
@@ -378,9 +380,9 @@ func malformedReceiptACK(t *testing.T, p chatport.HandoffPublication, variant st
 // The durable head of the new Chat after the command released every claim. A
 // host ACK that was not delivered leaves the new handoff store fenced: it
 // cannot be reopened as delivered (or at all), only preserved for the host.
-func emptyRecoveryNewHead(t *testing.T, profile ProfileBinding) (*chatport.HandoffHead, error) {
+func emptyRecoveryNewHead(t *testing.T, hosted profile.Binding) (*chatport.HandoffHead, error) {
 	t.Helper()
-	q, err := QualifyProfile(profile)
+	q, err := profile.Qualify(hosted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +391,7 @@ func emptyRecoveryNewHead(t *testing.T, profile ProfileBinding) (*chatport.Hando
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := handoffrepo.New(context.Background(), handoffRoots(NativeLaunch{Profile: profile}, chat))
+	repo, err := handoffrepo.New(context.Background(), handoffRoots(NativeLaunch{Profile: hosted}, chat))
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +405,7 @@ func emptyRecoveryNewHead(t *testing.T, profile ProfileBinding) (*chatport.Hando
 
 // emptyRecoveryFenced requires the fenced new store, and returns the one
 // publication line the command wrote, checked against the selection.
-func emptyRecoveryFenced(t *testing.T, profile ProfileBinding, in emptyRecoveryInspectionInput, stdout []byte) chatport.HandoffPublication {
+func emptyRecoveryFenced(t *testing.T, profile profile.Binding, in emptyRecoveryInspectionInput, stdout []byte) chatport.HandoffPublication {
 	t.Helper()
 	if head, err := emptyRecoveryNewHead(t, profile); err == nil || err.Error() != "CHAT_HANDOFF_STORE_UNKNOWN" {
 		t.Fatalf("undelivered ACK left an open store: %v, %v", head, err)

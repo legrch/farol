@@ -12,6 +12,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Real built original child and frozen TS comparison failure -> current
@@ -54,13 +56,13 @@ func TestNativeKnownEmptyRecoveryHostWithBuiltCores(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			profile := in.Profile
+			hosted := in.Profile
 			in.Profile = emptyRecoveryProfile{}
 			fixture := struct {
 				Input                                         emptyRecoveryInspectionInput
-				Profile                                       ProfileBinding
+				Profile                                       profile.Binding
 				ExpectedRunSha256, ExpectedConfigSha256, Case string
-			}{in, ProfileBinding(profile), hex.EncodeToString(sumFixture(run)), hex.EncodeToString(sumFixture(config)), scenario}
+			}{in, profile.Binding(hosted), hex.EncodeToString(sumFixture(run)), hex.EncodeToString(sumFixture(config)), scenario}
 			raw, err := json.Marshal(fixture)
 			if err != nil {
 				t.Fatal(err)
@@ -89,7 +91,7 @@ func TestNativeKnownEmptyRecoveryHostWithBuiltCores(t *testing.T) {
 				if scenario == "archive-late" {
 					expected = "late_archive_change_refused"
 				}
-				if result.Phase != expected || refusePendingEmptyRecovery(profile) == nil {
+				if result.Phase != expected || refusePendingEmptyRecovery(hosted) == nil {
 					t.Fatal(result.Phase, "corrupted archive cleared pending")
 				}
 				return
@@ -100,11 +102,11 @@ func TestNativeKnownEmptyRecoveryHostWithBuiltCores(t *testing.T) {
 				}
 				return
 			}
-			if result.Phase != "prepared_for_cold_start" || refusePendingEmptyRecovery(profile) != nil {
+			if result.Phase != "prepared_for_cold_start" || refusePendingEmptyRecovery(hosted) != nil {
 				t.Fatal("completion unavailable", result.Phase)
 			}
 			BuildID = manifest.BuildID
-			launch := NativeLaunch{Profile: ProfileBinding(profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-completion-host", ChildLaunchID: "qualified-completion-child", PreviousHostDrainConfirmed: true}
+			launch := NativeLaunch{Profile: profile.Binding(hosted), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: hosted.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "qualified-completion-host", ChildLaunchID: "qualified-completion-child", PreviousHostDrainConfirmed: true}
 			next, err := NewNativeRuntime(context.Background(), launch, "qualified-completion-cold-start")
 			if err != nil {
 				t.Fatal("current cold start refused real original recorder", err)

@@ -20,6 +20,7 @@ import (
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Test-only renames of the helpers that moved to their owners, so the
@@ -205,7 +206,7 @@ const zeroDigestJSON = `[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 // effect it reaches is the profile qualification, which refuses without
 // creating anything. Fixture limits: no profile, claim or native state exists.
 func emptyRecoveryAdmissible(root string) emptyRecoveryInspectionInput {
-	profile := ProfileBinding{ProfileID: "p1", Root: root, Device: 1, Inode: 2}
+	profile := profile.Binding{ProfileID: "p1", Root: root, Device: 1, Inode: 2}
 	current := chatport.HandoffBinding{ProfileID: "p1", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}}
 	return emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(profile), OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: chatport.JournalScope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 }
@@ -309,7 +310,7 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 	for _, row := range admitted {
 		t.Run("admitted-"+row.name, func(t *testing.T) {
 			err := inspectEmptyRecovery(context.Background(), row.in, func(emptyRecoveryInspection) error { t.Fatal("absent root reached the visitor"); return nil })
-			var failure *ProfileFailure
+			var failure *profile.Failure
 			if err == nil || errors.Is(err, emptyrecovery.Refused) || !errors.As(err, &failure) {
 				t.Fatalf("inspection = %v, want the profile qualification refusal", err)
 			}

@@ -3,9 +3,24 @@ package mutation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
+
+// FreshHistory is what a fresh start learns from retained processes before any
+// method is exposed: whether an earlier write may still be running. A start that
+// is not fresh inspects nothing. An unreadable history refuses the start.
+func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection SettledSelection) (bool, error) {
+	if !fresh {
+		return false, nil
+	}
+	unknown, err := r.InspectFreshProcesses(ctx, selection)
+	if err != nil {
+		return false, errors.Join(errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED"), err)
+	}
+	return unknown, nil
+}
 
 // Historical process uncertainty is an observation, never permission to replay
 // or proof of cleanup. Fresh startup holds the old core and MCP owner locks.

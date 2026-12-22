@@ -505,11 +505,16 @@ describe("preflight has no native/allocation capability", () => {
   });
   // The publication command: older candidates name it in the boot entry, newer
   // ones in the Release command adapter that boot registers.
-  async function writePublicationAdapter(root, adapter, entry) {
+  async function writePublicationAdapter(
+    root,
+    adapter,
+    entry,
+    name = "boot/application.go",
+  ) {
     const file = path.join(root, "modules/release/command/slot/slot.go");
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, adapter);
-    await fs.writeFile(path.join(root, "boot/application.go"), entry);
+    await fs.writeFile(path.join(root, name), entry);
   }
   const adapterSource = 'const Name = "publish-installed-slot-binding"';
   const wiredEntry = "slotcommand.New(dependencies),";
@@ -518,6 +523,28 @@ describe("preflight has no native/allocation capability", () => {
     await writePublicationAdapter(f.target.root, adapterSource, wiredEntry);
     const result = await preflightWithoutEffects(f.selection, f);
     expect(result.status).toBe("checked");
+  });
+  it("checks a target whose boot entry is boot.go", async () => {
+    const f = await pairFixture();
+    await writePublicationAdapter(
+      f.target.root,
+      adapterSource,
+      wiredEntry,
+      "boot/boot.go",
+    );
+    await fs.rm(path.join(f.target.root, "boot/application.go"));
+    const result = await preflightWithoutEffects(f.selection, f);
+    expect(result.status).toBe("checked");
+  });
+  it("reads boot.go, not a leftover application.go, when both exist", async () => {
+    const f = await pairFixture();
+    f.selection.mode = "--run-native";
+    await writePublicationAdapter(f.target.root, adapterSource, wiredEntry);
+    await fs.writeFile(path.join(f.target.root, "boot/boot.go"), "inert entry");
+    await expect(preflightWithoutEffects(f.selection, f)).rejects.toThrow(
+      "OWNER_BETA_HELPER_PROTOCOL_UNSUPPORTED",
+    );
+    expect(f.counts.allocation).toBe(0);
   });
   it.each([
     ["an adapter that boot does not register", adapterSource, "inert entry"],

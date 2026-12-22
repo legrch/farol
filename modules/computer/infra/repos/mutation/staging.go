@@ -1,11 +1,20 @@
 package mutation
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
+
+// StagingBaseline reports whether retained history lets the optional self-test
+// stage. It is captured under the original writer before any method is exposed;
+// a failed inspection withholds only that self-test.
+func (r *Repository) StagingBaseline(ctx context.Context, selection SettledSelection) bool {
+	eligible, err := r.InspectStagingProcesses(ctx, selection)
+	return err == nil && eligible
+}
 
 // qualifyStagingHistory is a denial-only observation over the already bounded
 // original inventory. It neither changes records nor grants new Shell authority.
