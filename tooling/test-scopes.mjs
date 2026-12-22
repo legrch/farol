@@ -519,7 +519,9 @@ async function executeScope(args, stopSignal) {
         else if (result.status === "BLOCKED") report.blocked++;
         else report.failed++;
         save();
-        if (result.status !== "PASS") break; // Never retry an issued suite.
+        // Never retry an issued suite. A cloud shard runs the rest, so that one
+        // run names everything that is red.
+        if (stopsScope(result.status, only !== undefined)) break;
       }
       if (selectionDigest(discoverTests()) !== before)
         report.scopeErrors.push("TEST_SELECTION_CHANGED_DURING_RUN");
@@ -545,6 +547,10 @@ async function executeScope(args, stopSignal) {
     }) + "\n",
   );
   return report.status === "PASS" ? 0 : 1;
+}
+
+export function stopsScope(status, shard) {
+  return status !== "PASS" && !(shard && status === "FAIL");
 }
 
 export function scopeStatus(report) {

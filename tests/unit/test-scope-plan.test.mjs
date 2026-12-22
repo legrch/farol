@@ -21,6 +21,7 @@ import {
   goCounts,
   nodeCounts,
   scopeStatus,
+  stopsScope,
   installScopeSignals,
   selectionDigest,
 } from "../../tooling/test-scopes.mjs";
@@ -31,6 +32,17 @@ const selectedFiles = (plan) =>
   plan.suites.flatMap((suite) => suite.files ?? []);
 
 describe("source test scopes", () => {
+  it("runs the rest of a cloud shard after a red suite, never after a blocked one", () => {
+    expect(stopsScope("FAIL", false)).toBe(true);
+    expect(stopsScope("FAIL", true)).toBe(false);
+    expect(stopsScope("BLOCKED", true)).toBe(true);
+    expect(stopsScope("PASS", false)).toBe(false);
+  });
+  it("gives a test a path that starts nothing when Electron is not installed", () => {
+    const { ELECTRON_OVERRIDE_DIST_PATH: replaced } = mainVitestConfig.test.env;
+    const installed = fs.existsSync("node_modules/electron/path.txt");
+    expect(replaced).toBe(installed ? undefined : "/electron-is-not-installed");
+  });
   it.each([
     "tests/tooling/owner-preview.test.mjs",
     "tests/tooling/owner-preview-artifact.test.mjs",
