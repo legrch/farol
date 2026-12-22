@@ -16,9 +16,10 @@ The updater policy and controller are not cut over. The active updater remains
 the TypeScript `app/installed.ts` and `update/runtime.ts`, which
 decide when to check, download, apply, recover or roll back and then start the
 selected Go helper. The Go [state machine](#updater-state-machine) in
-`domain/update` and its owner, [the updater service](#updater-service), have no
-production caller. Package, installation and release acceptance of the helper
-switch are still open.
+`domain/update` and its owner, [the updater service](#updater-service), are
+served to the desktop as [`release.update.*` methods](#desktop-methods), which
+the desktop app does not call yet. Package, installation and release acceptance
+of the helper switch are still open.
 
 The module began as additive preparation from accepted base
 `1eb30bd23df22c9581d277280f8e0699612786b5`, without changes to the installed
@@ -45,7 +46,7 @@ policy needs its own runtime wiring, build closure and fresh source acceptance.
 `domain/update` owns the pure updater rules and `app/services/update` owns one
 lifetime of them. The application performs no native execution, filesystem,
 networking or ambient timing. A clock and a timer are injected. The service has
-no background discovery/restart loop and exports no transport method.
+no background discovery/restart loop; `desktop/update` is its only transport.
 
 `domain/recovery.go` classifies exact measured physical pairs and process evidence.
 It does not mutate directories, clear journals, replay apply, or issue launch.
@@ -165,6 +166,60 @@ effect of its chain left something that only this one was to finish:
 The codes are existing ones. The rules decide what follows: for example a lost
 publication of a confirmed retention makes it unknown.
 
+## Desktop methods
+
+`desktop/update` is the service on the desktop protocol, one method for each of
+its methods: `release.update.` followed by `open` (initialize), `status`,
+`check`, `manual`, `scheduled`, `download`, `skip`, `later`, `prepare`,
+`restart`, `confirm`, `restore`, `acknowledge`, `automatic`, `onquit`, `quit`,
+`close`, `next`, `answer` and `progress`. Bodies and answers are the closed
+`ReleaseUpdate*` shapes of the protocol schema. Nothing about updates is written
+by Go.
+
+**Open.** `open` names the optional ports the desktop has and builds the one
+service of the core lifetime; nothing runs before it, and every other method is
+refused `update_not_open` (`next` instead waits for it until its deadline). It
+then initializes the service and answers the state once that ended. The same
+ports again answer the current state, with `initializing` set while it has not
+ended. Other ports are refused `update_ports_mismatch`.
+
+**Commands** name a `deadlineMillis` no further than fifteen seconds ahead,
+which bounds only the wait for the answer. A command still running then is
+unknown `update_command_pending` and goes on; `status` shows what happens.
+`automatic` and `onquit` answer the written preference, `quit` the receipt, the
+others nothing. `close` and `quit` are joined by asking again. A command that the
+service says failed is unknown `update_command_failed`, an unconfirmed close
+unknown `update_close_unconfirmed`, never a refusal. `open`, `next` and every
+command run beside the pipe reader; a backpressure refusal there ran nothing.
+Commands sent without awaiting the earlier answer may be applied in either
+order. `status`, `answer` and `progress` run on the reader in the order sent.
+
+**Effects.** `next` hands the oldest effect to one consumer, at most once, or
+nothing by its deadline. An effect with an identity is answered by `answer`,
+with that identity, its kind and the closed body of the kind; one without is a
+notification. An answer for an effect not taken or already answered, of another
+kind or of another shape is refused and changes nothing. A desktop answers
+`refused` with a code and `recovery` only for a failure it knows had no effect,
+and `lost` for anything else. No answer is expired: only the service abandons an
+effect. A code outside the closed list of
+[the adapter](../../../../modules/release/desktop/update/refusal.go) is taken as
+`lost`, whatever status carried it. The list is the codes of the ports in the
+[scenario table](../../../../tests/fixtures/release-updater-cases.json); the
+TypeScript ports give further codes, which the desktop driver has to settle
+before it takes over. `progress` of a download needs no consumer: the rules
+limit how often a value is published.
+
+**Lost channel.** When the pipe ends, or an effect was taken and its reply could
+not be delivered, the adapter calls `Lose` once. No further service is made in
+that core lifetime: `open` is then unavailable.
+
+**Close and retirement.** The core's close ends the channel first and then closes
+the service, within five seconds, before the runtime releases its owners. An
+abandoned write makes the core's close fail. Retirement's freeze takes no step
+for the updater: the desktop may still be answering the restart or the Quit that
+freezes the runtime, closing would issue an effect, and the service holds nothing
+a successor reads.
+
 ## Preserved lifecycle behavior
 
 - Recovery observes retained state; it never downloads or dispatches a helper.
@@ -226,7 +281,7 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 
 | Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update`; preserve status/check/later/restart/recover/rollback and Close cases. Core must carry the service's commands and effects through its accepted generated bridge before the TS controller leaves the active route.                                                                                                                                                                     |
+| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update`; preserve status/check/later/restart/recover/rollback and Close cases. The generated bridge carries the service's commands and effects; the desktop has to drive them before the TS controller leaves the active route.                                                                                                                                                               |
 | `apps/desktop/update/runtime.ts`                                    | Native journal/retention, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                                                                                                                                    |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
 | `src/modules/release/app/github-release.ts` + domain release policy | Discovery/eligibility/manifest compatibility remain pending. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                                                        |
