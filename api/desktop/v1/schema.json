@@ -115,7 +115,19 @@
     "computer.selftest.reserve": "effect",
     "computer.selftest.start": "effect",
     "computer.selftest.observe": "read",
-    "computer.selftest.history": "read"
+    "computer.selftest.history": "read",
+    "task.registry.open": "effect",
+    "task.registry.read": "read",
+    "task.registry.admit": "effect",
+    "task.registry.begin": "effect",
+    "task.registry.launch": "effect",
+    "task.registry.settle": "effect",
+    "task.registry.cancel": "effect",
+    "task.registry.cancelled": "effect",
+    "task.registry.observe": "effect",
+    "task.registry.edit": "effect",
+    "task.registry.close": "effect",
+    "task.registry.drain": "effect"
   },
   "definitions": {
     "Context": {
@@ -6482,6 +6494,281 @@
         "drained": {
           "type": "boolean"
         }
+      }
+    },
+    "TaskRegistryAgent": {
+      "type": "object",
+      "fields": {
+        "assignmentBindingSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "optional": true
+        },
+        "phase": {
+          "type": "string",
+          "values": [
+            "running",
+            "completed",
+            "cancelled",
+            "failed",
+            "outcome_unknown"
+          ]
+        },
+        "workspaceId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "parentDelivery": {
+          "type": "string",
+          "values": ["not_applicable", "pending", "acknowledged"]
+        },
+        "workspaceEnforcement": {
+          "type": "string",
+          "values": ["not_applicable", "verified"]
+        },
+        "resultAvailable": { "type": "boolean" },
+        "observation": {
+          "type": "string",
+          "values": ["current", "unavailable"],
+          "optional": true
+        }
+      }
+    },
+    "TaskRegistryContext": {
+      "type": "object",
+      "fields": {
+        "epoch": { "type": "decimal" },
+        "phase": {
+          "type": "string",
+          "values": [
+            "active",
+            "quiescing",
+            "checkpoint_requested",
+            "validated",
+            "durably_stored",
+            "handoff_offered",
+            "host_context_confirmed",
+            "old_epoch_retired",
+            "blocked",
+            "outcome_unknown"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "values": ["retained_agent", "canonical_history"],
+          "optional": true
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        }
+      }
+    },
+    "TaskRegistryTask": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "sessionId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "label": { "type": "string", "minBytes": 1, "maxBytes": 320 },
+        "requestedModel": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 480,
+          "optional": true
+        },
+        "observedModel": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 480,
+          "optional": true
+        },
+        "requestedMode": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 480,
+          "optional": true
+        },
+        "observedMode": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 480,
+          "optional": true
+        },
+        "hasComputer": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "lifecycle": {
+          "type": "string",
+          "values": [
+            "idle",
+            "running",
+            "cancelled",
+            "completed",
+            "failed",
+            "outcome_unknown"
+          ]
+        },
+        "turnInFlight": { "type": "boolean" },
+        "agent": { "type": "TaskRegistryAgent", "optional": true },
+        "context": { "type": "TaskRegistryContext", "optional": true },
+        "conversationUrl": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 8192,
+          "optional": true
+        }
+      }
+    },
+    "TaskRegistryState": {
+      "type": "object",
+      "fields": {
+        "revision": { "type": "decimal" },
+        "tasks": { "type": "TaskRegistryTask[]", "maxItems": 5 }
+      }
+    },
+    "TaskRegistryChange": {
+      "type": "object",
+      "fields": {
+        "revision": { "type": "decimal" },
+        "task": {
+          "type": "TaskRegistryTask",
+          "optional": true,
+          "description": "The changed task. Absent once it is closed."
+        }
+      }
+    },
+    "TaskRegistryAdmit": {
+      "type": "object",
+      "fields": {
+        "origin": { "type": "string", "values": ["owner", "thread"] },
+        "threadId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 480,
+          "optional": true,
+          "description": "The host thread's identity: present for a thread, absent for the owner."
+        }
+      }
+    },
+    "TaskRegistryTurn": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "epoch": { "type": "decimal" }
+      }
+    },
+    "TaskRegistrySettle": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "epoch": { "type": "decimal" },
+        "result": {
+          "type": "string",
+          "values": ["completed", "outcome_unknown"]
+        }
+      }
+    },
+    "TaskRegistryTicket": {
+      "type": "object",
+      "fields": {
+        "revision": { "type": "decimal" },
+        "ticket": { "type": "id" }
+      }
+    },
+    "TaskRegistryCancelled": {
+      "type": "object",
+      "fields": {
+        "ticket": { "type": "id" },
+        "epoch": {
+          "type": "decimal",
+          "description": "The route's epoch after the page answered."
+        },
+        "result": {
+          "type": "string",
+          "values": ["cancelled", "outcome_unknown"]
+        }
+      }
+    },
+    "TaskRegistryConversation": {
+      "type": "object",
+      "fields": {
+        "url": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 16384,
+          "optional": true,
+          "description": "Absent clears it. The sender passes only an address its own URL parser accepted; the backend checks its looser rule again and does not stand in for that parser."
+        }
+      }
+    },
+    "TaskRegistryAgentReport": {
+      "type": "object",
+      "fields": {
+        "summary": {
+          "type": "TaskRegistryAgent",
+          "optional": true,
+          "description": "Absent clears it."
+        }
+      }
+    },
+    "TaskRegistryContextReport": {
+      "type": "object",
+      "fields": {
+        "summary": {
+          "type": "TaskRegistryContext",
+          "optional": true,
+          "description": "Absent clears it."
+        }
+      }
+    },
+    "TaskRegistryObserve": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "window": {
+          "type": "string",
+          "values": ["opened", "failed"],
+          "optional": true,
+          "description": "Exactly one of the facts after taskId is present."
+        },
+        "activity": {
+          "type": "string",
+          "values": ["idle", "running", "outcome_unknown"],
+          "optional": true
+        },
+        "conversation": {
+          "type": "TaskRegistryConversation",
+          "optional": true
+        },
+        "agentStart": { "type": "TaskRegistryAgent", "optional": true },
+        "agent": { "type": "TaskRegistryAgentReport", "optional": true },
+        "context": { "type": "TaskRegistryContextReport", "optional": true }
+      }
+    },
+    "TaskRegistryEdit": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "label": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 1024,
+          "optional": true,
+          "description": "Exactly one of label and pinned is present."
+        },
+        "pinned": { "type": "boolean", "optional": true }
+      }
+    },
+    "TaskRegistryClose": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 }
+      }
+    },
+    "TaskRegistryDrained": {
+      "type": "object",
+      "fields": {
+        "revision": { "type": "decimal" },
+        "running": { "type": "TaskRegistryTask[]", "maxItems": 5 }
       }
     }
   }
