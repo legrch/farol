@@ -94,7 +94,12 @@ export function createTaskPersist(ports: TaskPersistPorts) {
     if (closed || !store)
       return Promise.reject(new Error("LIVE_TASK_STATE_UNAVAILABLE"));
     const state = storedLiveTaskState();
-    const write = liveTaskPersistence().then(() => store.save(state));
+    const write = liveTaskPersistence().then(() => {
+      // Quit may have given up while this save was queued: it is not started.
+      // One already under way runs on, its outcome unknown to Quit.
+      if (closed) throw new Error("LIVE_TASK_STATE_UNAVAILABLE");
+      return store.save(state);
+    });
     setLiveTaskPersistence(
       write.then(
         () => void (unsaved = false),

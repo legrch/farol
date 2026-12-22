@@ -399,6 +399,42 @@ describe("task persist", () => {
     });
   });
 
+  describe("a save still queued when close gives up", () => {
+    it("is never started, while the one under way still ends", async () => {
+      const h = await build();
+      const commits: (() => void)[] = [];
+      h.state.store = new PrivateLiveTaskStore(
+        { root: h.root },
+        {
+          beforeCommit: () =>
+            new Promise<void>((resolve) => {
+              commits.push(resolve);
+            }),
+        },
+      );
+      h.registry.admit(task(1));
+      const underWay = h.subject.persist();
+      h.registry.admit(task(2));
+      const queued = expect(h.subject.persist()).rejects.toThrow(
+        "LIVE_TASK_STATE_UNAVAILABLE",
+      );
+      await vi.waitFor(() => expect(commits).toHaveLength(1));
+      await expect(h.subject.close(Date.now() + 30)).rejects.toThrow(
+        "LIVE_TASK_SAVE_UNCONFIRMED",
+      );
+      commits[0]!();
+      await underWay;
+      await queued;
+      await h.state.persistence;
+      expect(commits).toHaveLength(1);
+      const file = await fs.readFile(
+        path.join(h.root, "live-tasks.json"),
+        "utf8",
+      );
+      expect((JSON.parse(file) as { tasks: unknown[] }).tasks).toHaveLength(1);
+    });
+  });
+
   describe("markRunningDurable", () => {
     it("publishes the running mark and saves it", async () => {
       const h = await build({ withStore: true });
