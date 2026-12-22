@@ -496,6 +496,50 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 	}
 }
 
+// Pins a defect, not a wanted behaviour. A consumer whose caller or authority
+// left after the promotion reports the Send unconfirmed and hands out no handle,
+// but Chat is told nothing: the turn keeps its place in the queue. The refusing
+// authorization stands for that consumer's last check before Send.
+func TestReadIntentUnconfirmedPromotionStillTakesTheNextPreparation(t *testing.T) {
+	s, b, _, _ := conversationOwner(t)
+	ctx := context.Background()
+	h := admit(t, s, "1")
+	refused := errors.New("fixture authority withdrawn")
+	unconfirmed, err := s.PromoteConversationAuthorized(ctx, h, input("1"), func(context.Context, port.SendCurrent) error { return refused })
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := s.CreateConversation(ctx, input("2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The preparation that the second conversation asked for reserves the first
+	// and names it.
+	prepared, err := s.PrepareNext(ctx, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, err := s.PreparedOwner(ctx, *prepared)
+	if err != nil || named != h.fixed {
+		t.Fatal(named, err)
+	}
+	if view, err := s.queue.Snapshot(identity(waiting.handle.fixed)); err != nil || view.Phase != turn.Pending || view.Reserved {
+		t.Fatal(view, err)
+	}
+	// The last check still refuses, and the refused turn keeps its slot.
+	if err := unconfirmed.Send(ctx, 100); err != nil || len(b.sent) != 0 {
+		t.Fatal(err, b.sent)
+	}
+	view, err := s.queue.Snapshot(identity(h.fixed))
+	if err != nil || view.Result.Code != "SEND_NOT_SENT" || !view.Reserved || h.releasedRevision != 0 {
+		t.Fatal(view, err)
+	}
+	next, err := s.PrepareNext(ctx, 100)
+	if err != nil || next.Lease.Identity.OperationID != waiting.handle.fixed.OperationID || next.Lease.SlotOrdinal != prepared.Lease.SlotOrdinal+1 {
+		t.Fatal(next, err)
+	}
+}
+
 func TestReadIntentCreateUsesSnapshotBeforePromotionAtUnlock(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	g := &readIntentInterleaveGate{}
