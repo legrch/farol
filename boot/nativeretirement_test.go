@@ -1037,11 +1037,12 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 		if err := runtime.Close(); err != nil {
 			t.Fatal(err)
 		}
-		unused.Profile.Root = t.TempDir()
-		root, err := filepath.EvalSymlinks(unused.Profile.Root)
+		// Beside the fixture's own root, whose ancestors a profile accepts.
+		root, err := os.MkdirTemp(filepath.Dir(launch.Profile.Root), "retirement-unused-")
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { _ = os.RemoveAll(root) })
 		unused.Profile.Root, unused.Home = root, root
 		if err := os.Chmod(root, 0700); err != nil {
 			t.Fatal(err)

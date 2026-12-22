@@ -131,3 +131,16 @@ func TestRetirementAcknowledgesOnlyItsOwnPublication(t *testing.T) {
 		t.Fatal("ACK replay", out, err, m.calls)
 	}
 }
+
+func TestRetirementRefusesAnUnpublishableHandoffBeforeTheClaim(t *testing.T) {
+	m := &memoryStore{}
+	s, _ := New(m)
+	cells := &retirementCells{}
+	r := cells.retirement(t, s)
+	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: strings.Repeat("h", 121)}); out != nil || err != Invalid || cells.attempted || cells.freezes != 0 || m.calls != 0 {
+		t.Fatal("an oversized handoff cost the attempt", out, err, cells.attempted, cells.freezes)
+	}
+	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: strings.Repeat("h", 120)}); err != nil || out == nil || cells.freezes != 1 {
+		t.Fatal("longest handoff", out, err)
+	}
+}

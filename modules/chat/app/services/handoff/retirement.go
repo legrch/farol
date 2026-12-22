@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
 // RetirementDependencies are one backend's handoff owner and the parts of its
@@ -42,6 +43,11 @@ func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	defer d.Gate.Unlock()
 	if *d.Attempted {
 		return nil, Refused
+	}
+	// Capture's own rule, asked before the claim: a handoff it can never
+	// publish must not cost the one attempt.
+	if !opaque.Valid(cmd.HandoffID) {
+		return nil, Invalid
 	}
 	*d.Attempted = true
 	origin, err := d.Freeze(ctx)
