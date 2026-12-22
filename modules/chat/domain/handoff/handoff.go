@@ -1,6 +1,8 @@
 package handoff
 
 import (
+	"slices"
+
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
@@ -105,4 +107,31 @@ func CopyRecord(r Record) Record {
 		r.Consumption = &c
 	}
 	return r
+}
+
+// SameRecord compares complete values: every field, the optional steps by their
+// value, and an absent turn list apart from an empty one.
+func SameRecord(a, b Record) bool {
+	x, y := a.Receipt.Write, b.Receipt.Write
+	return a.Version == b.Version && a.Stage == b.Stage && a.Origin == b.Origin && a.Publication == b.Publication &&
+		a.Receipt.PublicationDigest == b.Receipt.PublicationDigest &&
+		x.Scope == y.Scope && x.Root == y.Root && x.PreviousRevision == y.PreviousRevision && x.Revision == y.Revision &&
+		(x.Turns == nil) == (y.Turns == nil) && slices.Equal(x.Turns, y.Turns) &&
+		sameValue(a.ACK, b.ACK) && sameTerminal(a.Terminal, b.Terminal) && sameValue(a.Consumption, b.Consumption)
+}
+
+func sameTerminal(a, b *Terminal) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	x, y := *a, *b
+	x.ExitCode, y.ExitCode = nil, nil
+	return x == y && sameValue(a.ExitCode, b.ExitCode)
+}
+
+func sameValue[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
