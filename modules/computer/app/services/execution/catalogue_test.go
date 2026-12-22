@@ -46,7 +46,7 @@ func TestEmptyCatalogueLeaseKeepsFixedBudgetAndNoCapabilities(t *testing.T) {
 	f.clock.advance(authority.OrdinaryExecutionLifetime)
 	refused(t, observe(lease), "AUTHORITY_EXPIRED")
 	for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write, authority.Shell, authority.NetworkUse} {
-		value, err := f.service.Admit(context.Background(), kind)
+		value, err := f.service.Admit(context.Background(), executionsvc.AdmitQuery{Kind: kind})
 		if value != nil {
 			t.Fatalf("granted %s", kind)
 		}

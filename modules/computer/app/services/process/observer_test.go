@@ -20,9 +20,9 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	p := Fixture{Owner: h.slot, Origin: connectorScopeDouble(), Service: h.owned.s,
 		Workspace: workspaceFixture(h.owned.s, h.owned.lease.execution), CollectionDone: make(chan struct{})}.Attempt()
 	h.l.records["operation"] = &recordDouble{attempt: p, pending: true}
-	// The engine's Start is entered and its reservation ACK is lost.
+	// The engine's Dispatch is entered and its reservation ACK is lost.
 	h.owned.r.err = errors.New("lost reservation ACK")
-	_, started := h.owned.s.Start(context.Background(), StartRequest{OperationID: "operation"})
+	_, started := h.owned.s.Dispatch(context.Background(), DispatchCommand{OperationID: "operation"})
 	if f := failureOf(t, started); f.Code != "PROCESS_RESERVATION_UNKNOWN" || !f.Unknown || h.owned.r.calls != 1 {
 		t.Fatal("start did not end uncertain", f)
 	}
@@ -33,7 +33,7 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	if r := h.l.records["operation"]; r.pending || r.settled || failureOf(t, r.failure).Code != "PROCESS_RESERVATION_UNKNOWN" {
 		t.Fatal("record was not finished with the uncertain start", r)
 	}
-	query := ReadQuery{Slot: h.slot, OperationID: "operation", Request: ReadRequest{Handle: "owned-child"}}
+	query := ReadQuery{Slot: h.slot, OperationID: "operation", Request: OutputCommand{Handle: "owned-child"}}
 	_, err := h.c.Read(context.Background(), query)
 	if f := failureOf(t, err); f.Code != "PROCESS_HANDLE_MISMATCH" || f.Unknown {
 		t.Fatal("read before settlement changed", f)
@@ -63,7 +63,7 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 	} {
 		h := newConnectorHarness(t)
 		tc.stage(h)
-		_, err := h.c.Read(context.Background(), ReadQuery{Slot: h.slot, OperationID: "operation", Request: ReadRequest{Handle: "h"}})
+		_, err := h.c.Read(context.Background(), ReadQuery{Slot: h.slot, OperationID: "operation", Request: OutputCommand{Handle: "h"}})
 		if f := failureOf(t, err); f.Code != tc.code || f.Unknown != tc.unknown {
 			t.Fatal(name, f)
 		}
@@ -95,7 +95,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	query := ColdQuery{Lease: leased.Lease, OperationID: "operation", Request: ReadRequest{Handle: "h"}}
+	query := ColdQuery{Lease: leased.Lease, OperationID: "operation", Request: OutputCommand{Handle: "h"}}
 	if _, err := h.c.Cold(context.Background(), query); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cold read without an observer")
 	}
@@ -126,7 +126,7 @@ func TestObservedMapsAnEmptyReadAsUnknown(t *testing.T) {
 	if _, err := observed(nil, nil); failureOf(t, err).Code != "PROCESS_OBSERVATION_UNKNOWN" {
 		t.Fatal("empty read")
 	}
-	out, err := observed(&ReadResponse{State: Running}, nil)
+	out, err := observed(&OutputResult{State: Running}, nil)
 	if err != nil || out.Response.State != Running {
 		t.Fatal("read result lost")
 	}

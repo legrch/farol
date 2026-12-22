@@ -82,7 +82,7 @@ func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *
 	selectWorkspace func(processsvc.Seal) (processsvc.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
-	return processct.ConnectorRead(observing.ProcessConnector().Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.ReadRequest(request)}))
+	return processct.ConnectorRead(observing.ProcessConnector().Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.OutputCommand(request)}))
 }
 
 func (s *computerConnector) retainProcessResult(ctx context.Context, operation string, original *settingsMutationOperation, capture func(context.Context) (*processsvc.TerminalResult, error)) (string, error) {
@@ -625,7 +625,7 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 // operation through the process service, as the self-test shell check
 // wires them.
 func (s *computerConnector) observeProcess(ctx context.Context, slot *connectordesktop.Slot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	return processct.ConnectorRead(s.ProcessConnector().Read(ctx, processsvc.ReadQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: processsvc.ReadRequest(request)}))
+	return processct.ConnectorRead(s.ProcessConnector().Read(ctx, processsvc.ReadQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: processsvc.OutputCommand(request)}))
 }
 
 func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectordesktop.Slot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {

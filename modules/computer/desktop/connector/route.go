@@ -124,7 +124,11 @@ func (r *Route) Admit(ctx context.Context, kind authority.Capability) (*executio
 			return nil, err
 		}
 	}
-	return r.Issuer.Admit(ctx, kind)
+	admitted, err := r.Issuer.Admit(ctx, execution.AdmitQuery{Kind: kind})
+	if err != nil {
+		return nil, err
+	}
+	return admitted.Lease, nil
 }
 
 // AdmitCatalogue joins the pre-admission step and admits one catalogue lease.

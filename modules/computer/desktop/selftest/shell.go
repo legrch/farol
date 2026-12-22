@@ -37,7 +37,7 @@ func (c Connector) NewShell(workspace, operation, call, cancelOperation string, 
 	process := c.Bridge.Shell(ShellConfig{Input: selftestsvc.ShellInput(kind, workspace), Cancellable: kind == selftestsvc.ShellCancel, Start: start(nil),
 		Confirm: func(ctx context.Context) error { return c.Confirm(ctx, execution) },
 		Read: func(ctx context.Context, request processct.ReadRequest) (*processct.ReadResponse, error) {
-			return processct.ConnectorRead(c.Processes().Read(ctx, processsvc.ReadQuery{Slot: c.Slot, OperationID: operation, Request: processsvc.ReadRequest(request)}))
+			return processct.ConnectorRead(c.Processes().Read(ctx, processsvc.ReadQuery{Slot: c.Slot, OperationID: operation, Request: processsvc.OutputCommand(request)}))
 		},
 		Cancel: func(ctx context.Context, handle string) (*processct.CancelResponse, error) {
 			return processct.ConnectorCancel(c.Processes().Cancel(ctx, processsvc.CancelCommand{Slot: c.Slot, CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))

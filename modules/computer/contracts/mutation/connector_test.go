@@ -187,7 +187,7 @@ func TestConnectorContractRetainsMemoryOnlyPublication(t *testing.T) {
 
 func TestConnectorContractResultCopiesIndependentDTOs(t *testing.T) {
 	before := strings.Repeat("b", 64)
-	source := &app.ConnectorResponse{
+	source := &app.ConnectorResult{
 		OperationID: "op", WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 7,
 		Origin: domain.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2, SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 3, Generation: 4, Operation: domain.EditKind},
 		Phase:  "completed", Publication: "durable",
@@ -224,7 +224,7 @@ func TestConnectorContractResultCopiesIndependentDTOs(t *testing.T) {
 	if response.Failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || source.Failure.Source != "native-workspace" {
 		t.Fatal("failure DTO aliases app")
 	}
-	if reflect.TypeOf(ConnectorOrigin{}) == reflect.TypeOf(domain.ConnectorOrigin{}) || reflect.TypeOf(ConnectorResponse{}) == reflect.TypeOf(app.ConnectorResponse{}) {
+	if reflect.TypeOf(ConnectorOrigin{}) == reflect.TypeOf(domain.ConnectorOrigin{}) || reflect.TypeOf(ConnectorResponse{}) == reflect.TypeOf(app.ConnectorResult{}) {
 		t.Fatal("contract DTO is an app/domain alias")
 	}
 }
@@ -246,7 +246,7 @@ func TestConnectorContractNilSelectionAndNilSuccessFailClosed(t *testing.T) {
 
 func TestConnectorContractFullUint64ConnectorGenerationMapping(t *testing.T) {
 	for _, generation := range []uint64{9007199254740993, ^uint64(0)} {
-		source := &app.ConnectorResponse{Origin: domain.ConnectorOrigin{ConnectorGeneration: generation}}
+		source := &app.ConnectorResult{Origin: domain.ConnectorOrigin{ConnectorGeneration: generation}}
 		response, err := connectorResult(source)
 		if err != nil || response == nil || response.Origin.ConnectorGeneration != generation {
 			t.Fatalf("connector generation %d lost precision: %#v %v", generation, response, err)

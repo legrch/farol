@@ -2,12 +2,12 @@ package process
 
 import "context"
 
-type CancelRequest struct{ Handle string }
-type CancelResponse struct{ Status CancelStatus }
+type StopCommand struct{ Handle string }
+type StopResult struct{ Status CancelStatus }
 
-// Cancel controls only the retained selected child. It does not renew expired
+// Stop controls only the retained selected child. It does not renew expired
 // admission, expose output, infer completion, or select a PID after reconnect.
-func (s *Service) Cancel(ctx context.Context, request CancelRequest) (*CancelResponse, error) {
+func (s *Service) Stop(ctx context.Context, request StopCommand) (*StopResult, error) {
 	if s == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -31,7 +31,7 @@ func (s *Service) Cancel(ctx context.Context, request CancelRequest) (*CancelRes
 		if saved == nil {
 			return nil, fail("PROCESS_CANCEL_PENDING", true)
 		}
-		return &CancelResponse{saved.Status}, nil
+		return &StopResult{saved.Status}, nil
 	}
 	if ctx.Err() != nil {
 		s.gate.Unlock()
@@ -51,12 +51,12 @@ func (s *Service) Cancel(ctx context.Context, request CancelRequest) (*CancelRes
 	}
 	saved := *receipt
 	// An already-terminal ACK must still be corroborated by a later exact Wait
-	// and group/cohort observation. Cancel itself never publishes terminal state.
+	// and group/cohort observation. Stop itself never publishes terminal state.
 	s.gate.Lock()
 	s.cancellation = &saved
 	if saved.Status == CancelUnknown {
 		s.uncertain = true
 	}
 	s.gate.Unlock()
-	return &CancelResponse{saved.Status}, nil
+	return &StopResult{saved.Status}, nil
 }

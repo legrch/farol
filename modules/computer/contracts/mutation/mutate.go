@@ -30,8 +30,8 @@ func Unsettled(err error) bool {
 }
 
 // AppConnectorRequest is the request in the operations' terms.
-func AppConnectorRequest(r ConnectorRequest) app.ConnectorRequest {
-	return app.ConnectorRequest{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}
+func AppConnectorRequest(r ConnectorRequest) app.ConnectorCommand {
+	return app.ConnectorCommand{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}
 }
 
 // AppConnectorObservation is the observation in the operations' terms.

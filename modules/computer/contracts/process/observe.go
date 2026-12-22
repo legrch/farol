@@ -10,7 +10,7 @@ import (
 // authority separately from the unchanged body DTO, using the SAME Contract.
 // It cannot Prepare, Start, Cancel, restore or look up another operation.
 type processReader interface {
-	Read(context.Context, processsvc.ReadRequest) (*processsvc.ReadResponse, error)
+	Read(context.Context, processsvc.OutputCommand) (*processsvc.OutputResult, error)
 }
 
 type Observer struct{ observer processReader }
@@ -29,7 +29,7 @@ func (c *Contract) Observer(current processsvc.ObservationAuthority, workspace p
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	observer, err := c.service.Observer(current, workspace)
+	observer, err := processsvc.NewObserver(c.service, current, workspace)
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -43,7 +43,7 @@ func (c *Contract) ConnectorObserver(current processsvc.ConnectorObservationAuth
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	observer, err := c.service.ConnectorObserver(current, workspace)
+	observer, err := processsvc.NewConnectorObserver(c.service, current, workspace)
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -54,6 +54,6 @@ func (o *Observer) Read(ctx context.Context, request ReadRequest) (*ReadResponse
 	if o == nil || o.observer == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := o.observer.Read(ctx, processsvc.ReadRequest{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
+	out, err := o.observer.Read(ctx, processsvc.OutputCommand{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
 	return readResponse(out, err)
 }

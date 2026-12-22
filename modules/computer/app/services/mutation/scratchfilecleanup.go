@@ -14,7 +14,7 @@ import (
 // return, and must join all possible writers before calling it. The journal,
 // native port and owner lease do not establish those facts. It never cleans an
 // unknown creation or executes an existing cleanup record.
-func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID string, inventory state.ScratchFileInventory, directory port.ScratchDirectoryCustody, file port.ScratchFileCustody, native port.ScratchFileCleanupWorkspace) (*ScratchCleanupResponse, error) {
+func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID string, inventory state.ScratchFileInventory, directory port.ScratchDirectoryCustody, file port.ScratchFileCustody, native port.ScratchFileCleanupWorkspace) (*ScratchCleanupResult, error) {
 	if s == nil || s.engine == nil || ctx == nil || ctx.Err() != nil || native == nil || directory == nil || file == nil || !inventory.Valid() || !state.Identifier(workspaceID, 120) {
 		return nil, invalid()
 	}
@@ -41,7 +41,7 @@ func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID strin
 	s.cleanupInventory = &inventory
 	s.engine.pending = true
 	s.engine.gate.Unlock()
-	finish := func(out *ScratchCleanupResponse, err error) (*ScratchCleanupResponse, error) {
+	finish := func(out *ScratchCleanupResult, err error) (*ScratchCleanupResult, error) {
 		s.engine.gate.Lock()
 		s.engine.pending = false
 		s.cleanupResult, s.cleanupError = copyCleanupResponse(out), err
@@ -124,8 +124,8 @@ func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID strin
 	return finish(fileCleanupResult(terminal, publication), nil)
 }
 
-func fileCleanupResult(record *state.ScratchFileCleanupState, publication string) *ScratchCleanupResponse {
-	out := &ScratchCleanupResponse{Phase: string(record.Phase()), Publication: publication}
+func fileCleanupResult(record *state.ScratchFileCleanupState, publication string) *ScratchCleanupResult {
+	out := &ScratchCleanupResult{Phase: string(record.Phase()), Publication: publication}
 	if f := record.Failure(); f != nil {
 		out.Failure = &Failure{Code: f.Code, Source: f.Source}
 	}

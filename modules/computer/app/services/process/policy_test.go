@@ -25,7 +25,7 @@ func TestCurrentProfileMismatchRefusesBeforeReservationAndDisclosures(t *testing
 	s, _, _, reservations, prepared := setup(t)
 	policy := &policyPrepared{prepared: prepared}
 	s.prepared = policy
-	if _, err := s.Start(context.Background(), StartRequest{"operation"}); err == nil || reservations.calls != 0 || prepared.calls != 0 || policy.checks != 1 {
+	if _, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); err == nil || reservations.calls != 0 || prepared.calls != 0 || policy.checks != 1 {
 		t.Fatal("profile mismatch reached reservation/spawn", err)
 	}
 	// A separately admitted CPU fixture uses the same pure binding before native
@@ -33,12 +33,12 @@ func TestCurrentProfileMismatchRefusesBeforeReservationAndDisclosures(t *testing
 	s, _, _, reservations, prepared = setup(t)
 	policy = &policyPrepared{prepared: prepared, matches: true}
 	s.prepared = policy
-	out, err := s.Start(context.Background(), StartRequest{"operation"})
+	out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"})
 	if err != nil || reservations.calls != 1 || prepared.calls != 1 {
 		t.Fatal("valid CPU profile correlation refused", err)
 	}
 	policy.matches = false
-	if _, err := s.Read(context.Background(), ReadRequest{Handle: out.Handle}); err == nil {
+	if _, err := s.Output(context.Background(), OutputCommand{Handle: out.Handle}); err == nil {
 		t.Fatal("changed profile disclosed output")
 	}
 }

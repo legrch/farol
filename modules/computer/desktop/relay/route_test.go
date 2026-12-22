@@ -87,7 +87,7 @@ func route(t *testing.T) Route {
 	}
 	return Route{Issuer: issuer, Clock: clock{}, Failure: func(err error) error { return errors.New("boundary: " + err.Error()) },
 		Contract: func(ctx context.Context, expected port.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
-			lease, err := issuer.Admit(ctx, kind)
+			lease, err := admitLease(ctx, issuer, kind)
 			if err != nil || lease.Binding() != expected {
 				return nil, errors.New("refused selection")
 			}
@@ -172,4 +172,13 @@ func TestRouteSelectRefusesWithoutOwnersOrTheTurnsLease(t *testing.T) {
 	unversioned := relayed()
 	unversioned.OperationID = strings.Repeat("o", 161)
 	refused(r, ctx, unversioned, requested, owners, "COMPUTER_INVALID_REQUEST")
+}
+
+// admitLease is one Admit of kind; a lease beside a refusal stays visible.
+func admitLease(ctx context.Context, s *execution.Service, kind authority.Capability) (*execution.Lease, error) {
+	out, err := s.Admit(ctx, execution.AdmitQuery{Kind: kind})
+	if out == nil {
+		return nil, err
+	}
+	return out.Lease, err
 }
