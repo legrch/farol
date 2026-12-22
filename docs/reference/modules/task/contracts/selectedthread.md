@@ -33,6 +33,16 @@ reads never settle unknown effects or replace lost transports. Root owns the
 original proxy lifetime and its exact cleanup. No native thread control follows
 from read selection or configured creation policies.
 
+## Owning lifecycle
+
+`app/services/selection` owns the one selected read: a single lazy opening,
+sticky failure, handler drain and one fixed two-second cleanup budget, with an
+unproved close reported as unknown. It reaches the profile, its scratch and the
+reader only through the passive `app/port` selection ports.
+`selectedthread.Contract` publishes it as a `Reader` and `Classify` names the
+public failure code. Boot constructs the service and adapts the retained
+`TaskProfile`; it holds no lifecycle policy.
+
 ## Result evidence and existing retention
 
 `Source=stored`, `Snapshot=non_atomic`, `Retained=false` describe a provider

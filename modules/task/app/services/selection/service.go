@@ -1,0 +1,58 @@
+// Package selection owns the lifecycle of the one explicitly selected provider
+// read: one lazy opening, a sticky failure, a handler drain and one bounded
+// cleanup whose unproved outcome stays unknown.
+package selection
+
+import (
+	"context"
+	"time"
+
+	"github.com/legrch/farol/modules/task/app/port"
+)
+
+const cleanupBudget = 2 * time.Second
+
+// Gate serializes one selected read. Production supplies a mutex.
+type Gate interface {
+	Lock()
+	Unlock()
+}
+
+// Dependencies are a Service's ports. AfterFunc and WithTimeout are the context
+// functions of those names, injected because this layer may not reach them.
+type Dependencies struct {
+	Scratch     port.SelectedDirectory
+	Profiles    port.SelectedProfiles
+	Gate        Gate
+	AfterFunc   func(context.Context, func()) (stop func() bool)
+	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+}
+
+// Service retains the original opening attempt, source, scratch and reader; no
+// failure replaces any of them.
+type Service struct {
+	gate         Gate
+	after        func(context.Context, func()) func() bool
+	timeout      func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	lifetime     context.Context
+	cancel       context.CancelFunc
+	scratch      port.SelectedDirectory
+	profiles     port.SelectedProfiles
+	source       port.SelectedSource
+	reader       port.SelectedReader
+	initDone     chan struct{}
+	initErr      error
+	unattempted  bool
+	handlers     int
+	drained      chan struct{}
+	closing      bool
+	closeDone    chan struct{}
+	closeContext context.Context
+	closeErr     error
+}
+
+// New is inert. Ending ctx cancels every read; only Close releases resources.
+func New(ctx context.Context, d Dependencies) *Service {
+	lifetime, cancel := context.WithCancel(ctx)
+	return &Service{gate: d.Gate, after: d.AfterFunc, timeout: d.WithTimeout, lifetime: lifetime, cancel: cancel, scratch: d.Scratch, profiles: d.Profiles, drained: make(chan struct{})}
+}
