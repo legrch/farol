@@ -43,6 +43,20 @@ func (s *Exchange) complete(reply wire.SettingsStoreReply) error {
 	return errExchange
 }
 
+// discard spends the delivered command an unreadable reply names and fences the
+// exchange, so that no later reply can settle it. It reports whether there was
+// such a command.
+func (s *Exchange) discard(id string) bool {
+	err := s.queue.Complete(id, func(exchange.Command) (json.RawMessage, error) {
+		return nil, errExchange
+	})
+	if errors.Is(err, exchange.ErrNotCurrent) {
+		return false
+	}
+	s.fence()
+	return true
+}
+
 func (s *Exchange) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"computer.settings.store.next": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
@@ -61,15 +75,19 @@ func (s *Exchange) Methods() map[string]desktop.Method {
 			return &desktop.Outcome{Status: "ok", Data: raw}, nil
 		}},
 		"computer.settings.store.reply": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if ctx.Err() != nil || r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("SettingsStoreReply", r.Body) != nil {
+			if ctx.Err() != nil || r.OperationID == "" {
 				return desktop.InvalidRequest()
 			}
+			refused := &desktop.Outcome{Status: "refused", Code: "settings_store_reply_refused"}
 			var body wire.SettingsStoreReply
-			if json.Unmarshal(r.Body, &body) != nil || r.OperationID != body.CommandId {
+			if ipc.ValidateJSON(r.Body) != nil || wire.Validate("SettingsStoreReply", r.Body) != nil || json.Unmarshal(r.Body, &body) != nil || r.OperationID != body.CommandId {
+				if s.discard(r.OperationID) {
+					return refused, nil
+				}
 				return desktop.InvalidRequest()
 			}
 			if s.complete(body) != nil {
-				return &desktop.Outcome{Status: "refused", Code: "settings_store_reply_refused"}, nil
+				return refused, nil
 			}
 			return &desktop.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 		}},

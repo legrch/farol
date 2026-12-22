@@ -28,15 +28,19 @@ func (b *Exchange) Methods() map[string]desktop.Method {
 			return &desktop.Outcome{Status: "ok", Data: raw}, nil
 		}},
 		"chat.browser.reply": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if r.OperationID == "" || ctx.Err() != nil || ipc.ValidateJSON(r.Body) != nil || wire.Validate("BrowserReply", r.Body) != nil {
+			if r.OperationID == "" || ctx.Err() != nil {
 				return desktop.InvalidRequest()
 			}
+			refused := &desktop.Outcome{Status: "refused", Code: "browser_reply_refused"}
 			var body wire.BrowserReply
-			if json.Unmarshal(r.Body, &body) != nil || r.OperationID != body.CommandId {
+			if ipc.ValidateJSON(r.Body) != nil || wire.Validate("BrowserReply", r.Body) != nil || json.Unmarshal(r.Body, &body) != nil || r.OperationID != body.CommandId {
+				if b.discard(r.OperationID) {
+					return refused, nil
+				}
 				return desktop.InvalidRequest()
 			}
 			if err := b.complete(body); err != nil {
-				return &desktop.Outcome{Status: "refused", Code: "browser_reply_refused"}, nil
+				return refused, nil
 			}
 			return &desktop.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 		}},
