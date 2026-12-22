@@ -32,9 +32,11 @@ import (
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	"github.com/legrch/farol/modules/task/app/services/registry"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
+	taskregistry "github.com/legrch/farol/modules/task/desktop/registry"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -76,6 +78,7 @@ type owners struct {
 	history                  *chathandoff.HistoryReader
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
+	liveTasks                *registry.Service
 }
 
 // NewNativeRuntime composes the native application of one checked launch over
@@ -204,6 +207,11 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		r.codexRead = tasks.codexRead()
 		r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
 	})
+	// wire: the owner of the live tasks. Nothing is opened until the host asks.
+	r.liveTasks, err = tasks.liveTasks(launch.State, r.buildID)
+	if err != nil {
+		return err
+	}
 	// verify: a fresh session still holds its claim.
 	return r.fresh.Reverify()
 }
@@ -354,7 +362,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
