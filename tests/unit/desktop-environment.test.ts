@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -297,28 +296,6 @@ describe("desktop environment identity", () => {
       );
     }
   });
-
-  it.each(["preview", "dev"] as const)(
-    "uses the %s visible name for macOS without changing storage identity",
-    (buildEnvironment) => {
-      const source = fs.readFileSync(
-        new URL("../../src/apps/desktop/main.ts", import.meta.url),
-        "utf8",
-      );
-      const assignment = /process\.title\s*=[^;]+;/u.exec(source)?.[0];
-      expect(assignment).toBeDefined();
-      const process = { title: "Electron" };
-      runInNewContext(assignment!, {
-        process,
-        buildEnvironment,
-        activeDesktopIdentity: desktopIdentity(buildEnvironment, appData),
-        productName: "Farol",
-      });
-      expect(process.title).toBe(
-        buildEnvironment === "dev" ? "Farol Dev" : "Farol",
-      );
-    },
-  );
 
   it("keeps explicitly isolated DEV identity separate from Preview and Legacy", () => {
     const dev = desktopIdentity("dev", appData);

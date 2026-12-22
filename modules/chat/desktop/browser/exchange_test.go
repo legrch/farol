@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -126,6 +127,61 @@ func TestBrowserExchangeCancellationAfterDeliveryDoesNotRequeue(t *testing.T) {
 	}
 	if len(b.queue.State().Waiting) != 0 {
 		t.Fatal("unknown send requeued")
+	}
+}
+
+// browserDeadline passes after a set number of reads while no timer fires. The
+// first read sits a little later, so a consumer that copies it as its own bound
+// still leaves this context the earlier of the two.
+type browserDeadline struct {
+	context.Context
+	at          time.Time
+	reads, left atomic.Int64
+}
+
+func (c *browserDeadline) Deadline() (time.Time, bool) {
+	if c.reads.Add(1) == 1 {
+		return c.at.Add(time.Millisecond), true
+	}
+	if c.left.Add(-1) < 0 {
+		return time.Unix(0, 0), true
+	}
+	return c.at, true
+}
+
+// A send reply that lands past its deadline, or whose decoding outlasts it, is
+// refused and the dispatched send stays unknown.
+func TestBrowserExchangeKeepsAnExpiredSendUnknown(t *testing.T) {
+	for name, reads := range map[string]int64{"before-decoding": 0, "while-decoding": 1} {
+		t.Run(name, func(t *testing.T) {
+			b, _, command := exchangeFixture(t)
+			base, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ctx := &browserDeadline{Context: base, at: time.Now().Add(5 * time.Second)}
+			ctx.left.Store(1 << 30)
+			done := beginBrowserCall(b, ctx, command)
+			call := nextBrowserCall(t, b)
+			var send wire.BrowserSend
+			if json.Unmarshal(call.Body, &send) != nil {
+				t.Fatal("bad command")
+			}
+			raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
+			reply := wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: raw}
+			ctx.left.Store(reads)
+			if b.complete(reply) == nil {
+				t.Fatal("expired reply accepted")
+			}
+			// An undecoded reply queues nothing, so only the caller's end wakes it.
+			if reads == 0 {
+				cancel()
+			}
+			if out := awaitBrowserCall(t, done); out.err == nil || out.reply != nil {
+				t.Fatal("expired send became known", out)
+			}
+			if b.complete(reply) == nil || len(b.queue.State().Waiting) != 0 {
+				t.Fatal("expired send answered or queued again")
+			}
+		})
 	}
 }
 

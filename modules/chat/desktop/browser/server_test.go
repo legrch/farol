@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,10 +62,84 @@ func TestBrowserExchangeMethods(t *testing.T) {
 	invalid(reply, live, "", string(encoded))
 	invalid(reply, live, "other", string(encoded))
 	invalid(reply, canceled, id, string(encoded))
-	invalid(reply, live, id, `{}`)
 	call(reply, live, id, string(encoded), "ok", "", `{}`)
 	if result := awaitBrowserCall(t, done); result.err != nil {
 		t.Fatal(result.err)
 	}
 	call(reply, live, id, string(encoded), "refused", "browser_reply_refused", "")
+}
+
+// A reply that names a delivered command but cannot be read as its answer
+// spends that command, so a "corrected" reply cannot turn the send into known.
+func TestBrowserUnreadableReplyConsumesTheCommandItNames(t *testing.T) {
+	for _, variant := range []string{"empty", "extra-field", "duplicate-key", "crossed-command", "broken-json"} {
+		t.Run(variant, func(t *testing.T) {
+			b, _, command := exchangeFixture(t)
+			reply := b.Methods()["chat.browser.reply"]
+			done := beginBrowserCall(b, context.Background(), command)
+			polled := nextBrowserCall(t, b)
+			var send wire.BrowserSend
+			if json.Unmarshal(polled.Body, &send) != nil {
+				t.Fatal("bad command")
+			}
+			raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
+			id := polled.CommandId
+			encoded, _ := json.Marshal(wire.BrowserReply{CommandId: id, Kind: "send", Body: raw})
+			corrected := string(encoded)
+			unusable := map[string]string{
+				"empty":           `{}`,
+				"extra-field":     strings.TrimSuffix(corrected, "}") + `,"extra":true}`,
+				"duplicate-key":   strings.TrimSuffix(corrected, "}") + `,"kind":"send"}`,
+				"crossed-command": strings.Replace(corrected, id, "00000000-0000-4000-8000-000000000009", 1),
+				"broken-json":     `{`,
+			}[variant]
+			for _, want := range []string{unusable, corrected} {
+				out, err := reply.Handle(context.Background(), desktop.Request{OperationID: id, Body: json.RawMessage(want)})
+				if err != nil || out.Status != "refused" || out.Code != "browser_reply_refused" {
+					t.Fatalf("outcome = %+v %v for %s", out, err, want)
+				}
+			}
+			if out := awaitBrowserCall(t, done); out.err == nil || out.reply != nil {
+				t.Fatal("send became known", out)
+			}
+		})
+	}
+}
+
+// Only the operation ID of a delivered command spends anything.
+func TestBrowserUnrelatedReplyConsumesNothing(t *testing.T) {
+	b, _, command := exchangeFixture(t)
+	reply := b.Methods()["chat.browser.reply"]
+	done := beginBrowserCall(b, context.Background(), command)
+	for len(b.queue.State().Waiting) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	queued := b.queue.State().Waiting[0].ID
+	invalid := func(operation, body string) {
+		t.Helper()
+		out, err := reply.Handle(context.Background(), desktop.Request{OperationID: operation, Body: json.RawMessage(body)})
+		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+			t.Fatalf("outcome = %+v %v", out, err)
+		}
+	}
+	// Not yet delivered: nothing can be answering it.
+	invalid(queued, `{}`)
+	polled := nextBrowserCall(t, b)
+	var send wire.BrowserSend
+	if json.Unmarshal(polled.Body, &send) != nil {
+		t.Fatal("bad command")
+	}
+	raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
+	encoded, _ := json.Marshal(wire.BrowserReply{CommandId: polled.CommandId, Kind: "send", Body: raw})
+	for _, operation := range []string{"", "other", "00000000-0000-4000-8000-000000000009"} {
+		invalid(operation, `{}`)
+		invalid(operation, string(encoded))
+	}
+	out, err := reply.Handle(context.Background(), desktop.Request{OperationID: polled.CommandId, Body: encoded})
+	if err != nil || out.Status != "ok" {
+		t.Fatal("unrelated reply spent the command", out, err)
+	}
+	if result := awaitBrowserCall(t, done); result.err != nil {
+		t.Fatal(result.err)
+	}
 }

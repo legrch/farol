@@ -151,7 +151,9 @@ new Chat state. It holds the existing fresh-session, lifecycle, handoff and resu
 claims when present. The fresh-session claim is a retained flock resource, not a
 permanent restriction on future capabilities. Busy, partial or changed claims
 refuse. Each new `chat/fresh-<generation-hash>/chat` is created exclusively and
-never reopened. Original Chat, mutation and Task journals remain in place.
+never reopened. Earlier session directories are retained, so admission lists the
+root in bounded batches and sets no total entry ceiling on it. Original Chat,
+mutation and Task journals remain in place.
 Historical UNKNOWN stays UNKNOWN. Every native request rechecks retained claims.
 
 Desktop holds the existing MCP exclusive lifetime lock through Go admission.

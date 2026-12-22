@@ -184,9 +184,9 @@ describe("model route host wiring in main", () => {
     const { source } = await read();
     const created = source.indexOf("\nconst modelHost = createModelHost({");
     for (const earlier of [
-      "\nconst buildIdentity = ",
+      "\n  buildIdentity,\n",
       // The boot identity provides buildEnvironment and activeDesktopIdentity.
-      "\n} = selectBootIdentity({",
+      "\n} = readDesktopEnvironment({",
       "\nlet window: ",
       "\nlet configuration: ",
       "\nlet modelLifecycle: ",

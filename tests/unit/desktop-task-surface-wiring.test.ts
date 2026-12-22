@@ -39,7 +39,7 @@ describe("task surface wiring in main", () => {
     // The flag is a const fixed at launch, so the value is the owner.
     expect(body).toContain(" demoMode,");
     expect(source).toMatch(
-      /\nconst \{[^}]*\bdemoMode,[^}]*\} = readLaunchArguments\(/,
+      /\nconst \{[^}]*\bdemoMode,[^}]*\} = readDesktopEnvironment\(/,
     );
   });
 

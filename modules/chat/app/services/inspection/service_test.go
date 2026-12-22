@@ -211,10 +211,22 @@ func (h *harness) Open(port.HandoffStore) (port.HandoffRecorder, error) {
 	}
 	return recorder{h}, nil
 }
-func (r recorder) ObserveTerminal(_ context.Context, t port.HandoffTerminal) error {
+func (r recorder) ObserveTerminal(_ context.Context, t port.HandoffTerminal) (port.HandoffPreparation, error) {
 	r.h.terminals = append(r.h.terminals, t)
-	return r.h.record("observe")
+	if err := r.h.record("observe"); err != nil {
+		return nil, err
+	}
+	return preparation{r.h}, nil
 }
+
+// preparation is the provisional step the fake recorder returns. Abandoning it
+// fences the store, so it records "fence".
+type preparation struct{ h *harness }
+
+func (p preparation) Finalize(context.Context) (*port.HandoffHead, error) {
+	return nil, p.h.record("finalize")
+}
+func (p preparation) Abandon(context.Context) error { return p.h.record("fence") }
 
 // Record rules: the handoff owner's canonical validator unless a test fails it.
 func (h *harness) Validate(r port.HandoffRecord) error {

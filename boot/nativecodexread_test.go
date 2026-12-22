@@ -630,6 +630,11 @@ func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte,
 	return s.Load(ctx)
 }
 
+// Prepare is never reached: these fixtures record no terminal.
+func (s *nativeReadHandoffStore) Prepare(context.Context, [32]byte, chatport.HandoffRecord) (chatport.HandoffPreparation, error) {
+	return nil, chathandoff.Refused
+}
+
 func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*nativeReadRetirementJournal, *nativeReadHandoffStore) {
 	t.Helper()
 	ctx := context.Background()

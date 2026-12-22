@@ -14,8 +14,11 @@ import {
   type RuntimeReady,
 } from "../../../apps/desktop/runtime/ready";
 import { controlSchema } from "../../../apps/desktop/shell/control";
-import { readLaunchArguments } from "../../../apps/desktop/host/launch";
-import { selectBootIdentity } from "../../../apps/desktop/host/identity";
+import {
+  nameDesktopApplication,
+  readCompiledDeclarations,
+  readDesktopEnvironment,
+} from "../../../apps/desktop/host/environment";
 import { selectChatGptHome } from "../../../apps/desktop/chat/home";
 import { chatStartupProfile } from "../../../apps/desktop/chat/profile";
 import { cleanupAttachmentStaging } from "../../../apps/desktop/chat/staging";
@@ -45,8 +48,6 @@ import {
   recordedModelTurn,
   recordedCompaction,
 } from "../../../apps/desktop/operations/model-turn";
-import { desktopStatePaths } from "../../../apps/desktop/host/paths";
-import { OperationsStore } from "../../../apps/desktop/operations/store";
 import type {
   ProcessAuditCollector,
   ProcessAuditObserver,
@@ -81,10 +82,7 @@ import { createProductTasksState } from "../../../apps/desktop/shell/demo";
 import { createShellRequests } from "../../../apps/desktop/shell/request";
 import { menuBarAttached } from "../../../apps/desktop/shell/attached";
 import { quitCollect } from "../../../apps/desktop/host/collect";
-import type {
-  ChatComputerAdmissionResponse,
-  SettingsDeliveryResult,
-} from "../../../apps/desktop/bridge/wire";
+import type { ChatComputerAdmissionResponse } from "../../../apps/desktop/bridge/wire";
 import {
   connectorAppBindingCurrent,
   createConnectorCheck,
@@ -96,8 +94,7 @@ import {
 import { startConnectorResume } from "../../../apps/desktop/connector/resume";
 import { createConnectorStop } from "../../../apps/desktop/connector/stop";
 import { createConnectorVerify } from "../../../apps/desktop/connector/verify";
-import { createWorkspaceHost } from "../../../apps/desktop/configuration/workspace";
-import { createWorkspaceCommands } from "../../../apps/desktop/configuration/files";
+import { createShellWorkspace } from "../../../apps/desktop/shell/workspace";
 import { createExecutableHost } from "../../../apps/desktop/host/executable";
 import {
   createProductAgentHost,
@@ -128,12 +125,6 @@ import { NativeViewVisibility } from "../../../apps/desktop/bridge/native-view-v
 import { ReadAccountConfirmation } from "../../../apps/desktop/read-account-confirmation";
 import { AccountObservationConfirmation } from "../../../apps/desktop/account-observation-confirmation";
 import { ReadAccountCommands } from "../../../apps/desktop/read-account-commands";
-declare const __FAROL_GO_CORE__: unknown;
-declare const __FAROL_GO_RESOURCES__: unknown;
-declare const __FAROL_GO_SHELL__: {
-  readonly support: unknown;
-  readonly watchdogSourceBase64: string;
-} | null;
 import { createMenuBar } from "./menu-bar";
 import {
   aboutCommand,
@@ -207,10 +198,7 @@ import {
 } from "../../modules/chat/contract/product-task";
 import { LiveTaskRegistry } from "./live-task-registry";
 import { journalUnderPromotionLease } from "./chatgpt-journal-lease";
-import {
-  workspaceDescriptor,
-  type VerifiedProductWorkspaceResult,
-} from "./workspace-descriptor";
+import { workspaceDescriptor } from "./workspace-descriptor";
 import { createCodexContextController } from "./codex-context-runtime";
 import { channels } from "../../pkg/ipc/channels";
 import {
@@ -219,11 +207,8 @@ import {
 } from "../../pkg/ipc/navigation-shortcuts";
 import {
   ProductConfigurationResultSchema,
-  type ApprovedProductWorkspace,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-  type ProductSettings,
-  type WorkspaceRootIdentity,
 } from "../../pkg/product-settings/contract";
 import {
   compactBrowserSelected,
@@ -240,14 +225,11 @@ import {
   windowAllClosedAction,
 } from "./lifecycle-policy";
 import {
-  createInstanceRequest,
   foreignAcknowledgementCount,
-  readBuildLaunchIdentity,
   waitForInstanceAcknowledgement,
   writeInstanceAcknowledgement,
 } from "./single-instance";
 import { PrimaryStartup } from "./primary-startup";
-import { readRuntimeBuildIdentity } from "./build-identity";
 import {
   currentConnectorAttachment,
   waitForConnectorAppReceipt,
@@ -367,15 +349,11 @@ import {
   type ChatGptConversationRecord,
 } from "./chatgpt-conversation-store";
 import { probeCodexHost } from "./codex-host-probe";
-import {
-  discoverExecutables,
-  type DiscoveryCandidate,
-} from "./executable-discovery";
+import { discoverExecutables } from "./executable-discovery";
 import { launchCodexAppServer } from "./codex-app-server-process";
 import { runCodexHostSmoke } from "./codex-host-smoke";
 import { runCodexNativeAgentCheck } from "./codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "./codex-agent-workspace-probe";
-import type { ReadonlyWorkspace } from "../../modules/computer/app/port/readonly-workspace";
 import { CodexNativeAgentHost } from "../../modules/agent/infra/native/codex-native-agent-host";
 import { PrivateAssignmentStore } from "../../modules/agent/infra/repo/private-assignment-store";
 import { AcknowledgeAgentResult } from "../../modules/agent/app/service/acknowledge-agent-result";
@@ -436,27 +414,11 @@ import { observeRendererLifecycle } from "../../../apps/desktop/renderer-lifecyc
 
 guardDiagnosticPipes([process.stdout, process.stderr]);
 const directory = __dirname;
-// A legacy build has no Go declaration; a Go build never falls back after a
-// failed launch, publication or operation. The builder supplies this constant.
-const compiledGoCore =
-  typeof __FAROL_GO_CORE__ === "undefined" ? null : __FAROL_GO_CORE__;
-const compiledGoResources =
-  typeof __FAROL_GO_RESOURCES__ === "undefined" ? null : __FAROL_GO_RESOURCES__;
-const compiledGoShell =
-  typeof __FAROL_GO_SHELL__ === "undefined" || __FAROL_GO_SHELL__ === null
-    ? undefined
-    : {
-        support: __FAROL_GO_SHELL__.support,
-        watchdogSource: Buffer.from(
-          __FAROL_GO_SHELL__.watchdogSourceBase64,
-          "base64",
-        ),
-      };
+const { compiledGoCore, compiledGoResources, compiledGoShell } =
+  readCompiledDeclarations();
 let desktopGoCore: DesktopGoCore | null = null;
-const buildIdentity = readRuntimeBuildIdentity(directory);
-const productName = buildIdentity.product;
-const bundleId = buildIdentity.bundleId;
 const {
+  buildIdentity,
   buildEnvironment,
   runtimeEnvironment,
   isolatedE2EHome,
@@ -464,41 +426,10 @@ const {
   displayProductName,
   displayEdition,
   displayWindowTitle,
-} = selectBootIdentity({
-  app,
-  env: process.env,
-  argv: process.argv,
-  stderr: process.stderr,
-  exit: (code) => process.exit(code),
-});
-// The profile's state layout, read at call time because the identity setup
-// above redirects `userData` before any state path is used.
-function statePaths() {
-  return desktopStatePaths({
-    userData: app.getPath("userData"),
-    tmpdir: os.tmpdir(),
-  });
-}
-// UX34-08: a dedicated, clearly-Farol-owned sign-in surface. DEV embeds it in
-// the main window; Preview keeps its existing window presentation.
-const SIGN_IN_WINDOW_TITLE = `Sign in to ChatGPT — ${displayProductName}`;
-const launchIdentity = readBuildLaunchIdentity(
-  directory,
-  buildEnvironment,
-  buildIdentity,
-);
-const nativeWorkspace = new NativeReadonlyWorkspace({
-  get helperPath() {
-    return path.join(
-      installedUpdates.resources().directory,
-      "computer-safe-open.py",
-    );
-  },
-  helper: SAFE_OPEN_HELPER,
-});
-const verificationWorkspaceAction =
-  createVerificationWorkspaceAction(nativeWorkspace);
-const {
+  statePaths,
+  signInWindowTitle: SIGN_IN_WINDOW_TITLE,
+  launchIdentity,
+  instanceRequest,
   ownerBackgroundOnly,
   startupDelayMs,
   demoMode,
@@ -511,11 +442,55 @@ const {
   initialWindowSize,
   explicitPreviewWindowSize,
   expectedTasks,
-} = readLaunchArguments(process.argv, process.env, buildEnvironment);
-const instanceRequest = createInstanceRequest(
-  launchIdentity,
-  ownerBackgroundOnly,
-);
+} = readDesktopEnvironment({ directory, app, process });
+const productName = buildIdentity.product;
+const bundleId = buildIdentity.bundleId;
+const nativeWorkspace = new NativeReadonlyWorkspace({
+  get helperPath() {
+    return path.join(
+      installedUpdates.resources().directory,
+      "computer-safe-open.py",
+    );
+  },
+  helper: SAFE_OPEN_HELPER,
+});
+const verificationWorkspaceAction =
+  createVerificationWorkspaceAction(nativeWorkspace);
+// The owner's workspace dialogs and commands and the operations log. Every
+// port that names a later declaration is a getter, read on first use.
+const {
+  measuredRootIdentity,
+  withdrawDriftedWorkspaceChecksAtLaunch,
+  selectedWorkspace,
+  reverifyDiscoveredCandidate,
+  verifiedProductWorkspace,
+  selectedWorkspaceFile,
+  workspaceReadFailure,
+  codexAgentCheckWorkspace,
+  inspectOwnerWorkspace,
+  listOwnerWorkspace,
+  workspaceCommandFailure,
+  workspaceMutationFailure,
+  goWorkspaceEditResult,
+  operationsStore,
+  openedOperationsStore,
+} = createShellWorkspace({
+  configuration: () => configuration,
+  configurationFailure,
+  authorityTransitions: () => authorityTransitions,
+  desktopAdmission: () => desktopAdmission,
+  codexAgentOperationActive,
+  secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
+  workspaceCheckEvidence,
+  desktopGoCore: () => desktopGoCore,
+  compiledGoCore: () => compiledGoCore,
+  nativeWorkspace,
+  window: () => window,
+  dialog,
+  discoverExecutables,
+  env: process.env,
+  operationsDirectory: () => statePaths().operations,
+});
 // Read-only, and before the single-instance lock, the E2E stage marker and any
 // other userData write. A profile written by a newer build (or a marker larger
 // than the full check accepts) throws here: main.ts is imported behind a handled
@@ -535,25 +510,15 @@ const contextOwnerId = "owner-desktop";
 const contextProviderProfileId = "profile-isolated-farol";
 const contextModel = ROUTE_B_MODEL;
 
-app.setName(activeDesktopIdentity.applicationName);
-// Darwin process.title erases argv. Dev stop authorization needs its original
-// entrypoint and explicit profile assertion; the Dev-only bundle owns display naming.
-if (buildEnvironment !== "dev")
-  process.title = activeDesktopIdentity.applicationName;
-if (process.platform === "win32")
-  app.setAppUserModelId(activeDesktopIdentity.applicationId);
-if (process.platform === "darwin") {
-  // macOS's default About panel otherwise reads the raw release identity
-  // (app.getName()); this is display-only and does not touch that
-  // identity or the bundle ID.
-  app.setAboutPanelOptions({
-    applicationName: displayProductName,
-    applicationVersion: displayEdition
-      ? `${buildIdentity.version} (${displayEdition})`
-      : buildIdentity.version,
-    version: "",
-  });
-}
+nameDesktopApplication({
+  app,
+  process,
+  buildEnvironment,
+  activeDesktopIdentity,
+  displayProductName,
+  displayEdition,
+  version: buildIdentity.version,
+});
 
 let window: BrowserWindow | null = null;
 let aboutPanel: DesktopAboutPanel | null = null;
@@ -1580,35 +1545,9 @@ function attachmentStagingFailure(error: unknown): ProductConfigurationResult {
   return chatGptSession().attachmentStagingFailure(error);
 }
 
-// The workspace selection and launch-drift code lives in
-// apps/desktop/configuration/workspace.ts; these wrappers keep the names every
-// consumer already calls.
-function measuredRootIdentity(
-  root: string,
-): Promise<WorkspaceRootIdentity | null> {
-  return workspaceHost().measuredRootIdentity(root);
-}
-
-function withdrawDriftedWorkspaceChecksAtLaunch(): Promise<boolean> {
-  return workspaceHost().withdrawDriftedWorkspaceChecksAtLaunch();
-}
-
-function selectedWorkspace(): ReturnType<
-  ReturnType<typeof workspaceHost>["selectedWorkspace"]
-> {
-  return workspaceHost().selectedWorkspace();
-}
-
 // A native choice is held only in this process. The renderer receives an
 // opaque short-lived reference, so cancellation never stops a live connector.
 let pendingWorkspacePick: PendingWorkspacePickValue | null = null;
-
-function reverifyDiscoveredCandidate(
-  kind: "codex" | "tunnel-client",
-  requestedPath: string,
-): Promise<DiscoveryCandidate | "stale" | "declined"> {
-  return workspaceHost().reverifyDiscoveredCandidate(kind, requestedPath);
-}
 
 // The Codex and tunnel-client selection and verification live in
 // apps/desktop/host/executable.ts; these wrappers keep the names every consumer
@@ -1712,23 +1651,6 @@ function connectorStop() {
 let connectorStopCache: ReturnType<
   typeof createConnectorStop<PrivateMcpLifecycle>
 > | null = null;
-
-function workspaceHost() {
-  return (workspaceHostCache ??= createWorkspaceHost({
-    configuration: () => configuration,
-    authorityTransitions,
-    desktopAdmission,
-    codexAgentOperationActive,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    workspaceCheckEvidence,
-    window: () => window,
-    showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
-    showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
-    discoverExecutables,
-    env: process.env,
-  }));
-}
-let workspaceHostCache: ReturnType<typeof createWorkspaceHost> | null = null;
 
 function executableHost() {
   return (executableHostCache ??= createExecutableHost({
@@ -2104,105 +2026,10 @@ function devProof() {
 }
 let devProofCache: ReturnType<typeof createDevProof> | null = null;
 
-// The owner-workspace read, list, inspect, file-pick and failure-mapping code
-// lives in apps/desktop/configuration/files.ts; these wrappers keep the names
-// every configuration factory already takes as ports. The composition of the
-// verified workspace itself is `workspace-descriptor.ts` (S35-TA-4); what main
-// supplies is each current owner, read at the moment it is needed.
-function workspaceCommands() {
-  return (workspaceCommandsCache ??= createWorkspaceCommands({
-    configuration: () => configuration,
-    configurationFailure,
-    desktopGoCore: () => desktopGoCore,
-    compiledGoCore: () => compiledGoCore,
-    nativeWorkspace,
-    window: () => window,
-    showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
-    env: process.env,
-  }));
-}
-let workspaceCommandsCache: ReturnType<typeof createWorkspaceCommands> | null =
-  null;
-
-function verifiedProductWorkspace(
-  workspaceId: string,
-): VerifiedProductWorkspaceResult {
-  return workspaceCommands().verifiedProductWorkspace(workspaceId);
-}
-
-function selectedWorkspaceFile(
-  workspace: ApprovedProductWorkspace,
-  labels: Readonly<{ title: string; buttonLabel: string }>,
-): Promise<string | "cancelled" | "invalid"> {
-  return workspaceCommands().selectedWorkspaceFile(workspace, labels);
-}
-
-function workspaceReadFailure(code: string): ProductConfigurationResult {
-  return workspaceCommands().workspaceReadFailure(code);
-}
-
-function codexAgentCheckWorkspace(
-  settings: ProductSettings,
-): ReadonlyWorkspace {
-  return workspaceCommands().codexAgentCheckWorkspace(settings);
-}
-
-function inspectOwnerWorkspace(
-  generation: number,
-  workspace: Pick<ApprovedProductWorkspace, "workspaceId" | "root">,
-  identity: WorkspaceRootIdentity | null,
-  diagnosticAction: string,
-): ReturnType<ReturnType<typeof workspaceCommands>["inspectOwnerWorkspace"]> {
-  return workspaceCommands().inspectOwnerWorkspace(
-    generation,
-    workspace,
-    identity,
-    diagnosticAction,
-  );
-}
-
-function listOwnerWorkspace(
-  generation: number,
-  workspace: Pick<ApprovedProductWorkspace, "workspaceId" | "root">,
-  savedIdentity: unknown,
-  relativePath: string,
-  diagnosticAction?: string,
-): Promise<
-  | { ok: true; entries: string[]; truncated: boolean }
-  | { ok: false; code: string }
-> {
-  return workspaceCommands().listOwnerWorkspace(
-    generation,
-    workspace,
-    savedIdentity,
-    relativePath,
-    diagnosticAction,
-  );
-}
-
-function workspaceCommandFailure(code: string): ProductConfigurationResult {
-  return workspaceCommands().workspaceCommandFailure(code);
-}
-
-function workspaceMutationFailure(code: string): ProductConfigurationResult {
-  return workspaceCommands().workspaceMutationFailure(code);
-}
-
-function goWorkspaceEditResult(
-  delivery: SettingsDeliveryResult,
-  redelivered: boolean,
-): ProductConfigurationResult {
-  return workspaceCommands().goWorkspaceEditResult(delivery, redelivered);
-}
-
 const connectorSetupReplies = new ConnectorSetupReplies();
 
-let operationsLog: OperationsStore | undefined;
 let processAuditCollector: ProcessAuditCollector | undefined;
 let processAuditObserver: ProcessAuditObserver | undefined;
-function operationsStore(): OperationsStore {
-  return (operationsLog ??= new OperationsStore(statePaths().operations));
-}
 function configureProduct(value: unknown): Promise<ProductConfigurationResult> {
   return configurationDispatch().configureProduct(value);
 }
@@ -3404,7 +3231,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     // The receipt first, then — only for a confirmed drain — the run marker
     // written at start (N03/D2); see apps/desktop/host/record.
     record: recordQuit({
-      operationsLog: () => operationsLog,
+      operationsLog: openedOperationsStore,
       processAuditCollector: () => processAuditCollector,
       recordReserveMs: QUIT_RECORD_RESERVE_MS,
       warn: (message) => console.warn(message),

@@ -41,7 +41,7 @@ func TestRecordObservesTheTerminalThenRepliesWhileTheStoreIsOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "store close", "profile close")
+	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "finalize", "store close", "profile close")
 	in := observation()
 	if reply != (port.RecoveryAcknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest}) {
 		t.Fatalf("reply %+v", reply)
@@ -171,7 +171,7 @@ func TestRecordFencesAReplyThatEndsPastTheDeadline(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "store close", "profile close")
+				requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "finalize", "store close", "profile close")
 			}
 			if reads == 0 {
 				t.Error("the deadline was not judged on the service's clock")
@@ -220,4 +220,17 @@ func TestRecordReturnsEachRefusalUnfenced(t *testing.T) {
 	if err := h.recordTerminal(context.Background(), observation(), func(port.RecoveryAcknowledgement) error { return nil }); !errors.Is(err, closeErr) {
 		t.Fatal("close error lost", err)
 	}
+}
+
+// Only a confirmation that arrived in time completes the step, after the
+// reply. A failed completion is unknown; it is not retried and the step is not
+// abandoned as well, since the failure has already fenced the store.
+func TestRecordCompletesOnlyAConfirmedReply(t *testing.T) {
+	failure := errors.New("not completed")
+	h := &harness{fail: map[string]error{"finalize": failure}}
+	err := h.recordTerminal(context.Background(), observation(), func(port.RecoveryAcknowledgement) error { return nil })
+	if !errors.Is(err, handoff.Unknown) || !errors.Is(err, failure) {
+		t.Fatal("a failed completion was not unknown", err)
+	}
+	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "finalize", "store close", "profile close")
 }

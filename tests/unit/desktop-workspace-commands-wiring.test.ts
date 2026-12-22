@@ -3,9 +3,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The owner-workspace commands live in apps/desktop/configuration/files.ts and
-// are tested there with injected ports. Nothing else checks which main-process
-// state each port reads, that the wrappers main keeps still reach the one
-// owner, or that every configuration factory still gets them by their old
+// are composed by apps/desktop/shell/workspace.ts, each tested there with
+// injected ports. Nothing else checks which main-process state each port reads
+// or that every configuration factory still gets the commands by their old
 // names, so a swapped getter or a port left on a stale copy would pass every
 // other test. This asserts the wiring as text; it executes nothing from main.ts.
 
@@ -20,9 +20,9 @@ function flat(text: string): string {
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
   const source = await readFile(mainSource, "utf8");
-  const begin = source.indexOf("function workspaceCommands() {");
+  const begin = source.indexOf("} = createShellWorkspace({");
   expect(begin).toBeGreaterThanOrEqual(0);
-  const body = flat(source.slice(begin, source.indexOf("\n}\n", begin) + 2));
+  const body = flat(source.slice(begin, source.indexOf("\n});\n", begin) + 4));
   return { source, flat: flat(source), body };
 }
 
@@ -51,7 +51,7 @@ describe("workspace commands wiring in main", () => {
   it("lends the compiled declaration as a getter and keeps it a const", async () => {
     const { source, body } = await read();
     expect(body).toContain("compiledGoCore: () => compiledGoCore,");
-    expect(source).toMatch(/\nconst compiledGoCore\b/);
+    expect(source).toMatch(/\nconst \{ compiledGoCore,[^}]*\} =/);
   });
 
   it("shares the const owners and the function port by reference", async () => {
@@ -62,32 +62,18 @@ describe("workspace commands wiring in main", () => {
     expect(source).toMatch(/\nfunction configurationFailure\(/);
   });
 
-  it("reaches the dialog and the environment at the call, through main's own modules", async () => {
+  it("lends main's own dialog module and the live environment", async () => {
     const { body } = await read();
-    expect(body).toContain(
-      "showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),",
-    );
+    expect(body).toContain(" dialog, ");
     // The live environment object, so a seam set after start is still seen.
     expect(body).toContain("env: process.env,");
   });
 
-  it("builds the owner lazily and caches it", async () => {
-    const { source, body } = await read();
-    expect(body).toContain(
-      "(workspaceCommandsCache ??= createWorkspaceCommands({",
-    );
-    expect(source).toContain("let workspaceCommandsCache");
-  });
-
-  it("keeps a thin wrapper under each old name that delegates to the one owner", async () => {
-    const { flat: text } = await read();
-    for (const name of wrapped) {
-      expect(text).toMatch(
-        new RegExp(
-          `function ${name}\\(.{0,400}? \\{ return workspaceCommands\\(\\)\\.${name}\\(`,
-        ),
-      );
-    }
+  it("takes each command from the composition under its old name", async () => {
+    const { source } = await read();
+    const taken = source.slice(0, source.indexOf("} = createShellWorkspace({"));
+    const names = taken.slice(taken.lastIndexOf("const {"));
+    for (const name of wrapped) expect(names).toContain(`\n  ${name},\n`);
   });
 
   it("no longer owns the bodies it moved", async () => {
@@ -104,6 +90,8 @@ describe("workspace commands wiring in main", () => {
       "WORKSPACE_MUTATION_IN_PROGRESS",
       "WORKSPACE_SEARCH_TIMEOUT",
       "verifiedWorkspaceOf",
+      "createWorkspaceCommands(",
+      "new OperationsStore",
     ])
       expect(source).not.toContain(moved);
   });

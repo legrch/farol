@@ -120,3 +120,12 @@ func (b *Exchange) complete(reply wire.BrowserReply) error {
 	}
 	return err
 }
+
+// discard spends the delivered command an unreadable reply names, so that no
+// later reply can answer it. It reports whether there was such a command.
+func (b *Exchange) discard(id string) bool {
+	err := b.queue.Complete(id, func(exchange.Command) (port.Reply, error) {
+		return nil, errors.New("browser_reply_invalid")
+	})
+	return !errors.Is(err, exchange.ErrNotCurrent)
+}
