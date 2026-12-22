@@ -245,3 +245,25 @@ func TestCloseSeparatesOnlyAProvedPreClientRefusal(t *testing.T) {
 		})
 	}
 }
+
+func TestCloseNeverClaimsAnUnprovedClientExit(t *testing.T) {
+	for _, kind := range []string{"proved", "close-failure", "no-source", "never-opened"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newFixture(t)
+			switch kind {
+			case "close-failure":
+				f.source.closeErr = errors.New("unproved exit")
+			case "no-source":
+				f.profiles.source, f.profiles.err = nil, task.ErrUnknown
+			}
+			if kind != "never-opened" {
+				_, _ = f.read(context.Background())
+			}
+			_, err := f.close()
+			proved := kind == "proved" || kind == "never-opened"
+			if f.directory.joins.OriginalClientExit != proved || errors.Is(err, task.ErrUnknown) == proved {
+				t.Fatal("client exit was invented or lost", f.directory.joins, err)
+			}
+		})
+	}
+}
