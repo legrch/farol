@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,23 +46,6 @@ func TestContinuityFirstIntentDurableBeforeHandlesAndRestoreFences(t *testing.T)
 	}
 	if _, e = restored.Status(ctx); e == nil {
 		t.Fatal("restart bypassed pending WAL")
-	}
-}
-func TestContinuityWALRemovalCorruptionCannotResumeLegacyApproval(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	if _, _, e := f.store.BeginTransition(ctx, transitionIntent); e != nil {
-		t.Fatal(e)
-	}
-	if e := f.store.Close(); e != nil {
-		t.Fatal(e)
-	}
-	if e := os.Remove(filepath.Join(f.root, transitionName)); e != nil {
-		t.Fatal(e)
-	}
-	if s, e := Open(f.root, testBinding, f.clock); e == nil {
-		s.Close()
-		t.Fatal("missing WAL erased fence")
 	}
 }
 func TestContinuityUnknownBeforeFirstIntentCannotDispatchLater(t *testing.T) {

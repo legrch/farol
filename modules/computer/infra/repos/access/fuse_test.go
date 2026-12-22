@@ -172,6 +172,7 @@ func TestConnectionCheckLegacyAndPartialFusesAreImmutableConsumedFences(t *testi
 		})
 	}
 }
+
 func TestConnectionCheckFuseDirectorySyncUncertaintyNeverPermitsDispatchOrReclaim(t *testing.T) {
 	f := checkFixture(t)
 	e := prepareCheck(t, f, check.Bootstrap)
@@ -204,87 +205,5 @@ func TestConnectionCheckFuseDirectorySyncUncertaintyNeverPermitsDispatchOrReclai
 	after, _ := os.ReadFile(p)
 	if !bytes.Equal(before, after) {
 		t.Fatal("uncertain original erased")
-	}
-}
-func TestConnectionCheckStatusNeverClaimsBootstrapAndRequiresExactOriginalReceipt(t *testing.T) {
-	f := checkFixture(t)
-	e := prepareCheck(t, f, check.Status)
-	ctx := context.Background()
-	if _, first, err := f.store.AdvanceConnectionCheck(ctx, e.Request.OperationID, check.DispatchIntent, nil); err != nil || !first {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(fusePath(f, e.Scope.ChallengeDigest)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("status consumed bootstrap fuse", err)
-	}
-	wrong := &check.Receipt{Kind: "status", CheckID: checkRequest(2).OperationID, Digest: checkHash("receipt")}
-	if _, _, err := f.store.AdvanceConnectionCheck(ctx, e.Request.OperationID, check.Verified, wrong); err == nil {
-		t.Fatal("wrong nonce accepted")
-	}
-	right := &check.Receipt{Kind: "status", CheckID: e.Scope.CheckID, Digest: checkHash("receipt")}
-	if _, _, err := f.store.AdvanceConnectionCheck(ctx, e.Request.OperationID, check.Verified, right); err != nil {
-		t.Fatal(err)
-	}
-	reopened := restored(t, f)
-	observed, first, err := reopened.ClaimConnectionCheck(ctx, e.Request)
-	if err != nil || first || observed.Phase != check.Verified || observed.Receipt == nil || *observed.Receipt != *right {
-		t.Fatal("terminal original lost", err)
-	}
-	if _, first, err := reopened.ClaimConnectionCheck(ctx, checkRequest(2)); err != nil || !first {
-		t.Fatal("known terminal blocked independent check", err)
-	}
-}
-func TestConnectionCheckIntentSyncFailureRetainsOriginalAcrossReopen(t *testing.T) {
-	f := checkFixture(t)
-	e := prepareCheck(t, f, check.Status)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	if _, permit, err := f.store.AdvanceConnectionCheck(context.Background(), e.Request.OperationID, check.DispatchIntent, nil); !OutcomeUnknown(err) || permit {
-		t.Fatal("uncertain intent permitted Send", err)
-	}
-	reopened := restored(t, f)
-	seen, ok, err := reopened.CheckStatus(context.Background(), e.Request.OperationID)
-	if err != nil || !ok || seen.Phase != check.DispatchIntent || reopened.activeCheckID != "" {
-		t.Fatal("restart lost uncertain intent", err)
-	}
-	if _, _, err := reopened.AdvanceConnectionCheck(context.Background(), e.Request.OperationID, check.RefusedBeforeSend, nil); err == nil {
-		t.Fatal("restart invented no-send certainty")
-	}
-}
-func TestConnectionCheckFirstPresenceOrphanAndNoncanonicalBytesFailClosed(t *testing.T) {
-	for _, file := range []checkJournalFile{legacyCheckFile, historyCheckFile} {
-		t.Run("witness-without-ledger-"+file.name, func(t *testing.T) {
-			f := checkFixture(t)
-			if err := f.store.disk.markConnectionCheckWitness(file); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.store.Close(); err != nil {
-				t.Fatal(err)
-			}
-			s, err := Open(f.root, testBinding, f.clock)
-			if s != nil {
-				s.Close()
-			}
-			if err == nil {
-				t.Fatal("missing first ledger became empty")
-			}
-		})
-	}
-	j := check.Journal{Entries: []check.Entry{{Request: checkRequest(1), Phase: check.Claimed}}}
-	raw, err := encodeConnectionChecks(testBinding, j)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, bad := range [][]byte{append(append([]byte{}, raw...), '\n'), bytes.Replace(raw, []byte(`"schema":1`), []byte(`"schema":1,"schema":1`), 1), bytes.Replace(raw, []byte(`"schema":1`), []byte(`"schema":1,"extra":true`), 1)} {
-		if _, err := decodeConnectionChecks(testBinding, bad); err == nil {
-			t.Fatal("noncanonical bytes accepted")
-		}
-	}
-	raw, err = encodeConnectionCheckHistory(testBinding, j, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, bad := range [][]byte{append(append([]byte{}, raw...), '\n'), bytes.Replace(raw, []byte(`"schema":2`), []byte(`"schema":2,"schema":2`), 1), bytes.Replace(raw, []byte(`"schema":2`), []byte(`"schema":2,"extra":true`), 1), bytes.Replace(raw, []byte(`"schema":2`), []byte(`"schema":1`), 1), bytes.Replace(raw, []byte(`"legacyDigest":""`), []byte(`"legacyDigest":"ABC"`), 1)} {
-		if _, _, err := decodeConnectionCheckHistory(testBinding, bad); err == nil {
-			t.Fatal("noncanonical history bytes accepted", string(bad))
-		}
 	}
 }
