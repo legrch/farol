@@ -9,21 +9,21 @@ import (
 )
 
 // EmptyRecoveryInput is the exact owner selection of one empty-profile
-// recovery. The command supplies Profile from its flags; the JSON carries it
-// zero.
+// recovery. The command supplies Profile from its flags; the decoded selection
+// carries it zero.
 type EmptyRecoveryInput struct {
 	Profile             recovery.RecoveryProfile
 	Selection           EmptyRecoverySelection
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
 	Mutations           []recovery.ComputerSettledRecord
-	Interrupted         *InterruptedRecovery               `json:",omitempty"`
-	UnacknowledgedDev   bool                               `json:",omitempty"`
-	InstalledEmpty      bool                               `json:",omitempty"`
-	InstalledPreserved  bool                               `json:",omitempty"`
-	Preserved           []recovery.ComputerPreservedRecord `json:",omitempty"`
+	Interrupted         *InterruptedRecovery
+	UnacknowledgedDev   bool
+	InstalledEmpty      bool
+	InstalledPreserved  bool
+	Preserved           []recovery.ComputerPreservedRecord
 	// Trusted owner maintenance only; the host verifies its pinned before-boot plan.
-	ColdRestartBeforeBootSession string `json:",omitempty"`
+	ColdRestartBeforeBootSession string
 }
 
 // InterruptedRecovery selects the interrupted retirement an empty recovery

@@ -80,7 +80,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profi
 	old := journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
 	current := handoff.Binding{ProfileID: "profile", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: parent, ChatRoot: old}
 	original := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile{ProfileID: "profile", Root: "/private/tmp/synthetic/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Mutations: make([]recoverydomain.ComputerSettledRecord, 2), Selection: store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: journal.Scope{ProfileID: "profile", BackendGeneration: "original-maintenance"}, BuildID: "original-preparation-build", HostLifetimeID: "original-maintenance-host", ChildLaunchID: "original-maintenance-child"}}
-	pending, err := json.Marshal(original)
+	pending, err := recoverynative.EncodeIntent(original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profi
 
 func TestPreparedEmptyInspectionPurePendingExactCanonicalOriginal(t *testing.T) {
 	in, _, _, _, _, _ := preparedEmptyPureFixture(t)
-	raw, _ := json.Marshal(in.Original)
+	raw, _ := recoverynative.EncodeIntent(in.Original)
 	if !preparedEmptyPendingMatches(raw, in) || !preparedEmptyInputValid(in) {
 		t.Fatal("exact original refused")
 	}

@@ -5,7 +5,6 @@ package recovery
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -21,7 +20,7 @@ func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 	parent := recoveryRoot(t, "", "state")
 	root := filepath.Join(parent.Path, "go-core")
 	original := store.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: root, Device: 1, Inode: 2}, OwnerID: "owner"}
-	raw, err := json.Marshal(original)
+	raw, err := EncodeIntent(original)
 	if err != nil {
 		t.Fatal(err)
 	}
