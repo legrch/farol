@@ -77,18 +77,21 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 			t.Fatal(name, source, read, err)
 		}
 	}
-	ctx, stop := context.WithCancel(context.Background())
-	for name, resolver := range map[string]resolverFunc{
-		"owner error": func(context.Context, sourcect.Request) (*sourcect.Response, error) {
+	for name, answer := range map[string]func(context.CancelFunc) (*sourcect.Response, error){
+		"owner error": func(context.CancelFunc) (*sourcect.Response, error) {
 			return &sourcect.Response{Status: "absent"}, errors.New("owner")
 		},
-		"canceled during": func(context.Context, sourcect.Request) (*sourcect.Response, error) {
+		"canceled during": func(stop context.CancelFunc) (*sourcect.Response, error) {
 			stop()
 			return &sourcect.Response{Status: "absent"}, nil
 		},
 	} {
-		if _, _, err := Derive(ctx, resolver, facts); !errors.Is(err, task.ErrUnavailable) {
-			t.Fatal(name, err)
+		ctx, stop := context.WithCancel(context.Background())
+		asked := 0
+		resolver := resolverFunc(func(context.Context, sourcect.Request) (*sourcect.Response, error) { asked++; return answer(stop) })
+		if _, _, err := Derive(ctx, resolver, facts); !errors.Is(err, task.ErrUnavailable) || asked != 1 {
+			t.Fatal(name, asked, err)
 		}
+		stop()
 	}
 }
