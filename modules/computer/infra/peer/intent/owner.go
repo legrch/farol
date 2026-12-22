@@ -41,7 +41,8 @@ func (o *owner) Account(clock port.IntentClock) (port.IntentAccount, error) {
 }
 
 // Promote stages this exact admission and handle; authorize guards every Send,
-// including those that bypass the registry. It waits out another Chat write.
+// including those that bypass the registry. It waits out another Chat write and
+// refuses when Chat stays busy.
 func (o *owner) Promote(ctx context.Context, in port.IntentPromotion, authorize func(context.Context, port.IntentSend) error) (port.IntentTurn, error) {
 	input := conversation.Input{
 		Binding: o.binding, Prompt: in.Prompt, Selection: selection(in.Selection), Resolution: resolution(in.Resolution),
@@ -59,6 +60,10 @@ func (o *owner) Promote(ctx context.Context, in port.IntentPromotion, authorize 
 		h, err = o.chat.facade.StageReadIntent(ctx, o.actual, input, guarded)
 		return err
 	})
+	if busy(err) {
+		// Busy precedes any capture, so the preview is as it was.
+		return nil, port.IntentRefusal(conversation.BusyCode)
+	}
 	if err != nil || h == nil {
 		return nil, err
 	}
@@ -70,63 +75,65 @@ func (o *owner) Withdraw(ctx context.Context) error {
 	return o.chat.facade.WithdrawReadIntent(ctx, o.actual)
 }
 
+// busyPause and busyBound pace and bound the wait for another Chat write.
 const (
-	// cleanupBound bounds the Cancel of an unshown turn, which outlives its caller.
-	cleanupBound = 5 * time.Second
-	// busyPause and busyBound pace and bound the wait for another Chat write.
 	busyPause = 10 * time.Millisecond
 	busyBound = 2 * time.Second
 )
 
-// unbusy repeats a Chat call for as long as Chat answers that another write holds
-// it off. That answer precedes any write or change, so nothing happened; every
-// other one is final. Only the waiting is bounded: the call keeps the caller's
-// context, because a deadline passing during its own write would fence Chat.
+// busy reports Chat's answer that work in flight holds a call off.
+func busy(err error) bool {
+	var failure *conversation.Failure
+	return errors.As(err, &failure) && failure.Code == conversation.BusyCode
+}
+
+// unbusy repeats a Chat call for as long as Chat answers Busy. That answer
+// precedes any write or change, so nothing happened; every other one is final.
+// Only the waiting is bounded: the call keeps the caller's context.
 func unbusy(ctx context.Context, call func() error) error {
-	bound := time.NewTimer(busyBound)
-	defer bound.Stop()
 	pause := time.NewTicker(busyPause)
 	defer pause.Stop()
+	return repeatBusy(ctx, time.Now, pause.C, call)
+}
+
+// repeatBusy is unbusy over the clock it is given.
+func repeatBusy(ctx context.Context, now func() time.Time, tick <-chan time.Time, call func() error) error {
+	deadline := now().Add(busyBound)
 	for {
 		err := call()
-		var failure *conversation.Failure
-		if !errors.As(err, &failure) || failure.Code != conversation.BusyCode {
+		if !busy(err) {
 			return err
 		}
 		select {
 		case <-ctx.Done():
 			return err
-		case <-bound.C:
+		case <-tick:
+		}
+		// Both ends are read right before the repeat: a ready tick starts no late
+		// one.
+		if ctx.Err() != nil || !now().Before(deadline) {
 			return err
-		case <-pause.C:
 		}
 	}
 }
 
 // queued is what a staged handle does to the Chat queue.
 type queued interface {
-	Confirm(context.Context) error
-	Retract(context.Context) error
+	Confirm(context.Context, func() bool) error
 }
 
 // turn is a staged conversation handle. live is registered, queue is the same
-// handle as the queue steps see it.
+// handle as the queue step sees it.
 type turn struct {
 	owner *owner
 	live  *conversation.Handle
 	queue queued
 }
 
-// Confirm queues the staged turn once no other Chat write holds it off.
-func (t *turn) Confirm(ctx context.Context) error {
-	return unbusy(ctx, func() error { return t.queue.Confirm(ctx) })
-}
-
-// Cancel retracts the queued turn within the cleanup bound.
-func (t *turn) Cancel(ctx context.Context) error {
-	bounded, stop := context.WithTimeout(ctx, cleanupBound)
-	defer stop()
-	return unbusy(bounded, func() error { return t.queue.Retract(bounded) })
+// Confirm queues the staged turn once no other Chat write holds it off; check is
+// Chat's live callback.
+func (t *turn) Confirm(ctx context.Context, check func() bool) error {
+	return unbusy(ctx, func() error { return t.queue.Confirm(ctx, check) })
 }
 
 // Retain registers the handle with the check that precedes every Send.

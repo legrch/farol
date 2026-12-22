@@ -62,6 +62,11 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		return nil, err
 	}
 	turn, err := c.owner.Promote(ctx, in, c.authorize)
+	// A refusal captured nothing: the preview may still be promoted.
+	var refused port.IntentRefusal
+	if errors.As(err, &refused) {
+		return nil, refused
+	}
 	if err != nil || turn == nil || ctx.Err() != nil {
 		// An uncertain promotion is never repaired by a second admission, a
 		// different host route or a fresh prompt. The owning service retains it.
@@ -73,17 +78,20 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	// exact promotion is kept first, so that nothing is admitted in its place,
 	// and its handle is shown only while both still hold.
 	c.promoteInput, c.promoted = &in, &handle
-	// Nothing is queued or sent yet. An unknown queueing is never repeated.
-	if !s.live(ctx, c) || turn.Confirm(ctx) != nil {
-		s.deps.Root.Poison()
-		return nil, errors.New("read_intent_promotion_unconfirmed")
+	// Nothing is queued or sent yet. Chat calls check after its queueing write,
+	// with the writer still held, so a turn whose caller or authority is lost is
+	// cancelled before any preparation can reserve it. An unknown queueing is
+	// never repeated.
+	held := false
+	check := func() bool {
+		if held = s.live(ctx, c); !held {
+			// Poisoned first: from here the turn's own check refuses any Send.
+			s.deps.Root.Poison()
+		}
+		return held
 	}
-	// Queueing may have waited too. The turn is queued and its handle unshown,
-	// so it leaves the queue again. A Cancel that fails changes nothing more.
-	if !s.live(ctx, c) {
-		// Poisoned first: from here the turn's own check refuses any Send.
+	if !s.live(ctx, c) || turn.Confirm(ctx, check) != nil || !held {
 		s.deps.Root.Poison()
-		_ = turn.Cancel(context.WithoutCancel(ctx))
 		return nil, errors.New("read_intent_promotion_unconfirmed")
 	}
 	return &PromoteResult{Handle: handle}, nil

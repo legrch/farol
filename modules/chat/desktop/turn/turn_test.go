@@ -459,7 +459,7 @@ func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input convers
 	if err != nil || h == nil {
 		t.Fatal("capture final Send authorization", h, err)
 	}
-	if err := h.Confirm(ctx); err != nil {
+	if err := h.Confirm(ctx, func() bool { return true }); err != nil {
 		t.Fatal("queue the captured turn", err)
 	}
 	if f.physical.prepares != 0 || f.physical.sends != 0 || f.physical.observes != 0 {

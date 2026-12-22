@@ -134,42 +134,67 @@ checks of its own left after Chat has returned the turn:
    check on the exact admitted handle. It writes nothing and the turn stays
    `Admitted`, outside the queue. An exact repeat returns the same staged
    conversation; changed input conflicts.
-2. `Conversation.Confirm` writes the one `promote-conversation` entry and queues
-   the turn. Repeating it after a known write does nothing. A refused or lost
-   write is never repeated.
+2. `Conversation.Confirm(ctx, live)` writes the one `promote-conversation` entry
+   and, while that write is still pending, asks `live`. True publishes the
+   promoted handle. False writes the ordinary `cancel` entry from the same pending
+   candidate (`NOT_DISPATCHED`) and then publishes the handle as cancelled.
+   Either way the writer is released only afterwards, so no preparation ever sees
+   a refused turn. Repeating it after known writes does nothing. A lost write of
+   either entry fences the owner and is never repeated.
 
 A staged turn cannot be reserved, so `PrepareNext` serves the other queued turns
 in their order. It refuses Send, Cancel, withdrawal, every other transition and
-delivery reads with `CHAT_TRANSITION`, keeps its admission, so nothing is
-admitted in its place, and keeps retirement `Unsettled`. It has no expiry and
-never becomes refused or cancelled by itself. It is not durable: the journal
-holds only the admission, and a restart restores no queue.
-`PromoteConversation`, for a consumer without checks of its own, does both steps
-under one hold of the Chat gate.
+delivery reads with `CHAT_TRANSITION` (`CHAT_LIFECYCLE_UNSETTLED` once the owner
+is unknown), keeps its admission, so nothing is admitted in its place, and keeps
+retirement `Unsettled`. It has no expiry and never becomes refused or cancelled
+by itself. It is not durable: the journal holds only the admission, and a restart
+restores no queue. `PromoteConversation`, for a consumer without checks of its
+own, does both steps under one hold of the Chat gate.
 
-The consumer finishes its checks before `Confirm` and never runs them under the
-Chat gate: the lock order is Computer, then Chat. Computer's read intent stages,
-registers the handle, checks its caller and authority, then confirms. A failed
-check leaves the turn staged. It checks both once more after `Confirm`; if either
-was lost while the write waited, it poisons its root and retracts the queued,
-never dispatched turn on a context detached from the caller and bounded in time.
-Each of these outcomes is reported as `read_intent_promotion_unconfirmed`.
+The context of `Confirm` bounds only the wait for the writer. Once a write
+starts, neither entry receives the caller's deadline or cancellation; `live` is
+what sees a gone caller. A crash between the two entries leaves a
+`promote-conversation` without its `cancel`. Replay holds that turn as it holds
+any queued, undispatched one, and no later owner restores the queue. The journal
+format, entry kinds and replay checks are those of any promotion and cancel.
 
-Another conversation's write holds Chat's one writer. `StageConversation`,
-`Confirm` and `Conversation.Retract` then answer `CHAT_LIFECYCLE_BUSY` before
-writing or changing anything. Computer's peer adapter repeats exactly that answer
-every 10 ms until the caller's context ends or two seconds pass, holding
-Computer's effects gate and no Chat gate. Every other answer is final. The writer
-is held for a whole browser Prepare or Send, not only for a journal write, so the
-bound can expire first; the outcome is then the one above.
+### Computer's check while the writer is held
 
-`Retract` is the cleanup's own operation, not `Cancel`, which fences Chat when it
-overtakes a pending write. It writes the ordinary `cancel` entry for a confirmed
-promotion that was never dispatched and closes the handle. A turn that another
-preparation has already reserved is cancelled too, and its slot waits for the
-usual disposal evidence. A dispatched or finished turn is refused with
-`CHAT_TRANSITION`. If Chat stays busy past the bound, the turn stays queued: a
-later preparation can reserve it, and the poisoned root refuses its Send.
+Computer's read intent stages, registers the handle, checks its caller and
+authority, then confirms. A failed check leaves the turn staged. `live` checks
+both again and poisons the root before it answers false. Each failure is reported
+as `read_intent_promotion_unconfirmed`.
+
+The lock order is Computer, then Chat, and `live` takes the publication fence
+while Chat's writer is held. That cannot deadlock. The Chat gate is free while
+`live` runs, so a holder of the fence or of the effects gate can still enter Chat.
+The writer is not a lock: nothing blocks on it. A caller that finds it taken gets
+`CHAT_LIFECYCLE_BUSY`, or, for `Cancel`, `Finish` and an observation reply,
+fences the owner. The only code that repeats on Busy is this promotion, which
+holds the effects gate and runs its stage and confirm in sequence. So no holder
+of a Computer lock waits for the writer. The writer is held for as long as the
+fence check takes, and overtaking it fences Chat as with any pending write.
+
+### Waiting for another write
+
+Another conversation's write holds Chat's one writer. `StageConversation` and
+`Confirm` then answer `CHAT_LIFECYCLE_BUSY` before writing or changing anything.
+Computer's peer adapter repeats exactly that answer every 10 ms until the
+caller's context ends or two seconds pass, holding Computer's effects gate and no
+Chat gate. Every other answer is final. The writer is held for a whole browser
+Prepare or Send, not only for a journal write, so the wait can end first:
+
+- At the stage nothing was captured. The promotion is refused with
+  `CHAT_LIFECYCLE_BUSY`, the root is not poisoned and the preview can be promoted
+  by a new operation.
+- At `Confirm` the outcome stays `read_intent_promotion_unconfirmed` with a
+  poisoned root and a turn left staged. This is an accepted limit: there is no
+  discard path.
+
+The browser reply that ends such a Prepare or Send arrives on the desktop pipe,
+so `chat.readintent.promote` runs off the pipe reader; the effects gate still
+serializes it. The other read-intent methods run on the reader. One that needs the
+effects gate while a promotion waits stops the reader until the wait ends.
 
 ## Candidate publication and failure windows
 

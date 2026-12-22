@@ -81,96 +81,78 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 	}
 }
 
-// queueDouble is a labelled double of a staged handle's queue steps.
+// queueDouble is a labelled double of a staged handle's queue step.
 type queueDouble struct {
-	confirm, cancel error
-	confirmed       context.Context
-	cancelled       context.Context
-	open            bool
+	confirm   error
+	confirmed context.Context
+	answers   []bool
 	// busy refuses that many calls as held off by another write.
 	busy, calls int
 }
 
 var held = &conversation.Failure{Code: conversation.BusyCode}
 
-func (q *queueDouble) answer(err error) error {
+func (q *queueDouble) Confirm(ctx context.Context, live func() bool) error {
+	q.confirmed = ctx
 	q.calls++
 	if q.busy > 0 {
 		q.busy--
 		return held
 	}
-	return err
-}
-func (q *queueDouble) Confirm(ctx context.Context) error {
-	q.confirmed = ctx
-	return q.answer(q.confirm)
-}
-func (q *queueDouble) Retract(ctx context.Context) error {
-	q.cancelled, q.open = ctx, ctx.Err() == nil
-	return q.answer(q.cancel)
+	if q.confirm != nil {
+		return q.confirm
+	}
+	q.answers = append(q.answers, live())
+	return nil
 }
 
-func TestPromotedTurnQueuesOnTheCallerAndCancelsWithinABound(t *testing.T) {
-	ctx := context.Background()
-	facade := &facadeDouble{}
+// promoteOver stages one preview over a facade that refuses with refusals first.
+func promoteOver(ctx context.Context, t *testing.T, refusals ...error) (port.IntentTurn, *facadeDouble, error) {
+	t.Helper()
+	facade := &facadeDouble{held: refusals}
 	chat := New(nil, nil, gate)
 	chat.facade = facade
 	owner, err := chat.Admit(ctx, binding, "digest")
 	if err != nil {
 		t.Fatal(err)
 	}
-	promoted, err := owner.Promote(ctx, port.IntentPromotion{}, nil)
+	turn, err := owner.Promote(ctx, port.IntentPromotion{}, nil)
+	return turn, facade, err
+}
+
+func TestPromotedTurnQueuesTheRegisteredHandleOnTheCaller(t *testing.T) {
+	ctx := context.Background()
+	promoted, facade, err := promoteOver(ctx, t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	staged := promoted.(*turn)
-	// The queue steps are those of the very handle that is registered.
+	// The queue step is that of the very handle that is registered.
 	if staged.live != facade.handle || staged.queue != queued(facade.handle) {
 		t.Fatal("another handle would be queued")
 	}
-	queue := &queueDouble{confirm: errors.New("confirm"), cancel: errors.New("cancel")}
+	queue := &queueDouble{}
 	staged.queue = queue
 	caller, stop := context.WithCancel(ctx)
 	defer stop()
-	if err := promoted.Confirm(caller); err != queue.confirm || queue.confirmed != caller {
-		t.Fatal(err)
-	}
-	before := time.Now()
-	if err := promoted.Cancel(ctx); err != queue.cancel || !queue.open {
-		t.Fatal(err)
-	}
-	deadline, bounded := queue.cancelled.Deadline()
-	if !bounded || deadline.Before(before) || deadline.After(time.Now().Add(cleanupBound)) || queue.cancelled.Err() == nil {
-		t.Fatal("unbounded or unreleased cleanup", deadline, bounded)
+	if err := promoted.Confirm(caller, func() bool { return true }); err != nil || queue.confirmed != caller || len(queue.answers) != 1 || !queue.answers[0] {
+		t.Fatal(err, queue.answers)
 	}
 }
 
-// Only the exact Busy answer says that nothing happened, so only it is repeated:
-// on each of the three Chat steps, and never past an answer that is final.
+// Only the exact Busy answer says that nothing happened, so only it is repeated,
+// on both Chat steps, and never past an answer that is final.
 func TestPromotionWaitsOutOnlyABusyChat(t *testing.T) {
 	ctx := context.Background()
-	promote := func(refusals ...error) (port.IntentTurn, *facadeDouble, error) {
-		facade := &facadeDouble{held: refusals}
-		chat := New(nil, nil, gate)
-		chat.facade = facade
-		owner, err := chat.Admit(ctx, binding, "digest")
-		if err != nil {
-			t.Fatal(err)
-		}
-		turn, err := owner.Promote(ctx, port.IntentPromotion{}, nil)
-		return turn, facade, err
-	}
-	promoted, facade, err := promote(held, held)
+	promoted, facade, err := promoteOver(ctx, t, held, held)
 	if err != nil || promoted == nil || facade.stages != 3 {
 		t.Fatal("stage not repeated", err, facade.stages)
 	}
 	staged := promoted.(*turn)
-	for name, step := range map[string]func(context.Context) error{"confirm": promoted.Confirm, "cancel": promoted.Cancel} {
-		queue := &queueDouble{busy: 2}
-		staged.queue = queue
-		if err := step(ctx); err != nil || queue.calls != 3 {
-			t.Fatal(name, "not repeated", err, queue.calls)
-		}
+	queue := &queueDouble{busy: 2}
+	staged.queue = queue
+	if err := promoted.Confirm(ctx, func() bool { return true }); err != nil || queue.calls != 3 || len(queue.answers) != 1 {
+		t.Fatal("confirm not repeated", err, queue.calls)
 	}
 	for _, final := range []error{
 		&conversation.Failure{Code: "CHAT_LIFECYCLE_UNSETTLED"},
@@ -178,34 +160,81 @@ func TestPromotionWaitsOutOnlyABusyChat(t *testing.T) {
 		&conversation.Failure{Code: "CHAT_TRANSITION"},
 		errors.New(conversation.BusyCode),
 	} {
-		if got, facade, err := promote(final); got != nil || err != final || facade.stages != 1 {
+		if got, facade, err := promoteOver(ctx, t, final); got != nil || err != final || facade.stages != 1 {
 			t.Fatal("stage repeated", final, err, facade.stages)
 		}
-		queue := &queueDouble{confirm: final, cancel: final}
+		queue := &queueDouble{confirm: final}
 		staged.queue = queue
-		if err := promoted.Confirm(ctx); err != final || queue.calls != 1 {
+		if err := promoted.Confirm(ctx, func() bool { return true }); err != final || queue.calls != 1 {
 			t.Fatal("confirm repeated", final, err, queue.calls)
-		}
-		if err := promoted.Cancel(ctx); err != final || queue.calls != 2 {
-			t.Fatal("cancel repeated", final, err, queue.calls)
 		}
 	}
 }
 
-func TestPromotionStopsWaitingForABusyChat(t *testing.T) {
-	ended, stop := context.WithCancel(context.Background())
+// A stage still held off when the wait ends captured nothing, and says so as a
+// known refusal. A held off Confirm stays the error it is.
+func TestPromotionRefusesAStageThatStayedBusy(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	calls := 0
-	if err := unbusy(ended, func() error {
-		if calls++; calls == 2 {
-			stop()
-		}
-		return held
-	}); err != held || calls > 3 {
-		t.Fatal("waited past its caller", err, calls)
+	facade := &facadeDouble{held: []error{held}}
+	chat := New(nil, nil, gate)
+	chat.facade = facade
+	owner, err := chat.Admit(ctx, binding, "digest")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// A write that never finishes: the wait ends on its own, without spinning.
-	calls = 0
+	stop()
+	got, err := owner.Promote(ctx, port.IntentPromotion{}, nil)
+	if got != nil || err != port.IntentRefusal(conversation.BusyCode) || facade.stages != 1 {
+		t.Fatal(got, err, facade.stages)
+	}
+	staged := &turn{queue: &queueDouble{busy: 1}}
+	if err := staged.Confirm(ctx, func() bool { return true }); err != held {
+		t.Fatal(err)
+	}
+}
+
+// Both ends of the wait are read right before each repeat, so a tick that is
+// already due starts no late call.
+func TestPromotionStartsNoRepeatPastItsEnd(t *testing.T) {
+	due := make(chan time.Time)
+	close(due)
+	for name, end := range map[string]func(now *time.Time, stop context.CancelFunc){
+		"bound":  func(now *time.Time, _ context.CancelFunc) { *now = now.Add(busyBound) },
+		"caller": func(_ *time.Time, stop context.CancelFunc) { stop() },
+	} {
+		for range 50 {
+			ctx, stop := context.WithCancel(context.Background())
+			now, calls := time.Unix(1, 0), 0
+			err := repeatBusy(ctx, func() time.Time { return now }, due, func() error {
+				if calls++; calls > 1 {
+					return errors.New("late repeat")
+				}
+				end(&now, stop)
+				return held
+			})
+			stop()
+			if err != held || calls != 1 {
+				t.Fatal(name, err, calls)
+			}
+		}
+	}
+	// Just short of the bound the call is still repeated.
+	now, calls := time.Unix(1, 0), 0
+	if err := repeatBusy(context.Background(), func() time.Time { return now }, due, func() error {
+		if calls++; calls == 1 {
+			now = now.Add(busyBound - time.Nanosecond)
+			return held
+		}
+		return nil
+	}); err != nil || calls != 2 {
+		t.Fatal(err, calls)
+	}
+}
+
+// A write that never finishes: the real wait ends on its own, without spinning.
+func TestPromotionStopsWaitingForABusyChat(t *testing.T) {
+	calls := 0
 	began, done := time.Now(), make(chan error, 1)
 	go func() { done <- unbusy(context.Background(), func() error { calls++; return held }) }()
 	select {

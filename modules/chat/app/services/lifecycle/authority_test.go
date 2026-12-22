@@ -30,13 +30,16 @@ func stageConversation(ctx context.Context, s *Service, h *Handle, i port.Conver
 	return staged.Conversation, nil
 }
 
+// keepPromotion is a consumer whose own checks still hold after the write.
+func keepPromotion() bool { return true }
+
 // promoteAuthorized is a consumer with no check of its own left: both steps.
 func promoteAuthorized(ctx context.Context, s *Service, h *Handle, i port.ConversationInput, a port.SendAuthorization) (*Conversation, error) {
 	c, err := stageConversation(ctx, s, h, i, a)
 	if err != nil {
 		return nil, err
 	}
-	if err := c.Confirm(ctx); err != nil {
+	if err := c.Confirm(ctx, keepPromotion); err != nil {
 		return nil, err
 	}
 	return c, nil

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -593,10 +594,10 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 		t.Fatal("a refusal moved or fenced the staged turn", view, err)
 	}
 
-	if err := staged.Confirm(ctx); err != nil || j.count() != writes+1 || j.writes[writes].Entry.Kind != "promote-conversation" || j.writes[writes].Entry.IntentDigest != h.digest || h.staged != nil {
+	if err := staged.Confirm(ctx, keepPromotion); err != nil || j.count() != writes+1 || j.writes[writes].Entry.Kind != "promote-conversation" || j.writes[writes].Entry.IntentDigest != h.digest || h.staged != nil {
 		t.Fatal("confirm", err)
 	}
-	if err := staged.Confirm(ctx); err != nil || j.count() != writes+1 {
+	if err := staged.Confirm(ctx, keepPromotion); err != nil || j.count() != writes+1 {
 		t.Fatal("confirm repeated its write", err)
 	}
 	if again, err := stageConversation(ctx, s, h, i, sendPermitted); err != nil || again != staged || j.count() != writes+1 {
@@ -634,19 +635,22 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	writes := j.count()
-	if err := created.Confirm(ctx); !errors.Is(err, turn.Transition) {
+	if err := created.Confirm(ctx, keepPromotion); !errors.Is(err, turn.Transition) {
 		t.Fatal("an ordinary conversation was confirmed", err)
 	}
 	staged, err := stageConversation(ctx, s, h, input("1"), sendPermitted)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := staged.Confirm(ctx, nil); !errors.Is(err, Invalid) || h.staged == nil {
+		t.Fatal("unanswerable confirmation", err)
+	}
 	forged := *staged
-	if err := forged.Confirm(ctx); !errors.Is(err, turn.Transition) {
+	if err := forged.Confirm(ctx, keepPromotion); !errors.Is(err, turn.Transition) {
 		t.Fatal("a copy was confirmed", err)
 	}
 	var absent *Conversation
-	if err := absent.Confirm(ctx); !errors.Is(err, Invalid) || j.count() != writes {
+	if err := absent.Confirm(ctx, keepPromotion); !errors.Is(err, Invalid) || j.count() != writes {
 		t.Fatal(err)
 	}
 }
@@ -675,37 +679,58 @@ func TestReadIntentConfirmRefusalsWriteNothing(t *testing.T) {
 		}
 		writes := j.count()
 		c.arrange(s)
-		if err := staged.Confirm(c.ctx); !errors.Is(err, c.want) || j.count() != writes || s.unknown || h.conversation != nil {
+		asked := func() bool { t.Error(name, "asked without a write"); return true }
+		if err := staged.Confirm(c.ctx, asked); !errors.Is(err, c.want) || j.count() != writes || s.unknown || h.conversation != nil {
 			t.Fatal(name, err)
 		}
 	}
 }
 
 func TestReadIntentLostConfirmationStaysFencedAndIsNeverRepeated(t *testing.T) {
-	for _, fault := range []string{"error", "nil", "cancelled"} {
+	for _, fault := range []string{"queueing error", "queueing nil", "cancel error", "cancel nil", "fenced kept", "fenced refused"} {
 		t.Run(fault, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
+			ctx := context.Background()
 			h := admit(t, s, "1")
-			staged, err := stageConversation(context.Background(), s, h, input("1"), sendPermitted)
+			other, err := s.CreateConversation(ctx, input("2"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			if fault == "cancelled" {
-				j.hook = func(port.JournalWrite) { cancel() }
-			} else {
-				j.fault = fault
+			staged, err := stageConversation(ctx, s, h, input("1"), sendPermitted)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if err := staged.Confirm(ctx); err == nil {
-				t.Fatal("lost write confirmed")
+			live := func() bool { return false }
+			switch fault {
+			case "queueing error":
+				j.fault = "error"
+			case "queueing nil":
+				j.fault = "nil"
+			case "cancel error":
+				live = func() bool { j.fault = "error"; return false }
+			case "cancel nil":
+				live = func() bool { j.fault = "nil"; return false }
+			default:
+				// Another conversation's Cancel overtakes the held writer.
+				live = func() bool {
+					if err := other.Cancel(ctx); !errors.Is(err, Unsettled) {
+						t.Error(err)
+					}
+					return fault == "fenced kept"
+				}
+			}
+			if err := staged.Confirm(ctx, live); !errors.Is(err, Unsettled) {
+				t.Fatal("lost write confirmed", err)
 			}
 			writes := j.count()
-			j.hook, j.fault = nil, ""
-			if err := staged.Confirm(context.Background()); !errors.Is(err, Unsettled) || j.count() != writes || h.conversation != nil {
+			j.fault = ""
+			if err := staged.Confirm(ctx, keepPromotion); !errors.Is(err, Unsettled) || j.count() != writes || h.conversation != nil {
 				t.Fatal("lost write repeated", err)
 			}
-			if _, err := s.PrepareNext(context.Background(), 100); !errors.Is(err, Unsettled) || len(b.prepares) != 0 {
+			if err := staged.Cancel(ctx); !errors.Is(err, Unsettled) || j.count() != writes {
+				t.Fatal("unknown owner answered a transition", err)
+			}
+			if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, Unsettled) || len(b.prepares) != 0 {
 				t.Fatal(err)
 			}
 		})
@@ -779,118 +804,109 @@ func TestReadIntentCreateAndSendRaceWithPromotion(t *testing.T) {
 	}
 }
 
-// confirmed is a promoted read intent that has been queued and not yet sent.
-func confirmed(t *testing.T, s *Service) (*Handle, *Conversation) {
-	t.Helper()
+// Confirm asks its consumer between the queueing write and publication, with
+// the writer held and the gate free. Either answer is final: no preparation ever
+// sees a turn that was refused.
+func TestReadIntentConfirmHoldsTheWriterUntilItsConsumerAnswers(t *testing.T) {
+	for name, keep := range map[string]bool{"kept": true, "refused": false} {
+		t.Run(name, func(t *testing.T) {
+			s, _, j, _ := conversationOwner(t)
+			ctx := context.Background()
+			h := admit(t, s, "1")
+			earlier, err := s.CreateConversation(ctx, input("2"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			staged, err := stageConversation(ctx, s, h, input("1"), sendPermitted)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writes, asked := j.count(), 0
+			live := func() bool {
+				asked++
+				if j.count() != writes+1 {
+					t.Error("asked before the queueing was written")
+				}
+				// A held gate would deadlock here.
+				if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, Busy) {
+					t.Error("preparation before the answer", err)
+				}
+				if err := staged.Cancel(ctx); !errors.Is(err, turn.Transition) || s.unknown {
+					t.Error("unpublished turn moved", err)
+				}
+				return keep
+			}
+			if err := staged.Confirm(ctx, live); err != nil || asked != 1 || s.pending != nil || h.staged != nil {
+				t.Fatal(err, asked)
+			}
+			if err := staged.Confirm(ctx, live); err != nil || asked != 1 {
+				t.Fatal("known writes repeated", err, asked)
+			}
+			want := []*Conversation{earlier, staged}
+			if !keep {
+				want = want[:1]
+				entry := j.writes[writes+1].Entry
+				if j.count() != writes+2 || entry.Kind != "cancel" || !entry.Closed || entry.Before != j.writes[writes].Entry.After || entry.After.Result.Code != "NOT_DISPATCHED" || !h.closed {
+					t.Fatalf("%+v", entry)
+				}
+				result, err := staged.Result(ctx)
+				if err != nil || result.Outcome != string(turn.CancelledOutcome) || result.Code != "NOT_DISPATCHED" {
+					t.Fatal(result, err)
+				}
+				if _, err := staged.Events(ctx, 0); err != nil {
+					t.Fatal(err)
+				}
+			} else if j.count() != writes+1 {
+				t.Fatal("writes", j.count()-writes)
+			}
+			for _, own := range want {
+				prepared, err := s.PrepareNext(ctx, 100)
+				if err != nil || prepared.Lease.Identity.OperationID != own.handle.fixed.OperationID {
+					t.Fatal(prepared, err)
+				}
+			}
+			if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, turn.NotFound) {
+				t.Fatal("an unexpected turn was queued", err)
+			}
+		})
+	}
+}
+
+// recordingJournal keeps the context of each write.
+type recordingJournal struct {
+	*journalFixture
+	contexts []context.Context
+}
+
+func (r *recordingJournal) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+	r.contexts = append(r.contexts, ctx)
+	return r.journalFixture.Commit(ctx, w)
+}
+
+// A caller that leaves during the queueing write fences nothing: neither entry
+// gets its deadline or its cancellation, and live is what sees it gone.
+func TestReadIntentConfirmWritesOutliveTheirCaller(t *testing.T) {
+	s, _, j, _ := conversationOwner(t)
 	h := admit(t, s, "1")
-	c, err := promoteAuthorized(context.Background(), s, h, input("1"), sendPermitted)
+	staged, err := stageConversation(context.Background(), s, h, input("1"), sendPermitted)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h, c
-}
-
-// Retract is cleanup beside other conversations' work: while their write or this
-// turn's observation is in flight it changes nothing, where Cancel fences Chat.
-func TestReadIntentRetractNeverOvertakesOtherWork(t *testing.T) {
-	s, _, j, _ := conversationOwner(t)
-	ctx := context.Background()
-	h, c := confirmed(t, s)
-	blocked, release := make(chan struct{}), make(chan struct{})
-	j.hook = func(w port.JournalWrite) {
-		if w.Entry.Binding.OperationID == route("2").OperationID && w.Entry.Kind == "admit" {
-			close(blocked)
-			<-release
+	recorded := &recordingJournal{journalFixture: j}
+	s.deps.Journal = recorded
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	j.hook = func(port.JournalWrite) { cancel() }
+	if err := staged.Confirm(ctx, func() bool { return ctx.Err() == nil }); err != nil || s.unknown || len(recorded.contexts) != 2 {
+		t.Fatal(err, s.unknown, len(recorded.contexts))
+	}
+	for _, written := range recorded.contexts {
+		if _, bounded := written.Deadline(); bounded || written.Done() != nil || written.Err() != nil {
+			t.Fatal("the caller reached a write")
 		}
-	}
-	type created struct {
-		c   *Conversation
-		err error
-	}
-	other := make(chan created, 1)
-	go func() {
-		c, err := s.CreateConversation(ctx, input("2"))
-		other <- created{c, err}
-	}()
-	<-blocked
-	writes := j.count()
-	if err := c.Retract(ctx); !errors.Is(err, Busy) || h.closed || s.unknown || j.count() != writes {
-		t.Fatal("retract overtook a write", err, h.closed, s.unknown)
-	}
-	close(release)
-	later := <-other
-	if later.err != nil {
-		t.Fatal("the other conversation was spoiled", later.err)
-	}
-	h.observing = true
-	writes = j.count()
-	if err := c.Retract(ctx); !errors.Is(err, Busy) || h.closed || s.unknown || j.count() != writes {
-		t.Fatal("retract overtook an observation", err, h.closed, s.unknown)
-	}
-	h.observing = false
-	if err := c.Retract(ctx); err != nil || !h.closed || j.count() != writes+1 {
-		t.Fatal(err)
-	}
-	if entry := j.writes[writes].Entry; entry.Kind != "cancel" || !entry.Closed || entry.After.Result.Code != "NOT_DISPATCHED" || entry.Binding != h.fixed {
-		t.Fatalf("%+v", entry)
-	}
-	prepared, err := s.PrepareNext(ctx, 100)
-	if err != nil || prepared.Lease.Identity.OperationID != later.c.handle.fixed.OperationID {
-		t.Fatal(prepared, err)
-	}
-	if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, turn.NotFound) {
-		t.Fatal("retracted turn still queued", err)
-	}
-	writes = j.count()
-	if err := c.Retract(ctx); !errors.Is(err, turn.Transition) || s.unknown || j.count() != writes {
-		t.Fatal("repeated retract", err)
-	}
-}
-
-// The queue rules let a reserved, undispatched turn be cancelled; its slot then
-// waits for the usual disposal evidence.
-func TestReadIntentRetractCancelsAReservedTurnAndRefusesEveryOther(t *testing.T) {
-	ctx := context.Background()
-	s, b, _, _ := conversationOwner(t)
-	h, c := confirmed(t, s)
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Retract(ctx); err != nil || s.unknown {
-		t.Fatal(err)
 	}
 	view, err := s.queue.Snapshot(identity(h.fixed))
-	if err != nil || view.Phase != turn.Cancelled || !view.Reserved || view.LifecycleSettled || len(b.sent) != 0 {
+	if err != nil || view.Phase != turn.Cancelled {
 		t.Fatal(view, err)
 	}
-
-	refused := func(name string, s *Service, j *journalFixture, h *Handle, c *Conversation) {
-		t.Helper()
-		writes := j.count()
-		if err := c.Retract(ctx); !errors.Is(err, turn.Transition) || h.closed || s.unknown || j.count() != writes {
-			t.Fatal(name, err, h.closed, s.unknown)
-		}
-	}
-	s, b, j, _ := conversationOwner(t)
-	h, c = confirmed(t, s)
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Send(ctx, 100); err != nil || len(b.sent) != 1 {
-		t.Fatal(err)
-	}
-	refused("dispatched", s, j, h, c)
-
-	s, _, j, _ = conversationOwner(t)
-	h = admit(t, s, "1")
-	staged, err := stageConversation(ctx, s, h, input("1"), sendPermitted)
-	if err != nil {
-		t.Fatal(err)
-	}
-	refused("unconfirmed", s, j, h, staged)
-	ordinary, err := s.CreateConversation(ctx, input("2"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	refused("not a promotion", s, j, ordinary.handle, ordinary)
 }

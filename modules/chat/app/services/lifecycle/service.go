@@ -353,7 +353,7 @@ func (s *Service) finish(ctx context.Context, h *Handle, binding turn.Binding, r
 type mutation struct {
 	retained       *port.RetainReceipt
 	readWithdrawal bool
-	conversation   *Conversation
+	promotion      *stagedConversation
 	caller         *CallerToolCall
 	frames         *stream.Buffer
 	candidate      *turn.Queue
@@ -377,6 +377,9 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	// Refused ahead of any closure: an Enqueue here would reserve and Send the
 	// turn past its check, and a Cancel would settle what its consumer holds.
 	if h.staged != nil {
+		if s.unknown {
+			return nil, Unsettled
+		}
 		return nil, turn.Transition
 	}
 	if h.observing && ctx.Value(observationKey{}) != h {
@@ -499,6 +502,10 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		case "cancel":
 			if m.readWithdrawal {
 				return s.stageReadWithdrawalACK(m)
+			}
+			// A withdrawn promotion publishes its handle as the cancelled turn it is.
+			if m.promotion != nil {
+				m.publishPromotion()
 			}
 		case "promote-conversation":
 			m.publishPromotion()
