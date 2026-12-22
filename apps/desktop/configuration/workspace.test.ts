@@ -10,7 +10,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DiscoveryCandidate } from "../../../src/apps/desktop/executable-discovery";
+import type { DiscoveryCandidate } from "../host/discovery";
 import { createCell } from "../host/cell";
 import { createWorkspaceHost, type WorkspaceHostPorts } from "./workspace";
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   connectionCheckRuntimeRefusal,
   type ConnectionCheckCode,
-} from "../../apps/desktop/connection-check-command";
+} from "../../apps/desktop/connector/connection";
 import { mappedOperationOutcome } from "../../apps/desktop/renderer/operation-outcomes";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
 import { chatGptPreSubmitRemedy } from "../../src/ui/remedy";

@@ -64,7 +64,7 @@ The existing package mapping places the built ICNS in `Contents/Resources`,
 using the existing `CFBundleIconFile`. Bundle identity, browser partition,
 update channel and state roots are unchanged. The schema-6 output entry closure
 is preserved: the monochrome 18/36px template bytes are embedded in
-`src/apps/desktop/menu-bar-assets.ts`, with byte-equality coverage against the
+`apps/desktop/shell/assets.ts`, with byte-equality coverage against the
 committed PNGs, rather than adding package entries. The host builds the native
 Tray template at 18pt with both scale representations and enables native tint.
 Both Preview and Dev Dock paths use the fixed Color master. Appearance changes

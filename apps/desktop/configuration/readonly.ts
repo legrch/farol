@@ -12,8 +12,8 @@ import {
 import {
   MAX_CHATGPT_CONTEXT_CHARACTERS,
   buildChatGptReadonlyTaskPrompt,
-} from "../../../src/apps/desktop/chatgpt-readonly-task";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/readonly";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   workspaceDeniedPaths,
   workspaceDescriptor,
@@ -21,7 +21,7 @@ import {
 import { BridgeError } from "../bridge/client";
 import { promotionBusy } from "../bridge/intent";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
-import { readAccountFailure } from "../read-account-commands";
+import { readAccountFailure } from "../chat/commands";
 import { projectReadConversation } from "../read-conversation-projection";
 import type {
   ConfigurationChatgptPorts,

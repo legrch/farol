@@ -10,7 +10,7 @@ import {
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import {
   FIXTURE_GO_EXECUTABLE,
   fakeGoHelper,

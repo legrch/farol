@@ -1,10 +1,7 @@
 import os from "node:os";
-import { readRuntimeBuildIdentity } from "../../../src/apps/desktop/build-identity";
-import type { DesktopIdentity } from "../../../src/apps/desktop/desktop-environment";
-import {
-  createInstanceRequest,
-  readBuildLaunchIdentity,
-} from "../../../src/apps/desktop/single-instance";
+import { readRuntimeBuildIdentity } from "./build";
+import type { DesktopIdentity } from "./settings";
+import { createInstanceRequest, readBuildLaunchIdentity } from "./peer";
 import { selectBootIdentity, type BootIdentityApp } from "./identity";
 import { readLaunchArguments } from "./launch";
 import { desktopStatePaths } from "./paths";

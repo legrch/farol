@@ -24,7 +24,7 @@
 // whichever path produces the session, and however it ends, the reservation
 // closes when it does.
 
-import type { AuthorityTransitionHandle } from "./authority-transition";
+import type { AuthorityTransitionHandle } from "../../../apps/desktop/host/transition";
 
 export type AgentCheckActivation<Session, Refusal> =
   | Readonly<{ active: true; session: Session }>

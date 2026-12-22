@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { desktopIdentity } from "../../src/apps/desktop/desktop-environment";
+import { desktopIdentity } from "../../apps/desktop/host/settings";
 import {
   DEV_DATA_DIRECTORY_NAME,
   LEGACY_DEV_DATA_DIRECTORY_NAME,

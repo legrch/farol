@@ -13,9 +13,9 @@ vi.mock("electron", () => ({
 import {
   ChatGptRoute,
   type ChatGptRouteSurfaceFactory,
-} from "../../src/apps/desktop/chatgpt-route";
+} from "../../src/apps/desktop/chatgpt/route";
 
-// The route's host allowlist (`chatgpt-page-policy.ts`) is what keeps the
+// The route's host allowlist (`chatgpt/policy.ts`) is what keeps the
 // managed ChatGPT session — which carries the owner's signed-in cookies —
 // from reaching the rest of the web. That module only states the rule;
 // `ChatGptRoute.hardenContents` is the code that enforces it, on

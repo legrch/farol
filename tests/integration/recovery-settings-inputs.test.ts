@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 
 // Real disposable filesystem and original Settings schema. No Go process,
 // Electron, authority, provider, migration or installed profile is exercised.

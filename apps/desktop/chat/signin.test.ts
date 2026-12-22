@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatGptPageObservation } from "../../../src/apps/desktop/chatgpt-page-policy";
+import type { ChatGptPageObservation } from "../../../src/apps/desktop/chatgpt/policy";
 import {
   ChatGptSignInBlockLedger,
   SIGN_IN_CLOSE_OBSERVATION_MS,

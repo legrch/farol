@@ -77,7 +77,7 @@ async function parity(s: ProductSettings, clock = now, available?: boolean) {
   return source;
 }
 
-it("preserves the exact baseline producer with only its bridge import and origin comment adjusted", () => {
+it("preserves the exact baseline producer with only two relative imports and the origin comment adjusted", () => {
   const preserved = readFileSync(
     new URL("../fixtures/task-current-source-oracle.ts", import.meta.url),
     "utf8",
@@ -85,10 +85,15 @@ it("preserves the exact baseline producer with only its bridge import and origin
     .split("\n")
     .slice(2)
     .join("\n");
-  const original = preserved.replace(
-    'import {\n  validate,\n  type TaskCodexSource,\n} from "../../apps/desktop/bridge/wire.ts";',
-    'import { validate, type TaskCodexSource } from "./bridge/wire.ts";',
-  );
+  const original = preserved
+    .replace(
+      'import {\n  validate,\n  type TaskCodexSource,\n} from "../../apps/desktop/bridge/wire.ts";',
+      'import { validate, type TaskCodexSource } from "./bridge/wire.ts";',
+    )
+    .replace(
+      '"../../apps/desktop/configuration/owner.ts"',
+      '"../../src/apps/desktop/owner-config.ts"',
+    );
   expect(createHash("sha256").update(original).digest("hex")).toBe(
     "536d9ff6ef93c7e3cb03fc0c37c6b94c440746bb4d91a6f7b5390eb87d882bac",
   );

@@ -9,7 +9,7 @@ import { desktopCoreArtifactRoot } from "../../apps/desktop/dev-core-layout";
 import type {
   DesktopCoreSelection,
   DesktopGoCore,
-} from "../../apps/desktop/go-core-host";
+} from "../../apps/desktop/core/host";
 import {
   startGoCore,
   type GoCoreStartPorts,
@@ -20,7 +20,7 @@ import {
 // this fixture is not an installed process or durable diagnostic witness.
 const status = fs.readFileSync("apps/desktop/boot/status.ts", "utf8");
 const owners = fs.readFileSync("apps/desktop/boot/owners.ts", "utf8");
-const host = fs.readFileSync("apps/desktop/go-core-host.ts", "utf8");
+const host = fs.readFileSync("apps/desktop/core/host.ts", "utf8");
 const statusTree = parse(status, {
   sourceType: "module",
   plugins: ["typescript"],

@@ -38,10 +38,7 @@ const connectorStart = fs.readFileSync(
   "apps/desktop/connector/start.ts",
   "utf8",
 );
-const connector = fs.readFileSync(
-  "src/apps/desktop/secure-mcp-connector-runtime.ts",
-  "utf8",
-);
+const connector = fs.readFileSync("apps/desktop/connector/runtime.ts", "utf8");
 function select(
   source: string,
   predicate: (node: Record<string, unknown>) => boolean,

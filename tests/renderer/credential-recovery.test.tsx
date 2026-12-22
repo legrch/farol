@@ -10,7 +10,7 @@ import {
   dependencyFences,
 } from "../../src/ui/renderer/command-eligibility";
 import { initial } from "../../apps/desktop/renderer/snapshot";
-import { runAdmittedConnectorSetup } from "../../apps/desktop/connector-setup-host";
+import { runAdmittedConnectorSetup } from "../../apps/desktop/connector/setup";
 import { deferred } from "./fixture";
 import { buildId, change, mount, readySettings } from "./setup-fixture";
 

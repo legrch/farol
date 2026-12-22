@@ -9,7 +9,7 @@ import {
   stageChatGptAttachments,
   verifyStagedChatGptAttachments,
   type StagedChatGptAttachments,
-} from "../../src/apps/desktop/chatgpt-attachment-staging";
+} from "../../src/apps/desktop/chatgpt/staging";
 
 // The fourth "whole operation" continuity case, alongside
 // context-continuity-operation.test.ts: attachment staging failing

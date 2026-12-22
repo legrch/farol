@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DesktopAdmission } from "../host/admission";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../host/transition";
 import { createConfigurationPipeline } from "./pipeline";
 import type { ConfigurationPipelinePorts } from "./pipeline";
 import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";

@@ -5,7 +5,7 @@ import {
   settingsStoreSnapshot,
   settingsStoreReplacement,
   type SettingsStoreScope,
-} from "../settings-store-document";
+} from "./document";
 import type {
   ComputerSettingsPublication,
   SettingsDeliveryStore,

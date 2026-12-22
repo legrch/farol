@@ -26,10 +26,10 @@ import (
 // descriptor or network effect. They are characterization of today's behavior;
 // a later change of the dispatch mechanism must keep every row byte-identical.
 //
-// Not pinned, and why: the closed and live release helper with no extra
+// Not pinned here, and why: the closed and live release helper with no extra
 // argument adopt inherited descriptors 3 to 6 (in a test process that closes
-// the runtime's own poller descriptor); publish-installed-slot-binding with
-// valid arguments reads descriptor 3 (its own child-process tests below);
+// the runtime's own poller descriptor), and publish-installed-slot-binding with
+// valid arguments reads descriptor 3 (both have child-process tests below);
 // inspect-native-state with a valid binding opens the profile;
 // run-install-release-swap with valid flags is pinned only up to its refusal of
 // the staged directory, before it opens /Applications; serve with a valid
@@ -579,6 +579,68 @@ func TestInstalledSlotBindingBoundsAStalledInput(t *testing.T) {
 	}
 	if elapsed < 3*time.Second || elapsed > 20*time.Second {
 		t.Fatal("deadline", elapsed)
+	}
+}
+
+// updaterHelperDescriptors counts the inherited descriptors of each updater
+// helper, from 3 up: request, acknowledgement and, for the closed one, the
+// lease and the continuation.
+var updaterHelperDescriptors = map[string]int{closedReleaseHelperCommand: 4, liveReleaseHelperCommand: 2}
+
+func TestUpdaterHelperChildProcess(t *testing.T) {
+	if command := os.Getenv("FAROL_TEST_UPDATER_HELPER_CHILD"); command != "" {
+		os.Exit(boot.Run([]string{command}, os.Stdin, os.Stdout, os.Stderr))
+	}
+}
+
+// Each updater helper takes the request it was handed: a request that is no
+// protocol message is read whole and answered as unknown, before any effect.
+// A command built over the other helper's dependencies would print the same
+// line with its request unread.
+func TestApplicationRunUpdaterHelpersTakeTheirOwnRequest(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for command, count := range updaterHelperDescriptors {
+		t.Run(command, func(t *testing.T) {
+			var reads, writes []*os.File
+			for range count {
+				read, write, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer read.Close()
+				defer write.Close()
+				reads, writes = append(reads, read), append(writes, write)
+			}
+			if _, err := writes[0].Write([]byte("{}\n")); err != nil {
+				t.Fatal(err)
+			}
+			if err := writes[0].Close(); err != nil {
+				t.Fatal(err)
+			}
+			// The child reads descriptor 3 and 5 and 6 as handed over and
+			// writes to descriptor 4, the acknowledgement.
+			files := append([]*os.File(nil), reads...)
+			files[1] = writes[1]
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			child := exec.CommandContext(ctx, executable, "-test.run=^TestUpdaterHelperChildProcess$")
+			child.Env = []string{"FAROL_TEST_UPDATER_HELPER_CHILD=" + command, "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
+			child.ExtraFiles = files
+			child.WaitDelay = time.Second
+			var out, diagnostics bytes.Buffer
+			child.Stdout, child.Stderr = &out, &diagnostics
+			err := child.Run()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 79 || out.String() != `{"phase": "unknown", "error": "internal"}`+"\n" || diagnostics.Len() != 0 {
+				t.Fatalf("child=%v output=%q diagnostics=%q", err, out.String(), diagnostics.String())
+			}
+			if rest, err := io.ReadAll(reads[0]); err != nil || len(rest) != 0 {
+				t.Fatalf("request left unread: %q, %v", rest, err)
+			}
+		})
 	}
 }
 

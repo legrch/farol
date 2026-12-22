@@ -2,7 +2,7 @@ import {
   allowedChatGptPageUrl,
   classifyChatGptPage,
   type ChatGptPageObservation,
-} from "../../../src/apps/desktop/chatgpt-page-policy";
+} from "../../../src/apps/desktop/chatgpt/policy";
 import { readinessProbe } from "../../../src/apps/desktop/chatgpt/scripts";
 import { boundedProbe } from "./bounded";
 import { raceDeadline } from "./deadline";

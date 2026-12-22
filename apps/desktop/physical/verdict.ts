@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
-import type { PublicTurnFrameSchema } from "../../../src/apps/desktop/chatgpt-public-turn";
+import type { PublicTurnFrameSchema } from "../../../src/apps/desktop/chatgpt/turn";
 import type {
   PhysicalBinding,
   PhysicalCorrelation,
   PhysicalFailure,
   PhysicalPrevious,
   PhysicalSelection,
-} from "../chatgpt-physical-api";
+} from "./api";
 import type { observedSchema } from "./request";
 
 type Frame = z.infer<typeof PublicTurnFrameSchema>;

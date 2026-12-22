@@ -6,7 +6,7 @@ import {
 } from "../../../pkg/product-settings/contract";
 
 // Pure invalidation and readiness rules over ProductSettings: no IO, no clock,
-// no store. Moved verbatim from product-configuration.ts.
+// no store. Moved verbatim from configuration/product.ts.
 
 export function settingsError(error: unknown): ProductConfigurationSnapshot {
   const message = error instanceof Error ? error.message : "";

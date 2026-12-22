@@ -1,8 +1,8 @@
 import { app, screen } from "electron";
 import { setTimeout as delay } from "node:timers/promises";
-import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";
-import { createMenuBar } from "../../../src/apps/desktop/menu-bar";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import { runDesktopStartupBoundary } from "../host/reason";
+import { createMenuBar } from "../shell/tray";
+import type { ProductConfigurationService } from "../configuration/product";
 import { readySettings } from "../chat/profile";
 import { holdStartup } from "../runtime/stage";
 import { menuBarAttached } from "../shell/attached";

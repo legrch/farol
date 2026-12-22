@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
 import { describe, expect, it } from "vitest";
-import type { VisibleOutputItem } from "../../../src/apps/desktop/chatgpt-visible-output";
+import type { VisibleOutputItem } from "../../../src/apps/desktop/chatgpt/output";
 import { ResponseRound, type RoundToolCall } from "./round";
 
 function fakeResponse() {

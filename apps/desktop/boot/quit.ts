@@ -1,6 +1,6 @@
 import { app, session } from "electron";
-import { resumeComputerConnector } from "../../../src/apps/desktop/connector-resume-policy";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import { resumeComputerConnector } from "../connector/resumption";
+import type { ProductConfigurationService } from "../configuration/product";
 import type { GracefulQuitSignals } from "../../../src/apps/desktop/quit-signal";
 import { e2eDrainedExitObservation } from "../bridge/e2e-window-bootstrap";
 import { startConnectorResume } from "../connector/resume";
