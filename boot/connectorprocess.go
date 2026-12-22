@@ -43,7 +43,7 @@ func (p connectorSlotPort) Routed() bool {
 }
 func (p connectorSlotPort) Ready() bool {
 	return p.slot != nil && p.s != nil && p.s.root != nil && p.s.mutations != nil && p.s.mutations.computer == p.s.root &&
-		p.slot.Attachment().guard != nil && p.slot.Attachment().guard.root == p.s.root && p.slot.Attachment().route != nil && p.slot.Attachment().route.issuer != nil
+		p.slot.Attachment().guard != nil && p.slot.Attachment().guard.Joins(p.s.root.root) && p.slot.Attachment().route != nil && p.slot.Attachment().route.issuer != nil
 }
 func (p connectorSlotPort) Admit(ctx context.Context, kind authority.Capability) (port.Execution, error) {
 	lease, err := p.slot.Attachment().route.admit(ctx, kind)

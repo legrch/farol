@@ -36,23 +36,29 @@ export type SplashPorts = Readonly<{
 export function openOwnerStartupSplash(ports: SplashPorts): void {
   if (ports.windowMode === "hidden" || ports.ownerBackgroundOnly || ports.e2e())
     return;
+  let opened: StartupSplash | null = null;
   try {
-    ports.setSplash(
-      ports.open({
-        title: ports.title,
-        width: ports.size.width,
-        height: ports.size.height,
-        iconDataUrl: ports.iconDataUrl(),
-        ...(ports.windowMode === "secondary-visible"
-          ? {
-              bounds: ports.placement(ports.size).bounds,
-              inactive: true,
-            }
-          : {}),
-      }),
-    );
+    opened = ports.open({
+      title: ports.title,
+      width: ports.size.width,
+      height: ports.size.height,
+      iconDataUrl: ports.iconDataUrl(),
+      ...(ports.windowMode === "secondary-visible"
+        ? {
+            bounds: ports.placement(ports.size).bounds,
+            inactive: true,
+          }
+        : {}),
+    });
+    ports.setSplash(opened);
     ports.closeOnBeforeQuit();
   } catch {
+    // The window cannot be closed by hand, so a splash without its owner stays.
+    try {
+      opened?.close();
+    } catch {
+      // Startup goes on without it.
+    }
     ports.setSplash(null);
   }
 }

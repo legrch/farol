@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -63,5 +64,64 @@ func TestOpenRenewalIsJoinedByShutdown(t *testing.T) {
 	}
 	if h.lifetime.Err() == nil || !h.ports.timers.Stopped(0) {
 		t.Fatal("lifetime or ticker")
+	}
+}
+
+// Close and Shutdown with a renewal in flight cancel it and return only after
+// it returned; the endpoint is closed after that join.
+func TestCloseAndShutdownJoinARenewalInFlight(t *testing.T) {
+	for _, path := range []string{"close", "shutdown"} {
+		t.Run(path, func(t *testing.T) {
+			h := newHarness(t)
+			cancelled, release := make(chan struct{}), make(chan struct{})
+			h.ports.onRenew = func(ctx context.Context) {
+				<-ctx.Done()
+				close(cancelled)
+				<-release
+				h.calls.add("renew returned")
+			}
+			opened, err := h.openWith(h.openCommand("open"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !h.ports.timers.Fire(0, time.UnixMilli(1)) {
+				t.Fatal("tick not delivered")
+			}
+			<-h.ports.renewed
+			h.calls.take()
+			done := make(chan error, 1)
+			go func() {
+				if path == "shutdown" {
+					_, err := h.service.Shutdown(context.Background(), ShutdownCommand{})
+					done <- err
+					return
+				}
+				_, err := h.close("close", func(c *CloseCommand) { c.Binding = opened.Opened.Endpoint.Binding })
+				done <- err
+			}()
+			select {
+			case <-cancelled:
+			case <-time.After(wait):
+				t.Fatal("the renewal in flight was not cancelled")
+			}
+			select {
+			case err := <-done:
+				t.Fatal("returned before the renewal join", err)
+			case <-time.After(20 * time.Millisecond):
+			}
+			close(release)
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(wait):
+				t.Fatal("did not return after the renewal")
+			}
+			log := h.calls.take()
+			if joined, closed := slices.Index(log, "renew returned"), slices.Index(log, "transport close"); joined < 0 || closed < joined {
+				t.Fatal("endpoint closed before the renewal join", log)
+			}
+		})
 	}
 }

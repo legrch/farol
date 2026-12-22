@@ -13,6 +13,7 @@ import (
 	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -138,7 +139,7 @@ func (r *NativeRuntime) retirementMethods() map[string]desktop.Method {
 			// Close the reader before any retirement IO. This releases its gate
 			// before Capture takes the handoff gate; no reverse lock ordering.
 			r.historyAuthority.Close()
-			if err := r.settingsDelivery.freezeForRetirement(ctx); err != nil {
+			if _, err := r.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{}); err != nil {
 				return retirementOutcome("", nil, err)
 			}
 			if err := r.connector.drainProcessesForRetirement(ctx); err != nil {

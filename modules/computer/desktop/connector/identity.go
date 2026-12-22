@@ -117,3 +117,9 @@ func (l Listener) PublishLaunch(ctx context.Context, data []byte) (string, strin
 	}
 	return l.listener.PublishLaunch(ctx, data)
 }
+
+// IDs mints the fresh identifiers of an Open.
+type IDs struct{}
+
+// NewID is one host-protocol identifier.
+func (IDs) NewID() (string, error) { return desktop.NewID() }

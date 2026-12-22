@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/modelruntime"
+	"github.com/legrch/farol/modules/chat/infra/responses"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -20,7 +21,7 @@ import (
 // adapter, which owns the handle registry, and the caller-tool ingress over it.
 type ChatIngress struct {
 	*turndesktop.Ingress
-	caller *chatCallerIngress
+	caller *turndesktop.Caller
 }
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
@@ -34,7 +35,7 @@ func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	return &ChatIngress{Ingress: conversations, caller: newChatCallerIngress(conversations)}, nil
+	return &ChatIngress{Ingress: conversations, caller: turndesktop.NewCaller(conversations, responses.Encode)}, nil
 }
 
 // Methods adds the caller-tool methods to the conversation methods.

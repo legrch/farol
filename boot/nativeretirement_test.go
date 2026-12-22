@@ -128,7 +128,7 @@ func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool
 		t.Fatal(err)
 	}
 	if mutations {
-		runtime.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
 	}
 	t.Cleanup(func() {
 		if err := runtime.Close(); err != nil {

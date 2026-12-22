@@ -15,6 +15,7 @@ import (
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -177,7 +178,7 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 		finish(contract, err, false)
 		return nil, err
 	}
-	result, err := settingsMutationResult(operation, in.WorkspaceId, in.RelativePath, generation, out)
+	result, err := settingsdesktop.MutationResult(operation, in.WorkspaceId, in.RelativePath, generation, out)
 	finish(contract, err, settledSettingsMutation(result, err))
 	return result, err
 }
@@ -221,7 +222,7 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 	if err != nil {
 		return nil, err
 	}
-	result, err := settingsMutationResult(in.OperationId, in.WorkspaceId, in.RelativePath, generation, out)
+	result, err := settingsdesktop.MutationResult(in.OperationId, in.WorkspaceId, in.RelativePath, generation, out)
 	if found && settledSettingsMutation(result, err) {
 		_, _ = s.ledger.SettleSettingsEdit(ctx, operationsvc.SettleSettingsEditCommand[*settingsMutationOperation]{OperationID: in.OperationId, Edit: edit,
 			Settle: func(r *settingsMutationOperation) { r.settled = true }})

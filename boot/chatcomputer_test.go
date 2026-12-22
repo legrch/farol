@@ -31,7 +31,6 @@ type chatComputerJournal struct {
 	revision uint64
 	entries  []chatport.JournalEntry
 	fail     string
-	after    func(string)
 }
 
 func (j *chatComputerJournal) OpenFresh(_ context.Context, s chatport.JournalScope) (*chatport.JournalHead, error) {
@@ -43,9 +42,6 @@ func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite)
 	}
 	j.revision = w.Revision
 	j.entries = append(j.entries, w.Entry)
-	if j.after != nil {
-		j.after(w.Entry.Kind)
-	}
 	if w.Entry.Kind == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
@@ -130,11 +126,6 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	return newChatComputerFixtureGate(t, ctx, gate.New())
-}
-
-func newChatComputerFixtureGate(t *testing.T, ctx context.Context, owner chatport.Gate) *chatComputerFixture {
-	t.Helper()
 	scope := chatport.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatComputerPhysical{}
 	adapter, err := browser.New(ctx, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, physical, chatComputerClock{})
@@ -146,7 +137,7 @@ func newChatComputerFixtureGate(t *testing.T, ctx context.Context, owner chatpor
 		t.Fatal(err)
 	}
 	journal := &chatComputerJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,5 +517,16 @@ func TestChatIngressMethodSetAndConcurrency(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatal(got)
+	}
+}
+
+func TestCompositionRefusesAnUninitializedChatIngress(t *testing.T) {
+	f := newChatComputerFixture(t)
+	empty := &ChatIngress{}
+	if out, err := NewChatComputerIngress(empty, &ComputerIngress{peer: f.ingress.Peer(), ownerID: f.ingress.Owner()}); out != nil || err == nil {
+		t.Fatal("empty Chat ingress accepted", out, err)
+	}
+	if taskProfileIdentity(f.ingress.Peer(), f.ingress.Owner(), empty) {
+		t.Fatal("empty Chat ingress named the profile identity")
 	}
 }

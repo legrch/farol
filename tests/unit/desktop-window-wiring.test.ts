@@ -77,7 +77,7 @@ it("lends current window/runtime state to both window adapters", async () => {
   }
   expect(window).toContain("surfaces: windowSurfaces,");
   expect(window).toContain("coordinator: windowOpenCoordinator,");
-  expect(window).toContain("aboutPanel: () => aboutPanel,");
+  expect(window).toContain("aboutPanel: openedAboutPanel,");
   expect(window).toContain("updatesPanel: () => updatesPanel,");
 });
 

@@ -107,7 +107,8 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations}
 	foreign := origin
 	foreign.OwnerID = "foreign"
-	if s.RecoveryDisposition(context.Background(), origin) != "settled" || s.RecoveryDisposition(context.Background(), foreign) == "settled" {
+	recovery := s.sessionFixture()
+	if recovery.RecoveryDisposition(context.Background(), origin.Recovery()) != "settled" || recovery.RecoveryDisposition(context.Background(), foreign.Recovery()) == "settled" {
 		t.Fatal("an origin of another owner was settled")
 	}
 }

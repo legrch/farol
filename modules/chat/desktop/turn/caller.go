@@ -1,4 +1,4 @@
-package boot
+package turn
 
 import (
 	"context"
@@ -8,12 +8,11 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-type chatCallerRecord struct {
+type callerRecord struct {
 	token                                                 wire.ChatCallerHandle
 	correlation                                           conversation.ComputerContext
 	call                                                  *conversation.CallerToolCall
@@ -22,26 +21,107 @@ type chatCallerRecord struct {
 	issueAttempted                                        bool
 }
 
-// This table retains opaque owner handles only. The existing Chat owner owns
+// Caller is the ticket table of the chat.caller methods over the handles of one
+// Ingress. It retains opaque owner handles only. The existing Chat owner owns
 // the external tool round, retained frames and settlement. It never executes a
 // caller tool or selects a Computer executor. Body IDs supply correlation only.
-type chatCallerIngress struct {
+// Its lock is its own, and is never held across an owner call, encoding or IO.
+type Caller struct {
 	mu      sync.Mutex
-	chat    *turndesktop.Ingress
-	records map[string]*chatCallerRecord
+	chat    *Ingress
+	encode  func(conversation.Frame) ([]byte, error)
+	records map[string]*callerRecord
 	handles map[string]bool
 }
 
-func newChatCallerIngress(chat *turndesktop.Ingress) *chatCallerIngress {
-	return &chatCallerIngress{chat: chat, records: make(map[string]*chatCallerRecord), handles: make(map[string]bool)}
+// NewCaller builds an empty table. encode renders one retained frame as the
+// bytes an issuance delivers; composition chooses it.
+func NewCaller(chat *Ingress, encode func(conversation.Frame) ([]byte, error)) *Caller {
+	return &Caller{chat: chat, encode: encode, records: make(map[string]*callerRecord), handles: make(map[string]bool)}
 }
+
+// Methods is the caller-tool method set.
+func (s *Caller) Methods() map[string]desktop.Method {
+	return map[string]desktop.Method{
+		"chat.caller.issue":  {Handle: s.serveIssue},
+		"chat.caller.check":  {Handle: s.serveCheck},
+		"chat.caller.begin":  {Handle: s.serveBegin},
+		"chat.caller.claim":  {Handle: s.serveClaim},
+		"chat.caller.output": {Handle: s.serveOutput},
+		"chat.caller.return": {Handle: s.serveReturn},
+	}
+}
+
+func (s *Caller) serveCheck(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	var in wire.ChatCallerHandle
+	if r.OperationID != "" || desktop.DecodeBody(r, "ChatCallerHandle", &in) != nil {
+		return desktop.InvalidRequest()
+	}
+	return desktop.ShapedResult("Empty", wire.Empty{}, s.check(ctx, in))
+}
+
+func (s *Caller) serveBegin(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	var in wire.ChatCallerBegin
+	if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerBegin", &in) != nil {
+		return desktop.InvalidRequest()
+	}
+	v, e := s.begin(ctx, in)
+	return desktop.ShapedResult("ChatCallerHandle", v, e)
+}
+
+func (s *Caller) serveClaim(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	var in wire.ChatCallerHandle
+	if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerHandle", &in) != nil {
+		return desktop.InvalidRequest()
+	}
+	return desktop.ShapedResult("Empty", wire.Empty{}, s.claim(ctx, in))
+}
+
+func (s *Caller) serveOutput(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	var in wire.ChatCallerAccept
+	if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerAccept", &in) != nil {
+		return desktop.InvalidRequest()
+	}
+	v, e := s.output(ctx, in)
+	if e != nil {
+		return nil, e
+	}
+	out, e := desktop.ShapedResult("ChatCallerOutput", v, nil)
+	if e != nil {
+		return nil, e
+	}
+	return s.bounded(r, out)
+}
+
+func (s *Caller) serveReturn(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	var in wire.ChatCallerReceipt
+	if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerReceipt", &in) != nil {
+		return desktop.InvalidRequest()
+	}
+	return desktop.ShapedResult("Empty", wire.Empty{}, s.returned(ctx, in))
+}
+
+// Normalized output or issued frames plus JSON escaping and common framing must
+// fit before transport publication; a failed bound never acknowledges its
+// recipient and never reopens the spent attempt.
+func (s *Caller) bounded(r desktop.Request, out *desktop.Outcome) (*desktop.Outcome, error) {
+	operation := r.OperationID
+	raw, err := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.Peer(), OperationId: &operation, Data: out.Data}})
+	if err != nil || len(raw) > ipc.MaxFrameBytes {
+		return nil, errors.New("chat_caller_frame_bound")
+	}
+	return out, nil
+}
+
 func callerScope(s wire.ChatCallerScope) conversation.CallerScope {
 	return conversation.CallerScope{SessionID: s.SessionId, ThreadID: s.ThreadId, TurnID: s.TurnId, RootTurnID: s.RootTurnId, Model: s.Model}
 }
+
 func callerFunction(c wire.ChatCallerFunction) conversation.CallerFunctionCall {
 	return conversation.CallerFunctionCall{ItemID: c.ItemId, CallID: c.CallId, Name: c.Name, Arguments: c.Arguments, Namespace: c.Namespace}
 }
-func (s *chatCallerIngress) begin(ctx context.Context, input wire.ChatCallerBegin) (*wire.ChatCallerHandle, error) {
+
+func (s *Caller) begin(ctx context.Context, input wire.ChatCallerBegin) (*wire.ChatCallerHandle, error) {
 	h, err := s.chat.Get(input.HandleId)
 	if err != nil {
 		return nil, err
@@ -55,7 +135,7 @@ func (s *chatCallerIngress) begin(ctx context.Context, input wire.ChatCallerBegi
 		return nil, err
 	}
 	token := wire.ChatCallerHandle{TicketId: id, HandleId: input.HandleId, ProducerOperationId: input.ProducerOperationId, CallId: input.Call.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256}
-	record := &chatCallerRecord{token: token, correlation: *correlation}
+	record := &callerRecord{token: token, correlation: *correlation}
 	s.mu.Lock()
 	if s.handles[input.HandleId] {
 		s.mu.Unlock()
@@ -78,7 +158,9 @@ func (s *chatCallerIngress) begin(ctx context.Context, input wire.ChatCallerBegi
 	s.mu.Unlock()
 	return &token, nil
 }
-func (s *chatCallerIngress) current(token wire.ChatCallerHandle) (*chatCallerRecord, error) {
+
+// Caller holds mu. The whole ticket is compared by value.
+func (s *Caller) current(token wire.ChatCallerHandle) (*callerRecord, error) {
 	record := s.records[token.TicketId]
 	if record == nil || record.call == nil || record.token != token {
 		return nil, errors.New("chat_caller_handle_crossed")
@@ -87,7 +169,7 @@ func (s *chatCallerIngress) current(token wire.ChatCallerHandle) (*chatCallerRec
 }
 
 // This observation grants no write permit and cannot repeat the original claim.
-func (s *chatCallerIngress) check(ctx context.Context, token wire.ChatCallerHandle) error {
+func (s *Caller) check(ctx context.Context, token wire.ChatCallerHandle) error {
 	s.mu.Lock()
 	record, err := s.current(token)
 	s.mu.Unlock()
@@ -97,7 +179,7 @@ func (s *chatCallerIngress) check(ctx context.Context, token wire.ChatCallerHand
 	return record.call.CheckDispatch(ctx)
 }
 
-func (s *chatCallerIngress) claim(ctx context.Context, token wire.ChatCallerHandle) error {
+func (s *Caller) claim(ctx context.Context, token wire.ChatCallerHandle) error {
 	s.mu.Lock()
 	record, err := s.current(token)
 	if err != nil {
@@ -118,7 +200,8 @@ func (s *chatCallerIngress) claim(ctx context.Context, token wire.ChatCallerHand
 	s.mu.Unlock()
 	return nil
 }
-func (s *chatCallerIngress) output(ctx context.Context, input wire.ChatCallerAccept) (*wire.ChatCallerOutput, error) {
+
+func (s *Caller) output(ctx context.Context, input wire.ChatCallerAccept) (*wire.ChatCallerOutput, error) {
 	if len(input.Calls) != 1 || len(input.Outputs) != 1 {
 		return nil, errors.New("chat_caller_cardinality_invalid")
 	}
@@ -155,7 +238,8 @@ func (s *chatCallerIngress) output(ctx context.Context, input wire.ChatCallerAcc
 	s.mu.Unlock()
 	return result, nil
 }
-func (s *chatCallerIngress) returned(ctx context.Context, receipt wire.ChatCallerReceipt) error {
+
+func (s *Caller) returned(ctx context.Context, receipt wire.ChatCallerReceipt) error {
 	s.mu.Lock()
 	record, err := s.current(receipt.Handle)
 	if err != nil {
@@ -169,60 +253,4 @@ func (s *chatCallerIngress) returned(ctx context.Context, receipt wire.ChatCalle
 	record.returnAttempted = true
 	s.mu.Unlock()
 	return record.call.AcknowledgeReturn(ctx, &conversation.CallerReturn{Context: record.correlation, ProducerOperationID: record.token.ProducerOperationId, CallID: record.token.CallId, OutputSHA256: receipt.OutputSHA256, OutputBytes: desktop.Uint(receipt.OutputBytes), Returned: true})
-}
-func (s *chatCallerIngress) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
-		"chat.caller.issue": s.issueMethod(),
-		"chat.caller.check": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			var in wire.ChatCallerHandle
-			if r.OperationID != "" || desktop.DecodeBody(r, "ChatCallerHandle", &in) != nil {
-				return desktop.InvalidRequest()
-			}
-			return desktop.ShapedResult("Empty", wire.Empty{}, s.check(ctx, in))
-		}},
-		"chat.caller.begin": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			var in wire.ChatCallerBegin
-			if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerBegin", &in) != nil {
-				return desktop.InvalidRequest()
-			}
-			v, e := s.begin(ctx, in)
-			return desktop.ShapedResult("ChatCallerHandle", v, e)
-		}},
-		"chat.caller.claim": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			var in wire.ChatCallerHandle
-			if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerHandle", &in) != nil {
-				return desktop.InvalidRequest()
-			}
-			return desktop.ShapedResult("Empty", wire.Empty{}, s.claim(ctx, in))
-		}},
-		"chat.caller.output": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			var in wire.ChatCallerAccept
-			if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerAccept", &in) != nil {
-				return desktop.InvalidRequest()
-			}
-			v, e := s.output(ctx, in)
-			if e != nil {
-				return nil, e
-			}
-			out, e := desktop.ShapedResult("ChatCallerOutput", v, nil)
-			if e != nil {
-				return nil, e
-			}
-			// Normalized output plus JSON escaping and common framing must fit before
-			// transport publication; a failed bound never acknowledges its recipient.
-			operation := r.OperationID
-			raw, e := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.Peer(), OperationId: &operation, Data: out.Data}})
-			if e != nil || len(raw) > ipc.MaxFrameBytes {
-				return nil, errors.New("chat_caller_frame_bound")
-			}
-			return out, nil
-		}},
-		"chat.caller.return": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			var in wire.ChatCallerReceipt
-			if r.OperationID == "" || desktop.DecodeBody(r, "ChatCallerReceipt", &in) != nil {
-				return desktop.InvalidRequest()
-			}
-			return desktop.ShapedResult("Empty", wire.Empty{}, s.returned(ctx, in))
-		}},
-	}
 }

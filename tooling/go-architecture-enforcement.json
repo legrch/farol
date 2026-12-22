@@ -30,11 +30,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/chatcaller.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chatcomputer.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -55,11 +50,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/chatdelivery.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chatingress.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -71,11 +61,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/computerapproval.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/computerchecknative.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -265,11 +250,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/settingsmutationwire.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/shelllaunch.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -358,18 +338,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcaller.go",
-      "detail": "conditions other than err != nil",
-      "amount": 18
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcaller.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/chatcomputer.go",
       "detail": "conditions other than err != nil",
       "amount": 27
@@ -436,18 +404,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatdelivery.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatdelivery.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/codexreadlaunch.go",
       "detail": "conditions other than err != nil",
       "amount": 2
@@ -484,21 +440,15 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerchecknative.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "conditions other than err != nil",
-      "amount": 14
+      "amount": 9
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 5
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -576,7 +526,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerverification.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -600,7 +550,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorrecovery.go",
       "detail": "conditions other than err != nil",
-      "amount": 10
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -756,25 +706,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsdelivery.go",
       "detail": "conditions other than err != nil",
-      "amount": 38
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsdelivery.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsdelivery.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsdelivery.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -792,18 +724,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsmutation.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsmutationwire.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsmutationwire.go",
-      "detail": "switch statements",
       "amount": 1
     },
     {
@@ -1813,11 +1733,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/chatcaller.go",
-      "detail": "File name outside the admitted vocabulary: chatcaller"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/chatcomputer.go",
       "detail": "File name outside the admitted vocabulary: chatcomputer"
     },
@@ -1838,11 +1753,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/chatdelivery.go",
-      "detail": "File name outside the admitted vocabulary: chatdelivery"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/chatingress.go",
       "detail": "File name outside the admitted vocabulary: chatingress"
     },
@@ -1855,11 +1765,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/computerapproval.go",
       "detail": "File name outside the admitted vocabulary: computerapproval"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computerchecknative.go",
-      "detail": "File name outside the admitted vocabulary: computerchecknative"
     },
     {
       "code": "GO_FILE_WORD",
@@ -2030,11 +1935,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/settingsmutation.go",
       "detail": "File name outside the admitted vocabulary: settingsmutation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/settingsmutationwire.go",
-      "detail": "File name outside the admitted vocabulary: settingsmutationwire"
     },
     {
       "code": "GO_FILE_WORD",

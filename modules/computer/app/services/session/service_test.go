@@ -46,9 +46,6 @@ type rootDouble struct {
 	claimErr    error
 	resumable   bool
 	withdrawErr error
-	disposition string
-	// onDisposition runs inside each RecoveryDisposition, before it answers.
-	onDisposition func()
 }
 
 func (r *rootDouble) Claim(operation string) error {
@@ -60,13 +57,6 @@ func (r *rootDouble) Resumable() bool       { return r.resumable }
 func (r *rootDouble) WithdrawConnector(_ context.Context, id string) error {
 	r.calls.add("withdraw retained %s", id)
 	return r.withdrawErr
-}
-func (r *rootDouble) RecoveryDisposition(_ context.Context, closed Closed[parts]) string {
-	r.calls.add("disposition %s", closed.Attachment.name)
-	if r.onDisposition != nil {
-		r.onDisposition()
-	}
-	return r.disposition
 }
 
 type guardDouble struct{ calls *calls }
@@ -148,7 +138,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	c := &calls{}
 	h := &harness{t: t, calls: c, admission: fake.NewAdmission(), clock: &clockDouble{now: time.UnixMilli(1900000000000)},
-		root: &rootDouble{calls: c, resumable: true, disposition: "settled"}, stop: &stopDouble{calls: c},
+		root: &rootDouble{calls: c, resumable: true}, stop: &stopDouble{calls: c},
 		owner:   &ownerDouble{calls: c},
 		binding: connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
 	h.transport = &transportDouble{calls: c, endpoint: connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}}
@@ -170,7 +160,7 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Dependencies[parts] {
 	return Dependencies[parts]{Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
 		OriginalStop: h.stop, Restriction: h.stop, Unavailable: func() error { return errUnavailable },
-		Settings: h.ports, Gate: h.ports, Recovery: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
+		Settings: h.ports, Gate: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
 }
 
 // copyCurrent returns a distinct slot with the current slot's state, which no
@@ -209,7 +199,7 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 	}
 	defer release()
 	slot := h.service.install(SlotSpec[parts]{Guard: guardDouble{h.calls}, Host: port.ConnectorHost{RuntimeID: h.binding.RuntimeID},
-		Publication: connector.Publication{Fence: "1"}, Owner: h.owner, ChallengeDigest: "challenge", Attachment: parts{name}})
+		Publication: connector.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, ChallengeDigest: "challenge", Attachment: parts{name}})
 	slot.transport = h.transport
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
 	slot.startupUncertain = false
@@ -220,6 +210,7 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 
 func (h *harness) close(operation string, change func(*CloseCommand)) (*CloseResult, error) {
 	cmd := CloseCommand{OperationID: operation, Binding: h.binding, Ordinary: true, OwnerID: "owner", ComputerID: "computer",
+		Ledger: h.ports.ledger,
 		Acknowledge: func(recovery string) (string, error) {
 			h.calls.add("acknowledge %s", recovery)
 			return "digest-" + operation, nil
@@ -254,7 +245,6 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 		"timers":      func(d *Dependencies[parts]) { d.Timers = nil },
 		"settings":    func(d *Dependencies[parts]) { d.Settings = nil },
 		"gate":        func(d *Dependencies[parts]) { d.Gate = nil },
-		"recovery":    func(d *Dependencies[parts]) { d.Recovery = nil },
 		"home":        func(d *Dependencies[parts]) { d.Home = nil },
 		"ids":         func(d *Dependencies[parts]) { d.IDs = nil },
 		"codec":       func(d *Dependencies[parts]) { d.Codec = nil },

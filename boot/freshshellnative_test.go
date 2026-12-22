@@ -223,7 +223,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	generation := f.Generation + 1
 	// Electron's saved Settings peer is explicit input in this Go-only fixture.
 	// Shell execution, journal receipt and process terminal remain native.
-	r.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: f.Launch.Profile.ProfileID, OwnerID: f.Launch.OwnerID, ComputerID: f.Launch.ComputerID, Generation: uint64(generation)}}}
+	withDeliveryStore(t, r, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: f.Launch.Profile.ProfileID, OwnerID: f.Launch.OwnerID, ComputerID: f.Launch.ComputerID, Generation: uint64(generation)}}})
 	approval, _ := json.Marshal(map[string]any{"ownerId": f.Launch.OwnerID, "computerId": f.Launch.ComputerID, "generation": generation, "filePolicy": "approved-roots-v1", "workspaces": []any{map[string]any{"workspaceId": "00000000-0000-4000-8000-000000000004", "root": f.Workspace, "access": "write", "shellVerified": true, "rootIdentity": map[string]string{"device": fmt.Sprint(ws.Dev), "inode": fmt.Sprint(ws.Ino)}}}, "excludedPaths": []any{}, "capabilities": []string{"workspace.list", "workspace.read", "workspace.write", "workspace.shell"}, "network": "none", "commands": authority.WorkspaceCommands, "expiresAt": time.Now().Add(time.Hour).UnixMilli()})
 	publication, err := r.ingress.Publish(context.Background(), "shell-publish", wire.ComputerAuthorityPublishRequest{Fence: fence.Fence, ExpectedStoreRevision: fence.StoreRevision, SettingsRevision: strconv.Itoa(generation), Approval: approval})
 	if err != nil {
