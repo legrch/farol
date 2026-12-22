@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/task/app/port"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
@@ -359,4 +360,89 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSendableReturnsWhileTheGateIsHeld(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	_, r, _, _ := reservationOwner(t, j)
+	held, release, checked := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	holder := make(chan error, 1)
+	go func() {
+		holder <- r.WithCurrent(filesystemCtx, func(*port.CurrentBinding) error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	go func() { checked <- r.Sendable(task.Create) }()
+	select {
+	case err := <-checked:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("route check waited for the gate")
+	}
+	close(release)
+	if err := <-holder; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Sendable reads only what was published, so each writer of binding and
+// closedEpoch is driven on its own here: one that does not republish fails.
+func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
+	selected := func(t *testing.T) (*Owner, *Route) {
+		j, _ := filesystemFixture(t)
+		o, _ := New(j, "task")
+		r, err := o.Select(ownerSelection())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o, r
+	}
+	published := func(t *testing.T, o *Owner, r *Route, create error) {
+		t.Helper()
+		if got := o.seen.Load(); got == nil || *got != (standing{o.binding, o.closedEpoch}) {
+			t.Fatal("stale publication", got, o.binding, o.closedEpoch)
+		}
+		if got := r.Sendable(task.Create); got != create {
+			t.Fatal("create", got, "want", create)
+		}
+	}
+	launched := func(t *testing.T) (*Owner, *Route) {
+		o, r := selected(t)
+		if _, err := r.begin(true, false, false); err != nil {
+			t.Fatal(err)
+		}
+		return o, r
+	}
+	t.Run("nothing", func(t *testing.T) {
+		_, r := selected(t)
+		if err := r.Sendable(task.Cancel); err != task.ErrUnavailable {
+			t.Fatal("unbound route sendable", err)
+		}
+	})
+	t.Run("begin", func(t *testing.T) {
+		o, r := launched(t)
+		published(t, o, r, nil)
+		if _, err := r.begin(false, true, false); err != nil {
+			t.Fatal(err)
+		}
+		published(t, o, r, task.ErrState)
+	})
+	t.Run("published", func(t *testing.T) {
+		o, r := launched(t)
+		version, err := r.begin(false, false, false)
+		if err != nil || !r.published(version, task.AdmissionClosed, false) {
+			t.Fatal(err)
+		}
+		published(t, o, r, task.ErrState)
+	})
+	t.Run("fence", func(t *testing.T) {
+		o, r := launched(t)
+		r.Fence()
+		published(t, o, r, task.ErrState)
+	})
 }
