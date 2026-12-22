@@ -1,4 +1,4 @@
-package boot
+package slot
 
 import (
 	"bytes"
@@ -6,19 +6,30 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/release/app/port"
+	slotnative "github.com/legrch/farol/modules/release/infra/native/slotbinding"
 	"golang.org/x/sys/unix"
 )
+
+// These tests carry over the behavior of the former boot implementation,
+// boot/installedslotbinding.go, which this adapter replaced.
+
+const fixturePath = "../../infra/native/slotbinding/testdata/slot-binding.bytes"
+
+// native is the composition boot builds: the real Release publisher.
+func native(build string) Dependencies[*slotnative.Publisher] {
+	return Dependencies[*slotnative.Publisher]{BuildID: build, Open: slotnative.New}
+}
 
 // Real Release service/native publisher and disposable descriptors. This does
 // not launch an app/helper, transfer native admission or prove macOS semantics.
 func TestInheritedInstalledSlotBinding(t *testing.T) {
-	fixture, err := os.ReadFile("../modules/release/infra/native/slotbinding/testdata/slot-binding.bytes")
+	fixture, err := os.ReadFile(fixturePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +102,7 @@ func TestInheritedInstalledSlotBinding(t *testing.T) {
 			if mode == "lost-ack" {
 				out = slotBindingFailedWriter{}
 			}
-			code := publishInheritedSlotBinding([]string{"--build-id", strings.Repeat("a", 64)}, strings.Repeat("a", 64), inputFD, directoryFD, deadline, out, &diagnostics)
+			code := publish(native(strings.Repeat("a", 64)), []string{"--build-id", strings.Repeat("a", 64)}, inputFD, directoryFD, deadline, out, &diagnostics)
 			if written != nil {
 				<-written
 			}
@@ -158,7 +169,7 @@ func inheritedSlotBindingInput(t *testing.T, data []byte) int {
 // input is still closed. A directory descriptor that cannot be closed is 75,
 // whatever the publication decided. A short acknowledgement is 75.
 func TestInstalledSlotBindingDescriptorAndAcknowledgementFailures(t *testing.T) {
-	fixture, err := os.ReadFile("../modules/release/infra/native/slotbinding/testdata/slot-binding.bytes")
+	fixture, err := os.ReadFile(fixturePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,13 +179,13 @@ func TestInstalledSlotBindingDescriptorAndAcknowledgementFailures(t *testing.T) 
 
 	inputFD := inheritedSlotBindingInput(t, fixture)
 	var out, diagnostics bytes.Buffer
-	code := publishInheritedSlotBinding(args, build, inputFD, -1, time.Now().Add(2*time.Second), &out, &diagnostics)
+	code := publish(native(build), args, inputFD, -1, time.Now().Add(2*time.Second), &out, &diagnostics)
 	if code != 70 || out.Len() != 0 || diagnostics.Len() != 0 || unix.Fstat(inputFD, &stat) != unix.EBADF {
 		t.Fatalf("no directory: code=%d output=%q diagnostic=%q", code, out.String(), diagnostics.String())
 	}
 
 	inputFD = inheritedSlotBindingInput(t, fixture)
-	code = publishInheritedSlotBinding(args, build, inputFD, 1<<20, time.Now().Add(2*time.Second), &out, &diagnostics)
+	code = publish(native(build), args, inputFD, 1<<20, time.Now().Add(2*time.Second), &out, &diagnostics)
 	if code != 75 || out.Len() != 0 || diagnostics.String() != slotBindingDiagnostic || unix.Fstat(inputFD, &stat) != unix.EBADF {
 		t.Fatalf("closed directory: code=%d output=%q diagnostic=%q", code, out.String(), diagnostics.String())
 	}
@@ -194,7 +205,7 @@ func TestInstalledSlotBindingDescriptorAndAcknowledgementFailures(t *testing.T) 
 	}
 	diagnostics.Reset()
 	short := &slotBindingShortWriter{}
-	code = publishInheritedSlotBinding(args, build, inheritedSlotBindingInput(t, fixture), directoryFD, time.Now().Add(2*time.Second), short, &diagnostics)
+	code = publish(native(build), args, inheritedSlotBindingInput(t, fixture), directoryFD, time.Now().Add(2*time.Second), short, &diagnostics)
 	if code != 75 || diagnostics.Len() != 0 || short.written.String() != "SLOT_BINDING_OK" {
 		t.Fatalf("short acknowledgement: code=%d output=%q diagnostic=%q", code, short.written.String(), diagnostics.String())
 	}
@@ -203,51 +214,9 @@ func TestInstalledSlotBindingDescriptorAndAcknowledgementFailures(t *testing.T) 
 // A build identity that matches but is not 64 lowercase hex digits is refused.
 func TestInstalledSlotBindingRejectsMalformedBuildIdentity(t *testing.T) {
 	for _, build := range []string{"development", strings.Repeat("a", 63), strings.Repeat("A", 64), strings.Repeat("g", 64)} {
-		if code := publishInheritedSlotBinding([]string{"--build-id", build}, build, -1, -1, time.Now(), io.Discard, io.Discard); code != 2 {
+		if code := publish(native(build), []string{"--build-id", build}, -1, -1, time.Now(), io.Discard, io.Discard); code != 2 {
 			t.Fatal("malformed build accepted", build, code)
 		}
-	}
-}
-
-// The whole command reads fd3 under its own 3 s deadline, started when the
-// command starts: an input that never ends is 70 after that bound.
-func TestInstalledSlotBindingBoundsAStalledInput(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Chmod(root, 0700); err != nil {
-		t.Fatal(err)
-	}
-	directory, err := os.Open(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer directory.Close()
-	read, write, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer read.Close()
-	defer write.Close()
-	executable, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	child := exec.CommandContext(ctx, executable, "-test.run=^TestInstalledSlotBindingChildProcess$")
-	child.Env = []string{"FAROL_TEST_SLOT_BINDING_CHILD=1", "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
-	child.ExtraFiles = []*os.File{read, directory}
-	child.WaitDelay = time.Second
-	var out, diagnostics bytes.Buffer
-	child.Stdout, child.Stderr = &out, &diagnostics
-	started := time.Now()
-	err = child.Run()
-	elapsed := time.Since(started)
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 70 || out.Len() != 0 || diagnostics.String() != slotBindingDiagnostic {
-		t.Fatalf("child=%v output=%q diagnostics=%q", err, out.String(), diagnostics.String())
-	}
-	if elapsed < 3*time.Second || elapsed > 20*time.Second {
-		t.Fatal("deadline", elapsed)
 	}
 }
 
@@ -257,67 +226,110 @@ func (slotBindingFailedWriter) Write([]byte) (int, error) { return 0, io.ErrClos
 
 func TestInstalledSlotBindingRejectsCrossedBuildBeforeFDUse(t *testing.T) {
 	for _, args := range [][]string{nil, {"--build-id", "other"}, {"--build-id", strings.Repeat("a", 64), "extra"}} {
-		if code := publishInheritedSlotBinding(args, strings.Repeat("a", 64), -1, -1, time.Now(), io.Discard, io.Discard); code != 2 {
+		if code := publish(native(strings.Repeat("a", 64)), args, -1, -1, time.Now(), io.Discard, io.Discard); code != 2 {
 			t.Fatal("invalid build selection accepted", args, code)
 		}
 	}
 }
 
-func TestInstalledSlotBindingChildProcess(t *testing.T) {
-	const childFlag = "FAROL_TEST_SLOT_BINDING_CHILD"
-	const build = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	if os.Getenv(childFlag) == "1" {
-		BuildID = build
-		os.Exit(Run([]string{"publish-installed-slot-binding", "--build-id", build}, os.Stdin, os.Stdout, os.Stderr))
+type answer struct {
+	result   port.SlotBindingResult
+	err      error
+	bytes    []byte
+	deadline time.Time
+	publish  func()
+}
+
+func (a *answer) Publish(ctx context.Context, data []byte) (port.SlotBindingResult, error) {
+	a.bytes = data
+	a.deadline, _ = ctx.Deadline()
+	if a.publish != nil {
+		a.publish()
 	}
-	// Execute this built Go test process with the actual inherited fd3/fd4 CLI
-	// protocol and no usable PATH. This is not a packaged application process.
-	root := t.TempDir()
-	if err := os.Chmod(root, 0700); err != nil {
-		t.Fatal(err)
-	}
-	directory, err := os.Open(root)
+	return a.result, a.err
+}
+
+func held(t *testing.T) int {
+	t.Helper()
+	directory, err := os.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer directory.Close()
-	read, write, err := os.Pipe()
+	fd, err := unix.Dup(int(directory.Fd()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
-	data, err := os.ReadFile("../modules/release/infra/native/slotbinding/testdata/slot-binding.bytes")
-	if err != nil {
-		write.Close()
-		t.Fatal(err)
+	return fd
+}
+
+// Only a confirmed SLOT_BINDING_OK is 0; an unknown or failed publication is
+// 75; every other decision is 70. The publisher sees the exact input bytes
+// under the command's own deadline, after the input is consumed and while the
+// borrowed directory is still open.
+func TestPublishMapsThePublicationDecision(t *testing.T) {
+	build := strings.Repeat("a", 64)
+	for name, c := range map[string]struct {
+		result port.SlotBindingResult
+		err    error
+		open   error
+		code   int
+	}{
+		"confirmed":    {result: port.SlotBindingResult{Decision: port.SlotBindingConfirmed, Code: "SLOT_BINDING_OK"}},
+		"other-code":   {result: port.SlotBindingResult{Decision: port.SlotBindingConfirmed, Code: "other"}, code: 70},
+		"refused":      {result: port.SlotBindingResult{Decision: port.SlotBindingRefused, Code: "slot_binding_mismatch"}, code: 70},
+		"unknown":      {result: port.SlotBindingResult{Decision: port.SlotBindingUnknown}, code: 75},
+		"unclassified": {code: 75},
+		"error":        {result: port.SlotBindingResult{Decision: port.SlotBindingRefused}, err: errors.New("native"), code: 75},
+		"unopened":     {open: errors.New("directory"), code: 70},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inputFD, directoryFD := inheritedSlotBindingInput(t, []byte("binding")), held(t)
+			var stat unix.Stat_t
+			publisher := &answer{result: c.result, err: c.err, publish: func() {
+				if unix.Fstat(inputFD, &stat) != unix.EBADF || unix.Fstat(directoryFD, &stat) != nil {
+					t.Error("descriptor order")
+				}
+			}}
+			dependencies := Dependencies[*answer]{BuildID: build, Open: func(directory *os.File) (*answer, error) {
+				flags, err := unix.FcntlInt(directory.Fd(), unix.F_GETFD, 0)
+				if int(directory.Fd()) != directoryFD || err != nil || flags&unix.FD_CLOEXEC == 0 {
+					t.Error("directory handle")
+				}
+				if c.open != nil {
+					return nil, c.open
+				}
+				return publisher, nil
+			}}
+			deadline := time.Now().Add(time.Minute)
+			var out, diagnostics bytes.Buffer
+			code := publish(dependencies, []string{"--build-id", build}, inputFD, directoryFD, deadline, &out, &diagnostics)
+			wantOut, wantDiagnostics := "", slotBindingDiagnostic
+			if c.code == 0 {
+				wantOut, wantDiagnostics = "SLOT_BINDING_OK\n", ""
+			}
+			if code != c.code || out.String() != wantOut || diagnostics.String() != wantDiagnostics || unix.Fstat(directoryFD, &stat) != unix.EBADF {
+				t.Fatalf("code=%d output=%q diagnostic=%q", code, out.String(), diagnostics.String())
+			}
+			if c.open == nil && (string(publisher.bytes) != "binding" || !publisher.deadline.Equal(deadline)) {
+				t.Fatalf("bytes=%q deadline=%v", publisher.bytes, publisher.deadline)
+			}
+		})
 	}
-	if _, err := write.Write(data); err != nil {
-		write.Close()
-		t.Fatal(err)
+}
+
+// The command names its arguments, reads descriptor 3, holds descriptor 4 and
+// gives the whole attempt three seconds from its own start. The whole-command
+// witnesses over real inherited descriptors are in tests/integration/command.
+func TestNewNamesTheCommandAndItsInheritedProtocol(t *testing.T) {
+	command := New(native("development"))
+	if command.Name != "publish-installed-slot-binding" || command.Run == nil {
+		t.Fatalf("command = %q", command.Name)
 	}
-	if err := write.Close(); err != nil {
-		t.Fatal(err)
+	if inputDescriptor != 3 || directoryDescriptor != 4 || budget != 3*time.Second || maximum != 8192 {
+		t.Fatal("inherited protocol changed")
 	}
-	executable, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	child := exec.CommandContext(ctx, executable, "-test.run=^TestInstalledSlotBindingChildProcess$")
-	child.Env = []string{childFlag + "=1", "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
-	child.ExtraFiles = []*os.File{read, directory}
-	child.WaitDelay = time.Second
-	var out, diagnostics bytes.Buffer
-	child.Stdout, child.Stderr = &out, &diagnostics
-	if err := child.Run(); err != nil || out.String() != "SLOT_BINDING_OK\n" || diagnostics.Len() != 0 {
-		t.Fatalf("child=%v output=%q diagnostics=%q", err, out.String(), diagnostics.String())
-	}
-	actual, err := os.ReadFile(filepath.Join(root, "slot-binding.json"))
-	if err != nil || !bytes.Equal(actual, data) {
-		t.Fatal("child did not publish canonical bytes", err)
-	}
-	if _, err := directory.Stat(); err != nil {
-		t.Fatal("child closed original parent descriptor", err)
+	if code := command.Run([]string{"--build-id", "development"}, nil, nil, io.Discard); code != 2 {
+		t.Fatal("malformed build accepted", code)
 	}
 }

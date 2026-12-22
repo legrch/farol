@@ -261,6 +261,11 @@ const LIVE_HELPER_LAYOUTS = [
     tokens: [...LIVE_HELPER_TOKENS, "updaterdomain.WaitingForExit"],
   },
 ];
+// The slot publication command, per source layout: newer candidates declare its
+// name in the Release command adapter and register it from boot, older ones
+// name it in the boot entry itself. The adapter's presence selects the layout.
+const PUBLICATION_ADAPTER = "modules/release/command/slot/slot.go";
+const PUBLICATION_COMMAND = '"publish-installed-slot-binding"';
 // present reports whether a source path exists without following it; any
 // failure other than absence propagates.
 async function present(file) {
@@ -351,10 +356,16 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
       128 * 1024,
     )
   ).toString("utf8");
-  check(
-    entry.includes('"publish-installed-slot-binding"'),
-    "HELPER_PROTOCOL_UNSUPPORTED",
-  );
+  const adapter = path.join(expected.root, PUBLICATION_ADAPTER);
+  if (await present(adapter)) {
+    const source = (await readBounded(adapter, 128 * 1024)).toString("utf8");
+    check(
+      source.includes(PUBLICATION_COMMAND) &&
+        entry.includes("slotcommand.New("),
+      "HELPER_PROTOCOL_UNSUPPORTED",
+    );
+  } else
+    check(entry.includes(PUBLICATION_COMMAND), "HELPER_PROTOCOL_UNSUPPORTED");
   const input = (
     await readBounded(
       path.join(

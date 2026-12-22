@@ -23,6 +23,11 @@ type SlotBindingPublisher interface {
 	Publish(context.Context, []byte) (SlotBindingResult, error)
 }
 
+// SlotBindingFactory builds a publisher over the caller's operation directory
+// handle D. The publisher borrows the handle and never closes it; a factory
+// that fails publishes nothing.
+type SlotBindingFactory[D any, P SlotBindingPublisher] func(D) (P, error)
+
 // HelperSlotBinding is the already validated request's immutable operation-slot
 // value. Encoding it observes no directory and grants no publication authority.
 type HelperSlotBinding struct {
