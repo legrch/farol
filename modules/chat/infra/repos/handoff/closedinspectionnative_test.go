@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"os"
 	"path/filepath"
@@ -200,5 +201,26 @@ func TestClosedInspectionNativeHandoffRefusesStagingGapsChangesAndRelocation(t *
 		}) {
 			t.Fatal("stop and retain failed native fixture")
 		}
+	}
+}
+
+func TestClosedInspectionNativeHandoffRefusesHiddenStaging(t *testing.T) {
+	roots := nativeRoots(t)
+	writeNamed(t, roots.Chat.Path, claimName, "", 0600)
+	d, err := openClosedInspectionDisk(context.Background(), roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := d.close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := closedInspectionNoStaging(d); err != nil {
+		t.Fatal(err)
+	}
+	writeNamed(t, roots.Chat.Path, ".chat-handoff.staging", "x", 0600)
+	if err := closedInspectionNoStaging(d); !errors.Is(err, Refused) {
+		t.Fatal("hidden staging accepted", err)
 	}
 }

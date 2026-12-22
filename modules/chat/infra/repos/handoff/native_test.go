@@ -702,3 +702,18 @@ func writeNamed(t *testing.T, dir, name, content string, mode os.FileMode) {
 		t.Fatal(err)
 	}
 }
+
+// The writer's scan refuses a step past the chain limit even where the step
+// would otherwise be expected to exist.
+func TestNativeHandoffScanRefusesAStepBeyondTheLimit(t *testing.T) {
+	roots := nativeRoots(t)
+	d := openRepo(t, roots).owner.disk.(*disk)
+	writeNamed(t, roots.Chat.Path, stepName(maxSteps, "attempt"), "x", 0600)
+	if err := d.inventory(maxSteps + 2); err != nil {
+		t.Fatal("the last step of the chain was refused", err)
+	}
+	writeNamed(t, roots.Chat.Path, stepName(maxSteps+1, "attempt"), "x", 0600)
+	if err := d.inventory(maxSteps + 2); !errors.Is(err, Unknown) {
+		t.Fatal("a step beyond the limit was accepted", err)
+	}
+}
