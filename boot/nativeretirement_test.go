@@ -1360,6 +1360,29 @@ func TestNativeLaunchWithoutHostLifetimeHasNoHandoffOrHistory(t *testing.T) {
 	}
 }
 
+// heldDescriptors identifies every open descriptor by number and file.
+func heldDescriptors() map[[3]uint64]bool {
+	held := map[[3]uint64]bool{}
+	var st unix.Stat_t
+	for fd := 0; fd < 1024; fd++ {
+		if unix.Fstat(fd, &st) == nil {
+			held[[3]uint64{uint64(fd), uint64(st.Dev), st.Ino}] = true
+		}
+	}
+	return held
+}
+
+// newDescriptors lists the numbers open now that before did not hold. A count
+// would also move when the finalizer closes a file an earlier test dropped.
+func newDescriptors(before map[[3]uint64]bool) (fds []uint64) {
+	for held := range heldDescriptors() {
+		if !before[held] {
+			fds = append(fds, held[0])
+		}
+	}
+	return fds
+}
+
 // startProbe is a start context that sees which module constructor consults
 // it. It records the start as a trace and can act on, or end, exactly one
 // step, so a step with no file of its own to damage still has a position
@@ -1580,7 +1603,7 @@ func TestNativeRuntimeStartOpensItsOwnersInCustodyOrder(t *testing.T) {
 			}
 			probe := newStartProbe(launch.Profile.Root)
 			probe.ignore(t)
-			before := openDescriptors()
+			before := heldDescriptors()
 			composed, err := NewNativeRuntime(probe, launch, "generation-1")
 			if err != nil {
 				t.Fatal(err)
@@ -1594,8 +1617,8 @@ func TestNativeRuntimeStartOpensItsOwnersInCustodyOrder(t *testing.T) {
 			if err := composed.Close(); err != nil {
 				t.Fatal(err)
 			}
-			if after := openDescriptors(); after != before {
-				t.Fatalf("descriptors %d -> %d", before, after)
+			if leaked := newDescriptors(before); len(leaked) != 0 {
+				t.Fatalf("descriptors left open %v", leaked)
 			}
 			if !slices.Equal(probe.trace, want) {
 				t.Fatalf("start trace:\n%q", probe.trace)
@@ -1703,7 +1726,7 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 			probe := newStartProbe(launch.Profile.Root)
 			row.fault(t, &launch, probe)
 			probe.ignore(t)
-			before := openDescriptors()
+			before := heldDescriptors()
 			failed, err := NewNativeRuntime(probe, launch, "generation-1")
 			if failed != nil {
 				_ = failed.Close()
@@ -1716,8 +1739,8 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 			if !slices.Equal(probe.trace, row.trace) {
 				t.Errorf("trace %q", probe.trace)
 			}
-			if after := openDescriptors(); after != before {
-				t.Errorf("descriptors %d -> %d after %v", before, after, err)
+			if leaked := newDescriptors(before); len(leaked) != 0 {
+				t.Errorf("descriptors left open %v after %v", leaked, err)
 			}
 		})
 	}
@@ -1762,7 +1785,7 @@ func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 			if name == "fresh" {
 				launch.StartupMode = "fresh"
 			}
-			before := openDescriptors()
+			before := heldDescriptors()
 			composed, err := NewNativeRuntime(context.Background(), launch, "generation-1")
 			if err != nil {
 				t.Fatal(err)
@@ -1805,8 +1828,8 @@ func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 			if closed == nil || closed.Error() != strings.Join(want, "\n") {
 				t.Errorf("close failures:\n%q", strings.Split(fmt.Sprint(closed), "\n"))
 			}
-			if after := openDescriptors(); after != before {
-				t.Fatalf("descriptors %d -> %d", before, after)
+			if leaked := newDescriptors(before); len(leaked) != 0 {
+				t.Fatalf("descriptors left open %v", leaked)
 			}
 		})
 	}
@@ -2016,7 +2039,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Composed here: an injected fault may also fail Close.
 			launch := emptyProfileLaunch(t, seed)
-			before := openDescriptors()
+			before := heldDescriptors()
 			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1")
 			if err != nil {
 				t.Fatal(err)
@@ -2073,8 +2096,8 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			}
 			requireSpentRetirement(t, launch, runtime)
 			_ = runtime.Close()
-			if after := openDescriptors(); after != before {
-				t.Errorf("descriptors %d -> %d", before, after)
+			if leaked := newDescriptors(before); len(leaked) != 0 {
+				t.Errorf("descriptors left open %v", leaked)
 			}
 			requireNoSuccessor(t, launch)
 		})
