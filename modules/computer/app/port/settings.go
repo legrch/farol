@@ -60,11 +60,12 @@ type SettingsObserver interface {
 	Observe(context.Context, SettingsObservation) (*SettingsAnswer, error)
 }
 
-// SettingsExecution is the one selected owner engine of an edit. Once
-// executed it observes what it retained.
+// SettingsExecution is the one selected owner engine of an edit. Observer
+// reads what the engine retained once executed; it holds none of the edit's
+// text, because the record keeps it for the backend lifetime.
 type SettingsExecution interface {
-	SettingsObserver
 	Execute(context.Context) (*SettingsAnswer, error)
+	Observer() SettingsObserver
 }
 
 // SettingsRequest is one decoded edit, judged in the order the edit asks.

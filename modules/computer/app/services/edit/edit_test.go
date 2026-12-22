@@ -62,6 +62,9 @@ func TestEditRunsEveryStepInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 			if len(p.retained) == 1 && (p.retained[0] != nil) != slices.Contains(p.calls, "execute") {
 				t.Fatal("retained observer", p.retained)
 			}
+			if len(p.retained) == 1 && p.retained[0] != nil && p.retained[0] != port.SettingsObserver(retained{p}) {
+				t.Fatal("the record keeps the execution, with the edit", p.retained)
+			}
 		})
 	}
 }

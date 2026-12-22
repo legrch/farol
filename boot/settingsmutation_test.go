@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -229,80 +231,73 @@ func (n *settingsHeldMutation) Mutate(ctx context.Context, r computerport.Mutati
 	return nil, errors.New("fixture must be withdrawn before effect")
 }
 
-// Withdrawal is served while an edit is held in the native guard, and the
-// held edit neither publishes nor discloses success.
+// Withdrawal is served on the connection whose delivery edit is held in the
+// native guard, and the held edit neither publishes nor discloses success.
 func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
-	s, store, j, _, in := settingsEditFixture(t)
-	now := time.Now().Truncate(time.Millisecond)
-	s.computer.clock.(*computerClockFixture).now = now
-	store.approval.ExpiresAt = now.Add(time.Hour)
-	s.computer.known().Approval.ExpiresAt = store.approval.ExpiresAt
+	root, _, j, _, in := deliveryFixture(t)
+	s := root.mutations
 	held := &settingsHeldMutation{entered: make(chan struct{}), release: make(chan struct{})}
-	defer func() {
-		select {
-		case <-held.release:
-		default:
-			close(held.release)
-		}
-	}()
+	release := sync.OnceFunc(func() { close(held.release) })
+	defer release()
 	s.dependencies.native = held
-	p := taskWireTestConnectMethods(t, s.computer.Methods(), s.computer.peer)
-	// Labels name the frames; each takes the connection's next sequence.
-	frame := func(_, method, operation string, body any) []byte {
+	methods := s.computer.Methods()
+	maps.Copy(methods, root.Methods())
+	p := taskWireTestConnectMethods(t, methods, s.computer.peer)
+	send := func(method, operation string, body any) string {
 		p.sequence++
 		id := wireTestID(p.sequence)
 		raw, _ := json.Marshal(body)
-		v, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &p.scope, OperationId: taskWireOptional(operation), Body: raw}})
+		frame, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &p.scope, OperationId: taskWireOptional(operation), Body: raw}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return v
-	}
-	edited := make(chan error, 1)
-	go func() {
-		out, err := s.edit(context.Background(), "op", in)
-		if out != nil {
-			err = nil
+		written := make(chan error, 1)
+		go func() { written <- ipc.WriteFrame(p.in, frame) }()
+		select {
+		case err = <-written:
+		case <-time.After(5 * time.Second):
+			t.Fatal(method, "was not taken off the connection")
 		}
-		edited <- err
-	}()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	receive := func(id string) wire.Outcome {
+		type frame struct {
+			raw []byte
+			err error
+		}
+		read := make(chan frame, 1)
+		go func() { raw, err := ipc.ReadFrame(p.out); read <- frame{raw, err} }()
+		select {
+		case got := <-read:
+			var response wire.Response
+			if got.err != nil || json.Unmarshal(got.raw, &response) != nil || response.Id == nil || *response.Id != id || response.Result == nil {
+				t.Fatalf("expected %s: %s %v", id, got.raw, got.err)
+			}
+			return *response.Result
+		case <-time.After(5 * time.Second):
+			t.Fatal("no response while the native mutation waits", id)
+		}
+		return wire.Outcome{}
+	}
+	edit := send("computer.settings.delivery.apply", deliveryOperation, in)
 	select {
 	case <-held.entered:
-	case <-time.After(time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("mutation never reached controlled native")
 	}
-	type result struct {
-		raw []byte
-		err error
+	if out := receive(send("computer.authority.deactivate", "withdraw", wire.Empty{})); out.Status != "ok" {
+		t.Fatalf("withdrawal %+v", out)
 	}
-	ack := make(chan result, 1)
-	go func() {
-		if err := ipc.WriteFrame(p.in, frame("withdraw", "computer.authority.deactivate", "withdraw", wire.Empty{})); err != nil {
-			ack <- result{err: err}
-			return
-		}
-		raw, err := ipc.ReadFrame(p.out)
-		ack <- result{raw, err}
-	}()
-	select {
-	case got := <-ack:
-		var response wire.Response
-		if got.err != nil || json.Unmarshal(got.raw, &response) != nil || response.Id == nil || *response.Id != wireTestID(2) || response.Result == nil || response.Result.Status != "ok" {
-			t.Fatalf("withdrawal blocked %#v %v", response, got.err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("withdrawal waited behind native mutation")
+	release()
+	late := receive(edit)
+	var delivered wire.SettingsDeliveryResult
+	if late.Status == "ok" && (json.Unmarshal(late.Data, &delivered) != nil || delivered.Result.Phase == "completed") {
+		t.Fatalf("late mutation disclosed success %+v", late)
 	}
-	close(held.release)
-	select {
-	case err := <-edited:
-		if err == nil {
-			t.Fatal("late mutation disclosed success")
-		}
-	case <-time.After(time.Second):
-		t.Fatal("withdrawn mutation did not return")
-	}
-	out, err := s.observe(context.Background(), settingsRead("op", in))
+	out, err := s.observe(context.Background(), settingsRead(deliveryOperation, in.Request))
 	if err != nil || out.Phase != "failed" || held.effects != 0 || j.admits != 1 || j.saves != 1 {
 		t.Fatalf("guard lost %#v %v effects=%d", out, err, held.effects)
 	}

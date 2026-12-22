@@ -151,6 +151,9 @@ type execution struct {
 	generation uint64
 }
 
+// Observer implements port.SettingsExecution.
+func (e execution) Observer() port.SettingsObserver { return e.retained }
+
 // Execute implements port.SettingsExecution.
 func (e execution) Execute(ctx context.Context) (*port.SettingsAnswer, error) {
 	out, err := e.contract.Execute(ctx, e.request)

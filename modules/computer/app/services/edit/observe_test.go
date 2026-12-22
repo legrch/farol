@@ -27,14 +27,14 @@ func TestObserveReadsTheRecordBeforeAnyObserver(t *testing.T) {
 			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Failure: cause}
 		}, []string{"read"}, cause, nil},
 		{"retained", func(p *probe) {
-			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: execution{p}}
+			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
 		}, []string{"read", "observe", "settle"}, nil, "response"},
 		{"retained undurable", func(p *probe) {
-			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: execution{p}}
+			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
 			p.answer = &port.SettingsAnswer{Phase: "completed", Publication: "memory_only", Response: "response"}
 		}, []string{"read", "observe"}, nil, "response"},
 		{"retained failure", func(p *probe) {
-			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: execution{p}}
+			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
 			p.observe = cause
 		}, []string{"read", "observe"}, cause, nil},
 		// A rejoin has no record to settle.

@@ -154,3 +154,14 @@ func TestRetainedObserverDisclosesNothingWithoutAResult(t *testing.T) {
 		t.Fatal("answer without a reader", answer, err)
 	}
 }
+
+// The record keeps the observer for the backend lifetime, so it must be the
+// owner contract alone, without the request that holds the file text.
+func TestExecutionObserverHoldsNoEditText(t *testing.T) {
+	contract := mutationct.NewOwnerObservation(nil)
+	e := execution{retained: retained{contract: contract}, operation: "op", generation: 3,
+		request: mutationct.OwnerRequest{WorkspaceID: "work", Operation: mutationct.Edit{RelativePath: "note.md", Edits: []mutationct.TextEdit{{OldText: "old", NewText: "new"}}}}}
+	if got, ok := e.Observer().(retained); !ok || got != (retained{contract: contract}) {
+		t.Fatalf("%#v", e.Observer())
+	}
+}

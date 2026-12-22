@@ -73,6 +73,9 @@ func TestZeroConnectorRefusesEveryOperation(t *testing.T) {
 		if c.Operations().MarkerRepository() != nil {
 			t.Fatal("marker repository without an owner")
 		}
+		if c.Operations().Owner() != (selftestsvc.Owner{}) {
+			t.Fatal("identity without a root")
+		}
 	}
 }
 

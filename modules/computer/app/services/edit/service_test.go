@@ -36,7 +36,7 @@ func (p *probe) service() *Service {
 			if p.observer != nil {
 				return nil, p.observer
 			}
-			return execution{p}, nil
+			return retained{p}, nil
 		},
 		Invalid: func() error { return errInvalid }, InProgress: func() error { return errBusy }})
 }
@@ -84,7 +84,12 @@ func (e execution) Execute(context.Context) (*port.SettingsAnswer, error) {
 	}
 	return e.p.answer, nil
 }
-func (e execution) Observe(context.Context, port.SettingsObservation) (*port.SettingsAnswer, error) {
+func (e execution) Observer() port.SettingsObserver { return retained(e) }
+
+// retained is what the record may keep: never the execution itself.
+type retained struct{ p *probe }
+
+func (e retained) Observe(context.Context, port.SettingsObservation) (*port.SettingsAnswer, error) {
 	e.p.call("observe")
 	if e.p.observe != nil {
 		return nil, e.p.observe

@@ -202,6 +202,11 @@ func (c Connector) Operations() *Slot {
 			repo, _ := c.owner().Repository.(port.SelfTestMarkerRepository)
 			return repo
 		},
-		Owner: func() selftestsvc.Owner { return c.Identity() },
+		Owner: func() selftestsvc.Owner {
+			if c.Identity == nil {
+				return selftestsvc.Owner{}
+			}
+			return c.Identity()
+		},
 	}
 }

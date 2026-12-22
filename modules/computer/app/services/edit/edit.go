@@ -53,10 +53,10 @@ func (s *Service) Edit(ctx context.Context, cmd EditCommand) (*EditResult, error
 	if err != nil {
 		return refuse(err)
 	}
-	// The effect may have happened from here on: the record keeps the
-	// execution to observe it, and only a durable terminal settles it.
+	// The effect may have happened from here on: the record keeps its
+	// observer, never the edit, and only a durable terminal settles it.
 	answer, err := execution.Execute(ctx)
-	admission.Finish(ctx, ledger.Outcome{Failure: err, Settled: settled(answer, err)}, execution)
+	admission.Finish(ctx, ledger.Outcome{Failure: err, Settled: settled(answer, err)}, execution.Observer())
 	if err != nil {
 		return nil, err
 	}
