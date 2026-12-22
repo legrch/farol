@@ -294,6 +294,82 @@ describe("a change that was not saved", () => {
   });
 });
 
+describe("which later answer ends a doubt", () => {
+  const conversation = "https://chatgpt.com/c/one";
+  const facts = {
+    lifecycle: (h: Awaited<ReturnType<typeof build>>) =>
+      h.owner.observe(h.ref, { activity: "running" }),
+    conversation: (h: Awaited<ReturnType<typeof build>>) =>
+      h.owner.observe(h.ref, { conversation }),
+  };
+  // A turn is launched, and each of `lost` is then not saved.
+  async function doubted(...lost: (keyof typeof facts)[]) {
+    const h = await build();
+    value(await h.owner.begin(h.ref, 1));
+    value(await h.owner.launch(h.ref, 1));
+    h.state.fail = new Error("DISK");
+    if (lost.includes("lifecycle")) await h.owner.settle(h.ref, 1, "completed");
+    if (lost.includes("conversation")) await facts.conversation(h);
+    h.state.fail = null;
+    expect(h.held()?.lifecycle).toBe("outcome_unknown");
+    return h;
+  }
+
+  it.each<[string, Command]>([
+    ["a Cancel ticket", (h) => h.owner.cancel(h.ref, 1)],
+    ["a rename", (h) => h.owner.edit(h.ref, { label: "Renamed" })],
+    ["an Agent summary", (h) => h.owner.observe(h.ref, { agent: null })],
+    ["a context summary", (h) => h.owner.observe(h.ref, { context: null })],
+    ["a launch", (h) => h.owner.launch(h.ref, 1)],
+  ])("is not %s", async (_name, command) => {
+    const h = await doubted("lifecycle");
+    await expect(command(h)).resolves.toMatchObject({ status: "done" });
+    expect(h.held()?.lifecycle).toBe("outcome_unknown");
+    await expect(h.owner.saved()).resolves.toBe(false);
+  });
+
+  it.each<[string, Command]>([
+    ["a begin", (h) => h.owner.begin(h.ref, 1)],
+    ["a settle", (h) => h.owner.settle(h.ref, 1, "completed")],
+    [
+      "a Cancel's result",
+      async (h) => {
+        const { ticket } = value(await h.owner.cancel(h.ref, 1));
+        return h.owner.cancelled(ticket, 1, "cancelled");
+      },
+    ],
+    ["a window report", (h) => h.owner.observe(h.ref, { window: "opened" })],
+    ["an activity report", (h) => facts.lifecycle(h)],
+  ])(
+    "is %s, for the lifecycle and the conversation",
+    async (_name, command) => {
+      const h = await doubted("lifecycle", "conversation");
+      await expect(command(h)).resolves.toMatchObject({ status: "done" });
+      await expect(h.owner.saved()).resolves.toBe(true);
+    },
+  );
+
+  it("is a conversation report only for the conversation", async () => {
+    const address = await doubted("conversation");
+    value(await facts.conversation(address));
+    expect(address.held()?.lifecycle).toBe("running");
+
+    const both = await doubted("lifecycle", "conversation");
+    value(await facts.conversation(both));
+    expect(both.held()?.lifecycle).toBe("outcome_unknown");
+    await expect(both.owner.saved()).resolves.toBe(false);
+  });
+
+  it("ends with the task", async () => {
+    const h = await doubted("lifecycle", "conversation");
+    value(await h.owner.close(h.ref));
+    await expect(h.owner.saved()).resolves.toBe(true);
+    await expect(
+      h.owner.seal(Date.now() + 5_000, Promise.resolve()),
+    ).resolves.toBeUndefined();
+  });
+});
+
 describe("an Agent's start", () => {
   const start = (h: Awaited<ReturnType<typeof build>>) =>
     h.owner.observe(h.ref, { agentStart: agent });

@@ -89,8 +89,10 @@ remote owner keeps no rule of its own:
 - What it shows is what Go last answered, published after the answer, never
   before.
 - A turn's start or end, a Cancel's result, or an observed window, activity or
-  conversation that was not stored shows its task as `outcome_unknown` until a
-  later answer about that task is done. This is for display only: it is not sent
+  conversation that was not stored shows its task as `outcome_unknown`. A stored
+  turn start or end, Cancel result, window or activity report ends that, a
+  stored conversation address only the doubt about the address, and closing the
+  task forgets it; no other answer does. This is for display only: it is not sent
   to Go and makes no command legal. The revision it publishes is Go's plus one
   for every such change.
 - `open` builds the routes of the stored tasks, all or none. With no Go core, or

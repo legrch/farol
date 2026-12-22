@@ -54,9 +54,15 @@ const UNAVAILABLE = {
   code: "TASK_STATE_UNAVAILABLE",
 } as const;
 
-// What a command is about, and whether an answer that is not done leaves its
-// task in doubt.
-type About = Readonly<{ taskId?: string | undefined; doubtful?: boolean }>;
+// What can be in doubt about a task, each ended by its own later reports.
+type Doubt = "lifecycle" | "conversation";
+
+// What a command reports about which task, and whether it takes the task away.
+type About = Readonly<{
+  taskId?: string | undefined;
+  reports?: Doubt;
+  closes?: boolean;
+}>;
 
 const classified = <T>(answer: RegistryAnswer<T>): RegistryAnswer<T> =>
   answer.status === "unavailable"
@@ -80,7 +86,12 @@ export function createRemoteTaskOwner(
   let unconfirmed = false;
   // Tasks whose last reported fact may not be stored; true for one reported
   // after Quit had taken the last command.
-  const doubted = new Map<string, boolean>();
+  const doubts: Readonly<Record<Doubt, Map<string, boolean>>> = {
+    lifecycle: new Map(),
+    conversation: new Map(),
+  };
+  const doubted = (taskId: string): boolean =>
+    doubts.lifecycle.has(taskId) || doubts.conversation.has(taskId);
   // The renderer takes a changed state only under a higher revision, so every
   // change of what is shown as doubted adds one to Go's.
   let shownSteps = 0;
@@ -99,9 +110,7 @@ export function createRemoteTaskOwner(
     return {
       revision: state.revision + shownSteps,
       tasks: state.tasks.map((task) =>
-        doubted.has(task.taskId)
-          ? { ...task, lifecycle: "outcome_unknown" }
-          : task,
+        doubted(task.taskId) ? { ...task, lifecycle: "outcome_unknown" } : task,
       ),
     };
   }
@@ -119,26 +128,29 @@ export function createRemoteTaskOwner(
     return result;
   }
 
+  // A lifecycle report that is stored ends both doubts of its task, a stored
+  // address only its own; no other answer about the task says either.
   function note<T>(
     answer: RegistryAnswer<T>,
     about: About,
     late: boolean,
   ): void {
     if (answer.status === "unknown") unconfirmed = true;
-    const { taskId, doubtful } = about;
+    const { taskId, reports, closes } = about;
     if (taskId === undefined) return;
+    const was = doubted(taskId);
     if (answer.status === "done") {
-      if (doubted.delete(taskId)) shownSteps += 1;
+      if (closes || reports === "lifecycle") doubts.lifecycle.delete(taskId);
+      if (closes || reports) doubts.conversation.delete(taskId);
     } else if (
-      doubtful &&
+      reports &&
       (answer.status !== "refused" || answer.code === "TASK_STATE_UNAVAILABLE")
     ) {
       // Only a task that is shown can be in doubt.
       if (!held()?.tasks.some((task) => task.taskId === taskId)) return;
-      if (doubted.has(taskId)) return;
-      doubted.set(taskId, late);
-      shownSteps += 1;
+      if (!doubts[reports].has(taskId)) doubts[reports].set(taskId, late);
     }
+    if (was !== doubted(taskId)) shownSteps += 1;
   }
 
   async function ask<T>(
@@ -246,26 +258,22 @@ export function createRemoteTaskOwner(
         const go = ports.registry();
         return !go || held() === null ? UNAVAILABLE : ask(() => go.read());
       }),
-    admit: (request: TaskAdmission) =>
-      command((go) => go.admit(request), {
-        taskId: request.origin === "thread" ? request.threadId : undefined,
-      }),
+    admit: (request: TaskAdmission) => command((go) => go.admit(request)),
     begin: (task: TaskRef, epoch) =>
       command((go) => go.begin(task, epoch), {
         taskId: task.taskId,
-        doubtful: true,
+        reports: "lifecycle",
       }),
-    launch: (task, epoch) =>
-      command((go) => go.launch(task, epoch), { taskId: task.taskId }),
+    launch: (task, epoch) => command((go) => go.launch(task, epoch)),
     settle: (task, epoch, result) =>
       command((go) => go.settle(task, epoch, result), {
         taskId: task.taskId,
-        doubtful: true,
+        reports: "lifecycle",
       }),
     cancel: (task, epoch) =>
       command(
         (go) => go.cancel(task, epoch),
-        { taskId: task.taskId },
+        {},
         async (answer) => {
           if (answer.status === "done") {
             tickets.set(answer.value.ticket, task.taskId);
@@ -276,16 +284,16 @@ export function createRemoteTaskOwner(
       command((go) => go.cancelled(ticket, epoch, result), {
         // Known once the ticket was answered, which the caller waited for.
         taskId: tickets.get(ticket),
-        doubtful: true,
+        reports: "lifecycle",
       }),
     observe: (task, fact: TaskFact) =>
       command(
         (go) => go.observe(task, fact),
-        {
-          taskId: task.taskId,
-          doubtful:
-            "window" in fact || "activity" in fact || "conversation" in fact,
-        },
+        "window" in fact || "activity" in fact
+          ? { taskId: task.taskId, reports: "lifecycle" }
+          : "conversation" in fact
+            ? { taskId: task.taskId, reports: "conversation" }
+            : {},
         // Only a proven refusal: an unknown or unsent start keeps what was
         // saved for it.
         async (answer) => {
@@ -296,9 +304,9 @@ export function createRemoteTaskOwner(
           }
         },
       ),
-    edit: (task, change: TaskEdit) =>
-      command((go) => go.edit(task, change), { taskId: task.taskId }),
-    close: (task) => command((go) => go.close(task), { taskId: task.taskId }),
+    edit: (task, change: TaskEdit) => command((go) => go.edit(task, change)),
+    close: (task) =>
+      command((go) => go.close(task), { taskId: task.taskId, closes: true }),
     drain: () => command((go) => go.drain()),
     writable: () => held() !== null,
     loaded: () => held() !== null && restored,
@@ -312,7 +320,7 @@ export function createRemoteTaskOwner(
       // Go answers a read after the change it was running.
       return (
         (await command((go) => go.read())).status === "done" &&
-        doubted.size === 0
+        doubts.lifecycle.size + doubts.conversation.size === 0
       );
     },
     seal: async (deadlineAt, writers) => {
@@ -344,7 +352,8 @@ export function createRemoteTaskOwner(
         gaveUp = true;
       }
       if (unconfirmed) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
-      if ([...doubted.values()].includes(false)) {
+      const { lifecycle, conversation } = doubts;
+      if ([...lifecycle.values(), ...conversation.values()].includes(false)) {
         throw new Error("LIVE_TASK_SAVE_FAILED");
       }
     },

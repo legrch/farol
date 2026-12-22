@@ -1028,27 +1028,25 @@ describe("the order of effects of the task state", () => {
       publish r10 Codex1:idle ChatGPT1:outcome_unknown
       < ok r10
       > task.cancel id1
-      publish r11 Codex1:idle ChatGPT1:running
       route click ChatGPT task 1 epoch 0
       file commit FAILED live-tasks
-      publish r12 Codex1:idle ChatGPT1:outcome_unknown
-      < ok r12
+      < ok r10
       > task.create-chatgpt 
       lease acquire
       file commit FAILED live-tasks
       lease release
-      < TASK_STATE_UNAVAILABLE r12
+      < TASK_STATE_UNAVAILABLE r10
       > turn thread
       route admit Codex task 1 epoch 1
       lease acquire
       file commit FAILED live-tasks
       lease release
-      publish r13 Codex1:outcome_unknown ChatGPT1:outcome_unknown
+      publish r11 Codex1:outcome_unknown ChatGPT1:outcome_unknown
       route end-admission Codex task 1
       < turn TASK_ROUTE_UNAVAILABLE
       > settled thread completed
       route end-admission Codex task 1
-      publish r14 Codex1:idle ChatGPT1:outcome_unknown"
+      publish r12 Codex1:idle ChatGPT1:outcome_unknown"
     `);
   });
 
