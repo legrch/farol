@@ -283,10 +283,13 @@ routes and complete cutover review remain open.
 
 ### Go-owned Settings delivery
 
-The TypeScript bridge bounds only live work. The Go delivery ingress and
-service still admit at most 4096 Apply operation IDs per backend lifetime
-(`settingsdelivery.MaxAttempts`); beyond that they refuse a new Apply and never
-execute one twice. Removing that lifetime cap is separate work.
+The TypeScript bridge bounds only live work. In
+`modules/computer/app/services/settingsdelivery`, `Delivery` owns the backend
+lifetime's publications and receipts and its `Service` owns the attempts; both
+admit at most 4096 Apply operation IDs (`settingsdelivery.MaxAttempts`). Beyond
+that they refuse a new Apply and never execute one twice. Removing that lifetime
+cap is separate work. `modules/computer/desktop/settings` owns the wire routes;
+`boot/settingsdelivery.go` only composes them over the mutation owner.
 
 Packaged source `bef6d56dba4dab91743a9a00a450b91bca451094` passed the normal
 React edit, unacknowledged Quit, same-profile reopen, retained Observe and

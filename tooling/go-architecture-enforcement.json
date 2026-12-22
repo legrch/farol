@@ -265,11 +265,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/settingsmutationwire.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/shelllaunch.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -756,25 +751,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsdelivery.go",
       "detail": "conditions other than err != nil",
-      "amount": 38
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsdelivery.go",
-      "detail": "for statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsdelivery.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsdelivery.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -792,18 +769,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsmutation.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsmutationwire.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsmutationwire.go",
-      "detail": "switch statements",
       "amount": 1
     },
     {
@@ -2030,11 +1995,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/settingsmutation.go",
       "detail": "File name outside the admitted vocabulary: settingsmutation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/settingsmutationwire.go",
-      "detail": "File name outside the admitted vocabulary: settingsmutationwire"
     },
     {
       "code": "GO_FILE_WORD",
