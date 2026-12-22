@@ -1,4 +1,4 @@
-package boot
+package command_test
 
 // Controlled launcher values only: no profile, scratch, host, account or provider
 // is opened. These tests do not qualify native or installed selected-task reads.
@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/boot"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 )
 
@@ -51,7 +52,7 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 				}
 				return
 			}
-			if selected == nil || *selected != (NativeCodexReadSelection{HostID: "codex", TrustedTemp: "/app/tmp"}) {
+			if selected == nil || *selected != (delegation.ReadLaunch{HostID: "codex", TrustedTemp: "/app/tmp"}) {
 				t.Fatal("exact trusted pair changed", selected)
 			}
 		})
@@ -73,7 +74,7 @@ func TestCodexReadLaunchRunRefusesArgumentsBeforeServe(t *testing.T) {
 		{"--codex-read-host=codex", "--codex-read-temp=/app/tmp", "unexpected"},
 	} {
 		var diagnostics, output bytes.Buffer
-		status := Run(append([]string{"serve", "--profile=controlled"}, args...), io.NopCloser(bytes.NewReader(nil)), codexReadLaunchOutput{&output}, &diagnostics)
+		status := boot.Run(append([]string{"serve", "--profile=controlled"}, args...), io.NopCloser(bytes.NewReader(nil)), codexReadLaunchOutput{&output}, &diagnostics)
 		if status != 2 || output.Len() != 0 || strings.Contains(diagnostics.String(), "farol backend:") {
 			t.Fatal("invalid launch reached serve", args, status, diagnostics.String())
 		}

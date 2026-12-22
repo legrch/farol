@@ -175,6 +175,9 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("chatgpt.submit-readonly-task"),
     operationId: IdentifierSchema,
+    // One per owner click. A busy Chat allows a new click on the same preview,
+    // so a late copy of an earlier one has to be told apart from it.
+    attemptId: IdentifierSchema,
   }),
   z.strictObject({
     kind: z.literal("chatgpt.observe-readonly-conversation"),
