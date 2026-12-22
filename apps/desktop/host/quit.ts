@@ -220,6 +220,7 @@ export function assembleQuit(ports: QuitPorts): void {
     prepare: prepareAfterStartup(
       ports.startup,
       ports.installedUpdates.quitPreparation.prepare,
+      () => quitProgress.observe({ stage: "update-preparation-begin" }),
     ),
     // The receipt first, then — only for a confirmed drain — the run marker
     // written at start (N03/D2); see apps/desktop/host/record.

@@ -335,6 +335,26 @@ describe("quit assembly", () => {
     );
   });
 
+  it("announces the update step only after the startup step settled", async () => {
+    const f = await fixture();
+    assembleQuit(f.ports);
+    let finish!: () => void;
+    const run = f.startup.run(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    f.quit();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(panel.stages).toContain("preparation-begin");
+    expect(panel.stages).not.toContain("update-preparation-begin");
+    finish();
+    await run;
+    await ended(f.log);
+    expect(panel.stages.indexOf("update-preparation-begin")).toBeLessThan(
+      panel.stages.indexOf("preparation-end"),
+    );
+    expect(panel.stages).toContain("update-preparation-begin");
+  });
+
   it("writes nothing more once Force Quit is pressed during the record step", async () => {
     const f = await fixture();
     let flushed!: (value: boolean) => void;

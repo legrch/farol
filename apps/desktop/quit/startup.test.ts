@@ -8,8 +8,13 @@ describe("preparation after startup", () => {
   it("calls the original preparation at once without a step in flight", () => {
     const prepare = vi.fn(async () => ({ status: "skipped" as const }));
     const startup = createSequence(() => false);
-    void prepareAfterStartup(startup, prepare)(context);
+    const begin = vi.fn();
+    void prepareAfterStartup(startup, prepare, begin)(context);
     expect(prepare).toHaveBeenCalledExactlyOnceWith(context);
+    expect(begin).toHaveBeenCalledExactlyOnceWith();
+    expect(begin.mock.invocationCallOrder[0]).toBeLessThan(
+      prepare.mock.invocationCallOrder[0]!,
+    );
   });
 
   it.each(["ends", "fails"])(
@@ -26,12 +31,15 @@ describe("preparation after startup", () => {
           }),
       );
       void run.catch(() => undefined);
-      const prepared = prepareAfterStartup(startup, prepare)(context);
+      const begin = vi.fn();
+      const prepared = prepareAfterStartup(startup, prepare, begin)(context);
       for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
       expect(prepare).not.toHaveBeenCalled();
+      expect(begin).not.toHaveBeenCalled();
       settle();
       await expect(prepared).resolves.toEqual({ status: "accepted" });
       expect(prepare).toHaveBeenCalledExactlyOnceWith(context);
+      expect(begin).toHaveBeenCalledOnce();
     },
   );
 });

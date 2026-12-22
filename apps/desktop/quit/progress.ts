@@ -1,12 +1,20 @@
 import type { QuitStage } from "../../../src/apps/desktop/quit-drain";
 
 // What the "Farol is quitting" window shows, derived only from the drain's
-// own stage events. Each closer is tracked by its index, so two closers with
+// own stage events and the one that says the updater preparation began. Each closer is tracked by its index, so two closers with
 // one name are never confirmed by the first to finish. Names outside the
 // fixed map read as "Local helper"; nothing here is guessed.
 
+/**
+ * The drain's preparation may first wait for a startup step, so the update step
+ * inside it is announced separately.
+ */
+export type QuitProgressStage =
+  QuitStage | Readonly<{ stage: "update-preparation-begin" }>;
+
 export type QuitProgressState = Readonly<{
-  step: "idle" | "preparing" | "stopping" | "recording" | "exiting";
+  step:
+    "idle" | "preparing" | "updating" | "stopping" | "recording" | "exiting";
   closers: ReadonlyMap<
     number,
     Readonly<{
@@ -36,12 +44,16 @@ export function createQuitProgress(): QuitProgressState {
  */
 export function reduceQuitProgress(
   current: QuitProgressState,
-  stage: QuitStage,
+  stage: QuitProgressStage,
 ): QuitProgressState {
   const state = current as MutableQuitProgress;
   switch (stage.stage) {
     case "preparation-begin":
       state.step = "preparing";
+      break;
+    case "update-preparation-begin":
+      // Ignored once the drain has moved on without waiting for it.
+      if (state.step === "preparing") state.step = "updating";
       break;
     case "preparation-end":
     case "collect-end":
@@ -74,6 +86,8 @@ export function reduceQuitProgress(
 
 const CATEGORY: Readonly<Record<string, string>> = {
   "installed-updater": "Update",
+  startup: "Startup",
+  "attachment-staging": "Attachment cleanup",
   connector: "ChatGPT connection",
   "saved-chat-bridge": "ChatGPT connection",
   "go-core": "Farol core",
@@ -119,7 +133,7 @@ export function presentQuitProgress(
     else if (closer.progress !== "confirmed") failed.add(category);
   }
   const lines: string[] = [];
-  if (state.step === "preparing") lines.push("Preparing the update");
+  if (state.step === "updating") lines.push("Preparing the update");
   for (const [category, count] of waiting)
     lines.push(
       count > 1

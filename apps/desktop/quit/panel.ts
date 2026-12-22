@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { BrowserWindow, screen, type Rectangle } from "electron";
 
-import type { QuitStage } from "../../../src/apps/desktop/quit-drain";
 import {
   createQuitProgress,
   presentQuitProgress,
   reduceQuitProgress,
+  type QuitProgressStage,
   type QuitProgressState,
   type QuitProgressView,
   QUIT_FORCE_GRACE_MS,
@@ -72,7 +72,7 @@ export type QuitProgressWindowOptions = Readonly<{
 }>;
 
 export type QuitProgressWindow = Readonly<{
-  observe(stage: QuitStage): void;
+  observe(stage: QuitProgressStage): void;
   dispose(): void;
 }>;
 
