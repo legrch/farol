@@ -212,6 +212,8 @@ if (!process.argv.includes("--pure-node-fixture")) {
     const mocks = {
       "../../tooling/harness-identity.ts": { desktopIdentity },
       "node:http": { createServer: () => fixture },
+      // The installed Electron is not needed: nothing is launched.
+      "node:module": { createRequire: () => () => "/in-memory/electron" },
       "node:fs/promises": {
         default: {
           realpath: async (value) => value,
