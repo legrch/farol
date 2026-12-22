@@ -36,17 +36,22 @@ allowlist.
   bindings, Go import enforcement, root and nested Go race/vet, protocol tests
   and strict desktop bridge compilation.
 - `native` runs on `macos-26`. The native-selection runner in
-  `tooling/ci-native.mjs` runs the union of three lists from
+  `tooling/ci-native.mjs` runs the union of four lists from
   `tooling/cloud-test-prerequisites.mjs`, each file once:
-  `cloudDeferredFiles`, `cloudMixedFiles` and `nativeLockFiles`. The job then
-  runs `task test:core:native` and `task test:witness-inputs` in the same step,
+  `cloudDeferredFiles`, `cloudMixedFiles`, `nativeLockFiles` and
+  `nativeHelperFiles`. The job then runs `task test:core:native` and
+  `task test:witness-inputs` in the same step,
   then the two hidden Electron lanes below. Mixed files run in full on macOS, so
   a small portable overlap avoids brittle inverse test-name filters. This
   preserves native coverage for the files excluded or partially selected by the
   Cloud profile. The lock suites run in the Cloud profile too, but there they
   run over the Linux stand-in of the macOS `open(2)` lock
   ([Kernel locks on Linux](cloud-source-integration.md#kernel-locks-on-linux)),
-  so only this job exercises the lock the application ships.
+  so only this job exercises the lock the application ships. The Computer
+  helper suites are in both profiles for the same reason: in the Cloud profile
+  they run over a Linux stand-in of Apple's interpreter and its `renameatx_np`
+  ([Computer helper on Linux](cloud-source-integration.md#computer-helper-on-linux)),
+  so only this job exercises the helper as macOS runs it.
 
 ### Go on the Mac
 
