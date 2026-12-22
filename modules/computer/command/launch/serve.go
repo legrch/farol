@@ -66,6 +66,8 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	previousDrain := flags.Bool("previous-host-drain-confirmed", false, "trusted exact-profile previous host drain witness; never inferred from journal")
 	childLaunch := flags.String("child-launch", "", "exact child launch identity")
 	shellFD := flags.Int("shell-support-fd", 0, "optional inherited trusted Shell metadata descriptor; only 3 is supported")
+	var state once
+	flags.Var(&state, "state-directory", "optional desktop state directory of the live tasks and the promotion lease")
 	var codexReadHost, codexReadTemp F
 	flags.Var(P(&codexReadHost), "codex-read-host", "optional trusted selected Codex host slot; requires codex-read-temp")
 	flags.Var(P(&codexReadTemp), "codex-read-temp", "exact canonical trusted temp parent for the optional Codex read selection")
@@ -83,6 +85,10 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	if *startupMode == "fresh" && (*root == "" || (*storeMode != "open" && *storeMode != "create") || *hostLifetime == "" || *childLaunch == "" || *previousDrain) {
 		return 2
 	}
+	// Given at all, it is one absolute, clean path of a native launch.
+	if state.count != 0 && (state.count != 1 || *root == "" || !profile.ValidPath(state.value)) {
+		return 2
+	}
 	var launch *Launch[R, S]
 	if *root != "" {
 		dev, ok := identity(*device)
@@ -93,7 +99,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 		if !ok {
 			return 2
 		}
-		launch = &Launch[R, S]{Profile: profile.Binding{ProfileID: *id, Root: *root, Device: dev, Inode: ino}, OwnerID: *owner, ComputerID: *computer, Home: *home, StoreMode: *storeMode, StartupMode: *startupMode, HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain, SettingsMutations: *settingsMutations, CodexRead: codexRead}
+		launch = &Launch[R, S]{Profile: profile.Binding{ProfileID: *id, Root: *root, Device: dev, Inode: ino}, OwnerID: *owner, ComputerID: *computer, Home: *home, StoreMode: *storeMode, StartupMode: *startupMode, HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain, SettingsMutations: *settingsMutations, CodexRead: codexRead, StateDirectory: state.value}
 	} else if *device != "" || *inode != "" || *owner != "" || *computer != "" || *home != "" || *storeMode != "" || *hostLifetime != "" || *childLaunch != "" || *previousDrain || *settingsMutations || *shellFD != 0 {
 		return 2
 	}
@@ -110,6 +116,20 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 		return 1
 	}
 	return 0
+}
+
+// once is a path flag that knows how often it was given, so that a repeated or
+// an empty one is refused rather than taken as the last or as absent.
+type once struct {
+	value string
+	count int
+}
+
+func (o *once) String() string { return o.value }
+
+func (o *once) Set(value string) error {
+	o.value, o.count = value, o.count+1
+	return nil
 }
 
 // identity reads a root identity: a canonical, non-zero, unsigned decimal.
