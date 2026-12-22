@@ -119,8 +119,8 @@ func (c *Client) Infer(ctx context.Context, credential inference.Credential, req
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		out := inference.Outcome{State: inference.Failed, Code: rejectedCode(response.StatusCode), HTTPStatus: response.StatusCode}
 		// Only fixed categories survive; a rejected request is never reissued.
+		var named inference.Code
 		raw, readErr := io.ReadAll(io.LimitReader(response.Body, MaxFrameBytes+1))
 		if readErr == nil && len(raw) <= MaxFrameBytes && validJSON(raw) {
 			var failure struct {
@@ -130,8 +130,15 @@ func (c *Client) Infer(ctx context.Context, credential inference.Credential, req
 				} `json:"error"`
 			}
 			if json.Unmarshal(raw, &failure) == nil {
-				out.Code = safeFailure(failure.Error.Code, failure.Error.Param, out.Code)
+				named = safeFailure(failure.Error.Code, failure.Error.Param, "")
 			}
+		}
+		out := inference.Outcome{State: inference.Failed, Code: named, HTTPStatus: response.StatusCode}
+		if !provesRefusal(response.StatusCode, named != "") {
+			out = uncertain(TransportUnknown, "")
+			out.HTTPStatus = response.StatusCode
+		} else if named == "" {
+			out.Code = rejectedCode(response.StatusCode)
 		}
 		return out
 	}
@@ -275,6 +282,17 @@ func requestBody(request inference.Dispatch) ([]byte, bool) {
 	}
 	raw, err := json.Marshal(payload)
 	return raw, err == nil && len(raw) <= inference.MaxInputBytes
+}
+
+// A timeout or a gateway that got no answer cannot say whether the provider ran
+// the request, whatever body it carries. Any other server error says so only by
+// naming a failure this client knows.
+func provesRefusal(status int, named bool) bool {
+	switch status {
+	case http.StatusRequestTimeout, http.StatusBadGateway, http.StatusGatewayTimeout:
+		return false
+	}
+	return status < http.StatusInternalServerError || named
 }
 
 func rejectedCode(status int) inference.Code {
