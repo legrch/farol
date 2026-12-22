@@ -13,10 +13,11 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-func chatMutationWireFixture(t *testing.T) (*chatComputerFixture, chatHandle, *chatComputerStore, *chatMutationJournal, *chatMutationNative, *taskWireTestPeer) {
+func chatMutationWireFixture(t *testing.T) (*chatComputerFixture, turndesktop.Handle, *chatComputerStore, *chatMutationJournal, *chatMutationNative, *taskWireTestPeer) {
 	t.Helper()
 	f := newChatComputerFixture(t)
 	h := f.start(t, "wire-mutable", chatComputerInput(true))
@@ -28,8 +29,8 @@ func chatMutationWireFixture(t *testing.T) (*chatComputerFixture, chatHandle, *c
 	}
 	return f, h, store, journal, native, chatComputerWireConnectRelay(t, f, computer, joined)
 }
-func chatMutationWireWrite(h chatHandle, call string) wire.ChatComputerWrite {
-	return wire.ChatComputerWrite{HandleId: h.id, CallId: call, RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), WorkspaceId: "work", RelativePath: "note.md", Content: "Retained file 🍐"}
+func chatMutationWireWrite(h turndesktop.Handle, call string) wire.ChatComputerWrite {
+	return wire.ChatComputerWrite{HandleId: h.ID, CallId: call, RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), WorkspaceId: "work", RelativePath: "note.md", Content: "Retained file 🍐"}
 }
 func chatMutationWireOutput(t *testing.T, response wire.Response, operation, call string) wire.ChatComputerOutput {
 	t.Helper()
@@ -48,13 +49,13 @@ func TestChatComputerMutationWireWriteEditAndExactReturn(t *testing.T) {
 	f, h, store, journal, native, p := chatMutationWireFixture(t)
 	input := chatMutationWireWrite(h, "write-call")
 	first := chatMutationWireOutput(t, p.call("chat.computer.write", "write-op", chatComputerWireJSON(t, input)), "write-op", input.CallId)
-	observation := taskWireTestData[wire.ChatComputerMutationObservation](t, p.call("chat.computer.mutation.read", "", chatComputerWireJSON(t, wire.ChatComputerMutationRead{HandleId: h.id, CallId: input.CallId})), "ChatComputerMutationObservation")
+	observation := taskWireTestData[wire.ChatComputerMutationObservation](t, p.call("chat.computer.mutation.read", "", chatComputerWireJSON(t, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId})), "ChatComputerMutationObservation")
 	if observation.Result.OperationId != "write-op" || observation.Result.Receipt == nil || native.calls != 1 || journal.saves != 1 || f.count("resolve-computer") != 0 {
 		t.Fatal("read dispatched or acknowledged", observation)
 	}
 	chatComputerWireNotOK(t, p.call("chat.computer.write", "different-op", chatComputerWireJSON(t, input)))
 	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "write-return", chatComputerWireJSON(t, first.Receipt)), "Empty")
-	edit := wire.ChatComputerEdit{HandleId: h.id, CallId: "edit-call", RelayBinding: input.RelayBinding, RequestSHA256: strings.Repeat("c", 64), WorkspaceId: input.WorkspaceId, RelativePath: input.RelativePath, ExpectedSHA256: observation.Result.Receipt.AfterSHA256, Edits: []wire.ComputerTextEdit{{OldText: "Retained", NewText: "Updated"}}}
+	edit := wire.ChatComputerEdit{HandleId: h.ID, CallId: "edit-call", RelayBinding: input.RelayBinding, RequestSHA256: strings.Repeat("c", 64), WorkspaceId: input.WorkspaceId, RelativePath: input.RelativePath, ExpectedSHA256: observation.Result.Receipt.AfterSHA256, Edits: []wire.ComputerTextEdit{{OldText: "Retained", NewText: "Updated"}}}
 	second := chatMutationWireOutput(t, p.call("chat.computer.edit", "edit-op", chatComputerWireJSON(t, edit)), "edit-op", edit.CallId)
 	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "edit-return", chatComputerWireJSON(t, second.Receipt)), "Empty")
 	_ = f.finish(t, h)
@@ -72,11 +73,11 @@ func TestChatComputerMutationWireMemoryOnlyObservedWithoutReturn(t *testing.T) {
 			if response.Result == nil || response.Result.Status != "unknown" {
 				t.Fatal("uncertain publication returned a usable relay receipt", response)
 			}
-			observed := taskWireTestData[wire.ChatComputerMutationObservation](t, p.call("chat.computer.mutation.read", "", chatComputerWireJSON(t, wire.ChatComputerMutationRead{HandleId: h.id, CallId: input.CallId})), "ChatComputerMutationObservation")
+			observed := taskWireTestData[wire.ChatComputerMutationObservation](t, p.call("chat.computer.mutation.read", "", chatComputerWireJSON(t, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId})), "ChatComputerMutationObservation")
 			if observed.Result.Phase != "completed" || observed.Result.Publication != "memory_only" || observed.Result.OperationId != "uncertain-op" {
 				t.Fatal("lost known memory result", observed)
 			}
-			fake := wire.ChatComputerReceipt{ReceiptId: "invented", HandleId: h.id, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, OutputSHA256: strings.Repeat("d", 64), OutputBytes: "0"}
+			fake := wire.ChatComputerReceipt{ReceiptId: "invented", HandleId: h.ID, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, OutputSHA256: strings.Repeat("d", 64), OutputBytes: "0"}
 			chatComputerWireNotOK(t, p.call("chat.computer.return", "fake-return", chatComputerWireJSON(t, fake)))
 			input.CallId = "fresh-key"
 			chatComputerWireNotOK(t, p.call("chat.computer.write", "fresh-op", chatComputerWireJSON(t, input)))
@@ -90,10 +91,10 @@ func TestChatComputerMutationWireObserverCannotSelectExecuteOrAnotherCall(t *tes
 	f, h, store, journal, native, p := chatMutationWireFixture(t)
 	input := chatMutationWireWrite(h, "observed-call")
 	_ = chatMutationWireOutput(t, p.call("chat.computer.write", "observed-op", chatComputerWireJSON(t, input)), "observed-op", input.CallId)
-	for _, changed := range []wire.ChatComputerMutationRead{{HandleId: "other", CallId: input.CallId}, {HandleId: h.id, CallId: "other"}} {
+	for _, changed := range []wire.ChatComputerMutationRead{{HandleId: "other", CallId: input.CallId}, {HandleId: h.ID, CallId: "other"}} {
 		chatComputerWireNotOK(t, p.call("chat.computer.mutation.read", "", chatComputerWireJSON(t, changed)))
 	}
-	chatComputerWireNotOK(t, p.call("chat.computer.mutation.read", "new-effect", chatComputerWireJSON(t, wire.ChatComputerMutationRead{HandleId: h.id, CallId: input.CallId})))
+	chatComputerWireNotOK(t, p.call("chat.computer.mutation.read", "new-effect", chatComputerWireJSON(t, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId})))
 	if native.calls != 1 || journal.admits != 1 || journal.saves != 1 || store.admits != 1 || f.count("resolve-computer") != 0 {
 		t.Fatal("observer selected another operation")
 	}
@@ -121,7 +122,7 @@ func TestChatComputerMutationWireClosedAndBoundedBeforeEffects(t *testing.T) {
 					}
 				}
 				method = "chat.computer.edit"
-				raw = chatComputerWireJSON(t, wire.ChatComputerEdit{HandleId: h.id, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("c", 64), Edits: edits})
+				raw = chatComputerWireJSON(t, wire.ChatComputerEdit{HandleId: h.ID, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("c", 64), Edits: edits})
 			case "wrong-method":
 				method = "chat.computer.edit"
 			}
@@ -144,7 +145,7 @@ func TestChatComputerMutationWireReadOnlyCompositionDoesNotActivate(t *testing.T
 	if _, err := NewChatComputerMutationIngress(f.ingress, computer, nil, nil); err == nil {
 		t.Fatal("missing concrete native owners accepted")
 	}
-	if _, err := h.handle.ComputerContext(context.Background()); err != nil {
+	if _, err := h.Conversation.ComputerContext(context.Background()); err != nil {
 		t.Fatal("unselected route altered Chat", err)
 	}
 }

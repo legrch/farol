@@ -65,7 +65,7 @@ func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *t
 					close(native.release)
 				}
 			}()
-			if _, err = relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.id, CallId: input.CallId}); err == nil {
+			if _, err = relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId}); err == nil {
 				t.Fatal("pending observer acquired mutation owner")
 			}
 			if _, err = relay.mutate(ctx, "replacement-op", input, action); err == nil {
@@ -77,7 +77,7 @@ func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *t
 				t.Fatal("pending call bypassed with new key")
 			}
 			if cancelOwner {
-				if err = h.handle.Cancel(ctx); err != nil {
+				if err = h.Conversation.Cancel(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -93,7 +93,7 @@ func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *t
 				if got.err == nil || got.output != nil || native.effects.Load() != 0 {
 					t.Fatal("cancelled owner published/received mutation", got.err)
 				}
-				if _, err = relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.id, CallId: input.CallId}); err == nil {
+				if _, err = relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId}); err == nil {
 					t.Fatal("cancelled observer recovered authority")
 				}
 			} else if got.err != nil || got.output == nil || native.effects.Load() != 1 {
@@ -146,7 +146,7 @@ func TestChatComputerMutationCrossedNativeResultNeverMintsRelayReceipt(t *testin
 			if output, err := relay.mutate(ctx, "crossed-op", input, mutationct.Write{RelativePath: input.RelativePath, Content: "once"}); err == nil || output != nil {
 				t.Fatal("crossed native receipt was returned")
 			}
-			observed, err := relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.id, CallId: input.CallId})
+			observed, err := relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId})
 			if err != nil || observed.Result.Phase != "outcome_unknown" || observed.Result.Receipt != nil || observed.Result.Failure == nil {
 				t.Fatal("crossed outcome lost", observed, err)
 			}
@@ -214,7 +214,7 @@ func TestChatComputerMutationWireLostOrCrossedReturnKeepsOriginalChain(t *testin
 			case "crossed-receipt":
 				receipt.OutputSHA256 = strings.Repeat("e", 64)
 			case "cancelled-owner":
-				if err := h.handle.Cancel(context.Background()); err != nil {
+				if err := h.Conversation.Cancel(context.Background()); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -171,7 +171,7 @@ func TestTaskProfileMessageParentWithdrawalDuringProviderReadPreventsWrite(t *te
 	f.task.pipe.notifications = func(q taskIngressTestRPC) [][]byte {
 		if q.Method == "thread/read" {
 			withdraw.Do(func() {
-				if err := f.parent.handle.Cancel(ctx); err != nil {
+				if err := f.parent.Conversation.Cancel(ctx); err != nil {
 					t.Error(err)
 				}
 			})

@@ -1,0 +1,106 @@
+package turn
+
+import (
+	"context"
+	"errors"
+	"math"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
+	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/services/start"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+func (s *Ingress) serveCreate(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	var in wire.ChatCreate
+	if r.OperationID == "" || desktop.DecodeBody(r, "ChatCreate", &in) != nil {
+		return desktop.InvalidRequest()
+	}
+	v, e := s.create(ctx, r.OperationID, in)
+	return desktop.ShapedResult("ChatHandle", v, e)
+}
+
+// The claim and the whole admission share one critical section.
+func (s *Ingress) create(ctx context.Context, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.claim(ctx, operation); err != nil {
+		return nil, err
+	}
+	return s.admit(ctx, operation, input, nil)
+}
+
+// Caller holds mu. A new conversation mints its task identity here; a follow-up
+// inherits its predecessor's and advances only the turn.
+func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCreate, account *start.Account) (*wire.ChatHandle, error) {
+	id, err := desktop.NewID()
+	if err != nil {
+		return nil, err
+	}
+	task, err := desktop.NewID()
+	if err != nil {
+		return nil, err
+	}
+	turn, err := desktop.NewID()
+	if err != nil {
+		return nil, err
+	}
+	// A participant belongs to this admitted task, not to the owner account.
+	// Follow below preserves it with TaskID; a new conversation must not collide
+	// with another task when Computer records the captured admission.
+	participant, err := desktop.NewID()
+	if err != nil {
+		return nil, err
+	}
+	binding := conversation.Binding{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.owner, SessionID: input.SessionId, TaskID: task, TaskEpoch: 1, ParticipantID: participant, TurnID: turn, OperationID: operation, TurnGeneration: 1}
+	var previous *conversation.Handle
+	var owner chatport.AccountOwner
+	var model *consent.Model
+	if input.PreviousHandle != nil {
+		if account != nil {
+			return nil, errors.New("chat_previous_account_refused")
+		}
+		old, ok := s.handles[*input.PreviousHandle]
+		if !ok || old.Binding.SessionID != input.SessionId || old.Binding.TurnGeneration == math.MaxUint64 {
+			return nil, errors.New("chat_previous_handle_refused")
+		}
+		binding = old.Binding
+		binding.TurnID = turn
+		binding.OperationID = operation
+		binding.TurnGeneration++
+		previous = old.Conversation
+		owner = old.account
+		model = old.model
+	}
+	in := conversation.Input{Required: conversation.RequiredControls{Model: input.Required.Model, Effort: input.Required.Effort, Mode: input.Required.Mode, Connector: input.Required.Connector}, Binding: binding, Selection: Selection(input.Selection), Resolution: Resolution(input.Resolution), Prompt: input.Prompt}
+	var handle *conversation.Handle
+	if previous == nil {
+		if account == nil {
+			handle, err = s.facade.Create(ctx, in)
+		} else {
+			authorize, e := authorization(&account.Approved, binding, in.Selection.AccountID, account.Model)
+			if e != nil {
+				return nil, e
+			}
+			owner = account.Owner
+			model = account.Model
+			handle, err = s.facade.CreateAuthorized(ctx, in, authorize)
+		}
+	} else {
+		handle, err = s.facade.Follow(ctx, previous, in)
+	}
+	// A handle returned together with an error may exist: keep it reachable.
+	if handle != nil {
+		s.handles[id] = Handle{ID: id, Binding: binding, Conversation: handle, account: owner, model: model}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if handle == nil {
+		return nil, errors.New("chat_admission_unknown")
+	}
+	out := s.handles[id].Wire()
+	return &out, nil
+}

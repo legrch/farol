@@ -1,0 +1,45 @@
+package accountapproval
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+)
+
+type ownerClock struct{}
+
+func (ownerClock) NowMillis() uint64 { return 1 }
+
+func TestOwnersOpenOneServicePerConversation(t *testing.T) {
+	ctx := context.Background()
+	owners := Owners{Gate: func() port.Gate { return gate.New() }}
+	scope := port.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+	first, err := owners.Open(scope, ownerClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := owners.Open(scope, ownerClock{})
+	if err != nil || first == second {
+		t.Fatal("two conversations shared one owner", err)
+	}
+	refused, err := first.Approve(ctx, "approval", 0, port.AccountObservation{State: "unknown"})
+	if refused != nil || !errors.Is(err, Unavailable) {
+		t.Fatal("refused approval returned a grant", refused, err)
+	}
+	grant, err := first.Approve(ctx, "approval", 0, port.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", ObservedAtMillis: 1, ExpiresAtMillis: 100})
+	if err != nil || grant == nil {
+		t.Fatal(grant, err)
+	}
+	if revision, err := first.Revoke(ctx, 1); err != nil || revision != 2 {
+		t.Fatal(revision, err)
+	}
+	if revision, err := second.Revision(ctx); err != nil || revision != 0 {
+		t.Fatal("another owner was withdrawn", revision, err)
+	}
+	if opened, err := owners.Open(port.AccountScope{}, ownerClock{}); opened != nil || !errors.Is(err, Invalid) {
+		t.Fatal("invalid scope opened an owner", opened, err)
+	}
+}

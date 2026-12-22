@@ -1,146 +1,34 @@
-package boot
+package turn
 
-// Source-only tests: real Chat facade/lifecycle, in-memory results, scripted
-// journal and injected browser Exchange. No Computer/native/provider work runs.
-// Read-intent admission/promotion is ONLY a private SendCurrent capability
-// factory here; it is neither the eventual typed Create endpoint nor a Computer
-// read. Trusted setup mints the existing accountapproval service's private grant.
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
-	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/chat/infra/gate"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 )
 
-type chatAccountAuthorizationFunc = conversation.SendAuthorization
-
-func chatAccountAuthorizationInput() conversation.Input {
-	w := chatComputerInput(false)
-	w.Selection.AccountId = strings.Repeat("c", 64)
-	w.Resolution.Resolved = w.Selection
-	return conversation.Input{
-		Binding:   conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1},
-		Required:  conversation.RequiredControls{Model: w.Required.Model, Effort: w.Required.Effort, Mode: w.Required.Mode},
-		Selection: chatSelection(w.Selection), Resolution: chatResolution(w.Resolution), Prompt: w.Prompt,
-	}
+// orderedGate records every acquisition of one of the two owner gates.
+type orderedGate struct {
+	mu   sync.Mutex
+	name string
+	log  *[]string
 }
 
-func chatAccountAuthorizationScope(b conversation.Binding) chatport.AccountScope {
-	return chatport.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+func (g *orderedGate) Lock() {
+	g.mu.Lock()
+	*g.log = append(*g.log, g.name+"+")
 }
 
-func chatAccountAuthorizationObservation() chatport.AccountObservation {
-	s := accountSendSnapshot()
-	return chatport.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
-}
-
-func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope) (*capturedChatAccount, *accountapproval.Service, *accountSendClock) {
-	t.Helper()
-	clock := &accountSendClock{now: 1}
-	owner, err := accountapproval.New(scope, &gate.Mutex{}, clock)
-	if err != nil {
-		t.Fatal("account approval service", err)
-	}
-	// This is the explicit owner approval in trusted test setup. A declared
-	// account ID and browser observation alone do not mint a private Grant.
-	const approvalID = "explicit-account-approval"
-	grant, err := owner.Approve(context.Background(), approvalID, 0, chatAccountAuthorizationObservation())
-	if err != nil {
-		t.Fatal("explicit approval", err)
-	}
-	return &capturedChatAccount{grant: grant, approvalID: approvalID}, owner, clock
-}
-
-func chatAccountAuthorizationCapture(t *testing.T, account *capturedChatAccount, input conversation.Input) *chatAccountAuthorization {
-	t.Helper()
-	a, err := newChatAccountAuthorization(account, input.Binding, input.Selection.AccountID)
-	if err != nil || a == nil {
-		t.Fatal("capture authorization", a, err)
-	}
-	return a
-}
-
-func chatAccountAuthorizationPromote(t *testing.T, f *chatComputerFixture, input conversation.Input, a conversation.SendAuthorization) *conversation.Handle {
-	t.Helper()
-	ctx := context.Background()
-	// Capability factory only: this never constructs or executes a Computer read
-	// and does not exercise the future authorized typed Create integration.
-	r, err := f.ingress.facade.AdmitReadIntent(ctx, input.Binding, strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatal("private Chat admission", err)
-	}
-	h, err := f.ingress.facade.PromoteReadIntentAuthorized(ctx, r, input, a)
-	if err != nil || h == nil {
-		t.Fatal("capture final Send authorization", h, err)
-	}
-	if f.physical.prepares != 0 || f.physical.sends != 0 || f.physical.observes != 0 {
-		t.Fatal("capability factory performed a browser effect")
-	}
-	return h
-}
-
-func chatAccountAuthorizationPrepare(t *testing.T, f *chatComputerFixture, binding conversation.Binding) *conversation.Prepared {
-	t.Helper()
-	p, err := f.ingress.facade.PrepareNext(context.Background(), 10000)
-	if err != nil || p == nil || p.Binding != binding {
-		t.Fatal("prepare exact Chat turn", p, err)
-	}
-	return p
-}
-
-func chatAccountAuthorizationFinish(t *testing.T, h *conversation.Handle) *conversation.Result {
-	t.Helper()
-	ctx := context.Background()
-	for range 4 {
-		if err := h.Observe(ctx, 10000); err != nil {
-			t.Fatal("injected acceptance/completion observation", err)
-		}
-	}
-	r, err := h.Result(ctx)
-	if err != nil || r == nil || !r.Complete || r.Acknowledged || r.Outcome != "completed" || r.ConversationID == "" {
-		t.Fatal("completed result before ACK", r, err)
-	}
-	if err := h.Acknowledge(ctx, r.ResultID); err != nil {
-		t.Fatal("business result ACK", err)
-	}
-	if err := h.Observe(ctx, 10000); err != nil {
-		t.Fatal("injected quiescence/settlement", err)
-	}
-	if err := h.WithState(ctx, func(s conversation.State) error {
-		if !s.DeliveryAcknowledged || !s.LifecycleSettled || !s.Released || !s.FollowReady {
-			t.Fatal("Follow before actual ACK/settlement/release", s)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal("settled first turn", err)
-	}
-	return r
-}
-
-func chatAccountAuthorizationRefused(t *testing.T, f *chatComputerFixture, h *conversation.Handle, binding conversation.Binding, sends int) {
-	t.Helper()
-	ctx := context.Background()
-	r, err := h.Result(ctx)
-	if err != nil || r == nil || r.Binding != binding || r.Outcome != "failed" || r.Code != "SEND_NOT_SENT" || r.Complete || r.Acknowledged || f.physical.sends != sends {
-		t.Fatal("known final refusal or physical Send count changed", r, f.physical.sends, err)
-	}
-	if sends == 0 && (r.ConversationID != "" || r.UserTurnID != "" || r.ReplyID != "" || r.Text != "") {
-		t.Fatal("never-sent result invented provider output", r)
-	}
-	entries, prepares, observes := len(f.journal.entries), f.physical.prepares, f.physical.observes
-	// This explicit prohibited replay probe must refuse locally, with no new
-	// verification, journal write or Exchange Send. It is not a provider retry.
-	err = h.Send(ctx, 10000)
-	var failure *conversation.Failure
-	if !errors.As(err, &failure) || failure.Retry != "never" || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
-		t.Fatal("known refusal admitted a replay", err)
-	}
+func (g *orderedGate) Unlock() {
+	*g.log = append(*g.log, g.name+"-")
+	g.mu.Unlock()
 }
 
 func TestChatAccountAuthorizationConstructorRejectsInvalidCapture(t *testing.T) {
@@ -158,13 +46,13 @@ func TestChatAccountAuthorizationConstructorRejectsInvalidCapture(t *testing.T) 
 			case "nil-account":
 				candidate = nil
 			case "nil-grant":
-				copied.grant = nil
+				copied.Grant = nil
 			case "empty-approval-id":
-				copied.approvalID = ""
+				copied.ApprovalID = ""
 			case "invalid-approval-id":
-				copied.approvalID = "bad\nid"
+				copied.ApprovalID = "bad\nid"
 			case "long-approval-id":
-				copied.approvalID = strings.Repeat("a", 121)
+				copied.ApprovalID = strings.Repeat("a", 121)
 			case "empty-selected-account":
 				selected = ""
 			case "invalid-selected-account":
@@ -194,32 +82,31 @@ func TestChatAccountAuthorizationConstructorRejectsInvalidCapture(t *testing.T) 
 			case "invalid-binding-id":
 				b.TaskID = "bad\nid"
 			}
-			if a, err := newChatAccountAuthorization(candidate, b, selected); a != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
+			if a, err := authorization(candidate, b, selected, nil); a != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
 				t.Fatal("invalid capture acquired authorization", a, err)
 			}
 		})
 	}
 }
 
+// A missing receiver and a consent without a grant are refused by the
+// application capability and are pinned beside it.
 func TestChatAccountAuthorizationRejectsNilAndUnissuedCurrent(t *testing.T) {
 	input := chatAccountAuthorizationInput()
 	account, _, _ := chatAccountAuthorizationApproval(t, chatAccountAuthorizationScope(input.Binding))
 	a := chatAccountAuthorizationCapture(t, account, input)
 	for _, test := range []struct {
 		name    string
-		a       *chatAccountAuthorization
 		ctx     context.Context
 		current *conversation.SendCurrent
 		want    string
 	}{
-		{"nil-receiver", nil, context.Background(), &conversation.SendCurrent{}, "chat_account_authorization_invalid"},
-		{"nil-context", a, nil, &conversation.SendCurrent{}, "chat_account_authorization_invalid"},
-		{"nil-current", a, context.Background(), nil, "chat_account_authorization_invalid"},
-		{"missing-grant", &chatAccountAuthorization{}, context.Background(), &conversation.SendCurrent{}, "chat_account_authorization_invalid"},
-		{"unissued-current", a, context.Background(), &conversation.SendCurrent{}, "chat_account_unavailable"},
+		{"nil-context", nil, &conversation.SendCurrent{}, "chat_account_authorization_invalid"},
+		{"nil-current", context.Background(), nil, "chat_account_authorization_invalid"},
+		{"unissued-current", context.Background(), &conversation.SendCurrent{}, "chat_account_unavailable"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if err := test.a.Authorize(test.ctx, test.current); err == nil || err.Error() != test.want {
+			if err := a(test.ctx, test.current); err == nil || err.Error() != test.want {
 				t.Fatal("invalid send capability accepted", err)
 			}
 		})
@@ -233,7 +120,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 		"missing-observation", "unknown-observation", "changed-principal", "changed-source", "revoked", "replaced", "expired", "observation-expired",
 	} {
 		t.Run(variant, func(t *testing.T) {
-			f := newChatComputerFixture(t)
+			f := newChatFixture(t)
 			input := chatAccountAuthorizationInput()
 			scope := chatAccountAuthorizationScope(input.Binding)
 			switch variant {
@@ -249,23 +136,23 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 			account, owner, clock := chatAccountAuthorizationApproval(t, scope)
 			switch variant {
 			case "unminted-grant":
-				account.grant = &accountapproval.Grant{}
+				account.Grant = &accountapproval.Grant{}
 			case "copied-grant":
-				copied := *account.grant
-				account.grant = &copied
+				copied := *account.Grant.(*accountapproval.Grant)
+				account.Grant = &copied
 			case "selected-approval-id":
-				account.approvalID = "unapproved"
+				account.ApprovalID = "unapproved"
 			case "selected-account":
 				input.Selection.AccountID = strings.Repeat("d", 64)
 				input.Resolution.Resolved = input.Selection
 			}
 			a := chatAccountAuthorizationCapture(t, account, input)
 			calls := 0
-			h := chatAccountAuthorizationPromote(t, f, input, chatAccountAuthorizationFunc(func(ctx context.Context, current *conversation.SendCurrent) error {
+			h := chatAccountAuthorizationPromote(t, f, input, conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
 				calls++
-				return a.Authorize(ctx, current)
+				return a(ctx, current)
 			}))
-			f.physical.account = accountSendSnapshot()
+			f.physical.account = accountSnapshot()
 			chatAccountAuthorizationPrepare(t, f, input.Binding)
 			verified := 0
 			f.physical.verifyHook = func() {
@@ -307,7 +194,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 				}
 				return
 			}
-			chatAccountAuthorizationRefused(t, f, h, input.Binding, 0)
+			assertRefusedSend(t, f, h, input.Binding, 0)
 			if verified != 1 || calls != 1 {
 				t.Fatal("refused turn retried verification/authorization")
 			}
@@ -318,7 +205,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 func TestChatAccountAuthorizationRejectsCrossedStableLineage(t *testing.T) {
 	for _, variant := range []string{"profile", "backend", "owner", "session", "task", "task-epoch", "participant", "same-generation-same-turn", "same-operation", "same-generation", "older-generation"} {
 		t.Run(variant, func(t *testing.T) {
-			f := newChatComputerFixture(t)
+			f := newChatFixture(t)
 			input := chatAccountAuthorizationInput()
 			input.Binding.TurnGeneration = 2
 			original := input
@@ -355,12 +242,12 @@ func TestChatAccountAuthorizationRejectsCrossedStableLineage(t *testing.T) {
 			a := chatAccountAuthorizationCapture(t, account, original)
 			calls := 0
 			var refused error
-			h := chatAccountAuthorizationPromote(t, f, input, chatAccountAuthorizationFunc(func(ctx context.Context, current *conversation.SendCurrent) error {
+			h := chatAccountAuthorizationPromote(t, f, input, conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
 				calls++
-				refused = a.Authorize(ctx, current)
+				refused = a(ctx, current)
 				return refused
 			}))
-			f.physical.account = accountSendSnapshot()
+			f.physical.account = accountSnapshot()
 			chatAccountAuthorizationPrepare(t, f, input.Binding)
 			if err := h.Send(context.Background(), 10000); err != nil {
 				t.Fatal("known crossed-lineage settlement", err)
@@ -368,7 +255,7 @@ func TestChatAccountAuthorizationRejectsCrossedStableLineage(t *testing.T) {
 			if calls != 1 || !errors.Is(refused, accountapproval.Unavailable) {
 				t.Fatal("crossed live Chat callback did not refuse", calls, refused)
 			}
-			chatAccountAuthorizationRefused(t, f, h, input.Binding, 0)
+			assertRefusedSend(t, f, h, input.Binding, 0)
 			if calls != 1 {
 				t.Fatal("crossed authorization retried")
 			}
@@ -380,7 +267,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 	for _, variant := range []string{"matching", "changed-principal", "revoked", "replaced", "expired", "changed-selection"} {
 		t.Run(variant, func(t *testing.T) {
 			ctx := context.Background()
-			f := newChatComputerFixture(t)
+			f := newChatFixture(t)
 			input := chatAccountAuthorizationInput()
 			account, owner, clock := chatAccountAuthorizationApproval(t, chatAccountAuthorizationScope(input.Binding))
 			a := chatAccountAuthorizationCapture(t, account, input)
@@ -389,19 +276,19 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 			// must retain binding, approval ID, grant pointer and requested account.
 			input.Binding = conversation.Binding{}
 			input.Selection.AccountID = strings.Repeat("d", 64)
-			account.approvalID, account.grant = "unapproved", nil
+			account.ApprovalID, account.Grant = "unapproved", nil
 			calls := 0
-			captured := chatAccountAuthorizationFunc(func(ctx context.Context, current *conversation.SendCurrent) error {
+			captured := conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
 				calls++
-				return a.Authorize(ctx, current)
+				return a(ctx, current)
 			})
 			h := chatAccountAuthorizationPromote(t, f, admitted, captured)
-			f.physical.account = accountSendSnapshot()
+			f.physical.account = accountSnapshot()
 			chatAccountAuthorizationPrepare(t, f, admitted.Binding)
 			if err := h.Send(ctx, 10000); err != nil || f.physical.sends != 1 || calls != 1 {
 				t.Fatal("caller mutation redirected captured first Send", err, calls, f.physical.sends)
 			}
-			first := chatAccountAuthorizationFinish(t, h)
+			first := finishTurn(t, h)
 			next := admitted
 			next.Binding.TurnID, next.Binding.OperationID = "follow-turn", "follow-operation"
 			next.Binding.TurnGeneration++
@@ -444,7 +331,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				t.Fatal("Follow dropped original disclosure guard", err, calls)
 			}
 			if variant == "matching" {
-				second := chatAccountAuthorizationFinish(t, follow)
+				second := finishTurn(t, follow)
 				if f.physical.sends != 2 || second.Binding != next.Binding || second.ConversationID != first.ConversationID {
 					t.Fatal("approved Follow did not keep exact conversation", second)
 				}
@@ -454,7 +341,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				}
 				return
 			}
-			chatAccountAuthorizationRefused(t, f, follow, next.Binding, 1)
+			assertRefusedSend(t, f, follow, next.Binding, 1)
 			if calls != 2 {
 				t.Fatal("Follow refusal retried original guard")
 			}
@@ -464,28 +351,28 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 
 func TestChatAccountAuthorizationRetainedSendCurrentCannotAuthorizeLaterTurn(t *testing.T) {
 	ctx := context.Background()
-	f := newChatComputerFixture(t)
+	f := newChatFixture(t)
 	input := chatAccountAuthorizationInput()
 	account, _, _ := chatAccountAuthorizationApproval(t, chatAccountAuthorizationScope(input.Binding))
 	a := chatAccountAuthorizationCapture(t, account, input)
 	var retained *conversation.SendCurrent
 	calls := 0
-	h := chatAccountAuthorizationPromote(t, f, input, chatAccountAuthorizationFunc(func(ctx context.Context, current *conversation.SendCurrent) error {
+	h := chatAccountAuthorizationPromote(t, f, input, conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
 		calls++
 		if calls == 1 {
 			retained = current
-			return a.Authorize(ctx, current)
+			return a(ctx, current)
 		}
 		// Deliberately try the retained first-turn capability instead of the
 		// newly issued one. The real Chat owner must keep it expired.
-		return a.Authorize(ctx, retained)
+		return a(ctx, retained)
 	}))
-	f.physical.account = accountSendSnapshot()
+	f.physical.account = accountSnapshot()
 	chatAccountAuthorizationPrepare(t, f, input.Binding)
 	if err := h.Send(ctx, 10000); err != nil || retained == nil || f.physical.sends != 1 {
 		t.Fatal("first private capability", retained, err)
 	}
-	if err := a.Authorize(ctx, retained); err == nil || err.Error() != "chat_account_unavailable" {
+	if err := a(ctx, retained); err == nil || err.Error() != "chat_account_unavailable" {
 		t.Fatal("retained capability authorized outside Send", err)
 	}
 	inspected := false
@@ -495,7 +382,7 @@ func TestChatAccountAuthorizationRetainedSendCurrentCannotAuthorizeLaterTurn(t *
 	if snapshot, err := retained.AccountSnapshot(ctx); err == nil || snapshot != nil {
 		t.Fatal("expired capability retained live account evidence", snapshot, err)
 	}
-	chatAccountAuthorizationFinish(t, h)
+	finishTurn(t, h)
 	next := input
 	next.Binding.TurnID, next.Binding.OperationID = "follow-turn", "follow-operation"
 	next.Binding.TurnGeneration++
@@ -508,7 +395,7 @@ func TestChatAccountAuthorizationRetainedSendCurrentCannotAuthorizeLaterTurn(t *
 	if err := follow.Send(ctx, 10000); err != nil || calls != 2 {
 		t.Fatal("stale capability known settlement", err, calls)
 	}
-	chatAccountAuthorizationRefused(t, f, follow, next.Binding, 1)
+	assertRefusedSend(t, f, follow, next.Binding, 1)
 	if calls != 2 {
 		t.Fatal("stale capability retried")
 	}
@@ -516,21 +403,21 @@ func TestChatAccountAuthorizationRetainedSendCurrentCannotAuthorizeLaterTurn(t *
 
 func TestChatAccountAuthorizationFollowMayReuseOriginalTurnIDAtNewGeneration(t *testing.T) {
 	ctx := context.Background()
-	f := newChatComputerFixture(t)
+	f := newChatFixture(t)
 	input := chatAccountAuthorizationInput()
 	account, _, _ := chatAccountAuthorizationApproval(t, chatAccountAuthorizationScope(input.Binding))
 	a := chatAccountAuthorizationCapture(t, account, input)
 	calls := 0
-	first := chatAccountAuthorizationPromote(t, f, input, chatAccountAuthorizationFunc(func(ctx context.Context, current *conversation.SendCurrent) error {
+	first := chatAccountAuthorizationPromote(t, f, input, conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
 		calls++
-		return a.Authorize(ctx, current)
+		return a(ctx, current)
 	}))
-	f.physical.account = accountSendSnapshot()
+	f.physical.account = accountSnapshot()
 	chatAccountAuthorizationPrepare(t, f, input.Binding)
 	if err := first.Send(ctx, 10000); err != nil || f.physical.sends != 1 {
 		t.Fatal("first A/gen1/op1 Send", err)
 	}
-	r1 := chatAccountAuthorizationFinish(t, first)
+	r1 := finishTurn(t, first)
 	secondInput := input
 	secondInput.Binding.TurnID, secondInput.Binding.OperationID = "turn-b", "operation-2"
 	secondInput.Binding.TurnGeneration++
@@ -543,7 +430,7 @@ func TestChatAccountAuthorizationFollowMayReuseOriginalTurnIDAtNewGeneration(t *
 	if err := second.Send(ctx, 10000); err != nil || f.physical.sends != 2 {
 		t.Fatal("second B/gen2/op2 Send", err)
 	}
-	r2 := chatAccountAuthorizationFinish(t, second)
+	r2 := finishTurn(t, second)
 	thirdInput := input
 	// TurnID uniqueness is generation-scoped. A differs from the immediate
 	// predecessor B, while the globally consumed OperationID remains fresh.
@@ -565,8 +452,39 @@ func TestChatAccountAuthorizationFollowMayReuseOriginalTurnIDAtNewGeneration(t *
 		refused, err := third.Result(ctx)
 		t.Fatalf("valid A/gen3/op3 Follow refused: physical Exchange sends=%d want=3, original-guard calls=%d want=3, result=%+v, result error=%v", f.physical.sends, calls, refused, err)
 	}
-	r3 := chatAccountAuthorizationFinish(t, third)
+	r3 := finishTurn(t, third)
 	if r3.Binding != thirdInput.Binding || r3.ConversationID != r1.ConversationID {
 		t.Fatal("third turn lost stable lineage or conversation", r3)
+	}
+}
+
+func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var log, authorized []string
+	f := newChatFixtureGate(t, ctx, &orderedGate{name: "chat", log: &log})
+	input := chatAccountAuthorizationInput()
+	owner, err := accountapproval.New(chatAccountAuthorizationScope(input.Binding), &orderedGate{name: "account", log: &log}, &accountClock{now: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := owner.Approve(ctx, "ordered-approval", 0, chatAccountAuthorizationObservation())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := chatAccountAuthorizationCapture(t, &chatport.ApprovedAccount{Grant: grant, ApprovalID: "ordered-approval"}, input)
+	h := chatAccountAuthorizationPromote(t, f, input, conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
+		log = nil
+		err := a(ctx, current)
+		authorized = slices.Clone(log)
+		return err
+	}))
+	f.physical.account = accountSnapshot()
+	chatAccountAuthorizationPrepare(t, f, input.Binding)
+	if err := h.Send(ctx, 10000); err != nil || f.physical.sends != 1 {
+		t.Fatal("ordered Send", err)
+	}
+	if got := strings.Join(authorized, " "); got != "chat+ chat- account+ chat+ chat- account-" {
+		t.Fatal("authorization lock order changed", got)
 	}
 }

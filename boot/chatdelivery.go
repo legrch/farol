@@ -76,7 +76,7 @@ func (s *chatCallerIngress) issueMethod() desktop.Method {
 			return nil, err
 		}
 		operation := r.OperationID
-		raw, err := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.peer, OperationId: &operation, Data: out.Data}})
+		raw, err := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.Peer(), OperationId: &operation, Data: out.Data}})
 		if err != nil || len(raw) > ipc.MaxFrameBytes {
 			return nil, errors.New("chat_caller_frame_bound")
 		}

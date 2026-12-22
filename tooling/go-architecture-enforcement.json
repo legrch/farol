@@ -25,11 +25,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/chataccountauthorization.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chataccountsend.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -66,26 +61,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/chatingress.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatmodelruntime.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatmodelselection.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatstart.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatstate.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -366,12 +341,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/chataccountauthorization.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/chataccountsend.go",
       "detail": "conditions other than err != nil",
       "amount": 3
@@ -470,54 +439,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/chatdelivery.go",
       "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatingress.go",
-      "detail": "conditions other than err != nil",
-      "amount": 42
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatingress.go",
-      "detail": "for statements",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatingress.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatmodelruntime.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatmodelselection.go",
-      "detail": "conditions other than err != nil",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatmodelselection.go",
-      "detail": "for statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatstart.go",
-      "detail": "conditions other than err != nil",
-      "amount": 11
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatstate.go",
-      "detail": "conditions other than err != nil",
       "amount": 1
     },
     {
@@ -1037,11 +958,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chataccountauthorization_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/chataccountsend_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -1087,22 +1003,7 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatmodelruntime_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/chatnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/chatstart_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/chatstate_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -1872,11 +1773,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/chataccountauthorization.go",
-      "detail": "File name outside the admitted vocabulary: chataccountauthorization"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/chataccountsend.go",
       "detail": "File name outside the admitted vocabulary: chataccountsend"
     },
@@ -1914,26 +1810,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/chatingress.go",
       "detail": "File name outside the admitted vocabulary: chatingress"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatmodelruntime.go",
-      "detail": "File name outside the admitted vocabulary: chatmodelruntime"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatmodelselection.go",
-      "detail": "File name outside the admitted vocabulary: chatmodelselection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatstart.go",
-      "detail": "File name outside the admitted vocabulary: chatstart"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatstate.go",
-      "detail": "File name outside the admitted vocabulary: chatstate"
     },
     {
       "code": "GO_FILE_WORD",

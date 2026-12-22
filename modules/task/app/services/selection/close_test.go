@@ -267,3 +267,23 @@ func TestCloseNeverClaimsAnUnprovedClientExit(t *testing.T) {
 		})
 	}
 }
+
+// The notification of the passed deadline is still on its way.
+type lateNotification struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c lateNotification) Deadline() (time.Time, bool) { return c.deadline, true }
+
+func TestCloseLateFinishBeforeTheDeadlineNotificationStaysUnknown(t *testing.T) {
+	for late, budget := range map[bool]time.Duration{true: -time.Second, false: time.Minute} {
+		s := New(context.Background(), dependencies(&fakeDirectory{released: make(chan struct{})}, nil))
+		s.closing, s.closeDone = true, make(chan struct{})
+		close(s.drained)
+		s.cleanup(lateNotification{context.Background(), time.Now().Add(budget)}, func() {})
+		if errors.Is(s.closeErr, task.ErrUnknown) != late {
+			t.Fatal("late", late, "cleanup reported", s.closeErr)
+		}
+	}
+}

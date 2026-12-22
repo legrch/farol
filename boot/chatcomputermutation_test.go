@@ -14,6 +14,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -145,9 +146,9 @@ func (f *chatComputerFixture) writableComputer(t *testing.T) (*ComputerIngress, 
 	ingress.known().Approval = store.approval.Clone()
 	return ingress, store, read, clock
 }
-func chatMutationContext(t *testing.T, h chatHandle) conversation.ComputerContext {
+func chatMutationContext(t *testing.T, h turndesktop.Handle) conversation.ComputerContext {
 	t.Helper()
-	value, err := h.handle.ComputerContext(context.Background())
+	value, err := h.Conversation.ComputerContext(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,11 +166,11 @@ func TestChatComputerMutationWriteAndEditRetainTurnAndSeparateReturn(t *testing.
 	}
 	ctx := context.Background()
 	correlation := chatMutationContext(t, h)
-	first, err := ingress.mutateConversationOnRoute(ctx, h.handle, correlation, "write", "write-call", "work", mutationct.Write{RelativePath: "note.md", Content: "First text"}, deps, nil)
+	first, err := ingress.mutateConversationOnRoute(ctx, h.Conversation, correlation, "write", "write-call", "work", mutationct.Write{RelativePath: "note.md", Content: "First text"}, deps, nil)
 	if err != nil || first.response == nil || first.response.Phase != "completed" || first.response.Publication != "durable" || first.response.Receipt.Operation != "write" {
 		t.Fatal(first, err)
 	}
-	if first.response.TurnID != h.binding.TurnID || first.response.Generation != h.binding.TurnGeneration || first.response.CallID != "write-call" {
+	if first.response.TurnID != h.Binding.TurnID || first.response.Generation != h.Binding.TurnGeneration || first.response.CallID != "write-call" {
 		t.Fatal("crossed mutation correlation")
 	}
 	if native.calls != 1 || journal.admits != 1 || journal.saves != 1 || store.admits != 1 || reads.calls != 0 || f.count("resolve-computer") != 0 {
@@ -182,7 +183,7 @@ func TestChatComputerMutationWriteAndEditRetainTurnAndSeparateReturn(t *testing.
 	if err != nil || read.Receipt.AfterSHA256 != first.response.Receipt.AfterSHA256 || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("retained read redispatched", err)
 	}
-	if _, err = ingress.mutateConversationOnRoute(ctx, h.handle, correlation, "fresh-before-ack", "fresh-call", "work", mutationct.Write{RelativePath: "other.md", Content: "no"}, deps, first.route); err == nil {
+	if _, err = ingress.mutateConversationOnRoute(ctx, h.Conversation, correlation, "fresh-before-ack", "fresh-call", "work", mutationct.Write{RelativePath: "other.md", Content: "no"}, deps, first.route); err == nil {
 		t.Fatal("unreturned call admitted another mutation")
 	}
 	if err = first.call.AcknowledgeReturn(ctx, &conversation.ComputerReturn{Context: correlation, CallID: "write-call", Returned: true}); err != nil {
@@ -190,7 +191,7 @@ func TestChatComputerMutationWriteAndEditRetainTurnAndSeparateReturn(t *testing.
 	}
 	nextContext := chatMutationContext(t, h)
 	edits := []mutationct.TextEdit{{OldText: "First", NewText: "Second"}}
-	second, err := ingress.mutateConversationOnRoute(ctx, h.handle, nextContext, "edit", "edit-call", "work", mutationct.Edit{RelativePath: "note.md", ExpectedSHA256: read.Receipt.AfterSHA256, Edits: edits}, deps, first.route)
+	second, err := ingress.mutateConversationOnRoute(ctx, h.Conversation, nextContext, "edit", "edit-call", "work", mutationct.Edit{RelativePath: "note.md", ExpectedSHA256: read.Receipt.AfterSHA256, Edits: edits}, deps, first.route)
 	if err != nil || second.response.Phase != "completed" || second.response.Receipt.Operation != "edit" || second.route != first.route {
 		t.Fatal("same route edit", second, err)
 	}
@@ -212,7 +213,7 @@ func TestChatComputerMutationReadCeilingCannotUpgrade(t *testing.T) {
 	ingress, store, nativeRead, _ := f.writableComputer(t)
 	ctx := context.Background()
 	correlation := chatMutationContext(t, h)
-	_, call, route, err := ingress.readConversationOnRoute(ctx, h.handle, correlation, "read", "read-call", "work", "note.md", nil)
+	_, call, route, err := ingress.readConversationOnRoute(ctx, h.Conversation, correlation, "read", "read-call", "work", "note.md", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +221,7 @@ func TestChatComputerMutationReadCeilingCannotUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	deps, journal, native := chatMutationDependencies()
-	joined, err := ingress.mutateConversationOnRoute(ctx, h.handle, chatMutationContext(t, h), "attempt-write", "write-call", "work", mutationct.Write{RelativePath: "note.md", Content: "no"}, deps, route)
+	joined, err := ingress.mutateConversationOnRoute(ctx, h.Conversation, chatMutationContext(t, h), "attempt-write", "write-call", "work", mutationct.Write{RelativePath: "note.md", Content: "no"}, deps, route)
 	if err == nil || joined.route != route || native.calls != 0 || journal.admits != 0 || store.admits != 1 || nativeRead.calls != 1 {
 		t.Fatal("old read route widened", err)
 	}
@@ -246,7 +247,7 @@ func TestChatComputerMutationPublicationFaultsNeverReplay(t *testing.T) {
 			}
 			ctx := context.Background()
 			correlation := chatMutationContext(t, h)
-			joined, err := ingress.mutateConversationOnRoute(ctx, h.handle, correlation, "fault-write", "call", "work", mutationct.Write{RelativePath: "note.md", Content: "once"}, deps, nil)
+			joined, err := ingress.mutateConversationOnRoute(ctx, h.Conversation, correlation, "fault-write", "call", "work", mutationct.Write{RelativePath: "note.md", Content: "once"}, deps, nil)
 			if joined == nil || joined.operation == nil {
 				t.Fatal("lost retained owner", err)
 			}
@@ -273,7 +274,7 @@ func TestChatComputerMutationPublicationFaultsNeverReplay(t *testing.T) {
 			if _, err = joined.operation.execute(ctx); err == nil {
 				t.Fatal("repeated original execution")
 			}
-			if _, err = ingress.mutateConversationOnRoute(ctx, h.handle, correlation, "replacement", "replacement-call", "work", mutationct.Write{RelativePath: "other.md", Content: "no"}, deps, joined.route); err == nil {
+			if _, err = ingress.mutateConversationOnRoute(ctx, h.Conversation, correlation, "replacement", "replacement-call", "work", mutationct.Write{RelativePath: "other.md", Content: "no"}, deps, joined.route); err == nil {
 				t.Fatal("uncertain/unreturned work replayed with a new key")
 			}
 			if store.admits != 1 || journal.admits != 1 || f.physical.sends != 1 || f.count("resolve-computer") != 0 {
@@ -293,10 +294,10 @@ func TestChatComputerMutationRetainedReadNeverRenewsLease(t *testing.T) {
 				if reason == "expired" {
 					clock.now = clock.now.Add(authority.OrdinaryExecutionLifetime)
 				} else {
-					store.RevokeParticipant(h.binding.ParticipantID)
+					store.RevokeParticipant(h.Binding.ParticipantID)
 				}
 			}
-			joined, err := ingress.mutateConversationOnRoute(context.Background(), h.handle, chatMutationContext(t, h), "late-write", "call", "work", mutationct.Write{RelativePath: "note.md", Content: "once"}, deps, nil)
+			joined, err := ingress.mutateConversationOnRoute(context.Background(), h.Conversation, chatMutationContext(t, h), "late-write", "call", "work", mutationct.Write{RelativePath: "note.md", Content: "once"}, deps, nil)
 			if err == nil || joined.response != nil || native.calls != 1 || journal.saves != 1 {
 				t.Fatal("late result disclosed", err)
 			}
@@ -315,7 +316,7 @@ func TestChatComputerMutationInvalidOrOversizeStopsBeforeIntent(t *testing.T) {
 		h := f.start(t, "invalid-chat", chatComputerInput(true))
 		ingress, store, _, _ := f.writableComputer(t)
 		deps, journal, native := chatMutationDependencies()
-		if _, err := ingress.mutateConversationOnRoute(context.Background(), h.handle, chatMutationContext(t, h), "invalid-write", "call", "work", input, deps, nil); err == nil {
+		if _, err := ingress.mutateConversationOnRoute(context.Background(), h.Conversation, chatMutationContext(t, h), "invalid-write", "call", "work", input, deps, nil); err == nil {
 			t.Fatal("invalid input allowed")
 		}
 		if f.count("request-computer") != 0 || store.admits != 0 || journal.admits != 0 || native.calls != 0 {
@@ -377,7 +378,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 	f := newChatComputerFixture(t)
 	h := f.start(t, "chat-turn", chatComputerInput(true))
 	correlation := chatMutationContext(t, h)
-	current, err := h.handle.Admission()
+	current, err := h.Conversation.Admission()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +409,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 		}
 	})
 	chat := func() sharedMutationResult {
-		joined, err := s.root.mutateConversationOnRoute(ctx, h.handle, correlation, "shared", "chat-call", "work", connectorWriteFixture().Operation, deps, route)
+		joined, err := s.root.mutateConversationOnRoute(ctx, h.Conversation, correlation, "shared", "chat-call", "work", connectorWriteFixture().Operation, deps, route)
 		if joined == nil || joined.call == nil {
 			return sharedMutationResult{err: errors.New("Chat did not reach the Computer join")}
 		}
@@ -560,7 +561,7 @@ func TestChatComputerMutationNeedsInitialWriteApproval(t *testing.T) {
 	h := f.start(t, "no-write-chat", chatComputerInput(true))
 	ingress, store, _, _ := f.computer(t)
 	deps, journal, native := chatMutationDependencies()
-	if _, err := ingress.mutateConversationOnRoute(context.Background(), h.handle, chatMutationContext(t, h), "not-approved", "call", "work", mutationct.Write{RelativePath: "note.md", Content: "no"}, deps, nil); err == nil {
+	if _, err := ingress.mutateConversationOnRoute(context.Background(), h.Conversation, chatMutationContext(t, h), "not-approved", "call", "work", mutationct.Write{RelativePath: "note.md", Content: "no"}, deps, nil); err == nil {
 		t.Fatal("read approval became write permission")
 	}
 	if store.admits != 0 || journal.admits != 0 || native.calls != 0 {

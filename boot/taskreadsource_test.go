@@ -58,7 +58,9 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	f := &taskReadSourceFixture{publication: p, verifier: &taskReadVerifier{pipe: p.f.task.pipe}}
 	f.chatRevision, f.chatEntries = p.f.chat.journal.revision, len(p.f.chat.journal.entries)
 	f.clock.Store(p.f.task.pipe.selection.GrantedAt.Add(time.Minute).UnixNano())
-	f.input = PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, ScratchRoot: p.input.ScratchRoot, Verifier: f.verifier, Now: func() time.Time {
+	// The scripted boundary accepts only the identity the scratch owner reports.
+	p.f.task.pipe.selection.ScratchDevice, p.f.task.pipe.selection.ScratchInode = 7, 4
+	f.input = PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, ScratchRoot: p.input.ScratchRoot, ScratchDevice: 7, ScratchInode: 4, Verifier: f.verifier, Now: func() time.Time {
 		f.clocks.Add(1)
 		return time.Unix(0, f.clock.Load()).UTC()
 	}}
@@ -313,6 +315,23 @@ func TestTaskReadSourceCapturedAuthorityAndExactRefNeverRetarget(t *testing.T) {
 			}
 			f.noAdmission(t)
 		})
+	}
+}
+
+// A first selection without a qualified directory opens nothing and leaves the
+// slot free for the qualified one.
+func TestTaskReadSourceNeedsAQualifiedScratch(t *testing.T) {
+	for name, clear := range map[string]func(*PublishedCodexReadSource){
+		"device": func(s *PublishedCodexReadSource) { s.ScratchDevice = 0 },
+		"inode":  func(s *PublishedCodexReadSource) { s.ScratchInode = 0 },
+	} {
+		f := newTaskReadSourceFixture(t)
+		input := f.input
+		clear(&input)
+		if got, err := f.publication.f.profile.SelectPublishedCodexRead(context.Background(), input); got != nil || !errors.Is(err, task.ErrIdentity) || f.factories.Load() != 0 {
+			t.Fatal(name, "unqualified scratch accepted", got, err)
+		}
+		f.selectReader(t)
 	}
 }
 
