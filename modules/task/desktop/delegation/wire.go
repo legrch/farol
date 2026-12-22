@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -169,7 +169,7 @@ func wireFailure(err error) (*desktop.Outcome, error) {
 
 // SelectedOutcome answers a failed selected Codex read. It carries no data.
 func SelectedOutcome(err error) (*desktop.Outcome, error) {
-	code := selectedthread.Classify(err).Code
+	code := thread.Classify(err).Code
 	status := "unknown"
 	switch code {
 	case "TASK_INPUT_INVALID", "TASK_IDENTITY_MISMATCH", "TASK_STATE_REFUSED":

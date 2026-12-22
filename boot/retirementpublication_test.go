@@ -25,7 +25,7 @@ import (
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -407,7 +407,7 @@ func TestRetirementUnknownReaderCloseFreezesNothingElse(t *testing.T) {
 		f.opens.Add(1)
 		return f.source.publication.f.profile, task.ErrUnknown
 	}
-	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 	journal, store := nativeReadEmptyRetirement(t, f)
 	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "unknown-reader"})

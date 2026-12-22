@@ -1,7 +1,7 @@
 # Saved current Task source
 
-The normal Go-aware desktop publication selects `app/services/currentsource`
-through `contracts/currentsource`. It derives the saved Codex source and optional
+The normal Go-aware desktop publication selects `app/services/source`
+through `contracts/source`. It derives the saved Codex source and optional
 exact thread/turn read reference. It does not launch a provider, issue admission,
 activate Task lifecycle or register Task tools.
 

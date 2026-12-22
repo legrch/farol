@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	contract "github.com/legrch/farol/modules/task/contracts/currentsettings"
+	contract "github.com/legrch/farol/modules/task/contracts/settings"
 	"github.com/legrch/farol/transport/desktop"
 )
 

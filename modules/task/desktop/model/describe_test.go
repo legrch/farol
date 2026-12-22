@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
-	modelct "github.com/legrch/farol/modules/task/contracts/modelpolicy"
-	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
+	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
+	modelct "github.com/legrch/farol/modules/task/contracts/policy"
+	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 	"github.com/legrch/farol/transport/desktop"
 )
 

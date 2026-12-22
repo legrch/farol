@@ -17,18 +17,18 @@ import (
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/observation"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	providerevents "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
 )
 
-func selectedReadSelection(c *Client) selectedthread.Selection {
+func selectedReadSelection(c *Client) thread.Selection {
 	b := c.selection.Binding
 	root := func(r task.Root) control.Root {
 		return control.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}
-	return selectedthread.Selection{Binding: control.Binding{Provider: control.Codex, ProfileID: b.ProfileID,
+	return thread.Selection{Binding: control.Binding{Provider: control.Codex, ProfileID: b.ProfileID,
 		HostID: b.HostID, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Project: root(b.Project), Writer: root(b.Writer),
 		ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest},
 		Reference: control.Reference{ThreadID: "thread-exact", TurnID: "turn-exact"}}
@@ -36,7 +36,7 @@ func selectedReadSelection(c *Client) selectedthread.Selection {
 
 func readFailureCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *selectedthread.Failure
+	var failure *thread.Failure
 	if !errors.As(err, &failure) || failure.Code != code {
 		t.Fatalf("want %s, got %v", code, err)
 	}
@@ -60,7 +60,7 @@ func TestSelectedThreadReadIsInertExactAndResultOptIn(t *testing.T) {
 	c.dispatchRecheck = nil // Source-compatible reads do not require effects.
 	selected := selectedReadSelection(c)
 	checks := 0
-	r, err := NewSelectedThreadReader(c, selected, func(_ context.Context, got selectedthread.Selection) error {
+	r, err := NewSelectedThreadReader(c, selected, func(_ context.Context, got thread.Selection) error {
 		checks++
 		if got != selected {
 			t.Fatal("selection changed", got)
@@ -71,7 +71,7 @@ func TestSelectedThreadReadIsInertExactAndResultOptIn(t *testing.T) {
 		t.Fatal("construction performed IO", err)
 	}
 	for _, include := range []bool{false, true} {
-		out, err := r.Read(context.Background(), selectedthread.Request{IncludeResult: include})
+		out, err := r.Read(context.Background(), thread.Request{IncludeResult: include})
 		if err != nil || out.Selection != selected || out.Lifecycle != control.Completed || out.Source != "stored" || out.Snapshot != "non_atomic" || out.Retained || out.ResultEvidence != "provider_history" {
 			t.Fatal(out, err)
 		}
@@ -136,7 +136,7 @@ func TestSelectedThreadReadRejectsCrossedSelectionWithoutIO(t *testing.T) {
 			case "malformed":
 				s.Reference.ThreadID = "foreign/path"
 			}
-			_, err := NewSelectedThreadReader(c, s, func(context.Context, selectedthread.Selection) error { t.Fatal("constructor recheck"); return nil })
+			_, err := NewSelectedThreadReader(c, s, func(context.Context, thread.Selection) error { t.Fatal("constructor recheck"); return nil })
 			readFailureCode(t, err, "TASK_IDENTITY_MISMATCH")
 			if f.checks.Load() != 0 || f.launches.Load() != 0 {
 				t.Fatal("crossed selection inspected host")
@@ -153,7 +153,7 @@ func TestSelectedThreadReadRechecksSelectionBeforeDisclosure(t *testing.T) {
 			current := selected
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			r, err := NewSelectedThreadReader(c, selected, func(_ context.Context, expected selectedthread.Selection) error {
+			r, err := NewSelectedThreadReader(c, selected, func(_ context.Context, expected thread.Selection) error {
 				if mode == "revoked-before" {
 					return task.ErrState
 				}
@@ -175,14 +175,14 @@ func TestSelectedThreadReadRechecksSelectionBeforeDisclosure(t *testing.T) {
 				return f.response(q)
 			}
 			if mode == "cancel-after" {
-				r.recheck = func(context.Context, selectedthread.Selection) error {
+				r.recheck = func(context.Context, thread.Selection) error {
 					if len(f.seen("thread/read")) == 2 {
 						cancel()
 					}
 					return nil
 				}
 			}
-			out, err := r.Read(ctx, selectedthread.Request{IncludeResult: true})
+			out, err := r.Read(ctx, thread.Request{IncludeResult: true})
 			code := "TASK_IDENTITY_MISMATCH"
 			if mode == "revoked-before" {
 				code = "TASK_STATE_REFUSED"
@@ -215,7 +215,7 @@ func TestSelectedThreadReadKeepsWitnessThroughLastAwaitedCheck(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newFixture(t)
 			var finalChecks int
-			r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(ctx context.Context, _ selectedthread.Selection) error {
+			r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(ctx context.Context, _ thread.Selection) error {
 				if len(f.seen("thread/read")) != 2 {
 					return nil
 				}
@@ -241,7 +241,7 @@ func TestSelectedThreadReadKeepsWitnessThroughLastAwaitedCheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := r.Read(context.Background(), selectedthread.Request{IncludeResult: true})
+			out, err := r.Read(context.Background(), thread.Request{IncludeResult: true})
 			if err == nil || out != nil || finalChecks != 1 {
 				t.Fatal("stale final witness disclosed", out, err, finalChecks)
 			}
@@ -273,7 +273,7 @@ func TestSelectedThreadReadRechecksAfterGateAndNativeQualification(t *testing.T)
 		t.Run(mode, func(t *testing.T) {
 			c, f := newFixture(t)
 			var revoked atomic.Bool
-			r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, selectedthread.Selection) error {
+			r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, thread.Selection) error {
 				if revoked.Load() {
 					return task.ErrIdentity
 				}
@@ -303,7 +303,7 @@ func TestSelectedThreadReadRechecksAfterGateAndNativeQualification(t *testing.T)
 				}
 			}
 			type reply struct {
-				out *selectedthread.Response
+				out *thread.Response
 				err error
 			}
 			var got reply
@@ -311,13 +311,13 @@ func TestSelectedThreadReadRechecksAfterGateAndNativeQualification(t *testing.T)
 				c.gate <- struct{}{}
 				ctx := &readGateContext{Context: context.Background(), entered: make(chan struct{})}
 				done := make(chan reply, 1)
-				go func() { out, err := r.Read(ctx, selectedthread.Request{IncludeResult: true}); done <- reply{out, err} }()
+				go func() { out, err := r.Read(ctx, thread.Request{IncludeResult: true}); done <- reply{out, err} }()
 				<-ctx.entered
 				revoked.Store(true)
 				<-c.gate
 				got = <-done
 			} else {
-				got.out, got.err = r.Read(context.Background(), selectedthread.Request{IncludeResult: true})
+				got.out, got.err = r.Read(context.Background(), thread.Request{IncludeResult: true})
 			}
 			if got.err == nil || got.out != nil {
 				t.Fatal("queued selection disclosed", got)
@@ -334,7 +334,7 @@ func TestSelectedThreadReadRejectsLateMembershipAndEpochChanges(t *testing.T) {
 	for _, field := range []string{"id", "projectId", "cwd", "model", "physical", "epoch"} {
 		t.Run(field, func(t *testing.T) {
 			c, f := newFixture(t)
-			r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, selectedthread.Selection) error { return nil })
+			r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, thread.Selection) error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -360,7 +360,7 @@ func TestSelectedThreadReadRejectsLateMembershipAndEpochChanges(t *testing.T) {
 					return nil
 				}
 			}
-			out, err := r.Read(context.Background(), selectedthread.Request{IncludeResult: true})
+			out, err := r.Read(context.Background(), thread.Request{IncludeResult: true})
 			readFailureCode(t, err, "TASK_OBSERVATION_UNKNOWN")
 			if out != nil {
 				t.Fatal("late changed identity disclosed result", out)
@@ -374,20 +374,20 @@ func TestSelectedThreadReadCannotClearUnknownOrReconnect(t *testing.T) {
 	for _, mode := range []string{"blocked", "lost"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newFixture(t)
-			r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, selectedthread.Selection) error { return nil })
+			r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, thread.Selection) error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
 			if mode == "blocked" {
 				c.blocked = true
 			}
-			out, err := r.Read(context.Background(), selectedthread.Request{IncludeResult: true})
+			out, err := r.Read(context.Background(), thread.Request{IncludeResult: true})
 			if err != nil || out.Retained {
 				t.Fatal(out, err)
 			}
 			if mode == "lost" {
 				c.connection.fail()
-				out, err = r.Read(context.Background(), selectedthread.Request{IncludeResult: true})
+				out, err = r.Read(context.Background(), thread.Request{IncludeResult: true})
 				readFailureCode(t, err, "TASK_OBSERVATION_UNKNOWN")
 				if out != nil || f.launches.Load() != 1 {
 					t.Fatal("lost read reconnected", out)
@@ -412,11 +412,11 @@ func TestSelectedProviderHistoryAndTaskRetainedResultRemainDistinct(t *testing.T
 	ref := completeRef()
 	j.op = &port.Operation{Intent: i, Lineage: ref, Settled: true, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}}
 	j.snapshot = &port.Snapshot{Task: task.Task{ID: req.TaskID, Binding: a.binding, Parent: req.Parent, Reference: ref, Lifecycle: task.Running, DispatchID: req.OperationID}, Revision: 1}
-	r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, selectedthread.Selection) error { return nil })
+	r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, thread.Selection) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	history, err := r.Read(context.Background(), selectedthread.Request{IncludeResult: true})
+	history, err := r.Read(context.Background(), thread.Request{IncludeResult: true})
 	if err != nil || history.Retained || history.ResultEvidence != "provider_history" || j.snapshot.Revision != 1 || j.op.Receipt.Lifecycle != task.Running {
 		t.Fatal(history, err)
 	}
@@ -461,39 +461,39 @@ func TestSelectedThreadReadMissingInputsAndCancelledCall(t *testing.T) {
 	if _, err := NewSelectedThreadReader(c, selected, nil); err == nil {
 		t.Fatal("missing selection recheck accepted")
 	}
-	if _, err := NewSelectedThreadReader(nil, selected, func(context.Context, selectedthread.Selection) error { return nil }); err == nil {
+	if _, err := NewSelectedThreadReader(nil, selected, func(context.Context, thread.Selection) error { return nil }); err == nil {
 		t.Fatal("missing original client accepted")
 	}
 	var calls atomic.Int32
-	r, err := NewSelectedThreadReader(c, selected, func(context.Context, selectedthread.Selection) error { calls.Add(1); return nil })
+	r, err := NewSelectedThreadReader(c, selected, func(context.Context, thread.Selection) error { calls.Add(1); return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Read(nil, selectedthread.Request{}); err == nil {
+	if _, err := r.Read(nil, thread.Request{}); err == nil {
 		t.Fatal("nil context accepted")
 	}
 	var absent *SelectedThreadReader
-	if _, err := absent.Read(context.Background(), selectedthread.Request{}); err == nil {
+	if _, err := absent.Read(context.Background(), thread.Request{}); err == nil {
 		t.Fatal("nil reader accepted")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = r.Read(ctx, selectedthread.Request{})
+	_, err = r.Read(ctx, thread.Request{})
 	readFailureCode(t, err, "TASK_REQUEST_CANCELLED")
 	if calls.Load() != 0 || f.launches.Load() != 0 {
 		t.Fatal("cancelled read called recheck/provider")
 	}
 }
 
-type publishedReader func(context.Context, selectedthread.Request) (*selectedthread.Response, error)
+type publishedReader func(context.Context, thread.Request) (*thread.Response, error)
 
-func (f publishedReader) Read(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+func (f publishedReader) Read(ctx context.Context, in thread.Request) (*thread.Response, error) {
 	return f(ctx, in)
 }
 
 func TestSelectedPortCarriesEveryPublishedValue(t *testing.T) {
-	published := &selectedthread.Response{
-		Selection: selectedthread.Selection{Binding: control.Binding{Provider: control.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace",
+	published := &thread.Response{
+		Selection: thread.Selection{Binding: control.Binding{Provider: control.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace",
 			Project:    control.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"},
 			Writer:     control.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/common"},
 			ModelAlias: "alias", Model: "model", Effort: "effort", ConfigDigest: "digest"},
@@ -501,7 +501,7 @@ func TestSelectedPortCarriesEveryPublishedValue(t *testing.T) {
 		Lifecycle: control.Completed, Text: "text", Source: "stored", Snapshot: "non_atomic", ResultEvidence: "provider_history", Retained: true,
 	}
 	for _, include := range []bool{false, true} {
-		got, err := SelectedPort(publishedReader(func(_ context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+		got, err := SelectedPort(publishedReader(func(_ context.Context, in thread.Request) (*thread.Response, error) {
 			if in.IncludeResult != include {
 				t.Fatal("result opt-in was lost")
 			}
@@ -525,14 +525,14 @@ func TestSelectedPortKeepsFailuresAndAbsence(t *testing.T) {
 	if SelectedPort(nil) != nil {
 		t.Fatal("no reader became a port")
 	}
-	failure := &selectedthread.Failure{Code: "TASK_STATE_REFUSED"}
-	got, err := SelectedPort(publishedReader(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
-		return &selectedthread.Response{Text: "partial"}, failure
+	failure := &thread.Failure{Code: "TASK_STATE_REFUSED"}
+	got, err := SelectedPort(publishedReader(func(context.Context, thread.Request) (*thread.Response, error) {
+		return &thread.Response{Text: "partial"}, failure
 	})).ReadSelected(context.Background(), true)
 	if got != nil || err != failure {
 		t.Fatal("failure was replaced or disclosed data", got, err)
 	}
-	got, err = SelectedPort(publishedReader(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+	got, err = SelectedPort(publishedReader(func(context.Context, thread.Request) (*thread.Response, error) {
 		return nil, nil
 	})).ReadSelected(context.Background(), true)
 	if got != nil || err != nil {
@@ -545,7 +545,7 @@ func TestClaimedPortNeedsTheClaimedReader(t *testing.T) {
 		t.Fatal("no claimed reader became a port")
 	}
 	asked := 0
-	port := ClaimedPort(publishedReader(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+	port := ClaimedPort(publishedReader(func(context.Context, thread.Request) (*thread.Response, error) {
 		asked++
 		return nil, nil
 	}))

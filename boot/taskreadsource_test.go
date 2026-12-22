@@ -14,7 +14,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 )
@@ -66,12 +66,12 @@ func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
 
 // SelectPublishedCodexRead claims the lifetime's one read over the publication,
 // with the claim composition makes for the selected read.
-func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (selectedthread.Reader, error) {
+func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (thread.Reader, error) {
 	claimed, err := p.service().Claim(ctx, p.claimRead(input.Current, input.read()))
 	if err != nil {
 		return nil, err
 	}
-	return claimed.Reader.(selectedthread.Reader), nil
+	return claimed.Reader.(thread.Reader), nil
 }
 
 func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
@@ -103,7 +103,7 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	return f
 }
 
-func (f *taskReadSourceFixture) selectReader(t *testing.T) selectedthread.Reader {
+func (f *taskReadSourceFixture) selectReader(t *testing.T) thread.Reader {
 	t.Helper()
 	r, err := f.publication.f.profile.SelectPublishedCodexRead(context.Background(), f.input)
 	if err != nil || r == nil {
@@ -123,10 +123,10 @@ func (f *taskReadSourceFixture) noAdmission(t *testing.T) {
 	}
 }
 
-func requireTaskReadRefusal(t *testing.T, r selectedthread.Reader) {
+func requireTaskReadRefusal(t *testing.T, r thread.Reader) {
 	t.Helper()
-	out, err := r.Read(context.Background(), selectedthread.Request{IncludeResult: true})
-	var failure *selectedthread.Failure
+	out, err := r.Read(context.Background(), thread.Request{IncludeResult: true})
+	var failure *thread.Failure
 	if out != nil || !errors.As(err, &failure) {
 		t.Fatal("read disclosed data after authority withdrawal", out, err)
 	}
@@ -154,8 +154,8 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 		return nil
 	}
 	for _, include := range []bool{false, true, false} {
-		out, err := r.Read(context.Background(), selectedthread.Request{IncludeResult: include})
-		if err != nil || out == nil || out.Lifecycle != controlct.Completed || out.Retained || out.Source != "stored" || out.Snapshot != "non_atomic" || out.ResultEvidence != "provider_history" || out.Selection != p.f.profile.retained().Read.Selected.(selectedthread.Selection) {
+		out, err := r.Read(context.Background(), thread.Request{IncludeResult: include})
+		if err != nil || out == nil || out.Lifecycle != controlct.Completed || out.Retained || out.Source != "stored" || out.Snapshot != "non_atomic" || out.ResultEvidence != "provider_history" || out.Selection != p.f.profile.retained().Read.Selected.(thread.Selection) {
 			t.Fatal("original stored read failed", out, err)
 		}
 		want := ""
@@ -221,7 +221,7 @@ func TestTaskReadSourceMissingPrerequisitesHaveNoClient(t *testing.T) {
 func TestTaskReadSourceConcurrentSelectionAndReadsShareOriginal(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	const count = 12
-	readers := make(chan selectedthread.Reader, count)
+	readers := make(chan thread.Reader, count)
 	failures := make(chan error, count)
 	var wg sync.WaitGroup
 	for i := 0; i < count; i++ {
@@ -242,7 +242,7 @@ func TestTaskReadSourceConcurrentSelectionAndReadsShareOriginal(t *testing.T) {
 	for err := range failures {
 		t.Fatal(err)
 	}
-	var original selectedthread.Reader
+	var original thread.Reader
 	for r := range readers {
 		if original != nil && r != original {
 			t.Fatal("duplicate constructed another reader")
@@ -257,7 +257,7 @@ func TestTaskReadSourceConcurrentSelectionAndReadsShareOriginal(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out, err := original.Read(context.Background(), selectedthread.Request{})
+			out, err := original.Read(context.Background(), thread.Request{})
 			if err == nil && (out == nil || out.Retained || out.Text != "") {
 				err = errors.New("unexpected stored response")
 			}
@@ -391,7 +391,7 @@ func TestTaskReadSourceOriginalPublicationAndHostInputsRemainSealed(t *testing.T
 	if got, err := p.f.profile.SelectPublishedCodexRead(context.Background(), duplicate); err != nil || got != r {
 		t.Fatal("identical publication replaced reader", err)
 	}
-	if out, err := r.Read(context.Background(), selectedthread.Request{}); err != nil || out == nil {
+	if out, err := r.Read(context.Background(), thread.Request{}); err != nil || out == nil {
 		t.Fatal("identical republishing invalidated original", err)
 	}
 	if f.factories.Load() != 1 {
@@ -490,7 +490,7 @@ func TestTaskReadSourceCloseOwnsClaimAndFencesReader(t *testing.T) {
 		return client, err
 	}
 	type selectionResult struct {
-		reader selectedthread.Reader
+		reader thread.Reader
 		err    error
 	}
 	selected := make(chan selectionResult, 1)
@@ -627,7 +627,7 @@ func TestTaskReadSourceProfileCloseRetainsLateOriginalLaunchUncertainty(t *testi
 	defer stopRead()
 	readDone := make(chan error, 1)
 	go func() {
-		out, err := r.Read(readCtx, selectedthread.Request{IncludeResult: true})
+		out, err := r.Read(readCtx, thread.Request{IncludeResult: true})
 		if out != nil || err == nil {
 			err = errors.New("closed original launch disclosed a result")
 		}
@@ -663,7 +663,7 @@ func TestTaskReadSourceProfileCloseRetainsLateOriginalLaunchUncertainty(t *testi
 	}
 	select {
 	case err := <-readDone:
-		var failure *selectedthread.Failure
+		var failure *thread.Failure
 		if !errors.As(err, &failure) {
 			t.Fatal("closed original read was not refused", err)
 		}
