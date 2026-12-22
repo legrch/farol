@@ -95,8 +95,8 @@ func TestAnUnknownStopIsUndoneOnlyByThePage(t *testing.T) {
 			route, id, epoch := runningTurn(t, "t", "a")
 			route, _, grant := route.Grant(id, epoch)
 			route, first := cancel(t, route, epoch, StopAsk, TaskUntouched)
-			route, accepted := route.Report(id, epoch, grant, SendNothing)
-			if !accepted {
+			route, report := route.Report(id, epoch, grant, SendNothing)
+			if !report.Accepted {
 				t.Fatal("the report was refused")
 			}
 			denied(t, route, id, epoch)
@@ -169,7 +169,8 @@ func TestAStopOutAtSettleStaysUntilTheNextTurn(t *testing.T) {
 	route, id, epoch := sentTurn(t)
 	asked, request := cancel(t, route, epoch, StopAsk, TaskUntouched)
 	settled, settlement := asked.Settle(id, Page{State: PageCompleted})
-	if settlement.Task != TaskIdle {
+	// A completion with no answer delivered is not believed.
+	if settlement.Task != TaskUnknown {
 		t.Fatal(settlement)
 	}
 	// The page's canceller still runs: a second Cancel shares its answer.

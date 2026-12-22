@@ -74,8 +74,8 @@ func TestSendGrantRows(t *testing.T) {
 					}
 					trace, dispatches, last = append(trace, "dispatch"), dispatches+1, attempt.Activation
 				}
-				next, accepted := route.Report(id, epoch, grant, outcome)
-				if !accepted {
+				next, report := route.Report(id, epoch, grant, outcome)
+				if !report.Accepted || report.Code != "" {
 					t.Fatal("the report was refused")
 				}
 				route = next
@@ -137,7 +137,7 @@ func TestGrantRefusals(t *testing.T) {
 
 func TestReportTakesOnlyTheOutstandingGrant(t *testing.T) {
 	running, id, epoch := runningTurn(t, "t", "a")
-	if _, accepted := running.Report(id, epoch, 0, SendNothing); accepted {
+	if _, report := running.Report(id, epoch, 0, SendNothing); report.Accepted {
 		t.Fatal("reported without a grant")
 	}
 	granted, _, first := running.Grant(id, epoch)
@@ -145,7 +145,7 @@ func TestReportTakesOnlyTheOutstandingGrant(t *testing.T) {
 		epoch uint64
 		grant GrantID
 	}{"epoch": {epoch + 1, first}, "number": {epoch, first + 1}, "none": {epoch, 0}} {
-		if _, accepted := granted.Report(id, report.epoch, report.grant, SendNothing); accepted {
+		if _, taken := granted.Report(id, report.epoch, report.grant, SendNothing); taken.Accepted {
 			t.Fatal("accepted another", name)
 		}
 	}
@@ -155,18 +155,60 @@ func TestReportTakesOnlyTheOutstandingGrant(t *testing.T) {
 		t.Fatal(first, second)
 	}
 	// A repeated, late answer to the first grant does not consume the second.
-	late, accepted := again.Report(id, epoch, first, SendNothing)
-	if accepted || !late.MayHaveSent(id) {
+	late, report := again.Report(id, epoch, first, SendNothing)
+	if report.Accepted || !late.MayHaveSent(id) {
 		t.Fatal("an old answer consumed a later grant")
 	}
 	if _, permit, _ := late.Grant(id, epoch); permit != DeniedSpent {
 		t.Fatal(permit)
 	}
-	unnamed, accepted := late.Report(id, epoch, second, Activation(99))
-	if !accepted || !unnamed.MayHaveSent(id) {
+	unnamed, report := late.Report(id, epoch, second, Activation(99))
+	if !report.Accepted || !unnamed.MayHaveSent(id) {
 		t.Fatal("an unrecognized outcome must leave a Send possible")
 	}
-	if _, accepted := unnamed.Report(id, epoch, second, SendNothing); accepted {
+	if _, report := unnamed.Report(id, epoch, second, SendNothing); report.Accepted {
 		t.Fatal("a later report reopened a possible Send")
+	}
+}
+
+// A proven Stop fences every grant of the turn. A report that one was used all
+// the same breaks the proof: the task is unknown again and the record stays.
+func TestAPressReportedAfterAProvenStopBreaksTheProof(t *testing.T) {
+	running, id, epoch := runningTurn(t, "t", "a")
+	granted, _, grant := running.Grant(id, epoch)
+	asked, cancellation := granted.Cancel("t", epoch)
+	proven, _, _ := asked.Stopped("t", cancellation.Request, StopCancelled)
+	nothing, _, same := running.Grant(id, epoch)
+	nothing, _ = nothing.Report(id, epoch, same, SendNothing)
+	unsent, _ := nothing.Cancel("t", epoch)
+	for name, route := range map[string]Route{"outstanding": proven, "reported unused": unsent} {
+		for _, outcome := range []Activation{SendPressed, SendLost, SendUnreadable} {
+			broken, report := route.Report(id, epoch, grant, outcome)
+			if report != (Reported{Accepted: true, Code: SendAfterStop}) || !broken.MayHaveSent(id) {
+				t.Fatal(name, outcome, report)
+			}
+			if _, answer := broken.Cancel("t", epoch); answer.Stop != StopAsk {
+				t.Fatal(name, "only the page can say it now", answer.Stop)
+			}
+			_, settlement := broken.Settle(id, Page{State: PageNotSubmitted})
+			if settlement.Release || settlement.Task != TaskUnknown {
+				t.Fatal(name, settlement)
+			}
+			if _, again := broken.Report(id, epoch, grant, outcome); again.Accepted {
+				t.Fatal(name, "counted twice")
+			}
+		}
+	}
+	// A report that the grant was left unused keeps the proof.
+	unused, report := proven.Report(id, epoch, grant, SendWithheld)
+	if _, settlement := unused.Settle(id, Page{State: PageNotSubmitted}); report != (Reported{Accepted: true}) ||
+		!settlement.Release || settlement.Task != TaskUntouched {
+		t.Fatal(report, settlement)
+	}
+	// A press reported before the page answers its Stop is the normal order.
+	pressed, report := asked.Report(id, epoch, grant, SendPressed)
+	pressed, _, _ = pressed.Stopped("t", cancellation.Request, StopCancelled)
+	if _, settlement := pressed.Settle(id, Page{State: PageUnknown}); report.Code != "" || settlement.Task != TaskUntouched {
+		t.Fatal(report, settlement)
 	}
 }

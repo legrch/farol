@@ -55,8 +55,82 @@ func TestSettleWithoutProofKeepsTheRecord(t *testing.T) {
 	if _, settlement := lost.Settle(id, Page{State: PageNotSubmitted}); settlement.Release {
 		t.Fatal("released a record after a possible Send")
 	}
-	if _, settlement := granted.Settle(id, Page{State: PageNotSubmitted}); !settlement.Release {
-		t.Fatal("kept the record of an unused grant")
+}
+
+// "Nothing was submitted" releases the record only when no grant can have
+// pressed: an unreported one can.
+func TestSettleReleasesOnlyWhenNothingMayHaveSent(t *testing.T) {
+	running, id, epoch := runningTurn(t, "t", "a")
+	granted, _, grant := running.Grant(id, epoch)
+	refused := Settlement{Host: HostFailed, Code: ResultInvalid, Task: TaskUnknown}
+	released := Settlement{Host: HostFailed, Code: "X", Release: true, Task: TaskIdle}
+	for outcome, want := range map[Activation]Settlement{
+		0:           refused, // never reported
+		SendNothing: released, SendDeclined: released, SendWithheld: released,
+		SendPressed: refused, SendLost: refused, SendUnreadable: refused,
+	} {
+		route := granted
+		if outcome != 0 {
+			route, _ = granted.Report(id, epoch, grant, outcome)
+		}
+		next, settlement := route.Settle(id, Page{State: PageNotSubmitted, Code: "X"})
+		if settlement != want {
+			t.Errorf("outcome %d: %+v, want %+v", outcome, settlement, want)
+		}
+		// A report that comes after the end better says nothing.
+		if after, report := next.Report(id, epoch, grant, SendWithheld); report.Accepted || after.MayHaveSent(id) != next.MayHaveSent(id) {
+			t.Error("a late report counted", outcome)
+		}
+	}
+}
+
+// A drain or a close cannot promise that no click follows a grant that is still
+// unreported, so even a completed page leaves such a task unknown.
+func TestSettleOfAnUnreportedGrantAfterADrainIsUnknown(t *testing.T) {
+	running, id, epoch := runningTurn(t, "t", "a")
+	granted, _, grant := running.Grant(id, epoch)
+	granted, _ = granted.Deliver(id, true)
+	reported, _ := granted.Report(id, epoch, grant, SendPressed)
+	closed, _ := granted.Close()
+	asked, cancellation := closed.Cancel("t", epoch)
+	proven, _, _ := asked.Stopped("t", cancellation.Request, StopCancelled)
+	completed := Page{State: PageCompleted, Matches: true}
+	for name, test := range map[string]struct {
+		route Route
+		want  Write
+	}{
+		"running": {granted, TaskIdle}, "drained": {granted.Drain(), TaskUnknown}, "closed": {closed, TaskUnknown},
+		"drained but reported": {reported.Drain(), TaskIdle}, "proven stop": {proven, TaskUntouched},
+	} {
+		_, settlement := test.route.Settle(id, completed)
+		if settlement.Task != test.want || settlement.Release {
+			t.Error(name, settlement)
+		}
+	}
+}
+
+// The task is told what the turn supports, not what the page claims.
+func TestSettleTaskFollowsTheCheckedResult(t *testing.T) {
+	running, id, epoch := runningTurn(t, "t", "a")
+	answered, _ := running.Deliver(id, true)
+	broken, _ := answered.Break(id)
+	stopped, _ := running.Cancel("t", epoch)
+	for name, test := range map[string]struct {
+		route Route
+		page  Page
+		want  Write
+	}{
+		"completed":             {answered, Page{State: PageCompleted, Matches: true}, TaskIdle},
+		"another answer":        {answered, Page{State: PageCompleted}, TaskUnknown},
+		"no answer":             {running, Page{State: PageCompleted, Matches: true}, TaskUnknown},
+		"broken stream":         {broken, Page{State: PageCompleted, Matches: true}, TaskUnknown},
+		"submitted all along":   {answered, Page{State: PageNotSubmitted}, TaskUnknown},
+		"not submitted":         {running, Page{State: PageNotSubmitted}, TaskIdle},
+		"cancelled before this": {stopped, Page{State: PageCompleted}, TaskUntouched},
+	} {
+		if _, settlement := test.route.Settle(id, test.page); settlement.Task != test.want {
+			t.Error(name, settlement)
+		}
 	}
 }
 

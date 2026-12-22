@@ -110,7 +110,72 @@ func routeTable(t *testing.T) tableFile {
 	if len(table.Turns) == 0 || len(table.Settle.Rows) == 0 || len(table.Grant.Rows) == 0 {
 		t.Fatal("the table is empty")
 	}
+	stricter(t, &table)
 	return table
+}
+
+// stricterFile is tests/fixtures/route-turn-stricter.json: where this owner
+// differs from the shared table on purpose.
+type stricterFile struct {
+	Note   string `json:"note"`
+	Settle struct {
+		Reason string `json:"reason"`
+		Rows   []struct {
+			Page   string              `json:"page"`
+			Stream string              `json:"stream"`
+			Was    map[string][]string `json:"was"`
+			Now    map[string][]string `json:"now"`
+		} `json:"rows"`
+	} `json:"settle"`
+	// Turns replaces the expectation of one event of a named case.
+	Turns []struct {
+		Name   string         `json:"name"`
+		Event  int            `json:"event"`
+		Reason string         `json:"reason"`
+		Was    map[string]any `json:"was"`
+		Now    map[string]any `json:"now"`
+	} `json:"turns"`
+}
+
+// stricter puts the deliberate answers over the table. Every entry must still
+// name what the table says and must change it.
+func stricter(t *testing.T, table *tableFile) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../tests/fixtures/route-turn-stricter.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list stricterFile
+	strict(t, raw, &list)
+	for _, entry := range list.Settle.Rows {
+		n := slices.IndexFunc(table.Settle.Rows, func(row tableRow) bool { return row.Page == entry.Page && row.Stream == entry.Stream })
+		if n < 0 || len(entry.Was) == 0 || len(entry.Was) != len(entry.Now) {
+			t.Fatal("no such row", entry.Page, entry.Stream)
+		}
+		for cancel, was := range entry.Was {
+			now := entry.Now[cancel]
+			if !slices.Equal(table.Settle.Rows[n].Task[cancel], was) || len(now) == 0 || slices.Equal(was, now) {
+				t.Fatal("stale difference", entry.Page, entry.Stream, cancel)
+			}
+			table.Settle.Rows[n].Task[cancel] = now
+		}
+	}
+	for _, entry := range list.Turns {
+		found := false
+		for _, turns := range table.Turns {
+			if turns.Name != entry.Name || entry.Event < 0 || entry.Event >= len(turns.Events) {
+				continue
+			}
+			step := &turns.Events[entry.Event]
+			if entry.Reason == "" || !reflect.DeepEqual(step.Expect, entry.Was) || reflect.DeepEqual(entry.Was, entry.Now) {
+				t.Fatal("stale difference", entry.Name, entry.Event)
+			}
+			step.Expect, found = entry.Now, true
+		}
+		if !found {
+			t.Fatal("no such event", entry.Name, entry.Event)
+		}
+	}
 }
 
 func sum(value string) string {
@@ -135,6 +200,8 @@ type hostTurn struct {
 	heard             string
 	calls             []issuedCall
 	answered          int
+	epoch             uint64
+	grant             GrantID
 }
 
 type replay struct {
@@ -215,7 +282,7 @@ func (r *replay) admit() any {
 		answer = RecordReplayed
 	case r.failSync:
 		// What was written stays.
-		r.records[turn.key], r.failSync, answer = true, false, RecordUnavailable
+		r.records[turn.key], r.failSync, answer = true, false, RecordUnknown
 	default:
 		r.records[turn.key] = true
 		if len(r.synced) == 0 {
@@ -250,8 +317,8 @@ func (r *replay) admit() any {
 	if step.Code != "" {
 		r.t.Fatalf("start: %s", step.Code)
 	}
-	route, permit, _ := r.route.Grant(turn.id, epoch)
-	r.route = route
+	route, permit, grant := r.route.Grant(turn.id, epoch)
+	r.route, turn.epoch, turn.grant = route, epoch, grant
 	if permit != Granted {
 		r.t.Fatalf("grant: %d", permit)
 	}
@@ -521,6 +588,11 @@ func (r *replay) apply(step tableStep) any {
 			r.t.Fatalf("unknown page %q", step.Page)
 		}
 		page.Matches, turn.page = step.Text == turn.text, "returned"
+		// The stand-in page pressed nothing and says so under its grant: a
+		// page that did not could not prove a non-submission.
+		if page.State == PageNotSubmitted {
+			r.route, _ = r.route.Report(turn.id, turn.epoch, turn.grant, SendWithheld)
+		}
 		route, settlement := r.route.Settle(turn.id, page)
 		r.route = route
 		r.settled(turn, settlement)

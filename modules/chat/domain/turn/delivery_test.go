@@ -33,7 +33,7 @@ func TestOutputOutsideARunningTurnBreaksItsStream(t *testing.T) {
 		t.Fatal(code)
 	}
 	_, settlement := broken.Settle(id, Page{State: PageNotSubmitted})
-	if settlement.Release || settlement.Task != TaskIdle {
+	if settlement.Release || settlement.Task != TaskUnknown {
 		t.Fatal("released after output", settlement)
 	}
 	if _, code := (Route{}).Deliver(7, true); code != StreamInvalid {
