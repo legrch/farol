@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 )
@@ -58,7 +57,4 @@ func (h *History) Read(ctx context.Context, key HistoryKey) (*Result, error) {
 		return nil, historyFailure(err)
 	}
 	return historyResult(*r), nil
-}
-func historyResult(r capability.ConversationResult) *Result {
-	return &Result{Binding: fromBinding(r.Binding), ConversationID: r.ProviderConversationID, UserTurnID: r.ProviderUserTurnID, ReplyID: r.ProviderReplyID, ResultID: r.ResultID, Requested: fromSelection(r.Requested), Observed: fromFacts(r.Observed), Text: r.Text, Evidence: fromEvidence(r.Evidence), Phase: r.Phase, Outcome: r.Outcome, Code: r.Code, Complete: r.Complete, Acknowledged: r.Acknowledged}
 }

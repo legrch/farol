@@ -580,7 +580,7 @@ func TestContinuationDigestInputBytes(t *testing.T) {
 	d := &capturedIntent{}
 	binding, target := goldenIntent()
 	s := &Service{deps: Dependencies{IntentDigests: d}}
-	got, err := s.conversationDigest(binding, target, "<&>", &retainedContinuation{view: port.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
+	got, err := s.conversationDigest(binding, target, "<&>", &retainedContinuation{view: capability.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
 	if err != nil || string(d.input) != want || got != digestOfBytes([]byte(want)) {
 		t.Fatalf("changed bytes: Continuation %s %v", d.input, err)
 	}

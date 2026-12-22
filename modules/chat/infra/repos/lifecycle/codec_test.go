@@ -515,7 +515,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := createOn(s, ctx, port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "a<b>&c\u2028ж", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
+	if _, err := createOn(s, ctx, capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "a<b>&c\u2028ж", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
 		t.Fatal(err)
 	}
 	if string(p.raw) != want {

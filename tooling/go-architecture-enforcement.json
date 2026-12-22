@@ -213,6 +213,21 @@
   "baseline": [
     {
       "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/ports/repo/journal.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/ports/repo/preserved.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/ports/store/recovery.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
       "file": "modules/chat/app/services/checkpoint/codec.go",
       "detail": "Imports encoding/json"
     },
@@ -1124,7 +1139,17 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/chat/contracts/conversation/account.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/ports/client"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/account.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/approval"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/authority.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/ports/capability"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1134,7 +1159,17 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/chat/contracts/conversation/caller.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/ports/peer"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/caller.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/contract.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/ports/capability"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1145,6 +1180,11 @@
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/chat/contracts/conversation/delivery.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/history.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/ports/repo"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1164,7 +1204,17 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/chat/contracts/conversation/model.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/ports/client"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/model.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/selection"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/relay.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/ports/peer"
     },
     {
       "code": "GO_CONTRACT_SERVICE",

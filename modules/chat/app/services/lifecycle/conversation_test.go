@@ -1644,9 +1644,9 @@ func digestOfBytes(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func goldenIntent() (port.TurnBinding, port.ConversationTarget) {
-	binding := port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
-	target := port.ConversationTarget{Required: port.RequiredControls{Model: true}, Mode: port.OwnedSaved, ConversationID: "a<b>&c\u2028ж", PreviousUserTurnID: "user", PreviousReplyID: "reply", Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}}
+func goldenIntent() (turn.TurnBinding, conversation.Target) {
+	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+	target := conversation.Target{Required: selection.RequiredControls{Model: true}, Mode: conversation.OwnedSaved, ConversationID: "a<b>&c\u2028ж", PreviousUserTurnID: "user", PreviousReplyID: "reply", Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}}
 	return binding, target
 }
 

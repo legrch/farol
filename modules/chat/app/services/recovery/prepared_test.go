@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
@@ -152,19 +153,19 @@ func TestPreparedObservationHashInputBytes(t *testing.T) {
 	const record, archive = `{"Version":1,"Stage":"HOST_ACKNOWLEDGED","Origin":"LIVE_OWNER_CALLBACK","Publication":{"Binding":{"ProfileID":"p1","BackendGeneration":"next","BuildID":"build","HostLifetimeID":"host2","ChildLaunchID":"child2","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":6,"OwnerUID":501}},"HandoffID":"0123abcd-4567-89ab-cdef-0123456789ab","ReceiptDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"Receipt":{"Write":{"Scope":{"ProfileID":"p1","BackendGeneration":"next"},"Root":{"Device":1,"Inode":6,"OwnerUID":501},"PreviousRevision":0,"Revision":1,"Turns":[]},"PublicationDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"ACK":{"Publication":{"Binding":{"ProfileID":"p1","BackendGeneration":"next","BuildID":"build","HostLifetimeID":"host2","ChildLaunchID":"child2","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":6,"OwnerUID":501}},"HandoffID":"0123abcd-4567-89ab-cdef-0123456789ab","ReceiptDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}},"Terminal":null,"Consumption":null}`, `{"a":{"Device":0,"Inode":0,"Mode":0,"OwnerUID":0,"SHA256":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"b\u003c\u0026\u003e":{"Device":18446744073709551615,"Inode":2,"Mode":384,"OwnerUID":501,"SHA256":[255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}`
 	in := preparedInput()
 	s := in.Original.Selection
-	root := port.JournalRoot{Device: newChatRoot.Device, Inode: newChatRoot.Inode, OwnerUID: newChatRoot.OwnerUID}
-	binding := port.HandoffBinding{ProfileID: "p1", BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
-	publication := port.HandoffPublication{Binding: binding, HandoffID: s.OperationID, ReceiptDigest: [32]byte{7}}
-	value := &port.HandoffRecord{Version: 1, Stage: port.HandoffAcknowledged, Origin: port.HandoffLiveOwner, Publication: publication,
-		Receipt: port.RetirementReceipt{PublicationDigest: [32]byte{7}, Write: port.RetirementWrite{Scope: s.Next, Root: root, Revision: 1, Turns: []port.RetirementTurn{}}},
-		ACK:     &port.HandoffACK{Publication: publication}}
-	head := &port.HandoffHead{Record: value, Digest: sha256.Sum256([]byte(record)), EmptyRetirementChain: true}
-	life := &port.RecoveryLifecycleInspection{Scope: s.Next, Root: root, Incarnations: []string{s.Next.BackendGeneration}, SnapshotDigest: [32]byte{7},
-		Retirement: &port.RecoveryLifecycleRetirement{Revision: 1}}
+	root := domainjournal.Root{Device: newChatRoot.Device, Inode: newChatRoot.Inode, OwnerUID: newChatRoot.OwnerUID}
+	binding := handoff.Binding{ProfileID: "p1", BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
+	publication := handoff.Publication{Binding: binding, HandoffID: s.OperationID, ReceiptDigest: [32]byte{7}}
+	value := &handoff.Record{Version: 1, Stage: handoff.Acknowledged, Origin: handoff.LiveOwner, Publication: publication,
+		Receipt: domainjournal.RetirementReceipt{PublicationDigest: [32]byte{7}, Write: domainjournal.RetirementWrite{Scope: s.Next, Root: root, Revision: 1, Turns: []domainjournal.RetirementTurn{}}},
+		ACK:     &handoff.ACK{Publication: publication}}
+	head := &repo.HandoffHead{Record: value, Digest: sha256.Sum256([]byte(record)), EmptyRetirementChain: true}
+	life := &repo.RecoveryLifecycleInspection{Scope: s.Next, Root: root, Incarnations: []string{s.Next.BackendGeneration}, SnapshotDigest: [32]byte{7},
+		Retirement: &repo.RecoveryLifecycleRetirement{Revision: 1}}
 	storage := root
 	storage.Inode++
-	results := port.RecoveryResultsObservation{Scope: s.Next, Root: root, StorageRoot: storage, ClaimDigest: [32]byte{1}}
-	files := map[string]port.RecoveryFile{"b<&>": {Device: 18446744073709551615, Inode: 2, Mode: 0600, OwnerUID: 501, SHA256: [32]byte{255}}, "a": {}}
+	results := repo.RecoveryResultsObservation{Scope: s.Next, Root: root, StorageRoot: storage, ClaimDigest: [32]byte{1}}
+	files := map[string]store.RecoveryFile{"b<&>": {Device: 18446744073709551615, Inode: 2, Mode: 0600, OwnerUID: 501, SHA256: [32]byte{255}}, "a": {}}
 	got, err := PreparedObservation(in, newChatRoot, head, life, results, files, &harness{}, "observer")
 	sum := sha256.Sum256([]byte(archive))
 	if err != nil || got.ArchiveDigest != hex.EncodeToString(sum[:]) {

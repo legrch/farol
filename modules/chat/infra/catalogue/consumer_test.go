@@ -11,8 +11,8 @@ import (
 	browserpolicy "github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/catalogue"
-	"github.com/legrch/farol/modules/task/app/ports/client"
-	"github.com/legrch/farol/modules/task/app/ports/repo"
+	taskclient "github.com/legrch/farol/modules/task/app/ports/client"
+	taskrepo "github.com/legrch/farol/modules/task/app/ports/repo"
 	taskservice "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -120,7 +120,7 @@ func TestInferencePreparationHonorsCancellation(t *testing.T) {
 // A real existing Task service/facade consumes the catalogue mapping below.
 // The ports deliberately prove no workspace authority, journal admission,
 // provider activation, live entitlement or mutation; only Resolve is invoked.
-type unusedJournal struct{ repo.Journal }
+type unusedJournal struct{ taskrepo.Journal }
 
 type taskAuthority struct {
 	cache    *catalogue.Cache
@@ -170,11 +170,11 @@ func (p *taskProvider) Supports(_ context.Context, b task.Binding) (task.Capabil
 	return task.Capabilities{Create: true}, p.err
 }
 
-func (*taskProvider) Dispatch(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+func (*taskProvider) Dispatch(context.Context, taskclient.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 	panic("no fixture provider effects authorized")
 }
 
-func (*taskProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
+func (*taskProvider) Observe(context.Context, task.Binding, task.Reference) (taskclient.Observation, error) {
 	panic("no fixture observation authorized")
 }
 
@@ -192,7 +192,7 @@ func TestTaskFacingMappingComposesExistingTaskResolveContract(t *testing.T) {
 	b := task.Binding{Provider: task.Codex, ProfileID: "fixture-profile", HostID: "fixture-host", ProjectID: "fixture-project", WorkspaceID: "fixture-writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: m.ModelAlias, Model: m.Pin.Model, Effort: m.Pin.Effort, ConfigDigest: "fixture-config"}
 	a := &taskAuthority{cache: c, scope: s, resolved: r, mapping: m, binding: b}
 	p := &taskProvider{binding: b}
-	service, err := taskservice.New(&unusedJournal{}, a, map[task.Provider]client.Provider{task.Codex: p}, nil, func([]byte) string { return "fixture-digest" }, progress.NewProgress)
+	service, err := taskservice.New(&unusedJournal{}, a, map[task.Provider]taskclient.Provider{task.Codex: p}, nil, func([]byte) string { return "fixture-digest" }, progress.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
