@@ -44,6 +44,9 @@ func NewReservation(publication Publication) *Reservation {
 }
 
 func (r *Reservation) Reserve(ctx context.Context, in processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+	if r == nil || r.publication == nil {
+		return nil, failure(&processsvc.Failure{Code: "PROCESS_RESERVATION_UNKNOWN", Unknown: true})
+	}
 	b, s := in.Binding, in.Seal
 	out, err := r.publication.Reserve(ctx, ReservationRequest{OperationID: in.OperationID,
 		OwnerID: b.Identity.OwnerID, SessionID: b.Identity.SessionID, TaskID: b.Identity.TaskID, TaskEpoch: b.Identity.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID,
