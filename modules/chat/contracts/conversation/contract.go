@@ -227,6 +227,22 @@ func fromSelection(s port.Selection) Selection {
 	return Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
 }
 
+// BusyCode is the Failure code with which StageReadIntent and Confirm say that
+// work in flight holds them off. They answer it before they write or change
+// anything.
+const BusyCode = string(lifecycle.Busy)
+
+// Confirm queues a staged turn and holds Chat's writer until live answers: true
+// publishes the turn, false cancels it before any preparation could reserve it.
+// live must not call into Chat. A BusyCode error means nothing changed and
+// Confirm may be repeated; every other error is unknown and it is not.
+func (h *Handle) Confirm(ctx context.Context, live func() bool) error {
+	if h == nil || h.current == nil {
+		return failure(lifecycle.Invalid)
+	}
+	return failure(h.current.Confirm(ctx, live))
+}
+
 func (h *Handle) Cancel(ctx context.Context) error {
 	if h == nil || h.current == nil {
 		return failure(lifecycle.Invalid)

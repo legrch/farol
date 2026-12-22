@@ -19,7 +19,9 @@ export async function presentDesktop(
   base: DesktopBase,
   done: DesktopSteps,
   configuration: ProductConfigurationService,
-) {
+  proceed: () => void,
+  handled: (failed: boolean) => void,
+): Promise<void> {
   const { cells } = base;
   const {
     buildIdentity,
@@ -37,10 +39,11 @@ export async function presentDesktop(
   });
   applyStartupEntry(cells.surface, entry);
   await holdStartup(startupDelayMs, done.startupStage, delay);
+  proceed();
   done.installIpc();
   done.installApplicationMenu();
   // Hidden tests own no visible status item. Ordinary owner launch gets one.
-  const disposeMenuBarOnQuit = await attachMenuBar(
+  const disposeMenuBar = await attachMenuBar(
     {
       enabled: done.nativeMenuBarEnabled(),
       boundary: (create) => runDesktopStartupBoundary("native-menu", create),
@@ -77,14 +80,18 @@ export async function presentDesktop(
     },
     app,
   );
+  cells.quit.menuBar.set(disposeMenuBar);
+  proceed();
   await runDesktopStartupBoundary("local-runtime", done.startRuntime);
+  // A failed start resolves: the window stays usable without the runtime.
+  handled(cells.run.state.get() === "failed");
+  proceed();
   await runDesktopStartupBoundary("main-window", done.ensureWindow);
-  return disposeMenuBarOnQuit;
 }
 
 /**
- * Runs in the same turn as Quit's assembly: the browser warm-up it starts must
- * not get ahead of the listeners that close it.
+ * Runs after Quit is armed: the browser warm-up it starts must not get ahead of
+ * the listeners that close it.
  */
 export function followWindow(base: DesktopBase, done: DesktopSteps): void {
   followMainWindow({

@@ -193,8 +193,9 @@ describe("model route host wiring in main", () => {
     expect(assembly).toContain(
       " configurationFailure, openExternal: ports.openExternal, selectedSupportExportTarget: ports.selectedSupportExportTarget,",
     );
-    expect(composition("owners")).toContain(
-      "homePath: await done.codexHostProcessHomePath(),",
+    // A Quit during the wait for the home path builds no connector runtime.
+    expect(composition("owners").replace(/\s+/g, " ")).toContain(
+      "const homePath = await done.codexHostProcessHomePath(); proceed(); const connectorRuntime = new SecureMcpConnectorRuntime( { root: statePaths().secureMcpConnector, homePath,",
     );
   });
 

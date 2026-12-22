@@ -9,11 +9,13 @@ import { createForceQuit } from "../quit/force";
 import { createRecordGate } from "../quit/gate";
 import { QUIT_PANEL_SIZE, createQuitProgressWindow } from "../quit/panel";
 import { createQuitTerminal } from "../quit/terminal";
+import { prepareAfterStartup } from "../quit/startup";
 import type { QuitTrace } from "../quit/trace";
 import type { Cell } from "./cell";
 import { quitClaim, type ClaimPorts } from "./claim";
 import { quitCollect, type CollectPorts } from "./collect";
 import { recordQuit, type RecordPorts } from "./record";
+import type { Sequence } from "./sequence";
 
 // The graceful Quit: its terminal owners, the drain with its claim, collect and
 // record steps, and the `before-quit` listener that starts it. Main keeps every
@@ -45,6 +47,7 @@ export type QuitPorts = Readonly<
       | "installedUpdates"
       | "now"
       | "savedBridge"
+      | "startupConfirmed"
       | "statePaths"
       | "takeRelay"
       | "takeRouteB"
@@ -80,6 +83,12 @@ export type QuitPorts = Readonly<
       /** The E2E window observer, when installed. */
       drainedExit: () => void;
       disposeMenuBar: () => void;
+      /** The startup steps Quit may arrive in; see Sequence. */
+      startup: Pick<Sequence, "running" | "settled" | "confirmed">;
+      /** What admission found: the previous run ended with a confirmed Quit. */
+      previousHostAdmissionReady: boolean;
+      /** Null only in a build that carries no Go core. */
+      compiledGoCore: unknown;
       connectorStartCancellation: () => { abort(): void } | null;
       installedUpdates: Readonly<{
         close: () => Promise<void>;
@@ -208,7 +217,11 @@ export function assembleQuit(ports: QuitPorts): void {
     }),
     preparationMs: QUIT_PREPARATION_MS,
     recordReserveMs: QUIT_RECORD_RESERVE_MS,
-    prepare: ports.installedUpdates.quitPreparation.prepare,
+    prepare: prepareAfterStartup(
+      ports.startup,
+      ports.installedUpdates.quitPreparation.prepare,
+      () => quitProgress.observe({ stage: "update-preparation-begin" }),
+    ),
     // The receipt first, then — only for a confirmed drain — the run marker
     // written at start (N03/D2); see apps/desktop/host/record.
     record: recordQuit({
@@ -217,6 +230,8 @@ export function assembleQuit(ports: QuitPorts): void {
       recordReserveMs: QUIT_RECORD_RESERVE_MS,
       warn: (message) => console.warn(message),
       recordQuitReceipt,
+      // Only Force Quit can have started the terminal before the record step.
+      forced: () => quitTerminal.started(),
       setQuitDrained: drained.set,
       setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
       removeMarker: () => removeRunMarker(statePaths().state, process.pid),
@@ -236,9 +251,18 @@ export function assembleQuit(ports: QuitPorts): void {
       }
     },
     collect: quitCollect({
+      // Only a started core proves that an unclean previous run's owners are
+      // excluded. A clean previous run left none, and a build without a core
+      // has nothing to exclude them with. Read at collection.
+      startupConfirmed: () =>
+        ports.startup.confirmed() &&
+        (ports.previousHostAdmissionReady ||
+          ports.desktopGoCore() !== null ||
+          ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
       statePaths,
       takeAttachmentTask: ports.takeAttachmentTask,
+      stagingCleanups: ports.stagingCleanups,
       takeAgentCheck: ports.takeAgentCheck,
       takeProductAgent: ports.takeProductAgent,
       takePersistedProductAgentExpiry: ports.takePersistedProductAgentExpiry,

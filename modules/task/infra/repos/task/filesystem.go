@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -29,10 +30,21 @@ type FilesystemRoot struct {
 // Native durability/locking needs separate host acceptance; logic fakes are not
 // evidence of fsync, physical ownership, crash persistence or process isolation.
 type Filesystem struct {
-	profile        string
-	mu             sync.Mutex
-	storage        filesystemStorage
-	fenced, closed bool
+	profile string
+	mu      sync.Mutex
+	storage filesystemStorage
+	closed  bool
+	// Set under mu and read without it, since mu is held across IO.
+	fenced, unreadable atomic.Bool
+}
+
+func (j *Filesystem) Fenced() bool     { return j.fenced.Load() }
+func (j *Filesystem) Unreadable() bool { return j.unreadable.Load() }
+
+func (j *Filesystem) damaged() (*filesystemImage, error) {
+	j.fenced.Store(true)
+	j.unreadable.Store(true)
+	return nil, task.ErrUnknown
 }
 
 var _ port.AdmissionJournal = (*Filesystem)(nil)
@@ -94,16 +106,14 @@ func (j *Filesystem) load(ctx context.Context) (*filesystemImage, error) {
 	}
 	bytes, uncertain, err := j.storage.Read()
 	if uncertain {
-		j.fenced = true
+		j.fenced.Store(true)
 	}
 	if err != nil {
-		j.fenced = true
-		return nil, task.ErrUnknown
+		return j.damaged()
 	}
 	image, err := filesystemDecode(bytes)
 	if err != nil || image.ProfileID != j.profile {
-		j.fenced = true
-		return nil, task.ErrUnknown
+		return j.damaged()
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -115,7 +125,7 @@ func (j *Filesystem) update(ctx context.Context, change func(*filesystemImage) (
 	if err != nil {
 		return err
 	}
-	if j.fenced {
+	if j.fenced.Load() {
 		return task.ErrUnknown
 	}
 	changed, err := change(image)
@@ -134,11 +144,11 @@ func (j *Filesystem) update(ctx context.Context, change func(*filesystemImage) (
 		return err
 	}
 	if err := j.storage.Publish(bytes); err != nil {
-		j.fenced = true
+		j.fenced.Store(true)
 		return task.ErrUnknown
 	}
 	if ctx.Err() != nil {
-		j.fenced = true
+		j.fenced.Store(true)
 		return task.ErrUnknown
 	}
 	return nil
@@ -155,7 +165,7 @@ func (j *Filesystem) Lookup(ctx context.Context, id string) (*port.Operation, er
 	}
 	op, found := image.Operations[id]
 	if !found {
-		if j.fenced {
+		if j.fenced.Load() {
 			return nil, task.ErrUnknown
 		}
 		return nil, nil
@@ -174,7 +184,7 @@ func (j *Filesystem) Read(ctx context.Context, id string) (*port.Snapshot, error
 	}
 	snapshot, found := image.Tasks[id]
 	if !found {
-		if j.fenced {
+		if j.fenced.Load() {
 			return nil, task.ErrUnknown
 		}
 		return nil, nil
@@ -359,7 +369,8 @@ func (j *Filesystem) Close() error {
 	if j.closed {
 		return task.ErrUnavailable
 	}
-	j.closed, j.fenced = true, true
+	j.closed = true
+	j.fenced.Store(true)
 	if j.storage.Close() != nil {
 		return task.ErrUnknown
 	}

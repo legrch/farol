@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
 import { DesktopAdmission } from "../host/admission";
+import { createCleanups } from "../host/cleanups";
 import {
   authorityCells,
   connectorCells,
@@ -31,7 +32,15 @@ vi.mock("./pipeline", async (original) => {
   };
 });
 
-function fixture(options: Readonly<{ settings?: boolean }> = {}) {
+function fixture(
+  options: Readonly<{
+    settings?: boolean;
+    /** A staged attachment the owner has not sent yet. */
+    attachment?: string;
+    attachmentStaging?: string;
+  }> = {},
+) {
+  const stagingCleanups = createCleanups();
   const connectorState = connectorCells();
   const authority = authorityCells();
   const desktopAdmission = new DesktopAdmission({
@@ -74,7 +83,18 @@ function fixture(options: Readonly<{ settings?: boolean }> = {}) {
     desktopAdmission,
     operationsStore: () =>
       ({ begin: async () => null, finish: async () => {} }) as never,
-    statePaths: unused,
+    statePaths:
+      options.attachmentStaging === undefined
+        ? unused
+        : () => ({ attachmentStaging: options.attachmentStaging }),
+    stagingCleanups,
+    compiledGoCore: () => null,
+    pendingChatGptAttachmentTask: () =>
+      options.attachment === undefined
+        ? null
+        : { operationId: options.attachment },
+    setPendingChatGptAttachmentTask: () => {},
+    setAttachmentStagingReady: () => {},
     configurationFailure: (error: string) => ({ ok: false, error }),
     transitionRefusal: () => ({
       ok: false,
@@ -92,6 +112,7 @@ function fixture(options: Readonly<{ settings?: boolean }> = {}) {
     authority,
     desktopAdmission,
     seenKinds,
+    stagingCleanups,
     host: assembleConfiguration(ports),
   };
 }
@@ -108,6 +129,24 @@ describe("configuration assembly", () => {
     await made.host.configureProduct({ kind: "model.status" });
     expect(createConfigurationDispatch).toHaveBeenCalledTimes(1);
     expect(createConfigurationPipeline).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells Quit of a discard that fails after its slot is cleared", async () => {
+    const operationId = "00000000-0000-4000-8000-000000000001";
+    // A relative root is refused by the real discard before it touches a file.
+    const made = fixture({
+      attachment: operationId,
+      attachmentStaging: "staging",
+    });
+    expect(
+      await made.host.configureProduct({
+        kind: "chatgpt.cancel-attachment-task",
+        operationId,
+      }),
+    ).toEqual({ ok: false, error: "CHATGPT_ATTACHMENT_STAGING_FAILED" });
+    await expect(made.stagingCleanups.settled()).rejects.toThrow(
+      "quit_attachment_cleanup_unconfirmed",
+    );
   });
 
   it("refuses a command while the settings are not there", async () => {

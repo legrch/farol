@@ -107,7 +107,7 @@ describe("main startup update ordering", () => {
     );
   });
 
-  it("keeps the startup steps in order and arms Quit before anything resumes", () => {
+  it("keeps the startup steps in order and arms Quit before the first owner", () => {
     const inOrder = (text: string, steps: readonly string[]) => {
       const at = steps.map((step) => {
         const index = text.indexOf(step);
@@ -120,13 +120,14 @@ describe("main startup update ordering", () => {
       source.slice(source.indexOf("export async function startDesktop(")),
       [
         "await admitStartup(",
+        "armQuit(",
         "await settleAttachmentStaging(",
         "await openConfiguration(",
         "await startOwners(",
         "await recoverChat(",
         "await presentDesktop(",
         "followWindow(",
-        "armQuit(",
+        "armSignals(",
         "await done.withdrawDriftedWorkspaceChecksAtLaunch()",
         "resumeConnector(",
       ],
@@ -135,8 +136,14 @@ describe("main startup update ordering", () => {
       path.resolve("apps/desktop/boot/quit.ts"),
       "utf8",
     );
-    inOrder(quit.slice(quit.indexOf("export function armQuit(")), [
-      "assembleQuit({",
+    const armed = quit.slice(
+      quit.indexOf("export function armQuit("),
+      quit.indexOf("export function armSignals("),
+    );
+    // Quit is armed before the window; signals keep waiting for it.
+    expect(armed).toContain("assembleQuit({");
+    expect(armed).not.toContain("quitSignals");
+    inOrder(quit.slice(quit.indexOf("export function armSignals(")), [
       'cells.quit.tracePhase.set("running");',
       "quitOnLastWindow(",
       "quitSignals.ready();",

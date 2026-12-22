@@ -53,7 +53,9 @@ func (s *Service) Select(ctx context.Context, c SelectCommand) (*SelectResult, e
 	// cannot miss a client.
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
-	if s.d.Closed.Load() || ctx.Err() != nil || len(s.routes) >= maxRoutes {
+	// A journal that could not be read records nothing for a new turn. Nothing is
+	// released here: earlier turns keep their routes and clients.
+	if s.d.Closed.Load() || ctx.Err() != nil || len(s.routes) >= maxRoutes || s.d.Journal != nil && s.d.Journal.Unreadable() {
 		return nil, s.d.Refuse("TASK_RUNTIME_UNAVAILABLE")
 	}
 	record := s.tasks[b.TaskID]

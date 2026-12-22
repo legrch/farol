@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createForceQuit } from "../quit/force";
+import { createQuitTerminal } from "../quit/terminal";
 import { recordQuit, type RecordPorts } from "./record";
 
 // Quit's record step over recording owners. The log is the order of every
@@ -42,6 +44,7 @@ function fixture(
     recordQuitReceipt: async (receipt) => {
       log.push(`receipt:${receipt.drained}`);
     },
+    forced: () => false,
     setQuitDrained: (value) => {
       quitDrained.push(value);
       log.push(`owner:${value}`);
@@ -296,5 +299,66 @@ describe("quit record step", () => {
     const unconfirmed = fixture();
     await unconfirmed.record(undrained);
     expect(unconfirmed.quitRecorded).toEqual([]);
+  });
+});
+
+describe("Force Quit during the record step", () => {
+  afterEach(() => vi.useRealTimers());
+
+  // The real terminal owner: Force Quit claims it, and the step reads the claim.
+  function racing(slow: "flush" | "receipt") {
+    vi.useFakeTimers();
+    const terminate = vi.fn();
+    const terminal = createQuitTerminal({
+      trace: () => null,
+      drained: () => false,
+      terminate,
+    });
+    const after = (entry: string, log: () => string[]) =>
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          log().push(entry);
+          resolve();
+        }, 100),
+      );
+    const f: ReturnType<typeof fixture> = fixture({
+      forced: terminal.started,
+      ...(slow === "flush"
+        ? {
+            operationsLog: () => ({
+              shutdown: async () => {
+                await after("shutdown", () => f.log);
+                return true;
+              },
+            }),
+          }
+        : { recordQuitReceipt: () => after("receipt", () => f.log) }),
+    });
+    return { ...f, force: createForceQuit({ terminal }), terminate };
+  }
+
+  it("starts no receipt and keeps the marker once Force Quit claimed the end", async () => {
+    const f = racing("flush");
+    const recorded = f.record(drained);
+    await vi.advanceTimersByTimeAsync(50);
+    f.force();
+    await vi.advanceTimersByTimeAsync(100);
+    await recorded;
+    expect(f.log).toEqual(["drain:500", "shutdown"]);
+    expect(f.quitRecorded).toEqual([]);
+    expect(f.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("removes no marker when Force Quit arrives during the receipt write", async () => {
+    const f = racing("receipt");
+    const recorded = f.record(drained);
+    await vi.advanceTimersByTimeAsync(50);
+    f.force();
+    await vi.advanceTimersByTimeAsync(100);
+    await recorded;
+    expect(f.log).not.toContain("marker");
+    expect(f.log).toContain("receipt");
+    expect(f.log.at(-1)).toBe('trace:{"stage":"marker","result":"kept"}');
+    expect(f.quitRecorded).toEqual([]);
   });
 });

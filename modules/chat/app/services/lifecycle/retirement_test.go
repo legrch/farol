@@ -323,7 +323,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			if boundary == "unguarded-verification" {
 				c, err = s.CreateConversation(ctx, input("1"))
 			} else {
-				c, err = s.PromoteConversationAuthorized(ctx, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
+				c, err = promoteAuthorized(ctx, s, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
 					if boundary == "before-final-guard" {
 						freeze()
 					}

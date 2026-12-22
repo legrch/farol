@@ -41,6 +41,7 @@ export async function startOwners(
   done: DesktopSteps,
   admission: Admission,
   configuration: ProductConfigurationService,
+  proceed: () => void,
 ) {
   const { cells, directory, declarations } = base;
   const {
@@ -113,9 +114,11 @@ export async function startOwners(
         archivedShell: () =>
           done.connectorHost.computerMcpLifecycle().hasInterruptedShellHistory,
         warn: (message) => console.warn(message),
+        proceed,
         setCollector: cells.desk.processAuditCollector.set,
         setObserver: cells.desk.processAuditObserver.set,
       }),
+    proceed,
     environment: runtimeEnvironment,
     buildId: buildIdentity.buildId,
     shellAvailable: () => cells.desk.goCore.get()!.shellAvailable,
@@ -132,6 +135,7 @@ export async function startOwners(
         }),
       ),
   });
+  proceed();
   cells.agent.store.set(
     new PrivateProductAgentStore({
       root: statePaths().productAgentInputs,
@@ -141,10 +145,12 @@ export async function startOwners(
     root: statePaths().secureMcpCredential,
   });
   cells.connector.credentialStore.set(credentialStore);
+  const homePath = await done.codexHostProcessHomePath();
+  proceed();
   const connectorRuntime = new SecureMcpConnectorRuntime(
     {
       root: statePaths().secureMcpConnector,
-      homePath: await done.codexHostProcessHomePath(),
+      homePath,
       tempPath: app.getPath("temp"),
       electronPath: done.installedUpdates.resources().executable,
       recheckExecution: done.installedUpdates.resources().recheck,

@@ -3,6 +3,7 @@ package intent_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -38,7 +39,7 @@ func TestPromoteRetainsOneTurnAfterChatReturned(t *testing.T) {
 	if err != nil || out.Handle.ID == "" || out.Handle.Binding.OperationID != "admit" || w.owner(t).promotion != promoteCommand(receipt).Promotion {
 		t.Fatal(out, err)
 	}
-	w.order(t, "claim", "active", "id", "chat-promote", "retain")
+	w.order(t, "claim", "active", "id", "chat-promote", "retain", "active", "chat-confirm", "active", "chat-publish")
 	w.log = nil
 	// The exact replay is answered before every later refusal and claims nothing.
 	w.active = false
@@ -73,11 +74,14 @@ func TestPromoteRefusalsFollowTheirOrder(t *testing.T) {
 		"resolution": {func(_ *world, c *intentsvc.PromoteCommand, _ context.CancelFunc) {
 			c.Promotion.Resolution.TranslationID = "other"
 		}, "refused read_intent_selection_not_owned", false, false},
-		"controls":       {func(_ *world, c *intentsvc.PromoteCommand, _ context.CancelFunc) { c.Promotion.Required.Mode = true }, "refused read_intent_selection_not_owned", false, false},
-		"claim":          {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["claim"] = failure }, "failure", true, false},
-		"authority":      {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.active = false }, "read_intent_authority_withdrawn", true, false},
-		"id":             {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["id"] = failure }, "failure", true, false},
-		"chat":           {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["chat-promote"] = failure }, "read_intent_promotion_unconfirmed", true, true},
+		"controls":  {func(_ *world, c *intentsvc.PromoteCommand, _ context.CancelFunc) { c.Promotion.Required.Mode = true }, "refused read_intent_selection_not_owned", false, false},
+		"claim":     {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["claim"] = failure }, "failure", true, false},
+		"authority": {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.active = false }, "read_intent_authority_withdrawn", true, false},
+		"id":        {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["id"] = failure }, "failure", true, false},
+		"chat":      {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["chat-promote"] = failure }, "read_intent_promotion_unconfirmed", true, true},
+		"chat busy": {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) {
+			w.fail["chat-promote"] = port.IntentRefusal("busy")
+		}, "refused busy", true, false},
 		"chat cancelled": {func(w *world, _ *intentsvc.PromoteCommand, stop context.CancelFunc) { w.hooks["chat-promote"] = stop }, "read_intent_promotion_unconfirmed", true, true},
 	} {
 		w, receipt, _ := resolvedWorld(t)
@@ -110,18 +114,39 @@ func TestPromoteNeedsALiveApprovalAndNoWithdrawal(t *testing.T) {
 	}
 }
 
+// A Chat that stayed busy captured nothing, so the same preview can still be
+// promoted by a new operation.
+func TestPromoteRefusedByABusyChatCanBeRepeated(t *testing.T) {
+	ctx := context.Background()
+	w, receipt, _ := resolvedWorld(t)
+	w.fail["chat-promote"] = port.IntentRefusal("busy")
+	if out, err := w.service.Promote(ctx, promoteCommand(receipt)); out != nil || outcome(err) != "refused busy" {
+		t.Fatal(out, err)
+	}
+	delete(w.fail, "chat-promote")
+	again := promoteCommand(receipt)
+	again.OperationID = "another-promotion"
+	out, err := w.service.Promote(ctx, again)
+	if err != nil || out == nil || out.Handle.ID == "" || w.poisoned != 0 || w.logged("chat-publish") != 1 {
+		t.Fatal(out, err, w.log)
+	}
+}
+
 // Promotion is complete only when its handle may be shown. A caller that left or
-// an authority withdrawn while Chat committed, or while the turn was registered,
-// leaves it unconfirmed: the exact promotion is kept and nothing replaces it.
+// an authority withdrawn before the queueing leaves the turn staged: the exact
+// promotion is kept and nothing replaces it. One lost while the queueing write
+// waited answers Chat false, after the root is poisoned, so Chat cancels the turn.
 func TestPromoteInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
-	for wait, retained := range map[string]map[string]bool{
-		// A caller that left during the commit never reaches the registry.
-		"chat-promote": {"cancel": false, "deactivate": true},
-		"retain":       {"cancel": true, "deactivate": true},
+	type after struct{ registered, confirmed, cancelled bool }
+	for wait, cases := range map[string]map[string]after{
+		"chat-promote": {"cancel": {false, false, false}, "deactivate": {true, false, false}},
+		"retain":       {"cancel": {true, false, false}, "deactivate": {true, false, false}},
+		"chat-confirm": {"cancel": {true, true, true}, "deactivate": {true, true, true}},
 	} {
-		for interrupt, registered := range retained {
+		for interrupt, want := range cases {
 			w, receipt, _ := resolvedWorld(t)
 			ctx, cancel := context.WithCancel(context.Background())
+			owner := w.owner(t)
 			w.hooks[wait] = func() {
 				if interrupt == "cancel" {
 					cancel()
@@ -132,8 +157,11 @@ func TestPromoteInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
 			out, err := w.service.Promote(ctx, promoteCommand(receipt))
 			cancel()
 			p, _ := intentsvc.FixtureOf(w.service).Lookup("admit")
-			if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || w.poisoned != 1 || w.logged("retain") > 1 || (p.Promoted() != nil) != registered {
+			if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || w.logged("retain") > 1 || (p.Promoted() != nil) != want.registered {
 				t.Fatal(wait, interrupt, out, outcome(err), w.log)
+			}
+			if (w.logged("chat-confirm") == 1) != want.confirmed || (w.logged("chat-cancel") == 1) != want.cancelled || owner.refusedFirst != want.cancelled || w.logged("chat-publish") != 0 {
+				t.Fatal(wait, interrupt, "queue steps", w.log, owner.refusedFirst)
 			}
 			w.log = nil
 			if again, err := w.service.Promote(context.Background(), promoteCommand(receipt)); again != nil || outcome(err) != "read_intent_unavailable" || len(w.log) != 0 {
@@ -143,14 +171,46 @@ func TestPromoteInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
 	}
 }
 
+// A lost queueing, publication or cancel keeps the one outcome and is never
+// repeated.
+func TestPromoteLostQueueingStaysUnconfirmed(t *testing.T) {
+	failure := errors.New("failure")
+	before := []string{"claim", "active", "id", "chat-promote", "retain", "active", "chat-confirm"}
+	for name, c := range map[string]struct {
+		change func(*world)
+		want   []string
+	}{
+		"queueing lost":    {func(w *world) { w.fail["chat-confirm"] = failure }, []string{"poison"}},
+		"publication lost": {func(w *world) { w.fail["chat-publish"] = failure }, []string{"active", "chat-publish", "poison"}},
+		"cancel lost": {func(w *world) {
+			w.hooks["chat-confirm"] = func() { w.active = false }
+			w.fail["chat-cancel"] = failure
+		}, []string{"active", "poison", "chat-cancel", "poison"}},
+	} {
+		w, receipt, _ := resolvedWorld(t)
+		c.change(w)
+		out, err := w.service.Promote(context.Background(), promoteCommand(receipt))
+		if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown {
+			t.Fatal(name, out, outcome(err))
+		}
+		w.order(t, slices.Concat(before, c.want)...)
+	}
+}
+
 func TestPromoteChecksTheCallerAfterTheFence(t *testing.T) {
-	w, receipt, _ := resolvedWorld(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	// The last fence check may wait: a caller that left meanwhile gets no handle.
-	w.hooks["retain"] = func() { w.hooks["active"] = cancel }
-	out, err := w.service.Promote(ctx, promoteCommand(receipt))
-	if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || w.poisoned != 1 {
-		t.Fatal(out, outcome(err), w.log)
+	// The fence check may wait: a caller that left meanwhile gets no handle,
+	// before the queueing write and after it.
+	for name, c := range map[string]struct {
+		wait                 string
+		confirmed, cancelled int
+	}{"before queueing": {"retain", 0, 0}, "after queueing": {"chat-confirm", 1, 1}} {
+		w, receipt, _ := resolvedWorld(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		w.hooks[c.wait] = func() { w.hooks["active"] = cancel }
+		out, err := w.service.Promote(ctx, promoteCommand(receipt))
+		cancel()
+		if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || w.logged("chat-confirm") != c.confirmed || w.logged("chat-cancel") != c.cancelled {
+			t.Fatal(name, out, outcome(err), w.log)
+		}
 	}
 }

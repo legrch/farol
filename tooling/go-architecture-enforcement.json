@@ -1509,11 +1509,6 @@
     {
       "code": "GO_OPERATION_SHAPE",
       "file": "modules/chat/app/services/lifecycle/intent.go",
-      "detail": "Service.PromoteConversationAuthorized must take (context.Context, PromoteConversationAuthorizedCommand or PromoteConversationAuthorizedQuery) and return (*PromoteConversationAuthorizedResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/intent.go",
       "detail": "Service.WithdrawReadIntent must take (context.Context, WithdrawReadIntentCommand or WithdrawReadIntentQuery) and return (*WithdrawReadIntentResult, error)"
     },
     {

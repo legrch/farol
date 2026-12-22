@@ -2,6 +2,8 @@ package intent
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -38,23 +40,34 @@ func (o *owner) Account(clock port.IntentClock) (port.IntentAccount, error) {
 	return &account{scope: scope, owner: approvals}, nil
 }
 
-// Promote keeps this exact admission and handle; authorize guards every Send,
-// including those that bypass the registry.
+// Promote stages this exact admission and handle; authorize guards every Send,
+// including those that bypass the registry. It waits out another Chat write and
+// refuses when Chat stays busy.
 func (o *owner) Promote(ctx context.Context, in port.IntentPromotion, authorize func(context.Context, port.IntentSend) error) (port.IntentTurn, error) {
-	h, err := o.chat.facade.PromoteReadIntentAuthorized(ctx, o.actual, conversation.Input{
+	input := conversation.Input{
 		Binding: o.binding, Prompt: in.Prompt, Selection: selection(in.Selection), Resolution: resolution(in.Resolution),
 		Required: conversation.RequiredControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector},
-	}, func(ctx context.Context, current *conversation.SendCurrent) error {
+	}
+	guarded := func(ctx context.Context, current *conversation.SendCurrent) error {
 		guard, err := admission.NewChatSend(current)
 		if err != nil {
 			return err
 		}
 		return authorize(ctx, &send{ChatSend: guard, current: current})
+	}
+	var h *conversation.Handle
+	err := unbusy(ctx, func() (err error) {
+		h, err = o.chat.facade.StageReadIntent(ctx, o.actual, input, guarded)
+		return err
 	})
+	if busy(err) {
+		// Busy precedes any capture, so the preview is as it was.
+		return nil, port.IntentRefusal(conversation.BusyCode)
+	}
 	if err != nil || h == nil {
 		return nil, err
 	}
-	return &turn{owner: o, live: h}, nil
+	return &turn{owner: o, live: h, queue: h}, nil
 }
 
 // Withdraw closes the never-dispatched admission.
@@ -62,10 +75,65 @@ func (o *owner) Withdraw(ctx context.Context) error {
 	return o.chat.facade.WithdrawReadIntent(ctx, o.actual)
 }
 
-// turn is a promoted conversation handle awaiting registration.
+// busyPause and busyBound pace and bound the wait for another Chat write.
+const (
+	busyPause = 10 * time.Millisecond
+	busyBound = 2 * time.Second
+)
+
+// busy reports Chat's answer that work in flight holds a call off.
+func busy(err error) bool {
+	var failure *conversation.Failure
+	return errors.As(err, &failure) && failure.Code == conversation.BusyCode
+}
+
+// unbusy repeats a Chat call for as long as Chat answers Busy. That answer
+// precedes any write or change, so nothing happened; every other one is final.
+// Only the waiting is bounded: the call keeps the caller's context.
+func unbusy(ctx context.Context, call func() error) error {
+	pause := time.NewTicker(busyPause)
+	defer pause.Stop()
+	return repeatBusy(ctx, time.Now, pause.C, call)
+}
+
+// repeatBusy is unbusy over the clock it is given.
+func repeatBusy(ctx context.Context, now func() time.Time, tick <-chan time.Time, call func() error) error {
+	deadline := now().Add(busyBound)
+	for {
+		err := call()
+		if !busy(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-tick:
+		}
+		// Both ends are read right before the repeat: a ready tick starts no late
+		// one.
+		if ctx.Err() != nil || !now().Before(deadline) {
+			return err
+		}
+	}
+}
+
+// queued is what a staged handle does to the Chat queue.
+type queued interface {
+	Confirm(context.Context, func() bool) error
+}
+
+// turn is a staged conversation handle. live is registered, queue is the same
+// handle as the queue step sees it.
 type turn struct {
 	owner *owner
 	live  *conversation.Handle
+	queue queued
+}
+
+// Confirm queues the staged turn once no other Chat write holds it off; check is
+// Chat's live callback.
+func (t *turn) Confirm(ctx context.Context, check func() bool) error {
+	return unbusy(ctx, func() error { return t.queue.Confirm(ctx, check) })
 }
 
 // Retain registers the handle with the check that precedes every Send.
