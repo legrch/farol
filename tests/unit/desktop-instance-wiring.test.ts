@@ -75,7 +75,9 @@ describe("single-instance host wiring in main", () => {
       // A shared owner must stay a const or a function, not become a lent `let`.
       expect(source).not.toMatch(new RegExp(`\\nlet ${name}\\b`));
     }
-    expect(source).toContain("const instanceRequest = createInstanceRequest(");
+    expect(source).toMatch(
+      /\nconst \{[^}]*\binstanceRequest,[^}]*\} = readDesktopEnvironment\(/,
+    );
     expect(source).toContain("const primaryStartup = new PrimaryStartup();");
     expect(source).toContain(
       'const taskViewKinds = new Map<string, "runtime" | "chatgpt">();',

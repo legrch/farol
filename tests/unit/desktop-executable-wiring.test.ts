@@ -43,9 +43,11 @@ describe("executable host wiring in main", () => {
     expect(body).toContain(
       " statePaths, buildIdentity, directory, configurationFailure, probeCodexHost, probeTunnelClient,",
     );
-    expect(source).toMatch(/\nconst buildIdentity\b/);
+    expect(source).toMatch(/\nconst \{\n  buildIdentity,/);
     expect(source).toMatch(/\nconst directory\b/);
-    expect(source).toMatch(/\nfunction statePaths\(/);
+    expect(source).toMatch(
+      /\n  statePaths,\n[^}]*\} = readDesktopEnvironment\(/,
+    );
     expect(source).toMatch(/\nfunction configurationFailure\(/);
     expect(source).toContain(
       'import { probeCodexHost } from "./codex-host-probe";',

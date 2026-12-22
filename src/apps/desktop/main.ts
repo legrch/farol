@@ -14,8 +14,11 @@ import {
   type RuntimeReady,
 } from "../../../apps/desktop/runtime/ready";
 import { controlSchema } from "../../../apps/desktop/shell/control";
-import { readLaunchArguments } from "../../../apps/desktop/host/launch";
-import { selectBootIdentity } from "../../../apps/desktop/host/identity";
+import {
+  nameDesktopApplication,
+  readCompiledDeclarations,
+  readDesktopEnvironment,
+} from "../../../apps/desktop/host/environment";
 import { selectChatGptHome } from "../../../apps/desktop/chat/home";
 import { chatStartupProfile } from "../../../apps/desktop/chat/profile";
 import { cleanupAttachmentStaging } from "../../../apps/desktop/chat/staging";
@@ -45,7 +48,6 @@ import {
   recordedModelTurn,
   recordedCompaction,
 } from "../../../apps/desktop/operations/model-turn";
-import { desktopStatePaths } from "../../../apps/desktop/host/paths";
 import { OperationsStore } from "../../../apps/desktop/operations/store";
 import type {
   ProcessAuditCollector,
@@ -128,12 +130,6 @@ import { NativeViewVisibility } from "../../../apps/desktop/bridge/native-view-v
 import { ReadAccountConfirmation } from "../../../apps/desktop/read-account-confirmation";
 import { AccountObservationConfirmation } from "../../../apps/desktop/account-observation-confirmation";
 import { ReadAccountCommands } from "../../../apps/desktop/read-account-commands";
-declare const __FAROL_GO_CORE__: unknown;
-declare const __FAROL_GO_RESOURCES__: unknown;
-declare const __FAROL_GO_SHELL__: {
-  readonly support: unknown;
-  readonly watchdogSourceBase64: string;
-} | null;
 import { createMenuBar } from "./menu-bar";
 import {
   aboutCommand,
@@ -240,14 +236,11 @@ import {
   windowAllClosedAction,
 } from "./lifecycle-policy";
 import {
-  createInstanceRequest,
   foreignAcknowledgementCount,
-  readBuildLaunchIdentity,
   waitForInstanceAcknowledgement,
   writeInstanceAcknowledgement,
 } from "./single-instance";
 import { PrimaryStartup } from "./primary-startup";
-import { readRuntimeBuildIdentity } from "./build-identity";
 import {
   currentConnectorAttachment,
   waitForConnectorAppReceipt,
@@ -436,27 +429,11 @@ import { observeRendererLifecycle } from "../../../apps/desktop/renderer-lifecyc
 
 guardDiagnosticPipes([process.stdout, process.stderr]);
 const directory = __dirname;
-// A legacy build has no Go declaration; a Go build never falls back after a
-// failed launch, publication or operation. The builder supplies this constant.
-const compiledGoCore =
-  typeof __FAROL_GO_CORE__ === "undefined" ? null : __FAROL_GO_CORE__;
-const compiledGoResources =
-  typeof __FAROL_GO_RESOURCES__ === "undefined" ? null : __FAROL_GO_RESOURCES__;
-const compiledGoShell =
-  typeof __FAROL_GO_SHELL__ === "undefined" || __FAROL_GO_SHELL__ === null
-    ? undefined
-    : {
-        support: __FAROL_GO_SHELL__.support,
-        watchdogSource: Buffer.from(
-          __FAROL_GO_SHELL__.watchdogSourceBase64,
-          "base64",
-        ),
-      };
+const { compiledGoCore, compiledGoResources, compiledGoShell } =
+  readCompiledDeclarations();
 let desktopGoCore: DesktopGoCore | null = null;
-const buildIdentity = readRuntimeBuildIdentity(directory);
-const productName = buildIdentity.product;
-const bundleId = buildIdentity.bundleId;
 const {
+  buildIdentity,
   buildEnvironment,
   runtimeEnvironment,
   isolatedE2EHome,
@@ -464,41 +441,10 @@ const {
   displayProductName,
   displayEdition,
   displayWindowTitle,
-} = selectBootIdentity({
-  app,
-  env: process.env,
-  argv: process.argv,
-  stderr: process.stderr,
-  exit: (code) => process.exit(code),
-});
-// The profile's state layout, read at call time because the identity setup
-// above redirects `userData` before any state path is used.
-function statePaths() {
-  return desktopStatePaths({
-    userData: app.getPath("userData"),
-    tmpdir: os.tmpdir(),
-  });
-}
-// UX34-08: a dedicated, clearly-Farol-owned sign-in surface. DEV embeds it in
-// the main window; Preview keeps its existing window presentation.
-const SIGN_IN_WINDOW_TITLE = `Sign in to ChatGPT — ${displayProductName}`;
-const launchIdentity = readBuildLaunchIdentity(
-  directory,
-  buildEnvironment,
-  buildIdentity,
-);
-const nativeWorkspace = new NativeReadonlyWorkspace({
-  get helperPath() {
-    return path.join(
-      installedUpdates.resources().directory,
-      "computer-safe-open.py",
-    );
-  },
-  helper: SAFE_OPEN_HELPER,
-});
-const verificationWorkspaceAction =
-  createVerificationWorkspaceAction(nativeWorkspace);
-const {
+  statePaths,
+  signInWindowTitle: SIGN_IN_WINDOW_TITLE,
+  launchIdentity,
+  instanceRequest,
   ownerBackgroundOnly,
   startupDelayMs,
   demoMode,
@@ -511,11 +457,20 @@ const {
   initialWindowSize,
   explicitPreviewWindowSize,
   expectedTasks,
-} = readLaunchArguments(process.argv, process.env, buildEnvironment);
-const instanceRequest = createInstanceRequest(
-  launchIdentity,
-  ownerBackgroundOnly,
-);
+} = readDesktopEnvironment({ directory, app, process });
+const productName = buildIdentity.product;
+const bundleId = buildIdentity.bundleId;
+const nativeWorkspace = new NativeReadonlyWorkspace({
+  get helperPath() {
+    return path.join(
+      installedUpdates.resources().directory,
+      "computer-safe-open.py",
+    );
+  },
+  helper: SAFE_OPEN_HELPER,
+});
+const verificationWorkspaceAction =
+  createVerificationWorkspaceAction(nativeWorkspace);
 // Read-only, and before the single-instance lock, the E2E stage marker and any
 // other userData write. A profile written by a newer build (or a marker larger
 // than the full check accepts) throws here: main.ts is imported behind a handled
@@ -535,25 +490,15 @@ const contextOwnerId = "owner-desktop";
 const contextProviderProfileId = "profile-isolated-farol";
 const contextModel = ROUTE_B_MODEL;
 
-app.setName(activeDesktopIdentity.applicationName);
-// Darwin process.title erases argv. Dev stop authorization needs its original
-// entrypoint and explicit profile assertion; the Dev-only bundle owns display naming.
-if (buildEnvironment !== "dev")
-  process.title = activeDesktopIdentity.applicationName;
-if (process.platform === "win32")
-  app.setAppUserModelId(activeDesktopIdentity.applicationId);
-if (process.platform === "darwin") {
-  // macOS's default About panel otherwise reads the raw release identity
-  // (app.getName()); this is display-only and does not touch that
-  // identity or the bundle ID.
-  app.setAboutPanelOptions({
-    applicationName: displayProductName,
-    applicationVersion: displayEdition
-      ? `${buildIdentity.version} (${displayEdition})`
-      : buildIdentity.version,
-    version: "",
-  });
-}
+nameDesktopApplication({
+  app,
+  process,
+  buildEnvironment,
+  activeDesktopIdentity,
+  displayProductName,
+  displayEdition,
+  version: buildIdentity.version,
+});
 
 let window: BrowserWindow | null = null;
 let aboutPanel: DesktopAboutPanel | null = null;

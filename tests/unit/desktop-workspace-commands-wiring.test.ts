@@ -51,7 +51,7 @@ describe("workspace commands wiring in main", () => {
   it("lends the compiled declaration as a getter and keeps it a const", async () => {
     const { source, body } = await read();
     expect(body).toContain("compiledGoCore: () => compiledGoCore,");
-    expect(source).toMatch(/\nconst compiledGoCore\b/);
+    expect(source).toMatch(/\nconst \{ compiledGoCore,[^}]*\} =/);
   });
 
   it("shares the const owners and the function port by reference", async () => {
