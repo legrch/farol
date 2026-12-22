@@ -13,7 +13,9 @@
 //	            does not know: nothing before the launch ends.
 //	admit       the admitted turn and its record: lost, or the expiry.
 //	abandon     nothing
-//	begin       the claimed turn and its task marked running: refuse.
+//	begin       the claimed turn and its task marked running: refuse ends the
+//	            turn; the task stays running with nothing in flight, as after
+//	            any refusal.
 //	start       the launched turn: settle.
 //	refuse      nothing
 //	call        a pending call the desktop cannot name: lost or settle.
@@ -25,7 +27,8 @@
 //	grant       a Send that counts as possible: settle. Nothing can report it, so
 //	            the record stays and the task ends unknown.
 //	report      nothing
-//	settle      nothing, unless a call was pending: output, lost or the expiry.
+//	settle      nothing, unless a call was pending: its output, lost while its
+//	            response is being written, or the expiry.
 //	lost        nothing
 //	cancel      one Stop that is out, ended by its answer or its bound; another
 //	            cancel joins it.
