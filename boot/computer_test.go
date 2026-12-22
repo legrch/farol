@@ -392,6 +392,25 @@ func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
 	refused("unknown root")
 }
 
+// A route is selected under the root state lock, the one its admission installs
+// it under, so a selection waits for a commit in progress.
+func TestComputerRootSelectsItsRouteUnderTheStateLock(t *testing.T) {
+	root := withClaims(&ComputerIngress{})
+	root.mu.Lock()
+	selected := make(chan struct{})
+	go func() {
+		_, _ = root.route.Selected()
+		close(selected)
+	}()
+	select {
+	case <-selected:
+		t.Fatal("selected without the state lock")
+	case <-time.After(50 * time.Millisecond):
+	}
+	root.mu.Unlock()
+	<-selected
+}
+
 // A runtime without a root has no publication to close and says so.
 func TestAbsentComputerRootRefusesItsRetirementFreeze(t *testing.T) {
 	var root *ComputerIngress
