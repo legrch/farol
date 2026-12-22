@@ -8,7 +8,7 @@ import {
   type ChatGptTaskJournalRecord,
   type ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt-task-journal";
-import type { PrivateConnectorKeyStore } from "../../../src/apps/desktop/connector-key-store";
+import type { PrivateConnectorKeyStore } from "../connector/key";
 import { recoverDeepTestAttempts } from "../../../src/apps/desktop/deep-test-recovery";
 import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";
 import { journalUnderPromotionLease } from "../../../src/apps/desktop/chatgpt-journal-lease";

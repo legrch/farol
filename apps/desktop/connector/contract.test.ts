@@ -8,14 +8,17 @@ import {
   PrivateSecureMcpLaunchStore,
   createSecureMcpLaunchContract,
   selectedCodexTaskRouteLaunch,
-} from "../../src/apps/desktop/secure-mcp-launch-contract";
+} from "./contract";
 import {
   loadReadonlyComputerLaunchContract,
   materializeReadonlyComputerLaunch,
-} from "../../src/modules/computer/infra/mcp/launch-contract";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
-import { taskGrantPolicy, taskPolicy } from "../fixtures/task-policy";
-import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
+} from "../../../src/modules/computer/infra/mcp/launch-contract";
+import { ProductSettingsSchema } from "../../../src/pkg/product-settings/contract";
+import {
+  taskGrantPolicy,
+  taskPolicy,
+} from "../../../tests/fixtures/task-policy";
+import type { ReadonlyWorkspace } from "../../../src/modules/computer/app/port/readonly-workspace";
 
 const roots: string[] = [];
 

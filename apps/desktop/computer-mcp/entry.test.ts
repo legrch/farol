@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
-import { BridgeError } from "../../apps/desktop/bridge/client";
-import type { ConnectorTerminal } from "../../apps/desktop/bridge/connector-client";
+import { BridgeError } from "../bridge/client";
+import type { ConnectorTerminal } from "../bridge/connector-client";
 import {
   protocolMajor,
   protocolMinor,
@@ -11,8 +11,8 @@ import {
   type Json,
   type Outcome,
   type ComputerConnectorWrite,
-} from "../../apps/desktop/bridge/wire";
-import { runGoComputerMcp } from "../../apps/desktop/computer-mcp/go-main";
+} from "../bridge/wire";
+import { runGoComputerMcp } from "./entry";
 
 // Actual stdio composition with fake IO ports. No socket, private lifecycle
 // files, process launch, tunnel, app or provider is exercised here.
@@ -39,7 +39,7 @@ const ports = vi.hoisted(() => ({
   operationsShutdown: vi.fn(async () => true),
   operationsLabels: vi.fn(async () => {}),
 }));
-vi.mock("../../apps/desktop/operations/store", () => ({
+vi.mock("../operations/store", () => ({
   OperationsStore: class {
     begin() {
       return () => {};
@@ -49,7 +49,7 @@ vi.mock("../../apps/desktop/operations/store", () => ({
     loadWorkspaceLabels = ports.operationsLabels;
   },
 }));
-vi.mock("../../apps/desktop/bridge/connector-launch", () => ({
+vi.mock("../bridge/connector-launch", () => ({
   loadConnectorLaunch: () => ({
     sha256: "b".repeat(64),
     launch: {
@@ -81,7 +81,7 @@ vi.mock("../../apps/desktop/bridge/connector-launch", () => ({
     },
   }),
 }));
-vi.mock("../../apps/desktop/bridge/connector-client", () => ({
+vi.mock("../bridge/connector-client", () => ({
   SocketConnectorClient: class {
     verifiedContext = { profileId: "profile", backendGeneration: "backend" };
     connect = ports.connect;
@@ -128,24 +128,27 @@ vi.mock("../../apps/desktop/bridge/connector-client", () => ({
     }
   },
 }));
-vi.mock("../../src/modules/computer/infra/mcp/private-mcp-lifecycle", () => ({
-  PrivateMcpLifecycle: class {
-    async join() {
-      ports.join();
-      return { release: ports.release };
-    }
-    isStopping = ports.isStopping;
-    closeHandlers() {
-      ports.admissionClosed = true;
-      ports.closeHandlers();
-    }
-    waitForHandlers = ports.waitForHandlers;
-    enterHandler() {
-      if (ports.admissionClosed) return null;
-      return () => {};
-    }
-  },
-}));
+vi.mock(
+  "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle",
+  () => ({
+    PrivateMcpLifecycle: class {
+      async join() {
+        ports.join();
+        return { release: ports.release };
+      }
+      isStopping = ports.isStopping;
+      closeHandlers() {
+        ports.admissionClosed = true;
+        ports.closeHandlers();
+      }
+      waitForHandlers = ports.waitForHandlers;
+      enterHandler() {
+        if (ports.admissionClosed) return null;
+        return () => {};
+      }
+    },
+  }),
+);
 vi.mock("@modelcontextprotocol/server/stdio", () => ({
   serveStdio: (factory: () => McpServer) => {
     expect(ports.operationsLabels).toHaveBeenCalledOnce();
@@ -157,7 +160,7 @@ vi.mock("@modelcontextprotocol/server/stdio", () => ({
     return { close: ports.handleClose };
   },
 }));
-vi.mock("../../src/modules/computer/infra/mcp/execution-fence", () => ({
+vi.mock("../../../src/modules/computer/infra/mcp/execution-fence", () => ({
   PrivateExecutionFence: class {
     async acquireAdmission() {
       return { admitted: true as const, release: async () => {} };

@@ -1,17 +1,17 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
-import type { PrivateConnectorKeyStore } from "../../../src/apps/desktop/connector-key-store";
+import type { PrivateConnectorKeyStore } from "./key";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import {
   ConnectorRuntimeEffectUnknown,
   type SecureMcpConnectorRuntime,
-} from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+} from "./runtime";
 import {
   computerConnectorAdmission,
   type SummaryFenceRecovery,
 } from "../../../src/apps/desktop/summary-fence-recovery";
-import type { verifySelectedTunnelClient } from "../../../src/apps/desktop/tunnel-client-probe";
+import type { verifySelectedTunnelClient } from "./executable";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
 import {
   restartedConnectorAppSelection,

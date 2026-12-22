@@ -1,10 +1,7 @@
 import { expect, it, vi } from "vitest";
-import {
-  ConnectionStatusTracker,
-  connectionStatusView,
-} from "../../apps/desktop/connection-status";
-import type { ComputerConnectorHealthState } from "../../apps/desktop/bridge/wire";
-import { ConnectionStatusViewSchema } from "../../apps/desktop/renderer/status";
+import { ConnectionStatusTracker, connectionStatusView } from "./status";
+import type { ComputerConnectorHealthState } from "../bridge/wire";
+import { ConnectionStatusViewSchema } from "../renderer/status";
 
 const binding = {
   profileId: "profile",

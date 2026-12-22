@@ -2,13 +2,13 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
 import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { createQuitUpdatePreparation } from "../../../src/apps/desktop/quit-update-preparation";
-import { createUpdateAbortConnectorRecovery } from "../../../src/apps/desktop/connector-resume-policy";
+import { createUpdateAbortConnectorRecovery } from "../connector/resumption";
 import { drainInstalledComputer } from "../../../src/apps/desktop/installed-computer-drain";
 import type {
   InstalledUpdateRuntimeOptions,

@@ -1,4 +1,4 @@
-import { drainComputerConnector } from "../../src/apps/desktop/computer-connector-drain";
+import { drainComputerConnector } from "./drain";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
@@ -19,7 +19,7 @@ import {
   type ConnectorProcessStarter,
   type ConnectorRuntimeLifecycleObservation,
   type ConnectorChildLifecycleObservation,
-} from "../../src/apps/desktop/secure-mcp-connector-runtime";
+} from "./runtime";
 
 const roots: string[] = [];
 
@@ -384,10 +384,7 @@ describe("secure MCP connector runtime", () => {
 
   it("forwards one content-free direct tunnel exit while its anchor stays alive (VM doubles)", async () => {
     const source = await fs.readFile(
-      new URL(
-        "../../src/apps/desktop/secure-mcp-connector-runtime.ts",
-        import.meta.url,
-      ),
+      new URL("../../../apps/desktop/connector/runtime.ts", import.meta.url),
       "utf8",
     );
     const declaration = source.match(

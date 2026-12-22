@@ -7,7 +7,7 @@ import {
   ConnectorKeyNotReplacedError,
   PrivateConnectorKeyStore,
   connectorKeyDigest,
-} from "../../src/apps/desktop/connector-key-store";
+} from "./key";
 
 const roots: string[] = [];
 

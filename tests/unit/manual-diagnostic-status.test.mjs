@@ -3,7 +3,7 @@ import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
-import { ConnectionStatusTracker } from "../../apps/desktop/connection-status.ts";
+import { ConnectionStatusTracker } from "../../apps/desktop/connector/status.ts";
 import { connectorStatus } from "../../apps/desktop/connector/supervisor.ts";
 import { connectorHost } from "../support/connector-host.ts";
 

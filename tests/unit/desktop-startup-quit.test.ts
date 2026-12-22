@@ -133,7 +133,7 @@ vi.mock("../../apps/desktop/core/start", () => ({
 vi.mock("../../apps/desktop/runtime/endpoint", () => ({
   openModelEndpoint: async () => void host.state.log.push("model-endpoint"),
 }));
-vi.mock("../../src/apps/desktop/secure-mcp-connector-runtime", () => ({
+vi.mock("../../apps/desktop/connector/runtime", () => ({
   SecureMcpConnectorRuntime: class {
     constructor() {
       host.state.log.push("connector-runtime");

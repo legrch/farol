@@ -2,11 +2,8 @@ import { randomUUID } from "node:crypto";
 import {
   SeparateAppVerificationScopeSchema,
   type SeparateAppVerificationScope,
-} from "../../pkg/product-settings/contract";
-import {
-  validate,
-  type ComputerConnectorBinding,
-} from "../../../apps/desktop/bridge/wire";
+} from "../../../src/pkg/product-settings/contract";
+import { validate, type ComputerConnectorBinding } from "../bridge/wire";
 
 export type SeparateAppVerification = Readonly<{
   expected: SeparateAppVerificationScope;

@@ -1,4 +1,4 @@
-import type { ComputerConnectorPollingSamples } from "./bridge/wire.ts";
+import type { ComputerConnectorPollingSamples } from "../bridge/wire.ts";
 
 const maximumBytes = 256 * 1024;
 const metrics = {

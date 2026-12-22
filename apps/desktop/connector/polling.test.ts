@@ -2,7 +2,7 @@ import { expect, it, vi, afterEach } from "vitest";
 import {
   parseConnectorPollingMetrics,
   readConnectorPollingMetrics,
-} from "../../apps/desktop/connector-polling";
+} from "./polling";
 
 afterEach(() => vi.unstubAllGlobals());
 it("projects only unique safe numeric reports without metric labels", () => {

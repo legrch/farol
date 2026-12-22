@@ -3,16 +3,16 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
 import {
   currentConnectorAttachment,
   type waitForConnectorAppReceipt,
-} from "../../../src/apps/desktop/connector-app-receipt-wait";
+} from "./wait";
 import type {
   confirmSeparateAppVerificationAttempt,
   connectorAppVerificationAttemptExists,
   prepareConnectorAppVerificationAttempt,
   SeparateAppVerification,
-} from "../../../src/apps/desktop/connector-app-verification-attempt";
-import type { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";
+} from "./attempt";
+import type { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { SecureMcpConnectorRuntime } from "./runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
-import { ConnectionStatusTracker } from "../../apps/desktop/connection-status.ts";
+import { ConnectionStatusTracker } from "../../apps/desktop/connector/status.ts";
 import {
   connectorHealth,
   connectorWatch,

@@ -1,7 +1,7 @@
 import type { ConnectionStatusView } from "../renderer/status";
 import type { ConnectionStatusCapture } from "../connector/capture";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
-import { currentConnectorAttachment } from "../../../src/apps/desktop/connector-app-receipt-wait";
+import { currentConnectorAttachment } from "../connector/wait";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 
 // Whether the menu bar may show the connector as attached: only while a recent

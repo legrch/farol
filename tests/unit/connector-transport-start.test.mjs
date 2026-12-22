@@ -3,7 +3,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition.ts";
-import { ConnectorTransportWatch } from "../../apps/desktop/connector-transport-watch.ts";
+import { ConnectorTransportWatch } from "../../apps/desktop/connector/watch.ts";
 import { ConnectorHostError } from "../../apps/desktop/bridge/connector-host.ts";
 import { TUNNEL_CLIENT } from "../../apps/desktop/tunnel-client-contract.ts";
 import { createConnectorStart } from "../../apps/desktop/connector/start.ts";

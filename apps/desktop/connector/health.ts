@@ -1,11 +1,11 @@
 import {
   parseConnectorHealthSnapshot,
   type ConnectorHealthSnapshot,
-} from "./bridge/health.ts";
+} from "../bridge/health.ts";
 import {
   validate,
   type ComputerConnectorHealthSnapshot,
-} from "./bridge/wire.ts";
+} from "../bridge/wire.ts";
 
 const maximumBytes = 64 * 1024;
 

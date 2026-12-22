@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import process from "node:process";
 import { connectorLaunchBasename } from "../bridge/connector-launch";
-import { runGoComputerMcp } from "./go-main";
+import { runGoComputerMcp } from "./entry";
 
 import { RunMutableComputerAction } from "../../../src/modules/computer/app/service/run-mutable-computer-action";
 import { RunReadonlyComputerAction } from "../../../src/modules/computer/app/service/run-readonly-computer-action";

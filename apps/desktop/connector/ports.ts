@@ -2,7 +2,7 @@ import type { DesktopReservation } from "../host/admission";
 import type { BrowserWindow, PowerMonitor } from "electron";
 import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { SecureMcpConnectorRuntime } from "./runtime";
 import type { SummaryFenceRecovery } from "../../../src/apps/desktop/summary-fence-recovery";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { ComputerConnectorBinding } from "../bridge/wire";

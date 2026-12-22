@@ -9,7 +9,7 @@ import type { WorkspaceConfigurationCommand } from "../../../src/apps/desktop/wo
 import { WorkspaceConfigurationDrain } from "../../../src/apps/desktop/workspace-configuration-drain";
 
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { DesktopGoCore } from "../go-core-host";
 import type { DesktopAdmission } from "../host/admission";
 import type { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";

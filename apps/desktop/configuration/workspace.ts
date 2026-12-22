@@ -18,7 +18,7 @@ import {
   untrustedCandidateDialogDecision,
   type ConfirmUntrustedCandidate,
 } from "../../../src/apps/desktop/reverify-discovered-candidate";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type {
   ProductSettings,
   WorkspaceRootIdentity,

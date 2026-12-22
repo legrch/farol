@@ -7,7 +7,7 @@ import {
   connectorAppVerificationAttemptExists,
   prepareConnectorAppVerificationAttempt,
   type SeparateAppVerification,
-} from "../../src/apps/desktop/connector-app-verification-attempt";
+} from "./attempt";
 
 const roots: string[] = [];
 afterEach(async () => {

@@ -12,7 +12,7 @@ import {
 import {
   createSecureMcpLaunchContract,
   selectedCodexTaskRouteLaunch,
-} from "../../src/apps/desktop/secure-mcp-launch-contract";
+} from "../../apps/desktop/connector/contract";
 import { materializeReadonlyComputerLaunch } from "../../src/modules/computer/infra/mcp/launch-contract";
 import { discoverWorkspaceGitMetadata } from "../../src/modules/computer/infra/native/native-verification-command";
 import { PhysicalCodexHandoffAuthority } from "../../src/modules/chat/infra/native/physical-codex-handoff-authority";

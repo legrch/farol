@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { connectorVerificationProof } from "../../src/apps/desktop/connector-verification-proof";
+import { connectorVerificationProof } from "./proof";
 import type {
   ComputerConnectorCatalogueVerificationReceipt,
   ComputerConnectorVerificationReceipt,
-} from "../../apps/desktop/bridge/wire";
+} from "../bridge/wire";
 
 // Projection fixtures only. The bridge separately validates digests and identity.
 const binding = {

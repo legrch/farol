@@ -1,14 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  ConnectorSetupReplies,
-  runAdmittedConnectorSetup,
-} from "../../apps/desktop/connector-setup-host";
-import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition";
-import { settings } from "../renderer/fixture";
+import { ConnectorSetupReplies, runAdmittedConnectorSetup } from "./setup";
+import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { settings } from "../../../tests/renderer/fixture";
 import type {
   ProductConfigurationResult,
   ProductConfigurationSnapshot,
-} from "../../src/pkg/product-settings/contract";
+} from "../../../src/pkg/product-settings/contract";
 
 // Controlled owner ports only. Native key/process/external verification are separate.
 const identity = {

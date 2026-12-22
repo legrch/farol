@@ -10,7 +10,7 @@ import {
   probeTunnelClient,
   verifySelectedTunnelClient,
   type TunnelClientProbeRunner,
-} from "../../src/apps/desktop/tunnel-client-probe";
+} from "./executable";
 
 vi.mock("node:child_process", { spy: true });
 
@@ -102,7 +102,7 @@ describe("tunnel-client probe", () => {
     );
     roots.push(root);
     const source = await fs.readFile(
-      new URL("../e2e/tunnel-client.fixture.cjs", import.meta.url),
+      new URL("../../../tests/e2e/tunnel-client.fixture.cjs", import.meta.url),
       "utf8",
     );
     // This test must also pass when TMPDIR is writer-local and therefore

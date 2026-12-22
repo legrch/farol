@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { DesktopAdmission } from "../host/admission";
 import { DesktopGoCore } from "../go-core-host";
-import { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import { SecureMcpConnectorRuntime } from "../connector/runtime";
 import {
   ProductConfigurationService,
   workspaceCheckEvidence,

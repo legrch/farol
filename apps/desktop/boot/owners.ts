@@ -1,6 +1,6 @@
 import { app } from "electron";
 import { realpathSync } from "node:fs";
-import { PrivateConnectorKeyStore } from "../../../src/apps/desktop/connector-key-store";
+import { PrivateConnectorKeyStore } from "../connector/key";
 import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";
 import { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
 import {
@@ -11,7 +11,7 @@ import { FAROL_MODEL_ENABLED } from "../../../src/apps/desktop/foundation-featur
 import { PrivateProductAgentStore } from "../../../src/apps/desktop/product-agent-store";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import { ROUTE_B_MODEL } from "../../../src/apps/desktop/route-b-runtime";
-import { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import { SecureMcpConnectorRuntime } from "../connector/runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectChatGptHome } from "../chat/home";
 import { chatStartupProfile, readySettings } from "../chat/profile";

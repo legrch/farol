@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ConnectorSetupReplies } from "../connector-setup-host";
+import { ConnectorSetupReplies } from "../connector/setup";
 import { ReadAccountCommands } from "../read-account-commands";
 import { createConfigurationObserved } from "./observed";
 import type { ConfigurationObservedPorts } from "./observed";

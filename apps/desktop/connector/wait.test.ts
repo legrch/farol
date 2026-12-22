@@ -3,12 +3,12 @@ import {
   currentConnectorAttachment,
   readPendingConnectorReceipt,
   waitForConnectorAppReceipt,
-} from "../../src/apps/desktop/connector-app-receipt-wait";
+} from "./wait";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
   guidedSettingsFixture,
-} from "../fixtures/guided-onboarding";
+} from "../../../tests/fixtures/guided-onboarding";
 
 describe("one-click connector verification receipt", () => {
   it("accepts explicit empty-catalogue proof without manufacturing file access", () => {

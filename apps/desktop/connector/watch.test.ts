@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   ConnectorTransportWatch,
   type ConnectorTransportObservation,
-} from "../../apps/desktop/connector-transport-watch";
+} from "./watch";
 
 function fixture(observations: ConnectorTransportObservation[]) {
   const original = Object.freeze<{ key: string }>({ key: "original-runtime" });

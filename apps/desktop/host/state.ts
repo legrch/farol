@@ -1,7 +1,7 @@
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
 import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
-import type { PrivateConnectorKeyStore } from "../../../src/apps/desktop/connector-key-store";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { PrivateConnectorKeyStore } from "../connector/key";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
 import type {
   ChatGptConversationRecord,

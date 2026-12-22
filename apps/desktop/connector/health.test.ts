@@ -1,10 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  connectorHealthWire,
-  readConnectorHealth,
-} from "../../apps/desktop/connector-health";
-import { parseConnectorHealthSnapshot } from "../../apps/desktop/bridge/health";
-import { validate } from "../../apps/desktop/bridge/wire";
+import { connectorHealthWire, readConnectorHealth } from "./health";
+import { parseConnectorHealthSnapshot } from "../bridge/health";
+import { validate } from "../bridge/wire";
 
 // Producer-shaped passive HTTP fixtures only: no real helper/upstream/account.
 const report = () => ({

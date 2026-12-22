@@ -16,7 +16,7 @@ import {
   ProductSettingsStore,
   workspaceCheckEvidence,
 } from "../../src/apps/desktop/product-configuration";
-import { PrivateConnectorKeyStore } from "../../src/apps/desktop/connector-key-store";
+import { PrivateConnectorKeyStore } from "../../apps/desktop/connector/key";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
@@ -32,7 +32,7 @@ import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import {
   resumeComputerConnector,
   shouldResumeComputerConnector,
-} from "../../src/apps/desktop/connector-resume-policy";
+} from "../../apps/desktop/connector/resumption";
 import { startConnectorResume } from "../../apps/desktop/connector/resume";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
 import { GuidedWorkspaceAccess } from "../../src/ui/workspace";

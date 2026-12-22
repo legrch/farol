@@ -2,12 +2,12 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
   type ProductConfigurationSnapshot,
-} from "../../src/pkg/product-settings/contract";
+} from "../../../src/pkg/product-settings/contract";
 import {
   connectorSetupStepResult,
   type ConnectorSetupIdentity,
-} from "../../src/pkg/product-settings/connector-setup-receipt";
-import { createConnectorSaveAndConnect } from "./connector-save-and-connect";
+} from "../../../src/pkg/product-settings/connector-setup-receipt";
+import { createConnectorSaveAndConnect } from "../connector-save-and-connect";
 
 type Ports = Readonly<{
   // The composition root owns the reservation throughout this entire call.

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { observeOperation } from "../../apps/desktop/operations/observe";
-import type { OperationsRecorder } from "../../apps/desktop/renderer/operations-contract";
-import { drainOwnedChildren } from "../../src/apps/desktop/quit-drain";
+import { observeOperation } from "../operations/observe";
+import type { OperationsRecorder } from "../renderer/operations-contract";
+import { drainOwnedChildren } from "../../../src/apps/desktop/quit-drain";
 import {
   drainComputerConnector,
   type ComputerConnectorDrainPorts,
-} from "../../src/apps/desktop/computer-connector-drain";
+} from "./drain";
 
 type DrainOperation = () => Promise<void>;
 

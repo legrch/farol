@@ -6,7 +6,7 @@ import type { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-a
 import {
   reportComputerCheckDiagnostic,
   refuseComputerSettingsList,
-} from "../../../src/apps/desktop/computer-check-diagnostic";
+} from "../connector/diagnostic";
 import { GoSettingsListWorkspace } from "../../../src/apps/desktop/go-settings-workspace";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import {

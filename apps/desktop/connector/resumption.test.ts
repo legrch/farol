@@ -3,12 +3,12 @@ import {
   createUpdateAbortConnectorRecovery,
   shouldResumeComputerConnector,
   resumeComputerConnector,
-} from "../../src/apps/desktop/connector-resume-policy";
+} from "./resumption";
 import {
   ProductSettingsSchema,
   type ProductSettings,
   type ProductConfigurationSnapshot,
-} from "../../src/pkg/product-settings/contract";
+} from "../../../src/pkg/product-settings/contract";
 
 const workspaceId = "00000000-0000-4000-8000-000000000002";
 const at = "2026-10-01T01:00:00.000Z";

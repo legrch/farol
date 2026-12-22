@@ -1,4 +1,4 @@
-import type { ComputerConnectorVerificationState } from "../../../apps/desktop/bridge/wire";
+import type { ComputerConnectorVerificationState } from "../bridge/wire";
 
 // The Go bridge validates identity, challenge and digest before this projection.
 // Keep the two proof variants distinct from absent or ambiguous evidence.

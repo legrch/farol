@@ -38,6 +38,11 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/bridge/continuity.test.ts",
   "apps/desktop/bridge/selected.test.ts",
   "apps/desktop/bridge/task.test.ts",
+  "apps/desktop/connector/attempt.test.ts",
+  "apps/desktop/connector/contract.test.ts",
+  "apps/desktop/connector/executable.test.ts",
+  "apps/desktop/connector/key.test.ts",
+  "apps/desktop/connector/runtime.test.ts",
 ]);
 export const propertyUnitFiles = Object.freeze([
   "tests/hunt/model.test.ts",
@@ -67,7 +72,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/route-b-check-admission-contract.test.mjs",
   "tests/integration/farol-model-host-presence.test.ts",
   "tests/integration/codex-project-task-discovery.test.ts",
-  "tests/integration/computer-connector-drain.test.ts",
   "tests/integration/claude-task-process-peer.test.ts",
   "tests/integration/codex-host-compaction.test.ts",
   "tests/integration/codex-host-smoke.test.ts",

@@ -15,7 +15,7 @@ import {
   workspaceConfigurationRoute,
 } from "../../../src/apps/desktop/configuration-admission";
 import { type WorkspaceConfigurationCommand } from "../../../src/apps/desktop/workspace-configuration-drain";
-import { reportComputerCheckDiagnostic } from "../../../src/apps/desktop/computer-check-diagnostic";
+import { reportComputerCheckDiagnostic } from "../connector/diagnostic";
 
 export type ConfigurationPipelinePorts = Readonly<{
   configuration: () => ProductConfigurationService | null;

@@ -9,17 +9,17 @@ import {
   serializeReadonlyComputerLaunchContract,
   type ReadonlyComputerLaunchContract,
   type CodexTaskRouteLaunch,
-} from "../../modules/computer/infra/mcp/launch-contract";
-import type { ProductSettings } from "../../pkg/product-settings/contract";
-import type { CodexCallerRelayEndpoint } from "../../pkg/caller-relay/protocol";
-import type { SavedChatBridgeEndpoint } from "../../pkg/saved-chat-bridge/protocol";
-import { identityBoundWorkspaces } from "./identity-bound-workspaces";
+} from "../../../src/modules/computer/infra/mcp/launch-contract";
+import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
+import type { CodexCallerRelayEndpoint } from "../../../src/pkg/caller-relay/protocol";
+import type { SavedChatBridgeEndpoint } from "../../../src/pkg/saved-chat-bridge/protocol";
+import { identityBoundWorkspaces } from "../../../src/apps/desktop/identity-bound-workspaces";
 import {
   ownerSettingsComputerApproval,
   COMPUTER_TASK_GRANT_LIFETIME_MS,
-} from "../../modules/computer/infra/repo/owner-settings-computer-approval";
-import { resolveOwnerTaskModel } from "./owner-config";
-import type { DevMcpProofPreparation } from "../../modules/computer/infra/mcp/dev-mcp-proof";
+} from "../../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { resolveOwnerTaskModel } from "../../../src/apps/desktop/owner-config";
+import type { DevMcpProofPreparation } from "../../../src/modules/computer/infra/mcp/dev-mcp-proof";
 
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 const CLOSE_ON_EXEC =

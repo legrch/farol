@@ -1,4 +1,4 @@
-import { withinQuitDeadline } from "./quit-drain";
+import { withinQuitDeadline } from "../../../src/apps/desktop/quit-drain";
 
 export type ComputerConnectorDrainPorts = Readonly<{
   beginStop(): Promise<void>;

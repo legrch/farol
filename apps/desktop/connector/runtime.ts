@@ -1,11 +1,8 @@
-import {
-  readConnectorHealth,
-  connectorHealthWire,
-} from "../../../apps/desktop/connector-health";
-import type { ConnectorHealthSnapshot } from "../../../apps/desktop/bridge/health";
-import type { ComputerConnectorHealthSnapshot } from "../../../apps/desktop/bridge/wire";
-import { readConnectorPollingMetrics } from "../../../apps/desktop/connector-polling";
-import type { ComputerConnectorPollingSamples } from "../../../apps/desktop/bridge/wire";
+import { readConnectorHealth, connectorHealthWire } from "./health";
+import type { ConnectorHealthSnapshot } from "../bridge/health";
+import type { ComputerConnectorHealthSnapshot } from "../bridge/wire";
+import { readConnectorPollingMetrics } from "./polling";
+import type { ComputerConnectorPollingSamples } from "../bridge/wire";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -17,7 +14,7 @@ import {
   runArguments,
   runtimeError,
   type ConnectorCommand,
-} from "../../../apps/desktop/connector/command";
+} from "./command";
 import {
   ensureRoots,
   healthUrlFile,
@@ -26,7 +23,7 @@ import {
   readHealthBaseUrl,
   removeRuntimeFile,
   stateRoot,
-} from "../../../apps/desktop/connector/layout";
+} from "./layout";
 import {
   validateCredentialReference,
   validateExecutable,
@@ -34,33 +31,30 @@ import {
   validateTunnelId,
   deriveGeneration,
   type ConnectorStartInput,
-} from "../../../apps/desktop/connector/input";
+} from "./input";
 import {
   lifecycleObserver,
   reportCleanupUnknown,
   type ConnectorLifetime,
-} from "../../../apps/desktop/connector/lifecycle";
+} from "./lifecycle";
 import {
   observedConnectorChild,
   type ConnectorChild,
   type ConnectorTunnelObservation,
-} from "../../../apps/desktop/connector/observe";
+} from "./observe";
 import {
   TUNNEL_TERMINAL,
   TUNNEL_UNKNOWN,
   type ConnectorRuntimeLifecycleObservation,
-} from "../../../apps/desktop/connector/receipt";
+} from "./receipt";
 
 export type {
   ConnectorChildLifecycleObservation,
   ConnectorRuntimeLifecycleObservation,
-} from "../../../apps/desktop/connector/receipt";
-export type { ConnectorCommand } from "../../../apps/desktop/connector/command";
+} from "./receipt";
+export type { ConnectorCommand } from "./command";
 export { observedConnectorChild };
-export type {
-  ConnectorChild,
-  ConnectorTunnelObservation,
-} from "../../../apps/desktop/connector/observe";
+export type { ConnectorChild, ConnectorTunnelObservation } from "./observe";
 
 export type ConnectorCommandRunner = (
   command: ConnectorCommand,

@@ -11,7 +11,7 @@ import {
   waitForInstanceAcknowledgement,
   writeInstanceAcknowledgement,
 } from "../../../src/apps/desktop/single-instance";
-import { probeTunnelClient } from "../../../src/apps/desktop/tunnel-client-probe";
+import { probeTunnelClient } from "../connector/executable";
 import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed-update";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import { signInOutcomeRecorder } from "../chat/outcome";

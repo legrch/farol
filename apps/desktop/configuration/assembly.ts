@@ -13,7 +13,7 @@ import { ReadConversationClient } from "../bridge/read-conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import type { Cleanups } from "../host/cleanups";
-import { ConnectorSetupReplies } from "../connector-setup-host";
+import { ConnectorSetupReplies } from "../connector/setup";
 import { createDevProof } from "../dev/proof";
 import type { authorityCells, connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
@@ -30,7 +30,7 @@ import { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-
 import { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
 import { configurationAdmission } from "../../../src/apps/desktop/configuration-admission";
 import { createConfigurationReplyFault } from "../../../src/apps/desktop/configuration-reply-fault";
-import { currentConnectorAttachment } from "../../../src/apps/desktop/connector-app-receipt-wait";
+import { currentConnectorAttachment } from "../connector/wait";
 import { isolatedDevMcpProofAllowed } from "../../../src/apps/desktop/desktop-environment";
 import { discoverExecutables } from "../../../src/apps/desktop/executable-discovery";
 import {

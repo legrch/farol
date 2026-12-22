@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition";
 import { workspaceConfigurationRoute } from "../../src/apps/desktop/configuration-admission";
-import { drainComputerConnector } from "../../src/apps/desktop/computer-connector-drain";
+import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 import {
   WorkspaceConfigurationDrain,
   type WorkspaceConfigurationCommand,

@@ -6,12 +6,12 @@ import {
   confirmSeparateAppVerificationAttempt,
   connectorAppVerificationAttemptExists,
   prepareConnectorAppVerificationAttempt,
-} from "../../../src/apps/desktop/connector-app-verification-attempt";
-import { waitForConnectorAppReceipt } from "../../../src/apps/desktop/connector-app-receipt-wait";
-import { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";
+} from "./attempt";
+import { waitForConnectorAppReceipt } from "./wait";
+import { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import type { SummaryFenceRecovery } from "../../../src/apps/desktop/summary-fence-recovery";
-import { verifySelectedTunnelClient } from "../../../src/apps/desktop/tunnel-client-probe";
+import { verifySelectedTunnelClient } from "./executable";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,

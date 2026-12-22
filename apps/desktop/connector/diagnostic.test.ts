@@ -3,7 +3,7 @@ import {
   computerCheckDiagnostic,
   reportComputerCheckDiagnostic,
   refuseComputerSettingsList,
-} from "../../src/apps/desktop/computer-check-diagnostic";
+} from "./diagnostic";
 
 describe("content-free Computer check diagnostics", () => {
   it("captures the list refusal before diagnostics and ignores a throwing code getter", () => {

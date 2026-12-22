@@ -1,5 +1,5 @@
-import { drainComputerConnector } from "../../../src/apps/desktop/computer-connector-drain";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import { drainComputerConnector } from "./drain";
+import type { SecureMcpConnectorRuntime } from "./runtime";
 import type { DesktopGoCore } from "../go-core-host";
 import type { Cell } from "../host/cell";
 import { observeOperation } from "../operations/observe";

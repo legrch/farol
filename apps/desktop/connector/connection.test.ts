@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { BridgeError } from "../../apps/desktop/bridge/client.ts";
+import { BridgeError } from "../bridge/client.ts";
 import {
   runExplicitConnectionCheck,
   ConnectionCheckRefusal,
@@ -8,14 +8,14 @@ import {
   CONNECTION_CHECK_RECEIPT_WAIT_MS,
   type ConnectionCheckBrowser,
   type ConnectionCheckTiming,
-} from "../../apps/desktop/connection-check-command.ts";
+} from "./connection.ts";
 import type {
   ComputerCheckPrepareRequest,
   ComputerCheckPrepareResponse,
   ComputerCheckObserveResponse,
   ComputerCheckAdvanceRequest,
   ComputerCheckAdvanceResponse,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../bridge/wire.ts";
 
 it("does not treat an unresolved connector start as a live connection", () => {
   expect(connectionCheckRuntimeReady(null)).toBe(false);
