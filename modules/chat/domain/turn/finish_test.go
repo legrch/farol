@@ -78,7 +78,7 @@ func TestSettleReleasesOnlyWhenNothingMayHaveSent(t *testing.T) {
 			t.Errorf("outcome %d: %+v, want %+v", outcome, settlement, want)
 		}
 		// A report that comes after the end better says nothing.
-		if after, accepted := next.Report(id, epoch, grant, SendWithheld); accepted || after.MayHaveSent(id) != next.MayHaveSent(id) {
+		if after, report := next.Report(id, epoch, grant, SendWithheld); report.Accepted || after.MayHaveSent(id) != next.MayHaveSent(id) {
 			t.Error("a late report counted", outcome)
 		}
 	}

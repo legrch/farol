@@ -53,7 +53,9 @@ func (r Route) Drain() Route {
 	return r
 }
 
-// Close drains and ends every open host side.
+// Close drains and ends every open host side. It cannot promise that no click
+// follows: a grant given before it may still be used, so such a turn keeps its
+// record and its task ends unknown.
 func (r Route) Close() (Route, []Ending) {
 	return r.Drain().endAll(ProviderClosed, func(entry) bool { return true })
 }

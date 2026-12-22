@@ -17,9 +17,11 @@ type GrantResult struct {
 	Grant  turn.GrantID
 }
 
-// Grant answers a page that is about to press Send. Every Send asks. A page that
-// never reports a grant leaves a Send possible. A denial ends the attempt: after
-// a Stop denied one grant, the turn gets no other, whatever the Stop came to.
+// Grant answers a page that is about to press Send. Every Send asks. A grant
+// cannot be taken back from here: a page that never reports it leaves a Send
+// possible, and only client.Page.Stop can leave it unused. A denial ends the
+// attempt: after a Stop denied one grant, the turn gets no other, whatever the
+// Stop came to.
 func (s *Service) Grant(_ context.Context, cmd GrantCommand) (*GrantResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
@@ -46,15 +48,23 @@ type ReportCommand struct {
 	Outcome turn.Activation
 }
 
-// ReportResult says whether the report answered the outstanding grant. One that
-// did not changed nothing.
+// ReportResult says whether the report was taken. One that was not changed
+// nothing.
 type ReportResult struct{ Accepted bool }
 
-// Report takes what came back of a granted Send.
+// Report takes what came back of a granted Send. A page reports before it says
+// how its run or a Stop ended. A report that may have sent and either broke a
+// proven Stop or came too late is logged.
 func (s *Service) Report(_ context.Context, cmd ReportCommand) (*ReportResult, error) {
 	s.parts.Gate.Lock()
-	defer s.parts.Gate.Unlock()
-	next, accepted := s.route.Report(cmd.Turn, cmd.Epoch, cmd.Grant, cmd.Outcome)
+	next, report := s.route.Report(cmd.Turn, cmd.Epoch, cmd.Grant, cmd.Outcome)
 	s.route = next
-	return &ReportResult{accepted}, nil
+	s.parts.Gate.Unlock()
+	switch {
+	case report.Code != "":
+		s.parts.Log.Println(report.Code)
+	case !report.Accepted && cmd.Outcome.MayHaveSent():
+		s.parts.Log.Println("route send report was not taken")
+	}
+	return &ReportResult{report.Accepted}, nil
 }

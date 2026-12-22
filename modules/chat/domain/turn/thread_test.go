@@ -213,10 +213,16 @@ func (w *walk) report(id ID, epoch uint64, grant GrantID) {
 		outcome = SendNothing
 	}
 	w.ask("report", grant, func(w *walk) {
-		next, accepted := w.route.Report(id, epoch, grant, outcome)
+		thread := w.route.turns[id].thread
+		next, report := w.route.Report(id, epoch, grant, outcome)
 		w.take(next)
-		if !accepted {
+		if !report.Accepted {
 			return
+		}
+		if report.Code != "" {
+			// The proof of a Stop is broken: the thread is as after an unknown one.
+			w.unknown[thread] = true
+			w.reached["broken proof"]++
 		}
 		if w.reported[grant] {
 			w.t.Fatal("one grant was reported twice", grant)
