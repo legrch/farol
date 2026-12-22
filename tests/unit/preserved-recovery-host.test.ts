@@ -65,13 +65,6 @@ const ports = vi.hoisted(() => ({
   reconcileInactiveAfterCrash:
     vi.fn<(input: CrashReconcile) => Promise<void>>(),
   connectorWork: vi.fn<(root: string) => Promise<void>>(),
-  legacyMembership:
-    vi.fn<
-      typeof import("../../apps/desktop/recovery/legacy-preparation").assertStartupLegacyPreparation
-    >(),
-}));
-vi.mock("../../apps/desktop/recovery/legacy-preparation", () => ({
-  assertStartupLegacyPreparation: ports.legacyMembership,
 }));
 vi.mock("../../src/apps/desktop/closed-computer-recovery", async () => {
   const actual = await vi.importActual<
