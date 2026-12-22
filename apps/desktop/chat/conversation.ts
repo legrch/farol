@@ -8,6 +8,7 @@ import {
   cancelConfirmationProbe,
   cancelTaskScript,
 } from "../../../src/apps/desktop/chatgpt/scripts";
+import type { ChatRouteReport } from "../bridge/wire.ts";
 import {
   cancelActivationSchema,
   cancelBoundSchema,
@@ -135,6 +136,85 @@ export function createConversationUrls<Contents extends ConversationContents>(
   };
 }
 
+// The Send grants of a turn ------------------------------------------------
+
+/** What came back of one granted Send, in the wire's words. */
+export type SendActivation = ChatRouteReport["activation"];
+
+/**
+ * The answer to one question before a press. Only `go` permits one press, and
+ * its `report` says whether the outcome was taken. `lost` may have left a
+ * permission that nobody can name.
+ */
+export type SendPermit =
+  | Readonly<{
+      kind: "go";
+      report: (activation: SendActivation) => Promise<boolean>;
+    }>
+  | Readonly<{ kind: "refused" }>
+  | Readonly<{ kind: "lost" }>;
+
+/**
+ * The port a page turn presses Send through, when its owner is elsewhere. Both
+ * `ask` and `report` answer within the owner's own bound.
+ */
+export type SendGrant = Readonly<{ ask: () => Promise<SendPermit> }>;
+
+/** The grants of one page turn: at most one is asked for or open at a time. */
+export type TurnGrants = Readonly<{
+  ask: () => Promise<SendPermit["kind"]>;
+  // Reports the open grant; without one nothing is reported.
+  report: (activation: SendActivation) => Promise<void>;
+  // Some grant's outcome is not, or not yet, known to the owner.
+  unproven: () => boolean;
+  // Once no grant is being asked for or waits for its report: whether the
+  // owner has taken the outcome of every one.
+  settled: () => Promise<boolean>;
+}>;
+
+export function createTurnGrants(port: SendGrant): TurnGrants {
+  let open: ((activation: SendActivation) => Promise<boolean>) | null = null;
+  let busy = false;
+  let lost = false;
+  const waiting: (() => void)[] = [];
+  const unproven = () => lost || busy || open !== null;
+  const rest = () => {
+    busy = false;
+    if (open === null) for (const wake of waiting.splice(0)) wake();
+  };
+  return {
+    ask: async () => {
+      busy = true;
+      let permit: SendPermit;
+      try {
+        permit = await port.ask();
+      } catch {
+        permit = { kind: "lost" };
+      }
+      if (permit.kind === "go") open = permit.report;
+      else if (permit.kind === "lost") lost = true;
+      rest();
+      return permit.kind;
+    },
+    report: async (activation) => {
+      const send = open;
+      if (send === null) return;
+      open = null;
+      busy = true;
+      const taken = await send(activation).catch(() => false);
+      if (!taken) lost = true;
+      rest();
+    },
+    unproven,
+    settled: async () => {
+      if (busy || open !== null) {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+      }
+      return !unproven();
+    },
+  };
+}
+
 // Cancelling a task --------------------------------------------------------
 
 // `page_changed`: the page shown, or the turn in flight, is not the one this
@@ -185,6 +265,9 @@ export type TaskCancelTurn = Readonly<{
   // is the Route B task's own turn. A summary or a check Farol runs on the
   // same route has an epoch of its own and is not the task's.
   admitted: boolean;
+  // The turn presses Send by grant: a Stop proves nothing until each one is
+  // reported.
+  grants?: Pick<TurnGrants, "settled">;
 }>;
 
 export type TaskCancelPorts<
@@ -211,6 +294,9 @@ export type TaskCancelPorts<
   // turn has advanced yet, so a successor that started and ended since is a
   // different epoch. A route nothing was admitted on stays at 0.
   epoch: () => number;
+  // The number the owner of the current page turn gave it at admission; null
+  // for a turn it gave none. Never comparable with `epoch`.
+  ownerEpoch?: () => number | null;
   // The route's document generation, read at call time: it advances on every
   // full navigation and every reload of the window, so a replacement document
   // at the very same address is a different one.
@@ -230,6 +316,9 @@ export type TaskCancelPorts<
   // The route's own write: the task is observed stopped on these contents.
   recordStopped: (contents: Contents) => void;
 }>;
+
+/** A Stop's epoch in the numbering of the turn's owner. */
+export type OwnerEpoch = Readonly<{ owner: number }>;
 
 // The stop control gets this many clicks, this far apart, for a task that was
 // seen running; a task never seen running gets one.
@@ -337,15 +426,45 @@ const PAGE_CALL_TIMED_OUT = Symbol("page-call-timed-out");
  * Cancel is single-flight per epoch: a second call for the same turn while one
  * runs is that one's result, and a call after another turn was admitted is its
  * own attempt. A caller that took its ticket earlier names the epoch it took it
- * for: at another epoch the call is `page_changed`, with nothing touched.
+ * for: at another epoch the call is `page_changed`, with nothing touched. An
+ * owner of turns elsewhere names its own epoch instead, which is compared only
+ * with the one it gave the current turn.
+ *
+ * A turn that presses Send by grant is `cancelled` only once every grant asked
+ * for it has been reported to its owner; otherwise the outcome is unknown.
+ *
+ * A caller may bound its wait. When the bound ends it hears `outcome_unknown`,
+ * and once nobody waits no further click is sent.
  */
 export function createTaskCanceller<
   Contents extends TaskCancelContents,
   Surface extends TaskCancelSurface<Contents>,
 >(
   ports: TaskCancelPorts<Contents, Surface>,
-): (expectedEpoch?: number) => Promise<TaskCancelOutcome> {
-  const run = async (): Promise<TaskCancelOutcome> => {
+): (
+  expectedEpoch?: number | OwnerEpoch,
+  bound?: AbortSignal,
+) => Promise<TaskCancelOutcome> {
+  // Whether every grant of the turn was reported, within one page call's time.
+  const reported = async (
+    grants: NonNullable<TaskCancelTurn["grants"]>,
+  ): Promise<boolean> => {
+    let cancelTimer: (() => void) | undefined;
+    try {
+      return await Promise.race([
+        grants.settled(),
+        new Promise<boolean>((resolve) => {
+          cancelTimer = ports.after(
+            () => resolve(false),
+            STOP_PAGE_CALL_DEADLINE_MS,
+          );
+        }),
+      ]);
+    } finally {
+      cancelTimer?.();
+    }
+  };
+  const run = async (abandoned: () => boolean): Promise<TaskCancelOutcome> => {
     // The start of this Cancel. Nothing is awaited before it is captured.
     const startGeneration = ports.observation();
     const epoch = ports.epoch();
@@ -389,7 +508,8 @@ export function createTaskCanceller<
     // intent, and the turn ends cancelled.
     if (active !== null && !active.dispatched) {
       supersede();
-      return "cancelled";
+      if (active.grants === undefined) return "cancelled";
+      return (await reported(active.grants)) ? "cancelled" : "outcome_unknown";
     }
 
     const cancelBound = async (): Promise<TaskCancelOutcome> => {
@@ -514,6 +634,8 @@ export function createTaskCanceller<
           if (!alive()) return "page_changed";
           // Any part of the identity changed since: nothing is clicked.
           if (!identityCurrent()) return "page_changed";
+          // Everybody who asked has given up and was told unknown.
+          if (abandoned()) return "outcome_unknown";
           // Built before the flag is set: a script that cannot be built is
           // never sent, so its failure is a refusal, not an unknown click.
           const clickScript = cancelTaskScript(
@@ -573,6 +695,10 @@ export function createTaskCanceller<
           // and recording it would end the other.
           if (!identityCurrent(true)) return "outcome_unknown";
           if (!observed.data.running) {
+            if (active?.grants !== undefined) {
+              if (!(await reported(active.grants))) return "outcome_unknown";
+              if (!identityCurrent(true)) return "outcome_unknown";
+            }
             ports.recordStopped(candidate.webContents);
             return "cancelled";
           }
@@ -595,20 +721,46 @@ export function createTaskCanceller<
   // is bound to its own epoch, so every effect it still has pending is
   // refused and it ends without a click, a supersede or a record; waiting for
   // it would only delay the Cancel of the turn that now runs.
-  const inFlight = new Map<number, Promise<TaskCancelOutcome>>();
-  return (expectedEpoch) => {
+  type Attempt = { outcome: Promise<TaskCancelOutcome>; waiting: number };
+  const inFlight = new Map<number, Attempt>();
+  // One caller's wait on an attempt that others may share.
+  const bounded = (
+    attempt: Attempt,
+    bound: AbortSignal,
+  ): Promise<TaskCancelOutcome> =>
+    new Promise((resolve, reject) => {
+      const give = (): void => {
+        attempt.waiting -= 1;
+        resolve("outcome_unknown");
+      };
+      attempt.outcome
+        .then(resolve, reject)
+        .finally(() => bound.removeEventListener("abort", give));
+      // The bound may have ended while the attempt was being started.
+      if (bound.aborted) give();
+      else bound.addEventListener("abort", give, { once: true });
+    });
+  return (expectedEpoch, bound) => {
+    if (bound?.aborted) return Promise.resolve("outcome_unknown");
     const epoch = ports.epoch();
     // Compared in the tick that captures: every click is then checked against
-    // the very epoch the caller named.
-    if (expectedEpoch !== undefined && expectedEpoch !== epoch)
+    // the very epoch the caller named. The two numberings never meet.
+    const owned = typeof expectedEpoch === "object";
+    const wanted = owned ? expectedEpoch.owner : expectedEpoch;
+    const named = owned ? (ports.ownerEpoch?.() ?? null) : epoch;
+    if (wanted !== undefined && wanted !== named)
       return Promise.resolve("page_changed");
-    const held = inFlight.get(epoch);
-    if (held !== undefined) return held;
-    const started = run().finally(() => {
-      if (inFlight.get(epoch) === started) inFlight.delete(epoch);
-    });
-    inFlight.set(epoch, started);
-    return started;
+    let attempt = inFlight.get(epoch);
+    if (attempt === undefined) {
+      const fresh = { waiting: 0 } as Attempt;
+      fresh.outcome = run(() => fresh.waiting === 0).finally(() => {
+        if (inFlight.get(epoch) === fresh) inFlight.delete(epoch);
+      });
+      inFlight.set(epoch, fresh);
+      attempt = fresh;
+    }
+    attempt.waiting += 1;
+    return bound === undefined ? attempt.outcome : bounded(attempt, bound);
   };
 }
 
