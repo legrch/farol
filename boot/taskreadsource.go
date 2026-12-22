@@ -26,6 +26,17 @@ func (p *TaskProfile) publishes(s *ComputerIngress) bool {
 	return p != nil && s != nil && s.peer == p.peer && s.ownerID == p.owner
 }
 
+// PublishedCodexTurn names the publication a Task turn is selected over. Whether
+// it belongs to this backend and owner is derived here, never supplied. No
+// production code selects a turn yet.
+func (p *TaskProfile) PublishedCodexTurn(input PublishedCodexReadSource) profile.PublishedCommand {
+	return profile.PublishedCommand{Published: p.publishes(input.Current), Source: codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot,
+		Current: func(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
+			current, _, err := input.Current.currentCodexPublication(ctx, hostID, scratch)
+			return current, err
+		}, Verifier: input.Verifier, Now: input.Now}}
+}
+
 // SelectPublishedCodexRead claims the lifetime's one read over the publication.
 func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (selectedthread.Reader, error) {
 	claimed, err := p.service().Claim(ctx, profile.ClaimCommand{Published: p.publishes(input.Current), Source: codexclient.ProfileRead{

@@ -4,6 +4,7 @@ package codex
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -163,5 +164,80 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 	}
 	if reader, err := sealed.Reader(nil, func(context.Context, task.Binding) error { return nil }); reader != nil || err == nil {
 		t.Fatal("reader without its client", reader, err)
+	}
+}
+
+func TestPublishedReadNeedsACurrentOwnerAndACopiedGrant(t *testing.T) {
+	s := testSelection()
+	granted := &AuthoritySnapshot{Selection: s, HostGeneration: 3}
+	ref := control.Reference{ThreadID: "thread", TurnID: "turn"}
+	for _, c := range []struct {
+		current bool
+		granted *AuthoritySnapshot
+	}{{false, granted}, {true, nil}} {
+		if out, err := PublishedRead(c.current, c.granted, ref); err != task.ErrUnavailable || out != (port.SelectedPublication{}) {
+			t.Fatal(out, err)
+		}
+	}
+	out, err := PublishedRead(true, granted, ref)
+	if err != nil || out.Binding != s.Binding || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
+		t.Fatal(out, err)
+	}
+	granted.HostGeneration++
+	if out.Authority == any(*granted) {
+		t.Fatal("a later grant compares equal to the published one")
+	}
+}
+
+func TestProfileCurrentNamesTheGrantOfItsAuthority(t *testing.T) {
+	snapshot := authoritySnapshot()
+	selection, authority := ProfileCurrent(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }})
+	if selection != port.ProfileSelection(ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup}) {
+		t.Fatal(selection)
+	}
+	if a, err := authority(); err != nil || a == nil {
+		t.Fatal(a, err)
+	}
+}
+
+func TestPublishedTurnAsksTheLifetimeBeforeEveryPublicationRead(t *testing.T) {
+	ctx := context.Background()
+	snapshot := authoritySnapshot()
+	var calls []string
+	var withdrawn, unread error
+	source := PublishedTurn{HostID: "cpu-host", ScratchRoot: "/cpu/scratch",
+		Current: func(_ context.Context, host, scratch string) (AuthoritySnapshot, error) {
+			if host != "cpu-host" || scratch != "/cpu/scratch" {
+				t.Fatal("publication read over another route", host, scratch)
+			}
+			calls = append(calls, "read")
+			return snapshot, unread
+		},
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }),
+		Now:      func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }}
+	available := func(context.Context) error { calls = append(calls, "available"); return withdrawn }
+	selection, authority, err := source.Follow(ctx, available)
+	if err != nil || selection.Binding() != snapshot.Selection.Binding || !slices.Equal(calls, []string{"available", "read"}) {
+		t.Fatal(selection, err, calls)
+	}
+	a, err := authority()
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls = nil
+	if b, err := a.Resolve(ctx, authorityRequest(snapshot)); err != nil || b != snapshot.Selection.Binding || len(calls) < 2 || calls[0] != "available" || calls[1] != "read" {
+		t.Fatal(b, err, calls)
+	}
+	withdrawn, calls = task.ErrUnavailable, nil
+	if _, err := a.Resolve(ctx, authorityRequest(snapshot)); err == nil || slices.Contains(calls, "read") {
+		t.Fatal("withdrawn lifetime read the publication", err, calls)
+	}
+	if selection, authority, err = source.Follow(ctx, available); selection != nil || authority != nil || err != task.ErrUnavailable {
+		t.Fatal(selection, err)
+	}
+	withdrawn, unread = nil, task.ErrUnknown
+	if selection, authority, err = source.Follow(ctx, available); selection != nil || authority != nil || err != task.ErrUnknown {
+		t.Fatal(selection, err)
 	}
 }

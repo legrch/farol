@@ -689,12 +689,12 @@ journal once. Unknown cleanup cannot select a replacement lifetime. This Root
 join is source-only: its native journal open, ordinary startup selector, current
 host/provider qualification and NativeRuntime activation are not accepted.
 
-`TaskSelector` now mints independent coding identities and selects a fresh scope
+`profile.Selector`, built by `boot.NewTaskSelector`, mints independent coding identities and selects a fresh scope
 for a known completed dispatch. It retains the original actual Chat family;
 an unrelated active Chat cannot replace that parent, including after the
 original is cancelled. A later turn of the same Chat uses its actual published
 parent peer while preserving the original Task Owner, client and provider thread.
-`BeginCurrentCodex` composes this path with Task's immutable selection authority.
+`Selector.Current` with `codex.ProfileCurrent` composes this path with Task's immutable selection authority.
 That authority compares the current complete grant, host/workspace generations,
 model policy and actual handoff/follow-up schema witnesses before and after
 physical verification. Each follow-up retains the same current reader and a
@@ -714,7 +714,8 @@ successful readback is published. Failed host writes retain the desktop's
 in-process withdrawal across recovery reads; durable restart reconciliation
 remains separate.
 
-`BeginPublishedCodex` reads the actual known Root publication on every authority
+`Selector.Published` over `TaskProfile.PublishedCodexTurn`, which no production
+code calls yet, reads the actual known Root publication on every authority
 check, under the existing negative fence. A withdrawn, missing or poisoned source
 cannot fall back to old disk data. An identical known publication retains the
 original Task client across new publication/settings/store counters and Computer

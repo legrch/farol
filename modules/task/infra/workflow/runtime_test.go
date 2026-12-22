@@ -570,3 +570,22 @@ func TestRuntimeControlledCancellationACKKeepsOriginalCapacityOccupied(t *testin
 		t.Fatal(snapshot, err)
 	}
 }
+
+func TestRunnersBuildOnlyOverTheHeldFilesystem(t *testing.T) {
+	f := runtimeNewFixture(t, 1, "task")
+	build := Runners(app.NewEngine)
+	held := Store{f.store}
+	routes := opaqueRoutes{}
+	composer := &runtimeComposer{}
+	if runner, err := build(held, routes, composer, f.parent, 1); err != nil || runner == nil {
+		t.Fatal(runner, err)
+	}
+	type foreign struct{ port.WorkflowStore }
+	if runner, err := build(foreign{held}, routes, composer, f.parent, 1); runner != nil || err != port.ErrWorkflowUnavailable {
+		t.Fatal("built over a store this package did not issue", runner, err)
+	}
+	// A refusal is an absent runner, not a typed nil one.
+	if runner, err := build(held, routes, composer, f.parent, 0); runner != nil || err == nil {
+		t.Fatal(runner, err)
+	}
+}

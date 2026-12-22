@@ -22,8 +22,7 @@ func Chats(registry func(handle string) (Turn, error)) port.ProfileChats {
 		}
 		b := turn.Binding
 		return port.ProfileChat{
-			Binding: port.ProfileChatBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID,
-				TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration},
+			Binding: chatBinding(b),
 			Admission: func() (func(task.Parent) (port.ProfileParent, error), error) {
 				current, err := turn.Admission()
 				if err != nil {
@@ -38,5 +37,34 @@ func Chats(registry func(handle string) (Turn, error)) port.ProfileChats {
 				}, nil
 			},
 		}, nil
+	}
+}
+
+func chatBinding(b conversationct.Binding) port.ProfileChatBinding {
+	return port.ProfileChatBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID,
+		TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+}
+
+// Entry is one retained Chat turn with the conversation object itself, which a
+// workflow compares by identity.
+type Entry struct {
+	ID           string
+	Binding      conversationct.Binding
+	Conversation *conversationct.Handle
+}
+
+// Entries reads the registry entry a captured workflow is held to.
+func Entries(registry func(handle string) (Entry, error)) port.WorkflowChats {
+	return func(handle string) (port.WorkflowChat, error) {
+		entry, err := registry(handle)
+		if err != nil {
+			return port.WorkflowChat{}, err
+		}
+		out := port.WorkflowChat{ID: entry.ID, Binding: chatBinding(entry.Binding)}
+		// A typed nil would read as a present conversation.
+		if entry.Conversation != nil {
+			out.Conversation = entry.Conversation
+		}
+		return out, nil
 	}
 }

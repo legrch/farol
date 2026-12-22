@@ -42,7 +42,6 @@ type TaskRuntime = delegation.Runtime
 
 func taskRuntimeUnavailable(code string) error { return &TaskRuntimeFailure{Code: code} }
 func taskRuntimeError(err error) error         { return delegation.RuntimeFailure(err) }
-func taskRuntimeMissing(v any) bool            { return delegation.Missing(v) }
 
 // NewTaskRuntime performs only source composition. It never opens storage,
 // resolves settings, probes a provider, prepares/spawns a process or changes

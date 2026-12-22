@@ -44,6 +44,11 @@ type Reader interface {
 	Read(context.Context, Request) (*Response, error)
 }
 
+// ReaderFunc serves a Reader from one function.
+type ReaderFunc func(context.Context, Request) (*Response, error)
+
+func (f ReaderFunc) Read(ctx context.Context, in Request) (*Response, error) { return f(ctx, in) }
+
 // Classify names the public code of a failed selected read. A code the reader
 // already published passes through; an unrecognized failure stays unknown.
 func Classify(err error) *Failure {

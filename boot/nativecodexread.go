@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/modules/task/infra/scratch"
@@ -23,9 +24,7 @@ type NativeCodexReadSelection struct {
 	TrustedTemp string
 }
 
-func (s NativeCodexReadSelection) valid() bool {
-	return s.HostID == "codex" && validProfilePath(s.TrustedTemp)
-}
+func (s NativeCodexReadSelection) valid() bool { return delegation.ReadLaunch(s).Valid() }
 
 // codexReadProfiles hands the Task read service the original TaskProfile and its
 // publication source. The private factory is a CPU-test seam; production always
@@ -53,12 +52,8 @@ func (p *codexReadProfiles) Select(ctx context.Context, root port.SelectedScratc
 	input.ScratchRoot, input.ScratchDevice, input.ScratchInode = root.Path, root.Device, root.Inode
 	reader, err := p.profile.SelectPublishedCodexRead(ctx, input)
 	selected := port.SelectedSelection{Reader: codexclient.SelectedPort(reader)}
-	if err == task.ErrUnavailable && reader == nil {
-		// The read slot is claimed BEFORE any client factory/registration; its
-		// absence under the same mutex proves none was attempted.
-		retained, _ := p.profile.lifetime.Retained(context.Background(), profile.RetainedQuery{Clients: true})
-		selected.Unattempted = !retained.Closed && retained.Read == nil && len(retained.Clients) == 0
-	}
+	claim, _ := p.profile.lifetime.Unattempted(ctx, profile.UnattemptedQuery{Selected: reader != nil, Failure: err})
+	selected.Unattempted = claim.Unattempted
 	return selected, err
 }
 

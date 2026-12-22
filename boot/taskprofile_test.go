@@ -63,6 +63,12 @@ func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *TaskIng
 	return g
 }
 
+// retained is the lifetime's own copy of what it selected.
+func (p *TaskProfile) retained(taskIDs ...string) *profile.RetainedResult {
+	out, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{TaskIDs: taskIDs})
+	return out
+}
+
 // ownedClients is the lifetime's copy of the original clients it owns.
 func (p *TaskProfile) ownedClients() map[port.ProfileClient]string {
 	out, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{Clients: true})

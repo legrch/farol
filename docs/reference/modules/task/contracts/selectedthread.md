@@ -43,6 +43,13 @@ reader only through the passive `app/port` selection ports.
 public failure code. Boot constructs the service and adapts the retained
 `TaskProfile`; it holds no lifecycle policy.
 
+An admitted connector serves the same reader through
+`desktop/delegation.SealRead`. The seal takes the current publication's grant,
+binding and exact pair, for the `codex` host slot only, and `selection.Fence`
+compares that grant and pair again, under the socket's own read lease, before
+and after asking the reader. An answer that does not match the seal stays
+unknown. Boot only supplies the publication read and the lease.
+
 ## Result evidence and existing retention
 
 `Source=stored`, `Snapshot=non_atomic`, `Retained=false` describe a provider
