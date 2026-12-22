@@ -303,6 +303,18 @@ export async function startRouteBRuntime(
   const local = localOwner({ journal, threads: admission });
   // Every Route B turn decision of this process is this owner's.
   const owner = options.wrapOwner?.(local) ?? local;
+  // A summary writes the thread's private context too, so while Farol's tasks
+  // are not open none is started.
+  const inner = options.compaction;
+  const compaction: CodexChatGptCompaction = {
+    compact: async (input) =>
+      options.ready()
+        ? inner.compact(input)
+        : failure("TASK_STATE_UNAVAILABLE"),
+    ...(inner.prepareTurn
+      ? { prepareTurn: (input) => inner.prepareTurn!(input) }
+      : {}),
+  };
   if (options.goResponses) {
     const transport = options.goResponses;
     const provider = await startCodexChatGptProvider({
@@ -311,13 +323,13 @@ export async function startRouteBRuntime(
       goResponses: transport,
       compaction: admittedCompaction(
         {
-          ...options.compaction,
+          ...compaction,
           compact: (input) => {
             const threadId = compactionThread(input);
             if (threadId && transport.owns(threadId)) {
               return Promise.resolve(failure("FAROL_COMPACTION_TURN_ACTIVE"));
             }
-            return options.compaction.compact(input);
+            return compaction.compact(input);
           },
         },
         owner,
@@ -338,7 +350,7 @@ export async function startRouteBRuntime(
     conversation: chatGptTaskConversation(options.surfaces, options.relay),
     owner,
     ready: options.ready,
-    compaction: admittedCompaction(options.compaction, owner),
+    compaction: admittedCompaction(compaction, owner),
   });
   return {
     endpoint: { baseUrl: `${provider.baseUrl}/v1`, token },

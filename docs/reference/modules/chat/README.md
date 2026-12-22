@@ -81,7 +81,8 @@ Until then the provider takes no new initial request while Farol's tasks are not
 open. It answers 503 `TASK_STATE_UNAVAILABLE` and gives the turn up before the
 turn record or the thread's private context is touched; the Farol model
 provider of a Codex host retries no request, so that turn ends there. A repeat
-answered from an active turn is not affected.
+answered from an active turn is not affected. A summary is refused with the same
+code, before the private context is touched. A lost Go core counts as not open.
 
 `Route` and `Queue` do not share state because their rules are opposite:
 

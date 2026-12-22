@@ -235,6 +235,47 @@ describe("Route B runtime composed as the product composes it", () => {
     },
   );
 
+  it.each([
+    ["/responses/compact", []],
+    ["/responses", [{ type: "compaction_trigger" }]],
+  ])(
+    "starts no summary at %s while the tasks are not open",
+    async (endpoint, trigger) => {
+      const { owner } = remoteOwner({ closed: true });
+      const task = new TaskConversation();
+      const { controller, runtime: route } = await compose(
+        { surfaceFor: vi.fn() },
+        task,
+        undefined,
+        undefined,
+        owner.writable,
+      );
+      const compact = vi.spyOn(controller.continuity, "compact");
+      const message = {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "Say hello." }],
+      };
+      const response = await post(
+        route,
+        endpoint,
+        { model: "chatgpt", stream: true, input: [message, ...trigger] },
+        {
+          "x-codex-turn-metadata": JSON.stringify({
+            thread_id: threadId,
+            turn_id: "turn-closed",
+          }),
+        },
+      );
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "TASK_STATE_UNAVAILABLE" },
+      });
+      expect(compact).not.toHaveBeenCalled();
+      expect(task.prompts).toEqual([]);
+      expect(route.owns(threadId)).toBe(false);
+    },
+  );
+
   it("runs a host turn in the task bound to its thread, compacts it and continues with the checkpoint", async () => {
     const task = new TaskConversation();
     const surfaceFor = vi.fn(async (_threadId: string) => ({

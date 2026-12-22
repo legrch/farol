@@ -213,6 +213,7 @@ export type FakeOptions = Readonly<{
 
 export type FakeRegistry = TaskOwner &
   Readonly<{
+    usable: boolean;
     registry: TestRegistry;
     // Every command the desktop sent, in order.
     sent: string[];
@@ -426,6 +427,9 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
   }
 
   return {
+    get usable() {
+      return !dead;
+    },
     registry,
     sent,
     loseNext: (how = {}) => {

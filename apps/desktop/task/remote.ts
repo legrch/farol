@@ -21,9 +21,12 @@ import type {
 
 type Route = Readonly<{ dispose: () => void }>;
 
+// The Go registry's client. Once it is not usable what it holds is only shown.
+export type TaskRegistryClient = TaskOwner & Readonly<{ usable: boolean }>;
+
 export type RemoteTaskOwnerPorts = Readonly<{
   // The Go registry's client; null while there is no Go core.
-  registry: () => TaskOwner | null;
+  registry: () => TaskRegistryClient | null;
   // The routes of the tasks found at open, and the first of them as selected.
   createLiveChatGptRoute: (
     taskId: string,
@@ -40,7 +43,7 @@ export type RemoteTaskOwnerPorts = Readonly<{
 
 export type RemoteTaskOwner = TaskOwner &
   Readonly<{
-    /** The tasks were opened: a change can be asked for. */
+    /** The tasks were opened and Go is still there: a change can be asked for. */
     writable(): boolean;
     /** The stored tasks were read, so a task that is not held is gone. */
     loaded(): boolean;
@@ -458,7 +461,7 @@ export function createRemoteTaskOwner(
         },
       ),
     drain: () => command((go) => go.drain()),
-    writable: () => held() !== null,
+    writable: () => held() !== null && ports.registry()?.usable === true,
     loaded: () => held() !== null && restored,
     saved: async () => {
       // An open still running is waited for, like any command.

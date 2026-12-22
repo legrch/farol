@@ -96,6 +96,15 @@ export class TaskRegistryBridge {
     return this.held === null ? null : structuredClone(this.held.state);
   }
 
+  /** False once the client ended: what is held then is only shown. */
+  get usable(): boolean {
+    try {
+      return this.client.verifiedContext !== undefined;
+    } catch {
+      return false;
+    }
+  }
+
   /** What a command about a held task is sent with. */
   ref(taskId: string): TaskRef | null {
     const task = this.held?.state.tasks.find((item) => item.taskId === taskId);

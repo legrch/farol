@@ -335,6 +335,14 @@ const endings: readonly Readonly<{
 ];
 
 describe("task registry bridge", () => {
+  it("is usable until its client ends", () => {
+    const fake = core();
+    const bridge = new TaskRegistryBridge(fake.client);
+    expect(bridge.usable).toBe(true);
+    fake.lose(new BridgeError("unavailable", "backend_unavailable"));
+    expect(bridge.usable).toBe(false);
+  });
+
   describe.each(commands)("$name", ({ method, run, body, reply }) => {
     it("sends one request of this shape and takes the answer", async () => {
       const o = await opened();

@@ -9,7 +9,10 @@ import {
   type RegistryAnswer,
 } from "../../apps/desktop/bridge/registry.ts";
 import type { TaskOwner } from "../../apps/desktop/task/owner.ts";
-import { createRemoteTaskOwner } from "../../apps/desktop/task/remote.ts";
+import {
+  createRemoteTaskOwner,
+  type TaskRegistryClient,
+} from "../../apps/desktop/task/remote.ts";
 import { liveTaskRecordSchemas } from "../../apps/desktop/task/record.ts";
 import { activationObligations } from "../../apps/desktop/update/obligations.ts";
 import { ProductTaskSchema } from "../../src/modules/chat/contract/product-task.ts";
@@ -342,7 +345,7 @@ async function script(owner: TaskOwner): Promise<unknown[]> {
   return trace;
 }
 
-const overRegistry = (registry: TaskOwner) =>
+const overRegistry = (registry: TaskRegistryClient) =>
   createRemoteTaskOwner({
     registry: () => registry,
     createLiveChatGptRoute: () => ({ dispose: () => undefined }),

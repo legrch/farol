@@ -7,8 +7,12 @@ import {
   Unconfirmed,
 } from "../../../tests/support/tasks";
 import { createPromotionFence } from "../host/fence";
-import type { RegistryAnswer, TaskOwner } from "./owner";
-import { createRemoteTaskOwner, type RemoteTaskOwnerPorts } from "./remote";
+import type { RegistryAnswer } from "./owner";
+import {
+  createRemoteTaskOwner,
+  type RemoteTaskOwnerPorts,
+  type TaskRegistryClient,
+} from "./remote";
 
 // The task owner over the Go registry's client, here a fake that follows Go's
 // rules: the order of commands, what is published and when, what a lost or
@@ -908,6 +912,16 @@ describe("opening", () => {
     expect(h.owner.loaded()).toBe(true);
   });
 
+  it("asks for no change once the client ended, and still shows the tasks", async () => {
+    const h = opening();
+    value(await h.owner.open());
+    h.go.loseNext();
+    await h.owner.edit(h.owner.ref("task-0")!, { pinned: true });
+    expect(h.owner.writable()).toBe(false);
+    expect(h.owner.loaded()).toBe(true);
+    expect(h.owner.state?.tasks).toHaveLength(2);
+  });
+
   it("takes a file never written as read by nobody", async () => {
     const h = opening({ registry: new TestRegistry() });
     value(await h.owner.open());
@@ -917,7 +931,7 @@ describe("opening", () => {
   });
 
   it.each([
-    ["there is no Go core", (): TaskOwner | null => null],
+    ["there is no Go core", (): TaskRegistryClient | null => null],
     [
       "open is refused",
       () =>
@@ -927,11 +941,11 @@ describe("opening", () => {
             status: "unavailable",
             code: "TASK_STATE_UNAVAILABLE",
           }),
-        }) as unknown as TaskOwner,
+        }) as unknown as TaskRegistryClient,
     ],
   ] as const)(
     "holds no task when %s",
-    async (_, registry: () => TaskOwner | null) => {
+    async (_, registry: () => TaskRegistryClient | null) => {
       const owner = createRemoteTaskOwner({
         registry,
         createLiveChatGptRoute: () => ({ dispose: () => undefined }),
