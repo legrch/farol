@@ -169,6 +169,9 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 	if err != nil || outcome == nil || outcome.Status != "refused" {
 		t.Fatal("failed original prepare became retryable", outcome, err)
 	}
+	if ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "original-handoff", ReceiptDigest: strings.Repeat("a", 64)}); ack.Status != "refused" || ack.Code != "CHAT_HANDOFF_REFUSED" {
+		t.Fatal("failed prepare left something to acknowledge", ack)
+	}
 }
 
 // P10b pin. After retirement every root entry that publishes, admits, renews,
@@ -402,5 +405,68 @@ func TestRetirementUnknownReaderCloseFreezesNothingElse(t *testing.T) {
 	}
 	if f.run.ingress.rootState().Retiring() || f.run.browser.State().Quiesced || journal.retireCalls != 0 || store.publishes != 0 {
 		t.Fatal("a later owner was frozen after an unknown close", journal.retireCalls, store.publishes)
+	}
+}
+
+// blockedSettingsStore holds the one read of a Settings freeze until release.
+type blockedSettingsStore struct {
+	*deliveryStoreFixture
+	entered, release chan struct{}
+}
+
+func (s blockedSettingsStore) Load(context.Context) (delivery.Snapshot, error) {
+	close(s.entered)
+	<-s.release
+	return delivery.Snapshot{}, errors.New("controlled unsettled Settings snapshot")
+}
+
+// Close takes no part in the retirement gate: it finishes while a prepare is
+// still inside its freeze, and that prepare keeps the one attempt.
+func TestRuntimeCloseDoesNotWaitForAPendingPrepare(t *testing.T) {
+	p := newTaskPublicationFixture(t)
+	p.publish(t, &p.metadata)
+	store := blockedSettingsStore{&deliveryStoreFixture{}, make(chan struct{}), make(chan struct{})}
+	release := sync.OnceFunc(func() { close(store.release) })
+	defer release()
+	owner, err := delivery.NewDelivery(delivery.DeliveryDependencies{Gate: new(sync.Mutex), ServiceGate: new(sync.Mutex), Store: store,
+		Outcomes: settingsdesktop.Outcomes{}, Clock: p.ingress.publicationClock(), NewID: desktop.NewID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &NativeRuntime{ingress: p.ingress, retirement: &nativeRetirement{}, settingsDelivery: owner}
+	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepare := runtime.retirementMethods()["core.retirement.prepare"].Handle
+	prepared := make(chan *desktop.Outcome, 1)
+	go func() {
+		out, err := prepare(context.Background(), desktop.Request{OperationID: "pending-prepare", Body: body})
+		if err != nil {
+			t.Error(err)
+		}
+		prepared <- out
+	}()
+	select {
+	case <-store.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("prepare did not reach its freeze")
+	}
+	closed := make(chan error, 1)
+	// The handoff repository of this fixture is absent; only the return matters.
+	go func() { closed <- runtime.Close() }()
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("close waited for the pending prepare")
+	}
+	select {
+	case out := <-prepared:
+		t.Fatal("prepare ended before its freeze", out)
+	default:
+	}
+	release()
+	if out := <-prepared; out == nil || out.Status == "ok" {
+		t.Fatal("unsettled freeze published", out)
 	}
 }

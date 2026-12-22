@@ -1111,3 +1111,71 @@ func TestNativeRetirementSuccessorCarriesHistory(t *testing.T) {
 		t.Fatal("successor lost its predecessor")
 	}
 }
+
+// openDescriptors counts this process's descriptors by number.
+func openDescriptors() (open int) {
+	var st unix.Stat_t
+	for fd := 0; fd < 1024; fd++ {
+		if unix.Fstat(fd, &st) == nil {
+			open++
+		}
+	}
+	return open
+}
+
+// A composition that fails part way releases every descriptor it had opened and
+// reports the constructor's own failure.
+func TestNativeRuntimeFailedCompositionReleasesEverythingBuilt(t *testing.T) {
+	for name, fault := range map[string]func(*testing.T, *NativeLaunch){
+		"access-store": func(_ *testing.T, launch *NativeLaunch) { launch.StoreMode = "open" },
+		"journal": func(t *testing.T, launch *NativeLaunch) {
+			if err := os.WriteFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"), []byte("{}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		// The mutations directory is never provisioned: everything up to the
+		// connector is built before this constructor refuses.
+		"mutation-store": func(_ *testing.T, launch *NativeLaunch) { launch.SettingsMutations = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			seed, runtime := retirementFixture(t)
+			if err := runtime.Close(); err != nil {
+				t.Fatal(err)
+			}
+			root, err := os.MkdirTemp(filepath.Dir(seed.Profile.Root), "retirement-partial-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(root) })
+			if err := os.Chmod(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			for _, child := range []string{"computer", "chat", "task"} {
+				if err := os.Mkdir(filepath.Join(root, child), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var st unix.Stat_t
+			if err := unix.Lstat(root, &st); err != nil {
+				t.Fatal(err)
+			}
+			launch := seed
+			launch.Profile.ProfileID, launch.ComputerID = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
+			launch.Profile.Root, launch.Home, launch.Profile.Device, launch.Profile.Inode = root, root, uint64(st.Dev), st.Ino
+			fault(t, &launch)
+			before := openDescriptors()
+			failed, err := NewNativeRuntime(context.Background(), launch, "generation-1")
+			if failed != nil {
+				_ = failed.Close()
+				t.Fatal("faulted composition admitted")
+			}
+			if err == nil {
+				t.Fatal("missing constructor failure")
+			}
+			if after := openDescriptors(); after != before {
+				t.Fatalf("descriptors %d -> %d after %v", before, after, err)
+			}
+			t.Log(err)
+		})
+	}
+}
