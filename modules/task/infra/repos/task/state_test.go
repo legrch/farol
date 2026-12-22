@@ -237,11 +237,11 @@ func goldenImage(t *testing.T) *filesystemImage {
 		t.Fatal(err)
 	}
 	return &filesystemImage{ProfileID: "dev", Version: 1, Revision: 18446744073709551615,
-		Tasks: map[string]port.Snapshot{
+		Tasks: map[string]repo.Snapshot{
 			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: admission, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}},
 			"bare": {Revision: 1, Pending: "bare-create", Task: task.Task{ID: "bare", Binding: bare, Lifecycle: task.Unknown}},
 		},
-		Operations: map[string]port.Operation{
+		Operations: map[string]repo.Operation{
 			"create": {
 				Reservation: task.NativeReservation{OperationID: "create", Admission: admission, DeadlineUnixNano: 9223372036854775807, Seal: task.NativeSeal{Digest: strings.Repeat("d", 64), WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer/sub", RootIdentity: task.NativeRootIdentity{Device: "1", Inode: "3"}, Write: true}},
 				Events:      task.EventLog{StreamID: "stream", Generation: 1, LastSource: 1, LastSequence: 1, Events: []task.ExecutionEvent{event}},
