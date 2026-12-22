@@ -180,7 +180,7 @@ const words = new Set(
   consent cursor download edit effect estimate frame invocation launch lifetime
   mapping memory milestone parser plist proxy queue quit reader select usage
   verify websocket boundary derive evidence materialize readiness rollback xml
-  metadata preserved system closed interrupted fresh shell terminated capture
+  metadata preserved system closed interrupted fresh shell terminated capability capture
   config predecessor record revoke sweep approve describe marker renewal resume
   settled withdraw authorization capacity continuity discover freeze guest
   ingress inventory outcome prepared ready repository run status acknowledge
@@ -343,6 +343,8 @@ function nameReports(file, zone, tokens, report) {
     );
 }
 
+const portKinds = new Set(["repo", "store", "peer", "client", "capability"]);
+
 function dependencyReports(from, to, specifier, file, report) {
   if (from.layer === "app" && from.capability && to.service)
     report("GO_CAPABILITY_DIRECTION", file, specifier);
@@ -468,9 +470,15 @@ function classify(directory) {
       parts[2],
     )
   ) {
+    // ADR-0004: ports/<kind> is the admitted port package; the flat app/port
+    // stays admitted until each module has moved.
+    const kind =
+      parts[2] === "app" && parts[3] === "ports" ? parts[4] : undefined;
+    const portKind = parts.length === 5 && portKinds.has(kind);
     if (
       parts[2] === "app" &&
-      !["services", "capabilities", "port"].includes(parts[3])
+      !["services", "capabilities", "port"].includes(parts[3]) &&
+      !portKind
     )
       return { kind: "unclassified" };
     return {
@@ -479,6 +487,7 @@ function classify(directory) {
       layer: parts[2],
       peer: parts[3] === "peer",
       service: parts[2] === "app" && parts[3] === "services",
+      port: portKind ? kind : undefined,
       capability: parts[2] === "app" && parts[3] === "capabilities",
     };
   }
