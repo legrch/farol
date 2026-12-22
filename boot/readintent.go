@@ -69,6 +69,9 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 		out := chatWireHandle(*c.promoted)
 		return &out, nil
 	}
+	if c.withdrawn {
+		return nil, readAccountRefusal("read_intent_withdrawn")
+	}
 	if c.account == nil || c.accountRevoked {
 		return nil, errors.New("read_intent_account_not_approved")
 	}

@@ -189,6 +189,34 @@ func TestReadIntentExplicitWithdrawalClosesCapturedAdmission(t *testing.T) {
 	}
 }
 
+// A late promotion of a withdrawn preview is a known local refusal: it claims
+// nothing, reaches no owner and leaves the root usable.
+func TestReadIntentLatePromotionPreservesKnownWithdrawal(t *testing.T) {
+	f, computer, a := readIntentFixture(t)
+	ctx := context.Background()
+	command := wire.ChatReadIntentWithdraw{Admission: a}
+	first, err := computer.withdrawRead(ctx, "original-discard", command)
+	if err != nil || first == nil {
+		t.Fatal("withdraw", first, err)
+	}
+	claims, entries := computer.claims().Len(), len(f.journal.entries)
+	handle, promoteErr := computer.promoteRead(ctx, "late-send", readIntentPromotion(a))
+	if handle != nil || promoteErr == nil || computer.claims().Len() != claims || len(f.journal.entries) != entries || f.physical.sends != 0 {
+		t.Fatal("late promotion had an effect", handle, promoteErr, computer.claims().Len()-claims, len(f.journal.entries)-entries, f.physical.sends)
+	}
+	outcome, err := readAccountOutcome("ChatHandle", handle, promoteErr)
+	if err != nil || outcome == nil || outcome.Status != "refused" || outcome.Code != "read_intent_withdrawn" {
+		t.Fatal("late promotion is not a known refusal", outcome, err)
+	}
+	replay, err := computer.withdrawRead(ctx, "observe-discard", command)
+	if err != nil || replay == nil || *replay != *first {
+		t.Fatal("late promotion lost the known withdrawal", replay, err)
+	}
+	if err := computer.claim("unrelated-operation"); err != nil {
+		t.Fatal("late promotion closed the root", err)
+	}
+}
+
 // Withdrawal needs no reserved slot: with 10,000 settled claims present the
 // real read-intent withdrawal, a repeated one and a Deactivate all work.
 func TestReadIntentWithdrawalWorksWithManySettledClaims(t *testing.T) {
