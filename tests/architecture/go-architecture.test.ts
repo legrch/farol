@@ -2537,18 +2537,29 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ).toEqual([]);
   });
 
-  it("GO_PORT_IMPORT rejects a kind importing a kind and allows the flat port", () => {
+  it("GO_PORT_IMPORT allows a lower kind and the flat port only", () => {
     const target = "modules/chat/app/ports/client";
     const files = (directory: string, imported: string) => ({
       [`${directory}/journal.go`]: `package repo\nimport _ "${prefix}${imported}"\n// import _ "${prefix}${target}"\n`,
       [`${imported}/clock.go`]: "package client\n",
     });
-    expect(details(files(repo, target), "GO_PORT_IMPORT")).toEqual([
-      prefix + target,
-    ]);
+    const kinds = "modules/chat/app/ports";
+    for (const [from, to] of [
+      [repo, target],
+      [repo, `${kinds}/store`],
+      [`${kinds}/store`, target],
+      [`${kinds}/peer`, target],
+      [target, `${kinds}/peer`],
+      [target, `${kinds}/capability`],
+      [`${kinds}/capability`, "modules/task/app/ports/repo"],
+    ] as [string, string][])
+      expect(details(files(from, to), "GO_PORT_IMPORT")).toEqual([prefix + to]);
     for (const [from, to] of [
       [repo, flat],
       [repo, turn],
+      [`${kinds}/store`, repo],
+      [target, repo],
+      [`${kinds}/capability`, target],
       [flat, target],
       ["modules/chat/infra/repos/turn", target],
     ] as [string, string][])
