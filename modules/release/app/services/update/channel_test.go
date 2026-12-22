@@ -96,7 +96,7 @@ func TestWhatLosingTheChannelAnswers(t *testing.T) {
 		{rules.Retain, rules.Ports{}, func(o *outcome) {
 			download(o)
 			o.f.reply(rules.Transfer, rules.Staged{Package: staged})
-		}, interrupted, "failed UPDATE_STAGING_OUTCOME_UNKNOWN recovery"},
+		}, interrupted + " recovery", "failed UPDATE_STAGING_OUTCOME_UNKNOWN recovery"},
 		{rules.SkipBuild, rules.Ports{}, func(o *outcome) {
 			offered(o)
 			o.command = o.f.call(func(ctx context.Context) error {
@@ -228,7 +228,8 @@ func TestLosingTheChannelAtEveryPoint(t *testing.T) {
 		}, []step{
 			{rules.Publish, rules.Done{}, stopped, "available"},
 			{rules.Transfer, rules.Staged{Package: staged}, stopped, staging},
-			{rules.Retain, rules.Done{}, stopped, staging},
+			// Staging succeeded, so its leftovers need recovery.
+			{rules.Retain, rules.Done{}, stopped + " recovery", staging},
 			// The retention is confirmed; only its publication can be lost.
 			{rules.Publish, rules.Done{}, "ready", staging},
 		}, "ready"},
@@ -367,6 +368,65 @@ func TestLosingTheChannelDuringAReplacement(t *testing.T) {
 			p.succeeds()
 			if got := summary(f.status().View); got != tc.want {
 				t.Fatalf("got  %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A queued retention means staging left an intent and files that nothing else
+// cleans up. Nothing may start over them, and the rollback kept from earlier is
+// not offered before they are reconciled.
+func TestAQueuedRetentionLeavesRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		ports rules.Ports
+		reach func(*fixture) *pending
+	}{
+		{"download", rules.Ports{}, func(f *fixture) *pending {
+			check := f.call(f.check)
+			f.reply(rules.Publish, rules.Done{})
+			f.reply(rules.Discover, found)
+			f.drain()
+			check.succeeds()
+			p := f.call(f.download)
+			f.reply(rules.Publish, rules.Done{})
+			f.reply(rules.Transfer, rules.Staged{Package: staged})
+			return p
+		}},
+		{"local import", rules.Ports{PrepareLocal: true}, func(f *fixture) *pending {
+			p := f.call(func(ctx context.Context) error {
+				_, err := f.service.PrepareLocal(ctx, PrepareLocalCommand{})
+				return err
+			})
+			f.reply(rules.Publish, rules.Done{})
+			f.reply(rules.Import, rules.Staged{Package: staged})
+			return p
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t, tc.ports)
+			f.started(rules.Restored{RollbackVersion: "1.0.0"})
+			if f.status().View.RollbackVersion != "1.0.0" {
+				t.Fatal("no rollback to keep")
+			}
+			p := tc.reach(f)
+			f.lose()
+			p.succeeds()
+			view := f.status().View
+			if got := summary(view); got != "failed UPDATE_INTERRUPTED recovery" || view.RollbackVersion != "" {
+				t.Fatalf("view %q, rollback %q", got, view.RollbackVersion)
+			}
+			for _, command := range []rules.Command{
+				{Kind: rules.Initialize}, {Kind: rules.Check, Manual: true}, {Kind: rules.ManualCheck},
+				{Kind: rules.ScheduledCheck}, {Kind: rules.Download}, {Kind: rules.Skip}, {Kind: rules.Later},
+				{Kind: rules.Restart}, {Kind: rules.ConfirmRestart, Version: "2.0.0"},
+				{Kind: rules.Restore, Action: rules.Recover}, {Kind: rules.Restore, Action: rules.Rollback},
+				{Kind: rules.PrepareLocal}, {Kind: rules.PrepareLocal, Replacing: true, BuildID: build},
+			} {
+				command.Call = 1_000
+				if _, out := rules.Reduce(f.service.state, rules.Clock{Milliseconds: 1 << 40, Read: true}, command); len(out.Effects) != 0 {
+					t.Errorf("%s started %v", command.Kind, kinds(out.Effects))
+				}
 			}
 		})
 	}

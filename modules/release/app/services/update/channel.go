@@ -59,7 +59,8 @@ const (
 )
 
 // unsent is the answer of the rules that says an effect of this kind did not
-// happen. A publication has no refusal: answering it as done keeps a confirmed
+// happen, with recovery where an earlier effect of its chain left something for
+// it to finish. A publication has no refusal: answering it as done keeps a confirmed
 // result, where a lost one would turn it into an unknown outcome.
 func unsent(kind rules.EffectKind) rules.Answer {
 	refused := rules.Refused{Code: interrupted, Recovery: rules.NotRequired}
@@ -69,6 +70,10 @@ func unsent(kind rules.EffectKind) rules.Answer {
 	case rules.RecoverRetained:
 		// Nothing was observed, so whatever is retained still needs recovery.
 		return rules.Refused{Code: recoveryUnavailable, Recovery: rules.Required}
+	case rules.Retain:
+		// Staging already left its intent and files, and only retention cleans
+		// them up.
+		refused.Recovery = rules.Required
 	case rules.Import:
 		refused.Code = importUnavailable
 	case rules.Apply, rules.RestorePrevious:
