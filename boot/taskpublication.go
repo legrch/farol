@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/task/app/port"
+	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
@@ -55,14 +56,26 @@ func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, s
 			return err
 		}
 		a = *t.codex
-		if t.read != nil {
-			copy := *t.read
-			read = &copy
-		}
+		read = taskpublication.Copy(t.read)
 		return nil
 	})
 	if err != nil {
 		return codexclient.AuthoritySnapshot{}, nil, err
 	}
 	return a.WithRoute(hostID, scratch), read, nil
+}
+
+// currentCodexReadAuthority returns only the exact pair in the same guarded
+// publication as the snapshot. This metadata does not prove native/provider
+// membership or authority and activates no external read route.
+func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, controlct.Reference, error) {
+	a, read, err := s.currentCodexPublication(ctx, hostID, scratch)
+	if err != nil {
+		return codexclient.AuthoritySnapshot{}, controlct.Reference{}, err
+	}
+	ref, err := taskpublication.Reference(read)
+	if err != nil {
+		return codexclient.AuthoritySnapshot{}, controlct.Reference{}, err
+	}
+	return a, ref, nil
 }

@@ -26,7 +26,9 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	"github.com/legrch/farol/modules/task/app/port"
+	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/modules/task/infra/scratch"
@@ -139,6 +141,26 @@ func (d *taskScratchDouble) Empty(int) error {
 	return nil
 }
 
+type NativeCodexReadSelection = delegation.ReadLaunch
+
+// codexReadProfiles is the composed selected-read source with its opening
+// scripted and the lifetime it opened observed.
+type codexReadProfiles struct {
+	*profilesvc.Reads
+	open    func() (*TaskProfile, error)
+	profile *TaskProfile
+}
+
+func newCodexReadProfiles(input PublishedCodexReadSource, open func() (*TaskProfile, error)) *codexReadProfiles {
+	p := &codexReadProfiles{open: open}
+	p.Reads = newTaskReads(input.Current, input.read(), func() (*TaskProfile, error) {
+		opened, err := p.open()
+		p.profile = opened
+		return opened, err
+	})
+	return p
+}
+
 // Observes the context the service opens its source under.
 type nativeReadOpening struct {
 	*codexReadProfiles
@@ -186,10 +208,10 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 	f.source.publication.f.task.pipe.selection.ScratchRoot = "/app/tmp/" + f.dirs.childName
 	f.scratch = scratch.NewWith("/app/tmp", f.dirs)
 	f.directory = &nativeReadDirectory{SelectedDirectory: scratch.Selected{Resource: f.scratch}, released: make(chan struct{})}
-	f.profiles = &codexReadProfiles{source: input, open: func() (*TaskProfile, error) {
+	f.profiles = newCodexReadProfiles(input, func() (*TaskProfile, error) {
 		f.opens.Add(1)
 		return f.source.publication.f.profile, nil
-	}}
+	})
 	f.opening = &nativeReadOpening{codexReadProfiles: f.profiles}
 	f.run = &NativeRuntime{codexRead: newCodexRead(context.Background(), f.directory, f.opening)}
 	t.Cleanup(func() { _ = f.close() })
@@ -237,7 +259,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 		{HostID: "other", TrustedTemp: "/app/tmp"}, {HostID: "codex", TrustedTemp: "relative"},
 		{HostID: "codex", TrustedTemp: "/app/../tmp"}, {HostID: "codex", TrustedTemp: "/"},
 	} {
-		if in.valid() {
+		if in.Valid() {
 			t.Fatal("crossed launcher selection accepted", in)
 		}
 		// This validation runs before ANY native runtime construction.
@@ -245,7 +267,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 			t.Fatal("invalid selection reached native startup")
 		}
 	}
-	if !(NativeCodexReadSelection{HostID: "codex", TrustedTemp: "/app/tmp"}).valid() {
+	if !(NativeCodexReadSelection{HostID: "codex", TrustedTemp: "/app/tmp"}).Valid() {
 		t.Fatal("explicit codex slot rejected")
 	}
 	r := &NativeRuntime{}
@@ -814,7 +836,11 @@ func TestNativeCodexReadScratchOpeningFailureIsStickyUnknown(t *testing.T) {
 // lifetime already owns refutes it even while the read slot is unclaimed.
 func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	profiles := &codexReadProfiles{profile: p.f.profile, source: PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, Verifier: &taskReadVerifier{pipe: p.f.task.pipe}, Now: time.Now}}
+	profiles := newCodexReadProfiles(PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, Verifier: &taskReadVerifier{pipe: p.f.task.pipe}, Now: time.Now},
+		func() (*TaskProfile, error) { return p.f.profile, nil })
+	if _, err := profiles.OpenSelected(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	refused := func() port.SelectedSelection {
 		t.Helper()
 		out, err := profiles.Select(context.Background(), port.SelectedScratch{Path: p.input.ScratchRoot, Device: 7, Inode: 4})
@@ -829,5 +855,20 @@ func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
 	p.f.selectTurn(t, 1)
 	if refused().Unattempted {
 		t.Fatal("refusal over an owned client claimed nothing was attempted")
+	}
+}
+
+// A withdrawn runtime refuses before its retained read is asked, so nothing is
+// opened for it even while the read service itself is still open.
+func TestNativeCodexReadWithdrawnRuntimeRefusesBeforeItsRead(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	f.run.closed.Store(true)
+	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
+	var absent *NativeRuntime
+	out, err = absent.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
+	if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {
+		t.Fatal("withdrawn runtime reached its read")
 	}
 }

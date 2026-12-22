@@ -4,9 +4,10 @@ import (
 	"context"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/task/app/port"
 	reservationct "github.com/legrch/farol/modules/task/contracts/reservation"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
 
 // taskProcessReservation maps immutable correlation between Computer's port and
@@ -16,10 +17,10 @@ type taskProcessReservation processpeer.Reservation
 
 var _ processsvc.Reservation = (*taskProcessReservation)(nil)
 
-func newTaskProcessReservation(route *taskrepo.Route) (*taskProcessReservation, error) {
+func newTaskProcessReservation(route port.SelectedReservation) (*taskProcessReservation, error) {
 	selected, err := processpeer.NewReservation(route)
 	if err != nil {
-		return nil, taskRuntimeUnavailable("TASK_RUNTIME_RESERVATION_UNAVAILABLE")
+		return nil, delegation.Refuse("TASK_RUNTIME_RESERVATION_UNAVAILABLE")
 	}
 	return (*taskProcessReservation)(selected), nil
 }
@@ -31,7 +32,7 @@ func (r *taskProcessReservation) Reserve(ctx context.Context, in processsvc.Inte
 		Seal:    reservationct.Seal{Digest: s.Digest, WorkspaceID: s.WorkspaceID, Root: s.Root, Cwd: s.Cwd, RootIdentity: reservationct.RootIdentity{Device: s.RootIdentity.Device, Inode: s.RootIdentity.Inode}, Write: s.Write},
 	}, in.Deadline)
 	if err != nil {
-		return nil, taskRuntimeUnavailable("TASK_RUNTIME_RESERVATION_UNKNOWN")
+		return nil, delegation.Refuse("TASK_RUNTIME_RESERVATION_UNKNOWN")
 	}
 	published := map[reservationct.Status]processsvc.ReservationStatus{reservationct.Reserved: processsvc.Reserved, reservationct.Existing: processsvc.Existing}
 	// The receipt returns the caller's own intent, monotonic deadline included.

@@ -18,6 +18,7 @@ func TestSelectRefusesInOrderBeforeAnyOwnerOrClient(t *testing.T) {
 	}{
 		{"scope", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Scope.TaskEpoch = 0 }},
 		{"selection", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Selection = nil }},
+		{"typed-nil selection", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Selection = (*fixtureSelection)(nil) }},
 		{"binding", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Selection = fixtureSelection{} }},
 		{"provider", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) {
 			b := fixtureBinding()

@@ -30,17 +30,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/codexreadlaunch.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/computerconnector.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/nativecodexread.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -75,42 +65,12 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/taskcurrentsource.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskprofile.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskpublication.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadpublication.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadsource.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskreservation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskruntime.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskselector.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -130,18 +90,6 @@
       "file": "boot/computerconnector.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativecodexread.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativecodexread.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -171,7 +119,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/profile.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 4
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -193,51 +141,15 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskprofile.go",
-      "detail": "conditions other than err != nil",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskprofile.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/taskpublication.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskpublication.go",
       "detail": "for statements",
       "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskruntime.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskruntime.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskruntime.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskselector.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_TEST",
@@ -1041,18 +953,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/codexreadlaunch.go",
-      "detail": "File name outside the admitted vocabulary: codexreadlaunch"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/computerconnector.go",
       "detail": "File name outside the admitted vocabulary: computerconnector"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/nativecodexread.go",
-      "detail": "File name outside the admitted vocabulary: nativecodexread"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1081,43 +983,13 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/taskcurrentsource.go",
-      "detail": "File name outside the admitted vocabulary: taskcurrentsource"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskprofile.go",
-      "detail": "File name outside the admitted vocabulary: taskprofile"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/taskpublication.go",
       "detail": "File name outside the admitted vocabulary: taskpublication"
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/taskreadpublication.go",
-      "detail": "File name outside the admitted vocabulary: taskreadpublication"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadsource.go",
-      "detail": "File name outside the admitted vocabulary: taskreadsource"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/taskreservation.go",
       "detail": "File name outside the admitted vocabulary: taskreservation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskruntime.go",
-      "detail": "File name outside the admitted vocabulary: taskruntime"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskselector.go",
-      "detail": "File name outside the admitted vocabulary: taskselector"
     },
     {
       "code": "GO_FILE_WORD",

@@ -19,12 +19,31 @@ import (
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/admission"
 	"github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
+	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/modules/task/infra/intent"
 
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
 
 var taskRuntimeTestCtx = context.Background()
+
+// The names the composition tests read the Task-owned inputs and results by.
+type (
+	TaskRuntimeInputs  = delegation.Inputs
+	ClaudeTaskInputs   = claudeclient.Deferred
+	TaskRuntime        = delegation.Runtime
+	TaskRuntimeFailure = delegation.Failure
+)
+
+func claudeOf(in TaskRuntimeInputs) *ClaudeTaskInputs { return in.Claude.(*ClaudeTaskInputs) }
+
+// taskRuntime composes over a labelled CPU provider double, where NewTaskRuntime
+// would select the concrete one.
+func taskRuntime(in TaskRuntimeInputs, provider port.Provider) (*TaskRuntime, error) {
+	return delegation.Compose(delegation.Composition{Route: in.Route, Binding: in.Binding, Authority: in.Authority, Delivery: in.Delivery, Provider: provider, Fingerprint: intent.Fingerprint, Progress: progress.NewProgress})
+}
 
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type taskRuntimeTestMemory struct {
@@ -590,10 +609,10 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 	runtimeFailure(t, err, "TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE")
 	// A present but unqualified public contract cannot replace a real native
 	// ClaudeHost. No process method is invoked on this deliberately empty value.
-	in.Claude.Computer = new(computerprocess.Contract)
+	claudeOf(in).Computer = new(computerprocess.Contract)
 	_, err = NewTaskRuntime(in)
 	runtimeFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
-	in.Claude.Selection.Scope.TaskEpoch++
+	claudeOf(in).Selection.Scope.TaskEpoch++
 	_, err = NewTaskRuntime(in)
 	runtimeFailure(t, err, "TASK_RUNTIME_IDENTITY_MISMATCH")
 	if f.provider.effects != 0 || f.provider.reads != 0 || f.taskRuntimeTestAuthority.resolves != 0 {
@@ -627,7 +646,7 @@ func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
 		{func(q *ClaudeTaskInputs) { q.OperationID = "" }, "TASK_RUNTIME_INPUT_INVALID"},
 		{func(q *ClaudeTaskInputs) {}, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
 	} {
-		edited, selected := in, *in.Claude
+		edited, selected := in, *claudeOf(in)
 		c.edit(&selected)
 		edited.Claude = &selected
 		r, err := NewTaskRuntime(edited)
@@ -655,4 +674,16 @@ func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
 	}
 	_, err = f.facade.DeliverExact(taskRuntimeTestCtx, control.DeliverExactRequest{OperationID: "deliver-1", TaskID: "task", ExpectedDispatchID: "create-1", ExpectedReference: created.Receipt.Reference})
 	taskRuntimeTestRequireFailure(t, err, "TASK_UNAVAILABLE")
+}
+
+// The provider switch never picks an executor for a binding it does not know.
+func TestTaskRuntimeUnknownProviderNeverSelectsAnExecutor(t *testing.T) {
+	f := taskRuntimeTestNewFixture(t, task.Codex)
+	binding := f.taskRuntimeTestAuthority.binding
+	binding.Provider = "other"
+	r, err := NewTaskRuntime(TaskRuntimeInputs{Route: f.route, Binding: binding, Authority: f.taskRuntimeTestAuthority, Claude: &ClaudeTaskInputs{}})
+	if r != nil {
+		t.Fatal("unknown provider composed a runtime")
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
 }

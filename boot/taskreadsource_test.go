@@ -49,6 +49,31 @@ type taskReadSourceFixture struct {
 	chatEntries  int
 }
 
+// PublishedCodexReadSource is one publication and the trusted values a read
+// over it is selected with.
+type PublishedCodexReadSource struct {
+	Current             *ComputerIngress
+	HostID, ScratchRoot string
+	// The identity the scratch owner qualified for ScratchRoot.
+	ScratchDevice, ScratchInode uint64
+	Verifier                    codexclient.SelectionVerifier
+	Now                         func() time.Time
+}
+
+func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
+	return codexclient.ProfileRead{HostID: s.HostID, ScratchRoot: s.ScratchRoot, ScratchDevice: s.ScratchDevice, ScratchInode: s.ScratchInode, Verifier: s.Verifier, Now: s.Now}
+}
+
+// SelectPublishedCodexRead claims the lifetime's one read over the publication,
+// with the claim composition makes for the selected read.
+func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (selectedthread.Reader, error) {
+	claimed, err := p.service().Claim(ctx, p.claimRead(input.Current, input.read()))
+	if err != nil {
+		return nil, err
+	}
+	return claimed.Reader.(selectedthread.Reader), nil
+}
+
 func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	t.Helper()
 	p := newTaskPublicationFixture(t)
@@ -649,4 +674,31 @@ func TestTaskReadSourceProfileCloseRetainsLateOriginalLaunchUncertainty(t *testi
 		t.Fatal("profile lost or repeated its original cleanup", err, b.process.closes.Load(), b.process.waits.Load())
 	}
 	f.noAdmission(t)
+}
+
+// A publication of another backend or owner is never claimed, and the refusal
+// leaves the lifetime's one read free.
+func TestTaskReadRefusesAPublicationOfAnotherBackendOrOwner(t *testing.T) {
+	f := newTaskReadSourceFixture(t)
+	input := f.input
+	current := input.Current
+	profile := f.publication.f.profile
+	if !profile.claimRead(current, input.read()).Published {
+		t.Fatal("own publication refused")
+	}
+	other := current.peer
+	other.BackendGeneration += "-restarted"
+	for name, crossed := range map[string]*ComputerIngress{
+		"owner": {peer: current.peer, ownerID: current.ownerID + "-other"},
+		"peer":  {peer: other, ownerID: current.ownerID},
+	} {
+		input.Current = crossed
+		if reader, err := profile.SelectPublishedCodexRead(context.Background(), input); reader != nil || err != task.ErrIdentity {
+			t.Fatal("crossed publication claimed", name, err)
+		}
+	}
+	input.Current = current
+	if reader, err := profile.SelectPublishedCodexRead(context.Background(), input); err != nil || reader == nil {
+		t.Fatal("refusal consumed the read", err)
+	}
 }
