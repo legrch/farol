@@ -19,18 +19,18 @@ import (
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	reservationpeer "github.com/legrch/farol/modules/computer/infra/peer/reservation"
 	"github.com/legrch/farol/modules/task/app/port"
-	settingsapp "github.com/legrch/farol/modules/task/app/services/currentsettings"
-	sourceapp "github.com/legrch/farol/modules/task/app/services/currentsource"
-	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
+	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/app/services/selection"
+	settingsapp "github.com/legrch/farol/modules/task/app/services/settings"
+	sourceapp "github.com/legrch/farol/modules/task/app/services/source"
 	"github.com/legrch/farol/modules/task/app/services/workflow"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	settingsct "github.com/legrch/farol/modules/task/contracts/currentsettings"
-	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
-	modelct "github.com/legrch/farol/modules/task/contracts/modelpolicy"
+	modelct "github.com/legrch/farol/modules/task/contracts/policy"
 	reservationct "github.com/legrch/farol/modules/task/contracts/reservation"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	settingsct "github.com/legrch/farol/modules/task/contracts/settings"
+	sourcect "github.com/legrch/farol/modules/task/contracts/source"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/desktop/model"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
@@ -39,14 +39,14 @@ import (
 	claude "github.com/legrch/farol/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
-	settingsnative "github.com/legrch/farol/modules/task/infra/currentsettings"
 	"github.com/legrch/farol/modules/task/infra/intent"
-	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
 	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
+	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/modules/task/infra/scratch"
+	settingsnative "github.com/legrch/farol/modules/task/infra/settings"
 	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
@@ -72,7 +72,7 @@ func newTaskCurrentSource() *sourcect.Contract {
 }
 
 // selectedRead is the launcher's read of one host over a published reader.
-func selectedRead(hostID string, reader selectedthread.Reader) *delegation.HostRead {
+func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
 	return &delegation.HostRead{HostID: hostID, Reader: codexclient.SelectedPort(reader)}
 }
 
@@ -305,7 +305,7 @@ func newTaskReads(current *ComputerIngress, read codexclient.ProfileRead, open f
 func (r *NativeRuntime) composeCodexRead(lifetime context.Context, selected *delegation.ReadLaunch) {
 	selected.Compose(func(read delegation.ReadLaunch) {
 		r.selectNativeCodexRead(lifetime, read)
-		r.ingress.codexRead = selectedRead(read.HostID, selectedthread.ReaderFunc(r.ReadSelectedCodex))
+		r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
 	})
 }
 
@@ -326,7 +326,7 @@ func newCodexRead(ctx context.Context, directory port.SelectedDirectory, profile
 // original TaskProfile reader, which rechecks exact current authority around IO.
 // Only the explicitly selected, admitted connector registers the read method.
 // The ordinary host-pipe registry and real launcher do not activate this source.
-func (r *NativeRuntime) ReadSelectedCodex(ctx context.Context, request selectedthread.Request) (*selectedthread.Response, error) {
+func (r *NativeRuntime) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
 	return delegation.Current(r, func(r *NativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead }).Read(ctx, request)
 }
 

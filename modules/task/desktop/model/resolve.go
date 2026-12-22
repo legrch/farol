@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	contract "github.com/legrch/farol/modules/task/contracts/modelpolicy"
+	contract "github.com/legrch/farol/modules/task/contracts/policy"
 	"github.com/legrch/farol/transport/desktop"
 )
 

@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -159,7 +159,7 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 		t.Fatal(got.selected)
 	} else if err := got.recheck(ctx, own); err != task.ErrState || granted != 1 {
 		t.Fatal(err, granted)
-	} else if err := got.recheck(ctx, selectedthread.Selection{}); err != task.ErrIdentity || granted != 1 {
+	} else if err := got.recheck(ctx, thread.Selection{}); err != task.ErrIdentity || granted != 1 {
 		t.Fatal("foreign selection reached the grant", err)
 	}
 	if reader, err := sealed.Reader(nil, func(context.Context, task.Binding) error { return nil }); reader != nil || err == nil {

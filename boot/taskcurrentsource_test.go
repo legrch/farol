@@ -16,11 +16,11 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskport "github.com/legrch/farol/modules/task/app/port"
-	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
-	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
+	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
+	sourcect "github.com/legrch/farol/modules/task/contracts/source"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
-	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
+	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 )
 
 const sourceFixtureNow = int64(1791108000000)

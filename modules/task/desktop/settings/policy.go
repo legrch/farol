@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
+	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 )
 
 // Independent owning-app values are mapped through the consumer-owned port.

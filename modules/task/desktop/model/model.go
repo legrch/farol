@@ -4,7 +4,7 @@
 package model
 
 import (
-	contract "github.com/legrch/farol/modules/task/contracts/modelpolicy"
+	contract "github.com/legrch/farol/modules/task/contracts/policy"
 	"github.com/legrch/farol/transport/desktop"
 )
 
