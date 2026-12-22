@@ -26,6 +26,9 @@ type Service struct {
 	running map[rules.CommandKind]uint64
 	// outbox holds the effects not handed out yet, in reduction order.
 	outbox []rules.Effect
+	// observed is the transfer whose observation the newest publication shows,
+	// zero when another input published since.
+	observed uint64
 	// issued holds every effect still waiting for its answer.
 	issued map[uint64]issued
 	// ready wakes the consumer.
@@ -88,9 +91,16 @@ func (s *Service) reduce(now rules.Clock, input rules.Input) rules.Rejection {
 			delete(s.issued, value.Effect)
 		}
 	}
+	report, _ := input.(rules.Report)
 	for _, effect := range out.Effects {
 		if effect.ID != 0 {
 			s.issued[effect.ID] = issued{kind: effect.Kind}
+		}
+		if effect.Kind == rules.Publish {
+			if s.coalesce(effect, report.Effect) {
+				continue
+			}
+			s.observed = report.Effect
 		}
 		s.outbox = append(s.outbox, effect)
 	}
@@ -106,6 +116,24 @@ func (s *Service) reduce(now rules.Clock, input rules.Input) rules.Rejection {
 	}
 	wake(s.ready)
 	return rules.Applied
+}
+
+// coalesce puts a newer observation of a transfer in the place of the queued
+// one, while that is still the newest publication: only the newest value matters
+// to a consumer that lags, and no other effect moves or merges. transfer is zero
+// for a publication that is no observation. It reports whether it did.
+func (s *Service) coalesce(publication rules.Effect, transfer uint64) bool {
+	if transfer == 0 || transfer != s.observed {
+		return false
+	}
+	for index := len(s.outbox) - 1; index >= 0; index-- {
+		if s.outbox[index].Kind == rules.Publish {
+			s.outbox[index] = publication
+			return true
+		}
+	}
+	// It was taken, and with it every publication before it.
+	return false
 }
 
 // wake signals without waiting; a pending signal already says to look again.

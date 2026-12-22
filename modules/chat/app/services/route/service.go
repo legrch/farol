@@ -1,15 +1,17 @@
 // Package route is the one owner of the Route B turns of this process. It holds
 // one turn.Route behind one gate: a transition is taken and published under the
 // gate, every port is called outside it, and after a call only the answer of the
-// next transition is believed. Nothing calls it yet: the TypeScript provider and
-// runtime still decide every Route B turn.
+// next transition is believed. The desktop app does not call it yet: the
+// TypeScript provider and runtime still decide every Route B turn.
 //
 // It takes IDs, digests and facts only, never prompt, argument, output or answer
-// text. A refusal is a turn.Code, the one closed set of its errors.
+// text. A refusal is a turn.Code, the one closed set of its errors. One whose
+// cause may have left something stored also matches ErrUnproven.
 package route
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/peer"
@@ -17,6 +19,18 @@ import (
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
+
+// ErrUnproven marks a refusal that does not say that nothing was done: a record
+// or a task write is not proven either way. The turn is refused like any other.
+var ErrUnproven = errors.New("route_turn_unproven")
+
+// declined is the error of a refused turn.
+func declined(code turn.Code, unproven bool) error {
+	if unproven {
+		return errors.Join(code, ErrUnproven)
+	}
+	return code
+}
 
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
@@ -47,8 +61,12 @@ type Service struct {
 	// writes is the end of the latest task registry call of each thread that
 	// has one out or waiting.
 	writes map[string]chan struct{}
-	// running counts the armed alarms and the page attempts, quiet is closed
-	// when a closing Service has none left, and closed when Close is done.
+	// unsettled has the threads whose task may still be admitted by a write
+	// that outlasted its answer. They take no turn until it is compensated.
+	unsettled map[string]bool
+	// running counts the armed alarms, the page attempts and the late writes
+	// awaited, quiet is closed when a closing Service has none left, and closed
+	// when Close has told its endings.
 	running       int
 	quiet, closed chan struct{}
 }
@@ -102,7 +120,7 @@ func New(parts Dependencies) (*Service, error) {
 	}
 	life, end := context.WithCancel(context.Background())
 	return &Service{parts: parts, life: life, end: end, turns: map[turn.ID]*held{},
-		stops: map[turn.StopID]*asked{}, writes: map[string]chan struct{}{}}, nil
+		stops: map[turn.StopID]*asked{}, writes: map[string]chan struct{}{}, unsettled: map[string]bool{}}, nil
 }
 
 // at is the kept turn, if it has come to the stage wanted. The gate is held.

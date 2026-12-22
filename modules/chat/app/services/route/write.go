@@ -44,17 +44,22 @@ func (w *slot) leave() {
 	close(w.done)
 }
 
-// release removes the record of a turn that provably never reached the provider.
-// One that stays refuses the repeat of its turn.
-func (s *Service) release(ctx context.Context, key string) {
+// release removes the record of a turn that provably never reached the provider,
+// and says whether it is proven gone. One that stays refuses the repeat of its
+// turn.
+func (s *Service) release(ctx context.Context, key string) bool {
 	if s.parts.Records.Release(context.WithoutCancel(ctx), key) != repo.TurnReleased {
 		s.parts.Log.Println("route turn record was not released")
+		return false
 	}
+	return true
 }
 
 // settleTask writes a settled turn. A caller that gave up does not stop it.
-func (s *Service) settleTask(ctx context.Context, task peer.TaskTurn, result turn.Write) {
-	if s.parts.Tasks.Settle(context.WithoutCancel(ctx), task, result).Outcome != peer.TaskDone {
+func (s *Service) settleTask(ctx context.Context, task peer.TaskTurn, result turn.Write) peer.TaskOutcome {
+	outcome := s.parts.Tasks.Settle(context.WithoutCancel(ctx), task, result).Outcome
+	if outcome != peer.TaskDone {
 		s.parts.Log.Println("route task settlement was not written")
 	}
+	return outcome
 }

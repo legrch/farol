@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -47,7 +48,8 @@ func TestStartThatIsNotProvenEndsTheTurn(t *testing.T) {
 		w := newWorld(t)
 		w.tasks.answers["launch"] = test.given
 		got := w.begun("t", "a")
-		if _, err := w.service.Start(ctx, StartCommand{got.Turn}); !errors.Is(err, test.code) {
+		if _, err := w.service.Start(ctx, StartCommand{got.Turn}); !errors.Is(err, test.code) ||
+			errors.Is(err, ErrUnproven) != (test.given.Outcome != peer.TaskRefused) {
 			t.Fatal(test.given, err)
 		}
 		if !slices.Equal(w.tasks.seen(), []string{"begin t 1", "launch t 1", "settle t 1 idle"}) || w.tasks.wrote("t") != "idle" {
@@ -59,6 +61,23 @@ func TestStartThatIsNotProvenEndsTheTurn(t *testing.T) {
 		}
 		if permit := w.grant(running{id: got.Turn, epoch: 1}).Permit; permit != turn.DeniedEnded {
 			t.Fatal(test.given, permit)
+		}
+	}
+}
+
+// A refused launch is unproven when what ended the turn may not be as it says.
+func TestARefusedLaunchIsUnprovenWhenItsEndIs(t *testing.T) {
+	for name, fail := range map[string]func(*world){
+		"the settlement": func(w *world) { w.tasks.answers["settle"] = peer.TaskAnswer{Outcome: peer.TaskUnreadable} },
+		"no answer":      func(w *world) { w.tasks.answers["settle"] = peer.TaskAnswer{} },
+		"the record":     func(w *world) { w.records.release = repo.ReleaseUnknown },
+	} {
+		w := newWorld(t)
+		w.tasks.answers["launch"] = peer.TaskAnswer{Outcome: peer.TaskRefused}
+		got := w.begun("t", "a")
+		fail(w)
+		if _, err := w.service.Start(ctx, StartCommand{got.Turn}); !errors.Is(err, turn.TurnState) || !errors.Is(err, ErrUnproven) {
+			t.Fatal(name, err)
 		}
 	}
 }

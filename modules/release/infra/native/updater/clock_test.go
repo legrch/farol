@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -59,6 +60,41 @@ func TestSleepEndsWithTheContext(t *testing.T) {
 	if now := (Clock{}).Now(); now.IsZero() {
 		t.Fatal("zero wall time")
 	}
+}
+
+// The installed updater reads one wall time in milliseconds, and stopping one
+// of its timers returns at once and leaves nothing to fire.
+func TestUpdateClockAndTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start, ok := Clock{}.Milliseconds()
+		if !ok || start != time.Now().UnixMilli() {
+			t.Fatal(start, ok)
+		}
+		time.Sleep(1500 * time.Millisecond)
+		if now, ok := (Clock{}).Milliseconds(); !ok || now != start+1500 {
+			t.Fatal(now, ok)
+		}
+		fired, stop := Clock{}.Timer(time.Second)
+		if !stop() {
+			t.Fatal("a running timer was not stopped")
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		select {
+		case <-fired:
+			t.Fatal("a stopped timer fired")
+		default:
+		}
+		fired, stop = Clock{}.Timer(time.Second)
+		defer stop()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		select {
+		case <-fired:
+		default:
+			t.Fatal("the timer did not fire")
+		}
+	})
 }
 
 // Every gate is a fresh private one.

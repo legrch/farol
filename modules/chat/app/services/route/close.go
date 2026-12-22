@@ -19,7 +19,9 @@ type CloseCommand struct{}
 
 // CloseResult: Confirmed says that every ending has been told and no goroutine
 // of the Service is left. Without it something still waits for a port that has
-// not answered; the Service stays closed, and Close can be asked again.
+// not answered; the Service stays closed, and Close can be asked again. A call
+// that was still in the Service may leave one more goroutine, which the next
+// Close waits for.
 type CloseResult struct{ Confirmed bool }
 
 // Close drains, ends every open host side, ends the page attempts and disarms
@@ -51,31 +53,35 @@ func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, erro
 		// What is left waits for ports, which may take longer than this caller.
 		go s.shut(context.WithoutCancel(ctx), ended, closed)
 	}
-	select {
-	case <-closed:
-	case <-ctx.Done():
-		select {
-		case <-closed:
-		default:
-			return &CloseResult{}, nil
-		}
+	if !until(ctx, closed) {
+		return &CloseResult{}, nil
 	}
-	return &CloseResult{Confirmed: true}, nil
+	s.parts.Gate.Lock()
+	if s.running > 0 && s.quiet == nil {
+		s.quiet = make(chan struct{})
+	}
+	quiet := s.quiet
+	s.parts.Gate.Unlock()
+	return &CloseResult{Confirmed: quiet == nil || until(ctx, quiet)}, nil
 }
 
-// shut tells the endings and waits for what still runs.
+// until waits for done, or says that ctx ended first.
+func until(ctx context.Context, done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// shut tells the endings.
 func (s *Service) shut(ctx context.Context, ended []hostEnding, closed chan struct{}) {
 	s.tell(ctx, ended, true)
-
-	s.parts.Gate.Lock()
-	var quiet chan struct{}
-	if s.running > 0 {
-		quiet = make(chan struct{})
-		s.quiet = quiet
-	}
-	s.parts.Gate.Unlock()
-	if quiet != nil {
-		<-quiet
-	}
 	close(closed)
 }

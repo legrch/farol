@@ -162,6 +162,8 @@ type registry struct {
 	answers map[string]peer.TaskAnswer
 	// nameless: Begin answers without an admission.
 	nameless bool
+	// late is what a nameless Begin yields later.
+	late chan string
 	// busy and faults check that the calls of a thread come one at a time and
 	// in the order of their turns.
 	busy   map[string]bool
@@ -205,7 +207,11 @@ func (r *registry) Begin(_ context.Context, thread string, epoch uint64) peer.Ta
 	if r.nameless {
 		admission = ""
 	}
-	return peer.TaskBegun{Answer: answer, Admission: admission}
+	var late <-chan string
+	if r.late != nil {
+		late = r.late
+	}
+	return peer.TaskBegun{Answer: answer, Admission: admission, Late: late}
 }
 
 func (r *registry) named(t peer.TaskTurn) *task {
@@ -339,13 +345,13 @@ func (p *page) held() (arrived chan uint64, answer chan turn.Stop) {
 }
 
 type host struct {
-	w     *world
-	mu    sync.Mutex
-	ends  []turn.Ending
-	acked []turn.ID
-	// told and ack run for each ending and acknowledgement.
+	w    *world
+	mu   sync.Mutex
+	ends []turn.Ending
+	// changes counts the Changed calls.
+	changes int
+	// told runs for each ending.
 	told func(turn.Ending)
-	ack  func(turn.ID)
 }
 
 func (h *host) Ended(ending turn.Ending) {
@@ -359,15 +365,17 @@ func (h *host) Ended(ending turn.Ending) {
 	}
 }
 
-func (h *host) Acknowledge(_ context.Context, id turn.ID) {
-	h.w.probe("host.ack")
+func (h *host) Changed() {
+	h.w.probe("host.changed")
 	h.mu.Lock()
-	h.acked = append(h.acked, id)
-	ack := h.ack
-	h.mu.Unlock()
-	if ack != nil {
-		ack(id)
-	}
+	defer h.mu.Unlock()
+	h.changes++
+}
+
+func (h *host) changed() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.changes
 }
 
 func (h *host) endings() []turn.Ending {

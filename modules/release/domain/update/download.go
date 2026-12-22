@@ -13,6 +13,7 @@ type transfer struct {
 	verifying   bool
 	published   bool
 	publishedAt int64
+	shown       int64 // the bytes of the newest publication
 }
 
 func (t *turn) download(ticket ticket, next follow) {
@@ -61,10 +62,12 @@ func (t *turn) report(report Report) Rejection {
 			return Applied
 		}
 		accepted.bytes, accepted.total = progress.ReceivedBytes, progress.TotalBytes
-		if !t.now.Read || throttled(t.now.Milliseconds, *accepted) {
+		// The same counts again say nothing new, the final ones included.
+		repeated := accepted.published && accepted.bytes == accepted.shown
+		if !t.now.Read || repeated || throttled(t.now.Milliseconds, *accepted) {
 			return Applied
 		}
-		accepted.published, accepted.publishedAt = true, t.now.Milliseconds
+		accepted.published, accepted.publishedAt, accepted.shown = true, t.now.Milliseconds, accepted.bytes
 	case Verifying:
 		accepted.verifying = true
 		progress = Progress{Stage: Verifying}
@@ -83,7 +86,7 @@ func admissible(progress Progress, bytes, total int64) bool {
 		progress.ReceivedBytes >= bytes && (total == 0 || progress.TotalBytes == total)
 }
 
-// throttled rate limits intermediate ticks; the final byte count passes.
+// throttled rate limits intermediate ticks; the final byte count passes, once.
 func throttled(now int64, accepted transfer) bool {
 	return accepted.published && now >= accepted.publishedAt && now-accepted.publishedAt < publishMilliseconds &&
 		accepted.bytes != accepted.total

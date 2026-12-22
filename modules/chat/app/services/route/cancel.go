@@ -140,4 +140,6 @@ func (s *Service) finishCancel(ctx context.Context, ticket peer.TaskTicket, task
 	if s.parts.Tasks.FinishCancel(context.WithoutCancel(ctx), cancel).Outcome != peer.TaskDone {
 		s.parts.Log.Println("route task cancel was not written")
 	}
+	// Whoever asked may have had its answer before this write.
+	s.parts.Host.Changed()
 }
