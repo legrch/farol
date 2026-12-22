@@ -86,7 +86,7 @@ type ComputerIngress struct {
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *operationsvc.Service // claim set of this lifetime over mu
-	route               *connectordesktop.Route
+	route               *connectordesktop.Holder
 	taskCurrentSource   taskpublication.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
@@ -124,9 +124,11 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 	return s, nil
 }
 
-// bind gives the root its publication service and the contract over it.
+// bind gives the root its publication service, the contract over it and the
+// holder of its admitted route.
 func (s *ComputerIngress) bind(service *publication.Service) {
 	s.root, s.published = service, publicationct.New(service)
+	s.route = connectordesktop.NewHolder(&s.mu, publication.Borrow(service).Unknown)
 }
 
 // computerRoot builds the root's publication service over the root's lock
@@ -250,7 +252,7 @@ func (s *ComputerIngress) intentRoute(current computerpeer.CurrentTaskAdmission,
 	if err != nil {
 		return computercapability.IntentRoute{}, err
 	}
-	return computercapability.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route = route }}, nil
+	return computercapability.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route.Install(route) }}, nil
 }
 
 // relayRoute selects the native route of one Chat attachment.
@@ -264,12 +266,6 @@ func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, 
 
 func (s *ComputerIngress) intentDesktop() *intentdesktop.Adapter {
 	return intentdesktop.ForOwner(s.intents, connectordesktop.PublicationFromWire, intentCatalogue)
-}
-
-func (s *ComputerIngress) selectedRoute() (*connectordesktop.Route, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return connectordesktop.Usable(s.held(publication.HeldQuery{State: true}).Unknown, s.route)
 }
 
 // settingsMutations composes the Settings mutation owner of this root over a
@@ -344,7 +340,7 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
 	maps.Copy(methods, stop.ForOwner(s.stopOwner).Methods())
 	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
-	maps.Copy(methods, connectordesktop.Selected(s.peer, s.selectedRoute))
+	maps.Copy(methods, connectordesktop.Selected(s.peer, s.route.Selected))
 	maps.Copy(methods, s.intentDesktop().Methods())
 	return methods
 }

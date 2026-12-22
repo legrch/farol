@@ -379,13 +379,13 @@ func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
 	root := withClaims(&ComputerIngress{})
 	refused := func(step string) {
 		t.Helper()
-		if out, err := root.selectedRoute(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal(step, out, err)
 		}
 	}
 	refused("no route")
-	root.route = route
-	if out, err := root.selectedRoute(); out != route || err != nil {
+	root.route.Install(route)
+	if out, err := root.route.Selected(); out != route || err != nil {
 		t.Fatal(out, err)
 	}
 	root.poison()

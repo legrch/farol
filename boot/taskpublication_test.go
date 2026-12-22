@@ -554,7 +554,7 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	if out, err := p.ingress.Publish(ctx, "publish-poisoned", wire.ComputerAuthorityPublishRequest{Fence: "4", ExpectedStoreRevision: "3", SettingsRevision: "3", Approval: p.approval}); out != nil || err == nil || p.store.updates != 2 {
 		t.Fatal("poisoned publication wrote", out, err)
 	}
-	if route, err := p.ingress.selectedRoute(); route != nil || err == nil {
+	if route, err := p.ingress.route.Selected(); route != nil || err == nil {
 		t.Fatal("poisoned route selected")
 	}
 	if err := p.ingress.withRenewalCurrent(ctx, nil, func() error { return nil }); err == nil {
@@ -654,7 +654,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		func() error { _, err := root.Deactivate(ctx, "gate-deactivate"); return err },
 		func() error { _, _ = root.settingsAuthority(ctx, *receipt); return nil },
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
-		func() error { _, _ = root.selectedRoute(); return nil },
+		func() error { _, _ = root.route.Selected(); return nil },
 		func() error { _ = root.withRenewalCurrent(ctx, nil, func() error { return nil }); return nil },
 		func() error { return guard.WithConnectorCurrent(ctx, host, func(bool) error { return nil }) },
 		func() error { return root.claim("gate-claim") },
@@ -816,7 +816,7 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route := p.ingress.route
+	route := p.ingress.route.Installed()
 	withdrawals := 0
 	p.store.afterAdmit = func() {
 		withdrawals++
@@ -832,13 +832,13 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		t.Fatal("crossed admission", out, err, withdrawals, p.store.admits)
 	}
 	p.ingress.mu.Lock()
-	installed := p.ingress.route
+	installed := p.ingress.route.Installed()
 	p.ingress.mu.Unlock()
 	captured, found := p.ingress.reads().Lookup("admit-crossed")
 	if installed != route || !found || captured.Admitted() || captured.Routed() || captured.Activated() {
 		t.Fatal("crossed admission installed a route or a usable capture")
 	}
-	if selected, err := p.ingress.selectedRoute(); err == nil || selected != nil {
+	if selected, err := p.ingress.route.Selected(); err == nil || selected != nil {
 		t.Fatal("unknown root selected a route", selected)
 	}
 	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Active() || p.ingress.rootState().Exhausted() || p.ingress.rootState().Revision() != fence+1 {
