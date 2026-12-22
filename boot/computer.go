@@ -8,7 +8,6 @@ import (
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
@@ -205,14 +204,6 @@ func connectorProcessRefusal(code string) error {
 // processRetirement is the refusal a failed process drain leaves on the ledger.
 func processRetirement() error {
 	return &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
-}
-
-// The connector mutation name stays for the Chat relay; it is temporary
-// until P10.
-
-func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
-	return mutationct.ConnectorMutate(s.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call,
-		Request: mutationct.AppConnectorRequest(request)}))
 }
 
 func (s *computerConnector) mutationMethods(slot *connectorSlot) map[string]desktop.Method {
