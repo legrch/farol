@@ -24,7 +24,7 @@ func (j *Filesystem) ReserveNative(ctx context.Context, in task.NativeReservatio
 	}
 	op, found := image.Operations[in.OperationID]
 	if !found {
-		if j.fenced {
+		if j.fenced.Load() {
 			return nil, task.ErrUnknown
 		}
 		return nil, task.ErrNotFound

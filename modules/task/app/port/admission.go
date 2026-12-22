@@ -1,6 +1,10 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/task/domain/task"
+)
 
 // CurrentBinding projects an already admitted coding task and its exact current
 // turn from the trusted lifecycle owner. SessionID is the Farol authority session,
@@ -41,6 +45,11 @@ type CurrentTaskAdmission interface {
 type AdmissionJournal interface {
 	Journal
 	Invalidate(context.Context, Snapshot) error
+	// Fenced and Unreadable answer from memory, without waiting for a writer or
+	// doing IO, and never turn false again. Fenced means nothing more can be
+	// published; Unreadable means a read of the retained state has failed.
+	Fenced() bool
+	Unreadable() bool
 }
 
 // SelectedJournal is one immutable trusted route on the task's owning journal.
@@ -53,6 +62,12 @@ type SelectedJournal interface {
 	// Fence closes this route in memory synchronously, without IO, after an
 	// unknown effect or persistence result. It cannot reopen through reads.
 	Fence()
+	// Sendable is asked before a provider effect, after the parent wait. It reads
+	// memory only and waits for no lock. It refuses once another turn holds the
+	// route or the journal can no longer publish and, for every action but an
+	// admitted cancellation, once the route was fenced or admission withdrawn.
+	// Delivery to the parent does not ask it.
+	Sendable(task.Action) error
 	// Revoke invalidates before durable IO; callers perform any separate
 	// Computer update only after this method releases the owner gate.
 	Revoke(context.Context) error

@@ -231,7 +231,9 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// authority. Check immediately before Dispatch, including observed dispatch.
 	// A withdrawal after publication retains the pending intent as unknown;
 	// never settle it as rejection, issue another admission or call the provider.
-	if err := s.recheckParent(ctx, intent.Parent); err != nil {
+	// That read may also have waited while the journal broke or admission was
+	// withdrawn, so the owned route is asked last.
+	if s.recheckParent(ctx, intent.Parent) != nil || s.sendable(intent.Action) != nil {
 		_ = progress.Close(func() error { return nil })
 		return unknown, nil
 	}

@@ -177,16 +177,25 @@ type taskSelectorShiftJournal struct {
 	mode  string
 	armed bool
 	reads int
+	// damaged is sticky, as the real journal's flag for a failed read is.
+	damaged bool
 }
 
+func (j *taskSelectorShiftJournal) Fenced() bool     { return j.damaged || j.AdmissionJournal.Fenced() }
+func (j *taskSelectorShiftJournal) Unreadable() bool { return j.damaged }
+
 func (j *taskSelectorShiftJournal) Read(ctx context.Context, id string) (*port.Snapshot, error) {
+	if j.damaged {
+		return nil, task.ErrUnknown
+	}
 	out, err := j.AdmissionJournal.Read(ctx, id)
 	if !j.armed || out == nil {
 		return out, err
 	}
 	if j.reads++; j.reads == 2 {
 		if j.mode == "unreadable" {
-			return nil, task.ErrUnavailable
+			j.damaged = true
+			return nil, task.ErrUnknown
 		}
 		changed := *out
 		changed.Revision++
@@ -195,9 +204,8 @@ func (j *taskSelectorShiftJournal) Read(ctx context.Context, id string) (*port.S
 	return out, err
 }
 
-// taskSelectorShifted completes one task and fails its follow-up on the second
-// completed read, the one taken after parent selection.
-func taskSelectorShifted(t *testing.T, mode string) (*TaskSelector, *taskProfileTestFixture, *wire.TaskHandle) {
+// taskSelectorCompleted completes one task selected over the journal double.
+func taskSelectorCompleted(t *testing.T, mode string) (*TaskSelector, *taskProfileTestFixture, *wire.TaskHandle, *taskSelectorShiftJournal) {
 	t.Helper()
 	f := taskProfileTestSetup(t, false)
 	ctx := context.Background()
@@ -224,6 +232,15 @@ func taskSelectorShifted(t *testing.T, mode string) (*TaskSelector, *taskProfile
 	if _, err := g.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
+	return s, f, h, journal
+}
+
+// taskSelectorShifted completes one task and fails its follow-up on the second
+// completed read, the one taken after parent selection.
+func taskSelectorShifted(t *testing.T, mode string) (*TaskSelector, *taskProfileTestFixture, *wire.TaskHandle) {
+	t.Helper()
+	s, f, h, journal := taskSelectorCompleted(t, mode)
+	ctx, in := context.Background(), f.input
 	journal.armed = true
 	next, err := s.ContinueCodex(ctx, *h, "create", in.ChatHandle)
 	var failure *TaskRuntimeFailure
@@ -267,22 +284,36 @@ func TestTaskSelectorFollowupOverAChangedJournalMaySelectAgain(t *testing.T) {
 	}
 }
 
-// Pinned as it is: the failed journal read fenced the Task's owner, so the
-// original address can be selected again but its follow-up address is refused.
-func TestTaskSelectorFollowupOverAnUnreadableJournalSelectsAnUnusableAddress(t *testing.T) {
+// A failure first met during the provisional selection leaves that follow-up
+// unknown. It is sticky, so the next one is refused before anything is read,
+// issued, opened or sent.
+func TestTaskSelectorFollowupOverAnUnreadableJournalRefusesTheNextAddress(t *testing.T) {
 	s, f, h := taskSelectorShifted(t, "unreadable")
-	g := taskSelectorReselect(t, s, f, h)
-	before := f.task.pipe.methods()
-	followed, err := g.Continue(context.Background(), "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "refused follow-up"})
-	var failure *TaskRuntimeFailure
-	if followed != nil || !errors.As(err, &failure) || failure.Code != "TASK_UNAVAILABLE" {
-		t.Fatal("fenced owner accepted a follow-up", followed, err)
+	before, routes, clients := f.task.pipe.methods(), f.profile.retained().Routes, len(f.profile.ownedClients())
+	next, err := s.ContinueCodex(context.Background(), *h, "create", f.input.ChatHandle)
+	if next != nil {
+		t.Fatal("address over an unreadable journal", next)
 	}
-	if !slices.Equal(before, f.task.pipe.methods()) || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
-		t.Fatal("refused follow-up reached the provider", f.task.pipe.methods())
+	runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+	if len(taskSelectorTurns(t, s)) != 1 || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != clients || !slices.Equal(before, f.task.pipe.methods()) {
+		t.Fatal("refused follow-up registered or sent something", f.task.pipe.methods())
 	}
-	if _, admitted := f.task.store.ops["follow"]; admitted {
-		t.Fatal("refused follow-up reached the journal")
+}
+
+// Damage already known is refused as unavailable through the composed selector,
+// not reported as an unknown outcome of a selection that never started.
+func TestTaskSelectorFollowupOverAKnownUnreadableJournalSelectsNothing(t *testing.T) {
+	s, f, h, journal := taskSelectorCompleted(t, "")
+	ctx := context.Background()
+	journal.damaged = true
+	before, routes := f.task.pipe.methods(), f.profile.retained().Routes
+	next, err := s.ContinueCodex(ctx, *h, "create", f.input.ChatHandle)
+	if next != nil {
+		t.Fatal("address over an unreadable journal", next)
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+	if len(taskSelectorTurns(t, s)) != 1 || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != 1 || !slices.Equal(before, f.task.pipe.methods()) {
+		t.Fatal("refused follow-up registered or sent something", f.task.pipe.methods())
 	}
 }
 
