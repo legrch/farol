@@ -227,6 +227,11 @@ func (s *Selector) Continue(ctx context.Context, c ContinueCommand) (*ContinueRe
 	if err := input.Authority.Recheck(ctx, input.Selection.Binding()); err != nil {
 		return nil, d.Classify(err)
 	}
+	// Damage already known is refused as Select refuses it, after the last wait
+	// before the first read. Damage first met later leaves the outcome unknown.
+	if d.Journal != nil && d.Journal.Unreadable() {
+		return nil, d.Refuse("TASK_RUNTIME_UNAVAILABLE")
+	}
 	before, err := record.completed(ctx, c.DispatchID)
 	if err != nil {
 		return nil, d.Classify(err)
