@@ -81,11 +81,22 @@ and is reported.
 
 Its acceptance is the shared
 [scenario table](../../../../tests/fixtures/release-updater-cases.json), replayed
-in Go and in TypeScript. Two answers differ on purpose, both towards safety:
+in Go and in TypeScript. It differs from TypeScript on purpose, always towards
+safety: an outcome that may be unknown stays fenced until it is reconciled, and
+nothing is sent without present consent.
 
-- an `UNKNOWN` code or unresolved stage code from discovery, download or
-  retention requires recovery even without `recoveryRequired`;
-- an unrecognized restart status is unknown instead of staying `applying`.
+- An `UNKNOWN` code or unresolved stage code from discovery, download,
+  retention, local import, startup recovery, skip or defer requires recovery,
+  whether `recoveryRequired` is absent or `false`.
+- An unrecognized restart or restore status is unknown instead of staying
+  `applying`.
+- A lost publication of a result that already requires recovery keeps its view
+  and publishes it once more, instead of replacing it.
+- A download or install the updater starts on its own checks, after its
+  announcement, that the opt-in is still confirmed and enabled (with the
+  installing scope for an install) and that no preference write is outstanding.
+  Otherwise nothing is sent, the previous view returns and the command completes
+  without an error. An explicit download or restart is its own consent.
 
 The Go test also names the rows that belong to a later decoder, because their
 values have no Go type. `domain/update.go` and `app/services/update` are the
