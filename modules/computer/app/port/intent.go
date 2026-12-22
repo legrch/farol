@@ -100,8 +100,9 @@ type IntentOwner interface {
 	Current() (CurrentTaskAdmission, error)
 	// Account opens a private one-shot approval owner for the preview.
 	Account(IntentClock) (IntentAccount, error)
-	// Promote turns the preview into a turn whose every Send is authorized by
-	// the callback. It returns no turn with an error.
+	// Promote turns the preview into a staged turn whose every Send is
+	// authorized by the callback. It returns no turn with an error, and an
+	// IntentRefusal when Chat stayed busy, so that nothing was captured.
 	Promote(context.Context, IntentPromotion, func(context.Context, IntentSend) error) (IntentTurn, error)
 	Withdraw(context.Context) error
 }
@@ -122,10 +123,16 @@ type IntentSend interface {
 	AccountSnapshot(context.Context) (*IntentObservation, error)
 }
 
-// IntentTurn is a promoted turn that is not yet registered.
+// IntentTurn is a promoted turn. It is staged: Chat does not queue it, and it
+// cannot Send, before Confirm.
 type IntentTurn interface {
 	// Retain registers the turn under id with a check ahead of every Send.
 	Retain(string, func(context.Context) error) IntentHandle
+	// Confirm queues the staged turn and holds Chat's writer until live answers:
+	// true publishes the turn, false cancels it before any preparation could
+	// reserve it. live must not call into Chat. The context bounds only the wait
+	// for the writer. An error leaves the outcome unknown.
+	Confirm(ctx context.Context, live func() bool) error
 }
 
 // IntentRoot is the root publication state as read intents use it. The

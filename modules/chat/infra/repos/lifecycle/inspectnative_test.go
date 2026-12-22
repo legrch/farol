@@ -14,6 +14,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -441,4 +445,200 @@ func TestNativeLifecycleInspectionDiagnosticClaimRoute(t *testing.T) {
 		t.Fatal("actual classified route-check cause lost", err)
 	}
 	assertNativeInspectionInventory(t, before, nativeInspectionInventory(t, root.Path+".retained"))
+}
+
+// slotBrowser gives every slot its own view, so two turns can be bound.
+type slotBrowser struct{ providerCodecBrowser }
+
+func (b *slotBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
+	response, err := b.providerCodecBrowser.Prepare(r)
+	if response != nil {
+		response.Binding.ViewID += "-" + r.Lease.Identity.OperationID
+	}
+	return response, err
+}
+
+// The production Repository on a real disposable root, ungated because it only
+// writes its own temporary directory: every preparation is validated against the
+// journal, which a queue that skipped an earlier waiting turn would not pass.
+// The reopening is the read-only one of a closed journal.
+func TestNativeStagedPromotionJournalReopens(t *testing.T) {
+	for name, c := range map[string]struct {
+		confirm, keep bool
+		prepared      []string
+		kinds         []string
+	}{
+		"stage without confirm": {false, false, []string{"operation-b"}, []string{"admit", "admit", "enqueue"}},
+		"confirm":               {true, true, []string{"operation", "operation-b"}, []string{"admit", "promote-conversation", "admit", "enqueue"}},
+		"confirm refused":       {true, false, []string{"operation-b"}, []string{"admit", "promote-conversation", "cancel", "admit", "enqueue"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			n := newPromotionJournal(t)
+			if c.confirm {
+				if err := n.staged.Confirm(ctx, func() bool { return c.keep }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			n.admitOther(t)
+			for _, operation := range c.prepared {
+				prepared, err := n.service.PrepareNext(ctx, 100)
+				if err != nil || prepared.Lease.Identity.OperationID != operation {
+					t.Fatal("preparation", operation, prepared, err)
+				}
+			}
+			if _, err := n.service.PrepareNext(ctx, 100); !errors.Is(err, turn.NotFound) {
+				t.Fatal("an unqueued turn was reserved", err)
+			}
+			kinds := []string{}
+			for _, w := range n.reopen(t) {
+				if w.Entry.Kind != "reserve" && w.Entry.Kind != "prepared" {
+					kinds = append(kinds, w.Entry.Kind)
+				}
+			}
+			if !reflect.DeepEqual(kinds, c.kinds) {
+				t.Fatal("stored journal", kinds)
+			}
+		})
+	}
+}
+
+// A crash between the two entries leaves a promotion without its cancel. The
+// journal reopens, and replay holds the turn exactly as it holds any queued,
+// undispatched one: waiting in FIFO order and cancellable as not dispatched.
+func TestNativePromotionCrashBeforeItsCancelReplaysAsQueued(t *testing.T) {
+	ctx := context.Background()
+	n := newPromotionJournal(t)
+	n.admitOther(t)
+	// Closing the repository here is the process ending before the next write.
+	if err := n.staged.Confirm(ctx, func() bool {
+		if err := n.repository.Close(); err != nil {
+			t.Error(err)
+		}
+		return false
+	}); !errors.Is(err, app.Unsettled) {
+		t.Fatal(err)
+	}
+	writes := n.reopen(t)
+	if last := writes[len(writes)-1].Entry; last.Kind != "promote-conversation" {
+		t.Fatal("last stored entry", last.Kind)
+	}
+	queue, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued := map[string]turn.Snapshot{}
+	for _, w := range writes {
+		e := w.Entry
+		var after turn.Snapshot
+		if e.Kind == "admit" {
+			after, err = queue.Admit(identity(e.Binding), e.IntentDigest)
+		} else {
+			after, err = transition(queue, e, e.Before, port.JournalEntry{})
+		}
+		if err != nil {
+			t.Fatal(e.Kind, err)
+		}
+		queued[e.Binding.OperationID] = after
+	}
+	promoted, ordinary := queued["operation"], queued["operation-b"]
+	if promoted.Phase != turn.Pending || promoted.Phase != ordinary.Phase || promoted.Reserved || promoted.SendIntent || promoted.HasResult {
+		t.Fatal(promoted, ordinary)
+	}
+	for _, operation := range []string{"operation-b", "operation"} {
+		if reserved, err := queue.Reserve(); err != nil || reserved.Identity.OperationID != operation {
+			t.Fatal("replayed FIFO", operation, reserved, err)
+		}
+	}
+	// As today, no later owner restores this journal's queue.
+	if r, err := New(ctx, n.root, n.limits); err == nil {
+		defer func() { _ = r.Close() }()
+		if _, err := app.New(ctx, scope, n.dependencies(r)); err == nil {
+			t.Fatal("a later owner adopted the journal")
+		}
+	}
+}
+
+// promotionJournal is the production Repository on a real disposable root under
+// the Chat owner, with one staged promotion.
+type promotionJournal struct {
+	root       Root
+	limits     Limits
+	repository *Repository
+	service    *app.Service
+	staged     *app.Conversation
+	input      port.ConversationInput
+}
+
+func (n *promotionJournal) dependencies(r *Repository) app.Dependencies {
+	return app.Dependencies{Gate: gate.New(), Journal: r, Browser: &slotBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}}
+}
+
+func newPromotionJournal(t *testing.T) *promotionJournal {
+	t.Helper()
+	ctx := context.Background()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var stat unix.Stat_t
+	if err := unix.Lstat(path, &stat); err != nil {
+		t.Fatal(err)
+	}
+	n := &promotionJournal{root: Root{Path: path, ProfileID: scope.ProfileID, Device: uint64(stat.Dev), Inode: uint64(stat.Ino), OwnerUID: stat.Uid}, limits: Limits{Bytes: 1 << 20, Records: 64}}
+	n.repository, err = New(ctx, n.root, n.limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = n.repository.Close() })
+	n.service, err = app.New(ctx, scope, n.dependencies(n.repository))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.input = port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	h, err := n.service.Admit(ctx, n.input.Binding, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage, err := n.service.StageConversation(ctx, app.StageConversationCommand{Admission: h, Input: n.input, Authorization: func(context.Context, port.SendCurrent) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.staged = stage.Conversation
+	return n
+}
+
+// admitOther queues an ordinary conversation beside the staged one.
+func (n *promotionJournal) admitOther(t *testing.T) {
+	t.Helper()
+	other := n.input
+	other.Binding.OperationID, other.Binding.TurnID, other.Binding.TaskID = "operation-b", "turn-b", "task-b"
+	if _, err := n.service.CreateConversation(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reopen closes the repository and reads the stored writes through Inspect's and
+// the canonical decoder's checks.
+func (n *promotionJournal) reopen(t *testing.T) []port.JournalWrite {
+	t.Helper()
+	if err := n.repository.Close(); err != nil {
+		t.Fatal(err)
+	}
+	inspection, err := Inspect(context.Background(), n.root, n.limits)
+	if err != nil || inspection.TurnCount != 2 {
+		t.Fatal("reopen", inspection, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(n.root.Path, snapshotName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := decode(raw, n.limits)
+	if err != nil || len(stored.Writes) != inspection.WriteCount {
+		t.Fatal("stored journal", err)
+	}
+	return stored.Writes
 }

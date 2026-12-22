@@ -20,6 +20,11 @@ type PromoteResult struct{ Handle port.IntentHandle }
 
 // Promote turns the preview into its turn, once, with the resolved selection of
 // the approved account. An exact replay returns the retained turn.
+//
+// Chat stages the turn and queues it only on Confirm, after the checks here, so
+// no preparation reserves a turn whose promotion is left unconfirmed. These
+// checks wait on the root's locks, which come before Chat's gate, so Chat is
+// never asked to run them.
 func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
@@ -57,6 +62,11 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		return nil, err
 	}
 	turn, err := c.owner.Promote(ctx, in, c.authorize)
+	// A refusal captured nothing: the preview may still be promoted.
+	var refused port.IntentRefusal
+	if errors.As(err, &refused) {
+		return nil, refused
+	}
 	if err != nil || turn == nil || ctx.Err() != nil {
 		// An uncertain promotion is never repaired by a second admission, a
 		// different host route or a fresh prompt. The owning service retains it.
@@ -68,11 +78,28 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	// exact promotion is kept first, so that nothing is admitted in its place,
 	// and its handle is shown only while both still hold.
 	c.promoteInput, c.promoted = &in, &handle
-	// Active waits for the fence, so the caller is checked after it.
-	active := s.deps.Root.Active(c.fence)
-	if ctx.Err() != nil || !active {
+	// Nothing is queued or sent yet. Chat calls check after its queueing write,
+	// with the writer still held, so a turn whose caller or authority is lost is
+	// cancelled before any preparation can reserve it. An unknown queueing is
+	// never repeated.
+	held := false
+	check := func() bool {
+		if held = s.live(ctx, c); !held {
+			// Poisoned first: from here the turn's own check refuses any Send.
+			s.deps.Root.Poison()
+		}
+		return held
+	}
+	if !s.live(ctx, c) || turn.Confirm(ctx, check) != nil || !held {
 		s.deps.Root.Poison()
 		return nil, errors.New("read_intent_promotion_unconfirmed")
 	}
 	return &PromoteResult{Handle: handle}, nil
+}
+
+// live reports that the caller still waits and the preview's authority holds.
+// Active waits for the fence, so the caller is checked after it.
+func (s *Service) live(ctx context.Context, c *preview) bool {
+	active := s.deps.Root.Active(c.fence)
+	return ctx.Err() == nil && active
 }
