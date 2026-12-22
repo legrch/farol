@@ -289,7 +289,7 @@ lifetime's publications and receipts and its `Service` owns the attempts; both
 admit at most 4096 Apply operation IDs (`delivery.MaxAttempts`). Beyond
 that they refuse a new Apply and never execute one twice. Removing that lifetime
 cap is separate work. `modules/computer/desktop/settings` owns the wire routes
-and the mutation owner they run over; `boot/computer.go` only composes that owner.
+and the mutation owner they run over; `boot/container/computer.go` only composes that owner.
 
 Packaged source `bef6d56dba4dab91743a9a00a450b91bca451094` passed the normal
 React edit, unacknowledged Quit, same-profile reopen, retained Observe and

@@ -222,5 +222,8 @@ working for the areas that have not moved. The checker admits
    share the start sequence.
 5. The serve root, then removal of the old struct and the last boot tests.
 
+The serve composition moves first as a whole, with its white-box tests, and is
+divided by area inside `boot/container`. The tests leave from there.
+
 Native retirement and recovery lanes run on an exact committed build before the
 last step is accepted.

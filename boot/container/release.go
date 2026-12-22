@@ -1,7 +1,8 @@
-// Package container builds the dependencies of each one-shot command, one area
-// per file (ADR-0005). An exported function is a role: every call assembles a
-// fresh area and asks it for what that role uses, so a role builds nothing
-// another one needs. Building opens nothing and starts nothing.
+// Package container composes what boot runs (ADR-0005). A one-shot command is a
+// role of an area: every call assembles a fresh area and asks it for what that
+// role uses, so a role builds nothing another one needs, and building opens
+// nothing and starts nothing. serve is still composed as a whole, by
+// NewNativeRuntime, which does open and start.
 package container
 
 import (

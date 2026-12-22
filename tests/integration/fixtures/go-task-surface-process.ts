@@ -28,7 +28,7 @@ export type TaskSurfaceScenario = (typeof scenarios)[number];
 // This dependency belongs to Root. Read its exact bytes; never copy or replace
 // Go source to make an incomplete writer appear to be an integrated checkout.
 const goFixtureSHA256 =
-  "87244de643798add1e3ac5f06277fbfc0daf11d2ab46d968c9c2080a2b23caea";
+  "7f1ad79730552655b6dc928d34df0fb9a9732e359c35f9d05656a7954b6328eb";
 const byteBudget = 65536;
 const lineBudget = 4096;
 const count = z.number().int().nonnegative().max(10000);
@@ -257,7 +257,7 @@ export async function startGoTaskSurfaceFixture(
     throw new Error("fixture_scenario_invalid");
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const source = await readFile(
-    path.join(root, "boot/taskbridgefixture_test.go"),
+    path.join(root, "boot/container/taskbridgefixture_test.go"),
   );
   if (createHash("sha256").update(source).digest("hex") !== goFixtureSHA256)
     throw new Error("fixture_go_source_mismatch");
@@ -284,7 +284,7 @@ export async function startGoTaskSurfaceFixture(
     // One controlled test-binary compilation, no production package or probes.
     execFileSync(
       process.env.FAROL_TEST_GO ?? "go",
-      ["test", "-c", "-o", executable, "./boot"],
+      ["test", "-c", "-o", executable, "./boot/container"],
       {
         cwd: root,
         env: buildEnv,

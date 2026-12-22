@@ -248,287 +248,712 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/archivenative_test.go",
+      "file": "boot/container/archivenative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chataccountsend_test.go",
+      "file": "boot/container/chataccountsend_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatcallerwire_test.go",
+      "file": "boot/container/chatcallerwire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatcapacitywire_test.go",
+      "file": "boot/container/chatcapacitywire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatcomputer_test.go",
+      "file": "boot/container/chatcomputer_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatcomputermutation_test.go",
+      "file": "boot/container/chatcomputermutation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatcomputermutationfence_test.go",
+      "file": "boot/container/chatcomputermutationfence_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatcomputermutationwire_test.go",
+      "file": "boot/container/chatcomputermutationwire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatcomputerwire_test.go",
+      "file": "boot/container/chatcomputerwire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatdeliverywire_test.go",
+      "file": "boot/container/chatdeliverywire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatnative_test.go",
+      "file": "boot/container/chatsubmissionwire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/chatsubmissionwire_test.go",
+      "file": "boot/container/computer_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computer_test.go",
+      "file": "boot/container/computeractivation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computeractivation_test.go",
+      "file": "boot/container/computercatalogueempty_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computercatalogueempty_test.go",
+      "file": "boot/container/computerconnectionstatus_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerconnectionstatus_test.go",
+      "file": "boot/container/computerconnector_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerconnector_test.go",
+      "file": "boot/container/computerconnectorparticipant_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerconnectorparticipant_test.go",
+      "file": "boot/container/computerconnectorregression_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerconnectorregression_test.go",
+      "file": "boot/container/computercontinuitystatus_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computercontinuitystatus_test.go",
+      "file": "boot/container/computercontinuitywithdraw_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computercontinuitywithdraw_test.go",
+      "file": "boot/container/computernative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computernative_test.go",
+      "file": "boot/container/computerrenewal_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerrenewal_test.go",
+      "file": "boot/container/computerrenewalnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerrenewalnative_test.go",
+      "file": "boot/container/computerrenewalobservation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerrenewalobservation_test.go",
+      "file": "boot/container/computersearch_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computersearch_test.go",
+      "file": "boot/container/computersettings_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computersettings_test.go",
+      "file": "boot/container/computersettingssearch_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computersettingssearch_test.go",
+      "file": "boot/container/computersettingssnapshot_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computersettingssnapshot_test.go",
+      "file": "boot/container/computerverification_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerverification_test.go",
+      "file": "boot/container/computerverificationcatalogue_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerverificationcatalogue_test.go",
+      "file": "boot/container/connectormutation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectormutation_test.go",
+      "file": "boot/container/connectormutationnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectormutationnative_test.go",
+      "file": "boot/container/connectormutationobservation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectormutationobservation_test.go",
+      "file": "boot/container/connectormutationwire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectormutationwire_test.go",
+      "file": "boot/container/connectorownerstop_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorownerstop_test.go",
+      "file": "boot/container/connectorprocess_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocess_test.go",
+      "file": "boot/container/connectorprocessaudit_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocessaudit_test.go",
+      "file": "boot/container/connectorprocessconcurrency_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocessconcurrency_test.go",
+      "file": "boot/container/connectorprocesslifecycle_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocesslifecycle_test.go",
+      "file": "boot/container/connectorprocesspublication_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocesspublication_test.go",
+      "file": "boot/container/connectorprocessresult_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocessresult_test.go",
+      "file": "boot/container/connectorprocesssupervision_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocesssupervision_test.go",
+      "file": "boot/container/connectorprocessterminal_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocessterminal_test.go",
+      "file": "boot/container/connectorprocesswire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorprocesswire_test.go",
+      "file": "boot/container/connectorrecovery_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorrecovery_test.go",
+      "file": "boot/container/connectorshell_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/connectorshell_test.go",
+      "file": "boot/container/emptyrecoverycommand_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/emptyrecoverycommand_test.go",
+      "file": "boot/container/emptyrecoveryhostnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/emptyrecoveryhostnative_test.go",
+      "file": "boot/container/emptyrecoveryinspectionnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/emptyrecoveryinspectionnative_test.go",
+      "file": "boot/container/emptyrecoverypreparationnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/emptyrecoverypreparationnative_test.go",
+      "file": "boot/container/emptyrecoverypreparecommand_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/emptyrecoverypreparecommand_test.go",
+      "file": "boot/container/emptyrecoverypreparecommandnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/emptyrecoverypreparecommandnative_test.go",
+      "file": "boot/container/freshsessionnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/freshsessionnative_test.go",
+      "file": "boot/container/freshsessionprocessnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/freshsessionprocessnative_test.go",
+      "file": "boot/container/freshshellnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/freshshellnative_test.go",
+      "file": "boot/container/health_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/health_test.go",
+      "file": "boot/container/inspectioncommand_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/inspectionnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/installedemptyrecoverynative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/installedpreservedrecoverynative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/interruptedretirementnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/knownemptyhostnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/nativecodexread_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/nativeretirement_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/polling_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preparedemptycommand_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preparedemptyinspection_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofilecommand_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofilecommandnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofilediscovery_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofilediscoverycommand_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofilediscoveryhostnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofilediscoverynative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofileemptynative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofilehostnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofileinspection_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofileinspectionnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofilenondispatchnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofileobservation_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/preservedprofileobservationnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/readintent_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/readintentaccount_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/readintentselection_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/recoverynative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/retainednative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/retirementcall_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/retirementpublication_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selectedcodexread_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestadmission_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestdurable_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestfactory_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestfile_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestobservation_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestparentgate_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestplan_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestread_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestregistry_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestrungate_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestrunshell_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestscratch_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestscratchnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestsession_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestshell_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestshellnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selfteststagegate_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selfteststagelease_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selfteststageownernative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selfteststageworkspace_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selfteststageworkspacenative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestwire_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/selftestworkspace_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/serve_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/settingsdelivery_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/settingsmutation_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/settingsmutationnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskbridgefixture_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskclaude_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskclauderesume_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskcurrentsource_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskingress_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskmessagewire_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskparentchat_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskprofile_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskprofilemessage_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskprofilenative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskprofilewait_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskprogress_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskpublication_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskpublicationtransport_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskreadpublication_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskreadsource_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskreservation_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskruntime_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskselector_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskselectorparent_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/tasksurface_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/tasksurfacewait_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/taskwire_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/terminatedprofileinspectionnative_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/testdata",
+      "detail": "Boot has no test data"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/workflowprofile_test.go",
+      "detail": "Boot has no tests; whole-graph tests live under tests/"
+    },
+    {
+      "code": "GO_BOOT_TEST",
+      "file": "boot/container/workflowtaskexact_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -538,432 +963,7 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/inspectioncommand_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/inspectionnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/installedemptyrecoverynative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/installedpreservedrecoverynative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/interruptedretirementnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/knownemptyhostnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/nativecodexread_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/nativeretirement_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/polling_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preparedemptycommand_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preparedemptyinspection_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofilecommand_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofilecommandnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofilediscovery_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofilediscoverycommand_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofilediscoveryhostnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofilediscoverynative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofileemptynative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofilehostnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofileinspection_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofileinspectionnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofilenondispatchnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofileobservation_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/preservedprofileobservationnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/readintent_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/readintentaccount_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/readintentselection_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/recoverynative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/retainednative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/retirementcall_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/retirementpublication_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selectedcodexread_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestadmission_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestdurable_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestfactory_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestfile_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestobservation_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestparentgate_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestplan_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestread_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestregistry_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestrungate_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestrunshell_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestscratch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestscratchnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestsession_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestshell_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestshellnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selfteststagegate_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selfteststagelease_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selfteststageownernative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selfteststageworkspace_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selfteststageworkspacenative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestwire_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/selftestworkspace_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/settingsdelivery_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/settingsmutation_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/settingsmutationnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/shelllaunch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskbridgefixture_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskclaude_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskclauderesume_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskcurrentsource_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskingress_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskmessagewire_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskparentchat_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskprofile_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskprofilemessage_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskprofilenative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskprofilewait_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskprogress_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskpublication_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskpublicationtransport_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskreadpublication_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskreadsource_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskreservation_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskruntime_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskselector_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskselectorparent_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/tasksurface_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/tasksurfacewait_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskwire_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/terminatedprofileinspectionnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/testdata",
-      "detail": "Boot has no test data"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/workflowprofile_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/workflowtaskexact_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
