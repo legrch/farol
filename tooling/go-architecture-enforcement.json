@@ -54,21 +54,6 @@
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskclaude.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskpublication.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreservation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
@@ -127,18 +112,6 @@
       "file": "boot/settingsmutation.go",
       "detail": "conditions other than err != nil",
       "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskpublication.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskpublication.go",
-      "detail": "for statements",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_TEST",
@@ -954,21 +927,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/settingsmutation.go",
       "detail": "File name outside the admitted vocabulary: settingsmutation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskclaude.go",
-      "detail": "File name outside the admitted vocabulary: taskclaude"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskpublication.go",
-      "detail": "File name outside the admitted vocabulary: taskpublication"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreservation.go",
-      "detail": "File name outside the admitted vocabulary: taskreservation"
     },
     {
       "code": "GO_FILE_WORD",
