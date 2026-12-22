@@ -54,15 +54,20 @@ export function discoverTests(root = repository) {
 
 export function parseScopeArgs(args) {
   let scope,
+    only,
     list = false;
   for (const arg of args) {
     if (arg === "--list" && !list) list = true;
     else if (arg.startsWith("--scope=") && scope === undefined)
       scope = arg.slice(8);
+    else if (arg.startsWith("--only=") && arg.length > 7 && only === undefined)
+      only = arg.slice(7);
     else throw Error("TEST_ARGUMENT_INVALID:" + arg);
   }
   if (!scopes.includes(scope)) throw Error("TEST_SCOPE_INVALID");
-  return { scope, list };
+  if (only !== undefined && scope !== "cloud")
+    throw Error("TEST_ONLY_SCOPE_INVALID");
+  return { scope, list, ...(only === undefined ? {} : { only }) };
 }
 
 export function testEnvironment(input, node = process.execPath) {
@@ -435,9 +440,13 @@ export async function runScope(args = process.argv.slice(2)) {
 }
 
 async function executeScope(args, stopSignal) {
-  const { scope, list } = parseScopeArgs(args);
+  const { scope, list, only } = parseScopeArgs(args);
   const files = discoverTests();
-  const plan = planTests(scope, files);
+  const plan = planTests(
+    scope,
+    files,
+    only === undefined ? undefined : JSON.parse(fs.readFileSync(only, "utf8")),
+  );
   if (list) {
     process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
     return 0;
