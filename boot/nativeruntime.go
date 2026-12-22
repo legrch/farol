@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/modules/chat/infra/results"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/transport/desktop"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -66,7 +67,7 @@ type NativeRuntime struct {
 	ingress                  *ComputerIngress
 	connector                *computerConnector
 	mutations                *SettingsMutationIngress
-	settingsDelivery         *SettingsDeliveryIngress
+	settingsDelivery         *delivery.Delivery
 	settingsStore            *settingsdesktop.Exchange
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
@@ -234,7 +235,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if err != nil {
 			return fail(err)
 		}
-		runtime.settingsDelivery, err = NewSettingsDeliveryIngress(runtime.mutations, runtime.settingsStore)
+		runtime.settingsDelivery, err = newSettingsDelivery(runtime.mutations, runtime.settingsStore)
 		if err != nil {
 			return fail(err)
 		}
@@ -368,7 +369,7 @@ func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
 		r.ingress.Methods(), r.connector.Methods(), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(), r.retirementMethods(), r.freshSessionMethods(),
-		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsDelivery.Methods() }),
+		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsStore.Methods() }),
 	)
 	if err != nil {

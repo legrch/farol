@@ -85,7 +85,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 			t.Fatal("fresh history observation missing or promoted to cleanup", status, err)
 		}
 		generation := n + 2
-		r.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: uint64(generation)}}}
+		withDeliveryStore(t, r, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: uint64(generation)}}})
 		publication := nativeSettingsPublication(t, r, workspace, generation)
 		name := fmt.Sprintf("new-canary-%d.txt", n)
 		if err := os.WriteFile(filepath.Join(workspace, name), []byte("before"), 0600); err != nil {
@@ -137,7 +137,7 @@ func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
 			}
 			defer r.Close()
 			// Saved Settings/consent is an explicit fixture, not a host RPC.
-			r.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}
+			withDeliveryStore(t, r, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}})
 			if fenced {
 				// A read the host took and never answered is an unknown answer:
 				// it fences the exchange. Taking the command first keeps the

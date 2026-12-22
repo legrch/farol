@@ -68,7 +68,7 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 		if err != nil {
 			t.Fatal(err)
 		}
-		runtime.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
 	}
 	// Unretired fixtures close without inventing retirement or terminal. Retired
 	// fixtures have already closed and recorded their original terminal above.

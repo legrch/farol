@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -66,5 +67,18 @@ func TestSettingsStoreExchangeRefusesUnboundedReadbackNumbers(t *testing.T) {
 				t.Fatal("invalid reply left the exchange open")
 			}
 		})
+	}
+}
+
+func TestSettingsDeliveryPendingFromWireKeepsEveryField(t *testing.T) {
+	want := delivery.Pending{Backend: "b", OperationID: "o", ProfileID: "p", WorkspaceID: "w", RelativePath: "r", ComputerGeneration: 9, BeforeSHA256: "h", SubmittedAt: "s"}
+	got, err := pendingFromWire(*PendingToWire(&want))
+	if err != nil || got != want {
+		t.Fatal(got, err)
+	}
+	bad := *PendingToWire(&want)
+	bad.ComputerGeneration = "-1"
+	if _, err := pendingFromWire(bad); !errors.Is(err, delivery.ErrInvalid) {
+		t.Fatal(err)
 	}
 }
