@@ -7,11 +7,11 @@ import {
 import {
   configurationEffectOutcome,
   type ConfigurationOutcome,
-} from "../../../src/ui/configuration-outcome";
+} from "../../../src/ui/outcome";
 import {
   workspaceReadbackBinding,
   type WorkspaceReadbackBinding,
-} from "../../../src/ui/guided-workspace-access";
+} from "../../../src/ui/workspace";
 import type {
   Destination,
   Intent,

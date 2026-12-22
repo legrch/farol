@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "./client.ts";
 import type { ChatBridge } from "./chat.ts";
-import type { ReadIntentBridge } from "./read-intent.ts";
+import type { ReadIntentBridge } from "./intent.ts";
 import {
   validate,
   type ChatReadIntentResolve,

@@ -5,7 +5,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationEvidence,
 } from "../../../src/pkg/product-settings/contract";
-import { classifyConfigurationResponse } from "../../../src/ui/configuration-outcome";
+import { classifyConfigurationResponse } from "../../../src/ui/outcome";
 import type {
   Destination,
   Intent,

@@ -16,12 +16,12 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
@@ -46,15 +46,15 @@ func recoveryAcknowledgement(a wire.CoreRetirementAcknowledged) chatport.Recover
 }
 
 func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
-	return emptyrecovery.ValidPrepared(in, desktop.ValidID, recoverynative.Profiles{})
+	return recovery.ValidPrepared(in, desktop.ValidID, recoverynative.Profiles{})
 }
 
 func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectionInput, visit func(preparedEmptyInspection) error) error {
-	_, err := chatRecovery().InspectPrepared(ctx, emptyrecovery.InspectPreparedCommand{Input: in, Visit: visit})
+	_, err := chatRecovery().InspectPrepared(ctx, recovery.InspectPreparedCommand{Input: in, Visit: visit})
 	return err
 }
 
-func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root, head *chatport.HandoffHead, life *lifecyclerepo.Inspection, result results.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
+func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root, head *chatport.HandoffHead, life *lifecyclerepo.Inspection, result result.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
 	var inspected *chatport.RecoveryLifecycleInspection
 	if life != nil {
 		inspected = &chatport.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, WriteCount: life.WriteCount, TurnCount: life.TurnCount, Incarnations: life.Incarnations}
@@ -66,12 +66,12 @@ func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root
 	for name, file := range files {
 		converted[name] = chatport.RecoveryFile(file)
 	}
-	return emptyrecovery.PreparedObservation(in, chatport.RecoveryRoot(chat), head, inspected, chatport.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, BuildID)
+	return recovery.PreparedObservation(in, chatport.RecoveryRoot(chat), head, inspected, chatport.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, BuildID)
 }
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,
 // original runtime ACK, child facts or recovery effects are established here.
-func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profile.Root, *chatport.HandoffHead, *lifecyclerepo.Inspection, results.ClosedInspection, map[string]emptyRecoveryFile) {
+func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profile.Root, *chatport.HandoffHead, *lifecyclerepo.Inspection, result.ClosedInspection, map[string]emptyRecoveryFile) {
 	t.Helper()
 	parent := chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}
 	old := chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}
@@ -94,7 +94,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profi
 	}
 	head := &chatport.HandoffHead{Record: &record, Digest: sha256.Sum256(raw), EmptyRetirementChain: true}
 	life := &lifecyclerepo.Inspection{Scope: original.Selection.Next, Root: root, SnapshotDigest: receipt.PublicationDigest, Version: 1, Incarnations: []string{original.Selection.Next.BackendGeneration}, Retirement: &lifecyclerepo.InspectionRetirement{Revision: 1}}
-	result := results.ClosedInspection{Scope: original.Selection.Next, Root: root, StorageRoot: chatport.JournalRoot{Device: 1, Inode: 5, OwnerUID: 501}, ClaimDigest: [32]byte{8}}
+	result := result.ClosedInspection{Scope: original.Selection.Next, Root: root, StorageRoot: chatport.JournalRoot{Device: 1, Inode: 5, OwnerUID: 501}, ClaimDigest: [32]byte{8}}
 	files := map[string]emptyRecoveryFile{"chat-lifecycle.json": {Device: 1, Inode: 10, Mode: 0100600, OwnerUID: 501, SHA256: original.Selection.LifecycleDigest}}
 	return in, chat, head, life, result, files
 }

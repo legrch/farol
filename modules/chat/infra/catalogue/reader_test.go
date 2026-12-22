@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	selection "github.com/legrch/farol/modules/chat/domain/modelselection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/catalogue"
 )
 

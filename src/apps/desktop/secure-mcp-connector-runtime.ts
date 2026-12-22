@@ -2,7 +2,7 @@ import {
   readConnectorHealth,
   connectorHealthWire,
 } from "../../../apps/desktop/connector-health";
-import type { ConnectorHealthSnapshot } from "../../../apps/desktop/bridge/connector-health-snapshot";
+import type { ConnectorHealthSnapshot } from "../../../apps/desktop/bridge/health";
 import type { ComputerConnectorHealthSnapshot } from "../../../apps/desktop/bridge/wire";
 import { readConnectorPollingMetrics } from "../../../apps/desktop/connector-polling";
 import type { ComputerConnectorPollingSamples } from "../../../apps/desktop/bridge/wire";

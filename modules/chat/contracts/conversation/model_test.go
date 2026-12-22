@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/modelselection"
+	modelselection "github.com/legrch/farol/modules/chat/app/services/selection"
 )
 
 type digesterFixture struct{ inputs int }

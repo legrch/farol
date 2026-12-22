@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep } from "../support/composition";
-import { defaultNavigationShortcuts } from "../../src/pkg/ipc/navigation-shortcuts";
+import { defaultNavigationShortcuts } from "../../src/pkg/ipc/shortcuts";
 
 import {
   shellCommands,
@@ -12,7 +12,7 @@ import { navigationHost } from "../support/navigation-host";
 import {
   ShellActionSchema,
   ShellActionSourceSchema,
-} from "../../src/pkg/ipc/shell-state";
+} from "../../src/pkg/ipc/shell";
 
 // S35-TA-16 (U1 seam). A shell action used to arrive as `{ action }` alone,
 // so a recipient could not tell an owner's own command from a publish the

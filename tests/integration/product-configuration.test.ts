@@ -35,8 +35,8 @@ import {
 } from "../../src/apps/desktop/connector-resume-policy";
 import { startConnectorResume } from "../../apps/desktop/connector/resume";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
-import { GuidedWorkspaceAccess } from "../../src/ui/guided-workspace-access";
-import { onboardingFacts } from "../../src/ui/guided-onboarding";
+import { GuidedWorkspaceAccess } from "../../src/ui/workspace";
+import { onboardingFacts } from "../../src/ui/onboarding";
 const roots: string[] = [];
 
 describe("workspace stopped publication revision", () => {

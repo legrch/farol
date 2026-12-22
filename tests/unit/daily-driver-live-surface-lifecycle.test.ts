@@ -8,7 +8,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
 import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
-import { TaskSurfaceStatusSchema } from "../../src/pkg/ipc/task-surface-status";
+import { TaskSurfaceStatusSchema } from "../../src/pkg/ipc/surface";
 import type {
   ProductTask,
   ProductTaskLifecycle,

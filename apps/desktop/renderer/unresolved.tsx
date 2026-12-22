@@ -1,7 +1,7 @@
 import { useSettingsFeedback, useSetupIntents } from "./intents";
 import { Command, type Actions, type SettingsProps } from "./page";
 import { WorkspaceEditResults } from "./results";
-import { unresolvedActions } from "./unresolved-actions";
+import { unresolvedActions } from "./actions";
 
 export function UnresolvedActionsContent({
   snapshot,

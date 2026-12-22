@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/domain/modelselection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 var (
@@ -38,7 +38,7 @@ func (c *clock) NowMillis() uint64 { return c.now }
 // recheck was judged.
 type models struct {
 	trace     *[]string
-	resolved  []modelselection.Resolved
+	resolved  []selection.Resolved
 	calls     int
 	refuse    error
 	empty     bool
@@ -61,10 +61,10 @@ func (m *models) Correlate(port.ModelSelectionCapture, port.AccountApproval, por
 
 type mapping struct {
 	models   *models
-	resolved modelselection.Resolved
+	resolved selection.Resolved
 }
 
-func (m *mapping) Resolved() modelselection.Resolved { return m.resolved }
+func (m *mapping) Resolved() selection.Resolved { return m.resolved }
 func (m *mapping) Recheck(now uint64) error {
 	*m.models.trace = append(*m.models.trace, "recheck")
 	m.models.recheckAt = now
@@ -72,12 +72,12 @@ func (m *mapping) Recheck(now uint64) error {
 }
 
 // resolved selects through the domain resolver, the only source of a value.
-func resolved(t *testing.T, epoch uint64, toolsKnowledge modelselection.Knowledge) modelselection.Resolved {
+func resolved(t *testing.T, epoch uint64, toolsKnowledge selection.Knowledge) selection.Resolved {
 	t.Helper()
-	scope := modelselection.Scope{AccountID: "principal", Route: modelselection.Route{Provider: "farol", Backend: modelselection.BrowserChat, Billing: modelselection.Plan}}
-	out, err := modelselection.Resolve(modelselection.Snapshot{Scope: scope, Epoch: epoch, Revision: "revision", ObservedAtMillis: 1, ExpiresAtMillis: 100, Source: modelselection.Browser, Complete: true,
-		Entries: []modelselection.Entry{{Slug: "model", DisplayName: "model", Capabilities: modelselection.Capabilities{Text: modelselection.Yes, Image: modelselection.Unknown, Tools: toolsKnowledge, Revision: "capability", Provenance: "test"}}}},
-		scope, 1, modelselection.Request{Slug: "model"})
+	scope := selection.Scope{AccountID: "principal", Route: selection.Route{Provider: "farol", Backend: selection.BrowserChat, Billing: selection.Plan}}
+	out, err := selection.Resolve(selection.Snapshot{Scope: scope, Epoch: epoch, Revision: "revision", ObservedAtMillis: 1, ExpiresAtMillis: 100, Source: selection.Browser, Complete: true,
+		Entries: []selection.Entry{{Slug: "model", DisplayName: "model", Capabilities: selection.Capabilities{Text: selection.Yes, Image: selection.Unknown, Tools: toolsKnowledge, Revision: "capability", Provenance: "test"}}}},
+		scope, 1, selection.Request{Slug: "model"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,9 +144,9 @@ func TestCaptureRefusesMissingCollaboratorsAndKeepsTheOwnerError(t *testing.T) {
 
 func TestDispatchKeepsTheCapturedSelectionAndRechecksLast(t *testing.T) {
 	trace := []string{}
-	same := resolved(t, 1, modelselection.Yes)
+	same := resolved(t, 1, selection.Yes)
 	now := &clock{now: 1}
-	m := &models{trace: &trace, resolved: []modelselection.Resolved{same, same}}
+	m := &models{trace: &trace, resolved: []selection.Resolved{same, same}}
 	captured := capture(t, m, now)
 	check, err := captured.Dispatch(approval, observation)
 	if err != nil || m.recheckAt != 0 {
@@ -164,9 +164,9 @@ func TestDispatchKeepsTheCapturedSelectionAndRechecksLast(t *testing.T) {
 
 func TestDispatchRefusesACrossedApprovalOrSelection(t *testing.T) {
 	trace := []string{}
-	original := resolved(t, 1, modelselection.Yes)
-	for name, next := range map[string]modelselection.Resolved{"pin": resolved(t, 2, modelselection.Yes), "capabilities": resolved(t, 1, modelselection.No)} {
-		captured := capture(t, &models{trace: &trace, resolved: []modelselection.Resolved{original, next}}, &clock{now: 1})
+	original := resolved(t, 1, selection.Yes)
+	for name, next := range map[string]selection.Resolved{"pin": resolved(t, 2, selection.Yes), "capabilities": resolved(t, 1, selection.No)} {
+		captured := capture(t, &models{trace: &trace, resolved: []selection.Resolved{original, next}}, &clock{now: 1})
 		if check, err := captured.Dispatch(approval, observation); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
 			t.Fatal(name, err)
 		}

@@ -2,7 +2,7 @@ import type { ComputerConnectorHealthState } from "./bridge/wire.ts";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
-} from "./renderer/connection-status.ts";
+} from "./renderer/status.ts";
 
 const labels: Record<ComputerConnectorHealthState["state"], string> = {
   recent_transport: "Recent server polling",

@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { BridgeError } from "./bridge/client.ts";
-import type { ChatComputerBridge } from "./bridge/chat-computer.ts";
+import type { ChatComputerBridge } from "./bridge/workspace.ts";
 import {
   checkedChatComputerMutationOutput,
   type ChatComputerMutationBridge,
-} from "./bridge/chat-computer-mutation.ts";
+} from "./bridge/mutation.ts";
 import {
   validate,
   type ChatHandle,

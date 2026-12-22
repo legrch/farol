@@ -1,8 +1,8 @@
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
-} from "../../src/ui/configuration-outcome";
-import { ConnectorProcessBridge } from "../../apps/desktop/bridge/connector-process";
+} from "../../src/ui/outcome";
+import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
 import type {
   ComputerConnectorOpened,
   ComputerConnectorProcessResult,

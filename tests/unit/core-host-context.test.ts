@@ -7,7 +7,7 @@ import {
   RequestNotSentError,
 } from "../../apps/desktop/bridge/client.ts";
 import { DESKTOP_CORE_STARTUP_TIMEOUT_MS } from "../../apps/desktop/go-core-host.ts";
-import { SettingsDeliveryBridge } from "../../apps/desktop/bridge/settings-delivery.ts";
+import { SettingsDeliveryBridge } from "../../apps/desktop/bridge/delivery.ts";
 import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
 import type { Request } from "../../apps/desktop/bridge/wire.ts";
 

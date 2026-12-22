@@ -101,7 +101,7 @@ describe("connector verify wiring in main", () => {
       'import { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";',
     );
     expect(source).toContain(
-      'import { prepareConnectorCheckDocument } from "../bridge/connector-check-readiness";',
+      'import { prepareConnectorCheckDocument } from "../bridge/readiness";',
     );
   });
 

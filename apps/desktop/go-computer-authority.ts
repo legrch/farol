@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { taskSettingsFacts } from "./bridge/task-current-settings";
+import { taskSettingsFacts } from "./bridge/current";
 import { BridgeError, RequestNotSentError, type Client } from "./bridge/client";
 import { parseComputerSearchMatches } from "./bridge/computer";
 import {

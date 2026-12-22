@@ -88,7 +88,7 @@ Cancel and Dispose, plus the existing journal/result ports and infra/intent.SHA2
 The same lifecycle.Service is captured by contracts/conversation.New. Root maps its
 current caller/config DTOs explicitly to Input/ModelResolution, captures the opaque
 handle from Create or Follow, drives PrepareNext/Send/Observe and consumes Events
-through infra/responses.Encode at the existing Responses endpoint. Result delivery
+through infra/sse.Encode at the existing Responses endpoint. Result delivery
 and frame ACK use their separate methods. The internal agent captures this same
 facade directly. The bridge adapter maps Target/Selection/previous IDs and the exact
 physical binding to the existing TS driver. It must validate fresh proof/one-shot

@@ -5,12 +5,12 @@ import {
   type ProductConfigurationSnapshot,
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import type { TaskSettingsComparator } from "../bridge/task-current-settings";
+import type { TaskSettingsComparator } from "../bridge/current";
 import type {
   SettingsStoreReadResult,
   SettingsStoreReplaceResult,
 } from "../bridge/wire";
-import type { TaskModelPolicyResolver } from "../bridge/task-model-policy";
+import type { TaskModelPolicyResolver } from "../bridge/policy";
 
 export const WORKSPACE_DRIFT_NEEDS_ACTION =
   "Farol withdrew a folder check because that folder no longer matches the one you approved. Check each folder; remove and add again any that keeps refusing, then connect.";

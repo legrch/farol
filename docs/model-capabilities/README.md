@@ -25,7 +25,7 @@ controlled consumer port; integration with an actual inference service is pendin
 | M6      | Account switches, A-B-A races, latest refresh, reused ticket, malformed/partial lists, missing network, cancellation, stale/disappearing models and unsupported requirements | CPU/race evidence only                                                         |
 | M7      | Browser application mapping, Task-facing exact model mapping, controlled inference request preparation                                                                       | Actual inference/workflow service integration and shipping boot remain pending |
 
-The production domain is `modules/chat/domain/modelselection`. It has no host IO,
+The production domain is `modules/chat/domain/selection`. It has no host IO,
 ambient clock, timer, network, private registry or mutable shared singleton. Time
 and product capability evidence are supplied explicitly. `Resolved.Pin()` returns
 scalar values; modifying a returned value cannot retarget the original operation.
@@ -96,8 +96,8 @@ Reported provider usage remains a separate type and provenance. See
 Use the repository's declared Go toolchain, then run:
 
 ```sh
-go test -race -count=1 ./modules/chat/domain/modelselection ./modules/chat/infra/catalogue
-go vet ./modules/chat/domain/modelselection ./modules/chat/infra/catalogue
+go test -race -count=1 ./modules/chat/domain/selection ./modules/chat/infra/catalogue
+go vet ./modules/chat/domain/selection ./modules/chat/infra/catalogue
 node tooling/check-go-architecture.mjs
 git diff --check
 ```

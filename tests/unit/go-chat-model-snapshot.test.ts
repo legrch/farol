@@ -136,7 +136,7 @@ describe("existing settings to Go/browser model snapshot", () => {
     expect(lookup).not.toHaveBeenCalled();
   });
 
-  it("sorts config maps and preserves the canonical TS/Go encoding from modelselection/policy_test.go", () => {
+  it("sorts config maps and preserves the canonical TS/Go encoding from selection/policy_test.go", () => {
     const browser = {
       defaultModel: "small",
       models: {

@@ -15,13 +15,13 @@ import type { ProductConfigurationService } from "../../../src/apps/desktop/prod
 import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/connector-workspace-selection";
+import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
-import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/separate-app-verification";
-import type { prepareConnectorCheckDocument } from "../bridge/connector-check-readiness";
+import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
+import type { prepareConnectorCheckDocument } from "../bridge/readiness";
 import type { DesktopGoCore } from "../go-core-host";
 import type { DesktopAdmission } from "../host/admission";
 import {

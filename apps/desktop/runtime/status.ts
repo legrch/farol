@@ -12,9 +12,9 @@ import type { DesktopIdentity } from "../../../src/apps/desktop/desktop-environm
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import { channels } from "../../../src/pkg/ipc/channels";
-import type { RuntimeStatus } from "../../../src/pkg/ipc/runtime-status";
+import type { RuntimeStatus } from "../../../src/pkg/ipc/runtime";
 import type { CredentialRecovery } from "../../../src/pkg/product-settings/connector-uncertainty";
-import type { WindowState } from "../../../src/pkg/ipc/shell-state";
+import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../go-core-host";
 
 // The renderer's runtime status: the base address of the local runtime, the

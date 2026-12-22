@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
-	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+	"github.com/legrch/farol/modules/chat/app/services/approval"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -627,11 +627,11 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 		t.Run(variant, func(t *testing.T) {
 			a, e, clock := adapterFixture(t)
 			scope := port.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-			owner, err := accountapproval.New(scope, &gate.Mutex{}, clock)
+			owner, err := approval.New(scope, &gate.Mutex{}, clock)
 			if err != nil {
 				t.Fatal(err)
 			}
-			minted, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: "explicit-approval", ExpectedRevision: 0, Observation: approved})
+			minted, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "explicit-approval", ExpectedRevision: 0, Observation: approved})
 			if err != nil {
 				t.Fatal(err)
 			}

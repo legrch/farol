@@ -4,7 +4,7 @@ import {
   type TaskExecutionSettings,
 } from "../../src/pkg/owner-config/contract";
 import { resolveOwnerTaskModel } from "../../src/apps/desktop/owner-config";
-import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/task-model-policy";
+import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/policy";
 
 // Synthetic policy port for existing settings tests. Real Go/TS parity and
 // inherited-pipe dispatch are tested separately; this is never a host fallback.

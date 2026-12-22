@@ -9,7 +9,7 @@ import {
   declareShellSupport,
   SHELL_PLATFORM,
 } from "../../tooling/shell-support.mjs";
-import { parseShellSupportDeclaration } from "../../apps/desktop/bridge/shell-support.ts";
+import { parseShellSupportDeclaration } from "../../apps/desktop/bridge/support.ts";
 import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/shell-watchdog-source.ts";
 
 // Producer/consumer and source-input checks only. The copied source is not

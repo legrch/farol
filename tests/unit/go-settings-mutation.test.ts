@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { SettingsDeliveryBridge } from "../../apps/desktop/bridge/settings-delivery";
+import { SettingsDeliveryBridge } from "../../apps/desktop/bridge/delivery";
 import {
   BridgeError,
   RequestNotSentError,

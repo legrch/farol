@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { chatComputerMutationRelay } from "../../apps/desktop/go-chat-computer-mutation-relay.ts";
-import { ChatComputerMutationBridge } from "../../apps/desktop/bridge/chat-computer-mutation.ts";
-import { ChatComputerBridge } from "../../apps/desktop/bridge/chat-computer.ts";
+import { ChatComputerMutationBridge } from "../../apps/desktop/bridge/mutation.ts";
+import { ChatComputerBridge } from "../../apps/desktop/bridge/workspace.ts";
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
 import type {
   ChatHandle,

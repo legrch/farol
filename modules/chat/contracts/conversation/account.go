@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+	"github.com/legrch/farol/modules/chat/app/services/approval"
 )
 
 // AccountScope names the one conversation an account approval belongs to.
@@ -27,11 +27,11 @@ func (r *AccountRefusal) Error() string { return r.Code }
 
 // Account is one private, in-memory explicit account approval owner. Trusted
 // composition opens it only for an explicit owner confirmation.
-type Account struct{ owner *accountapproval.Service }
+type Account struct{ owner *approval.Service }
 
 // NewAccount opens an owner without a grant.
 func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Account, error) {
-	owner, err := accountapproval.New(toScope(scope), gate, clock)
+	owner, err := approval.New(toScope(scope), gate, clock)
 	if err != nil {
 		return nil, err
 	}
@@ -40,16 +40,16 @@ func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Acco
 
 // AccountGrant is one approval's private live grant. It has no fields a
 // consumer can read and cannot be rebuilt from identifiers.
-type AccountGrant struct{ grant *accountapproval.Grant }
+type AccountGrant struct{ grant *approval.Grant }
 
 // Approve grants the observed principal at the expected revision.
 func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation AccountSnapshot) (*AccountGrant, error) {
 	if a == nil {
-		return nil, accountapproval.Invalid
+		return nil, approval.Invalid
 	}
-	approved, err := a.owner.Approve(ctx, accountapproval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: expectedRevision, Observation: toObservation(observation)})
+	approved, err := a.owner.Approve(ctx, approval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: expectedRevision, Observation: toObservation(observation)})
 	if err != nil {
-		var code accountapproval.Code
+		var code approval.Code
 		if errors.As(err, &code) {
 			return nil, &AccountRefusal{Code: string(code)}
 		}
@@ -61,9 +61,9 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 // Revoke withdraws the current grant and returns the new revision.
 func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, error) {
 	if a == nil {
-		return 0, accountapproval.Invalid
+		return 0, approval.Invalid
 	}
-	revoked, err := a.owner.Revoke(ctx, accountapproval.RevokeCommand{ExpectedRevision: expectedRevision})
+	revoked, err := a.owner.Revoke(ctx, approval.RevokeCommand{ExpectedRevision: expectedRevision})
 	if err != nil {
 		return 0, err
 	}
@@ -75,7 +75,7 @@ func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, 
 // not reenter the owner.
 func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, approvalID string, observation AccountSnapshot, inspect func() error) error {
 	if g == nil || inspect == nil {
-		return accountapproval.Invalid
+		return approval.Invalid
 	}
 	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(port.AccountApproval) error { return inspect() })
 }

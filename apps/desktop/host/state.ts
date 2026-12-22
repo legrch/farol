@@ -33,14 +33,14 @@ import type { ClientEventSchema } from "../../../src/modules/chat/contract/clien
 import {
   defaultNavigationShortcuts,
   type NavigationShortcuts,
-} from "../../../src/pkg/ipc/navigation-shortcuts";
+} from "../../../src/pkg/ipc/shortcuts";
 import type {
   ShellOverlay,
   SidebarMode,
   SurfaceSection,
-} from "../../../src/pkg/ipc/shell-state";
+} from "../../../src/pkg/ipc/shell";
 import type { z } from "zod";
-import { NativeViewVisibility } from "../bridge/native-view-visibility";
+import { NativeViewVisibility } from "../bridge/visibility";
 import type {
   DirectChatStart,
   GoReadonlyConversation,

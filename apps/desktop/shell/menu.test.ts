@@ -1,6 +1,6 @@
 import type { BrowserWindow, MenuItemConstructorOptions } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SidebarShortcut } from "../../../src/pkg/ipc/navigation-shortcuts";
+import type { SidebarShortcut } from "../../../src/pkg/ipc/shortcuts";
 import {
   aboutCommand,
   applicationMenu,

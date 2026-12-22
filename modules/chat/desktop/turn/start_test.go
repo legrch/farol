@@ -12,10 +12,10 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/modelselection"
+	"github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/modelruntime"
+	"github.com/legrch/farol/modules/chat/infra/model"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -593,8 +593,8 @@ func (u unansweredStart) Open(scope chatport.AccountScope, clock chatport.Accoun
 func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
 		f := newChatStartFixture(t)
-		ports := unansweredStart{ModelResolver: modelselection.Resolver{Digests: intent.SHA256{}}, step: step}
-		f.ingress.starts = start.New(start.Dependencies{Resolver: ports, Owners: ports, Models: modelruntime.Browser{}, NewID: desktop.NewID})
+		ports := unansweredStart{ModelResolver: selection.Resolver{Digests: intent.SHA256{}}, step: step}
+		f.ingress.starts = start.New(start.Dependencies{Resolver: ports, Owners: ports, Models: model.Browser{}, NewID: desktop.NewID})
 		out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.ingress.used.Len() != 1 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)

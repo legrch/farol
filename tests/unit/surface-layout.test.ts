@@ -5,7 +5,7 @@ import {
   isCompactShell,
   shellGeometry,
 } from "../../src/pkg/shell-layout/geometry";
-import { ShellLayoutSchema } from "../../src/pkg/ipc/shell-state";
+import { ShellLayoutSchema } from "../../src/pkg/ipc/shell";
 
 const base = {
   width: 1_180,
