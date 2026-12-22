@@ -1815,20 +1815,12 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 }
 
 // A launch with trusted Shell support connects its selection to the ingress;
-// one with unusable support starts without a Shell. The support names this test
+// one with unusable support starts without a Shell. The support names the test
 // binary as backend and watchdog: a start only verifies it and runs no Shell.
 func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 	seed := startTraceSeed(t)
 	if goruntime.GOARCH != "arm64" {
 		t.Skip("the Shell factory admits arm64 only")
-	}
-	pin := func(path string) nativeprocess.ExecutablePin {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(data)
-		return nativeprocess.ExecutablePin{Path: path, SHA256: hex.EncodeToString(sum[:])}
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -1837,6 +1829,18 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 	self, err = filepath.EvalSymlinks(self)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if os.Getenv("FAROL_TEST_START_SHELL") == "" {
+		runShellStartChild(t, filepath.Dir(seed.Profile.Root), self)
+		return
+	}
+	pin := func(path string) nativeprocess.ExecutablePin {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		return nativeprocess.ExecutablePin{Path: path, SHA256: hex.EncodeToString(sum[:])}
 	}
 	build, err := unix.Sysctl("kern.osversion")
 	if err != nil {
@@ -1877,6 +1881,38 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 				t.Error("Shell selection", usable)
 			}
 		})
+	}
+}
+
+// runShellStartChild runs the Shell start from a copy of this binary beside the
+// profiles: the Shell support refuses a backend under a world-writable
+// directory, which is where go test may have built it.
+func runShellStartChild(t *testing.T, parent, self string) {
+	t.Helper()
+	bundle, err := os.MkdirTemp(parent, "retirement-shell-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if !t.Failed() {
+			_ = os.RemoveAll(bundle)
+		}
+	})
+	data, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend := filepath.Join(bundle, "farol-backend")
+	if err := os.WriteFile(backend, data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	child := exec.CommandContext(ctx, backend, "-test.run=^TestNativeRuntimeStartConnectsTheLaunchShell$", "-test.v", "-ingress-native")
+	child.Env = append(os.Environ(), "FAROL_TEST_START_SHELL=1")
+	output, err := child.CombinedOutput()
+	if err != nil || !bytes.Contains(output, []byte("--- PASS: TestNativeRuntimeStartConnectsTheLaunchShell/usable")) {
+		t.Fatalf("the Shell start did not pass in its own process: %v\n%s", err, output)
 	}
 }
 
