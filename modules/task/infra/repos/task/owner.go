@@ -106,6 +106,10 @@ func (r *Route) WithCurrent(ctx context.Context, inspect func(*task.CurrentBindi
 	if o.binding != r.binding {
 		return task.ErrIdentity
 	}
+	// Another task's operation may have fenced the shared journal since.
+	if o.store.Fenced() {
+		return task.ErrUnavailable
+	}
 	b := r.Selection()
 	return inspect(&b)
 }

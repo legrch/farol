@@ -26,10 +26,11 @@ type filesystemMemory struct {
 	data                             []byte
 	uncertain, failBefore, failAfter bool
 	unreadable                       bool
-	writes                           int
+	reads, writes                    int
 }
 
 func (m *filesystemMemory) Read() ([]byte, bool, error) {
+	m.reads++
 	if m.unreadable {
 		return nil, true, task.ErrUnknown
 	}
