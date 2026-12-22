@@ -122,6 +122,13 @@ func chatNativeFixture(t *testing.T) *chatNativePeer {
 		t.Fatal(e)
 	}
 	t.Logf("Owned disposable fixture: %s", root)
+	return serveChatNative(t, root)
+}
+
+// serveChatNative runs the CLI serve journey over a new profile under root, with
+// any further launch flags.
+func serveChatNative(t *testing.T, root string, flags ...string) *chatNativePeer {
+	t.Helper()
 	for _, path := range []string{"profile", "profile/computer", "profile/chat", "profile/task", "home"} {
 		if e := os.Mkdir(filepath.Join(root, path), 0700); e != nil {
 			t.Fatal(e)
@@ -154,7 +161,7 @@ func chatNativeFixture(t *testing.T) *chatNativePeer {
 		}
 	}()
 	go func() {
-		done <- Run([]string{"serve", "--profile", "fixture", "--profile-root", profile, "--profile-device", fmt.Sprint(st.Dev), "--profile-inode", fmt.Sprint(st.Ino), "--owner", "owner", "--computer", "computer", "--home", filepath.Join(root, "home"), "--store-mode", "create"}, input, output, &diagnostics)
+		done <- Run(append([]string{"serve", "--profile", "fixture", "--profile-root", profile, "--profile-device", fmt.Sprint(st.Dev), "--profile-inode", fmt.Sprint(st.Ino), "--owner", "owner", "--computer", "computer", "--home", filepath.Join(root, "home"), "--store-mode", "create"}, flags...), input, output, &diagnostics)
 	}()
 	t.Cleanup(func() {
 		_ = sender.Close()
@@ -360,6 +367,25 @@ func TestNativeCLIChatUnknownAcceptanceCannotSendAgain(t *testing.T) {
 		t.Fatal("unknown Send queued physical retry")
 	}
 	t.Logf("Controlled lost-ACK ledger attempted=%d accepted=%d; second Send caused no physical command", attempted, accepted)
+}
+
+// The handshake echoes the build identity on its own; only a stored record shows
+// which identity the composition ran under.
+func TestCLIServeRecordsTheRunningBuildInItsRetirement(t *testing.T) {
+	previous := BuildID
+	BuildID = strings.Repeat("d", 64)
+	// Registered first, so it restores after the serving goroutine has ended.
+	t.Cleanup(func() { BuildID = previous })
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := serveChatNative(t, root, "--host-lifetime", "host", "--child-launch", "child")
+	p.ok("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-build"}, true)
+	record, err := os.ReadFile(filepath.Join(root, "profile", "chat", "chat-handoff-0001.attempt"))
+	if err != nil || !bytes.Contains(record, []byte(`"`+BuildID+`"`)) {
+		t.Fatalf("retirement lost the running build: %v", err)
+	}
 }
 
 // These facts are the explicit controlled peer oracle, not real DOM evidence.
