@@ -20,7 +20,9 @@ const selectedCodexReadMethod = "task.codex.selected.read"
 // The two trusted launcher flags form one optional selection.
 type codexReadLaunchFlag = delegation.LaunchFlag
 
-var decodeCodexReadLaunch = delegation.DecodeReadLaunch
+func decodeCodexReadLaunch(host, temp codexReadLaunchFlag, native bool) (*delegation.ReadLaunch, error) {
+	return delegation.DecodeReadLaunch(host, temp, native)
+}
 
 // Trusted composition only. It reuses one original Task reader and owns no
 // Client, admission, journal or native qualification. Normal startup leaves nil.
