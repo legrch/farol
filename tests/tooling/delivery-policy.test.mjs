@@ -33,6 +33,26 @@ describe("repository delivery policy", () => {
     );
   });
 
+  it("pins the Linux Electron of package-lock by its published digest", () => {
+    const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+    const { version } = lock.packages["node_modules/electron"];
+    // The digests the package publishes; package-lock pins the package itself.
+    const published = JSON.parse(
+      fs.readFileSync("node_modules/electron/checksums.json", "utf8"),
+    )[`electron-v${version}-linux-x64.zip`];
+    const [step] = setup.runs.steps.filter(
+      (entry) => entry.name === "Install the pinned Linux Electron runtime",
+    );
+    expect(step.if).toBe("inputs.electron == 'true'");
+    expect(step.run).toContain(`\nversion=${version}\n`);
+    expect(step.run).toContain(`\nsha256=${published}\n`);
+    // Nothing is unpacked before the digest matched.
+    expect(step.run.indexOf("shasum -a 256 -c -")).toBeGreaterThan(-1);
+    expect(step.run.indexOf("shasum -a 256 -c -")).toBeLessThan(
+      step.run.indexOf("unzip "),
+    );
+  });
+
   it("parses the complete workflows and matches the checked-in delivery contract", () => {
     expect(fs.readdirSync(".github/workflows").sort()).toEqual([
       "linux.yml",
@@ -240,6 +260,37 @@ describe("on-demand Linux workflow", () => {
       "own command list",
       (l) => {
         l.jobs.linux_dev_core.steps.at(-2).run = "go test ./...";
+      },
+    ],
+    [
+      "Electron without its sandbox helper",
+      (l) => {
+        l.jobs.linux_dev_electron.steps.splice(3, 1);
+      },
+    ],
+    [
+      "Electron with its sandbox off",
+      (l) => {
+        l.jobs.linux_dev_electron.steps[4].run += " --no-sandbox";
+      },
+    ],
+    [
+      "Electron lanes outside the isolating runner",
+      (l) => {
+        l.jobs.linux_dev_electron.steps[4].run =
+          "xvfb-run -a node tests/e2e/deep-test-ipc-order.e2e.mjs";
+      },
+    ],
+    [
+      "artifact of the whole tree",
+      (l) => {
+        l.jobs.linux_dev_electron.steps[5].with.path = ".";
+      },
+    ],
+    [
+      "long-lived artifact",
+      (l) => {
+        l.jobs.linux_dev_electron.steps[5].with["retention-days"] = 90;
       },
     ],
     [

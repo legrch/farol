@@ -5,6 +5,7 @@ import {
   CHANGES_OUTPUTS,
   CHANGES_STEPS,
   CHECKS_STEPS,
+  LINUX_ELECTRON_JOB,
   REQUIRED_RUN,
   REVIEWED_JOBS,
   SETUP_CI,
@@ -692,8 +693,9 @@ printf 'source gate (task ci)\\t%s\\n' "$(( $(date +%s) - start ))" >> "$DURATIO
 }
 
 // The on-demand Linux run: development feedback for a pushed branch, never a
-// pull request check. Each job is the reviewed pull request job without its
-// place in that graph, so the two cannot run different commands.
+// pull request check. Each job that repeats a pull request job is that reviewed
+// job without its place in the graph, so the two cannot run different commands;
+// the Electron job is reviewed on its own.
 // Job id to its choice input and the pull request job it repeats.
 const LINUX_JOBS = {
   linux_dev_checks: { scope: "checks", source: "checks" },
@@ -712,7 +714,7 @@ export function assertLinuxPolicy(linux) {
             description: "Which Linux checks to run",
             required: true,
             type: "choice",
-            options: ["all", "portable", "core", "checks"],
+            options: ["all", "portable", "core", "checks", "electron"],
             default: "all",
           },
         },
@@ -725,7 +727,16 @@ export function assertLinuxPolicy(linux) {
     group: "linux-dev-${{ github.ref }}",
     "cancel-in-progress": true,
   });
-  assert.deepEqual(Object.keys(linux.jobs), Object.keys(LINUX_JOBS), "job set");
+  assert.deepEqual(
+    Object.keys(linux.jobs),
+    [...Object.keys(LINUX_JOBS), "linux_dev_electron"],
+    "job set",
+  );
+  assert.deepEqual(
+    linux.jobs.linux_dev_electron,
+    LINUX_ELECTRON_JOB,
+    "linux_dev_electron definition",
+  );
   for (const [id, { scope, source }] of Object.entries(LINUX_JOBS)) {
     const reviewed = { ...REVIEWED_JOBS[source] };
     delete reviewed.needs;

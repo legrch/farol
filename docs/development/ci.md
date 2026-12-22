@@ -165,17 +165,55 @@ full suites do not have to run on a developer Mac. It starts only by
 gh workflow run linux.yml --ref <branch> -f scope=all
 ```
 
-`scope` is one of `all`, `checks`, `portable` and `core`. The jobs
+`scope` is one of `all`, `checks`, `portable`, `core` and `electron`. The jobs
 `linux-dev checks`, `linux-dev portable` and `linux-dev core` run the same steps
-as `checks`, `portable` and `portable_core` above, in parallel; the delivery
-policy fails if they differ. A new run on the same ref cancels the previous one,
-whatever its scope. GitHub offers the workflow once the file is on `main`, and
-runs the copy on the selected ref.
+as `checks`, `portable` and `portable_core` above; the delivery policy fails if
+they differ. `linux-dev electron` is described below, and the delivery policy
+pins its steps. The jobs run in parallel. A new run on the same ref cancels the
+previous one, whatever its scope. GitHub offers the workflow once the file is on
+`main`, and runs the copy on the selected ref.
 
 This is development feedback, **not acceptance**. It has no `required` job, its
 job names differ from every pull request check, and a green run does not replace
 any check of the pull request, which tests the candidate again. It reads the
 repository only and uses no secrets.
+
+### Hidden Electron lanes on Linux
+
+`linux-dev electron` runs the hidden Electron lanes of the `native` job (the
+readiness run, its cleanup-failure run and the IPC-order run) under
+`xvfb-run`, with the same assertions, through `tooling/linux-electron.mjs`. The
+lanes still run on the Mac; the required checks have not moved.
+
+- **Binary.** `setup-ci` with `electron: "true"` downloads the Linux x64 archive
+  of the Electron version in `package-lock.json` and checks it against the
+  SHA-256 committed in the action before unpacking it. The delivery policy
+  requires both to match the lock and the `checksums.json` of the locked
+  package, so an Electron update changes all of them together. No other job
+  downloads it.
+- **Sandbox.** The Chromium sandbox stays on. Ubuntu 24.04 restricts
+  unprivileged user namespaces, so the job gives the unpacked `chrome-sandbox`
+  helper owner `root` and mode `4755`. No runner-wide setting changes, and
+  `--no-sandbox` is not used.
+- **Network.** Each lane runs in its own network and process namespaces. The
+  default routes lead to a dummy interface, and every TCP or UDP packet to port
+  53 or to anything beyond loopback is refused and counted. Before each lane,
+  one address and one name must be refused and counted; after it, any counted
+  packet fails the lane and prints the rule counters. A name lookup that a host
+  service answers over a Unix socket is not a packet and is not counted; a
+  connection to its result is.
+- **Cleanup.** A lane gets a disposable `HOME` and `TMPDIR` and only the display
+  from the runner's environment. Ending its process namespace ends what it
+  started. A cancelled lane first gets `SIGTERM`, stops its own Electron and
+  removes its fixture.
+- **Logs.** The output of a failed lane is printed and kept for three days as
+  the `linux-electron-logs` artifact. It comes from fixtures only.
+
+Differences that come from the platform are named beside the code: the Dock
+exists only on macOS, and Linux Electron would download a spelling dictionary,
+which the fixtures point at a closed loopback port.
+`tests/e2e/chatgpt-update-idle.e2e.mjs` is not part of the lanes; it has not been
+shown to be stable.
 
 ## Linux Go adapters
 
