@@ -193,7 +193,7 @@ const words = new Set(
   interop later lookup merge observer offer open packaged parse portable preparer
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
-  trace transport validator vault window wire decimal`
+  trace transport validator vault window wire`
     .trim()
     .split(/\s+/u),
 );

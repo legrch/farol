@@ -4,14 +4,17 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"time"
 
 	computerprocess "github.com/legrch/farol/modules/computer/contracts/process"
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
+	"github.com/legrch/farol/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/modules/task/app/port"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	admissionct "github.com/legrch/farol/modules/task/contracts/admission"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	observationct "github.com/legrch/farol/modules/task/contracts/observation"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	claudeclient "github.com/legrch/farol/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
@@ -40,9 +43,10 @@ type ClaudeTaskInputs struct {
 	Computer    *computerprocess.Contract
 	Process     *ClaudeProcessInputs
 }
-type TaskRuntimeFailure struct{ Code string }
 
-func (e *TaskRuntimeFailure) Error() string { return e.Code }
+// TaskRuntimeFailure is the adapter's refusal: a composition code passes to the
+// caller unchanged.
+type TaskRuntimeFailure = delegation.Failure
 
 type TaskRuntime struct {
 	service     *tasksvc.Service
@@ -172,7 +176,7 @@ func taskRuntime(in TaskRuntimeInputs, provider port.Provider) (*TaskRuntime, er
 	if taskRuntimeMissing(delivery) {
 		delivery = nil
 	}
-	service, err := tasksvc.NewOwned(in.Route, taskRuntimeAuthority{selected: in.Binding, delegate: in.Authority}, map[task.Provider]port.Provider{in.Binding.Provider: taskDeadlineProvider(provider)}, delivery, intent.Fingerprint, progress.NewProgress)
+	service, err := tasksvc.NewOwned(in.Route, taskRuntimeAuthority{selected: in.Binding, delegate: in.Authority}, map[task.Provider]port.Provider{in.Binding.Provider: budget.New(time.Now, context.WithDeadline).Provider(provider)}, delivery, intent.Fingerprint, progress.NewProgress)
 	if err != nil {
 		return nil, taskRuntimeError(err)
 	}

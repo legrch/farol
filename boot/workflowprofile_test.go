@@ -87,7 +87,7 @@ func workflowProfileSetup(t *testing.T, lost bool, epoch uint64) *workflowProfil
 	return x
 }
 func (f *workflowProfileFixture) inputForWorkflow() WorkflowProfileInput {
-	b := f.selected.scope
+	b := f.selected.Scope()
 	return WorkflowProfileInput{Scope: []port.CurrentBinding{{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent, Capacity: 1, Composer: f.composer}
 }
 func workflowProfilePlan() wf.Plan {
@@ -102,7 +102,7 @@ func TestWorkflowProfileOriginalOwnerJournalAndIndependentDelivery(t *testing.T)
 	ctx := context.Background()
 	routes := workflowProfileRoutes{f.workflow}
 	original, err := routes.Original(ctx, "task", "workflow-create")
-	if err != nil || original != f.selected.runtime.control {
+	if err != nil || original != f.selected.Control() {
 		t.Fatal("original facade replaced", original, err)
 	}
 	selected, err := routes.Selected(ctx, "task")
@@ -311,11 +311,11 @@ func TestWorkflowProfileReadsOriginalEpochWhileMutationRouteStaysSelected(t *tes
 	input.Scope[0].TaskEpoch = 999 // The facade retains values, not this input slice.
 	routes := workflowProfileRoutes{current}
 	original, err := routes.Original(ctx, "task", "workflow-create")
-	if err != nil || original != first.runtime.control {
+	if err != nil || original != first.Control() {
 		t.Fatal("original epoch was retargeted", original, err)
 	}
 	selected, err := routes.Selected(ctx, "task")
-	if err != nil || selected != f.selected.runtime.control {
+	if err != nil || selected != f.selected.Control() {
 		t.Fatal("current selected epoch lost", selected, err)
 	}
 	report, err := current.Reconnect(ctx, "workflow", workflowProfileBudget())
@@ -359,7 +359,7 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 	if err != nil || report.Steps[0].State != wf.Unknown || len(report.Started) != 0 {
 		t.Fatal(report, err)
 	}
-	if w.turns["task"].selected.control != ingress.runtime.control {
+	if w.turns["task"].selected.control != ingress.Control() {
 		t.Fatal("reopen retained a different facade")
 	}
 	if err = p.routes[0].WithCurrent(ctx, func(current *port.CurrentBinding) error {
@@ -445,7 +445,7 @@ func TestWorkflowProfileOriginalFacadeIsNotSubstitutedByLaterTaskEpoch(t *testin
 	if _, err := routes.Original(ctx, "task", "follow-2"); !errors.Is(err, port.ErrWorkflowIdentity) {
 		t.Fatal("captured workflow adopted later unselected epoch", err)
 	}
-	if actual, err := routes.Selected(ctx, "task"); err != nil || actual != f.selected.runtime.control {
+	if actual, err := routes.Selected(ctx, "task"); err != nil || actual != f.selected.Control() {
 		t.Fatal("captured current scope was silently moved", actual, err)
 	}
 	report, err := f.workflow.Reconnect(ctx, "workflow", workflowProfileBudget())
