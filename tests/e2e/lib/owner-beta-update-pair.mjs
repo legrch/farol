@@ -266,6 +266,10 @@ const LIVE_HELPER_LAYOUTS = [
 // name it in the boot entry itself. The adapter's presence selects the layout.
 const PUBLICATION_ADAPTER = "modules/release/command/slot/slot.go";
 const PUBLICATION_COMMAND = '"publish-installed-slot-binding"';
+// Active code only: a commented-out declaration or registration does not count.
+const PUBLICATION_DECLARATION =
+  /^\s*(?:const )?Name\s*=\s*"publish-installed-slot-binding"/m;
+const PUBLICATION_REGISTRATION = /^\s*slotcommand\.New\(/m;
 // present reports whether a source path exists without following it; any
 // failure other than absence propagates.
 async function present(file) {
@@ -360,8 +364,8 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
   if (await present(adapter)) {
     const source = (await readBounded(adapter, 128 * 1024)).toString("utf8");
     check(
-      source.includes(PUBLICATION_COMMAND) &&
-        entry.includes("slotcommand.New("),
+      PUBLICATION_DECLARATION.test(source) &&
+        PUBLICATION_REGISTRATION.test(entry),
       "HELPER_PROTOCOL_UNSUPPORTED",
     );
   } else

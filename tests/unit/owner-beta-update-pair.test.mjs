@@ -512,6 +512,8 @@ describe("preflight has no native/allocation capability", () => {
   it.each([
     ["an adapter that boot does not register", adapterSource, "inert entry"],
     ["an adapter without the command name", "inert adapter", wiredEntry],
+    ["a commented-out registration", adapterSource, `\t// ${wiredEntry}`],
+    ["a commented-out command name", `// ${adapterSource}`, wiredEntry],
   ])("refuses %s before all effects", async (_name, adapter, entry) => {
     const f = await pairFixture();
     f.selection.mode = "--run-native";
