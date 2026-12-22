@@ -10,6 +10,9 @@ import (
 	"fmt"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/desktop"
 	"strings"
 	"testing"
 )
@@ -275,4 +278,382 @@ func TestChatCallerWireOutlivesFormerLifetimeRecordBudget(t *testing.T) {
 	// The one-call-per-handle tombstone is unchanged.
 	in.ProducerOperationId = "replacement"
 	chatComputerWireNotOK(t, p.call("chat.caller.begin", "replacement", chatComputerWireJSON(t, in)))
+}
+
+// One begun ticket over a live tool round, driven without the transport so the
+// table's own refusals are observable.
+func chatCallerTicket(t *testing.T) (*chatComputerFixture, turndesktop.Handle, wire.ChatCallerBegin, wire.ChatCallerHandle) {
+	t.Helper()
+	f := newChatComputerFixture(t)
+	h := f.start(t, "table-caller", chatComputerInput(true))
+	in := chatCallerInput(h)
+	token, err := f.ingress.caller.begin(context.Background(), in)
+	if err != nil || token == nil {
+		t.Fatal("begin", err)
+	}
+	return f, h, in, *token
+}
+func chatCallerRefused(t *testing.T, step string, err error, code string) {
+	t.Helper()
+	if err == nil || err.Error() != code {
+		t.Fatal(step, "want", code, "got", err)
+	}
+}
+func chatCallerCancelled() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
+}
+
+func TestChatCallerWireInstallsTombstoneAndRecordBeforeOwnerBegin(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "install-caller", chatComputerInput(true))
+	s := f.ingress.caller
+	seen := false
+	f.journal.after = func(kind string) {
+		if kind != "request-computer" {
+			return
+		}
+		seen = true
+		if !s.mu.TryLock() {
+			t.Fatal("table lock held across the owner call")
+		}
+		defer s.mu.Unlock()
+		if !s.handles[h.ID] || len(s.records) != 1 {
+			t.Fatal("owner entered before the tombstone and record", s.handles, len(s.records))
+		}
+		for _, record := range s.records {
+			if record.call != nil {
+				t.Fatal("call published before the owner answered")
+			}
+		}
+	}
+	token, err := s.begin(context.Background(), chatCallerInput(h))
+	if err != nil || !seen || s.records[token.TicketId] == nil || s.records[token.TicketId].call == nil {
+		t.Fatal(err, seen)
+	}
+}
+
+func TestChatCallerWireFailedBeginKeepsTombstoneWithoutCall(t *testing.T) {
+	for _, kind := range []string{"owner refusal", "unknown publication"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newChatComputerFixture(t)
+			h := f.start(t, "failed-begin", chatComputerInput(true))
+			s := f.ingress.caller
+			in := chatCallerInput(h)
+			if kind == "unknown publication" {
+				f.journal.fail = "request-computer"
+			} else {
+				in.Call.CallId = "farol_call_" + strings.Repeat("0", 32)
+			}
+			if token, err := s.begin(context.Background(), in); token != nil || err == nil {
+				t.Fatal("failed begin published a ticket", token, err)
+			}
+			if len(s.records) != 1 || !s.handles[h.ID] {
+				t.Fatal("tombstone lost", len(s.records))
+			}
+			for _, record := range s.records {
+				if record.call != nil {
+					t.Fatal("failed begin published a call")
+				}
+				chatCallerRefused(t, "unpublished ticket", s.claim(context.Background(), record.token), "chat_caller_handle_crossed")
+			}
+			if kind == "owner refusal" {
+				token, err := s.begin(context.Background(), chatCallerInput(h))
+				chatCallerRefused(t, "replacement", err, "chat_caller_already_selected")
+				if token != nil || len(s.records) != 1 || f.count("request-computer") != 0 {
+					t.Fatal("replacement adopted the handle")
+				}
+			}
+		})
+	}
+}
+
+func TestChatCallerWireRefusesBeforeTombstone(t *testing.T) {
+	f := newChatComputerFixture(t)
+	s := f.ingress.caller
+	created, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(context.Background(), "unsent", chatComputerInput(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsent, err := f.ingress.Get(created.HandleId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token, err := s.begin(context.Background(), chatCallerInput(unsent)); token != nil || err == nil {
+		t.Fatal("turn without Computer context", err)
+	}
+	unsent.ID = "unowned"
+	_, err = s.begin(context.Background(), chatCallerInput(unsent))
+	chatCallerRefused(t, "unknown handle", err, "chat_handle_refused")
+	if len(s.handles) != 0 || len(s.records) != 0 {
+		t.Fatal("refused begin spent the handle", s.handles)
+	}
+}
+
+func TestChatCallerWireComparesTheWholeTicket(t *testing.T) {
+	f, _, _, token := chatCallerTicket(t)
+	s := f.ingress.caller
+	for name, cross := range map[string]func(*wire.ChatCallerHandle){
+		"ticket":   func(h *wire.ChatCallerHandle) { h.TicketId = "other" },
+		"handle":   func(h *wire.ChatCallerHandle) { h.HandleId = "other" },
+		"producer": func(h *wire.ChatCallerHandle) { h.ProducerOperationId = "other" },
+		"call":     func(h *wire.ChatCallerHandle) { h.CallId = "other" },
+		"relay":    func(h *wire.ChatCallerHandle) { h.RelayBinding = strings.Repeat("d", 64) },
+		"request":  func(h *wire.ChatCallerHandle) { h.RequestSHA256 = strings.Repeat("d", 64) },
+	} {
+		crossed := token
+		cross(&crossed)
+		chatCallerRefused(t, name, s.check(context.Background(), crossed), "chat_caller_handle_crossed")
+		chatCallerRefused(t, name, s.claim(context.Background(), crossed), "chat_caller_handle_crossed")
+	}
+	// The observation spends nothing, before the claim or after it.
+	if err := s.check(context.Background(), token); err == nil {
+		t.Fatal("check granted an unclaimed dispatch")
+	}
+	if err := s.claim(context.Background(), token); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.check(context.Background(), token); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestChatCallerWireFailedClaimIsNeverRepeatable(t *testing.T) {
+	f, _, in, token := chatCallerTicket(t)
+	s := f.ingress.caller
+	ctx := context.Background()
+	if err := s.claim(chatCallerCancelled(), token); err == nil {
+		t.Fatal("cancelled claim succeeded")
+	}
+	chatCallerRefused(t, "claim again", s.claim(ctx, token), "chat_caller_dispatch_already_claimed")
+	_, err := s.issue(ctx, token)
+	chatCallerRefused(t, "issue", err, "chat_caller_issue_unavailable")
+	_, err = s.output(ctx, chatCallerAccept(token, in))
+	chatCallerRefused(t, "output", err, "chat_caller_output_unavailable")
+}
+
+func TestChatCallerWireCardinalityPrecedesEverySpend(t *testing.T) {
+	f, _, in, token := chatCallerTicket(t)
+	s := f.ingress.caller
+	ctx := context.Background()
+	if err := s.claim(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	for name, breakIt := range map[string]func(*wire.ChatCallerAccept){
+		"no call":     func(a *wire.ChatCallerAccept) { a.Calls = nil },
+		"two calls":   func(a *wire.ChatCallerAccept) { a.Calls = append(a.Calls, a.Calls[0]) },
+		"no output":   func(a *wire.ChatCallerAccept) { a.Outputs = nil },
+		"two outputs": func(a *wire.ChatCallerAccept) { a.Outputs = append(a.Outputs, a.Outputs[0]) },
+		"crossed": func(a *wire.ChatCallerAccept) {
+			a.Handle.TicketId, a.Calls = "other", nil
+		},
+	} {
+		input := chatCallerAccept(token, in)
+		breakIt(&input)
+		_, err := s.output(ctx, input)
+		chatCallerRefused(t, name, err, "chat_caller_cardinality_invalid")
+	}
+	if out, err := s.output(ctx, chatCallerAccept(token, in)); err != nil || out == nil {
+		t.Fatal("a cardinality refusal spent the output", err)
+	}
+}
+
+func TestChatCallerWireAttemptsAreIndependent(t *testing.T) {
+	ctx := context.Background()
+	t.Run("failed output keeps issue", func(t *testing.T) {
+		f, _, in, token := chatCallerTicket(t)
+		s := f.ingress.caller
+		if err := s.claim(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		crossed := chatCallerAccept(token, in)
+		crossed.Scope.ThreadId = "other"
+		if out, err := s.output(ctx, crossed); out != nil || err == nil {
+			t.Fatal("crossed scope accepted")
+		}
+		_, err := s.output(ctx, chatCallerAccept(token, in))
+		chatCallerRefused(t, "second output", err, "chat_caller_output_unavailable")
+		if issued, err := s.issue(ctx, token); err != nil || issued == nil {
+			t.Fatal("output attempt spent the issue", err)
+		}
+	})
+	t.Run("failed issue keeps output", func(t *testing.T) {
+		f, _, in, token := chatCallerTicket(t)
+		s := f.ingress.caller
+		if err := s.claim(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		if issued, err := s.issue(chatCallerCancelled(), token); issued != nil || err == nil {
+			t.Fatal("cancelled issue succeeded")
+		}
+		_, err := s.issue(ctx, token)
+		chatCallerRefused(t, "second issue", err, "chat_caller_issue_unavailable")
+		if out, err := s.output(ctx, chatCallerAccept(token, in)); err != nil || out == nil {
+			t.Fatal("issue attempt spent the output", err)
+		}
+	})
+	t.Run("accepted output leaves issue to the owner", func(t *testing.T) {
+		f, _, in, token := chatCallerTicket(t)
+		s := f.ingress.caller
+		if err := s.claim(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.output(ctx, chatCallerAccept(token, in)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.issue(ctx, token); err == nil || err.Error() == "chat_caller_issue_unavailable" {
+			t.Fatal("the table refused instead of the owner", err)
+		}
+		_, err := s.issue(ctx, token)
+		chatCallerRefused(t, "second issue", err, "chat_caller_issue_unavailable")
+	})
+}
+
+func TestChatCallerWireOnlyTheExactReceiptSpendsReturn(t *testing.T) {
+	ctx := context.Background()
+	accepted := func(t *testing.T) (*chatComputerFixture, wire.ChatCallerReceipt) {
+		f, _, in, token := chatCallerTicket(t)
+		s := f.ingress.caller
+		if err := s.claim(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		chatCallerRefused(t, "before output", s.returned(ctx, wire.ChatCallerReceipt{Handle: token}), "chat_caller_return_unavailable")
+		out, err := s.output(ctx, chatCallerAccept(token, in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f, out.Receipt
+	}
+	f, receipt := accepted(t)
+	s := f.ingress.caller
+	for name, cross := range map[string]func(*wire.ChatCallerReceipt){
+		"receipt": func(r *wire.ChatCallerReceipt) { r.ReceiptId = "other" },
+		"hash":    func(r *wire.ChatCallerReceipt) { r.OutputSHA256 = strings.Repeat("d", 64) },
+		"bytes":   func(r *wire.ChatCallerReceipt) { r.OutputBytes = "1" },
+	} {
+		crossed := receipt
+		cross(&crossed)
+		chatCallerRefused(t, name, s.returned(ctx, crossed), "chat_caller_return_unavailable")
+	}
+	crossed := receipt
+	crossed.Handle.CallId = "other"
+	chatCallerRefused(t, "crossed ticket", s.returned(ctx, crossed), "chat_caller_handle_crossed")
+	if err := s.returned(ctx, receipt); err != nil || f.count("resolve-computer") != 1 {
+		t.Fatal("crossed receipts spent the return", err)
+	}
+	chatCallerRefused(t, "again", s.returned(ctx, receipt), "chat_caller_return_unavailable")
+
+	f, receipt = accepted(t)
+	s = f.ingress.caller
+	if err := s.returned(chatCallerCancelled(), receipt); err == nil {
+		t.Fatal("cancelled return succeeded")
+	}
+	chatCallerRefused(t, "after a failed return", s.returned(ctx, receipt), "chat_caller_return_unavailable")
+}
+
+// Every owner transition takes the Chat gate, so a probe there sees whether the
+// table still holds its own lock when it calls out.
+type chatCallerGate struct {
+	*gate.Mutex
+	probe func()
+}
+
+func (g *chatCallerGate) Lock() {
+	if g.probe != nil {
+		g.probe()
+	}
+	g.Mutex.Lock()
+}
+
+func TestChatCallerWireNeverHoldsTheTableAcrossTheOwner(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	owner := &chatCallerGate{Mutex: gate.New()}
+	f := newChatComputerFixtureGate(t, ctx, owner)
+	h := f.start(t, "gated-caller", chatComputerInput(true))
+	s := f.ingress.caller
+	entered := 0
+	owner.probe = func() {
+		entered++
+		if !s.mu.TryLock() {
+			t.Fatal("table lock held across the owner")
+		}
+		s.mu.Unlock()
+	}
+	step := func(name string, call func() error) {
+		before := entered
+		if err := call(); err != nil || entered == before {
+			t.Fatal(name, err, entered-before)
+		}
+	}
+	in := chatCallerInput(h)
+	var token wire.ChatCallerHandle
+	var receipt wire.ChatCallerReceipt
+	step("begin", func() error {
+		v, err := s.begin(ctx, in)
+		if v != nil {
+			token = *v
+		}
+		return err
+	})
+	step("claim", func() error { return s.claim(ctx, token) })
+	step("check", func() error { return s.check(ctx, token) })
+	step("issue", func() error { _, err := s.issue(ctx, token); return err })
+	step("output", func() error {
+		v, err := s.output(ctx, chatCallerAccept(token, in))
+		if v != nil {
+			receipt = v.Receipt
+		}
+		return err
+	})
+	step("return", func() error { return s.returned(ctx, receipt) })
+}
+
+// The bound is on the whole escaped response, not on the decoded output, and a
+// refused publication neither reopens the output nor forgets its receipt.
+func TestChatCallerWireOutputFrameBoundIsExact(t *testing.T) {
+	ctx := context.Background()
+	send := func(t *testing.T, angles, plain int) (*chatComputerFixture, wire.ChatCallerAccept, wire.ChatCallerHandle, *desktop.Outcome, error) {
+		f, _, in, token := chatCallerTicket(t)
+		if err := f.ingress.caller.claim(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		accept := chatCallerAccept(token, in)
+		accept.Outputs[0].Raw = json.RawMessage(`"X"`)
+		body := strings.Replace(chatComputerWireJSON(t, accept), `"raw":"X"`, `"raw":"`+strings.Repeat("<", angles)+strings.Repeat("a", plain)+`"`, 1)
+		out, err := f.ingress.caller.Methods()["chat.caller.output"].Handle(ctx, desktop.Request{RequestID: "bound", OperationID: "output", Body: []byte(body)})
+		return f, accept, token, out, err
+	}
+	size := func(t *testing.T, f *chatComputerFixture, out *desktop.Outcome) int {
+		operation, id := "output", "bound"
+		raw, err := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &id, Result: &wire.Outcome{Status: "ok", RequestId: id, Context: f.ingress.Peer(), OperationId: &operation, Data: out.Data}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(raw)
+	}
+	const angles, probe = 150000, 100000
+	f, _, _, out, err := send(t, angles, probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every other byte of the response has a fixed width at six-digit lengths.
+	plain := probe + ipc.MaxFrameBytes - size(t, f, out)
+	f, _, _, out, err = send(t, angles, plain)
+	if err != nil || size(t, f, out) != ipc.MaxFrameBytes {
+		t.Fatal("a response of exactly one frame", err)
+	}
+	f, accept, token, out, err := send(t, angles, plain+1)
+	if out != nil {
+		t.Fatal("over-bound response published")
+	}
+	chatCallerRefused(t, "over bound", err, "chat_caller_frame_bound")
+	_, err = f.ingress.caller.output(ctx, accept)
+	chatCallerRefused(t, "reopen", err, "chat_caller_output_unavailable")
+	if f.ingress.caller.records[token.TicketId].receipt == nil {
+		t.Fatal("receipt forgotten")
+	}
 }
