@@ -27,6 +27,12 @@ const (
 	QuitSettled QuitStatus = "settled"
 )
 
+// Admissible reports whether the request has the closed shape of a normal Quit.
+// Another one is answered for itself and claims nothing.
+func (r QuitRequest) Admissible() bool {
+	return r.Kind == OrdinaryQuit && r.DeadlineAt >= 0 && r.DeadlineAt <= maximumDeadline
+}
+
 // QuitState is the one normal Quit attempt of a lifetime.
 type QuitState struct {
 	Status     QuitStatus
@@ -43,7 +49,7 @@ func (t *turn) applyOnQuit(ticket ticket, request QuitRequest, eligibility Eligi
 	answer := func(receipt Receipt) {
 		t.complete(Completion{Call: ticket.call, Command: ApplyOnQuit, Receipt: receipt})
 	}
-	if request.Kind != OrdinaryQuit || request.DeadlineAt < 0 || request.DeadlineAt > maximumDeadline {
+	if !request.Admissible() {
 		answer(Receipt{ReceiptBlocked, "UPDATE_QUIT_REQUEST_INVALID"})
 		return
 	}

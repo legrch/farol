@@ -137,3 +137,14 @@ func TestQuitReadsOnlyAnExactAnswer(t *testing.T) {
 		}
 	}
 }
+
+func TestAdmissibleIsTheClosedShapeOfAQuit(t *testing.T) {
+	for request, want := range map[QuitRequest]bool{
+		{OrdinaryQuit, 0}: true, {OrdinaryQuit, maximumDeadline}: true,
+		{}: false, {"restart", 1}: false, {OrdinaryQuit, -1}: false, {OrdinaryQuit, maximumDeadline + 1}: false,
+	} {
+		if request.Admissible() != want {
+			t.Errorf("%+v: %t", request, !want)
+		}
+	}
+}

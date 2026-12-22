@@ -1,8 +1,8 @@
 // Package update is the installed updater as a pure state machine: one value
 // holds the whole lifetime, one input goes in, and the next value, the port
 // calls to make and the finished commands come out. It has no clock, lock,
-// goroutine or I/O; its owner serializes inputs and performs effects.
-// Nothing calls this package yet.
+// goroutine or I/O; its owner, app/services/update, serializes inputs and has
+// the effects performed.
 package update
 
 import "slices"
@@ -27,12 +27,13 @@ type State struct {
 	// issued numbers effects and candidates.
 	issued uint64
 
-	view           View
-	versioned      bool
-	noticeVersion  string
-	failureReused  bool
-	noticeBlocked  string
-	noticeExpired  bool
+	view          View
+	versioned     bool
+	noticeVersion string
+	failureReused bool
+	noticeBlocked string
+	// abandoned is the code of the first write that may still land.
+	abandoned      string
 	automatic      Preference
 	onQuit         Preference
 	ready          Package
@@ -171,6 +172,8 @@ func Reduce(state State, now Clock, input Input) (State, Output) {
 		rejection = t.reply(value)
 	case Report:
 		rejection = t.report(value)
+	case Leaving:
+		rejection = t.leaving(value)
 	default:
 		rejection = Unsupported
 	}

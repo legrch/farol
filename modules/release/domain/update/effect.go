@@ -46,7 +46,7 @@ type Effect struct {
 
 // Completion is a command that ended. Failed means the caller sees an error:
 // the clock was unreadable, a last publication failed, or Close could not
-// confirm a notice write. Result fields are zero unless the command has them.
+// confirm an abandoned write. Result fields are zero unless the command has them.
 type Completion struct {
 	Call    uint64
 	Command CommandKind
@@ -66,7 +66,7 @@ const (
 	NotOutstanding
 	// Mismatched is an answer of a kind the effect cannot give.
 	Mismatched
-	// Unsupported is an input that is not a command, reply or report.
+	// Unsupported is an input of no known kind.
 	Unsupported
 )
 
@@ -75,4 +75,7 @@ type Output struct {
 	Effects   []Effect
 	Completed []Completion
 	Rejection Rejection
+	// Withdrawn says that the effect of a Leaving must not be performed. It is
+	// no longer outstanding.
+	Withdrawn bool
 }

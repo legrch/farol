@@ -12,8 +12,6 @@ type ProcessWaitClock interface {
 	Sleep(context.Context, time.Duration) error
 }
 
-type Clock interface{ NowMilliseconds() int64 }
-
 // UpdaterClock is wall time, a cancelable sleep and the effective context of
 // one bounded step: ctx bounded by until that also ends with original.
 type UpdaterClock interface {

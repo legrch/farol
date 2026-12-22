@@ -1,6 +1,11 @@
 package update
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"slices"
+	"testing"
+)
 
 // The codes are written out here, so that dropping one from the list fails.
 func TestEveryRecheckableRefusalIsClearedByAnExplicitCheckOnly(t *testing.T) {
@@ -69,6 +74,49 @@ func TestCodeSpellingAndUnresolvedCodes(t *testing.T) {
 	} {
 		if Unresolved(code) != want {
 			t.Errorf("Unresolved %q", code)
+		}
+	}
+}
+
+// The lists and the interval are the same ones the shared scenario table states.
+func TestScenarioTableCodes(t *testing.T) {
+	data, err := os.ReadFile("../../../../tests/fixtures/release-updater-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded struct {
+		Constants struct {
+			RecheckMs int64 `json:"recheckMs"`
+		} `json:"constants"`
+		Codes struct {
+			Recheckable   []string `json:"recheckable"`
+			ConfirmedOnly []string `json:"confirmedOnly"`
+			Final         []string `json:"final"`
+			Unresolved    []string `json:"unresolved"`
+		} `json:"codes"`
+	}
+	if err := json.Unmarshal(data, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if RecheckMilliseconds != loaded.Constants.RecheckMs {
+		t.Fatalf("recheck interval %d", RecheckMilliseconds)
+	}
+	if !slices.Equal(recheckable, loaded.Codes.Recheckable) || !slices.Equal(confirmedOnly, loaded.Codes.ConfirmedOnly) {
+		t.Fatalf("lists %v %v", recheckable, confirmedOnly)
+	}
+	for _, code := range loaded.Codes.Final {
+		if retryable(code) {
+			t.Errorf("final code is retryable: %s", code)
+		}
+	}
+	for _, code := range loaded.Codes.Unresolved {
+		if !Unresolved(code) {
+			t.Errorf("unresolved code is resolved: %s", code)
+		}
+	}
+	for _, code := range unresolvedStages {
+		if !slices.Contains(loaded.Codes.Unresolved, code) {
+			t.Errorf("stage code missing from the table: %s", code)
 		}
 	}
 }

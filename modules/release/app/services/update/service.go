@@ -1,134 +1,117 @@
+// Package update is the one owner of an installed updater lifetime around the
+// pure rules of domain/update. It applies one input at a time, hands the
+// effects to the desktop in order, takes their answers and completes the
+// commands. It opens no file and no connection. Nothing calls it yet.
 package update
 
 import (
-	"context"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
-	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
+	rules "github.com/legrch/farol/modules/release/domain/update"
 )
 
-// Service owns one updater lifetime. Ports own effects; snapshots do not grant
-// filesystem, provider, browser, or install authority. No background timer runs.
+// Service holds one updater state. Everything below gate is guarded by it, and
+// no port is called while it is held.
 type Service struct {
-	mu        release.StateGate
-	state     release.State
-	runtime   client.Runtime
-	clock     client.Clock
-	drained   chan struct{}
-	cancelled chan struct{}
+	clock  client.UpdateClock
+	timers client.UpdateTimers
+	gate   release.StateGate
+
+	state rules.State
+	calls uint64
+	// waiters holds the callers still waiting, under the call of the rules they
+	// wait for, so it is bounded by them.
+	waiters map[uint64]map[chan rules.Completion]struct{}
+	// running is the call of a Close or a normal Quit that has not completed.
+	running map[rules.CommandKind]uint64
+	// outbox holds the effects not handed out yet, in reduction order.
+	outbox []rules.Effect
+	// issued holds every effect still waiting for its answer.
+	issued map[uint64]issued
+	// ready wakes the consumer.
+	ready                  chan struct{}
+	reading, lost, drained bool
+
+	bounds []bound
+	// watching is closed when the timer owner returns; nil while none runs.
+	watching chan struct{}
+	// changed wakes the timer owner.
+	changed chan struct{}
 }
 
-func New(runtime client.Runtime, clock client.Clock, gate release.StateGate) *Service {
-	drained := make(chan struct{})
-	close(drained)
-	return &Service{mu: gate, runtime: runtime, clock: clock, drained: drained, cancelled: make(chan struct{})}
+// issued is what the service remembers of an outstanding effect. taken is set
+// under the same lock that removes it from the outbox.
+type issued struct {
+	kind  rules.EffectKind
+	taken bool
 }
 
-type StatusQuery struct{}
-type StatusResult struct{ View View }
-type View struct {
-	Phase            string
-	CheckedAt        *int64
-	Version          string
-	Deferred         bool
-	BlockedBy        string
-	Code             string
-	RecoveryRequired bool
-	RollbackVersion  string
-}
-
-func (s *Service) Status(context.Context, StatusQuery) (*StatusResult, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return &StatusResult{View: view(s.state.Snapshot())}, nil
-}
-
-func (s *Service) begin(start func() bool) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !start() {
-		return false
+// New returns a lifetime that is not initialized. The gate belongs to this
+// service alone.
+func New(ports rules.Ports, clock client.UpdateClock, timers client.UpdateTimers, gate release.StateGate) *Service {
+	return &Service{
+		clock: clock, timers: timers, gate: gate,
+		state:   rules.New(ports),
+		waiters: map[uint64]map[chan rules.Completion]struct{}{},
+		running: map[rules.CommandKind]uint64{},
+		issued:  map[uint64]issued{},
+		ready:   make(chan struct{}, 1),
+		changed: make(chan struct{}, 1),
 	}
-	s.drained = make(chan struct{})
-	return true
 }
 
-func (s *Service) finish(change func()) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	change()
-	close(s.drained)
+// read is one clock reading, taken before the gate because it is a port call.
+func (s *Service) read() rules.Clock {
+	milliseconds, ok := s.clock.Milliseconds()
+	if !ok {
+		return rules.Clock{}
+	}
+	return rules.Clock{Milliseconds: milliseconds, Read: true}
 }
 
-// classified keeps the code of the first refusal. Only an error that is that
-// refusal, alone or in single wrappers, may lower the caller's default. Beside
-// anything else, a second clean refusal included, the default holds and any
-// refusal may still raise it. A cause that reports an unknown outcome itself,
-// or a graph too large to read, requires recovery whatever the default.
-func classified(err error, code string, uncertain bool) release.Failure {
-	var first *release.Refusal
-	found, sole, held, unsure := false, true, false, false
-	complete := updaterdomain.Walk(err, func(e error) bool {
-		unknown, _ := updaterdomain.Verdict(e)
-		unsure = unsure || unknown
-		switch f := e.(type) {
-		case *release.Refusal:
-			if !found {
-				found, first = true, f
-			}
-			held = held || f != nil && f.RecoveryRequired != nil && *f.RecoveryRequired
-		case interface{ Unwrap() []error }:
-			sole = false
+// reduce applies one input. The caller holds the gate, so effects are queued and
+// callers released in the order of the reductions.
+func (s *Service) reduce(now rules.Clock, input rules.Input) rules.Rejection {
+	state, out := rules.Reduce(s.state, now, input)
+	if out.Rejection != rules.Applied {
+		return out.Rejection
+	}
+	s.state = state
+	switch value := input.(type) {
+	case rules.Reply:
+		if bounded(s.issued[value.Effect].kind) {
+			wake(s.changed)
 		}
-		return true
-	})
-	required := uncertain || held || unsure || !complete
-	if first != nil && validCode(first.Code) {
-		code = first.Code
-		if complete && !unsure && sole && first.RecoveryRequired != nil {
-			required = *first.RecoveryRequired
+		delete(s.issued, value.Effect)
+	case rules.Leaving:
+		if out.Withdrawn {
+			delete(s.issued, value.Effect)
 		}
 	}
-	return release.Failure{Code: code, RecoveryRequired: required}
-}
-
-func archive(a client.Archive) release.Archive {
-	return release.Archive{Handle: a.Handle, Version: a.Version, BuildID: a.BuildID, SHA256: a.SHA256}
-}
-func archivePort(a release.Archive) client.Archive {
-	return client.Archive{Handle: a.Handle, Version: a.Version, BuildID: a.BuildID, SHA256: a.SHA256}
-}
-
-func validArchive(a *client.Archive) bool {
-	if a == nil || a.Handle == "" || len(a.Handle) > 4096 || a.Version == "" || len(a.Version) > 128 {
-		return false
-	}
-	for _, d := range []string{a.BuildID, a.SHA256} {
-		if len(d) != 64 {
-			return false
+	for _, effect := range out.Effects {
+		if effect.ID != 0 {
+			s.issued[effect.ID] = issued{kind: effect.Kind}
 		}
-		for _, c := range d {
-			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-				return false
-			}
-		}
+		s.outbox = append(s.outbox, effect)
 	}
-	return true
+	for _, completion := range out.Completed {
+		s.drained = s.drained || completion.Command == rules.Close
+		if s.running[completion.Command] == completion.Call {
+			delete(s.running, completion.Command)
+		}
+		for waiter := range s.waiters[completion.Call] {
+			waiter <- completion // one buffered slot each, filled once
+		}
+		delete(s.waiters, completion.Call)
+	}
+	wake(s.ready)
+	return rules.Applied
 }
 
-func view(v release.Snapshot) View {
-	phases := [...]string{"idle", "checking", "downloading", "ready", "applying", "recovery", "failed"}
-	return View{Phase: phases[v.Phase], CheckedAt: v.CheckedAt, Version: v.Version, Deferred: v.Deferred, BlockedBy: v.BlockedBy, Code: v.Code, RecoveryRequired: v.RecoveryRequired, RollbackVersion: v.RollbackVersion}
-}
-
-func validCode(code string) bool {
-	if len(code) == 0 || len(code) > 101 || code[0] < 'A' || code[0] > 'Z' {
-		return false
+// wake signals without waiting; a pending signal already says to look again.
+func wake(signal chan struct{}) {
+	select {
+	case signal <- struct{}{}:
+	default:
 	}
-	for _, c := range code {
-		if !(c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
-			return false
-		}
-	}
-	return true
 }

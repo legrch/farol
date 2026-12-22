@@ -57,8 +57,8 @@ func (s State) HandoffSafe() bool {
 	view := s.view
 	quiet := s.initialized && !s.closed && s.quit.Status == QuitIdle && !s.lane.busy && !s.scheduled &&
 		s.write.wait.ID == 0 && s.seen.wait.ID == 0 &&
-		// An expired notice write may still land: do not hand the panel over.
-		!s.noticeExpired &&
+		// An abandoned write may still land: do not hand the panel over.
+		s.abandoned == "" &&
 		s.automatic.Status == Confirmed && s.onQuit.Status == Confirmed
 	settled := view.Phase == Idle || view.Phase == Available || view.Phase == Ready
 	return quiet && settled && view.BlockedBy == "" && (!view.Noticed || view.Notice.BlockedBy == "")

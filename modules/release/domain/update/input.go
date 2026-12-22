@@ -6,7 +6,7 @@ type Clock struct {
 	Read         bool
 }
 
-// Input is a Command, a Reply to an effect, or a transfer Report.
+// Input is a Command, a Reply to an effect, a transfer Report or a Leaving.
 type Input interface{ input() }
 
 type CommandKind string
@@ -105,9 +105,14 @@ type Report struct {
 	Progress Progress
 }
 
+// Leaving asks, as the owner is about to hand an effect to its performer,
+// whether it may still go. Output.Withdrawn says that it may not.
+type Leaving struct{ Effect uint64 }
+
 func (Command) input() {}
 func (Reply) input()   {}
 func (Report) input()  {}
+func (Leaving) input() {}
 
 // Answer is a closed set; each effect kind accepts some of it.
 type Answer interface{ answer() }
@@ -119,8 +124,9 @@ type Done struct{}
 // happened.
 type Lost struct{}
 
-// Expired is a notice operation that outlived its bound. It was abandoned, not
-// cancelled, so it may still land.
+// Expired is an operation the owner stopped waiting for: a notice operation
+// that outlived its bound, or a notice operation or preference write whose
+// performer is gone. It was abandoned, not cancelled, so it may still land.
 type Expired struct{}
 
 // Requirement is what a refusal said about recovery; most ports may say nothing.
@@ -233,7 +239,8 @@ func accepts(kind EffectKind, answer Answer) bool {
 		return kind == RecoverRetained || kind == Discover || kind == Transfer || kind == Import || kind == Retain ||
 			kind == SkipBuild || kind == DeferBuild || kind == MarkSeen || kind == ResolveFailure
 	case Expired:
-		return kind == DescribeNotice || kind == MarkSeen || kind == ResolveFailure
+		return kind == DescribeNotice || kind == MarkSeen || kind == ResolveFailure ||
+			kind == WriteAutomatic || kind == WriteQuitPreference
 	case Restored:
 		return kind == RecoverRetained
 	case Found:
