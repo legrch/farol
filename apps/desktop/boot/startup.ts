@@ -7,6 +7,7 @@ import type { GracefulQuitSignals } from "../../../src/apps/desktop/quit-signal"
 import { settleAttachmentStaging } from "../chat/staging";
 import { createConfigurationService } from "../configuration/service";
 import { admissionLease } from "../host/lease";
+import { createSequence } from "../host/sequence";
 import { createStartup } from "../host/startup";
 import { traceStartupQuit } from "../quit/listen";
 import { presentLaunch } from "../shell/present";
@@ -17,10 +18,10 @@ import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
 import { followWindow, presentDesktop } from "./present";
 import { recoverChat } from "./recover";
-import { armQuit, resumeConnector } from "./quit";
+import { armQuit, armSignals, resumeConnector } from "./quit";
 
 // The primary instance's startup, in order: admission behind the promotion
-// lease, settings and the owners over them, recovery, the window, then Quit.
+// lease, then Quit, settings and the owners over them, recovery and the window.
 
 async function admitStartup(
   base: DesktopBase,
@@ -100,43 +101,67 @@ export async function startDesktop(
   });
   done.instance().listenForSecondInstance();
   const admission = await admitStartup(base, done, primaryInstanceLock);
-  presentLaunch({
-    platform: process.platform,
-    setDockIcon: () => {
-      app.dock?.setIcon(done.desktopBrandImage());
-    },
-    showStartupSplash: done.showStartupSplash,
+  // Armed before the first owner opens: from here a Quit drains them instead of
+  // exiting under them, and `proceed` ends startup at its next step.
+  const startup = createSequence(() => done.desktopAdmission.quitInProgress);
+  const { proceed } = startup;
+  armQuit(base, done, startup, admission);
+  await startup.run(async () => {
+    presentLaunch({
+      platform: process.platform,
+      setDockIcon: () => {
+        app.dock?.setIcon(done.desktopBrandImage());
+      },
+      showStartupSplash: done.showStartupSplash,
+    });
+    // N03/D2: the run marker is this generation's first durable runtime obligation and the
+    // last thing it removes — only after a quit whose drain was confirmed (see
+    // the quit drain's `record` below and `run-marker.ts`). A promotion that
+    // finds it decides between "still running" (a live pid on this boot) and
+    // "stopped without confirming its drain" (a dead pid, or another boot)
+    // instead of trusting the previous quit's clean receipt after a crash. A
+    // marker that cannot be written fails startup like any other state-root
+    // failure would: an unmarked generation is one whose crash would go
+    // unnoticed.
+    // The startup lease has been released before configuration and ordinary
+    // admission take the same lease. No nested owner or second lock is used.
+    await settleAttachmentStaging(
+      () =>
+        cells.chatTask.stagingCleanups.track(() =>
+          cleanupChatGptAttachmentStaging(statePaths().attachmentStaging),
+        ),
+      () => cells.chatTask.stagingReady.set(false),
+    );
+    proceed();
+    const configuration = await openConfiguration(base);
+    proceed();
+    const credentialStore = await startOwners(
+      base,
+      done,
+      admission,
+      configuration,
+      proceed,
+    );
+    proceed();
+    await recoverChat(
+      base,
+      done,
+      admission,
+      configuration,
+      credentialStore,
+      proceed,
+    );
+    proceed();
+    await presentDesktop(base, done, configuration, proceed, startup.handled);
+    proceed();
+    followWindow(base, done);
+    armSignals(base, done, quitSignals);
+    // A reboot can renumber the startup volume; with path-bound approval that
+    // no longer refuses calls, so the connector resumes normally. A folder that
+    // is gone has its check withdrawn first; if that withdrawal fails, do not
+    // resume at all.
+    const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();
+    proceed();
+    resumeConnector(base, done, admission, configuration, driftSettled);
   });
-  // N03/D2: the run marker is this generation's first durable runtime obligation and the
-  // last thing it removes — only after a quit whose drain was confirmed (see
-  // the quit drain's `record` below and `run-marker.ts`). A promotion that
-  // finds it decides between "still running" (a live pid on this boot) and
-  // "stopped without confirming its drain" (a dead pid, or another boot)
-  // instead of trusting the previous quit's clean receipt after a crash. A
-  // marker that cannot be written fails startup like any other state-root
-  // failure would: an unmarked generation is one whose crash would go
-  // unnoticed.
-  // The startup lease has been released before configuration and ordinary
-  // admission take the same lease. No nested owner or second lock is used.
-  await settleAttachmentStaging(
-    () => cleanupChatGptAttachmentStaging(statePaths().attachmentStaging),
-    () => cells.chatTask.stagingReady.set(false),
-  );
-  const configuration = await openConfiguration(base);
-  const credentialStore = await startOwners(
-    base,
-    done,
-    admission,
-    configuration,
-  );
-  await recoverChat(base, done, admission, configuration, credentialStore);
-  const disposeMenuBarOnQuit = await presentDesktop(base, done, configuration);
-  followWindow(base, done);
-  armQuit(base, done, quitSignals, disposeMenuBarOnQuit);
-  // A reboot can renumber the startup volume; with path-bound approval that no
-  // longer refuses calls, so the connector resumes normally. A folder that is
-  // gone has its check withdrawn first; if that withdrawal fails, do not
-  // resume at all.
-  const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();
-  resumeConnector(base, done, admission, configuration, driftSettled);
 }

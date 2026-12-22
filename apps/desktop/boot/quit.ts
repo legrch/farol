@@ -5,19 +5,23 @@ import type { GracefulQuitSignals } from "../../../src/apps/desktop/quit-signal"
 import { e2eDrainedExitObservation } from "../bridge/e2e-window-bootstrap";
 import { startConnectorResume } from "../connector/resume";
 import { assembleQuit } from "../host/quit";
+import type { Sequence } from "../host/sequence";
 import { quitOnLastWindow } from "../window/listen";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
-// Quit is assembled once the window exists; only then do signals, the update
-// check and the connector's launch resume begin.
+// Quit is assembled right after admission, before any owner opens. Farol's own
+// signal handling, its last-window Quit, the update check and the connector's
+// launch resume keep their later moment, the window. Electron's default
+// handlers may ask to quit before that, on a signal or when the last window
+// closes, and that Quit already starts the drain.
 
 export function armQuit(
   base: DesktopBase,
   done: DesktopSteps,
-  quitSignals: GracefulQuitSignals,
-  disposeMenuBarOnQuit: (() => void) | null,
+  startup: Sequence,
+  admission: Admission,
 ): void {
   const { cells, parts } = base;
   const { isolatedE2EHome, activeDesktopIdentity, statePaths, windowMode } =
@@ -35,7 +39,10 @@ export function armQuit(
     drained: cells.quit.drained,
     announce: () => parts.announceDrainedQuit(),
     drainedExit: () => e2eDrainedExitObservation()?.(),
-    disposeMenuBar: () => disposeMenuBarOnQuit?.(),
+    disposeMenuBar: () => cells.quit.menuBar.get()?.(),
+    startup,
+    previousHostAdmissionReady: admission.previousHostAdmissionReady,
+    compiledGoCore: base.declarations.compiledGoCore,
     desktopAdmission: done.desktopAdmission,
     cancelConnectorResume: () => {
       cells.connector.startupResumeCancelled.set(true);
@@ -51,6 +58,7 @@ export function armQuit(
     operationsLog: done.openedOperationsStore,
     processAuditCollector: cells.desk.processAuditCollector.get,
     takeAttachmentTask: cells.chatTask.attachmentTask.take,
+    stagingCleanups: cells.chatTask.stagingCleanups,
     takeAgentCheck: cells.agent.check.take,
     takeProductAgent: cells.agent.session.take,
     takePersistedProductAgentExpiry: cells.agent.expiry.take,
@@ -70,6 +78,18 @@ export function armQuit(
     ownedLocalRuntimes: cells.run.owned,
     stopRuntime: done.stopRuntime,
   });
+}
+
+/**
+ * The window exists: Farol's signal handling, its last-window Quit and the
+ * update check begin.
+ */
+export function armSignals(
+  base: DesktopBase,
+  done: DesktopSteps,
+  quitSignals: GracefulQuitSignals,
+): void {
+  const { cells } = base;
   cells.quit.tracePhase.set("running");
   quitOnLastWindow(app, process.platform);
   quitSignals.ready();

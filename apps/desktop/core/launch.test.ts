@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { launchGoCore } from "./launch";
 
 function fixture(
-  overrides: { compiled?: unknown; status?: string; environment?: string } = {},
+  overrides: {
+    compiled?: unknown;
+    status?: string;
+    environment?: string;
+    /** The call after which Quit has begun. */
+    quitAfter?: string;
+  } = {},
 ) {
   const calls: string[] = [];
   let status = overrides.status ?? "ready";
@@ -15,6 +21,10 @@ function fixture(
       calls.push("start");
     },
     audit: async () => void calls.push("audit"),
+    proceed: () => {
+      if (overrides.quitAfter && calls.includes(overrides.quitAfter))
+        throw new Error("stopped");
+    },
     environment: overrides.environment ?? "preview",
     buildId: "build",
     shellAvailable: () => true,
@@ -46,6 +56,18 @@ describe("Go core at startup", () => {
     await launchGoCore(ports);
     expect(calls).toEqual(["start", "audit", "settings"]);
   });
+
+  it.each([
+    ["start", ["start"]],
+    ["audit", ["start", "audit"]],
+  ])(
+    "opens nothing more once Quit began during %s",
+    async (after, expected) => {
+      const { calls, ports } = fixture({ quitAfter: after });
+      await expect(launchGoCore(ports)).rejects.toThrow("stopped");
+      expect(calls).toEqual(expected);
+    },
+  );
 
   it("reports the shell in Dev only", async () => {
     const { calls, ports } = fixture({ environment: "dev" });

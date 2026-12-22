@@ -16,6 +16,8 @@ export async function launchGoCore(
     configuration: Pick<ProductConfigurationService, "snapshot">;
     start: (settings: () => Settings) => Promise<void>;
     audit: () => Promise<void>;
+    /** Throws once Quit has begun; see host/sequence. */
+    proceed: () => void;
     environment: string;
     buildId: string;
     shellAvailable: () => boolean;
@@ -36,7 +38,9 @@ export async function launchGoCore(
     if (snapshot.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
     return snapshot.settings;
   });
+  ports.proceed();
   await ports.audit();
+  ports.proceed();
   if (ports.environment === "dev")
     ports.info(
       "FAROL_DEV_SHELL:" +

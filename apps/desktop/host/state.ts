@@ -54,6 +54,7 @@ import type {
 } from "../operations/process-audit-collector";
 import type { RuntimeReady } from "../runtime/ready";
 import { createCell, type Cell } from "./cell";
+import { createCleanups } from "./cleanups";
 
 // Mutable host state, one factory per group of values that change together,
 // never one bag for all of them. The composition creates a group, hands `set` only to the
@@ -90,6 +91,11 @@ export function quitCells() {
      * exit teardown that hangs (Electron 44, 2026-11-23).
      */
     drained: createCell(false),
+    /**
+     * The menu bar item's disposer. Quit is armed before the item exists, so
+     * the exit reads it here when it runs.
+     */
+    menuBar: createCell<(() => void) | null>(null),
   };
 }
 
@@ -174,6 +180,7 @@ export function chatTaskCells() {
     readonlyTask: createCell<PendingChatGptReadonlyTask | null>(null),
     attachmentTask: createSlot<PendingChatGptAttachmentTask>(),
     stagingReady: createCell(true),
+    stagingCleanups: createCleanups(),
     journal: createCell<PrivateChatGptTaskJournal | null>(null),
   };
 }

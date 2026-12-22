@@ -63,6 +63,7 @@ export function composeConfiguration(
     setPendingChatGptAttachmentTask: cells.chatTask.attachmentTask.set,
     attachmentStagingReady: cells.chatTask.stagingReady.get,
     setAttachmentStagingReady: cells.chatTask.stagingReady.set,
+    stagingCleanups: cells.chatTask.stagingCleanups,
     getPendingWorkspacePick: cells.work.pick.get,
     setPendingWorkspacePick: cells.work.pick.set,
     getPendingWorkspaceEdit: cells.work.edit.get,

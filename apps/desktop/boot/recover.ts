@@ -34,6 +34,7 @@ export async function recoverChat(
   admission: Admission,
   configuration: ProductConfigurationService,
   credentialStore: PrivateConnectorKeyStore,
+  proceed: () => void,
 ): Promise<void> {
   const { cells } = base;
   const { runtimeEnvironment, statePaths } = base.environment;
@@ -45,6 +46,7 @@ export async function recoverChat(
     configuration,
     forgetStore: () => cells.connector.credentialStore.set(null),
   });
+  proceed();
   await recoverChatGptTaskJournal<
     PrivateChatGptTaskJournal,
     ChatGptTaskJournalRecord,
@@ -63,6 +65,7 @@ export async function recoverChat(
     setRecoverableTask: cells.recovery.task.set,
     setObservationPersisted: cells.recovery.observationPersisted.set,
   });
+  proceed();
   const deepTests = await recoverDeepTests(() =>
     recoverDeepTestAttempts(statePaths().state, (work) =>
       journalUnderPromotionLease(done.liveTaskRegistry, work),
@@ -72,6 +75,7 @@ export async function recoverChat(
     setTests: cells.recovery.deepTests.set,
     setReady: cells.recovery.deepTestsReady.set,
   });
+  proceed();
   const retainedConversation = await recoverChatGptConversation<
     PrivateChatGptConversationStore,
     ChatGptConversationRecord
@@ -85,6 +89,7 @@ export async function recoverChat(
     setStore: cells.recovery.conversationStore.set,
     setConversation: cells.recovery.conversation.set,
   });
+  proceed();
   const chatGptInitialUrl = retainedConversation.retainedUrl ?? chatGptUrl;
   cells.chat.route.set(
     done.createManagedChatGptRoute(
@@ -109,13 +114,19 @@ export async function recoverChat(
   );
   await runDesktopStartupBoundary("task-state", async () => {
     await done.initializeLiveTaskState();
+    proceed();
     await done.recoverProductAgentExpiry();
   });
+  proceed();
   await runDesktopStartupBoundary("context", async () => {
     await done.contextHost.initializeCodexContextController();
+    proceed();
     await done.contextHost.reconcileContextAfterRestart();
+    proceed();
     await done.bridge.initializeCallerRelay();
+    proceed();
     await done.bridge.initializeSavedChatBridge();
+    proceed();
     await done.contextHost.initializeRouteBRuntime();
   });
 }

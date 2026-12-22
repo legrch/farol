@@ -4,6 +4,7 @@ import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt-att
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../go-core-host";
 import type { Cell } from "./cell";
+import type { Cleanups } from "./cleanups";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
 import type { SavedChatBridgeRuntime } from "../runtime/bridge";
@@ -13,17 +14,21 @@ import type { SavedChatBridgeRuntime } from "../runtime/bridge";
 // main's slots as it goes (each `take` reads and clears its slot at the moment
 // the step runs, never at construction), so a child that unregisters itself
 // afterwards is still drained and a second collection finds nothing. The
-// synchronous effects (discarding the staged attachment, disposing the hosts,
-// clearing the expiry timer, aborting the connector start) happen at the same
-// points relative to the closers they feed. Nothing here awaits: the closers
-// are returned for the drain to run concurrently.
+// synchronous effects (starting to discard the staged attachment, disposing the
+// hosts, clearing the expiry timer, aborting the connector start) happen at the
+// same points relative to the closers they feed. Nothing here awaits: the
+// closers are returned for the drain to run concurrently.
 
 type Closeable = Readonly<{ close: () => Promise<void> }>;
 
 export type CollectPorts = Readonly<{
+  /** False when a startup step is still in flight or failed; see Sequence. */
+  startupConfirmed: () => boolean;
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
   statePaths: () => Readonly<{ attachmentStaging: string }>;
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
+  /** Every discard of staged attachments this process started. */
+  stagingCleanups: Cleanups;
   takeAgentCheck: () => Readonly<{
     host: { dispose(): void };
     client: Closeable;
@@ -74,6 +79,13 @@ export function quitCollect(
         close: () => ports.installedUpdates.close(),
       },
     ];
+    // What such a step opened, or may still open, is not proven collected.
+    if (!ports.startupConfirmed()) {
+      closers.push({
+        name: "startup",
+        close: () => Promise.reject(new Error("quit_startup_unconfirmed")),
+      });
+    }
     // A synchronous teardown that throws must not lose the closers of the
     // other owners. It becomes one rejecting closer, so the drain stays
     // unconfirmed and every remaining child still gets its close request.
@@ -88,11 +100,22 @@ export function quitCollect(
     };
     const attachmentTask = ports.takeAttachmentTask();
     if (attachmentTask) {
-      void discardChatGptAttachments(
-        ports.statePaths().attachmentStaging,
-        attachmentTask.operationId,
-      );
+      // Tracked like every other discard; the closer below reports a failure.
+      void ports.stagingCleanups
+        .track(async () =>
+          discardChatGptAttachments(
+            ports.statePaths().attachmentStaging,
+            attachmentTask.operationId,
+          ),
+        )
+        .catch(() => undefined);
     }
+    // Also covers a discard whose slot was already cleared, and one that failed
+    // earlier in this process.
+    closers.push({
+      name: "attachment-staging",
+      close: () => ports.stagingCleanups.settled(),
+    });
     const agentCheck = ports.takeAgentCheck();
     if (agentCheck) {
       step("agent-check-host", () => {

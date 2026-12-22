@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CollectPorts } from "./collect";
+import { createCleanups } from "./cleanups";
 import { quitCollect } from "./collect";
 
 const discard = vi.hoisted(() => vi.fn());
@@ -16,6 +17,8 @@ function closeable(log: string[], name: string) {
 
 function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
   const owners: CollectPorts = {
+    startupConfirmed: () => true,
+    stagingCleanups: createCleanups(),
     installedUpdates: closeable(log, "installed-updater"),
     statePaths: () => ({ attachmentStaging: "/state/staging" }),
     takeAttachmentTask: () => null,
@@ -48,10 +51,14 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
 }
 
 describe("quitCollect", () => {
-  it("with nothing owned collects only the updater and runs the teardown steps", () => {
+  it("with nothing owned collects the updater and the cleanup join, then tears down", async () => {
     const log: string[] = [];
     const closers = quitCollect(ports(log))({ deadlineAt: 5_000 });
-    expect(closers.map((closer) => closer.name)).toEqual(["installed-updater"]);
+    expect(closers.map((closer) => closer.name)).toEqual([
+      "installed-updater",
+      "attachment-staging",
+    ]);
+    await expect(closers[1]!.close()).resolves.toBeUndefined();
     expect(log).toEqual(["dispose-routes", "dispose-views", "stop-runtime"]);
     expect(discard).not.toHaveBeenCalled();
   });
@@ -86,6 +93,7 @@ describe("quitCollect", () => {
     expect(discard).toHaveBeenCalledWith("/state/staging", "op-1");
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
+      "attachment-staging",
       "agent-check",
       "product-agent",
       "host-check",
@@ -103,6 +111,114 @@ describe("quitCollect", () => {
     ]);
     clearTimeout(timer);
     clearTimeout(expiry);
+  });
+
+  it.each(["rejects", "throws"])(
+    "keeps a discard that %s as its own unconfirmed closer",
+    async (outcome) => {
+      discard.mockReset();
+      discard.mockImplementation(() => {
+        const failure = new Error("discard failed");
+        if (outcome === "throws") throw failure;
+        return Promise.reject(failure);
+      });
+      const log: string[] = [];
+      const closers = quitCollect(
+        ports(log, {
+          takeAttachmentTask: () => ({ operationId: "op-1" }),
+          takeRouteB: () => closeable(log, "route-b"),
+        }),
+      )({ deadlineAt: 5_000 });
+      expect(closers.map((closer) => closer.name)).toEqual([
+        "installed-updater",
+        "attachment-staging",
+        "route-b",
+      ]);
+      const results = await Promise.allSettled(
+        closers.map((closer) => closer.close()),
+      );
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "rejected",
+        "fulfilled",
+      ]);
+      discard.mockReset();
+    },
+  );
+
+  it.each(["succeeds", "fails"])(
+    "joins a discard whose slot is already cleared and %s",
+    async (outcome) => {
+      const stagingCleanups = createCleanups();
+      let settle!: (failed: boolean) => void;
+      void stagingCleanups
+        .track(
+          () =>
+            new Promise<void>((resolve, reject) => {
+              settle = (failed) =>
+                failed ? reject(new Error("gone")) : resolve();
+            }),
+        )
+        .catch(() => undefined);
+      const closers = quitCollect(ports([], { stagingCleanups }))({
+        deadlineAt: 5_000,
+      });
+      const ended = vi.fn();
+      void closers[1]!.close().then(
+        () => ended("confirmed"),
+        () => ended("unconfirmed"),
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(ended).not.toHaveBeenCalled();
+      settle(outcome === "fails");
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(ended).toHaveBeenCalledWith(
+        outcome === "fails" ? "unconfirmed" : "confirmed",
+      );
+    },
+  );
+
+  it("leaves the attachment closer open until the discard finishes", async () => {
+    let finish!: () => void;
+    discard.mockReset();
+    discard.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const closers = quitCollect(
+      ports([], { takeAttachmentTask: () => ({ operationId: "op-1" }) }),
+    )({ deadlineAt: 5_000 });
+    let closed = false;
+    const closing = closers[1]!.close().then(() => {
+      closed = true;
+    });
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+    expect(closed).toBe(false);
+    finish();
+    await closing;
+    expect(closed).toBe(true);
+    discard.mockReset();
+  });
+
+  it("adds a rejecting closer when startup is not confirmed", async () => {
+    const log: string[] = [];
+    const closers = quitCollect(
+      ports(log, {
+        startupConfirmed: () => false,
+        takeRouteB: () => closeable(log, "route-b"),
+      }),
+    )({ deadlineAt: 5_000 });
+    expect(closers.map((closer) => closer.name)).toEqual([
+      "installed-updater",
+      "startup",
+      "attachment-staging",
+      "route-b",
+    ]);
+    await expect(closers[1]!.close()).rejects.toThrow(
+      "quit_startup_unconfirmed",
+    );
   });
 
   it("keeps every other owner's closer when synchronous teardown throws", async () => {
@@ -172,9 +288,10 @@ describe("quitCollect", () => {
     expect(cell).toBeNull();
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
+      "attachment-staging",
       "saved-chat-bridge",
     ]);
-    await closers[1]!.close();
+    await closers[2]!.close();
     expect(log).toContain("saved-close");
   });
 
@@ -211,9 +328,10 @@ describe("quitCollect", () => {
     ]);
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
+      "attachment-staging",
       "connector",
     ]);
-    await expect(closers[1]!.close()).rejects.toThrow("unconfirmed");
+    await expect(closers[2]!.close()).rejects.toThrow("unconfirmed");
     expect(stop.mock.calls[0]?.[6]).toBe(5_000);
     expect(log).toContain("saved-close");
     expect(cell).toBeNull();
