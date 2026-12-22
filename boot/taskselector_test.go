@@ -5,6 +5,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 
@@ -191,48 +192,93 @@ func (j *taskSelectorShiftJournal) Read(ctx context.Context, id string) (*port.S
 	return out, err
 }
 
-func TestTaskSelectorFollowupNeedsTheSameStateAfterSelection(t *testing.T) {
-	for _, mode := range []string{"changed", "unreadable"} {
-		t.Run(mode, func(t *testing.T) {
-			f := taskProfileTestSetup(t, false)
-			ctx := context.Background()
-			journal := &taskSelectorShiftJournal{AdmissionJournal: f.task.store, mode: mode}
-			f.profile.journal.Journal = journal
-			surface, err := NewTaskSurface(f.profile)
-			if err != nil {
-				t.Fatal(err)
-			}
-			s, err := NewTaskSelector(surface)
-			if err != nil {
-				t.Fatal(err)
-			}
-			in := f.input
-			h, err := s.BeginCodex(ctx, CodexTaskSource{Selection: in.Selection, Followup: in.Followup, Authority: in.Authority, ChatHandle: in.ChatHandle, Parent: in.Parent})
-			if err != nil {
-				t.Fatal(err)
-			}
-			g := surface.handles[h.HandleId]
-			if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "completed task"}); err != nil {
-				t.Fatal(err)
-			}
-			f.task.pipe.complete("turn-1")
-			if _, err := g.Observe(ctx); err != nil {
-				t.Fatal(err)
-			}
-			journal.armed = true
-			next, err := s.ContinueCodex(ctx, *h, "create", in.ChatHandle)
-			var failure *TaskRuntimeFailure
-			if next != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN" || journal.reads != 2 {
-				t.Fatal("moved state published a follow-up", next, err, journal.reads)
-			}
-			// Nothing advanced: the original address may be selected again.
-			journal.armed = false
-			if next, err = s.ContinueCodex(ctx, *h, "create", in.ChatHandle); err != nil || next == nil {
-				t.Fatal("failed follow-up consumed the original address", err)
-			}
-			if again, err := s.ContinueCodex(ctx, *h, "create", in.ChatHandle); err == nil || again != nil {
-				t.Fatal("successful follow-up did not consume the original address")
-			}
-		})
+// taskSelectorShifted completes one task and fails its follow-up on the second
+// completed read, the one taken after parent selection.
+func taskSelectorShifted(t *testing.T, mode string) (*TaskSelector, *taskProfileTestFixture, *wire.TaskHandle) {
+	t.Helper()
+	f := taskProfileTestSetup(t, false)
+	ctx := context.Background()
+	journal := &taskSelectorShiftJournal{AdmissionJournal: f.task.store, mode: mode}
+	f.profile.journal.Journal = journal
+	surface, err := NewTaskSurface(f.profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewTaskSelector(surface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := f.input
+	h, err := s.BeginCodex(ctx, CodexTaskSource{Selection: in.Selection, Followup: in.Followup, Authority: in.Authority, ChatHandle: in.ChatHandle, Parent: in.Parent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := surface.handles[h.HandleId]
+	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "completed task"}); err != nil {
+		t.Fatal(err)
+	}
+	f.task.pipe.complete("turn-1")
+	if _, err := g.Observe(ctx); err != nil {
+		t.Fatal(err)
+	}
+	journal.armed = true
+	next, err := s.ContinueCodex(ctx, *h, "create", in.ChatHandle)
+	var failure *TaskRuntimeFailure
+	if next != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN" || journal.reads != 2 {
+		t.Fatal("moved state published a follow-up", next, err, journal.reads)
+	}
+	if len(taskSelectorTurns(t, s)) != 1 {
+		t.Fatal("observation returned an address that was never issued")
+	}
+	journal.armed = false
+	return s, f, h
+}
+
+// taskSelectorReselect advances the original address, which the failed
+// follow-up did not consume, and then does.
+func taskSelectorReselect(t *testing.T, s *TaskSelector, f *taskProfileTestFixture, h *wire.TaskHandle) *TaskIngress {
+	t.Helper()
+	ctx := context.Background()
+	next, err := s.ContinueCodex(ctx, *h, "create", f.input.ChatHandle)
+	if err != nil || next == nil {
+		t.Fatal("failed follow-up consumed the original address", err)
+	}
+	if again, err := s.ContinueCodex(ctx, *h, "create", f.input.ChatHandle); err == nil || again != nil {
+		t.Fatal("successful follow-up did not consume the original address")
+	}
+	if len(taskSelectorTurns(t, s)) != 2 {
+		t.Fatal("issued follow-up not observed")
+	}
+	return s.surface.handles[next.HandleId]
+}
+
+func TestTaskSelectorFollowupOverAChangedJournalMaySelectAgain(t *testing.T) {
+	s, f, h := taskSelectorShifted(t, "changed")
+	g := taskSelectorReselect(t, s, f, h)
+	followed, err := g.Continue(context.Background(), "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "reselected follow-up"})
+	if err != nil || followed.Receipt.State != controlct.Known || followed.Receipt.Reference.ThreadID != "thread-exact" || followed.Receipt.Reference.TurnID != "turn-2" {
+		t.Fatal("reselected address is unusable", followed, err)
+	}
+	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 2 {
+		t.Fatal("reselected follow-up did not send exactly once", f.task.pipe.methods())
+	}
+}
+
+// Pinned as it is: the failed journal read fenced the Task's owner, so the
+// original address can be selected again but its follow-up address is refused.
+func TestTaskSelectorFollowupOverAnUnreadableJournalSelectsAnUnusableAddress(t *testing.T) {
+	s, f, h := taskSelectorShifted(t, "unreadable")
+	g := taskSelectorReselect(t, s, f, h)
+	before := f.task.pipe.methods()
+	followed, err := g.Continue(context.Background(), "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "refused follow-up"})
+	var failure *TaskRuntimeFailure
+	if followed != nil || !errors.As(err, &failure) || failure.Code != "TASK_UNAVAILABLE" {
+		t.Fatal("fenced owner accepted a follow-up", followed, err)
+	}
+	if !slices.Equal(before, f.task.pipe.methods()) || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+		t.Fatal("refused follow-up reached the provider", f.task.pipe.methods())
+	}
+	if _, admitted := f.task.store.ops["follow"]; admitted {
+		t.Fatal("refused follow-up reached the journal")
 	}
 }

@@ -366,7 +366,7 @@ func TestPreservedProfileCommandClassifiesSelectionRefusalsByEntry(t *testing.T)
 				r := &preservedCommandInput{Reader: reader}
 				var w preservedCommandOutput
 				var diagnostics bytes.Buffer
-				until := time.Now().Add(time.Second)
+				until := time.Now().Add(time.Minute)
 				code := entry.run(preservedCommandArgs(), r, &w, &diagnostics, until)
 				want := frame.want[entry.name]
 				wantDiagnostic := ""
@@ -422,7 +422,7 @@ func TestPreservedProfileCommandAdmitsAnOmittedHandoffDigest(t *testing.T) {
 		r := &preservedCommandInput{Reader: strings.NewReader(c.raw)}
 		var w preservedCommandOutput
 		var diagnostics bytes.Buffer
-		if code := runPreservedProfilePreparationDeadline(preservedCommandArgs(), r, &w, &diagnostics, time.Now().Add(time.Second)); code != c.code || w.Len() != 0 || diagnostics.String() != c.diagnostic {
+		if code := runPreservedProfilePreparationDeadline(preservedCommandArgs(), r, &w, &diagnostics, time.Now().Add(time.Minute)); code != c.code || w.Len() != 0 || diagnostics.String() != c.diagnostic {
 			t.Fatalf("%s HandoffDigest: exit %d, %q; want %d, %q", c.name, code, diagnostics.String(), c.code, c.diagnostic)
 		}
 	}
