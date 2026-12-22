@@ -31,6 +31,8 @@ export type ProcessAuditPorts = Readonly<{
   /** Read inside the notice's try, as main read the lifecycle there. */
   archivedShell: () => boolean;
   warn: (message: string) => void;
+  /** Throws once Quit has begun; see host/sequence. */
+  proceed: () => void;
   /** The owner write. */
   setCollector: (collector: ProcessAuditCollector) => void;
   /** The owner write. */
@@ -50,6 +52,8 @@ export async function startProcessAudit(
     // Observation failure cannot turn old uncertainty into a startup fence.
     ports.warn("The interrupted command notice is unavailable.");
   }
+  // A Quit during the notice has already stopped its audit owners: build none.
+  ports.proceed();
   const auditCore = ports.core()!;
   const auditContext = auditCore.historyContext;
   if (auditContext) {

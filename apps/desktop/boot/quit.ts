@@ -5,19 +5,20 @@ import type { GracefulQuitSignals } from "../../../src/apps/desktop/quit-signal"
 import { e2eDrainedExitObservation } from "../bridge/e2e-window-bootstrap";
 import { startConnectorResume } from "../connector/resume";
 import { assembleQuit } from "../host/quit";
+import type { Sequence } from "../host/sequence";
 import { quitOnLastWindow } from "../window/listen";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
-// Quit is assembled once the window exists; only then do signals, the update
-// check and the connector's launch resume begin.
+// Quit is assembled right after admission, before any owner opens. Signals, the
+// update check and the connector's launch resume wait for the window: a stalled
+// startup still ends on a signal.
 
 export function armQuit(
   base: DesktopBase,
   done: DesktopSteps,
-  quitSignals: GracefulQuitSignals,
-  disposeMenuBarOnQuit: (() => void) | null,
+  startup: Sequence,
 ): void {
   const { cells, parts } = base;
   const { isolatedE2EHome, activeDesktopIdentity, statePaths, windowMode } =
@@ -35,7 +36,8 @@ export function armQuit(
     drained: cells.quit.drained,
     announce: () => parts.announceDrainedQuit(),
     drainedExit: () => e2eDrainedExitObservation()?.(),
-    disposeMenuBar: () => disposeMenuBarOnQuit?.(),
+    disposeMenuBar: () => cells.quit.menuBar.get()?.(),
+    startup,
     desktopAdmission: done.desktopAdmission,
     cancelConnectorResume: () => {
       cells.connector.startupResumeCancelled.set(true);
@@ -70,6 +72,15 @@ export function armQuit(
     ownedLocalRuntimes: cells.run.owned,
     stopRuntime: done.stopRuntime,
   });
+}
+
+/** The window exists: signals, last-window Quit and the update check begin. */
+export function armSignals(
+  base: DesktopBase,
+  done: DesktopSteps,
+  quitSignals: GracefulQuitSignals,
+): void {
+  const { cells } = base;
   cells.quit.tracePhase.set("running");
   quitOnLastWindow(app, process.platform);
   quitSignals.ready();

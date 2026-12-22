@@ -9,11 +9,13 @@ import { createForceQuit } from "../quit/force";
 import { createRecordGate } from "../quit/gate";
 import { QUIT_PANEL_SIZE, createQuitProgressWindow } from "../quit/panel";
 import { createQuitTerminal } from "../quit/terminal";
+import { prepareAfterStartup } from "../quit/startup";
 import type { QuitTrace } from "../quit/trace";
 import type { Cell } from "./cell";
 import { quitClaim, type ClaimPorts } from "./claim";
 import { quitCollect, type CollectPorts } from "./collect";
 import { recordQuit, type RecordPorts } from "./record";
+import type { Sequence } from "./sequence";
 
 // The graceful Quit: its terminal owners, the drain with its claim, collect and
 // record steps, and the `before-quit` listener that starts it. Main keeps every
@@ -45,6 +47,7 @@ export type QuitPorts = Readonly<
       | "installedUpdates"
       | "now"
       | "savedBridge"
+      | "startupConfirmed"
       | "statePaths"
       | "takeRelay"
       | "takeRouteB"
@@ -80,6 +83,8 @@ export type QuitPorts = Readonly<
       /** The E2E window observer, when installed. */
       drainedExit: () => void;
       disposeMenuBar: () => void;
+      /** The startup steps Quit may arrive in; see Sequence. */
+      startup: Pick<Sequence, "running" | "settled" | "confirmed">;
       connectorStartCancellation: () => { abort(): void } | null;
       installedUpdates: Readonly<{
         close: () => Promise<void>;
@@ -208,7 +213,10 @@ export function assembleQuit(ports: QuitPorts): void {
     }),
     preparationMs: QUIT_PREPARATION_MS,
     recordReserveMs: QUIT_RECORD_RESERVE_MS,
-    prepare: ports.installedUpdates.quitPreparation.prepare,
+    prepare: prepareAfterStartup(
+      ports.startup,
+      ports.installedUpdates.quitPreparation.prepare,
+    ),
     // The receipt first, then — only for a confirmed drain — the run marker
     // written at start (N03/D2); see apps/desktop/host/record.
     record: recordQuit({
@@ -236,6 +244,7 @@ export function assembleQuit(ports: QuitPorts): void {
       }
     },
     collect: quitCollect({
+      startupConfirmed: ports.startup.confirmed,
       installedUpdates: ports.installedUpdates,
       statePaths,
       takeAttachmentTask: ports.takeAttachmentTask,

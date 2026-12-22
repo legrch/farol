@@ -90,6 +90,11 @@ export function quitCells() {
      * exit teardown that hangs (Electron 44, 2026-11-23).
      */
     drained: createCell(false),
+    /**
+     * The menu bar item's disposer. Quit is armed before the item exists, so
+     * the exit reads it here when it runs.
+     */
+    menuBar: createCell<(() => void) | null>(null),
   };
 }
 

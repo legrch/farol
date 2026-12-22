@@ -17,6 +17,10 @@ type Options = Readonly<{
   proofThrows?: boolean;
   abortThrows?: boolean;
   hasCore?: boolean;
+  /** Runs while the core is aborting, before it answers. */
+  onAbort?: () => void;
+  /** The splash is the only window, so closing it begins a Quit. */
+  splashQuits?: boolean;
 }>;
 
 function deferred() {
@@ -37,7 +41,7 @@ function build(options: Options = {}) {
   const log: string[] = [];
   const stderr: string[] = [];
   const startup = deferred();
-  const state = { ready: options.ready ?? true };
+  const state = { ready: options.ready ?? true, quitting: false };
   let readiness: Promise<void> | undefined;
   const ports: PrimaryStartupPorts = {
     primaryInstanceLock: options.lock ?? true,
@@ -79,13 +83,18 @@ function build(options: Options = {}) {
       log.push("proof");
       if (options.proofThrows) throw new Error("PROOF_FAILED");
     },
-    closeStartupSplash: () => void log.push("splash"),
+    closeStartupSplash: () => {
+      log.push("splash");
+      if (options.splashQuits) state.quitting = true;
+    },
+    quitting: () => state.quitting,
     desktopGoCore: () =>
       options.hasCore === false
         ? null
         : {
             abortStartup: async () => {
               log.push("abort-core");
+              options.onAbort?.();
               if (options.abortThrows) throw new Error("ABORT_FAILED");
             },
           },
@@ -219,16 +228,15 @@ describe("primary startup", () => {
     ]);
   });
 
-  it("closes the splash, aborts the core once, reports and exits 1 when startup fails", async () => {
+  it("aborts the core once, closes the splash, reports and exits 1 when startup fails", async () => {
     const { ports, log, stderr, startup } = build({
       env: { FAROL_E2E: "1" },
     });
     runPrimaryStartup(ports);
     startup.reject(new Error("PRIMARY_FAILED"));
     await settle();
-    expect(log.slice(3, 4)).toEqual(["splash"]);
-    expect(log.slice(4)).toEqual([
-      "abort-core",
+    expect(log.slice(3, 5)).toEqual(["abort-core", "splash"]);
+    expect(log.slice(5)).toEqual([
       "stderr:Farol main-process startup failed before the app became ready (PRIMARY_FAILED). Rebuild the exact candidate, then launch it again.",
       "exit:1",
     ]);
@@ -332,5 +340,50 @@ describe("primary startup", () => {
     startup.reject(new Error("PRIMARY_FAILED"));
     await settle();
     expect(log).toContain("abort-late-core");
+  });
+
+  it("still reports a failure when closing the last window begins a Quit", async () => {
+    const { ports, log, stderr, startup } = build({
+      splashQuits: true,
+      env: { FAROL_E2E: "1" },
+    });
+    runPrimaryStartup(ports);
+    startup.reject(new Error("PRIMARY_FAILED"));
+    await settle();
+    expect(stderr[0]).toContain("FAROL_STARTUP_FAILURE:PRIMARY_FAILED\n");
+    expect(log.at(-1)).toBe("exit:1");
+  });
+
+  it("publishes nothing when startup ends after Quit began", async () => {
+    const { ports, log, stderr, startup, state } = build();
+    runPrimaryStartup(ports);
+    state.quitting = true;
+    startup.resolve();
+    await settle();
+    expect(log.slice(3)).toEqual(["splash"]);
+    expect(stderr).toEqual([]);
+  });
+
+  it("stays quiet when startup throws after Quit began", async () => {
+    const { ports, log, stderr, startup, state } = build();
+    runPrimaryStartup(ports);
+    state.quitting = true;
+    startup.reject(new Error("LOCAL_RUNTIME_ALREADY_OWNED"));
+    await settle();
+    expect(log.slice(3)).toEqual(["splash"]);
+    expect(stderr).toEqual([]);
+  });
+
+  it("leaves the exit to Quit when it begins while the core aborts", async () => {
+    let quit = () => {};
+    const built = build({ onAbort: () => quit() });
+    quit = () => {
+      built.state.quitting = true;
+    };
+    runPrimaryStartup(built.ports);
+    built.startup.reject(new Error("LOCAL_RUNTIME_ALREADY_OWNED"));
+    await settle();
+    expect(built.log.slice(3)).toEqual(["abort-core", "splash"]);
+    expect(built.stderr).toEqual([]);
   });
 });

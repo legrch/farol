@@ -16,6 +16,7 @@ function closeable(log: string[], name: string) {
 
 function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
   const owners: CollectPorts = {
+    startupConfirmed: () => true,
     installedUpdates: closeable(log, "installed-updater"),
     statePaths: () => ({ attachmentStaging: "/state/staging" }),
     takeAttachmentTask: () => null,
@@ -161,6 +162,24 @@ describe("quitCollect", () => {
     await closing;
     expect(closed).toBe(true);
     discard.mockReset();
+  });
+
+  it("adds a rejecting closer when startup is not confirmed", async () => {
+    const log: string[] = [];
+    const closers = quitCollect(
+      ports(log, {
+        startupConfirmed: () => false,
+        takeRouteB: () => closeable(log, "route-b"),
+      }),
+    )({ deadlineAt: 5_000 });
+    expect(closers.map((closer) => closer.name)).toEqual([
+      "installed-updater",
+      "startup",
+      "route-b",
+    ]);
+    await expect(closers[1]!.close()).rejects.toThrow(
+      "quit_startup_unconfirmed",
+    );
   });
 
   it("keeps every other owner's closer when synchronous teardown throws", async () => {

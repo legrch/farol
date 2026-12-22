@@ -7,6 +7,7 @@ import {
   writeRunMarker,
 } from "../../../src/apps/desktop/run-marker";
 import { createCell } from "./cell";
+import { createSequence } from "./sequence";
 import { assembleQuit, type QuitPorts } from "./quit";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
@@ -60,6 +61,8 @@ async function fixture(
     close: async () => void log.push("close:relay"),
   });
   const drained = createCell(false);
+  let quitting = false;
+  const startup = createSequence(() => quitting);
   const take = (name: string) => () => {
     log.push(`take:${name}`);
     return null;
@@ -104,7 +107,13 @@ async function fixture(
     },
     drainedExit: mark("drained-exit"),
     disposeMenuBar: mark("dispose-menu"),
-    desktopAdmission: { beginQuit: mark("claim") },
+    startup,
+    desktopAdmission: {
+      beginQuit: () => {
+        quitting = true;
+        log.push("claim");
+      },
+    },
     cancelConnectorResume: mark("cancel-resume"),
     connectorStartCancellation: () => null,
     processAuditObserver: () => undefined,
@@ -163,7 +172,7 @@ async function fixture(
       () => true,
       () => false,
     );
-  return { ports, log, quit, receipt, marked, drained, routeB, relay };
+  return { ports, log, quit, receipt, marked, drained, routeB, relay, startup };
 }
 
 const ended = (log: string[]) =>
@@ -238,6 +247,50 @@ describe("quit assembly", () => {
     expect(await f.marked()).toBe(true);
     expect(f.drained.get()).toBe(false);
     expect(f.log).not.toContain("announce");
+    expect(f.log.at(-1)).toBe("exit:0");
+  });
+
+  it("collects only after the startup step in flight settled", async () => {
+    const f = await fixture();
+    assembleQuit(f.ports);
+    let finish!: () => void;
+    const run = f.startup.run(async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      f.startup.proceed();
+      f.log.push("opened");
+    });
+    expect(f.quit()).toBe(true);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(f.log).not.toContain("take:attachment");
+    finish();
+    await run;
+    await ended(f.log);
+    expect(f.log).not.toContain("opened");
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(await f.marked()).toBe(false);
+  });
+
+  it("records a failed startup step as unconfirmed and keeps the marker", async () => {
+    const f = await fixture();
+    assembleQuit(f.ports);
+    let fail!: (error: Error) => void;
+    const run = f.startup.run(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    void run.catch(() => undefined);
+    f.quit();
+    fail(new Error("step failed"));
+    await ended(f.log);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["startup"],
+    });
+    expect(await f.marked()).toBe(true);
     expect(f.log.at(-1)).toBe("exit:0");
   });
 

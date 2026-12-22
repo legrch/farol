@@ -190,7 +190,7 @@ describe("Route B and context host wiring in main", () => {
   it("starts the context controller, its recovery and Route B in that order at startup", async () => {
     const { flat } = await read();
     expect(flat).toContain(
-      "await done.contextHost.initializeCodexContextController(); await done.contextHost.reconcileContextAfterRestart(); await done.bridge.initializeCallerRelay(); await done.bridge.initializeSavedChatBridge(); await done.contextHost.initializeRouteBRuntime(); });",
+      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.bridge.initializeSavedChatBridge(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
     );
     for (const call of [
       "initializeCodexContextController",

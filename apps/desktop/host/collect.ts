@@ -21,6 +21,8 @@ import type { SavedChatBridgeRuntime } from "../runtime/bridge";
 type Closeable = Readonly<{ close: () => Promise<void> }>;
 
 export type CollectPorts = Readonly<{
+  /** False when a startup step is still in flight or failed; see Sequence. */
+  startupConfirmed: () => boolean;
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
   statePaths: () => Readonly<{ attachmentStaging: string }>;
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
@@ -74,6 +76,13 @@ export function quitCollect(
         close: () => ports.installedUpdates.close(),
       },
     ];
+    // What such a step opened, or may still open, is not proven collected.
+    if (!ports.startupConfirmed()) {
+      closers.push({
+        name: "startup",
+        close: () => Promise.reject(new Error("quit_startup_unconfirmed")),
+      });
+    }
     // A synchronous teardown that throws must not lose the closers of the
     // other owners. It becomes one rejecting closer, so the drain stays
     // unconfirmed and every remaining child still gets its close request.

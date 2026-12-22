@@ -18,6 +18,7 @@ export function collectFromContext(
 ): (value: { deadlineAt: number }) => readonly OwnedCloser[] {
   return (value) =>
     quitCollect({
+      startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
       statePaths: () => ({ attachmentStaging: "/controlled-only/staging" }),
       takeAttachmentTask: () => take(context, "pendingChatGptAttachmentTask"),

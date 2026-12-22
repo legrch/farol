@@ -145,6 +145,7 @@ function runDesktop(
         process.pid,
       ),
     closeStartupSplash: done.closeStartupSplash,
+    quitting: () => done.desktopAdmission.quitInProgress,
     desktopGoCore: cells.desk.goCore.get,
   });
 }
