@@ -85,6 +85,10 @@ export type QuitPorts = Readonly<
       disposeMenuBar: () => void;
       /** The startup steps Quit may arrive in; see Sequence. */
       startup: Pick<Sequence, "running" | "settled" | "confirmed">;
+      /** What admission found: the previous run ended with a confirmed Quit. */
+      previousHostAdmissionReady: boolean;
+      /** Null only in a build that carries no Go core. */
+      compiledGoCore: unknown;
       connectorStartCancellation: () => { abort(): void } | null;
       installedUpdates: Readonly<{
         close: () => Promise<void>;
@@ -244,7 +248,14 @@ export function assembleQuit(ports: QuitPorts): void {
       }
     },
     collect: quitCollect({
-      startupConfirmed: ports.startup.confirmed,
+      // Only a started core proves that an unclean previous run's owners are
+      // excluded. A clean previous run left none, and a build without a core
+      // has nothing to exclude them with. Read at collection.
+      startupConfirmed: () =>
+        ports.startup.confirmed() &&
+        (ports.previousHostAdmissionReady ||
+          ports.desktopGoCore() !== null ||
+          ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
       statePaths,
       takeAttachmentTask: ports.takeAttachmentTask,

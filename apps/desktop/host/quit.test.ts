@@ -33,6 +33,9 @@ async function fixture(
     routeClose?: () => Promise<void>;
     /** A staged attachment left for Quit to discard. */
     attachment?: string;
+    /** False for a previous run that left its marker behind. */
+    previousRunClean?: boolean;
+    compiledGoCore?: unknown;
   }> = {},
 ) {
   const root = await mkdtemp(path.join(os.tmpdir(), "farol-quit-"));
@@ -109,6 +112,9 @@ async function fixture(
     drainedExit: mark("drained-exit"),
     disposeMenuBar: mark("dispose-menu"),
     startup,
+    previousHostAdmissionReady: options.previousRunClean ?? true,
+    compiledGoCore:
+      options.compiledGoCore === undefined ? {} : options.compiledGoCore,
     stagingCleanups: createCleanups(),
     desktopAdmission: {
       beginQuit: () => {
@@ -311,6 +317,45 @@ describe("quit assembly", () => {
       expect.arrayContaining(["close:route-b", "close:relay"]),
     );
   });
+
+  it("keeps the marker of an unclean previous run while no core has started", async () => {
+    const f = await fixture({ previousRunClean: false });
+    assembleQuit(f.ports);
+    f.quit();
+    await ended(f.log);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["startup"],
+    });
+    expect(await f.marked()).toBe(true);
+  });
+
+  it.each(["a core started before collection", "a build without a core"])(
+    "confirms after an unclean previous run with %s",
+    async (proof) => {
+      const coreless = proof === "a build without a core";
+      const f = await fixture({
+        previousRunClean: false,
+        compiledGoCore: coreless ? null : {},
+      });
+      let core: unknown = null;
+      assembleQuit({
+        ...f.ports,
+        desktopGoCore: () => core as never,
+        operationsStore: () =>
+          ({ record: () => {}, snapshot: async () => ({}) }) as never,
+      });
+      // Read at collection, not when Quit was assembled.
+      if (!coreless) core = { close: async () => {} };
+      f.quit();
+      await ended(f.log);
+      expect(await f.receipt()).toMatchObject({
+        drained: true,
+        unconfirmed: [],
+      });
+      expect(await f.marked()).toBe(false);
+    },
+  );
 
   it.each(["succeeds", "fails"])(
     "waits for a discard whose slot is already cleared and %s",

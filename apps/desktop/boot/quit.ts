@@ -11,14 +11,17 @@ import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
-// Quit is assembled right after admission, before any owner opens. Signals, the
-// update check and the connector's launch resume wait for the window: a stalled
-// startup still ends on a signal.
+// Quit is assembled right after admission, before any owner opens. Farol's own
+// signal handling, its last-window Quit, the update check and the connector's
+// launch resume keep their later moment, the window. Electron's default
+// handlers may ask to quit before that, on a signal or when the last window
+// closes, and that Quit already starts the drain.
 
 export function armQuit(
   base: DesktopBase,
   done: DesktopSteps,
   startup: Sequence,
+  admission: Admission,
 ): void {
   const { cells, parts } = base;
   const { isolatedE2EHome, activeDesktopIdentity, statePaths, windowMode } =
@@ -38,6 +41,8 @@ export function armQuit(
     drainedExit: () => e2eDrainedExitObservation()?.(),
     disposeMenuBar: () => cells.quit.menuBar.get()?.(),
     startup,
+    previousHostAdmissionReady: admission.previousHostAdmissionReady,
+    compiledGoCore: base.declarations.compiledGoCore,
     desktopAdmission: done.desktopAdmission,
     cancelConnectorResume: () => {
       cells.connector.startupResumeCancelled.set(true);

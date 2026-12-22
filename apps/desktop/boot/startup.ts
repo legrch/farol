@@ -105,7 +105,7 @@ export async function startDesktop(
   // exiting under them, and `proceed` ends startup at its next step.
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);
   const { proceed } = startup;
-  armQuit(base, done, startup);
+  armQuit(base, done, startup, admission);
   await startup.run(async () => {
     presentLaunch({
       platform: process.platform,

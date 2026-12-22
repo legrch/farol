@@ -7,7 +7,10 @@ import { startDesktop } from "../../apps/desktop/boot/startup";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { runPrimaryStartup } from "../../apps/desktop/host/primary";
 import { hostCells } from "../../apps/desktop/host/state";
-import { runMarkerPath } from "../../src/apps/desktop/run-marker";
+import {
+  runMarkerPath,
+  writeRunMarker,
+} from "../../src/apps/desktop/run-marker";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
@@ -24,6 +27,7 @@ const host = vi.hoisted(() => {
     core: null as null | Promise<unknown>,
     menuQuit: null as null | (() => void),
     cleanup: Promise.resolve() as Promise<void>,
+    configuring: Promise.resolve() as Promise<void>,
   };
   const app = {
     on: (event: string, listener: (value: QuitEvent) => void) => {
@@ -74,7 +78,10 @@ vi.mock("../../apps/desktop/update/host", () => ({
 }));
 vi.mock("../../apps/desktop/configuration/service", () => ({
   createConfigurationService: () => ({
-    initialize: async () => void host.state.log.push("configuration"),
+    initialize: async () => {
+      host.state.log.push("configuration");
+      await host.state.configuring;
+    },
     snapshot: () => ({
       status: "ready",
       settings: {
@@ -99,6 +106,18 @@ vi.mock(
     },
   }),
 );
+// Admission after an unclean run reads the saved settings and moves the old
+// history aside; neither is what these cases are about.
+vi.mock("../../src/apps/desktop/product-configuration", async (original) => ({
+  ...(await original<object>()),
+  ProductSettingsStore: class {
+    loadExisting = async () => ({});
+  },
+}));
+vi.mock("../../apps/desktop/recovery/fresh-admission", async (original) => ({
+  ...(await original<object>()),
+  preserveFreshStartHistory: async () => {},
+}));
 vi.mock("../../apps/desktop/core/start", () => ({
   startGoCore: () => {
     host.state.log.push("core-starting");
@@ -145,6 +164,7 @@ beforeEach(async () => {
   host.state.userData = root;
   host.state.menuQuit = null;
   host.state.cleanup = Promise.resolve();
+  host.state.configuring = Promise.resolve();
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -569,4 +589,38 @@ describe("Quit during startup", () => {
       unconfirmed: ["attachment-staging"],
     });
   });
+
+  it.each([
+    ["an unclean", true],
+    ["a clean", false],
+  ])(
+    "judges the marker of a Quit during configuration after %s previous run",
+    async (_, unclean) => {
+      // A dead process left its marker: its owners are not proven excluded
+      // until this run's core starts.
+      if (unclean)
+        await writeRunMarker(root, {
+          pid: 2_147_000_000,
+          now: 0,
+          bootTime: null,
+          processStart: null,
+        });
+      const configuring = deferred();
+      host.state.configuring = configuring.promise;
+      const f = fixture();
+      const started = f.start();
+      await until(logged("configuration"));
+      host.app.quit();
+      await idle();
+      configuring.resolve();
+      await started;
+      await until(exited);
+      expect(host.state.log).not.toContain("core-starting");
+      expect(await f.receipt()).toMatchObject({
+        drained: !unclean,
+        unconfirmed: unclean ? ["startup"] : [],
+      });
+      expect(await f.marked()).toBe(unclean);
+    },
+  );
 });
