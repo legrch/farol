@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/boot/container"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
@@ -23,14 +24,19 @@ type preservedProfileInspectionInput = store.PreservedRecoveryInput
 // test-only shims keep the existing tests' calls; each adds nothing but the
 // composition.
 func runPreservedProfilePreparation(args []string, in io.Reader, out, diagnostics io.Writer) int {
-	return recoverycommand.RunPreserve(chatRecovery(), args, in, out, diagnostics)
+	return recoverycommand.RunPreserve(preservedRecovery(), args, in, out, diagnostics)
+}
+
+// preservedRecovery is the preservation role as boot registers it.
+func preservedRecovery() recoverycommand.Dependencies {
+	return container.ChatPreservation(boot.BuildID)
 }
 
 // preservedDeadlineRecovery is the composition whose deadline starts at entry,
 // Timeout before deadline. The removed private deadline seam compared its
 // budget against the real clock, so every later read is the real clock.
 func preservedDeadlineRecovery(deadline time.Time) recoverycommand.Dependencies {
-	d := chatRecovery()
+	d := preservedRecovery()
 	started := false
 	d.Now = func() time.Time {
 		if !started {

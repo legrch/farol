@@ -26,15 +26,20 @@ import (
 // recoveryArea is what Chat's recovery and inspection commands are built from:
 // Chat's own ports over a closed profile and the peer over Computer.
 type recoveryArea struct {
-	buildID             string
-	computerPeer        assembly.Once[peer.ComputerInspection]
-	preservationService assembly.Once[*preservation.Service]
+	buildID      string
+	computerPeer assembly.Once[peer.ComputerInspection]
 }
 
-// ChatRecovery is the role of the closed-profile and preserved-profile recovery
-// commands; buildID is the running build.
+// ChatRecovery is the role of the closed-profile recovery commands; buildID is
+// the running build.
 func ChatRecovery(buildID string) recoverycommand.Dependencies {
 	return (&recoveryArea{buildID: buildID}).recovery()
+}
+
+// ChatPreservation is the role of the preserved-profile recovery commands;
+// buildID is the running build.
+func ChatPreservation(buildID string) recoverycommand.Dependencies {
+	return (&recoveryArea{buildID: buildID}).preservation()
 }
 
 // ChatInspection is the role of the native inspection and terminal-record
@@ -59,16 +64,14 @@ func (a *recoveryArea) stores() recoverynative.Stores {
 	return recoverynative.NewStores(chathandoff.RecordValidator{})
 }
 
-func (a *recoveryArea) preservation() *preservation.Service {
-	return a.preservationService.Get(func() *preservation.Service {
-		return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), ValidID: desktop.ValidID, BuildID: a.buildID, Now: time.Now})
-	})
+func (a *recoveryArea) preservation() recoverycommand.Dependencies {
+	service := preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), ValidID: desktop.ValidID, BuildID: a.buildID, Now: time.Now})
+	return recoverycommand.Dependencies{Observe: service.Observe, Discover: service.Discover, Preserve: service.Preserve, BuildID: a.buildID, Now: time.Now}
 }
 
 func (a *recoveryArea) recovery() recoverycommand.Dependencies {
 	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Archive: recoverynative.NewArchive(chathandoff.RecordValidator{}), Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interrupted.Planner{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), ValidID: desktop.ValidID, BuildID: a.buildID})
-	preserved := a.preservation()
-	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, Observe: preserved.Observe, Discover: preserved.Discover, Preserve: preserved.Preserve, BuildID: a.buildID, Now: time.Now}
+	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, BuildID: a.buildID, Now: time.Now}
 }
 
 // inspection keeps the profile qualification's own Invalid and Unavailable

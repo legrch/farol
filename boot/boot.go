@@ -95,14 +95,15 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 func commandTable() (cli.Table, error) {
 	slot := func() slotcommand.Dependencies[*slotnative.Publisher] { return container.ReleaseSlot(BuildID) }
 	recovery := func() recoverycommand.Dependencies { return container.ChatRecovery(BuildID) }
+	preservation := func() recoverycommand.Dependencies { return container.ChatPreservation(BuildID) }
 	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
 	return cli.NewTable(
 		cli.Defer(launcher.New, container.ReleaseLauncher),
 		cli.Defer(updatercommand.NewClosed, container.ReleaseClosedHelper),
 		cli.Defer(updatercommand.NewLive, container.ReleaseLiveHelper),
-		cli.Defer(recoverycommand.NewDiscover, recovery),
-		cli.Defer(recoverycommand.NewObserve, recovery),
-		cli.Defer(recoverycommand.NewPreserve, recovery),
+		cli.Defer(recoverycommand.NewDiscover, preservation),
+		cli.Defer(recoverycommand.NewObserve, preservation),
+		cli.Defer(recoverycommand.NewPreserve, preservation),
 		cli.Defer(slotcommand.New, slot),
 		cli.Defer(recoverycommand.NewPrepare, recovery),
 		cli.Defer(recoverycommand.NewInspect, recovery),

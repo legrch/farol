@@ -263,7 +263,9 @@ const LIVE_HELPER_LAYOUTS = [
 ];
 // The slot publication command, per source layout: newer candidates declare its
 // name in the Release command adapter and register it from boot, directly or
-// deferred to its run, older ones name it in the boot entry itself. The adapter's presence selects the layout.
+// deferred to its run, older ones name it in the boot entry itself. The
+// adapter's presence selects the layout. The deferred form counts only as one
+// element of a list: a discarded call has no trailing comma.
 // The boot entry is boot.go in newer candidates, application.go in older ones.
 const BOOT_ENTRY = "boot/boot.go";
 const LEGACY_BOOT_ENTRY = "boot/application.go";
@@ -281,7 +283,7 @@ const activeGo = (source) =>
 const PUBLICATION_DECLARATION =
   /^\s*(?:const )?Name\s*=\s*"publish-installed-slot-binding"/m;
 const PUBLICATION_REGISTRATION =
-  /^\s*(?:slotcommand\.New\(|cli\.Defer\(slotcommand\.New,)/m;
+  /^\s*(?:slotcommand\.New\(|cli\.Defer\(slotcommand\.New, \w+\),\s*$)/m;
 // The installed-update request service: the Release input package of newer
 // candidates, the helperinput package of older ones.
 const INPUT_SERVICE = "modules/release/app/services/input/service.go";

@@ -7,6 +7,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -47,22 +48,25 @@ type preservedProfileObservationReply struct {
 // test-only shims keep the existing tests' calls; each adds nothing but the
 // composition.
 func runPreservedProfilePreparation(args []string, in io.Reader, out, diagnostics io.Writer) int {
-	return recoverycommand.RunPreserve(chatRecovery(), args, in, out, diagnostics)
+	return recoverycommand.RunPreserve(preservedRecovery(), args, in, out, diagnostics)
 }
 
 func runPreservedProfileObservation(args []string, in io.Reader, out, diagnostics io.Writer) int {
-	return recoverycommand.RunObserve(chatRecovery(), args, in, out, diagnostics)
+	return recoverycommand.RunObserve(preservedRecovery(), args, in, out, diagnostics)
 }
 
 func runPreservedProfileDiscovery(args []string, in io.Reader, out, diagnostics io.Writer) int {
-	return recoverycommand.RunDiscover(chatRecovery(), args, in, out, diagnostics)
+	return recoverycommand.RunDiscover(preservedRecovery(), args, in, out, diagnostics)
 }
+
+// preservedRecovery is the preservation role as boot registers it.
+func preservedRecovery() recoverycommand.Dependencies { return container.ChatPreservation(BuildID) }
 
 // preservedDeadlineRecovery is the composition whose deadline starts at entry,
 // Timeout before deadline. The removed private deadline seam compared its
 // budget against the real clock, so every later read is the real clock.
 func preservedDeadlineRecovery(deadline time.Time) recoverycommand.Dependencies {
-	d := chatRecovery()
+	d := preservedRecovery()
 	started := false
 	d.Now = func() time.Time {
 		if !started {
@@ -99,7 +103,7 @@ func bindPreservedProfileContext(ctx context.Context) (context.Context, error) {
 
 // chatPreservation composes the preservation service for the full inspection,
 // which no command runs and so no role builds. Observation, discovery and
-// preparation go through the recovery role.
+// preparation go through the preservation role.
 func chatPreservation() *preservation.Service {
 	computers := inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
 	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Computers: computers, ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
@@ -111,12 +115,12 @@ func inspectPreservedProfile(ctx context.Context, in preservedProfileInspectionI
 }
 
 func observePreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {
-	_, err := chatRecovery().Observe(ctx, preservation.ObserveQuery{Input: in, Visit: visit})
+	_, err := preservedRecovery().Observe(ctx, preservation.ObserveQuery{Input: in, Visit: visit})
 	return err
 }
 
 func discoverPreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {
-	_, err := chatRecovery().Discover(ctx, preservation.DiscoverQuery{Input: in, Visit: visit})
+	_, err := preservedRecovery().Discover(ctx, preservation.DiscoverQuery{Input: in, Visit: visit})
 	return err
 }
 
@@ -127,7 +131,7 @@ func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileIns
 	if hostACK != nil {
 		cmd.Host = func(p domainhandoff.Publication) (domainhandoff.Publication, error) { return p, hostACK(p) }
 	}
-	result, err := chatRecovery().Preserve(ctx, cmd)
+	result, err := preservedRecovery().Preserve(ctx, cmd)
 	if err != nil {
 		return wire.CoreRetirementAcknowledged{}, err
 	}

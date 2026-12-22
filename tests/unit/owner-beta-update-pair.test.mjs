@@ -573,6 +573,11 @@ describe("preflight has no native/allocation capability", () => {
       adapterSource,
       "cli.Defer(launcher.New, container.ReleaseLauncher),",
     ],
+    [
+      "a deferred registration whose result is discarded",
+      adapterSource,
+      `\tcli.Defer(slotcommand.New, slot)\n\treturn cli.NewTable(\n\t\tcli.Defer(launcher.New, container.ReleaseLauncher),\n\t)`,
+    ],
     ["a commented-out command name", `// ${adapterSource}`, wiredEntry],
     ["a block-commented registration", adapterSource, `/*\n${wiredEntry}\n*/`],
     ["a block-commented command name", `/*\n${adapterSource}\n*/`, wiredEntry],

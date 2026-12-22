@@ -1159,11 +1159,19 @@ function errorCheck(header) {
   );
 }
 
-// The type specs that are not an unexported struct.
+// The type specs that are not an unexported struct. A bracket opens type
+// parameters only when a name follows it and then a constraint or another
+// name; anything else is the length of an array or a slice.
 function openTypes(tokens) {
   return typeSpecs(tokens).filter(({ name, at }) => {
     let next = at + 1;
-    if (tokens[next]?.value === "[") next = closing(tokens, next) + 1;
+    if (
+      tokens[next]?.value === "[" &&
+      tokens[next + 1]?.kind === "identifier" &&
+      (tokens[next + 2]?.kind === "identifier" ||
+        [",", "~", "["].includes(tokens[next + 2]?.value))
+    )
+      next = closing(tokens, next) + 1;
     return tokens[next]?.value !== "struct" || !/^\p{Ll}/u.test(name);
   });
 }

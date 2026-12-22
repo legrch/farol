@@ -2113,6 +2113,8 @@ type recoveryArea struct{}
 type (
 \tchatArea struct{}
 \ttaskArea[T any] struct{ value T }
+\tpairArea[K, V any] struct{ key K }
+\tlistArea[S ~[]E, E any] struct{ list S }
 )
 func (a *releaseArea) service() *Service { return NewService(a.buildID) }
 `;
@@ -2125,10 +2127,14 @@ type (
 \tbuild func()
 \talias = struct{}
 \tKept[T any] struct{ value T }
+\towners []struct{}
+\tpair [2]struct{}
+\tsized [size]struct{}
+\tdoubled [size * 2]struct{}
 )
 `;
     expect(found({ "boot/container/release.go": open })).toEqual([
-      "container types other than unexported structs: 5",
+      "container types other than unexported structs: 9",
     ]);
     const logic = `package container
 func run(modes []string) {

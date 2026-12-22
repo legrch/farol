@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -297,3 +299,46 @@ type emptyRecoveryClosingOutput struct {
 }
 
 func (s *emptyRecoveryClosingOutput) Close() error { s.closes++; return nil }
+
+func (*emptyRecoveryClosingInput) SetReadDeadline(time.Time) error { return nil }
+
+func (*emptyRecoveryClosingOutput) SetWriteDeadline(time.Time) error { return nil }
+
+// Each recovery command is registered over the role that holds its operation:
+// a complete selection of an absent profile reaches the operation, which
+// refuses it. Over the other role the operation would be missing.
+func TestRecoveryCommandsReachTheirOwnRole(t *testing.T) {
+	frame := func(value any) string {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw) + "\n"
+	}
+	dev := emptyRecoveryAdmissible(emptyRecoveryAbsentDevRoot)
+	dev.Profile = emptyRecoveryProfile{}
+	installed := dev
+	installed.InstalledEmpty = true
+	preserved := preservedOwnerBindingFrame(t, 1, true)
+	for _, c := range []struct{ command, root, frame, diagnostics string }{
+		{"inspect-empty-recovery", emptyRecoveryAbsentDevRoot, frame(dev), "EMPTY_RECOVERY_INSPECTION_REFUSED\n"},
+		{"prepare-empty-recovery", emptyRecoveryAbsentDevRoot, frame(dev), "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},
+		{"prepare-installed-empty-recovery", "/nonexistent/io.github.legrch.farol/farol-state/go-core", frame(installed), "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},
+		{"inspect-prepared-empty-recovery", emptyRecoveryAbsentDevRoot, frame(store.PreparedEmptyInput{Original: dev}), "PREPARED_EMPTY_INSPECTION_REFUSED\n"},
+		{"observe-preserved-profile", emptyRecoveryAbsentDevRoot, preserved, "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n"},
+		{"discover-preserved-profile", emptyRecoveryAbsentDevRoot, preserved, "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n"},
+		{"prepare-preserved-recovery", emptyRecoveryAbsentDevRoot, preserved, "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},
+	} {
+		t.Run(c.command, func(t *testing.T) {
+			if c.command == "inspect-prepared-empty-recovery" && runtime.GOOS != "darwin" {
+				t.Skip("a prepared recovery is inspected only on Darwin")
+			}
+			in, out := &emptyRecoveryClosingInput{Reader: strings.NewReader(c.frame)}, &emptyRecoveryClosingOutput{}
+			var diagnostics bytes.Buffer
+			args := []string{c.command, "--profile", "p1", "--profile-root", c.root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", boot.BuildID}
+			if code := boot.Run(args, in, out, &diagnostics); code != 1 || out.Len() != 0 || diagnostics.String() != c.diagnostics {
+				t.Fatalf("= %d, stdout %q, diagnostics %q", code, out.String(), diagnostics.String())
+			}
+		})
+	}
+}
