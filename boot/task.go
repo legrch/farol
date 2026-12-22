@@ -63,7 +63,7 @@ import (
 func taskMethods() (map[string]desktop.Method, error) {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, settings.Policy(service)))
+	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, settings.Policy(service), settingsnative.JSONComparator{}))
 	methods, err := desktop.Merge(model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder))), settings.Methods(current))
 	if err != nil {
 		return nil, errors.New("task_method_conflict")

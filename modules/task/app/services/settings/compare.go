@@ -2,9 +2,7 @@
 package settings
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"sort"
 
 	"github.com/legrch/farol/modules/task/app/ports/capability"
@@ -21,12 +19,13 @@ type Failure struct{ Code string }
 func (f *Failure) Error() string { return f.Code }
 
 type Service struct {
-	decoder client.TaskCurrentSettingsDecoder
-	policy  capability.TaskSettingsPolicyIdentityResolver
+	decoder    client.TaskCurrentSettingsDecoder
+	policy     capability.TaskSettingsPolicyIdentityResolver
+	comparator capability.TaskSettingsComparator
 }
 
-func New(decoder client.TaskCurrentSettingsDecoder, policy capability.TaskSettingsPolicyIdentityResolver) *Service {
-	return &Service{decoder: decoder, policy: policy}
+func New(decoder client.TaskCurrentSettingsDecoder, policy capability.TaskSettingsPolicyIdentityResolver, comparator capability.TaskSettingsComparator) *Service {
+	return &Service{decoder: decoder, policy: policy, comparator: comparator}
 }
 
 // CompareQuery holds the two saved snapshots to compare.
@@ -38,7 +37,7 @@ type CompareResult struct{ Changed bool }
 // during the call. Errors never carry a comparison result or saved contents.
 func (s *Service) Compare(ctx context.Context, query CompareQuery) (*CompareResult, error) {
 	before, candidate := query.Before, query.Candidate
-	if s == nil || s.decoder == nil || s.policy == nil || ctx == nil || ctx.Err() != nil {
+	if s == nil || s.decoder == nil || s.policy == nil || s.comparator == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: Unavailable}
 	}
 	if len(before) > MaxSnapshotBytes || len(candidate) > MaxSnapshotBytes {
@@ -72,56 +71,41 @@ func (s *Service) Compare(ctx context.Context, query CompareQuery) (*CompareResu
 	if err != nil {
 		return nil, err
 	}
-	leftJSON, err := json.Marshal(left)
+	equal, err := s.comparator.Equal(left, right)
 	if err != nil {
 		return nil, &Failure{Code: Invalid}
 	}
-	rightJSON, err := json.Marshal(right)
-	if err != nil {
-		return nil, &Failure{Code: Invalid}
-	}
-	changed := !bytes.Equal(leftJSON, rightJSON)
 	if ctx.Err() != nil {
 		return nil, &Failure{Code: Unavailable}
 	}
-	return &CompareResult{Changed: changed}, nil
+	return &CompareResult{Changed: !equal}, nil
 }
 
-type projection struct {
-	Status                         string
-	Policy                         capability.TaskSettingsPolicyIdentity
-	NativeHosts                    client.TaskCurrentNativeHosts
-	ComputerID, ComputerGeneration string
-	SelectedWorkspaceID            *string
-	Unique                         bool
-	Workspaces                     []client.TaskCurrentWorkspace
-	Setup                          client.TaskCurrentSetup
-}
-
-func (s *Service) project(f client.TaskCurrentSettingsFacts) (projection, error) {
+func (s *Service) project(f client.TaskCurrentSettingsFacts) (capability.TaskSettingsProjection, error) {
+	var none capability.TaskSettingsProjection
 	if f.Status == "settings-invalid" {
-		return projection{Status: f.Status}, nil
+		return capability.TaskSettingsProjection{Status: f.Status}, nil
 	}
 	if f.Status != "parsed" {
-		return projection{}, &Failure{Code: Invalid}
+		return none, &Failure{Code: Invalid}
 	}
 	identity, err := s.policy.IdentifyTaskPolicy(append([]byte(nil), f.Tasks...))
 	if err != nil {
-		return projection{}, &Failure{Code: Unavailable}
+		return none, &Failure{Code: Unavailable}
 	}
 	switch identity.Kind {
 	case capability.TaskSettingsPolicyValid:
 		if !digest.Valid(identity.SHA256) {
-			return projection{}, &Failure{Code: Unavailable}
+			return none, &Failure{Code: Unavailable}
 		}
 	case capability.TaskSettingsPolicyMissing, capability.TaskSettingsPolicyInvalid:
 		if identity.SHA256 != "" {
-			return projection{}, &Failure{Code: Unavailable}
+			return none, &Failure{Code: Unavailable}
 		}
 	default:
-		return projection{}, &Failure{Code: Unavailable}
+		return none, &Failure{Code: Unavailable}
 	}
-	out := projection{Status: f.Status, Policy: identity, ComputerID: f.Computer.ComputerID,
+	out := capability.TaskSettingsProjection{Status: f.Status, Policy: identity, ComputerID: f.Computer.ComputerID,
 		ComputerGeneration: f.Computer.Generation, Setup: f.Setup,
 		NativeHosts: client.TaskCurrentNativeHosts{Generation: f.NativeHosts.Generation, Route: f.NativeHosts.Route},
 		Workspaces:  []client.TaskCurrentWorkspace{}}
@@ -134,7 +118,7 @@ func (s *Service) project(f client.TaskCurrentSettingsFacts) (projection, error)
 	if f.NativeHosts.Route != nil {
 		id, ok := f.NativeHosts.Route["workspaceId"].(string)
 		if !ok {
-			return projection{}, &Failure{Code: Invalid}
+			return none, &Failure{Code: Invalid}
 		}
 		out.SelectedWorkspaceID = &id
 		for _, workspace := range f.Computer.Workspaces {
@@ -147,19 +131,19 @@ func (s *Service) project(f client.TaskCurrentSettingsFacts) (projection, error)
 		}
 	}
 	out.Unique = len(out.Workspaces) == 1
-	// All workspace values have bounded, JSON-compatible types. Sorting encoded
-	// values gives a deterministic multiset order while retaining duplicate facts.
+	// Sorting by key gives a deterministic multiset order while retaining
+	// duplicate facts.
 	type ordered struct {
 		value client.TaskCurrentWorkspace
 		key   string
 	}
 	items := make([]ordered, len(out.Workspaces))
 	for i, w := range out.Workspaces {
-		key, err := json.Marshal(w)
+		key, err := s.comparator.WorkspaceKey(w)
 		if err != nil {
-			return projection{}, &Failure{Code: Invalid}
+			return none, &Failure{Code: Invalid}
 		}
-		items[i] = ordered{w, string(key)}
+		items[i] = ordered{w, key}
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].key < items[j].key })
 	for i := range items {
