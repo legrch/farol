@@ -241,7 +241,7 @@ func goldenImage(t *testing.T) *filesystemImage {
 			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: admission, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}},
 			"bare": {Revision: 1, Pending: "bare-create", Task: task.Task{ID: "bare", Binding: bare, Lifecycle: task.Unknown}},
 		},
-		Operations: map[string]repo.Operation{
+		Operations: map[string]filesystemOperation{
 			"create": {
 				Reservation: task.NativeReservation{OperationID: "create", Admission: admission, DeadlineUnixNano: 9223372036854775807, Seal: task.NativeSeal{Digest: strings.Repeat("d", 64), WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer/sub", RootIdentity: task.NativeRootIdentity{Device: "1", Inode: "3"}, Write: true}},
 				Events:      task.EventLog{StreamID: "stream", Generation: 1, LastSource: 1, LastSequence: 1, Events: []task.ExecutionEvent{event}},
@@ -274,5 +274,24 @@ func TestFilesystemImageGoldenBytes(t *testing.T) {
 				t.Fatal("record written today no longer reads", err)
 			}
 		})
+	}
+}
+
+// Admission stores an operation with most fields zero, so only a full value
+// proves that neither direction of the record drops one.
+func TestFilesystemOperationMapsEveryField(t *testing.T) {
+	image := goldenImage(t)
+	want := image.Operations["create"].operation()
+	value := reflect.ValueOf(want)
+	for i := range value.NumField() {
+		if value.Field(i).IsZero() {
+			t.Fatal("fixture leaves a field zero", value.Type().Field(i).Name)
+		}
+	}
+	if got := filesystemStored(want).operation(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("mapped %+v", got)
+	}
+	if !reflect.DeepEqual(filesystemStored(want), image.Operations["create"]) {
+		t.Fatal("stored record differs")
 	}
 }
