@@ -10,7 +10,7 @@ import (
 // The closed and live release updaters (`run-closed-release-helper` and
 // `run-live-release-helper`) make exactly one attempt. These ports are their
 // native effects. Every failure the ports return keeps its own type; the
-// updater classifies it through app/capabilities/outcome and never retries an
+// updater classifies it through domain/updater and never retries an
 // outcome-unknown step.
 
 // UpdaterInput is the one-shot request transport. Read and Close take the

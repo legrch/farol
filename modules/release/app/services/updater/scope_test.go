@@ -3,8 +3,9 @@ package updater
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"reflect"
 	"strings"
 	"sync"
@@ -206,9 +207,58 @@ func TestHelperWithoutStateRefuses(t *testing.T) {
 
 func uncertainOf(t *testing.T, err error) bool {
 	t.Helper()
-	var f *outcome.Failure
+	var f *updaterdomain.Failure
 	if !errors.As(err, &f) {
 		t.Fatalf("not an updater failure: %#v", err)
 	}
 	return f.Uncertain()
+}
+
+// boundClock is a clock of which bound reads only Now.
+type boundClock struct {
+	client.UpdaterClock
+	now func() time.Time
+}
+
+func (c boundClock) Now() time.Time { return c.now() }
+
+type deadlineContext struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c deadlineContext) Deadline() (time.Time, bool) { return c.deadline, true }
+
+func TestUpdaterBoundEnforcesTheFixedBound(t *testing.T) {
+	now := time.Unix(1000, 0)
+	clock := func() time.Time { return now }
+	ctx := context.Background()
+	if err := bound(boundClock{now: clock}, ctx, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	//nolint:staticcheck // A nil context is the refused input.
+	if err := bound(boundClock{now: clock}, nil, now.Add(time.Second)); err == nil || updaterUncertain(t, err) {
+		t.Fatalf("nil context %v", err)
+	}
+	if err := bound(boundClock{now: clock}, ctx, time.Time{}); err == nil || updaterUncertain(t, err) {
+		t.Fatalf("zero bound %v", err)
+	}
+	if err := bound(boundClock{now: clock}, ctx, now); !errors.Is(err, context.DeadlineExceeded) || updaterUncertain(t, err) {
+		t.Fatalf("elapsed bound %v", err)
+	}
+	// A context deadline that already passed is late even when its timer lags.
+	if err := bound(boundClock{now: clock}, deadlineContext{ctx, now}, now.Add(time.Second)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("lagging deadline %v", err)
+	}
+	canceled, cancel := context.WithCancelCause(ctx)
+	cause := errors.New("private cause")
+	cancel(cause)
+	if err := bound(boundClock{now: clock}, canceled, now.Add(time.Second)); !errors.Is(err, context.Canceled) || !errors.Is(err, cause) || !updaterUncertain(t, err) {
+		t.Fatalf("canceled %v", err)
+	}
+	calls := 0
+	_ = bound(boundClock{now: func() time.Time { calls++; return now }}, deadlineContext{ctx, now.Add(time.Hour)}, now.Add(time.Second))
+	if calls != 2 {
+		t.Fatalf("the bound and the deadline each read the clock: %d reads", calls)
+	}
 }

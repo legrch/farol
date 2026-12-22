@@ -3,7 +3,6 @@ package updater
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/route"
@@ -45,7 +44,7 @@ func (r routes) Close() error { return r.routes.Close() }
 func files(f client.UpdaterFiles) (route.Files, error) {
 	borrowed, ok := f.(Files)
 	if !ok {
-		return route.Files{}, outcome.Fail(false)
+		return route.Files{}, fail(false)
 	}
 	return borrowed.Routes, nil
 }

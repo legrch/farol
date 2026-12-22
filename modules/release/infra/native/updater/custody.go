@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
@@ -44,7 +43,7 @@ func (Custody) TakeLive() (client.UpdaterInput, client.UpdaterAck, error) {
 // Open pins the request's existing helper routes. Only darwin has them.
 func (Custody) Open(ctx context.Context, r release.HelperRequest, until time.Time) (client.UpdaterRoutes, error) {
 	if runtime.GOOS != "darwin" {
-		return nil, outcome.Fail(false)
+		return nil, fail(false)
 	}
 	opened, err := route.OpenExisting(ctx, r.Home, r.OperationID, *r.InstallLocation, until)
 	if err != nil {
@@ -57,7 +56,7 @@ func (Custody) AdmitClosed(borrowed client.UpdaterFiles, l client.UpdaterLease, 
 	f, err := files(borrowed)
 	held, ok := l.(lease)
 	if err != nil || !ok {
-		return nil, outcome.Fail(false)
+		return nil, fail(false)
 	}
 	return newClosedAdmission(f, held.file, r, expected, until)
 }

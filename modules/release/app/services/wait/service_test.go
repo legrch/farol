@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	"github.com/legrch/farol/modules/release/app/services/wait"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 const birth = "Thu Oct 15 12:34:56 2026"
@@ -646,7 +646,7 @@ func TestWaitsMeasureJoinsTheObservationOnEveryPath(t *testing.T) {
 				t.Fatalf("classification: clean launch_helper_identity refusal = %v, want %v (%v)", got, tc.refusal, err)
 			}
 			if !tc.refusal {
-				var failure *outcome.Failure
+				var failure *updaterdomain.Failure
 				if !errors.As(err, &failure) || !failure.Uncertain() {
 					t.Fatalf("an unqualified measurement is not an uncertain updater failure: %#v", err)
 				}

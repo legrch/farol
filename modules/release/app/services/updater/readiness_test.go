@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	"github.com/legrch/farol/modules/release/app/ports/repo"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 func TestClosedHelperJournalObservationAdmissionRefusals(t *testing.T) {
@@ -189,7 +189,7 @@ func TestReadyRecordsOnlyACleanInspectRefusal(t *testing.T) {
 					t.Fatalf("clean refusal not recorded: %v %#v", ready, err)
 				}
 			default:
-				var outer *outcome.Failure
+				var outer *updaterdomain.Failure
 				if ready != nil || !errors.As(err, &outer) {
 					t.Fatalf("failure escaped classification: %v %#v", ready, err)
 				}

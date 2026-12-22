@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 )
 
@@ -733,7 +733,7 @@ func TestClosedHelperDeterministicNoReadOnInvalidBounds(t *testing.T) {
 
 func TestClosedHelperDeterministicTypedNilCause(t *testing.T) {
 	f := newClosedHelperFixture(t)
-	var cause *outcome.Failure
+	var cause *updaterdomain.Failure
 	closedHelperFailureCheck(t, f.run(context.Background(), func(helper) error { return cause }), cause)
 	closedHelperClosedOnce(t, f)
 }
@@ -741,9 +741,9 @@ func TestClosedHelperDeterministicTypedNilCause(t *testing.T) {
 // Readiness seam tests. The seam is symbolic: they prove ordering, refusal
 // containment, bound reuse and uncertainty retention, not the native journal,
 // app trees or Darwin custody (those belong to the production composition lane).
-func closedHelperReadyFailure(t *testing.T, err error) *outcome.Failure {
+func closedHelperReadyFailure(t *testing.T, err error) *updaterdomain.Failure {
 	t.Helper()
-	var failure *outcome.Failure
+	var failure *updaterdomain.Failure
 	if !errors.As(err, &failure) {
 		t.Fatal("failure lost its closed classification", err)
 	}

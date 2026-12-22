@@ -1,14 +1,23 @@
 package updater
 
 import (
+	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
-// fail wraps causes in the updater's one outer failure (outcome.Fail).
-func fail(uncertain bool, causes ...error) error { return outcome.Fail(uncertain, causes...) }
+// interrupted answers for the bare value whether it is one of the two context
+// sentinels. Identity, never errors.Is: a value that only matches one is not it.
+func interrupted(err error) bool {
+	return err == context.Canceled || err == context.DeadlineExceeded
+}
+
+// fail wraps causes in the updater's one outer failure (updaterdomain.Fail).
+func fail(uncertain bool, causes ...error) error {
+	return updaterdomain.Fail(interrupted, uncertain, causes...)
+}
 
 // join is nil without a non-nil cause. A sent refused frame passes unchanged
 // through custody cleanup that itself succeeded; any other cause beside it

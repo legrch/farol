@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 // helper is one scope handle. Copies share one scope, one nested borrow
@@ -116,7 +116,15 @@ func (h helper) retainUnknown(e error) {
 }
 
 func bound(clock client.UpdaterClock, ctx context.Context, until time.Time) error {
-	return outcome.Bound(ctx, until, clock.Now)
+	if ctx == nil || until.IsZero() {
+		return fail(false)
+	}
+	deadline, bounded := ctx.Deadline()
+	var late error
+	if updaterdomain.Late(until, deadline, bounded, clock.Now) {
+		late = context.DeadlineExceeded
+	}
+	return join(false, ctx.Err(), context.Cause(ctx), late)
 }
 
 // reverify matches the COMPLETE original request, then observes the same

@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
@@ -36,7 +35,7 @@ type process struct {
 
 func (p process) Observe(ctx context.Context, pid int, start string) (handoff.ProcessState, error) {
 	if p.probe == nil || pid != p.pid || start != p.start || p.probe.PID() != pid {
-		return handoff.ProcessUnknown, outcome.Fail(false)
+		return handoff.ProcessUnknown, fail(false)
 	}
 	observation, err := p.probe.Observe(ctx, p.until)
 	return processResult(observation, err)
@@ -57,7 +56,7 @@ func processResult(observation client.ProcessObservation, err error) (handoff.Pr
 			return handoff.ProcessPresent, nil
 		}
 	}
-	return handoff.ProcessUnknown, outcome.Fail(true)
+	return handoff.ProcessUnknown, fail(true)
 }
 
 func newClosedAdmission(files route.Files, lease *os.File, r release.HelperRequest, expected []byte, until time.Time) (client.UpdaterAdmission, error) {
@@ -92,12 +91,12 @@ func (a *closedAdmission) Check(ctx context.Context) error {
 	if a.update != nil {
 		return a.update.Verify(ctx)
 	}
-	return outcome.Bound(ctx, a.until, time.Now)
+	return bound(ctx, a.until, time.Now)
 }
 
 func (a *closedAdmission) AcquireUpdate(ctx context.Context) error {
 	if a.update != nil {
-		return outcome.Fail(false)
+		return fail(false)
 	}
 	lease, err := lock.AcquireUpdate(ctx, lock.Directory{File: a.files.Update, Identity: lock.Identity(a.files.UpdateIdentity)}, a.until)
 	a.update = lease
@@ -116,15 +115,15 @@ func (a *closedAdmission) Close() error {
 // bounded result failed. Only then may the scope release its update owner and
 // borrowed route lifetime. A failed Join remains a cause and never becomes a
 // successful observation.
-func closeClosedOwners(join, closeUpdate func() error) error {
+func closeClosedOwners(joinProbe, closeUpdate func() error) error {
 	var joined, closed error
-	if join != nil {
-		joined = join()
+	if joinProbe != nil {
+		joined = joinProbe()
 	}
 	if closeUpdate != nil {
 		closed = closeUpdate()
 	}
-	return outcome.Join(false, joined, closed)
+	return join(false, joined, closed)
 }
 
 const (
@@ -170,7 +169,7 @@ func newLiveAdmission(files route.Files, r release.HelperRequest, expected []byt
 // its classification survives; any Join failure makes it unknown.
 func ctorFail(err error, probe *probe.Probe) error {
 	if joined := probe.Join(); joined != nil {
-		return outcome.Join(false, err, joined)
+		return join(false, err, joined)
 	}
 	return err
 }
@@ -197,7 +196,7 @@ func (a *liveAdmission) Check(ctx context.Context) error {
 		}
 	case phaseQuit:
 		if a.promotion == nil {
-			return outcome.Fail(true)
+			return fail(true)
 		}
 		if err := a.promotion.Verify(ctx); err != nil {
 			return err
@@ -208,12 +207,12 @@ func (a *liveAdmission) Check(ctx context.Context) error {
 			return err
 		}
 	}
-	return outcome.Bound(ctx, a.until, time.Now)
+	return bound(ctx, a.until, time.Now)
 }
 
 func (a *liveAdmission) AcquireUpdate(ctx context.Context) error {
 	if a.update != nil {
-		return outcome.Fail(false)
+		return fail(false)
 	}
 	lease, err := lock.AcquireUpdate(ctx, lock.Directory{File: a.files.Update, Identity: lock.Identity(a.files.UpdateIdentity)}, a.until)
 	a.update = lease
@@ -222,7 +221,7 @@ func (a *liveAdmission) AcquireUpdate(ctx context.Context) error {
 
 func (a *liveAdmission) Capture(ctx context.Context) error {
 	if a.phase.Load() != phaseNone {
-		return outcome.Fail(false)
+		return fail(false)
 	}
 	if err := a.live.CaptureMarker(ctx); err != nil {
 		return err
@@ -233,21 +232,21 @@ func (a *liveAdmission) Capture(ctx context.Context) error {
 
 func (a *liveAdmission) Confirm(ctx context.Context) error {
 	if a.phase.Load() != phaseMarked {
-		return outcome.Fail(false)
+		return fail(false)
 	}
 	return a.live.ConfirmIdentity(ctx)
 }
 
 func (a *liveAdmission) Wait(ctx context.Context, until time.Time) error {
 	if a.phase.Load() != phaseMarked {
-		return outcome.Fail(false)
+		return fail(false)
 	}
 	return a.live.WaitExit(ctx, until)
 }
 
 func (a *liveAdmission) Quit(ctx context.Context) error {
 	if a.phase.Load() != phaseMarked || a.promotion != nil {
-		return outcome.Fail(false)
+		return fail(false)
 	}
 	lease, err := lock.AcquirePromotion(ctx, lock.Directory{File: a.files.State, Identity: lock.Identity(a.files.StateIdentity)}, a.until)
 	a.promotion = lease
@@ -279,10 +278,10 @@ func (a *liveAdmission) Close() error {
 // closeLiveOwners joins the original observation before releasing either
 // lease, then releases the promotion lease and the update lock. Every failure
 // remains a cause; none becomes a successful release.
-func closeLiveOwners(join, closePromotion, closeUpdate func() error) error {
+func closeLiveOwners(joinProbe, closePromotion, closeUpdate func() error) error {
 	var joined, promoted, closed error
-	if join != nil {
-		joined = join()
+	if joinProbe != nil {
+		joined = joinProbe()
 	}
 	if closePromotion != nil {
 		promoted = closePromotion()
@@ -290,5 +289,5 @@ func closeLiveOwners(join, closePromotion, closeUpdate func() error) error {
 	if closeUpdate != nil {
 		closed = closeUpdate()
 	}
-	return outcome.Join(false, joined, promoted, closed)
+	return join(false, joined, promoted, closed)
 }

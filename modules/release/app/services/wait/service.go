@@ -10,7 +10,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
@@ -348,7 +347,7 @@ func (Waits) Measure(ctx context.Context, until time.Time, pid int, probe client
 		if f, ok := captureErr.(*Failure); ok && f != nil && !f.Uncertain && joinErr == nil {
 			return release.HelperSelfIdentity{}, &release.HelperRecoveryFailure{Code: "launch_helper_identity", Phase: "refused", Cause: captureErr}
 		}
-		return release.HelperSelfIdentity{}, outcome.Join(true, captureErr, joinErr)
+		return release.HelperSelfIdentity{}, join(true, captureErr, joinErr)
 	}
 	return release.HelperSelfIdentity{PID: int64(pid), ProcessStart: start}, nil
 }
