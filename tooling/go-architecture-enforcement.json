@@ -759,21 +759,6 @@
       "detail": "Catch-all production file name: types"
     },
     {
-      "code": "GO_CATCH_ALL_NAME",
-      "file": "modules/task/app/services/currentsource/types.go",
-      "detail": "Catch-all production file name: types"
-    },
-    {
-      "code": "GO_CATCH_ALL_NAME",
-      "file": "modules/task/app/services/currentsource/values.go",
-      "detail": "Catch-all production file name: values"
-    },
-    {
-      "code": "GO_CATCH_ALL_NAME",
-      "file": "modules/task/contracts/currentsource/types.go",
-      "detail": "Catch-all production file name: types"
-    },
-    {
       "code": "GO_DTO_ALIAS",
       "file": "modules/computer/contracts/mutation/execute.go",
       "detail": "DTO alias ExecuteRequest = CheckRequest"
@@ -907,41 +892,6 @@
       "code": "GO_FILE_WORD",
       "file": "modules/computer/app/services/process/ownedterminal.go",
       "detail": "File name outside the admitted vocabulary: ownedterminal"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/app/port/currentsettings.go",
-      "detail": "File name outside the admitted vocabulary: currentsettings"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/app/port/currentsource.go",
-      "detail": "File name outside the admitted vocabulary: currentsource"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/app/port/events.go",
-      "detail": "File name outside the admitted vocabulary: events"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/app/port/modelcatalogue.go",
-      "detail": "File name outside the admitted vocabulary: modelcatalogue"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/app/port/modelpolicy.go",
-      "detail": "File name outside the admitted vocabulary: modelpolicy"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/infra/clients/provider/codexevents.go",
-      "detail": "File name outside the admitted vocabulary: codexevents"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/task/infra/currentsettings/shape.go",
-      "detail": "File name outside the admitted vocabulary: shape"
     },
     {
       "code": "GO_INFRA_SERVICE",
@@ -1279,51 +1229,6 @@
       "detail": "Package name outside the admitted vocabulary: settingsdelivery"
     },
     {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/app/services/currentsettings",
-      "detail": "Package name outside the admitted vocabulary: currentsettings"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/app/services/currentsource",
-      "detail": "Package name outside the admitted vocabulary: currentsource"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/app/services/modelpolicy",
-      "detail": "Package name outside the admitted vocabulary: modelpolicy"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/contracts/currentsettings",
-      "detail": "Package name outside the admitted vocabulary: currentsettings"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/contracts/currentsource",
-      "detail": "Package name outside the admitted vocabulary: currentsource"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/contracts/modelpolicy",
-      "detail": "Package name outside the admitted vocabulary: modelpolicy"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/contracts/selectedthread",
-      "detail": "Package name outside the admitted vocabulary: selectedthread"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/infra/currentsettings",
-      "detail": "Package name outside the admitted vocabulary: currentsettings"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/task/infra/modelpolicy",
-      "detail": "Package name outside the admitted vocabulary: modelpolicy"
-    },
-    {
       "code": "GO_TEST_MISSING",
       "file": "modules/chat/app/services/lifecycle/browser.go",
       "detail": "Behavior without browser_test.go"
@@ -1487,31 +1392,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/computer/infra/process/unsupported.go",
       "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/port/claude.go",
-      "detail": "Behavior without claude_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/app/port/currentsettings.go",
-      "detail": "Behavior without currentsettings_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/contracts/modelpolicy/contract.go",
-      "detail": "Behavior without contract_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/currentsettings/shape.go",
-      "detail": "Behavior without shape_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/task/infra/modelpolicy/digest.go",
-      "detail": "Behavior without digest_test.go"
     },
     {
       "code": "GO_TEST_ORPHAN",
@@ -1692,11 +1572,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/computer/infra/repos/access/publicationnative_test.go",
       "detail": "No publicationnative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/task/app/services/currentsource/fixture_test.go",
-      "detail": "No fixture.go beside this test"
     }
   ]
 }
