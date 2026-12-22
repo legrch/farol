@@ -3,6 +3,7 @@ package registry
 import (
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 )
@@ -58,6 +59,8 @@ func TestCloseAnswersAFailedRelease(t *testing.T) {
 func TestCloseWaitsForTheRunningSave(t *testing.T) {
 	w := opened(t)
 	saving, finish := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(finish) })
+	t.Cleanup(release)
 	w.disk.during = func() {
 		close(saving)
 		<-finish
@@ -78,7 +81,7 @@ func TestCloseWaitsForTheRunningSave(t *testing.T) {
 		t.Fatal("given up during a save")
 	case <-time.After(100 * time.Millisecond):
 	}
-	close(finish)
+	release()
 	if err := <-admitted; err != nil {
 		t.Fatal(err)
 	}

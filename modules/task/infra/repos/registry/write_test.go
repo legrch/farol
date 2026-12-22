@@ -577,6 +577,9 @@ func TestClosingWaitsForTheRunningSave(t *testing.T) {
 	r, target := profile(t)
 	held := own(t, r)
 	saving, finish := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(finish) })
+	// Before the cleanup that closes the owner, which waits for the save.
+	t.Cleanup(release)
 	var log []string
 	done := make(chan error, 1)
 	go func() {
@@ -600,7 +603,7 @@ func TestClosingWaitsForTheRunningSave(t *testing.T) {
 	if _, busy, err := other.Own(background); !busy || err != nil {
 		t.Fatal(busy, err)
 	}
-	close(finish)
+	release()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
