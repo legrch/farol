@@ -18,6 +18,7 @@ import (
 	taskport "github.com/legrch/farol/modules/task/app/port"
 	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
 	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
 )
@@ -218,7 +219,7 @@ func TestTaskCurrentSourceClosedIngressRejectsPositiveLegacySelection(t *testing
 
 // derivedSource is the one call the derivation pins below make.
 func derivedSource(ctx context.Context, p *taskPublicationFixture, facts *wire.TaskCurrentSourceFacts) (*wire.TaskCodexSource, *wire.TaskCodexReadSelection, error) {
-	return p.ingress.deriveTaskCurrentSource(ctx, facts)
+	return taskpublication.Derive(ctx, p.ingress.taskCurrentSource, facts)
 }
 
 func derivedResponse() *sourcect.Response {
@@ -338,7 +339,7 @@ func (c *lateCancel) Err() error {
 
 func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	resolver := taskSourceModelResolver{policy}
+	resolver := taskpublication.Models(policy)
 	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
 	digest := policy.Identity(config).ConfigSHA256
 	got, err := resolver.ResolveTaskSourceModel(context.Background(), config)
@@ -358,7 +359,7 @@ func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, config)
 		},
 		"absent owner": func() (taskport.TaskSourceModelResolution, error) {
-			return taskSourceModelResolver{}.ResolveTaskSourceModel(context.Background(), config)
+			return taskpublication.Models(nil).ResolveTaskSourceModel(context.Background(), config)
 		},
 	} {
 		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (taskport.TaskSourceModelResolution{}) {

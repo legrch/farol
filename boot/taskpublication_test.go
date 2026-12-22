@@ -28,6 +28,7 @@ import (
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/transport/desktop"
@@ -958,7 +959,8 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 // publishedJoin is the one call the join pins below make, so their expectations
 // stay fixed when the join changes its owner.
 func publishedJoin(p *taskPublicationFixture, m *wire.TaskCodexSource, approval authority.Approval) (*codexclient.AuthoritySnapshot, error) {
-	return p.ingress.parsePublishedCodex(m, approval)
+	joined, _, err := taskpublication.Join(context.Background(), m, nil, p.ingress.peer.ProfileId, publishedGrant(approval))
+	return codexclient.Published(joined), err
 }
 
 func publishedApproval(t *testing.T, p *taskPublicationFixture) authority.Approval {

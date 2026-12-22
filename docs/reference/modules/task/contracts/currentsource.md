@@ -6,11 +6,18 @@ exact thread/turn read reference. It does not launch a provider, issue admission
 activate Task lifecycle or register Task tools.
 
 The call graph is `GoComputerAuthority.withdraw().publish` → the existing
-`computer.authority.publish` effect → boot's Task contract → current-settings
-decoder and existing configured-model policy owner → the existing Computer
-publication join. The Task app uses a consumer-owned model resolver; boot maps
-the independent model-policy values. There is no application-service import of
-a sibling service and no second selection engine.
+`computer.authority.publish` effect → the Task desktop adapter
+`modules/task/desktop/publication` → current-settings decoder and existing
+configured-model policy owner → the Task publication join. The Task app uses a
+consumer-owned model resolver; the same adapter maps the independent
+model-policy values. There is no application-service import of a sibling service
+and no second selection engine.
+
+`app/services/publication` owns that join over its own source and grant values.
+`boot` copies the Computer approval into the grant, and `infra/clients/codex`
+shapes the joined result as its current snapshot. A current read copies the
+snapshot and the read pair in one publication visit and only then binds the
+host, private scratch and nested follow-up selection.
 
 Electron parses/defaults ProductSettings and transports an immutable JSON facts
 snapshot with the same sampled millisecond clock used for approval mapping. This
@@ -30,8 +37,8 @@ source/read pair and grants no fallback.
 The pure owner returns `available` with source and optional read, or `absent`
 without either. Invalid facts, dependency failure or cancellation refuse the
 publication before its effect claim or approval write. A known ineligible source
-or explicit settings-invalid boundary sentinel yields absence. The existing Go
-publication parser still joins the derived metadata to this same approved
+or explicit settings-invalid boundary sentinel yields absence. The Go
+publication join still binds the derived metadata to this same approved
 workspace, identity, Git visibility and generation before the original durable
 publication. Its withdrawal, correlation, unknown-storage and retained-client
 fences remain authoritative. Saved metadata is never physical qualification.
