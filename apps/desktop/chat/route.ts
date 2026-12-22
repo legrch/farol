@@ -1,5 +1,5 @@
 import type { BrowserWindow } from "electron";
-import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
 
 type Presentation = Partial<ChatGptRouteOptions>;

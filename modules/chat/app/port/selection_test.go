@@ -7,7 +7,7 @@ import (
 )
 
 func TestControlFactLiteralConformance(t *testing.T) {
-	// Keep these vectors aligned with go-chat-browser.test.ts. This pins the
+	// Keep these vectors aligned with apps/desktop/browser/chat.test.ts. This pins the
 	// existing Go domain; it does not qualify any actual provider controls.
 	type vector struct {
 		name, literal string

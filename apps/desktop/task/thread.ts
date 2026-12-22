@@ -1,4 +1,4 @@
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { createCodexContextController } from "../../../src/apps/desktop/codex-context-runtime";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import {

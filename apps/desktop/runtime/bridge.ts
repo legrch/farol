@@ -1,8 +1,8 @@
 import { lstat, mkdir, realpath, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { BrowserWindow, MessageBoxOptions } from "electron";
-import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt-route";
-import { canonicalChatGptConversationUrl } from "../../../src/apps/desktop/chatgpt-page-policy";
+import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/route";
+import { canonicalChatGptConversationUrl } from "../../../src/apps/desktop/chatgpt/policy";
 import type {
   CodexCallerRelayRuntime,
   startCodexCallerRelay,

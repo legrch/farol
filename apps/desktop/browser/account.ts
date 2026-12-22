@@ -1,4 +1,4 @@
-import { ChatGptAccountObservationSchema } from "../chatgpt-account-probe.ts";
+import { ChatGptAccountObservationSchema } from "../chat/account.ts";
 import type { BrowserAccountObservation } from "../bridge/wire.ts";
 import { fail } from "./check.ts";
 

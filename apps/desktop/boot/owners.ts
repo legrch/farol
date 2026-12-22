@@ -19,10 +19,10 @@ import { createCoreBrowser } from "../core/browser";
 import { launchGoCore } from "../core/launch";
 import { connectGoSettings } from "../core/settings";
 import { startGoCore } from "../core/start";
-import { GoChatBrowserDriver } from "../go-chat-browser";
-import { createDesktopChatBrowser } from "../go-chat-host";
+import { GoChatBrowserDriver } from "../browser/chat";
+import { createDesktopChatBrowser } from "../chat/host";
 import { startDesktopGoCore } from "../go-core-host";
-import { captureChatStartupProfile } from "../go-chat-startup-profile";
+import { captureChatStartupProfile } from "../chat/startup";
 import { startProcessAudit } from "../operations/audit";
 import {
   recordedCompaction,

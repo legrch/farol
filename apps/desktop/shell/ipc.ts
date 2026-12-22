@@ -6,7 +6,7 @@ import type {
 } from "electron";
 import { z } from "zod";
 import { isTrustedIpcSender } from "../../../src/apps/desktop/ipc-sender";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import { channels } from "../../../src/pkg/ipc/channels";
 import {
@@ -15,11 +15,11 @@ import {
 } from "../../../src/pkg/ipc/shortcuts";
 import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
 import type { DesktopAdmission } from "../host/admission";
-import type { readChatHistoryView } from "../chat-history-view";
+import type { readChatHistoryView } from "../chat/history";
 import type { DesktopGoCore } from "../go-core-host";
 import type { OperationsStore } from "../operations/store";
 import { updatesChannels } from "../renderer/updates/contract";
-import type { readRetiredRepliesView } from "../retired-replies-view";
+import type { readRetiredRepliesView } from "../chat/retired";
 import type { runSelfTestCommand } from "../self-test-ipc";
 import type {
   DesktopUpdatesPanel,

@@ -1,9 +1,9 @@
 import { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
-import { captureChatStartupProfile } from "../go-chat-startup-profile";
-import { AccountObservationConfirmation } from "../account-observation-confirmation";
+import { captureChatStartupProfile } from "../chat/startup";
+import { AccountObservationConfirmation } from "../chat/confirmation";
 import { ReadAccountConfirmation } from "../read-account-confirmation";
 import type { BrowserWindow } from "electron";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import type { DesktopGoCore } from "../go-core-host";
 import type { DesktopAdmission } from "../host/admission";
@@ -21,7 +21,7 @@ import {
   discardChatGptAttachments,
   stageChatGptAttachments,
   verifyStagedChatGptAttachments,
-} from "../../../src/apps/desktop/chatgpt-attachment-staging";
+} from "../../../src/apps/desktop/chatgpt/staging";
 import { runCodexChatGptHostRoute } from "../../../src/apps/desktop/codex-chatgpt-host-route";
 import { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
 import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";

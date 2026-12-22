@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt-task-journal.ts";
+import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { serializeQuitReceipt } from "../../src/apps/desktop/quit-receipt.ts";
 import {
@@ -85,7 +85,7 @@ function agent(overrides = {}) {
   };
 }
 
-// A complete journal record (chatgpt-task-journal.ts's `recordSchema`):
+// A complete journal record (chatgpt/journal.ts's `recordSchema`):
 // `operationId` must be UUID-shaped and `result` is a required (nullable)
 // key, not an optional one.
 function journal(overrides = {}) {

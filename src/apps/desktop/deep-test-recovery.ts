@@ -1,7 +1,7 @@
 import {
   PrivateChatGptTaskJournal,
   type ChatGptTaskJournalRecord,
-} from "./chatgpt-task-journal";
+} from "./chatgpt/journal";
 import { readFlatDeepTestRecords } from "./legacy-activation-obligations";
 
 /** Reconcile only this feature's own named attempts, never the legacy journal. */

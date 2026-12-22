@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ReadIntentBridge } from "./intent.ts";
-import { buildChatGptReadonlyTaskPrompt } from "../../../src/apps/desktop/chatgpt-readonly-task.ts";
+import { buildChatGptReadonlyTaskPrompt } from "../../../src/apps/desktop/chatgpt/readonly.ts";
 import { BridgeError, type Client } from "./client.ts";
 import {
   requiresOperationID,

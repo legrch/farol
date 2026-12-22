@@ -1,5 +1,5 @@
 import type { BrowserWindow, MessageBoxOptions } from "electron";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   currentConnectorAttachment,
   type waitForConnectorAppReceipt,

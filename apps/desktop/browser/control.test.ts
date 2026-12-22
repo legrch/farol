@@ -4,7 +4,7 @@ import type {
   PhysicalObservedSelection,
   PhysicalSelection,
   PhysicalSelectionEvidence,
-} from "../chatgpt-physical-api.ts";
+} from "../physical/api.ts";
 import {
   facts,
   label,

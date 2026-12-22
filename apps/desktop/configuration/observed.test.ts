@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConnectorSetupReplies } from "../connector/setup";
-import { ReadAccountCommands } from "../read-account-commands";
+import { ReadAccountCommands } from "../chat/commands";
 import { createConfigurationObserved } from "./observed";
 import type { ConfigurationObservedPorts } from "./observed";
 import { ProductConfigurationResultSchema } from "../../../src/pkg/product-settings/contract";

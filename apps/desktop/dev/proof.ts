@@ -5,7 +5,7 @@ import {
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
 import type { configurationAdmission } from "../../../src/apps/desktop/configuration-admission";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
   DesktopEnvironment,
   isolatedDevMcpProofAllowed,

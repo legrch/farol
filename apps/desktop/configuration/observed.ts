@@ -8,7 +8,7 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { changesComputerAuthority } from "../../../src/apps/desktop/configuration-admission";
 import { ConnectorSetupReplies } from "../connector/setup";
-import type { ReadAccountCommands } from "../read-account-commands";
+import type { ReadAccountCommands } from "../chat/commands";
 
 export type DirectChatStart = Readonly<{
   operationId: string;

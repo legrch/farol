@@ -102,16 +102,13 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
     },
   }),
 }));
-vi.mock(
-  "../../src/apps/desktop/chatgpt-attachment-staging",
-  async (original) => ({
-    ...(await original<object>()),
-    cleanupChatGptAttachmentStaging: () => {
-      host.state.log.push("staging-cleanup");
-      return host.state.cleanup;
-    },
-  }),
-);
+vi.mock("../../src/apps/desktop/chatgpt/staging", async (original) => ({
+  ...(await original<object>()),
+  cleanupChatGptAttachmentStaging: () => {
+    host.state.log.push("staging-cleanup");
+    return host.state.cleanup;
+  },
+}));
 // Admission after an unclean run reads the saved settings and moves the old
 // history aside; neither is what these cases are about.
 vi.mock("../../src/apps/desktop/product-configuration", async (original) => ({

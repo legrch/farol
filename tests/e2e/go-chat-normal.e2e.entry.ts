@@ -8,11 +8,11 @@ import path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { configPath } from "./fixtures/go-chat-normal-config.ts";
 import { app, BrowserWindow, session } from "electron";
-import { ChatGptRoute } from "../../src/apps/desktop/chatgpt-route.ts";
+import { ChatGptRoute } from "../../src/apps/desktop/chatgpt/route.ts";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract.ts";
 import { BuildIdentitySchema } from "../../src/pkg/build-info/identity.ts";
-import { createDesktopChatBrowser } from "../../apps/desktop/go-chat-host.ts";
-import { GoChatBrowserDriver } from "../../apps/desktop/go-chat-browser.ts";
+import { createDesktopChatBrowser } from "../../apps/desktop/chat/host.ts";
+import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
 import {
   startDesktopGoCore,
   type DesktopGoCore,

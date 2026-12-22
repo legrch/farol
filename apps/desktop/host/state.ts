@@ -6,10 +6,10 @@ import type { ProductConfigurationCommand } from "../../../src/pkg/product-setti
 import type {
   ChatGptConversationRecord,
   PrivateChatGptConversationStore,
-} from "../../../src/apps/desktop/chatgpt-conversation-store";
-import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt-task-journal";
-import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt-route";
-import type { PrivateChatGptTaskJournal } from "../../../src/apps/desktop/chatgpt-task-journal";
+} from "../../../src/apps/desktop/chatgpt/conversations";
+import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
+import type { PrivateChatGptTaskJournal } from "../../../src/apps/desktop/chatgpt/journal";
 import type { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
 import type { PrivateProductAgentStore } from "../../../src/apps/desktop/product-agent-store";
 import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
@@ -21,8 +21,8 @@ import type { ActiveCodexAgentCheck } from "../configuration/host";
 import type { ProductAgentSession } from "../task/ports";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import type { BrowserWindow, WebContentsView } from "electron";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
-import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt-page-policy";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import type { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
 import type { LocalRuntimeLifetime } from "../../../src/apps/desktop/local-runtime-lifetime";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
@@ -47,7 +47,7 @@ import type {
 } from "../configuration/chatgpt";
 import type { PendingWorkspacePickValue } from "../configuration/computer";
 import type { DesktopGoCore } from "../go-core-host";
-import type { captureChatStartupProfile } from "../go-chat-startup-profile";
+import type { captureChatStartupProfile } from "../chat/startup";
 import type {
   ProcessAuditCollector,
   ProcessAuditObserver,

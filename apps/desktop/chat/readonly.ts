@@ -1,5 +1,5 @@
 import type { ReadAccountConfirmation } from "../read-account-confirmation";
-import { MAX_CHATGPT_CONTEXT_CHARACTERS } from "../../../src/apps/desktop/chatgpt-readonly-task";
+import { MAX_CHATGPT_CONTEXT_CHARACTERS } from "../../../src/apps/desktop/chatgpt/readonly";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {
   PendingChatGptAttachmentTask,

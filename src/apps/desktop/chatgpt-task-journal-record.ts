@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // The record shape `chatgpt-task-journal.json` has on disk, owned here and
-// nowhere else. `PrivateChatGptTaskJournal` (chatgpt-task-journal.ts)
+// nowhere else. `PrivateChatGptTaskJournal` (chatgpt/journal.ts)
 // parses and writes it; the promotion reader
 // (`tooling/promotion-obligations.mjs`) validates the same file against the
 // same objects before deciding whether a ChatGPT turn is still undelivered.

@@ -1,4 +1,4 @@
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
 import { admitProductAgentRejoin } from "../../../src/apps/desktop/product-agent-rejoin";

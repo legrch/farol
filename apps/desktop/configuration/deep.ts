@@ -8,11 +8,11 @@ import {
   journalUnderPromotionLease,
   type PromotionLeaseRegistry,
 } from "../../../src/apps/desktop/chatgpt-journal-lease";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   PrivateChatGptTaskJournal,
   type ChatGptTaskJournalRecord,
-} from "../../../src/apps/desktop/chatgpt-task-journal";
+} from "../../../src/apps/desktop/chatgpt/journal";
 import {
   ChatGptTaskJournalOperationIdSchema,
   MAX_CHATGPT_TASK_JOURNAL_BYTES,

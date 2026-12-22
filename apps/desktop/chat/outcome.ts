@@ -1,4 +1,4 @@
-import type { ChatGptSignInStatus } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptSignInStatus } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 
 // What the app does when the ChatGPT sign-in surface reports its outcome, and

@@ -4016,7 +4016,7 @@ async function completeSetup(
     phases.note("completeSetup.step", stepId);
     assert.equal(await dialog.getAttribute("data-step-id"), stepId);
     // One sample per step, not only around the sign-in window. The ChatGPT
-    // route window is exonerated by A's read of chatgpt-route.ts — it is
+    // route window is exonerated by A's read of chatgpt/route.ts — it is
     // created hidden and revealed with showInactive() in this mode — so the
     // activation comes from something else, and the first step that reports
     // an active app names where to look.

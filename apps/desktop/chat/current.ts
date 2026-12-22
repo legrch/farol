@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import type { PendingChatGptReadonlyTask } from "../configuration/ports";
 import type { DesktopGoCore } from "../go-core-host";

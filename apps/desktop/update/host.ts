@@ -1,6 +1,6 @@
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";

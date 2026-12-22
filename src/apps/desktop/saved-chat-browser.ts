@@ -1,8 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { SavedChatBrowser as SavedChatBrowserPort } from "../../modules/chat/app/service/persistent-chatgpt-handoff";
-import type { ChatGptRoute, ChatGptRouteOptions } from "./chatgpt-route";
-import { canonicalChatGptConversationUrl } from "./chatgpt-page-policy";
+import type { ChatGptRoute, ChatGptRouteOptions } from "./chatgpt/route";
+import { canonicalChatGptConversationUrl } from "./chatgpt/policy";
 
 type SavedChatRoute = Pick<
   ChatGptRoute,

@@ -1,13 +1,13 @@
-import { canonicalChatGptConversationUrl } from "../../../src/apps/desktop/chatgpt-page-policy";
+import { canonicalChatGptConversationUrl } from "../../../src/apps/desktop/chatgpt/policy";
 import {
   PrivateChatGptConversationStore,
   type ChatGptConversationRecord,
-} from "../../../src/apps/desktop/chatgpt-conversation-store";
+} from "../../../src/apps/desktop/chatgpt/conversations";
 import {
   PrivateChatGptTaskJournal,
   type ChatGptTaskJournalRecord,
   type ChatGptTaskJournalResult,
-} from "../../../src/apps/desktop/chatgpt-task-journal";
+} from "../../../src/apps/desktop/chatgpt/journal";
 import type { PrivateConnectorKeyStore } from "../connector/key";
 import { recoverDeepTestAttempts } from "../../../src/apps/desktop/deep-test-recovery";
 import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";

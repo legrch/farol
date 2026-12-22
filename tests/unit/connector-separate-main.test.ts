@@ -22,7 +22,7 @@ import {
   connectionCheckRuntimeReady,
 } from "../../apps/desktop/connector/connection";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
-import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt-route";
+import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/route";
 import type {
   ComputerCheckAdvanceRequest,
   ComputerCheckObserveResponse,
