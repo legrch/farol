@@ -104,11 +104,16 @@ export function createTaskPersist(ports: TaskPersistPorts) {
     return write;
   }
 
-  // Quit: waits until no save is queued or running, then takes no more. It
-  // rejects when the last one failed, or when they have not ended by
-  // `deadlineAt`; either way no save is taken afterwards.
-  async function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
+  // Quit: waits for `writers`, those still to queue a save, then until no save
+  // is queued or running, and takes no more. It rejects when the last one
+  // failed, or when all this has not ended by `deadlineAt`; either way no save
+  // is taken afterwards.
+  async function closeLiveTaskSaves(
+    deadlineAt: number,
+    writers: Promise<void> = Promise.resolve(),
+  ): Promise<void> {
     const ended = async (): Promise<void> => {
+      await writers;
       let last: Promise<void>;
       do await (last = liveTaskPersistence());
       while (last !== liveTaskPersistence());

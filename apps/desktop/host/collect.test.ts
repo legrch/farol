@@ -4,6 +4,7 @@ import { createCleanups } from "./cleanups";
 import { quitCollect } from "./collect";
 import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
 import { createTaskPersist, type TaskPersistPorts } from "../task/persist";
+import { createTurnLifecycle } from "../task/turns";
 
 const discard = vi.hoisted(() => vi.fn());
 vi.mock("../../../src/apps/desktop/chatgpt/staging", () => ({
@@ -46,6 +47,7 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     disposeRuntimeTaskViews: () => void log.push("dispose-views"),
     ownedLocalRuntimes: [],
     stopRuntime: () => void log.push("stop-runtime"),
+    stopTaskAdmission: () => {},
     closeTaskSaves: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
     now: () => 1_000,
@@ -362,10 +364,12 @@ describe("quitCollect and the live task saves", () => {
     return { promise, resolve, reject };
   }
 
-  function harness(
+  async function harness(
     options: Readonly<{
       routesSave?: boolean;
       dependentSaves?: boolean;
+      // A Route B turn admitted before Quit, which only the test ends.
+      turn?: boolean;
       budgetMs?: number;
     }> = {},
   ) {
@@ -392,13 +396,33 @@ describe("quitCollect and the live task saves", () => {
       liveTaskConversationUrls: new Map(),
     } as Partial<TaskPersistPorts> as TaskPersistPorts);
     const save = () => void subject.persist().catch(() => undefined);
+    const admissions = vi.fn(async () => ({
+      ok: true as const,
+      surface: {} as never,
+    }));
+    // The real turn lifecycle; a turn's end writes the task as main does.
+    const turns = createTurnLifecycle({
+      surfaceFor: admissions,
+      apply: (_taskId, lifecycle) => {
+        log.push(`turn-ended:${lifecycle}`);
+        save();
+      },
+      epoch: () => 1,
+      endAdmission: () => {},
+      inFlight: () => {},
+    });
     let receipt: QuitDrainReceipt | null = null;
     const quit = vi.fn(() => void log.push("quit"));
     const drain = createQuitDrain({
       deadlineMs: 2_000,
       collect: quitCollect(
         ports(log, {
-          closeTaskSaves: (deadlineAt) => subject.close(deadlineAt),
+          stopTaskAdmission: () => {
+            log.push("admission-stopped");
+            void turns.close();
+          },
+          closeTaskSaves: (deadlineAt) =>
+            subject.close(deadlineAt, turns.close()),
           taskSaveQuitBudgetMs: options.budgetMs ?? 1_000,
           now: () => Date.now(),
           operationsStore: () => ({ record: () => {} }) as never,
@@ -432,10 +456,13 @@ describe("quitCollect and the live task saves", () => {
     });
     const beforeQuit = () => drain.onBeforeQuit({ preventDefault: () => {} });
     const finished = () => vi.waitFor(() => expect(quit).toHaveBeenCalled());
+    if (options.turn) await turns.surfaces.surfaceFor("thread");
     return {
       log,
       saves,
       subject,
+      turns,
+      admissions,
       save,
       beforeQuit,
       finished,
@@ -451,7 +478,7 @@ describe("quitCollect and the live task saves", () => {
   };
 
   it("waits for the saves the disposed routes queued, then closes the core", async () => {
-    const h = harness({ routesSave: true });
+    const h = await harness({ routesSave: true });
     h.beforeQuit();
     await vi.waitFor(() => expect(h.saves).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -465,7 +492,7 @@ describe("quitCollect and the live task saves", () => {
   });
 
   it("waits out the dependent's drain, so a save it causes is kept", async () => {
-    const h = harness({ dependentSaves: true });
+    const h = await harness({ dependentSaves: true });
     h.beforeQuit();
     await vi.waitFor(() => expect(h.saves).toHaveLength(1));
     expect(h.log).not.toContain("core-close");
@@ -477,7 +504,7 @@ describe("quitCollect and the live task saves", () => {
   });
 
   it("finishes a save through a second Quit, and writes nothing after", async () => {
-    const h = harness();
+    const h = await harness();
     h.save();
     await vi.waitFor(() => expect(h.saves).toHaveLength(1));
     h.beforeQuit();
@@ -495,7 +522,7 @@ describe("quitCollect and the live task saves", () => {
   });
 
   it("records a failed save as unconfirmed and still closes the core", async () => {
-    const h = harness({ routesSave: true });
+    const h = await harness({ routesSave: true });
     h.beforeQuit();
     await vi.waitFor(() => expect(h.saves).toHaveLength(1));
     h.saves[0]!.reject(new Error("disk"));
@@ -508,7 +535,7 @@ describe("quitCollect and the live task saves", () => {
   });
 
   it("gives a hanging save its budget only, records it and still closes the core", async () => {
-    const h = harness({ routesSave: true, budgetMs: 30 });
+    const h = await harness({ routesSave: true, budgetMs: 30 });
     h.beforeQuit();
     await h.finished();
     before(h.log, "core-close", "quit");
@@ -516,5 +543,47 @@ describe("quitCollect and the live task saves", () => {
       drained: false,
       unconfirmed: ["live-task-saves"],
     });
+  });
+
+  it("holds an idle queue for an admitted turn's end, saves it, then closes the core", async () => {
+    const h = await harness({ turn: true });
+    h.beforeQuit();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.saves).toHaveLength(0);
+    expect(h.log).not.toContain("core-close");
+    expect(h.quit).not.toHaveBeenCalled();
+    await h.turns.surfaces.settled?.("thread", "completed");
+    await vi.waitFor(() => expect(h.saves).toHaveLength(1));
+    expect(h.log).not.toContain("core-close");
+    h.saves[0]!.resolve();
+    await h.finished();
+    before(h.log, "save-end:1", "core-close");
+    expect(h.receipt()).toEqual({ drained: true, unconfirmed: [] });
+  });
+
+  it("records a turn that never ends as unconfirmed in time, and writes nothing for it later", async () => {
+    const h = await harness({ turn: true, budgetMs: 30 });
+    h.beforeQuit();
+    await h.finished();
+    before(h.log, "core-close", "quit");
+    expect(h.receipt()).toEqual({
+      drained: false,
+      unconfirmed: ["live-task-saves"],
+    });
+    await h.turns.surfaces.settled?.("thread", "completed");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.saves).toHaveLength(0);
+  });
+
+  it("admits no turn once collection began, before any route is disposed", async () => {
+    const h = await harness();
+    h.beforeQuit();
+    await h.finished();
+    before(h.log, "admission-stopped", "dispose-routes");
+    expect(await h.turns.surfaces.surfaceFor("late")).toEqual({
+      ok: false,
+      code: "TASK_ROUTE_UNAVAILABLE",
+    });
+    expect(h.admissions).not.toHaveBeenCalled();
   });
 });

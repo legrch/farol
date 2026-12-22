@@ -77,10 +77,12 @@ the two owners of the file must never both run.
 `tests/contract/task-registry.test.ts` holds the client to the real service
 through `tests/fixtures/task-registry`, on macOS and Linux.
 
-In the shipping app, Quit waits for the store's queued saves before the core
-closes, within the Quit deadline, and saves nothing after. A last save that
-failed or did not end is recorded as unconfirmed, `live-task-saves`. When the
-desktop switches, `task.registry.drain` takes the place of that wait. A Cancel
+In the shipping app, Quit admits no further Route B turn, then waits, within
+one deadline, for each admitted turn to report its end and for the store's
+queued saves before the core closes, and saves nothing after. A turn or a save
+that did not end, and a last save that failed, are recorded as unconfirmed,
+`live-task-saves`. When the desktop switches, `task.registry.drain` takes the
+saves' part of that wait. A Cancel
 names the page-turn epoch its ticket was taken for, and the route clicks nothing
 at another one.
 
