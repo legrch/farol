@@ -137,7 +137,7 @@ func TestResultRecordGoldenBytes(t *testing.T) {
 	value.Request.Payload = []byte("a<b>&c\u2028ж\x00")
 	got, err := encodeResult(value)
 	if err != nil || string(got) != want {
-		t.Errorf("GOLDEN Result %s GOLDEND %v", got, err)
+		t.Errorf("changed bytes: Result %s %v", got, err)
 	}
 	read, err := decodeResult([]byte(want))
 	if err != nil || !reflect.DeepEqual(read, value) {

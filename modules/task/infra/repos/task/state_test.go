@@ -267,7 +267,7 @@ func TestFilesystemImageGoldenBytes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := filesystemEncode(tc.image)
 			if err != nil || string(got) != tc.want+"\n" {
-				t.Errorf("GOLDEN Image%s %s GOLDEND %v", map[string]string{"empty": "Empty", "full": "Full"}[tc.name], strings.TrimSuffix(string(got), "\n"), err)
+				t.Errorf("changed bytes: Image%s %s %v", map[string]string{"empty": "Empty", "full": "Full"}[tc.name], strings.TrimSuffix(string(got), "\n"), err)
 			}
 			read, err := filesystemDecode([]byte(tc.want + "\n"))
 			if err != nil || !reflect.DeepEqual(read, tc.image) {

@@ -167,6 +167,6 @@ func TestPreparedObservationHashInputBytes(t *testing.T) {
 	if err != nil || got.ArchiveDigest != hex.EncodeToString(sum[:]) {
 		a, _ := json.Marshal(value)
 		b, _ := json.Marshal(files)
-		t.Fatalf("GOLDEN PreparedRecord %s GOLDEND\nGOLDEN PreparedArchive %s GOLDEND %v", a, b, err)
+		t.Fatalf("changed bytes: PreparedRecord %s\nchanged bytes: PreparedArchive %s %v", a, b, err)
 	}
 }

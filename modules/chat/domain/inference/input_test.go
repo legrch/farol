@@ -59,6 +59,6 @@ func TestInputHashGoldenBytes(t *testing.T) {
 	hash, err := inference.InputHash(d, items)
 	sum := sha256.Sum256([]byte(want))
 	if err != nil || string(d.input) != want || hash != hex.EncodeToString(sum[:]) {
-		t.Fatalf("GOLDEN InputHash %s GOLDEND %v", d.input, err)
+		t.Fatalf("changed bytes: InputHash %s %v", d.input, err)
 	}
 }

@@ -513,7 +513,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(p.raw) != want {
-		t.Errorf("GOLDEN Journal %s GOLDEND", p.raw)
+		t.Errorf("changed bytes: Journal %s", p.raw)
 	}
 	read, err := decode([]byte(want), r.owner.limits)
 	if err != nil {

@@ -576,6 +576,6 @@ func TestContinuationDigestInputBytes(t *testing.T) {
 	s := &Service{deps: Dependencies{IntentDigests: d}}
 	got, err := s.conversationDigest(binding, target, "<&>", &retainedContinuation{view: port.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
 	if err != nil || string(d.input) != want || got != digestOfBytes([]byte(want)) {
-		t.Fatalf("GOLDEN Continuation %s GOLDEND %v", d.input, err)
+		t.Fatalf("changed bytes: Continuation %s %v", d.input, err)
 	}
 }

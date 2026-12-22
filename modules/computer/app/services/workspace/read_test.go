@@ -79,6 +79,6 @@ func TestReadDiagnosticBindingInputBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(value) != want {
-		t.Fatalf("GOLDEN Binding %s GOLDEND", value)
+		t.Fatalf("changed bytes: Binding %s", value)
 	}
 }

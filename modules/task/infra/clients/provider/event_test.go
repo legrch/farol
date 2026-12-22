@@ -109,6 +109,6 @@ func TestEventIdentityGolden(t *testing.T) {
 		key := captured
 		key.Source, key.HasExitCode, key.ExitCode, key.ReportedLifecycle, key.EventID, key.SourceSequence, key.TimestampMillis = "", false, 0, "", "", 0, 0
 		raw, _ := json.Marshal(key)
-		t.Fatalf("GOLDEN EventKey %s GOLDEND %s", raw, captured.EventID)
+		t.Fatalf("changed bytes: EventKey %s %s", raw, captured.EventID)
 	}
 }

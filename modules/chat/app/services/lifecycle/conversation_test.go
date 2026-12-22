@@ -1650,6 +1650,6 @@ func TestIntentDigestInputBytes(t *testing.T) {
 	s := &Service{deps: Dependencies{IntentDigests: d}}
 	got, err := s.intentDigest(binding, target, "say <&> \u2028 проверка")
 	if err != nil || string(d.input) != want || got != digestOfBytes([]byte(want)) {
-		t.Fatalf("GOLDEN Intent %s GOLDEND %v", d.input, err)
+		t.Fatalf("changed bytes: Intent %s %v", d.input, err)
 	}
 }

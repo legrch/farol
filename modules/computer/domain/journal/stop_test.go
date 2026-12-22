@@ -376,7 +376,7 @@ func TestStopRecordsGoldenBytes(t *testing.T) {
 	} {
 		got, err := json.Marshal(tc.value)
 		if err != nil || string(got) != tc.want {
-			t.Errorf("GOLDEN %s %s GOLDEND %v", tc.name, got, err)
+			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
 		}
 		var read StopLedger
 		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(read, tc.value) {
@@ -390,7 +390,7 @@ func TestStopCertificateGoldenBytes(t *testing.T) {
 	value := StopCertificate{Request: StopRequest{OperationID: "operation", CommandKind: "quit", Purpose: "quit"}, Closure: StopClosure{EffectID: "stop"}, Settings: StopSettingsReceipt{EffectID: "set"}, Cleanup: StopCleanupReceipt{EffectID: "cleanup"}}
 	got, err := json.Marshal(value)
 	if err != nil || string(got) != want {
-		t.Errorf("GOLDEN StopCertificate %s GOLDEND %v", got, err)
+		t.Errorf("changed bytes: StopCertificate %s %v", got, err)
 	}
 	var read StopCertificate
 	if err := json.Unmarshal([]byte(want), &read); err != nil || read != value {

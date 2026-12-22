@@ -774,6 +774,6 @@ func TestProofDigestInputBytes(t *testing.T) {
 	sum := sha256.Sum256([]byte(want))
 	if got, ok := proofDigest(proof); !ok || got != hex.EncodeToString(sum[:]) {
 		raw, _ := json.Marshal(proof)
-		t.Fatalf("GOLDEN ProofInput %s GOLDEND %s", raw, got)
+		t.Fatalf("changed bytes: ProofInput %s %s", raw, got)
 	}
 }

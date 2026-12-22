@@ -1439,7 +1439,7 @@ func TestOperationDigestInputBytes(t *testing.T) {
 	} {
 		got := tc.digest()
 		if string(input) != tc.want || got != tc.sha {
-			t.Errorf("GOLDEN %s %s GOLDEND\nGOLDEN %sSHA %s GOLDEND", tc.name, input, tc.name, got)
+			t.Errorf("changed bytes: %s %s\nchanged bytes: %sSHA %s", tc.name, input, tc.name, got)
 		}
 	}
 }

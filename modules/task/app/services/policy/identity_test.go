@@ -78,6 +78,6 @@ func TestIdentityGoldenDigest(t *testing.T) {
 	identified(New(&decoder{p: fixture()}, digest, nil), nil)
 	sum := sha256.Sum256(digest.input)
 	if got := hex.EncodeToString(sum[:]); string(digest.input) != input || got != "d9d45d1c556d92281ebe6e2f6e5c8fe2a00b906a7591772c364061c1d34960e1" {
-		t.Fatalf("GOLDEN PolicySHA %s GOLDEND\n%s", got, digest.input)
+		t.Fatalf("changed bytes: PolicySHA %s\n%s", got, digest.input)
 	}
 }

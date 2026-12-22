@@ -963,7 +963,7 @@ func TestHandoffRecordGoldenBytes(t *testing.T) {
 	}{"RecordCaptured": {recordFixture(), captured}, "RecordConsumed": {last, consumed}} {
 		got, err := encode(tc.value)
 		if err != nil || string(got) != tc.want {
-			t.Errorf("GOLDEN %s %s GOLDEND %v", name, got, err)
+			t.Errorf("changed bytes: %s %s %v", name, got, err)
 		}
 		read, err := decode([]byte(tc.want))
 		if err != nil || !reflect.DeepEqual(read, tc.value) {

@@ -27,7 +27,7 @@ func TestResolveResultGoldenBytes(t *testing.T) {
 	} {
 		got, err := json.Marshal(tc.value)
 		if err != nil || string(got) != tc.want {
-			t.Errorf("GOLDEN %s %s GOLDEND %v", tc.name, got, err)
+			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
 		}
 		var read app.ResolveResult
 		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(read, tc.value) {

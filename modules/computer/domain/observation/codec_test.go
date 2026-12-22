@@ -72,7 +72,7 @@ func TestEvidenceGoldenBytes(t *testing.T) {
 	value := Evidence{Schema: EvidenceSchema, Filesystem: "apfs", VolumeUUID: "11111111-2222-3333-4444-555555555555", FileID: "18446744073709551615", BirthSeconds: "9223372036854775807", BirthNanoseconds: "999999999"}
 	got, err := EncodeEvidence(value)
 	if err != nil || string(got) != want {
-		t.Errorf("GOLDEN Evidence %s GOLDEND %v", got, err)
+		t.Errorf("changed bytes: Evidence %s %v", got, err)
 	}
 	if read, err := ParseEvidence([]byte(want)); err != nil || read != value {
 		t.Error("evidence no longer reads", err)

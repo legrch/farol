@@ -84,7 +84,7 @@ func TestResponseFrameGoldenBytes(t *testing.T) {
 		observeOK(t, c)
 		observeOK(t, c)
 		if got := frameLines(t, c); got != tc.want {
-			t.Errorf("GOLDEN %s %s GOLDEND", tc.name, got)
+			t.Errorf("changed bytes: %s %s", tc.name, got)
 		}
 	}
 }
@@ -107,6 +107,6 @@ func TestCallerFrameGoldenBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := frameLines(t, c); got != want {
-		t.Fatalf("GOLDEN FramesCaller %s GOLDEND", got)
+		t.Fatalf("changed bytes: FramesCaller %s", got)
 	}
 }

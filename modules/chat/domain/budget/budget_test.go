@@ -83,7 +83,7 @@ func TestSourceAndCheckpointGoldenBytes(t *testing.T) {
 	const wantSource = `{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","AccountID":"account","Provider":"farol","ModelID":"model","Effort":"high","CapabilityEpoch":"epoch"},"Revision":9007199254740993,"Events":[{"ID":"instruction","Sequence":1,"Turn":{"SessionID":"","TaskID":"","ParticipantID":"","TurnID":"","OperationID":"","TaskEpoch":0,"TurnGeneration":0},"Kind":"instruction","Text":"a\u003cb\u003e\u0026c\u2028ж","CallID":"","ToolOperationID":"","Name":"","Outcome":""},{"ID":"user","Sequence":2,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TaskEpoch":9007199254740993,"TurnGeneration":18446744073709551615},"Kind":"user","Text":"a\u003cb\u003e\u0026c\u2028ж","CallID":"","ToolOperationID":"","Name":"","Outcome":""},{"ID":"call","Sequence":3,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TaskEpoch":9007199254740993,"TurnGeneration":18446744073709551615},"Kind":"function_call","Text":"{\"path\":\"\u003c\u0026\u003e\"}","CallID":"call-1","ToolOperationID":"tool-1","Name":"read","Outcome":""},{"ID":"result","Sequence":4,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TaskEpoch":9007199254740993,"TurnGeneration":18446744073709551615},"Kind":"function_result","Text":"","CallID":"call-1","ToolOperationID":"tool-1","Name":"","Outcome":"UNKNOWN"},{"ID":"answer","Sequence":5,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TaskEpoch":9007199254740993,"TurnGeneration":18446744073709551615},"Kind":"assistant","Text":"","CallID":"","ToolOperationID":"","Name":"","Outcome":""}]}`
 	got, err := cb.CanonicalSource(source)
 	if err != nil || string(got) != wantSource {
-		t.Errorf("GOLDEN Source %s GOLDEND %v", got, err)
+		t.Errorf("changed bytes: Source %s %v", got, err)
 	}
 	var readSource cb.Source
 	if err := json.Unmarshal([]byte(wantSource), &readSource); err != nil || !reflect.DeepEqual(readSource, source) {
@@ -101,7 +101,7 @@ func TestSourceAndCheckpointGoldenBytes(t *testing.T) {
 	} {
 		got, err := json.Marshal(tc.value)
 		if err != nil || string(got) != tc.want {
-			t.Errorf("GOLDEN %s %s GOLDEND %v", tc.name, got, err)
+			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
 		}
 		var read cb.Checkpoint
 		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(read, tc.value) {
