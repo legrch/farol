@@ -6,6 +6,7 @@ import {
   startCodexChatGptProvider,
   type CodexChatGptProviderRuntime,
 } from "../../apps/desktop/provider/chatgpt";
+import { localOwner } from "../../apps/desktop/provider/local";
 
 // Execute the real provider request handler with deterministic stream pressure.
 // No socket is created: this is unit evidence, not the blocked HTTP/native gate.
@@ -137,7 +138,9 @@ describe("provider dispatch without a listening transport", () => {
     runtime = await startCodexChatGptProvider({
       model: body.model,
       token,
-      turns: { admit: async () => "admitted", release: async () => {} },
+      owner: localOwner({
+        journal: { admit: async () => "admitted", release: async () => {} },
+      }),
       conversation: {
         run: async (_input, observer) => {
           const visible = observer.onVisibleItem!({
@@ -184,7 +187,9 @@ describe("provider dispatch without a listening transport", () => {
       runtime = await startCodexChatGptProvider({
         model: body.model,
         token,
-        turns: { admit: async () => "admitted", release: async () => {} },
+        owner: localOwner({
+          journal: { admit: async () => "admitted", release: async () => {} },
+        }),
         conversation: {
           run: async (_input, observer) => {
             const visible = observer.onVisibleItem!({
@@ -247,7 +252,7 @@ describe("provider dispatch without a listening transport", () => {
       runtime = await startCodexChatGptProvider({
         model: body.model,
         token,
-        turns: { admit, release: async () => {} },
+        owner: localOwner({ journal: { admit, release: async () => {} } }),
         conversation: { run: async () => completed },
         compaction: { compact },
       });

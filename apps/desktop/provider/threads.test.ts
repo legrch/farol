@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { RouteBAdmission } from "../../apps/desktop/runtime/route";
+import { RouteBAdmission } from "./threads";
 
 describe("F2-1 route-B admission", () => {
   it("refuses a summary while an initial request on the thread is held", () => {

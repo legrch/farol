@@ -13,6 +13,8 @@ import {
   PrivateProviderTurnJournal,
   type ProviderTurnJournal,
 } from "./journal";
+import { localOwner } from "./local";
+import { RouteBAdmission } from "./threads";
 
 function memoryJournal(): ProviderTurnJournal {
   const admitted = new Map<string, string>();
@@ -166,7 +168,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     runtime = await startCodexChatGptProvider({
       model: "chatgpt",
       token: "visible-output-test-token",
-      turns: memoryJournal(),
+      owner: localOwner({ journal: memoryJournal() }),
       conversation: {
         run: async (_input, observer) => {
           await observer.onVisibleItem!({
@@ -286,7 +288,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       runtime = await startCodexChatGptProvider({
         model: "chatgpt",
         token: "visible-output-test-token",
-        turns: memoryJournal(),
+        owner: localOwner({ journal: memoryJournal() }),
         conversation: {
           run: async (_input, observer) => {
             await observer.onVisibleItem!({
@@ -366,15 +368,17 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
-      turns: memoryJournal(),
-      threads: {
-        hold: (identity) => {
-          holds.push(identity.threadId);
-          return () => {
-            released += 1;
-          };
-        },
-      },
+      owner: localOwner({
+        journal: memoryJournal(),
+        threads: Object.assign(new RouteBAdmission(), {
+          hold: (threadId: string) => {
+            holds.push(threadId);
+            return () => {
+              released += 1;
+            };
+          },
+        }),
+      }),
     });
     const post = (body: unknown) =>
       fetch(`${runtime!.baseUrl}/v1/responses`, {
@@ -452,7 +456,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
-      turns: memoryJournal(),
+      owner: localOwner({ journal: memoryJournal() }),
     });
 
     const response = await fetch(`${runtime.baseUrl}/v1/responses`, {
@@ -503,7 +507,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       runtime = await startCodexChatGptProvider({
         model: "legacy-route/mind",
         token: "route-b-test-token",
-        turns: memoryJournal(),
+        owner: localOwner({ journal: memoryJournal() }),
         conversation: {
           run: async (_input, observer) => {
             try {
@@ -653,7 +657,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
-      turns: memoryJournal(),
+      owner: localOwner({ journal: memoryJournal() }),
       compaction: { compact: vi.fn(), prepareTurn },
     });
 
@@ -841,7 +845,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
         model: "legacy-route/mind",
         token: "route-b-test-token",
         conversation,
-        turns: memoryJournal(),
+        owner: localOwner({ journal: memoryJournal() }),
       });
       const response = await fetch(`${runtime.baseUrl}/v1/responses`, {
         method: "POST",
@@ -887,7 +891,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
         model: "legacy-route/mind",
         token: "route-b-test-token",
         conversation,
-        turns,
+        owner: localOwner({ journal: turns }),
         compaction: {
           compact: vi.fn(),
           prepareTurn: vi.fn().mockResolvedValue({
@@ -946,7 +950,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
-      turns: memoryJournal(),
+      owner: localOwner({ journal: memoryJournal() }),
       compaction: {
         compact: vi.fn(),
         prepareTurn: vi.fn().mockResolvedValue({
@@ -1027,7 +1031,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       token: "route-b-test-token",
       conversation,
       compaction: { compact },
-      turns: memoryJournal(),
+      owner: localOwner({ journal: memoryJournal() }),
     };
     runtime = await startCodexChatGptProvider(options);
 
@@ -1224,7 +1228,9 @@ describe("Farol Codex to ChatGPT provider transport", () => {
           model: "legacy-route/mind",
           token: "route-b-test-token",
           conversation: { run },
-          turns: new PrivateProviderTurnJournal({ root: journalRoot }),
+          owner: localOwner({
+            journal: new PrivateProviderTurnJournal({ root: journalRoot }),
+          }),
         });
       const post = (body: unknown, signal?: AbortSignal) =>
         fetch(`${runtime?.baseUrl}/v1/responses`, {
@@ -1330,13 +1336,15 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     runtime = await startCodexChatGptProvider({
       model: "chatgpt",
       token: "admission-test-token",
-      turns: {
-        admit: () =>
-          new Promise((admitted) => {
-            waiting.push(() => admitted("admitted"));
-          }),
-        release: async () => undefined,
-      },
+      owner: localOwner({
+        journal: {
+          admit: () =>
+            new Promise((admitted) => {
+              waiting.push(() => admitted("admitted"));
+            }),
+          release: async () => undefined,
+        },
+      }),
       conversation: { run: () => new Promise(() => undefined) },
     });
     const responses = Array.from({ length: 10 }, (_, index) =>
@@ -1393,7 +1401,9 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation: { run },
-      turns: { admit: async () => "admitted", release },
+      owner: localOwner({
+        journal: { admit: async () => "admitted", release },
+      }),
     });
     vi.spyOn(ServerResponse.prototype, "writeHead").mockImplementationOnce(
       function (this: ServerResponse) {
@@ -1417,7 +1427,9 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation: refusedRun,
-      turns: { admit: async () => "admitted", release },
+      owner: localOwner({
+        journal: { admit: async () => "admitted", release },
+      }),
     });
     let heard = false;
     const body = postTurn(runtime, requestBody())
@@ -1445,12 +1457,14 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation: refusedRun,
-      turns: {
-        admit: admitted.admit,
-        release: async () => {
-          throw new Error("DISK_FAILED");
+      owner: localOwner({
+        journal: {
+          admit: admitted.admit,
+          release: async () => {
+            throw new Error("DISK_FAILED");
+          },
         },
-      },
+      }),
     });
     const first = await (await postTurn(runtime, requestBody())).text();
     expect(first).toContain("CHATGPT_SUBMIT_UNAVAILABLE");
@@ -1466,7 +1480,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     runtime = await startCodexChatGptProvider({
       model: "legacy-route/mind",
       token: "route-b-test-token",
-      turns: memoryJournal(),
+      owner: localOwner({ journal: memoryJournal() }),
       conversation: {
         run: async (_input, observer) => {
           const first = observer.onToolCall({
@@ -1498,7 +1512,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
-      turns: memoryJournal(),
+      owner: localOwner({ journal: memoryJournal() }),
     });
 
     const unauthenticated = await fetch(`${runtime.baseUrl}/v1/responses`, {
@@ -1530,7 +1544,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "chatgpt",
       token: "route-b-test-token",
       conversation,
-      turns: { admit, release: async () => undefined },
+      owner: localOwner({ journal: { admit, release: async () => undefined } }),
     });
     for (const model of [
       "farol/chatgpt",
@@ -1562,7 +1576,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       model: "chatgpt",
       token: "route-b-test-token",
       conversation: { run: vi.fn() },
-      turns: memoryJournal(),
+      owner: localOwner({ journal: memoryJournal() }),
     });
 
     const response = await fetch(`${runtime.baseUrl}/v1/models`, {

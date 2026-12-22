@@ -9,6 +9,8 @@ import { startCodexChatGptProvider } from "./chatgpt";
 import { turnKey, turnTag } from "./identity";
 import { PrivateProviderTurnJournal } from "./journal";
 import { canonicalJson } from "./registry";
+import { localOwner } from "./local";
+import { RouteBAdmission } from "./threads";
 
 const INTENT = "a".repeat(64);
 const OTHER_INTENT = "b".repeat(64);
@@ -153,7 +155,7 @@ describe("provider turn records as tests/fixtures/provider-turn-records.json sta
       const provider = await startCodexChatGptProvider({
         model: "chatgpt",
         token: "record-vector-test-token",
-        turns: journal(),
+        owner: localOwner({ journal: journal() }),
         conversation: {
           run: async (_input, observer) => {
             await observer.onTextDelta({
@@ -399,9 +401,13 @@ describe("provider turn records as tests/fixtures/provider-turn-records.json sta
       const provider = await startCodexChatGptProvider({
         model: "chatgpt",
         token: "record-vector-test-token",
-        turns: journal(),
+        owner: localOwner({
+          journal: journal(),
+          threads: Object.assign(new RouteBAdmission(), {
+            hold: () => released,
+          }),
+        }),
         conversation: { run },
-        threads: { hold: () => released },
       });
       const post = () =>
         fetch(`${provider.baseUrl}/v1/responses`, {

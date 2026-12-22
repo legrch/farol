@@ -19,6 +19,10 @@ import {
   PrivateProviderTurnJournal,
   type ProviderTurnJournal,
 } from "../provider/journal";
+import { ask } from "../provider/ask";
+import { localOwner } from "../provider/local";
+import type { RouteTurnOwner } from "../provider/owner";
+import { RouteBAdmission } from "../provider/threads";
 import { failure } from "../../../src/pkg/kernel/domain/result";
 
 // The ChatGPT conversation of one Farol task, as a Route B turn uses it.
@@ -61,6 +65,9 @@ export type RouteBRuntimeOptions = Readonly<{
   // The durable journal of admitted initial requests: the private one under
   // the state root unless a test supplies one that stops at an exact point.
   journal?: ProviderTurnJournal;
+  // Stands between the provider and its turn owner; a test uses it to make the
+  // owner answer late.
+  wrapOwner?: (owner: RouteTurnOwner) => RouteTurnOwner;
 }>;
 
 export type RouteBRuntime = Readonly<{
@@ -126,80 +133,6 @@ function toolRelayInstruction(ticket: string, binding: string): string {
   ].join(" ");
 }
 
-// One admission owner per host thread: an ordinary turn and a context summary
-// of the same thread never overlap. A summary is refused while a turn of its
-// thread is running (so the running turn keeps its tools and its result is
-// delivered), and a new turn is refused while its thread is being summarized,
-// so no relay turn is ever open during a summary: the summary reaches no host
-// tool whatever its history asks for. Other threads are not affected.
-export class RouteBAdmission {
-  private readonly running = new Set<string>();
-  private readonly summarizing = new Set<string>();
-  // Initial requests held from their preparation (which may confirm a
-  // context handoff) through durable admission until their turn runs. They
-  // do not exclude each other or a turn; they only mark the thread as in
-  // use, so it is continuously owned and cannot be closed in between.
-  private readonly held = new Map<string, number>();
-
-  owns(threadId: string): boolean {
-    return (
-      this.running.has(threadId) ||
-      this.summarizing.has(threadId) ||
-      (this.held.get(threadId) ?? 0) > 0
-    );
-  }
-
-  hold(threadId: string): () => void {
-    this.held.set(threadId, (this.held.get(threadId) ?? 0) + 1);
-    let holding = true;
-    return () => {
-      if (!holding) return;
-      holding = false;
-      const remaining = (this.held.get(threadId) ?? 1) - 1;
-      if (remaining > 0) this.held.set(threadId, remaining);
-      else this.held.delete(threadId);
-    };
-  }
-
-  // Scoped preparation exclusion only. Go keeps lifecycle/queue ownership;
-  // an already running original summary cannot admit a new preparation.
-  tryHold(threadId: string): (() => void) | null {
-    if (this.summarizing.has(threadId)) return null;
-    return this.hold(threadId);
-  }
-
-  beginTurn(threadId: string): boolean {
-    if (this.summarizing.has(threadId) || this.running.has(threadId)) {
-      return false;
-    }
-    this.running.add(threadId);
-    return true;
-  }
-
-  endTurn(threadId: string): void {
-    this.running.delete(threadId);
-  }
-
-  // A summary also waits for held initial requests: a held preparation may
-  // still be confirming a context handoff after its turn ended, and a summary
-  // must not read or advance that thread's context in the meantime.
-  beginSummary(threadId: string): boolean {
-    if (
-      this.running.has(threadId) ||
-      this.summarizing.has(threadId) ||
-      (this.held.get(threadId) ?? 0) > 0
-    ) {
-      return false;
-    }
-    this.summarizing.add(threadId);
-    return true;
-  }
-
-  endSummary(threadId: string): void {
-    this.summarizing.delete(threadId);
-  }
-}
-
 function compactionThread(
   input: Readonly<{
     metadataHeader: string | undefined;
@@ -231,22 +164,25 @@ function compactionThread(
 }
 
 // Host compaction for a thread owns that thread for the whole summary. Turn
-// preparation needs no owner of its own: the provider holds the thread of an
-// initial request from before its preparation until its turn runs.
+// preparation needs no owner of its own: the turn owner holds the thread of an
+// initial request from the moment it receives it.
 export function admittedCompaction(
   inner: CodexChatGptCompaction,
-  admission: RouteBAdmission,
+  owner: Pick<RouteTurnOwner, "summarize" | "summarized">,
+  answerMs?: number,
 ): CodexChatGptCompaction {
   return {
     compact: async (input) => {
       const threadId = compactionThread(input);
-      if (threadId && !admission.beginSummary(threadId)) {
-        return failure("FAROL_COMPACTION_TURN_ACTIVE");
-      }
+      if (!threadId) return inner.compact(input);
+      const taken = await ask(owner.summarize(threadId), answerMs);
+      if (taken.lost) return failure("FAROL_COMPACTION_STATE_FAILED");
+      if (taken.value.kind === "refused") return failure(taken.value.code);
       try {
         return await inner.compact(input);
       } finally {
-        if (threadId) admission.endSummary(threadId);
+        // Unanswered, the thread stays held rather than freed by a guess.
+        await ask(owner.summarized(threadId), answerMs);
       }
     },
     ...(inner.prepareTurn
@@ -265,32 +201,28 @@ export function admittedCompaction(
 export function chatGptTaskConversation(
   surfaces: RouteBTaskSurfaces,
   relay?: RouteBToolRelay,
-  admission: RouteBAdmission = new RouteBAdmission(),
 ): CodexChatGptConversation {
   return {
     run: async (input, observer) => {
-      const threadId = input.identity.threadId;
-      if (!admission.beginTurn(threadId)) {
-        return refusedBeforeSubmit("ROUTE_B_THREAD_BUSY");
-      }
-      try {
-        return await runAdmitted(surfaces, relay, threadId, input, observer);
-      } finally {
-        admission.endTurn(threadId);
-      }
+      const claim = await observer.turn.claim();
+      if (claim.kind === "refused") return refusedBeforeSubmit(claim.code);
+      return runClaimed(surfaces, relay, input, observer);
     },
   };
 }
 
-async function runAdmitted(
+async function runClaimed(
   surfaces: RouteBTaskSurfaces,
   relay: RouteBToolRelay | undefined,
-  threadId: string,
   input: Parameters<CodexChatGptConversation["run"]>[0],
   observer: Parameters<CodexChatGptConversation["run"]>[1],
 ): Promise<CodexChatGptConversationResult> {
+  const threadId = input.identity.threadId;
   const admitted = await surfaces.surfaceFor(threadId);
-  if (!admitted.ok) return refusedBeforeSubmit(admitted.code);
+  if (!admitted.ok) {
+    await observer.turn.refuse(admitted.code);
+    return refusedBeforeSubmit(admitted.code);
+  }
   let toolTurn: ReturnType<RouteBToolRelay["openTurn"]> | null = null;
   // Every path after admission reports how the turn ended, so the task
   // never stays running after a refusal.
@@ -299,6 +231,10 @@ async function runAdmitted(
     await surfaces.settled?.(threadId, result.state);
     return result;
   };
+  const started = await observer.turn.start();
+  if (started.kind === "refused") {
+    return settle(refusedBeforeSubmit(started.code));
+  }
   let prompt = input.prompt;
   if (input.tools.length > 0) {
     if (!relay) {
@@ -356,9 +292,17 @@ export async function startRouteBRuntime(
   }
   // A fresh token per start: only a host this process launched knows it.
   const token = randomBytes(32).toString("base64url");
+  const journal =
+    options.journal ??
+    new PrivateProviderTurnJournal({
+      root: path.join(options.stateRoot, "provider-turns"),
+    });
+  const admission = new RouteBAdmission();
+  const local = localOwner({ journal, threads: admission });
+  // Every Route B turn decision of this process is this owner's.
+  const owner = options.wrapOwner?.(local) ?? local;
   if (options.goResponses) {
     const transport = options.goResponses;
-    const admission = new RouteBAdmission();
     const provider = await startCodexChatGptProvider({
       model: ROUTE_B_MODEL,
       token,
@@ -374,43 +318,29 @@ export async function startRouteBRuntime(
             return options.compaction.compact(input);
           },
         },
-        admission,
+        owner,
       ),
       threads: { hold: (identity) => admission.tryHold(identity.threadId) },
-      turns:
-        options.journal ??
-        new PrivateProviderTurnJournal({
-          root: path.join(options.stateRoot, "provider-turns"),
-        }),
+      turns: journal,
     });
     return {
       endpoint: { baseUrl: `${provider.baseUrl}/v1`, token },
       provider,
-      owns: (threadId) => transport.owns(threadId) || admission.owns(threadId),
+      owns: (threadId) => transport.owns(threadId) || owner.held(threadId),
       close: () => provider.close(),
     };
   }
-  const admission = new RouteBAdmission();
   const provider = await startCodexChatGptProvider({
     model: ROUTE_B_MODEL,
     token,
-    conversation: chatGptTaskConversation(
-      options.surfaces,
-      options.relay,
-      admission,
-    ),
-    compaction: admittedCompaction(options.compaction, admission),
-    threads: { hold: (identity) => admission.hold(identity.threadId) },
-    turns:
-      options.journal ??
-      new PrivateProviderTurnJournal({
-        root: path.join(options.stateRoot, "provider-turns"),
-      }),
+    conversation: chatGptTaskConversation(options.surfaces, options.relay),
+    owner,
+    compaction: admittedCompaction(options.compaction, owner),
   });
   return {
     endpoint: { baseUrl: `${provider.baseUrl}/v1`, token },
     provider,
-    owns: (threadId) => admission.owns(threadId),
+    owns: (threadId) => owner.held(threadId),
     close: () => provider.close(),
   };
 }
