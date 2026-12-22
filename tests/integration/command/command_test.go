@@ -983,7 +983,7 @@ func TestApplicationRunLeavesDescriptorThreeUnread(t *testing.T) {
 // startup mode and the mutation storage.
 func TestApplicationRunServesAPrivateProfile(t *testing.T) {
 	if runtime.GOOS != "darwin" {
-		t.Skip("native profile qualification is macOS only")
+		t.Skip("serve composes computer adapters that are macOS only")
 	}
 	for _, sequence := range serveSequences {
 		t.Run(sequence.name, func(t *testing.T) {

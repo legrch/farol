@@ -20,7 +20,7 @@ import (
 // No publication, process, installed profile or live connector is involved.
 func qualifiedFixture(t *testing.T) (*profile.Qualified, string) {
 	t.Helper()
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("Requires native profile qualification")
 	}
 	parent, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "_output", "tmp"))

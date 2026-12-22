@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package codex
 
@@ -10,7 +10,7 @@ import (
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
-func TestNativeBoundaryIsUnavailableOffDarwin(t *testing.T) {
+func TestNativeBoundaryIsUnavailableOffDarwinAndLinux(t *testing.T) {
 	b := NativeBoundary()
 	if err := b.Verify(context.Background(), Selection{}); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal("verify", err)

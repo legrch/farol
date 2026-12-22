@@ -380,7 +380,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.go-proxy",
-      "modules/task/infra/clients/codex/process_darwin.go",
+      "modules/task/infra/clients/codex/process.go",
       "nativeBoundary.Launch",
       "go.Command",
       "s.ExecutablePath",

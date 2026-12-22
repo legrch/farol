@@ -330,8 +330,8 @@ func TestRecoveryCommandsReachTheirOwnRole(t *testing.T) {
 		{"prepare-preserved-recovery", emptyRecoveryAbsentDevRoot, preserved, "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},
 	} {
 		t.Run(c.command, func(t *testing.T) {
-			if c.command == "inspect-prepared-empty-recovery" && runtime.GOOS != "darwin" {
-				t.Skip("a prepared recovery is inspected only on Darwin")
+			if c.command == "inspect-prepared-empty-recovery" && runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+				t.Skip("a prepared recovery is inspected only on Darwin and Linux")
 			}
 			in, out := &emptyRecoveryClosingInput{Reader: strings.NewReader(c.frame)}, &emptyRecoveryClosingOutput{}
 			var diagnostics bytes.Buffer
