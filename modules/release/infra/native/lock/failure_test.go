@@ -356,3 +356,32 @@ func TestMissingAfterAcquisitionIsExactNativeFailure(t *testing.T) {
 		t.Fatal("post-acquisition missing errno lost")
 	}
 }
+
+// Every text a lock failure can carry, with the classification the updater
+// reads from it. The list is written out so that a changed text fails here.
+func TestEveryCodeKeepsItsUpdaterClassification(t *testing.T) {
+	listed := []string{"lock_input", "lock_io", "lock_cleanup", "lock_callback", "lock_closed", "lock_canceled", "lock_deadline",
+		"lock_parent_type", "lock_parent_changed", "lock_type", "lock_replaced", "lock_lost", "update_busy",
+		"owner_lease_type", "owner_lease_replaced", "owner_lease_lost", "owner_lease_held"}
+	unlisted := []string{"", "lock_other", "LOCK_INPUT", "update_busy "}
+	check := func(f *Failure, text string, refused bool) {
+		t.Helper()
+		phase, code, ok := f.UpdaterRefusal()
+		wantPhase, wantCode := "", ""
+		if refused {
+			wantPhase, wantCode = "refused", f.Code
+		}
+		if f.Error() != text || f.UpdaterUnknown() != (f.Internal || f.Uncertain) || ok != refused || phase != wantPhase || code != wantCode {
+			t.Fatalf("%+v: %q unknown %v refusal %q %q %v", *f, f.Error(), f.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+	for _, flags := range [][2]bool{{false, false}, {true, false}, {false, true}} {
+		internal, uncertain := flags[0], flags[1]
+		for _, c := range listed {
+			check(&Failure{Code: c, Internal: internal, Uncertain: uncertain}, c, c != "lock_io" && !internal && !uncertain)
+		}
+		for _, c := range unlisted {
+			check(&Failure{Code: c, Internal: internal, Uncertain: uncertain}, "lock_io", false)
+		}
+	}
+}

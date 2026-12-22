@@ -508,3 +508,29 @@ func TestErrorClassifiesForTheUpdater(t *testing.T) {
 		}
 	}
 }
+
+// Every code a route error can carry, with its text and the classification the
+// updater reads from it. The texts are written out so that a change fails here.
+func TestEveryCodeKeepsItsUpdaterClassification(t *testing.T) {
+	listed := []string{"invalid", "dependency", "context", "closed", "missing", "type", "owner", "mode", "changed", "native", "callback", "cleanup", "borrow_scope"}
+	unlisted := []string{"", "other", "Native", "missing "}
+	check := func(e *Error, text string, refused bool) {
+		t.Helper()
+		phase, code, ok := e.UpdaterRefusal()
+		wantPhase, wantCode := "", ""
+		if refused {
+			wantPhase, wantCode = "refused", string(e.Code)
+		}
+		if e.Error() != text || e.UpdaterUnknown() != e.Internal || ok != refused || phase != wantPhase || code != wantCode {
+			t.Fatalf("%+v: %q unknown %v refusal %q %q %v", *e, e.Error(), e.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+	for _, internal := range []bool{false, true} {
+		for _, c := range listed {
+			check(&Error{Code: Code(c), Internal: internal}, "helper routes: "+c, !internal)
+		}
+		for _, c := range unlisted {
+			check(&Error{Code: Code(c), Internal: internal}, "helper routes: native", false)
+		}
+	}
+}
