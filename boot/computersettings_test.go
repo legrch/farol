@@ -2,6 +2,8 @@ package boot
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -695,6 +697,147 @@ func TestSettingsAuthorityIssueRefusals(t *testing.T) {
 			root, store, request := leaseFixture(t)
 			if err := issue(root, store, request.Publication); !settingsUnavailable(err) || store.reads != 0 {
 				t.Fatal("issued", err, store.reads)
+			}
+		})
+	}
+}
+
+// settingsScriptedNative answers each read with what a test scripts.
+type settingsScriptedNative struct {
+	settingsNativeFixture
+	entries []string
+	matches int
+	size    int
+}
+
+func (n *settingsScriptedNative) List(ctx context.Context, r port.ListRequest) (*port.ListResponse, error) {
+	out, err := n.settingsNativeFixture.List(ctx, r)
+	out.Entries = n.entries
+	return out, err
+}
+func (n *settingsScriptedNative) Search(_ context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+	out := &port.SearchResponse{Binding: &port.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}}
+	for range n.matches {
+		out.Matches = append(out.Matches, port.SearchMatch{Path: "note.md", Line: 7, Text: "match", Truncated: true})
+	}
+	return out, nil
+}
+func (n *settingsScriptedNative) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+	text := strings.Repeat("a", n.size)
+	digest := sha256.Sum256([]byte(text))
+	return &port.ReadResponse{Text: text, Bytes: uint64(n.size), SHA256: hex.EncodeToString(digest[:])}, nil
+}
+
+// settingsReadCall builds a fixture whose approval allows every read and calls
+// one Settings read through its registered method.
+func settingsReadCall(t *testing.T, native port.Workspace) (*ComputerIngress, *leaseStoreFixture, func(context.Context, string) (*desktop.Outcome, error)) {
+	t.Helper()
+	root, store, request := leaseFixture(t)
+	store.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Search}
+	root.known().Approval = store.approval.Clone()
+	root.native = native
+	return root, store, func(ctx context.Context, read string) (*desktop.Outcome, error) {
+		var in any = request
+		switch read {
+		case "search":
+			in = wire.ComputerSettingsSearchRequest{Publication: request.Publication, WorkspaceId: "work", RelativePath: ".", Pattern: "match"}
+		case "snapshot":
+			in = wire.ComputerSettingsSnapshotRequest{Publication: request.Publication, WorkspaceId: "work", RelativePath: "note.md"}
+		}
+		body, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return root.Methods()["computer.settings."+read].Handle(ctx, desktop.Request{RequestID: "read", Body: body})
+	}
+}
+
+const settingsReadReceipt = `"publication":{"fence":"1","storeRevision":"4","settingsRevision":"8","generation":"3","approvalDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","publishOperationId":"publication"},"workspaceId":"work"`
+
+// P10d pin. The four reads answer these exact bytes; an empty listing and no
+// matches are empty arrays.
+func TestSettingsReadsAnswerExactBytes(t *testing.T) {
+	const root = `"root":{"path":"/disposable","device":"1","inode":"2"}`
+	for _, c := range []struct {
+		name, read string
+		native     port.Workspace
+		want       string
+	}{
+		{"empty list", "list", &settingsScriptedNative{}, `,"relativePath":".",` + root + `,"entries":[],"truncated":false}`},
+		{"inspect", "inspect", &settingsScriptedNative{}, `,"relativePath":".",` + root + `}`},
+		{"no matches", "search", &settingsScriptedNative{}, `,"relativePath":".","pattern":"match",` + root + `,"matches":[],"resultLimited":false,"scanLimited":false}`},
+		{"one match", "search", &settingsScriptedNative{matches: 1}, `,"relativePath":".","pattern":"match",` + root + `,"matches":[{"path":"note.md","line":"7","text":"match","truncated":true}],"resultLimited":false,"scanLimited":false}`},
+		{"snapshot", "snapshot", &settingsScriptedNative{size: 3}, `,"relativePath":"note.md",` + root + `,"bytes":3,"sha256":"9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0"}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, call := settingsReadCall(t, c.native)
+			out, err := call(context.Background(), c.read)
+			if err != nil || out == nil || out.Status != "ok" || string(out.Data) != "{"+settingsReadReceipt+c.want {
+				t.Fatalf("%+v %v %s", out, err, out.Data)
+			}
+		})
+	}
+}
+
+// P10d pin. A refusal of the read itself keeps its code as a refused outcome;
+// a missing native capability fails with its own code.
+func TestSettingsReadsRefuseWithTheReadsOwnCode(t *testing.T) {
+	for _, c := range []struct {
+		name, read, code string
+		native           port.Workspace
+	}{
+		{"101 matches", "search", "WORKSPACE_HELPER_FAILED", &settingsScriptedNative{matches: 101}},
+		{"over 262144 bytes", "snapshot", "WORKSPACE_HELPER_FAILED", &settingsScriptedNative{size: 262145}},
+		{"no inspector", "inspect", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", &settingsSnapshotNative{}},
+		{"no search", "search", "WORKSPACE_HELPER_FAILED", &settingsSnapshotNative{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, call := settingsReadCall(t, c.native)
+			out, err := call(context.Background(), c.read)
+			if err != nil || out == nil || out.Status != "refused" || out.Code != c.code || out.Data != nil {
+				t.Fatalf("%+v %v", out, err)
+			}
+		})
+	}
+	for read, native := range map[string]port.Workspace{"search": &settingsScriptedNative{matches: 100}, "snapshot": &settingsScriptedNative{size: 262144}} {
+		_, _, call := settingsReadCall(t, native)
+		if out, err := call(context.Background(), read); err != nil || out == nil || out.Status != "ok" {
+			t.Fatal(read, "at its bound refused", out, err)
+		}
+	}
+}
+
+// P10d pin. A read refreshes the approval before it takes the authority. Only
+// snapshot refreshes without a native workspace; no read refreshes on a dead
+// context, and a refused publication returns the store failure unchanged.
+func TestSettingsReadsRefreshThenTakeTheAuthority(t *testing.T) {
+	for _, read := range []string{"list", "inspect", "search", "snapshot"} {
+		t.Run(read, func(t *testing.T) {
+			// One read refreshes, then captures twice around its native call.
+			_, store, call := settingsReadCall(t, &settingsScriptedNative{size: 3})
+			if out, err := call(context.Background(), read); err != nil || out == nil || out.Status != "ok" || store.reads != 3 {
+				t.Fatal("reads", out, err, store.reads)
+			}
+			root, store, call := settingsReadCall(t, &settingsScriptedNative{size: 3})
+			root.native = nil
+			want := 0
+			if read == "snapshot" {
+				want = 1
+			}
+			if out, err := call(context.Background(), read); out != nil || !settingsUnavailable(err) || store.reads != want {
+				t.Fatal("without native", out, err, store.reads)
+			}
+			dead, cancel := context.WithCancel(context.Background())
+			cancel()
+			_, store, call = settingsReadCall(t, &settingsScriptedNative{size: 3})
+			if out, err := call(dead, read); out != nil || !settingsUnavailable(err) || store.reads != 0 {
+				t.Fatal("dead context", out, err, store.reads)
+			}
+			// A refused refresh ends the read before the authority.
+			_, store, call = settingsReadCall(t, &settingsScriptedNative{size: 3})
+			store.status.Generation = 9
+			if out, err := call(context.Background(), read); out != nil || !settingsUnavailable(err) || store.reads != 1 {
+				t.Fatal("refused refresh", out, err, store.reads)
 			}
 		})
 	}
