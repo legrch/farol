@@ -58,11 +58,13 @@ func (s *Service) DetachRenewal(_ context.Context, cmd DetachRenewalCommand) (*D
 }
 
 // RefreshCommand renews the record's approval once for one connector
-// slot's Renewal, or for the owner's own publication when it is nil. A
-// positive Bound ends the whole refresh after it.
+// slot's Renewal, for the renewal attached when it starts if Attached is set,
+// or for the owner's own publication when neither names one. A positive Bound
+// ends the whole refresh after it.
 type RefreshCommand struct {
-	Renewal *Renewal
-	Bound   time.Duration
+	Renewal  *Renewal
+	Attached bool
+	Bound    time.Duration
 }
 
 // RefreshResult reports a refresh that published or found nothing to do.
@@ -77,10 +79,21 @@ func (s *Service) Refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResu
 		defer stop()
 		ctx = bounded
 	}
-	if err := s.refresh(ctx, cmd.Renewal); err != nil {
+	scope := cmd.Renewal
+	if cmd.Attached {
+		scope = s.attached()
+	}
+	if err := s.refresh(ctx, scope); err != nil {
 		return nil, err
 	}
 	return &RefreshResult{}, nil
+}
+
+// attached reads the attached renewal under R.
+func (s *Service) attached() *Renewal {
+	s.state.Lock()
+	defer s.state.Unlock()
+	return s.renewal
 }
 
 // refresh is one renewal attempt. It joins the live host, the owner's
@@ -227,29 +240,10 @@ func (s *Service) refresh(ctx context.Context, scope *Renewal) error {
 	return s.withRenewalCurrent(ctx, scope, func() error { return nil })
 }
 
-// WithRenewalCurrentQuery runs Inspect while one renewal, or the owner's own
-// publication for a nil Renewal, is current.
-type WithRenewalCurrentQuery struct {
-	Renewal *Renewal
-	Inspect func() error
-}
-
-// WithRenewalCurrentResult reports an accepted inspection.
-type WithRenewalCurrentResult struct{}
-
-// WithRenewalCurrent is the renewal's currentness check, run under the
-// Store gate for planning and participant qualification. The final
-// post-commit liveness check needs no Store access and keeps the same order.
-func (s *Service) WithRenewalCurrent(ctx context.Context, q WithRenewalCurrentQuery) (*WithRenewalCurrentResult, error) {
-	if ctx == nil || q.Inspect == nil {
-		return nil, s.unavailable()
-	}
-	if err := s.withRenewalCurrent(ctx, q.Renewal, q.Inspect); err != nil {
-		return nil, err
-	}
-	return &WithRenewalCurrentResult{}, nil
-}
-
+// withRenewalCurrent runs inspect while one renewal, or the owner's own
+// publication for a nil scope, is current. It runs under the Store gate for
+// planning and participant qualification; the final post-commit liveness check
+// needs no Store access and keeps the same order.
 func (s *Service) withRenewalCurrent(ctx context.Context, scope *Renewal, inspect func() error) error {
 	if scope != nil {
 		return scope.Owner.WithCurrent(ctx, func(binding *port.TaskBinding) error {

@@ -90,8 +90,9 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 		}
 		return *out
 	}
-	all := held(HeldQuery{Fence: true, State: true, Effects: true})
-	fence, state, effects, none := held(HeldQuery{Fence: true}), held(HeldQuery{State: true}), held(HeldQuery{Effects: true}), held(HeldQuery{})
+	all := held(HeldQuery{Fence: true, State: true, Effects: true, Known: true})
+	fence, state, effects := held(HeldQuery{Fence: true, Known: true}), held(HeldQuery{State: true, Known: true}), held(HeldQuery{Effects: true, Known: true})
+	bit, none := held(HeldQuery{State: true}), held(HeldQuery{})
 	h.state.Unlock()
 	h.fence.Unlock()
 	h.effects.Unlock()
@@ -102,7 +103,7 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 	all.Known, state.Known = nil, nil
 	if all != (HeldResult{Revision: 4, Active: true, Exhausted: true, Unknown: true, Retiring: true}) ||
 		fence != (HeldResult{Revision: 4, Active: true, Exhausted: true}) || state != (HeldResult{Unknown: true}) ||
-		effects != (HeldResult{Retiring: true}) || none != (HeldResult{}) {
-		t.Fatal(all, fence, state, effects, none)
+		effects != (HeldResult{Retiring: true}) || bit != (HeldResult{Unknown: true}) || none != (HeldResult{}) {
+		t.Fatal(all, fence, state, effects, bit, none)
 	}
 }

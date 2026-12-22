@@ -46,7 +46,7 @@ func (s *computerConnector) codexReadSeal(slot *connectorSlot) *connectorCodexRe
 	}
 	var seal *connectorCodexReadSeal
 	err := slot.Attachment().owner.WithCurrent(s.lifetime, func(binding *computerport.TaskBinding) error {
-		p := selectionOf(s.root.held(publication.HeldQuery{State: true}).Known)
+		p := selectionOf(s.root.held(publication.HeldQuery{State: true, Known: true}).Known)
 		if binding == nil || p.codex == nil || p.read == nil {
 			return task.ErrUnavailable
 		}
@@ -89,7 +89,7 @@ func (s *computerConnector) selectedCodexReadRoute(slot *connectorSlot, seal *co
 		defer cancel()
 		check := func() error {
 			if err := slot.Attachment().owner.WithCurrent(readCtx, func(binding *computerport.TaskBinding) error {
-				p := selectionOf(s.root.held(publication.HeldQuery{State: true}).Known)
+				p := selectionOf(s.root.held(publication.HeldQuery{State: true, Known: true}).Known)
 				if binding == nil || p.codex == nil || p.read == nil || *p.codex != seal.authority || *p.read != seal.selection.Reference {
 					return task.ErrUnavailable
 				}

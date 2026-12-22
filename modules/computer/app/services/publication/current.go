@@ -5,20 +5,18 @@ import "context"
 // SnapshotQuery reads the root state under the root state gate.
 type SnapshotQuery struct{}
 
-// SnapshotResult is a copy of the record, nil without one, the root's
-// uncertainty and the attached renewal.
+// SnapshotResult is a copy of the record, nil without one, and the root's
+// uncertainty.
 type SnapshotResult struct {
 	Known   *Known
 	Unknown bool
-	Renewal *Renewal
 }
 
-// Snapshot copies the record, the uncertainty and the attached renewal
-// under R.
+// Snapshot copies the record and the uncertainty under R.
 func (s *Service) Snapshot(_ context.Context, _ SnapshotQuery) (*SnapshotResult, error) {
 	s.state.Lock()
 	defer s.state.Unlock()
-	return &SnapshotResult{Known: s.knownCopy(), Unknown: s.unknown, Renewal: s.renewal}, nil
+	return &SnapshotResult{Known: s.knownCopy(), Unknown: s.unknown}, nil
 }
 
 // Current is the root state one currentness check reads: the fence, the

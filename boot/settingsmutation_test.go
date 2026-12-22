@@ -425,6 +425,11 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 // tests read its fields before it moved to the publication service.
 func (s *ComputerIngress) rootState() publication.Fixture { return publication.FixtureOf(s.root) }
 
+// withRenewalCurrent runs inspect while scope is current, as a refresh does.
+func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
+	return s.rootState().WithRenewalCurrent(ctx, scope, inspect)
+}
+
 // revoked reads the root's revocation as its claim set does.
 func (s *ComputerIngress) revoked() bool { return s.rootState().Revoked() }
 

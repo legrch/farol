@@ -267,8 +267,7 @@ func (s *ComputerIngress) retiring() bool {
 	return s.held(publication.HeldQuery{Effects: true}).Retiring
 }
 
-// snapshot copies the record, the uncertainty and the attached renewal
-// under mu.
+// snapshot copies the record and the uncertainty under mu.
 func (s *ComputerIngress) snapshot() publication.SnapshotResult {
 	out, err := s.root.Snapshot(context.Background(), publication.SnapshotQuery{})
 	if err != nil {

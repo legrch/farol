@@ -192,9 +192,10 @@ func New(d Dependencies) (*Service, error) {
 func (s *Service) revoked() bool { return s.unknown }
 
 // HeldQuery names the gates the caller holds: Fence (F), State (R) and
-// Effects (E).
+// Effects (E). Known asks for a copy of the record; it needs State.
 type HeldQuery struct {
 	Fence, State, Effects bool
+	Known                 bool
 }
 
 // HeldResult is the root state read under the held gates: Revision, Active
@@ -218,7 +219,10 @@ func (s *Service) Held(_ context.Context, q HeldQuery) (*HeldResult, error) {
 		out.Revision, out.Active, out.Exhausted = s.revision, s.active, s.exhausted
 	}
 	if q.State {
-		out.Unknown, out.Known = s.unknown, s.knownCopy()
+		out.Unknown = s.unknown
+		if q.Known {
+			out.Known = s.knownCopy()
+		}
 	}
 	if q.Effects {
 		out.Retiring = s.retiring

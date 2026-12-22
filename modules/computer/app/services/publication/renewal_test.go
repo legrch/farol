@@ -240,11 +240,26 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 				tc.edit(h, renewal, owner)
 			}
 			called := false
-			_, err := h.svc.WithRenewalCurrent(context.Background(), WithRenewalCurrentQuery{Renewal: renewal, Inspect: func() error { called = true; return nil }})
+			err := h.svc.withRenewalCurrent(context.Background(), renewal, func() error { called = true; return nil })
 			if (err == nil) != tc.ok || called != tc.ok || owner.calls != 1 || (!tc.ok && !errors.Is(err, errUnavailable)) {
 				t.Fatal(err, called, owner.calls)
 			}
 		})
+	}
+}
+
+// Attached selects the renewal attached when the refresh starts, and the
+// owner's own publication when none is.
+func TestRefreshAttachedSelectsTheAttachedSlot(t *testing.T) {
+	h := renewable(t)
+	owner := &slot{h: h}
+	h.svc.renewal = &Renewal{Owner: owner, Publication: h.svc.known.Publication}
+	if out, err := h.svc.Refresh(context.Background(), RefreshCommand{Attached: true}); out != nil || !errors.Is(err, errUnavailable) || owner.calls != 1 {
+		t.Fatal("attached slot not consulted", out, err, owner.calls)
+	}
+	h.svc.renewal, h.ownerReads = nil, 0
+	if _, err := h.svc.Refresh(context.Background(), RefreshCommand{Attached: true}); err != nil || owner.calls != 1 || h.svc.known.RefreshCount != 1 {
+		t.Fatal("owner publication not refreshed", err, owner.calls, h.svc.known.RefreshCount)
 	}
 }
 
@@ -502,10 +517,10 @@ func TestRefreshJoinsItsWatchers(t *testing.T) {
 func TestWithRenewalCurrentHoldsTheRootGatesForTheOwner(t *testing.T) {
 	h := renewable(t)
 	fence, state := false, false
-	if _, err := h.svc.WithRenewalCurrent(context.Background(), WithRenewalCurrentQuery{Inspect: func() error {
+	if err := FixtureOf(h.svc).WithRenewalCurrent(context.Background(), nil, func() error {
 		fence, state = mutexHeld(&h.fence), mutexHeld(&h.state)
 		return nil
-	}}); err != nil || !fence || !state {
+	}); err != nil || !fence || !state {
 		t.Fatal(err, fence, state)
 	}
 	if mutexHeld(&h.fence) || mutexHeld(&h.state) {

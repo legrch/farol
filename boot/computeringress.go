@@ -211,7 +211,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.C
 		return nil, workspacect.StoreUnavailable()
 	}
 	s.mu.Lock()
-	known := s.held(publication.HeldQuery{State: true}).Known
+	known := s.held(publication.HeldQuery{State: true, Known: true}).Known
 	duplicate := s.tasks[in.TaskId] || s.turns[in.TurnId]
 	s.mu.Unlock()
 	if known == nil || connectordesktop.PublicationToWire(known.Publication) != in.Publication || duplicate {

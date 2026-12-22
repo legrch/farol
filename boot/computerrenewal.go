@@ -79,18 +79,12 @@ func (s *ComputerIngress) publicationClock() port.Clock {
 // refreshCurrentApproval refreshes the attached renewal, or the owner's own
 // publication when none is attached.
 func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
-	return s.refreshApproval(ctx, s.snapshot().Renewal)
+	_, err := s.root.Refresh(ctx, publication.RefreshCommand{Attached: true})
+	return err
 }
 
 // refreshApproval is one renewal attempt for scope (see publication.Refresh).
 func (s *ComputerIngress) refreshApproval(ctx context.Context, scope *publication.Renewal) error {
 	_, err := s.root.Refresh(ctx, publication.RefreshCommand{Renewal: scope})
-	return err
-}
-
-// withRenewalCurrent runs inspect while scope is current (see
-// publication.WithRenewalCurrent).
-func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
-	_, err := s.root.WithRenewalCurrent(ctx, publication.WithRenewalCurrentQuery{Renewal: scope, Inspect: inspect})
 	return err
 }

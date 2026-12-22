@@ -66,3 +66,9 @@ func (f Fixture) SetKnown(known *Known) { f.s.known = known }
 
 // Renewal is the attached renewal.
 func (f Fixture) Renewal() *Renewal { return f.s.renewal }
+
+// WithRenewalCurrent runs inspect while renewal, or the owner's own
+// publication for nil, is current, as Refresh checks it.
+func (f Fixture) WithRenewalCurrent(ctx context.Context, renewal *Renewal, inspect func() error) error {
+	return f.s.withRenewalCurrent(ctx, renewal, inspect)
+}

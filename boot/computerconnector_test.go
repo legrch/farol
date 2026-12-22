@@ -1765,7 +1765,7 @@ func connectorOpenWaitsInRefresh() bool {
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
 		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
-			strings.Contains(g, "(*ComputerIngress).refreshApproval(") && strings.Contains(g, "(*computerConnector).Open(") {
+			strings.Contains(g, "(*ComputerIngress).refreshCurrentApproval(") && strings.Contains(g, "(*computerConnector).Open(") {
 			return true
 		}
 	}
