@@ -19,8 +19,9 @@ documentation checks, delivery-parity checks, and `scan:secrets`, in parallel
 with the heavy jobs.
 The heavy work runs as three parallel jobs, so a pull request waits for the
 slowest one rather than their sum. Together they run every command that the
-previous single `portable` and `native` jobs ran; only the Linux core gate
-moved to its own job.
+previous single `portable` and `native` jobs ran, with two differences: the
+Linux core gate moved to its own job, and the Mac tests only the Go packages
+that differ by platform ([Go on the Mac](#go-on-the-mac)).
 Each may be skipped only when the changed paths match the strict docs-only
 allowlist.
 
@@ -37,11 +38,49 @@ allowlist.
 - `native` runs on `macos-26`. It selects the complement of the
   `cloudDeferredFiles` and `cloudMixedFiles` inventories with the
   native-selection runner in `tooling/ci-native.mjs` and runs that selection,
-  then `task test:core` and `task test:witness-inputs` in the same step, then the
-  two hidden Electron lanes below. Mixed files run in full on macOS, so
+  then `task test:core:native` and `task test:witness-inputs` in the same step,
+  then the two hidden Electron lanes below. Mixed files run in full on macOS, so
   a small portable overlap avoids brittle inverse test-name filters. This
   preserves native coverage for the files excluded or partially selected by the
   Cloud profile.
+
+### Go on the Mac
+
+Go packages that do not differ by platform are tested on Linux only, in
+`portable_core`. `task test:core:native` (`tooling/check-core-native.mjs`) lists
+both Go modules with `go list` for Darwin and for Linux, with `-race` and cgo as
+the hosted runners build them, and selects a package when any of these holds:
+
+- its product files differ between the two platforms, or its test files do,
+  external tests included;
+- it or its tests directly import a repository package whose product files
+  differ (direct only: an importer of an importer is not selected);
+- one of its files names `GOOS`, however `runtime` is imported;
+- it or its tests import `syscall` or `golang.org/x/sys/unix`, whose behaviour
+  follows the kernel and filesystem even where both platforms compile one file;
+- it is `boot/container`, the composition root.
+
+It then runs `go test -p=2 -race` on the selection, `go vet ./...` on both whole
+modules, and `tests/contract/desktop-wire.test.ts`, which drives the core built
+for the host. A planner error, an empty listing, a module without a selected
+package, a directory with Go files that neither platform lists and an unlisted
+nested module all fail the job. The job log prints every selected package with
+its reason and the number left to Linux; `task test:core:native -- --plan` prints
+the same without testing.
+
+The Mac no longer runs, per pull request, the race tests of the unselected
+packages, or these steps of `task test:core`, which read source only and give the
+same result on Linux: the generated wire check, the Go and TypeScript import
+checks and their two tests, and the two strict TypeScript compilations.
+
+No static rule can tell that portable code, for example one using only `os`,
+behaves differently on APFS. The full Mac core is therefore `task ci`, which
+contains the whole `task test:core`: the unstable build runs it daily when `main`
+has changed (see below), and every tag or prepare run of the release workflow
+runs it. A failure of an earlier `task ci` step stops it before the core gate.
+The delivery policy pins the step that starts `task ci` in both workflows and
+expands `ci` as Task runs it on macOS down to the `check-core.mjs` command, so a
+platform limit, a condition or an ignored failure on the way is refused.
 
 One macOS runner is used per pull request. The Darwin core gate stays in
 `native` because it reuses the Go build cache that the native selection warms
@@ -59,7 +98,8 @@ failure.
 
 Parity is machine-checked: `tests/tooling/delivery-policy.test.mjs` expands each
 job's commands through `Taskfile.yml` and requires the same commands on the same
-platform as the reviewed list of the single-job graph, and the delivery policy
+platform as the reviewed list of the single-job graph (with `task test:core:native`
+in place of `task test:core` on the Mac), and the delivery policy
 pins the job graph, runners, `needs`, guards and the `required` script, and
 compares every job of `pr.yml` with its reviewed definition in
 `tooling/reviewed-ci-steps.mjs` (steps, names, order, run text, timeouts). It also
@@ -96,8 +136,8 @@ binary, the system clipboard, or are not green on `main` today
 (`chatgpt-public-source` and `shell-rail`). The unstable build runs only
 the readiness lane of these, through `task ci`.
 
-The core gate runs every Go package with race detection and at most two test
-binaries at once (`go test -p=2 -race ./...`), for both root and transitional
+The core gate (`task test:core`) runs every Go package with race detection and at
+most two test binaries at once (`go test -p=2 -race ./...`), for both root and transitional
 nested modules. This bounds filesystem and process contention independently of
 the host CPU count. It changes no test selection, operation timeout, race check
 or unavailable/unknown result predicate. A passing isolated test is diagnostic
@@ -110,6 +150,28 @@ accepts skipped heavy jobs only when path classification has established that
 the change is docs-only, and then all three must be exactly `skipped`. A successful portable source
 check is source evidence; it does not establish native qualification, package
 acceptance, installation, or live behavior.
+
+## On-demand Linux run
+
+`.github/workflows/linux.yml` runs the Linux checks for any pushed branch, so
+full suites do not have to run on a developer Mac. It starts only by
+`workflow_dispatch`:
+
+```
+gh workflow run linux.yml --ref <branch> -f scope=all
+```
+
+`scope` is one of `all`, `checks`, `portable` and `core`. The jobs
+`linux-dev checks`, `linux-dev portable` and `linux-dev core` run the same steps
+as `checks`, `portable` and `portable_core` above, in parallel; the delivery
+policy fails if they differ. A new run on the same ref cancels the previous one,
+whatever its scope. GitHub offers the workflow once the file is on `main`, and
+runs the copy on the selected ref.
+
+This is development feedback, **not acceptance**. It has no `required` job, its
+job names differ from every pull request check, and a green run does not replace
+any check of the pull request, which tests the candidate again. It reads the
+repository only and uses no secrets.
 
 ## Tagged release flow
 
