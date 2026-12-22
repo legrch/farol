@@ -175,7 +175,7 @@ const words = new Set(
   bootstrap current start binding health retention snapshot submission verifier
   apply polling selection resolve source create terminal continue empty held
   inspection message deliver live mutate request admit close compare drain
-  durable qualification verification authorize deadline disk installation restore
+  durable qualification verification authorize deadline decimal disk installation restore
   retired store transition availability binary buffer cache completed confinement
   consent cursor download edit effect estimate frame invocation launch lifetime
   mapping memory milestone parser plist proxy queue quit reader select usage
@@ -193,7 +193,7 @@ const words = new Set(
   interop later lookup merge observer offer open packaged parse portable preparer
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
-  trace transport validator vault window wire decimal`
+  trace transport validator vault window wire`
     .trim()
     .split(/\s+/u),
 );
