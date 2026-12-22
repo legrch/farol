@@ -10,7 +10,7 @@ import (
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
-	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+	"github.com/legrch/farol/modules/chat/app/services/approval"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 )
 
@@ -136,9 +136,9 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 			account, owner, clock := chatAccountAuthorizationApproval(t, scope)
 			switch variant {
 			case "unminted-grant":
-				account.Grant = &accountapproval.Grant{}
+				account.Grant = &approval.Grant{}
 			case "copied-grant":
-				copied := *account.Grant.(*accountapproval.Grant)
+				copied := *account.Grant.(*approval.Grant)
 				account.Grant = &copied
 			case "selected-approval-id":
 				account.ApprovalID = "unapproved"
@@ -167,11 +167,11 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 				case "changed-source":
 					f.physical.account.Source = "unknown"
 				case "revoked":
-					if _, err := owner.Revoke(context.Background(), accountapproval.RevokeCommand{ExpectedRevision: 1}); err != nil {
+					if _, err := owner.Revoke(context.Background(), approval.RevokeCommand{ExpectedRevision: 1}); err != nil {
 						t.Fatal("revoke private approval", err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: "replacement-approval", ExpectedRevision: 1, Observation: chatAccountAuthorizationObservation()}); err != nil {
+					if _, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "replacement-approval", ExpectedRevision: 1, Observation: chatAccountAuthorizationObservation()}); err != nil {
 						t.Fatal("replace private approval with same principal", err)
 					}
 				case "expired":
@@ -252,7 +252,7 @@ func TestChatAccountAuthorizationRejectsCrossedStableLineage(t *testing.T) {
 			if err := h.Send(context.Background(), 10000); err != nil {
 				t.Fatal("known crossed-lineage settlement", err)
 			}
-			if calls != 1 || !errors.Is(refused, accountapproval.Unavailable) {
+			if calls != 1 || !errors.Is(refused, approval.Unavailable) {
 				t.Fatal("crossed live Chat callback did not refuse", calls, refused)
 			}
 			assertRefusedSend(t, f, h, input.Binding, 0)
@@ -316,11 +316,11 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				case "changed-principal":
 					f.physical.account.PrincipalKey = strings.Repeat("d", 64)
 				case "revoked":
-					if _, err := owner.Revoke(ctx, accountapproval.RevokeCommand{ExpectedRevision: 1}); err != nil {
+					if _, err := owner.Revoke(ctx, approval.RevokeCommand{ExpectedRevision: 1}); err != nil {
 						t.Fatal(err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(ctx, accountapproval.ApproveCommand{ApprovalID: "replacement-approval", ExpectedRevision: 1, Observation: chatAccountAuthorizationObservation()}); err != nil {
+					if _, err := owner.Approve(ctx, approval.ApproveCommand{ApprovalID: "replacement-approval", ExpectedRevision: 1, Observation: chatAccountAuthorizationObservation()}); err != nil {
 						t.Fatal(err)
 					}
 				case "expired":
@@ -464,11 +464,11 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	var log, authorized []string
 	f := newChatFixtureGate(t, ctx, &orderedGate{name: "chat", log: &log})
 	input := chatAccountAuthorizationInput()
-	owner, err := accountapproval.New(chatAccountAuthorizationScope(input.Binding), &orderedGate{name: "account", log: &log}, &accountClock{now: 1})
+	owner, err := approval.New(chatAccountAuthorizationScope(input.Binding), &orderedGate{name: "account", log: &log}, &accountClock{now: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(ctx, accountapproval.ApproveCommand{ApprovalID: "ordered-approval", ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
+	grant, err := owner.Approve(ctx, approval.ApproveCommand{ApprovalID: "ordered-approval", ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
 	if err != nil {
 		t.Fatal(err)
 	}

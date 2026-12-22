@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
 )
 
 func TestInspectPreparedRefusesBeforeTheDeadline(t *testing.T) {
 	reads := 0
-	d := Dependencies{BuildID: build, Now: func() time.Time { reads++; return time.Now() }, InspectPrepared: func(context.Context, emptyrecovery.InspectPreparedCommand) (*emptyrecovery.InspectPreparedResult, error) {
+	d := Dependencies{BuildID: build, Now: func() time.Time { reads++; return time.Now() }, InspectPrepared: func(context.Context, recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error) {
 		t.Fatal("refused input reached the service")
 		return nil, nil
 	}}
@@ -56,7 +56,7 @@ func TestInspectPreparedWritesOnlyAfterEveryClaimClosed(t *testing.T) {
 	now := time.Now()
 	observed := port.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: build, ProfileID: "p1"}
 	var out bytes.Buffer
-	d := Dependencies{BuildID: build, Now: func() time.Time { return now }, InspectPrepared: func(ctx context.Context, cmd emptyrecovery.InspectPreparedCommand) (*emptyrecovery.InspectPreparedResult, error) {
+	d := Dependencies{BuildID: build, Now: func() time.Time { return now }, InspectPrepared: func(ctx context.Context, cmd recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error) {
 		if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(now.Add(Timeout)) {
 			t.Fatalf("deadline %v, %v", deadline, ok)
 		}
@@ -66,7 +66,7 @@ func TestInspectPreparedWritesOnlyAfterEveryClaimClosed(t *testing.T) {
 		if err := cmd.Visit(observed); err != nil || out.Len() != 0 {
 			t.Fatal("written inside the claims", err)
 		}
-		return &emptyrecovery.InspectPreparedResult{}, nil
+		return &recovery.InspectPreparedResult{}, nil
 	}}
 	var diagnostics bytes.Buffer
 	if code := RunInspectPrepared(d, flags(devRoot), strings.NewReader(`{"OriginalSteps":3}`), &out, &diagnostics); code != 0 || diagnostics.Len() != 0 {
@@ -79,26 +79,26 @@ func TestInspectPreparedWritesOnlyAfterEveryClaimClosed(t *testing.T) {
 
 func TestInspectPreparedMapsRefusalsAndDeliveryFailures(t *testing.T) {
 	observed := port.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1"}
-	visit := func(_ context.Context, cmd emptyrecovery.InspectPreparedCommand) (*emptyrecovery.InspectPreparedResult, error) {
-		return &emptyrecovery.InspectPreparedResult{}, cmd.Visit(observed)
+	visit := func(_ context.Context, cmd recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error) {
+		return &recovery.InspectPreparedResult{}, cmd.Visit(observed)
 	}
 	for name, c := range map[string]struct {
 		inspect     InspectPrepared
 		out         io.Writer
 		diagnostics string
 	}{
-		"refused": {func(context.Context, emptyrecovery.InspectPreparedCommand) (*emptyrecovery.InspectPreparedResult, error) {
+		"refused": {func(context.Context, recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error) {
 			return nil, errors.New("refused")
 		}, &bytes.Buffer{}, "PREPARED_EMPTY_INSPECTION_REFUSED\n"},
-		"never visited": {func(context.Context, emptyrecovery.InspectPreparedCommand) (*emptyrecovery.InspectPreparedResult, error) {
-			return &emptyrecovery.InspectPreparedResult{}, nil
+		"never visited": {func(context.Context, recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error) {
+			return &recovery.InspectPreparedResult{}, nil
 		}, &bytes.Buffer{}, "PREPARED_EMPTY_INSPECTION_REFUSED\n"},
 		"short write":  {visit, shortWriter{4}, ""},
 		"failed write": {visit, failingWriter{}, ""},
-		"oversized": {func(_ context.Context, cmd emptyrecovery.InspectPreparedCommand) (*emptyrecovery.InspectPreparedResult, error) {
+		"oversized": {func(_ context.Context, cmd recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error) {
 			large := observed
 			large.ProfileID = strings.Repeat("x", 8192)
-			return &emptyrecovery.InspectPreparedResult{}, cmd.Visit(large)
+			return &recovery.InspectPreparedResult{}, cmd.Visit(large)
 		}, &bytes.Buffer{}, ""},
 	} {
 		var diagnostics bytes.Buffer

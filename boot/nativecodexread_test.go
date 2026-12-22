@@ -24,7 +24,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/task/app/port"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
@@ -676,7 +676,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := results.NewMemory(ctx, scope, results.TextLimits())
+	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

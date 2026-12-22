@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	selection "github.com/legrch/farol/modules/chat/domain/modelselection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/catalogue"
 	taskport "github.com/legrch/farol/modules/task/app/port"
 	taskservice "github.com/legrch/farol/modules/task/app/services/task"

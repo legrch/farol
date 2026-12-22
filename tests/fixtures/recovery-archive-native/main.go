@@ -16,7 +16,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/turn"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	"golang.org/x/sys/unix"
 )
 
@@ -64,10 +64,10 @@ func main() {
 	}
 	chat := filepath.Join(userData, "farol-state", "go-core", "chat")
 	must(unix.Lstat(chat, &physical))
-	root := results.Root{Path: chat, ProfileID: profileID, Identity: port.JournalRoot{Device: uint64(physical.Dev), Inode: uint64(physical.Ino), OwnerUID: physical.Uid}}
+	root := result.Root{Path: chat, ProfileID: profileID, Identity: port.JournalRoot{Device: uint64(physical.Dev), Inode: uint64(physical.Ino), OwnerUID: physical.Uid}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	owner, err := results.NewNative(ctx, ctx, root, port.JournalScope{ProfileID: profileID, BackendGeneration: generation}, results.TextLimits(), "open")
+	owner, err := result.NewNative(ctx, ctx, root, port.JournalScope{ProfileID: profileID, BackendGeneration: generation}, result.TextLimits(), "open")
 	must(err)
 	// Never remove/repair a prior unknown fence or retry a failed publication.
 	records := make([]stored, 0, 33)
@@ -80,7 +80,7 @@ func main() {
 	}
 	must(owner.Fence(ctx))
 	must(owner.Close())
-	archive := results.NewArchive(root)
+	archive := result.NewArchive(root)
 	seen := 0
 	for after := ""; ; {
 		page, err := archive.ListStoredReplies(ctx, port.ArchiveListSelection{ProfileID: profileID, OwnerID: "owner-desktop", After: after})

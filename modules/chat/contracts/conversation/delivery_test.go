@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/chat/infra/responses"
+	"github.com/legrch/farol/modules/chat/infra/sse"
 )
 
 // CPU-only published facade. Encoding these bytes is not an executable transport
@@ -43,7 +43,7 @@ func TestDeliveryContractExactOriginalGroupAndDeepCopies(t *testing.T) {
 	}
 	var encoded bytes.Buffer
 	for _, frame := range group.Frames {
-		wire, err := responses.Encode(frame)
+		wire, err := sse.Encode(frame)
 		if err != nil {
 			t.Fatal(err)
 		}

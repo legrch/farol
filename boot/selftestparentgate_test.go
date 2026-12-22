@@ -22,7 +22,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
@@ -586,12 +586,12 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 			t.Fatal(err)
 		}
 		st := info.Sys().(*syscall.Stat_t)
-		retained, err := results.NewNative(context.Background(), context.Background(), results.Root{Path: root, ProfileID: "profile", Identity: chatport.JournalRoot{Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}}, scope, results.TextLimits(), "create")
+		retained, err := result.NewNative(context.Background(), context.Background(), result.Root{Path: root, ProfileID: "profile", Identity: chatport.JournalRoot{Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}}, scope, result.TextLimits(), "create")
 		if err != nil {
 			t.Fatal(err)
 		}
 		admissions := &closeProbeGate{}
-		memory, err := results.NewMemory(context.Background(), scope, results.TextLimits())
+		memory, err := result.NewMemory(context.Background(), scope, result.TextLimits())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -606,7 +606,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		f.rt.results = retained
 		admissions.entered = func() {
 			state := "open"
-			if _, err := retained.Read(context.Background(), chatport.ResultRead{}); errors.Is(err, results.Unavailable) {
+			if _, err := retained.Read(context.Background(), chatport.ResultRead{}); errors.Is(err, result.Unavailable) {
 				state = "closed"
 			}
 			f.log.add("chat freeze, results " + state)
@@ -625,7 +625,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		if got := f.log.read(); !strings.HasSuffix(got, ",chat freeze, results open") || strings.Count(got, "chat freeze") != 1 {
 			t.Fatal("chat freeze order", got)
 		}
-		if _, err := retained.Read(context.Background(), chatport.ResultRead{}); !errors.Is(err, results.Unavailable) {
+		if _, err := retained.Read(context.Background(), chatport.ResultRead{}); !errors.Is(err, result.Unavailable) {
 			t.Fatal("results left open", err)
 		}
 	})
@@ -666,7 +666,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	memory, err := results.NewMemory(context.Background(), scope, results.TextLimits())
+	memory, err := result.NewMemory(context.Background(), scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,8 +15,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/pkg/ipc"
@@ -64,14 +64,14 @@ func runPreparedEmptyInspection(args []string, in io.Reader, out, diagnostics io
 }
 
 func inspectEmptyRecovery(ctx context.Context, in emptyRecoveryInspectionInput, visit func(emptyRecoveryInspection) error) error {
-	_, err := chatRecovery().Inspect(ctx, emptyrecovery.InspectCommand{Input: in, Visit: visit})
+	_, err := chatRecovery().Inspect(ctx, recovery.InspectCommand{Input: in, Visit: visit})
 	return err
 }
 
 // The host callback acknowledges the publication it was given; a nil callback
 // stays nil.
 func prepareEmptyRecovery(ctx context.Context, in emptyRecoveryInspectionInput, hostACK func(chatport.HandoffPublication) error) (wire.CoreRetirementAcknowledged, error) {
-	cmd := emptyrecovery.PrepareCommand{Input: in}
+	cmd := recovery.PrepareCommand{Input: in}
 	if hostACK != nil {
 		cmd.Host = func(p chatport.HandoffPublication) (chatport.HandoffPublication, error) { return p, hostACK(p) }
 	}
@@ -285,11 +285,11 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 				ctx = context.Background()
 			}
 			err := inspectEmptyRecovery(ctx, row.in, func(emptyRecoveryInspection) error { t.Fatal("refused selection reached the visitor"); return nil })
-			if err != emptyrecovery.Refused {
-				t.Fatalf("inspection = %v, want exactly %v", err, emptyrecovery.Refused)
+			if err != recovery.Refused {
+				t.Fatalf("inspection = %v, want exactly %v", err, recovery.Refused)
 			}
 			ack, err := prepareEmptyRecovery(ctx, row.in, func(chatport.HandoffPublication) error { t.Fatal("refused selection reached the host"); return nil })
-			if !errors.Is(err, emptyrecovery.Refused) || errors.Is(err, handoff.Unknown) || ack != (wire.CoreRetirementAcknowledged{}) {
+			if !errors.Is(err, recovery.Refused) || errors.Is(err, handoff.Unknown) || ack != (wire.CoreRetirementAcknowledged{}) {
 				t.Fatalf("preparation = %v, %v; want emptyrecovery.Refused without UNKNOWN", ack, err)
 			}
 		})
@@ -311,16 +311,16 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 		t.Run("admitted-"+row.name, func(t *testing.T) {
 			err := inspectEmptyRecovery(context.Background(), row.in, func(emptyRecoveryInspection) error { t.Fatal("absent root reached the visitor"); return nil })
 			var failure *profile.Failure
-			if err == nil || errors.Is(err, emptyrecovery.Refused) || !errors.As(err, &failure) {
+			if err == nil || errors.Is(err, recovery.Refused) || !errors.As(err, &failure) {
 				t.Fatalf("inspection = %v, want the profile qualification refusal", err)
 			}
 			_, err = prepareEmptyRecovery(context.Background(), row.in, func(chatport.HandoffPublication) error { t.Fatal("absent root reached the host"); return nil })
-			if err == nil || errors.Is(err, emptyrecovery.Refused) || errors.Is(err, handoff.Unknown) || !errors.As(err, &failure) {
+			if err == nil || errors.Is(err, recovery.Refused) || errors.Is(err, handoff.Unknown) || !errors.As(err, &failure) {
 				t.Fatalf("preparation = %v, want the profile qualification refusal without UNKNOWN", err)
 			}
 		})
 	}
-	if err := inspectEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != emptyrecovery.Refused {
+	if err := inspectEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != recovery.Refused {
 		t.Fatalf("nil visitor = %v", err)
 	}
 	if _, err := prepareEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != handoff.Invalid {

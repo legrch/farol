@@ -3,8 +3,8 @@ package catalogue
 import (
 	"context"
 	"github.com/legrch/farol/modules/chat/app/port"
-	browserpolicy "github.com/legrch/farol/modules/chat/app/services/modelselection"
-	selection "github.com/legrch/farol/modules/chat/domain/modelselection"
+	browserpolicy "github.com/legrch/farol/modules/chat/app/services/selection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 // BrowserPrepared preserves the existing application's alias/control mapping.

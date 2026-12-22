@@ -20,7 +20,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -380,7 +380,7 @@ func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := results.NewMemory(context.Background(), scope, results.TextLimits())
+	retained, err := result.NewMemory(context.Background(), scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
