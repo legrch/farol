@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BridgeError, type Client, RequestNotSentError } from "./client.ts";
 import { TaskRegistryBridge, type RegistryAnswer } from "./registry.ts";
 import type { Json, Outcome, TaskRegistryTask } from "./wire.ts";
@@ -267,12 +267,6 @@ const endings: readonly Readonly<{
     code: "capability_unsupported",
   },
   {
-    name: "the pipe is full",
-    reply: new RequestNotSentError(),
-    status: "unavailable",
-    code: "backpressure",
-  },
-  {
     name: "the deadline passed before the write",
     reply: new RequestNotSentError("request_deadline_expired"),
     status: "unavailable",
@@ -384,6 +378,51 @@ describe("task registry bridge", () => {
         });
       },
     );
+  });
+
+  // While the pipe to the core is full nothing is written, so the same request
+  // is asked for again until it is.
+  const full = () => new RequestNotSentError();
+  const settle = (o: Opened) => o.bridge.settle(o.a, 1, "completed");
+  const settled = change(11, wire("a", { lifecycle: "completed" }));
+
+  it("asks again until a full pipe takes the request", async () => {
+    const o = await opened();
+    o.fake.on("settle", full(), full(), settled);
+    await expect(settle(o)).resolves.toMatchObject({ status: "done" });
+    expect(o.fake.methods()).toEqual(["settle", "settle", "settle"]);
+    const [first, ...rest] = o.fake.calls;
+    for (const again of rest) expect(again).toEqual(first);
+  });
+
+  it("answers at once when the client closes while the pipe is full", async () => {
+    const o = await opened();
+    o.fake.on(
+      "settle",
+      full(),
+      new BridgeError("unavailable", "backend_unavailable"),
+    );
+    await expect(settle(o)).resolves.toEqual({
+      status: "unavailable",
+      code: "backend_unavailable",
+    });
+    expect(o.fake.calls).toHaveLength(2);
+  });
+
+  it("gives a pipe that stays full two seconds", async () => {
+    const o = await opened();
+    o.fake.on("settle", ...Array.from({ length: 1_000 }, full));
+    vi.useFakeTimers();
+    try {
+      let answer: unknown;
+      void settle(o).then((value) => (answer = value));
+      await vi.advanceTimersByTimeAsync(1_900);
+      expect(answer).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(answer).toEqual({ status: "unavailable", code: "backpressure" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sends nothing without a verified backend", async () => {
