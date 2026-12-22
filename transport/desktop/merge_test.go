@@ -164,3 +164,18 @@ func TestGuardKeepsAMissingHandlerMissing(t *testing.T) {
 		t.Fatal("server accepted a guarded method with no handler")
 	}
 }
+
+func TestGuardWhenLeavesADisabledSetUnguarded(t *testing.T) {
+	input := map[string]Method{"core.one": method("own")}
+	asked := 0
+	admitted := func() bool { asked++; return false }
+	unavailable := func() *Outcome { return &Outcome{Status: "unknown", Code: "LOST"} }
+	open := GuardWhen(false, input, admitted, unavailable)
+	if out, err := call(t, open["core.one"]); err != nil || out.Code != "own" || asked != 0 {
+		t.Fatal("disabled guard refused or asked", out, err, asked)
+	}
+	guarded := GuardWhen(true, input, admitted, unavailable)
+	if out, err := call(t, guarded["core.one"]); err != nil || out.Code != "LOST" || asked != 1 {
+		t.Fatal("enabled guard admitted", out, err, asked)
+	}
+}

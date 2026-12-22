@@ -141,7 +141,7 @@ func (p *retainedNativePeer) run(action func(uint64) error, kinds ...string) {
 
 func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *NativeRuntime) []port.ResultRead {
 	t.Helper()
-	prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-" + runtime.retirement.binding.BackendGeneration})
+	prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-" + runtime.conversations.Peer().BackendGeneration})
 	if prepared.Status != "ok" {
 		t.Fatalf("retirement prepare: %+v", prepared)
 	}
@@ -152,7 +152,7 @@ func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *NativeRunt
 		t.Fatal("retirement left historical read authority active")
 	}
 	p := decodeChat[wire.CoreRetirementPrepared](t, prepared.Data)
-	head, err := runtime.retirement.repo.Load(context.Background())
+	head, err := runtime.handoffRepo.Load(context.Background())
 	if err != nil || head == nil || head.Record == nil {
 		t.Fatal("missing original retirement", err)
 	}
@@ -165,7 +165,7 @@ func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *NativeRunt
 		t.Fatalf("retirement ACK: %+v", ack)
 	}
 	a := decodeChat[wire.CoreRetirementAcknowledged](t, ack.Data)
-	binding := runtime.retirement.binding
+	binding := head.Record.Publication.Binding
 	if err := runtime.Close(); err != nil {
 		t.Fatal(err)
 	}

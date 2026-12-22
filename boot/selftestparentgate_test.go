@@ -2,11 +2,31 @@ package boot
 
 import (
 	"context"
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	chatport "github.com/legrch/farol/modules/chat/app/port"
+	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	"github.com/legrch/farol/modules/chat/infra/browser"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/modules/chat/infra/intent"
+	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
+	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/modules/chat/infra/results"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/domain/task"
+	"github.com/legrch/farol/transport/desktop"
 
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
@@ -501,4 +521,251 @@ func finishParent(v *selftestsvc.Service, uncertain bool) {
 func finishMarker(v *selftestsvc.Service, ctx context.Context, publish func()) bool {
 	out, _ := v.FinishMarker(ctx, selftestsvc.FinishMarkerCommand{Publish: publish})
 	return out.Published
+}
+
+// closeProbeGate is a Gate that reports each entry, so a test can read what
+// runtime Close has already done when it reaches that owner.
+type closeProbeGate struct {
+	mu      sync.Mutex
+	entered func()
+}
+
+func (g *closeProbeGate) Lock() {
+	g.mu.Lock()
+	if g.entered != nil {
+		g.entered()
+	}
+}
+func (g *closeProbeGate) Unlock() { g.mu.Unlock() }
+
+// Historical read authority is revoked first, the lifetime is cancelled next
+// and only then is stage admission closed.
+func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testing.T) {
+	rt := &NativeRuntime{lifetime: desktop.NewLifetime(context.Background())}
+	lifetime := rt.lifetime.Context()
+	var seen []string
+	note := func(step string) {
+		state := " live"
+		if lifetime.Err() != nil {
+			state = " cancelled"
+		}
+		seen = append(seen, step+state)
+	}
+	history := &closeProbeGate{}
+	authority, err := chathistory.New(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}, history, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	history.entered = func() { note("history") }
+	ledger := withLedger(&SettingsMutationIngress{}, nil)
+	underLedgerGate(ledger, func() {
+		ledger.staging().SetRun(selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { note("stage admission") }))
+	})
+	rt.historyAuthority, rt.mutations = authority, ledger
+	if err := rt.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(seen, ","); got != "history live,stage admission cancelled" {
+		t.Fatal("close order", got)
+	}
+}
+
+// Chat admissions freeze only after the original parent's collectors are
+// joined, and while the durable result store is still open.
+func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newCloseFixture(t)
+		scope := chatport.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(root, 0700); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := info.Sys().(*syscall.Stat_t)
+		retained, err := results.NewNative(context.Background(), context.Background(), results.Root{Path: root, ProfileID: "profile", Identity: chatport.JournalRoot{Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}}, scope, results.TextLimits(), "create")
+		if err != nil {
+			t.Fatal(err)
+		}
+		admissions := &closeProbeGate{}
+		memory, err := results.NewMemory(context.Background(), scope, results.TextLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.rt.chat, err = chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: admissions, Journal: &chatComputerJournal{}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.rt.results = retained
+		admissions.entered = func() {
+			state := "open"
+			if _, err := retained.Read(context.Background(), chatport.ResultRead{}); errors.Is(err, results.Unavailable) {
+				state = "closed"
+			}
+			f.log.add("chat freeze, results " + state)
+		}
+		finishParent(f.rt.mutations.selftest, false)
+		close(f.ownerActive)
+		close(f.stageDone)
+		f.start()
+		synctest.Wait()
+		close(f.shutdownRelease)
+		synctest.Wait()
+		if got := f.log.read(); strings.Contains(got, "chat freeze") {
+			t.Fatal("chat froze before the collectors were joined", got)
+		}
+		f.finish(t)
+		if got := f.log.read(); !strings.HasSuffix(got, ",chat freeze, results open") || strings.Count(got, "chat freeze") != 1 {
+			t.Fatal("chat freeze order", got)
+		}
+		if _, err := retained.Read(context.Background(), chatport.ResultRead{}); !errors.Is(err, results.Unavailable) {
+			t.Fatal("results left open", err)
+		}
+	})
+}
+
+type closeFailingCustody struct{ closeLogCustody }
+
+func (closeFailingCustody) Close() error { return errors.New("custody close unconfirmed") }
+
+// A failed step never stops a later one: every owner of this fixture is still
+// released, and their failures are joined in the order of the steps. The result
+// store, the access store, the fresh session and the profile are not in it.
+func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) {
+	connector, _, _, _, _ := connectorMutationFixture(t)
+	connectorEndpointOf(t, connector).fail = true
+	ledger := connector.mutations
+	underLedgerGate(ledger, func() {
+		held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() {})
+		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeFailingCustody{} })
+		ledger.staging().SetRun(held)
+	})
+	connector.root.guard.mu.Lock()
+	connector.root.rootState().SetRevision(math.MaxUint64)
+	connector.root.guard.mu.Unlock()
+
+	reader := newNativeCodexReadFixture(t)
+	reader.profiles.open = func() (*TaskProfile, error) {
+		return reader.source.publication.f.profile, task.ErrUnknown
+	}
+	out, err := reader.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+
+	// A lost journal retirement leaves the Chat lifecycle unsettled.
+	chat := newNativeCodexReadFixture(t)
+	journal, _ := nativeReadEmptyRetirement(t, chat)
+	scope := chatport.JournalScope{ProfileID: chat.source.publication.ingress.peer.ProfileId, BackendGeneration: chat.source.publication.ingress.peer.BackendGeneration}
+	physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	memory, err := results.NewMemory(context.Background(), scope, results.TextLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsettled, err := chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: refusingRetirementJournal{journal}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unsettled.Retire(context.Background()); err == nil {
+		t.Fatal("retirement settled")
+	}
+
+	rt := &NativeRuntime{mutations: ledger, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector, chat: unsettled,
+		journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}
+	closed := rt.Close()
+	want := strings.Join([]string{
+		"custody close unconfirmed",
+		"TASK_OUTCOME_UNKNOWN",
+		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)",
+		"unsettled endpoint",
+		"CHAT_LIFECYCLE_UNSETTLED",
+		"CHAT_JOURNAL_INVALID",
+		"COMPUTER_MUTATION_STORE_UNAVAILABLE",
+		"CHAT_HANDOFF_STORE_INVALID",
+	}, "\n")
+	if closed == nil || closed.Error() != want {
+		t.Fatalf("close failures:\n%v", closed)
+	}
+	if again := rt.Close(); again != closed {
+		t.Fatal("a second close ran again", again)
+	}
+}
+
+// A runtime that lacks a required owner offers no method at all.
+func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
+	chat := newChatComputerFixture(t)
+	computer, _, _, _ := chat.computer(t)
+	exchange, err := browserdesktop.New(context.Background(), chat.ingress.Peer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, rt := range map[string]*NativeRuntime{
+		"zero":            {},
+		"no ingress":      {conversations: chat.ingress, browser: exchange, chatComputer: &ChatComputerIngress{}},
+		"no browser":      {conversations: chat.ingress, ingress: computer, chatComputer: &ChatComputerIngress{}},
+		"no conversation": {ingress: computer, browser: exchange, chatComputer: &ChatComputerIngress{}},
+		"no relay":        {conversations: chat.ingress, ingress: computer, browser: exchange},
+	} {
+		if methods, err := rt.Methods(); methods != nil || err == nil || err.Error() != "native_runtime_unavailable" {
+			t.Fatal(name, len(methods), err)
+		}
+	}
+}
+
+// Close runs once. A concurrent caller waits for it and receives its error, and
+// the runtime refuses new work from before the first step.
+func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.T) {
+	chat := newChatComputerFixture(t)
+	computer, _, _, _ := chat.computer(t)
+	exchange, err := browserdesktop.New(context.Background(), chat.ingress.Peer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay, err := NewChatComputerIngress(chat.ingress, computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := make(chan struct{})
+	release := sync.OnceFunc(func() { close(active) })
+	defer release()
+	owner := stageinfra.Fixture{Active: active}.Owner()
+	rt := &NativeRuntime{conversations: chat.ingress, ingress: computer, browser: exchange, chatComputer: relay, stageOwner: owner, journal: &chatrepo.Repository{}}
+	if methods, err := rt.Methods(); err != nil || len(methods) == 0 {
+		t.Fatal("open runtime refused its methods", err)
+	}
+	first, second := make(chan error, 1), make(chan error, 1)
+	go func() { first <- rt.Close() }()
+	deadline := time.Now().Add(5 * time.Second)
+	for !stageinfra.FixtureClosing(owner) {
+		if time.Now().After(deadline) {
+			t.Fatal("close did not reach the stage owner")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if methods, err := rt.Methods(); methods != nil || err == nil || err.Error() != "native_runtime_unavailable" {
+		t.Fatal("closing runtime served its methods", err)
+	}
+	go func() { second <- rt.Close() }()
+	select {
+	case err := <-first:
+		t.Fatal("close passed the held stage", err)
+	case err := <-second:
+		t.Fatal("concurrent close did not wait", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	release()
+	a, b := <-first, <-second
+	if a == nil || a != b || rt.Close() != a {
+		t.Fatal("callers did not share the one close error", a, b)
+	}
 }

@@ -211,7 +211,7 @@ func newCodexRead(ctx context.Context, directory port.SelectedDirectory, profile
 // Only the explicitly selected, admitted connector registers the read method.
 // The ordinary host-pipe registry and real launcher do not activate this source.
 func (r *NativeRuntime) ReadSelectedCodex(ctx context.Context, request selectedthread.Request) (*selectedthread.Response, error) {
-	return delegation.Current(r, func(r *NativeRuntime) (bool, *selection.Service) { return r.closed.Load(), r.codexRead }).Read(ctx, request)
+	return delegation.Current(r, func(r *NativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead }).Read(ctx, request)
 }
 
 func (r *NativeRuntime) closeCodexRead() error {
