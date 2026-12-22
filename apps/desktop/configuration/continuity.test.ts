@@ -9,7 +9,7 @@ import {
   workspaceConsentDigest,
   type ContinuityWriteFence,
   type ContinuityWriteIntent,
-} from "../../../src/apps/desktop/workspace-continuity-writer";
+} from "./writer";
 import { continuityCommitAdmissible } from "./continuity";
 
 const uuid = "12345678-1234-4234-8234-123456789abc";

@@ -286,6 +286,8 @@ const PUBLICATION_REGISTRATION =
   /^\s*(?:slotcommand\.New\(|cli\.Defer\(slotcommand\.New, \w+\),\s*$)/m;
 // The installed-update request service: the Release input package of newer
 // candidates, the helperinput package of older ones.
+const DESKTOP_ENVIRONMENT = "apps/desktop/host/settings.ts";
+const LEGACY_DESKTOP_ENVIRONMENT = "src/apps/desktop/desktop-environment.ts";
 const INPUT_SERVICE = "modules/release/app/services/input/service.go";
 const LEGACY_INPUT_SERVICE =
   "modules/release/app/services/helperinput/service.go";
@@ -412,9 +414,12 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
   const desktop = (
     await readBounded(path.join(resources, "main.cjs"), 32 * 1024 * 1024)
   ).toString("utf8");
+  const environment = path.join(expected.root, DESKTOP_ENVIRONMENT);
   const seam = (
     await readBounded(
-      path.join(expected.root, "src/apps/desktop/desktop-environment.ts"),
+      (await present(environment))
+        ? environment
+        : path.join(expected.root, LEGACY_DESKTOP_ENVIRONMENT),
       128 * 1024,
     )
   ).toString("utf8");

@@ -1,9 +1,9 @@
 import { app, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
-import { containWindowOpenFailure } from "../../../src/apps/desktop/lifecycle-policy";
-import { PrimaryStartup } from "../../../src/apps/desktop/primary-startup";
-import { openStartupSplash } from "../../../src/apps/desktop/startup-splash";
+import { containWindowOpenFailure } from "../window/policy";
+import { PrimaryStartup } from "../host/single";
+import { openStartupSplash } from "../window/splash";
 import { refuseProfileNewerThanBuild } from "../bridge/storage";
 import { nameDesktopApplication } from "../host/environment";
 import { createStartupStage } from "../runtime/stage";

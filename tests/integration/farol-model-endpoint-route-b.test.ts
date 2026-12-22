@@ -16,11 +16,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt-context-summary";
+import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
 import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
-} from "../../src/apps/desktop/chatgpt-route";
+} from "../../src/apps/desktop/chatgpt/route";
 import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-caller-relay-client";
 import {
   startCodexCallerRelay,

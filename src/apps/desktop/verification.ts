@@ -13,7 +13,7 @@ import type {
   ApprovedProductWorkspace,
   ProductSettings,
 } from "../../pkg/product-settings/contract";
-import { identityBoundWorkspaces } from "./identity-bound-workspaces";
+import { identityBoundWorkspaces } from "../../../apps/desktop/host/workspaces";
 
 type VerificationWorkspace = ConstructorParameters<
   typeof RunReadonlyComputerAction

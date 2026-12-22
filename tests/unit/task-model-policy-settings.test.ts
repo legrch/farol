@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/policy";
 import { fixtureTaskModelPolicy, taskPolicy } from "../fixtures/task-policy";
 

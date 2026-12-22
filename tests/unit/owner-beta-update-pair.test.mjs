@@ -106,11 +106,13 @@ afterEach(async () => {
 const LIVE_HELPER = {
   boot: {
     file: "boot/releasehelperlive.go",
+    environment: "src/apps/desktop/desktop-environment.ts",
     source:
       'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; protocolapp.WaitingForExit',
   },
   updater: {
     file: "modules/release/app/services/updater/live.go",
+    environment: "apps/desktop/host/settings.ts",
     source:
       'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; updaterdomain.WaitingForExit',
   },
@@ -133,7 +135,8 @@ async function fixture(
   const appPath = path.join(root, "_output/package/Farol.app");
   const resources = path.join(appPath, "Contents/Resources/app");
   await fs.mkdir(resources, { recursive: true });
-  await fs.mkdir(path.join(root, "src/apps/desktop"), { recursive: true });
+  const environment = path.join(root, LIVE_HELPER[layout].environment);
+  await fs.mkdir(path.dirname(environment), { recursive: true });
   await fs.mkdir(path.join(root, "boot"));
   const build = createBuildIdentity({
     version:
@@ -193,7 +196,7 @@ async function fixture(
     "function assertNativeE2EAppData() {} // __farolE2EWindowLifetime farol.e2e-window-lifetime/1; inert, never executed\n",
   );
   await fs.writeFile(
-    path.join(root, "src/apps/desktop/desktop-environment.ts"),
+    environment,
     "function assertNativeE2EAppData() {} // inert source capability fixture\n",
   );
   await writeLiveHelper(root, layout);
@@ -416,7 +419,7 @@ describe("preflight has no native/allocation capability", () => {
       );
     if (kind === "seam")
       await fs.writeFile(
-        path.join(f.target.root, "src/apps/desktop/desktop-environment.ts"),
+        path.join(f.target.root, LIVE_HELPER.updater.environment),
         "old unsupported seam",
       );
     if (kind === "protocol")

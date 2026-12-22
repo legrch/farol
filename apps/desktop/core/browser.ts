@@ -1,18 +1,18 @@
 import { BridgeError } from "../bridge/client";
 import type { BrowserDriver } from "../bridge/browser";
 import type { Context } from "../bridge/wire";
-import type { createDesktopChatBrowser } from "../go-chat-host";
-import type { GoChatBrowserDependencies } from "../go-chat-browser";
+import type { createDesktopChatBrowser } from "../chat/host";
+import type { GoChatBrowserDependencies } from "../browser/chat";
 import {
   chatWorkerInitialUrl,
   type captureChatStartupProfile,
-} from "../go-chat-startup-profile";
-import type { DesktopBrowserConnection } from "../go-core-host";
+} from "../chat/startup";
+import type { DesktopBrowserConnection } from "./host";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import type {
   ChatGptRoute,
   ChatGptRouteOptions,
-} from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/route";
 
 // The chat browser the Go core is started with: one physical assignment table
 // per core connection, each worker view a dedicated hidden managed ChatGPT

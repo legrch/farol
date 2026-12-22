@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import type { VisibleOutputItem } from "../../../src/apps/desktop/chatgpt-visible-output";
+import type { VisibleOutputItem } from "../../../src/apps/desktop/chatgpt/output";
 import { startStream, writeEvent } from "./http";
 
 // One streamed HTTP response to the host, written as the Responses event

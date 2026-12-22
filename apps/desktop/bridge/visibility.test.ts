@@ -11,7 +11,7 @@ import type { Rectangle } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { NativeViewVisibility, type NativeViewHost } from "./visibility";
 import { deriveSurfaceLayout } from "../../../src/apps/desktop/surface-layout";
-import { preventEmbeddedWindowDrag } from "../../../src/apps/desktop/embedded-web-drag";
+import { preventEmbeddedWindowDrag } from "../window/drag";
 import { ShellLayoutSchema } from "../../../src/pkg/ipc/shell";
 import {
   shellCommands,

@@ -6,7 +6,7 @@ import {
 import type {
   ConditionalSettingsWrite,
   ProductSettingsStore,
-} from "./product-configuration";
+} from "../../../apps/desktop/configuration/product";
 
 // Verified in the beta3 reader at 24cc7c32f12f2633156efef40c91ea0817109a4c.
 export type Beta3StartupChoice =

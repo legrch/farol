@@ -103,7 +103,7 @@ describe("IPC table wiring in main", () => {
     expect(everyStep()).not.toContain("isTrustedIpcSender");
     const factory = await readFile(factorySource, "utf8");
     expect(factory).toContain(
-      'import { isTrustedIpcSender } from "../../../src/apps/desktop/ipc-sender";',
+      'import { isTrustedIpcSender } from "../window/sender";',
     );
     expect(factory).toContain(
       'import { channels } from "../../../src/pkg/ipc/channels";',

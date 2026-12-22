@@ -14,7 +14,7 @@ import {
   protocolMinor,
   maxFrameBytes,
 } from "../../apps/desktop/bridge/wire";
-import { runGoComputerMcp } from "../../apps/desktop/computer-mcp/go-main";
+import { runGoComputerMcp } from "../../apps/desktop/computer-mcp/entry";
 
 // Real composition/store and SDK tool dispatch, with disposable filesystem state.
 // Socket, lifecycle and fence ports are fixtures, not native/provider qualification.

@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 
 const roots: string[] = [];
 afterEach(async () => {

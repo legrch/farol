@@ -1,4 +1,4 @@
-import type { ChatGptPageObservation } from "../../../src/apps/desktop/chatgpt-page-policy";
+import type { ChatGptPageObservation } from "../../../src/apps/desktop/chatgpt/policy";
 
 // What the ChatGPT sign-in surface reports: why an outcome came out the way it
 // did, which block is current for the attempt, and the bounded page read taken

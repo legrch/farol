@@ -4,7 +4,7 @@ import type {
   DesktopCoreSelection,
   DesktopGoCore,
   startDesktopGoCore,
-} from "../go-core-host";
+} from "./host";
 import {
   desktopCoreArtifactRoot,
   desktopDevShellImageMatches,

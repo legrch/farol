@@ -1,7 +1,7 @@
 // Test-only retained f892 projection oracle. This is never a production fallback.
 // Its synthetic port verifies settings-owner ordering only. Real Go parity is a
 // separate inherited-pipe contract check; this fixture grants no authority.
-import { resolveOwnerTaskModel } from "../../src/apps/desktop/owner-config.ts";
+import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner.ts";
 import {
   TaskExecutionSettingsSchema,
   taskPolicyIdentity,

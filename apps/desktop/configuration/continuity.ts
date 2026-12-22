@@ -3,7 +3,7 @@ import type { ProductSettings } from "../../../src/pkg/product-settings/contract
 import {
   ContinuityWriteIntentSchema,
   type ContinuityWriteFence,
-} from "../../../src/apps/desktop/workspace-continuity-writer";
+} from "./writer";
 
 // The pure admission decision of the trusted continuity commit: whether the
 // intent is well-formed, settings are loaded, delivery is not fenced, the

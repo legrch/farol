@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../host/transition";
 import { DesktopAdmission } from "../host/admission";
 import { createCleanups } from "../host/cleanups";
 import {

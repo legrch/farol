@@ -3,7 +3,7 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
 import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/current";
-import { ReadAccountCommands } from "../read-account-commands";
+import { ReadAccountCommands } from "../chat/commands";
 import type { ReadAccountConfirmation } from "../read-account-confirmation";
 import type { DesktopBase } from "./base";
 

@@ -10,7 +10,7 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import type { AccountObservationConfirmation } from "../account-observation-confirmation";
+import type { AccountObservationConfirmation } from "../chat/confirmation";
 import { BridgeError } from "../bridge/client";
 import type { ReadConversationClient } from "../bridge/read-conversation";
 import { DesktopAdmission } from "../host/admission";

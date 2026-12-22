@@ -9,33 +9,33 @@ import type { PromotionLeaseRegistry } from "../../../src/apps/desktop/chatgpt-j
 import type {
   PrivateChatGptConversationStore,
   ChatGptConversationRecord,
-} from "../../../src/apps/desktop/chatgpt-conversation-store";
+} from "../../../src/apps/desktop/chatgpt/conversations";
 import type {
   discardChatGptAttachments,
   stageChatGptAttachments,
   verifyStagedChatGptAttachments,
   StagedChatGptAttachments,
-} from "../../../src/apps/desktop/chatgpt-attachment-staging";
+} from "../../../src/apps/desktop/chatgpt/staging";
 import type {
   ChatGptRoute,
   ChatGptSignInBlockLedger,
   ChatGptSignInOutcomeDiagnostic,
-} from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/route";
 import type {
   PrivateChatGptTaskJournal,
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
-} from "../../../src/apps/desktop/chatgpt-task-journal";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+} from "../../../src/apps/desktop/chatgpt/journal";
+import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
-import type { AccountObservationConfirmation } from "../account-observation-confirmation";
+import type { AccountObservationConfirmation } from "../chat/confirmation";
 import type {
   ReadConversationClient,
   ReadConversationProjection,
 } from "../bridge/read-conversation";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
-import type { DesktopGoCore } from "../go-core-host";
-import type { captureChatStartupProfile } from "../go-chat-startup-profile";
+import type { DesktopGoCore } from "../core/host";
+import type { captureChatStartupProfile } from "../chat/startup";
 import type { DesktopAdmission } from "../host/admission";
 import type { ReadAccountConfirmation } from "../read-account-confirmation";
 

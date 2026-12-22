@@ -115,7 +115,7 @@ import {
 } from "../../src/apps/desktop/installed-update-runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/installed-update-helper";
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
-import { ProductSettingsStore } from "../../src/apps/desktop/product-configuration";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 
 const manifest: ReleaseManifest = {

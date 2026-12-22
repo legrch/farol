@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createConfigurationDrain } from "../../apps/desktop/configuration/drain";
 import type { ConfigurationDrainPorts } from "../../apps/desktop/configuration/drain";
-import type { WorkspaceConfigurationCommand } from "../../src/apps/desktop/workspace-configuration-drain";
-import { WorkspaceConfigurationDrain } from "../../src/apps/desktop/workspace-configuration-drain";
+import type { WorkspaceConfigurationCommand } from "../../apps/desktop/configuration/quiesce";
+import { WorkspaceConfigurationDrain } from "../../apps/desktop/configuration/quiesce";
 import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/owner-computer-consent";
 
 const command = {

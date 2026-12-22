@@ -3,7 +3,7 @@ import type {
   MenuItemConstructorOptions,
   Rectangle,
 } from "electron";
-import type { WindowOpenOutcome } from "../../../src/apps/desktop/lifecycle-policy";
+import type { WindowOpenOutcome } from "../window/policy";
 import type { SidebarShortcut } from "../../../src/pkg/ipc/shortcuts";
 import type { AboutPanelOptions } from "../about-panel";
 
