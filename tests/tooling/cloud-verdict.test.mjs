@@ -86,9 +86,25 @@ describe("join", () => {
     expect(result.text.startsWith("FAIL")).toBe(true);
   });
 
+  const head = `sha=${SHA.slice(0, 12)} run=r1`;
+  it.each([
+    "SHARD ?/? FAIL 0 sha=none run=none step=busy",
+    "SHARD 2/4 FAIL 0 " + head + " step=fetch",
+    "SHARD ?/? FAIL 0 sha=none run=none step=no-verdict",
+    "SHARD 3/4 FAIL 0 " + head + " step=verify-timeout",
+    "SHARD 4/4 FAIL 0 " + head + " step=judge-timeout",
+    line(1).slice(0, 30),
+    line(1) + " and more",
+    "SHARD 1/4 passed",
+  ])("fails on %s beside four passing shards", (broken) => {
+    const result = joined([...all, "  " + broken]);
+    expect(result.ok).toBe(false);
+    expect(result.refusals).toEqual([`not a verdict: "${broken}"`]);
+  });
+
   it("takes a launcher refusal or no verdict at all as a missing shard", () => {
     const refused = "SHARD ?/? FAIL 0 sha=none run=none step=busy";
-    expect(joined([refused]).refusals).toHaveLength(4);
+    expect(joined([refused]).refusals).toHaveLength(5);
     expect(joined([]).ok).toBe(false);
   });
 

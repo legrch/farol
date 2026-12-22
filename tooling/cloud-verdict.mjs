@@ -141,8 +141,11 @@ export function judge({
   });
 }
 
+// Every line that starts with SHARD is a verdict or a broken one: a launcher
+// refusal or a cut line must fail the join even beside passing verdicts.
 function parseVerdicts(text) {
   const verdicts = [];
+  const broken = [];
   let current;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
@@ -161,12 +164,15 @@ function parseVerdicts(text) {
         times: [],
       };
       verdicts.push(current);
+    } else if (line.startsWith("SHARD")) {
+      broken.push(clip(redact(line), 160));
+      current = undefined;
     } else if (current && /^(?:failed: |- |\(\+)/u.test(line))
       current.body.push(line);
     else if (current && line.startsWith("times: "))
       current.times.push(...line.slice(7).split(" "));
   }
-  return verdicts;
+  return { verdicts, broken };
 }
 
 function shardCount(value) {
@@ -180,8 +186,11 @@ function shardCount(value) {
 export function joinVerdicts({ sha, shards, texts }) {
   if (!shaName.test(sha ?? "")) throw Error("CLOUD_SHA_INVALID");
   const count = shardCount(shards);
-  const verdicts = texts.flatMap(parseVerdicts);
-  const refusals = [];
+  const parsed = texts.map(parseVerdicts);
+  const verdicts = parsed.flatMap((one) => one.verdicts);
+  const refusals = parsed
+    .flatMap((one) => one.broken)
+    .map((line) => `not a verdict: "${line}"`);
   for (let shard = 1; shard <= count; shard++) {
     const found = verdicts.filter((one) => one.shard === shard).length;
     if (found === 0) refusals.push(`shard ${shard}/${count} is missing`);
