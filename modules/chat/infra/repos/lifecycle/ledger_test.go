@@ -272,7 +272,7 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 			Retirement   *journal.RetirementWrite `json:"retirement"`
 			Version      int                      `json:"version"`
 			Scope        journal.Scope            `json:"scope"`
-			Writes       []repo.JournalWrite      `json:"writes"`
+			Writes       writeList                `json:"writes"`
 		}
 		old.Root = image.Root
 		old.Incarnations = image.Incarnations

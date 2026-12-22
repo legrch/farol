@@ -49,7 +49,7 @@ type JournalEntry struct {
 	Closed                       bool
 	Quiescence                   turn.QuiescenceEvidence
 	Disposal                     turn.DisposalEvidence
-	ResultPublication            journal.ResultPublication `json:",omitzero"`
+	ResultPublication            journal.ResultPublication
 }
 
 type JournalWrite struct {
