@@ -565,6 +565,8 @@ function pipe(chosen: Fields = {}) {
   const open: Request[] = [];
   const it_ = {
     state: atRest(),
+    // Set to leave status unanswered.
+    silent: false,
     log,
     client: {
       request: (name, body, options) =>
@@ -577,8 +579,9 @@ function pipe(chosen: Fields = {}) {
             fail,
           };
           log.push(request);
-          if (request.method === "status") reply(ok(it_.state));
-          else open.push(request);
+          if (request.method === "status") {
+            if (!it_.silent) reply(ok(it_.state));
+          } else open.push(request);
         }),
     } satisfies Pick<Client, "request">,
     ports: {} as Record<string, ReturnType<typeof vi.fn>>,
@@ -883,6 +886,71 @@ describe("release update driver over a pipe", () => {
     expect(wire.sent("answer")).toHaveLength(2);
   });
 
+  const applying = { phase: "applying", version: "2.0.0" };
+
+  // The helper accepted, and the channel is lost before or after Go took that.
+  const handoffs: [string, Fields, Fields][] = [
+    ["restart", { package: named }, applying],
+    ["applyOnQuit", { package: named, deadlineAt: "5000" }, retained],
+    ["restore", { action: "recover" }, applying],
+  ];
+
+  async function accepting(kind: string, fields: Fields, shown: Fields) {
+    const wire = await holding({
+      [kind]: vi.fn(async () => ({ status: "accepted" })),
+    });
+    if (shown !== retained) await wire.publish("3", shown);
+    const receipt =
+      kind === "applyOnQuit"
+        ? wire.driver.applyOnNormalQuit({
+            kind: "ordinary-quit",
+            deadlineAt: 5_000,
+          })
+        : null;
+    await wire.effect({ effect: "4", kind, ...fields });
+    const answer = await wire.take("answer");
+    expect(answer.body.body).toStrictEqual({ result: "accepted" });
+    return { wire, answer, receipt };
+  }
+
+  it.each(handoffs)(
+    "leaves an accepted %s unknown when Go has not taken it",
+    async (kind, fields, shown) => {
+      const { wire, receipt } = await accepting(kind, fields, shown);
+      await wire.lose();
+      expect(wire.driver.snapshot()).toMatchObject(unknownHandoff);
+      if (receipt)
+        await expect(receipt).resolves.toStrictEqual({
+          status: "unknown",
+          code: "UPDATE_QUIT_OUTCOME_UNKNOWN",
+        });
+    },
+  );
+
+  it.each(handoffs)(
+    "keeps an accepted %s applying once Go took it",
+    async (kind, fields, shown) => {
+      const { wire, answer } = await accepting(kind, fields, shown);
+      // Lost before anything Go shows after the answer arrives.
+      wire.silent = true;
+      answer.reply(ok());
+      await settle();
+      await wire.lose();
+      expect(wire.driver.snapshot()).toMatchObject(applying);
+    },
+  );
+
+  it("does not take an answer acknowledged in the turn the channel was lost", async () => {
+    const { wire, answer } = await accepting(
+      "applyOnQuit",
+      { package: named, deadlineAt: "5000" },
+      retained,
+    );
+    (await wire.take("next")).reply(lostChannel);
+    answer.reply(ok());
+    await settle();
+    expect(wire.driver.snapshot()).toMatchObject(unknownHandoff);
+  });
 
   it("leaves what was published when the publication's answer is lost", async () => {
     const wire = pipe();

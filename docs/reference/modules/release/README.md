@@ -258,7 +258,9 @@ shape is unknown `UPDATE_QUIT_PREFERENCE_ACK_MISMATCH`.
 not taken ends the driver. Nothing is sent or performed again, running ports are
 left to finish, `cancelPending` is asked once, and an effect that was held, or
 answered and not yet seen in a view, leaves the unknown state of the "handed
-out" column above. Never `idle` or `refused`.
+out" column above. Never `idle` or `refused`. A helper's acceptance counts once
+Go took the answer: from then on the view stays `applying`, and before that the
+hand-off is unknown.
 
 **Commands** that outlive their request are never sent again: `status` is watched
 until nothing is held and Go rests, or the owner is closing. `close` and `quit`

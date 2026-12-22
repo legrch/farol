@@ -1137,6 +1137,11 @@ export class UpdateDriver {
       )
     )
       return this.lose();
+    if (
+      reply.kind === "ok" &&
+      (body as { result?: unknown }).result === "accepted"
+    )
+      this.handOff();
     if (this.held.delete(id) && kind !== "publish") this.unshown.add(kind);
     void this.refresh();
   }
@@ -1195,16 +1200,14 @@ export class UpdateDriver {
         );
       }
       case "applyOnQuit":
-        return this.handingOff(
-          handoff(
-            await ports.applyOnQuit!(this.package(effect), {
-              kind: "ordinary-quit",
-              deadlineAt: Number(effect.deadlineAt),
-              relaunch: false,
-              requestQuit: false,
-            }),
-            true,
-          ),
+        return handoff(
+          await ports.applyOnQuit!(this.package(effect), {
+            kind: "ordinary-quit",
+            deadlineAt: Number(effect.deadlineAt),
+            relaunch: false,
+            requestQuit: false,
+          }),
+          true,
         );
       case "restore":
         return handoff(await ports.restore(effect.action!), false);
@@ -1270,10 +1273,12 @@ export class UpdateDriver {
     }
   }
 
-  private handingOff(body: Json): Json {
-    if ((body as { result?: unknown }).result === "accepted")
-      this.handedOff = true;
-    return body;
+  // Go took the helper's acceptance. It shows applying without publishing it
+  // for a Quit, so the ready view is not left to say otherwise.
+  private handOff(): void {
+    this.handedOff = true;
+    if (this.view.phase === "ready")
+      this.view = { phase: "applying", version: this.view.version };
   }
 
   private keep(update: ReadyUpdate): Json {
