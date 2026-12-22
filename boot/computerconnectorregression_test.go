@@ -26,7 +26,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 	s, access, reads, endpoint, in := newConnectorFixture(t)
 	deps, records, writes := chatMutationDependencies()
 	var err error
-	s.mutations, err = settingsMutationIngress(s.root, deps)
+	s.root.mutations, err = settingsMutations(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 	if result, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "denied-write", "call", connectorWriteFixture()); err == nil || result != nil || records.admits != 0 || writes.calls != 0 {
 		t.Fatal("read-only connector gained write authority", result, err)
 	}
-	if s.mutations.freezeForRetirement() != nil || s.Shutdown() != nil {
+	if s.mutations().freezeForRetirement() != nil || s.Shutdown() != nil {
 		t.Fatal("settled read-only connector did not retire")
 	}
 }
@@ -386,15 +386,15 @@ func (t connectorProbedTransport) Close(ctx context.Context) error {
 // connectorPendLedger leaves one pending operation in the recovery ledger, so
 // the next recovery checkpoint finds it unsettled.
 func connectorPendLedger(s *computerConnector) {
-	s.mutations.fixture().Gate().Lock()
-	s.mutations.fixture().Put("raced-pending", &settingsMutationOperation{Pending: true})
-	s.mutations.fixture().Gate().Unlock()
+	s.mutations().fixture().Gate().Lock()
+	s.mutations().fixture().Put("raced-pending", &settingsMutationOperation{Pending: true})
+	s.mutations().fixture().Gate().Unlock()
 }
 
 func connectorRecoveryReserved(s *computerConnector) bool {
-	s.mutations.fixture().Gate().Lock()
-	defer s.mutations.fixture().Gate().Unlock()
-	return s.mutations.fixture().State().Reserved
+	s.mutations().fixture().Gate().Lock()
+	defer s.mutations().fixture().Gate().Unlock()
+	return s.mutations().fixture().State().Reserved
 }
 
 func connectorStoreUnavailable(err error) bool {
@@ -577,7 +577,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			foreign, _, _, _ := settingsFixture(t)
 			deps, _, _ := chatMutationDependencies()
 			var err error
-			if s.mutations, err = settingsMutationIngress(foreign, deps); err != nil {
+			if s.root.mutations, err = settingsMutations(foreign, deps); err != nil {
 				t.Fatal(err)
 			}
 			return context.Background()

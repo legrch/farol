@@ -206,11 +206,11 @@ func TestNativeFreshShellChild(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if r.connector.processes == nil || r.mutations == nil {
+	if r.ingress.processes == nil || r.mutations == nil {
 		t.Fatal("full fresh native Shell/mutation composition absent")
 	}
-	if r.mutations.staging().Baseline() != (f.Generation == 1) {
-		t.Fatal("staging baseline lost previous unverified descendants", f.Generation, r.mutations.staging().Baseline())
+	if viewMutations(r.mutations).staging().Baseline() != (f.Generation == 1) {
+		t.Fatal("staging baseline lost previous unverified descendants", f.Generation, viewMutations(r.mutations).staging().Baseline())
 	}
 	// Explicit disposable workspace consent, through the production publisher.
 	var ws unix.Stat_t
@@ -266,15 +266,15 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if result.ExitCode == nil || *result.ExitCode != 0 || result.GroupCleanup != "confirmed" || result.DescendantCleanup != "unverified" {
 		t.Fatal("native Shell closure facts unavailable", result)
 	}
-	done := processCollectionDone(r.connector, op)
+	done := processCollectionDone(viewConnector(r), op)
 	select {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("original terminal publication missing")
 	}
-	r.mutations.fixture().Gate().Lock()
-	receipt := r.mutations.fixture().Records()[op].Process.Publication()
-	r.mutations.fixture().Gate().Unlock()
+	viewMutations(r.mutations).fixture().Gate().Lock()
+	receipt := viewMutations(r.mutations).fixture().Records()[op].Process.Publication()
+	viewMutations(r.mutations).fixture().Gate().Unlock()
 	data, err := os.ReadFile(filepath.Join(f.Workspace, fmt.Sprintf("shell-%d.txt", f.Generation)))
 	if err != nil || string(data) != "native" {
 		t.Fatal("actual Shell write absent", err)

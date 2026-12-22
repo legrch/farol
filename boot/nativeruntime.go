@@ -4,14 +4,6 @@ import (
 	"context"
 	"errors"
 
-	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
-	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
-	"github.com/legrch/farol/modules/chat/infra/native/fresh"
-	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
-	"github.com/legrch/farol/modules/chat/infra/results"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
-	"github.com/legrch/farol/transport/desktop"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
@@ -19,16 +11,22 @@ import (
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
+	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
+	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/modules/chat/infra/results"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
@@ -42,6 +40,7 @@ import (
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // NativeLaunch is the trusted launch with the Task and Shell selections it carries.
@@ -58,8 +57,8 @@ type NativeRuntime struct {
 	journal                  *chatrepo.Repository
 	chat                     *chatlifecycle.Service
 	ingress                  *ComputerIngress
-	connector                *computerConnector
-	mutations                *SettingsMutationIngress
+	connector                *connectordesktop.Connector
+	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	settingsStore            *settingsdesktop.Exchange
 	mutationStore            *mutationrepo.Repository
@@ -199,16 +198,16 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if err != nil {
 			return fail(err)
 		}
-		runtime.mutations, err = settingsMutationIngress(runtime.ingress, computerport.RelayMutations{Repository: runtime.mutationStore, Native: fileOwners, Digester: filesystem.Digester{}})
+		runtime.mutations, err = settingsMutations(runtime.ingress, computerport.RelayMutations{Repository: runtime.mutationStore, Native: fileOwners, Digester: filesystem.Digester{}})
 		if err != nil {
 			return fail(err)
 		}
-		_, _ = runtime.mutations.selftest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: stageBaseline, Owner: runtime.stageOwner, Lifetime: lifetime})
+		_, _ = runtime.mutations.SelfTest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: stageBaseline, Owner: runtime.stageOwner, Lifetime: lifetime})
 		runtime.settingsStore, err = settingsdesktop.NewExchange(lifetime, peer)
 		if err != nil {
 			return fail(err)
 		}
-		runtime.settingsDelivery, err = newSettingsDelivery(runtime.mutations, runtime.settingsStore)
+		runtime.settingsDelivery, err = runtime.mutations.Delivery(runtime.settingsStore)
 		if err != nil {
 			return fail(err)
 		}
@@ -217,13 +216,13 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		}
 		// External MCP and Settings share the same mutation journal, native owner,
 		// retained attempt map and retirement fence. No second executor is opened.
-		runtime.connector.mutations = runtime.mutations
+		runtime.ingress.mutations = runtime.mutations
 		if launch.Shell != nil {
 			// Unsupported or changed native support withholds only Shell. The
 			// established file Computer keeps its own independently valid route.
 			factory, shellErr := shellinfra.New(lifetime, *launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
 			if shellErr == nil {
-				runtime.connector.processes = factory.Select
+				runtime.ingress.processes = factory.Select
 			}
 		}
 	}
@@ -247,7 +246,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	}
 	if launch.CodexRead != nil {
 		runtime.selectNativeCodexRead(lifetime, *launch.CodexRead)
-		runtime.connector.codexRead = &connectorCodexRead{hostID: launch.CodexRead.HostID, reader: selectedthread.ReaderFunc(runtime.ReadSelectedCodex)}
+		runtime.ingress.codexRead = selectedRead(launch.CodexRead.HostID, selectedthread.ReaderFunc(runtime.ReadSelectedCodex))
 	}
 	if runtime.fresh != nil {
 		if err := runtime.fresh.Verify(); err != nil {
@@ -271,16 +270,16 @@ func (r *NativeRuntime) Close() error {
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
 		// Close admission under the ledger lock before joining native and terminal work.
-		desktop.Owned(r.mutations, (*SettingsMutationIngress).stopSelfTest),
+		desktop.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
 		desktop.Owned(r.stageOwner, (*stageinfra.Owner).Close),
-		desktop.Owned(r.mutations, (*SettingsMutationIngress).joinSelfTest),
+		desktop.Owned(r.mutations, (*settingsdesktop.Owner).JoinSelfTest),
 		r.closeCodexRead,
 		desktop.Owned(r.ingress, func(s *ComputerIngress) error {
 			_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
 			return err
 		}),
-		desktop.Owned(r.connector, (*computerConnector).Shutdown),
-		desktop.Owned(r.mutations, (*SettingsMutationIngress).joinCollectors),
+		desktop.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
+		desktop.Owned(r.mutations, (*settingsdesktop.Owner).JoinCollectors),
 		desktop.Owned(r.chat, func(s *chatlifecycle.Service) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err
@@ -317,10 +316,10 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.Clean
 	if _, err := r.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{}); err != nil {
 		return nil, err
 	}
-	if err := r.connector.drainProcessesForRetirement(ctx); err != nil {
+	if err := r.connector.DrainProcesses(ctx); err != nil {
 		return nil, err
 	}
-	if err := r.mutations.freezeForRetirement(); err != nil {
+	if err := r.mutations.Retire(); err != nil {
 		return nil, err
 	}
 	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
@@ -366,7 +365,7 @@ func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), r.connector.Methods(), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		r.ingress.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),

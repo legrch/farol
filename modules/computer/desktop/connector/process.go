@@ -278,3 +278,11 @@ func (c *Connector) processMethods(slot *Slot, selectLaunch port.ShellSelection)
 			return c.CheckMutationSlot(ctx, slot, current)
 		}}.Methods()
 }
+
+// Observer observes the physical workspace of one original seal through the
+// native observer open builds over that workspace's identity.
+func Observer[W processsvc.ObservationWorkspace](open func(processsvc.ObservedWorkspace) (W, error)) func(processsvc.Seal) (processsvc.ObservationWorkspace, error) {
+	return func(seal processsvc.Seal) (processsvc.ObservationWorkspace, error) {
+		return open(processsvc.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
+	}
+}

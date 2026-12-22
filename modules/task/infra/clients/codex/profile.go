@@ -183,6 +183,23 @@ func PublishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Refer
 	return port.SelectedPublication{Authority: grant, Binding: grant.Selection.Binding, Reference: selectedReference(ref)}, nil
 }
 
+// PublishedOwner reads the publication of one selected read inside gate, whose
+// current reports a host slot with a task binding. carried copies what the
+// publication names; neither does IO or reenters Task or Computer.
+func PublishedOwner(gate func(context.Context, func(current bool) error) error, carried func() (*AuthoritySnapshot, controlct.Reference, error)) port.SelectedOwner {
+	return func(ctx context.Context) (out port.SelectedPublication, err error) {
+		err = gate(ctx, func(current bool) error {
+			granted, ref, err := carried()
+			if err != nil {
+				return err
+			}
+			out, err = PublishedRead(current, granted, ref)
+			return err
+		})
+		return out, err
+	}
+}
+
 // ReadSelection is the published form of one bound thread reference.
 func ReadSelection(b task.Binding, ref controlct.Reference) selectedthread.Selection {
 	root := func(r task.Root) controlct.Root {

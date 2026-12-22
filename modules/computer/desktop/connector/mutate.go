@@ -265,6 +265,12 @@ type Writer struct {
 	Digester   port.MutationDigester
 }
 
+// WriterOf is a mutation owner as the composing root reads it: its records,
+// whether it serves that root, and its write owners.
+func WriterOf(records Records, joined bool, writes port.RelayMutations) Writer {
+	return Writer{Records: records, Joined: joined, Repository: writes.Repository, Native: writes.Native, Digester: writes.Digester}
+}
+
 func (c *Connector) writer() Writer {
 	if c == nil || c.Writer == nil {
 		return Writer{}

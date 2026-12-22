@@ -16,6 +16,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -278,5 +279,40 @@ func TestIDsAreFreshHostIdentifiers(t *testing.T) {
 	second, again := IDs{}.NewID()
 	if err != nil || again != nil || first == second || !desktop.ValidID(first) || !desktop.ValidID(second) {
 		t.Fatal(first, second, err, again)
+	}
+}
+
+func TestSelectedReadIsReportedOnlyForASelection(t *testing.T) {
+	if SelectedRead(nil) != nil {
+		t.Fatal("a read without a selection")
+	}
+	selected := wire.TaskSelectedCodexReadSelection{Binding: wire.TaskBinding{Provider: "codex", HostId: "codex"}, Reference: wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}}
+	if got := SelectedRead(&selected); got == nil || *got != CodexReadFromWire(selected) {
+		t.Fatal("selection", got)
+	}
+}
+
+func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
+	build, owner := "early", "early"
+	identity := IdentityOf(func() string { return build }, func() port.PublicationIdentity {
+		return port.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
+	})
+	build, owner = "build", "owner"
+	want := port.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	if got := identity(); got != want {
+		t.Fatal(got)
+	}
+}
+
+func TestApprovalAsksTheAuthorityForTheWirePublication(t *testing.T) {
+	want := domain.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
+	refusal := errors.New("refused")
+	var asked wire.ComputerAuthorityPublication
+	approval := Approval(func(_ context.Context, requested wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+		asked = requested
+		return nil, refusal
+	})
+	if out, err := approval(context.Background(), want); out != nil || err != refusal || asked != PublicationToWire(want) {
+		t.Fatal(out, err, asked)
 	}
 }

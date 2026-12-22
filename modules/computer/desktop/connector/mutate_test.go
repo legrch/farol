@@ -68,3 +68,15 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 		}
 	}
 }
+
+func TestWriterOfKeepsEveryOwner(t *testing.T) {
+	if got := WriterOf(nil, false, port.RelayMutations{}); got != (Writer{}) {
+		t.Fatal("an absent owner", got)
+	}
+	records := struct{ Records }{}
+	writes := port.RelayMutations{Repository: struct{ port.MutationRepository }{}, Native: struct{ port.MutableWorkspace }{}, Digester: struct{ port.MutationDigester }{}}
+	got := WriterOf(records, true, writes)
+	if got.Records != Records(records) || !got.Joined || got.Repository != writes.Repository || got.Native != writes.Native || got.Digester != writes.Digester {
+		t.Fatal("writer", got)
+	}
+}

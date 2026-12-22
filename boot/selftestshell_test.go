@@ -60,7 +60,7 @@ func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot 
 	var owned *processsvc.Run
 	if run != nil {
 		owned = &processsvc.Run{Workspace: run.Workspace(), Owner: run.Owner(), Owns: func() bool {
-			out, _ := s.mutations.selftest.Owns(context.Background(), selftestsvc.OwnsQuery{Run: run})
+			out, _ := s.mutations().selftest.Owns(context.Background(), selftestsvc.OwnsQuery{Run: run})
 			return out.Owns
 		}}
 	}

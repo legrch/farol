@@ -33,6 +33,45 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// computerConnector is these composition tests' view of the module connector
+// beside its root.
+type computerConnector struct {
+	*connectordesktop.Connector
+	root *ComputerIngress
+}
+
+func composeConnector(ctx context.Context, root *ComputerIngress, journal port.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (port.ConnectorTransport, error), originalStop port.OriginalStopValidator, restriction port.StopRestriction) (*computerConnector, error) {
+	connector, err := newComputerConnector(ctx, root, journal, clock, start, originalStop, restriction)
+	if err != nil {
+		return nil, err
+	}
+	return &computerConnector{Connector: connector, root: root}, nil
+}
+
+// viewConnector is that view of the connector a runtime composed.
+func viewConnector(r *NativeRuntime) *computerConnector {
+	return &computerConnector{Connector: r.connector, root: r.ingress}
+}
+
+// Methods are the host-pipe methods the runtime registers for this connector.
+func (s *computerConnector) Methods() map[string]desktop.Method {
+	if s == nil {
+		return nil
+	}
+	return s.root.selfTest(s.Connector).Beside(s.Connector.Methods())
+}
+
+// HoldPublication serializes publication IO with this root's host admission
+// paths.
+func (s *computerConnector) HoldPublication(fn func() error) error {
+	return connectordesktop.Gate{Publications: s.root.root}.HoldPublication(fn)
+}
+
+// mutations is the root's mutation owner as the connector reads it now.
+func (s *computerConnector) mutations() *SettingsMutationIngress {
+	return viewMutations(s.root.mutations)
+}
+
 // connectorEndpoint is the listener a connector serves, as these tests hold it.
 type connectorEndpoint = port.ConnectorTransport
 
@@ -387,7 +426,7 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 	s.root.known().Approval = access.approval.Clone()
 	deps, _, _ := chatMutationDependencies()
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
 	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
@@ -480,7 +519,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	e := &connectorEndpointFixture{t: t}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, err := newComputerConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s, err := composeConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 		e.starts.Add(1)
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods
@@ -704,7 +743,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s.root.guard.mu.Unlock()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
-	runtime := &NativeRuntime{ingress: s.root, connector: s}
+	runtime := &NativeRuntime{ingress: s.root, connector: s.Connector}
 	done := make(chan error, 1)
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing
@@ -1129,7 +1168,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 		}
 		return live
 	}
-	if !current() || s.lifetime.Err() != nil {
+	if !current() || s.Lifetime.Err() != nil {
 		t.Fatal("fixture slot is not current")
 	}
 	// While the admission is held only the ports can be read; once it is free,
@@ -1148,7 +1187,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 		})
 		// Blocked in the admission, yet the lifetime is already cancelled and
 		// the slot is no longer current; nothing is retired.
-		if s.lifetime.Err() == nil || current() || retired() {
+		if s.Lifetime.Err() == nil || current() || retired() {
 			t.Fatalf("%s: shutdown did not cancel first and leave the slot for the admission", mode)
 		}
 		if mode == "context ends" {
@@ -1193,11 +1232,11 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	// mutations that run concurrently once Open releases the gate.
 	deps.Repository, deps.Native = &serialMutationJournal{chatMutationJournal: journal}, &serialMutationNative{chatMutationNative: native}
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
-	s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
@@ -1280,9 +1319,9 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		if connectorAdmissionHeld(s) != 1 {
 			t.Error("gate released while start-window requests were queued")
 		}
-		s.mutations.fixture().Gate().Lock()
-		operations := len(s.mutations.fixture().Records())
-		s.mutations.fixture().Gate().Unlock()
+		s.mutations().fixture().Gate().Lock()
+		operations := len(s.mutations().fixture().Records())
+		s.mutations().fixture().Gate().Unlock()
 		if operations != 0 || native.calls != 0 || journal.admits != 0 || journal.saves != 0 || selections.Load() != 0 || len(asynchronous) != 0 {
 			t.Errorf("an effect happened while the slot was incomplete: operations=%d native=%d admits=%d saves=%d selections=%d answered=%d",
 				operations, native.calls, journal.admits, journal.saves, selections.Load(), len(asynchronous))
@@ -1336,9 +1375,9 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 			t.Fatal("a start-window handler never finished")
 		}
 	}
-	s.mutations.fixture().Gate().Lock()
-	operations := len(s.mutations.fixture().Records())
-	s.mutations.fixture().Gate().Unlock()
+	s.mutations().fixture().Gate().Lock()
+	operations := len(s.mutations().fixture().Records())
+	s.mutations().fixture().Gate().Unlock()
 	if operations != 3 || native.calls != 3 || journal.admits != 3 || journal.saves != 3 || selections.Load() != 0 {
 		t.Fatalf("after Open: operations=%d native=%d admits=%d saves=%d selections=%d", operations, native.calls, journal.admits, journal.saves, selections.Load())
 	}
@@ -1506,10 +1545,10 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
 	deps, _, _ := chatMutationDependencies()
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	host := []string{
@@ -1738,7 +1777,7 @@ func TestComputerConnectorProductionShutdownIsBoundedWhileOpenHoldsTheAdmission(
 		go func() { result <- connectorGateErr(s.Settle(ctx)) }()
 		return result
 	})
-	if s.lifetime.Err() == nil {
+	if s.Lifetime.Err() == nil {
 		t.Fatal("shutdown waited before cancelling the lifetime")
 	}
 	if class := connectorGateClass(connectorGateResultOf(t, "shutdown behind open", done)); class != "failure COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
@@ -1945,10 +1984,10 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
 	deps, _, _ := chatMutationDependencies()
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	got := routeRefusals("host", s.Methods())

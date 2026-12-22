@@ -132,3 +132,49 @@ func TestSealedReadMethodRefusesBeforeAdmissionAndBoundsTheRead(t *testing.T) {
 		t.Fatal(out, err, f.asked)
 	}
 }
+
+// An absent or unsealable read registers nothing and names nothing, without an
+// error.
+func TestHostReadRegistersNothingWhenItCannotBeSealed(t *testing.T) {
+	f := newReadFixture()
+	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
+		t.Fatal("an unsealed read admitted a lease")
+		return time.Time{}, nil, nil
+	}
+	var absent *HostRead
+	for name, read := range map[string]*HostRead{"absent": absent, "other host": {HostID: "other", Reader: f}, "no reader": {HostID: "codex"}} {
+		if methods, selected := read.Methods(context.Background(), f.owner, lease); methods != nil || selected != nil {
+			t.Fatal(name, methods, selected)
+		}
+	}
+	unpublished := func(context.Context) (port.SelectedPublication, error) {
+		return port.SelectedPublication{}, task.ErrUnavailable
+	}
+	if methods, selected := (&HostRead{HostID: "codex", Reader: f}).Methods(context.Background(), unpublished, lease); methods != nil || selected != nil {
+		t.Fatal("unpublished", methods, selected)
+	}
+}
+
+func TestHostReadServesTheSealedReadUnderOneLeasePerCall(t *testing.T) {
+	f := newReadFixture()
+	leases, current := 0, 0
+	var refusal error
+	methods, selected := (&HostRead{HostID: "codex", Reader: f}).Methods(context.Background(), f.owner, func(context.Context) (time.Time, func(context.Context) error, error) {
+		leases++
+		return f.deadline, func(context.Context) error { current++; return nil }, refusal
+	})
+	method := methods["task.codex.selected.read"]
+	if selected == nil || *selected != f.seal(t).Selection() || len(methods) != 1 || method.Handle == nil || leases != 0 {
+		t.Fatal("sealed read", methods, selected, leases)
+	}
+	for call := 1; call <= 2; call++ {
+		out, err := method.Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+		if err != nil || out.Status != "ok" || leases != call || current != 2*call || !f.bounded.Equal(f.deadline) {
+			t.Fatal("lease", call, out, err, leases, current, f.bounded)
+		}
+	}
+	f.asked, refusal = nil, errors.New("no lease")
+	if out, err := method.Handle(context.Background(), desktop.Request{Body: []byte(`{}`)}); err != nil || out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || f.asked != nil {
+		t.Fatal("a refused lease reached the reader", out, err, f.asked)
+	}
+}

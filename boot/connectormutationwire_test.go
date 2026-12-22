@@ -8,11 +8,10 @@ import (
 	"testing"
 	"time"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
@@ -137,7 +136,7 @@ func TestConnectorMutationWireRejectsEveryCrossedExecution(t *testing.T) {
 		s, _, journal, native, _ := connectorMutationFixture(t)
 		in := connectorWireWrite(t, s)
 		change(&in.Execution)
-		if out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in); out.Status == "ok" || native.calls != 0 || journal.admits != 0 || len(s.mutations.fixture().Records()) != 0 {
+		if out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in); out.Status == "ok" || native.calls != 0 || journal.admits != 0 || len(s.mutations().fixture().Records()) != 0 {
 			t.Fatal("request selected different execution")
 		}
 		read := wire.ComputerConnectorMutationRead{Execution: in.Execution, CallId: "observe", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
@@ -186,7 +185,7 @@ func TestConnectorMutationWireRejectsMalformedBeforeOwner(t *testing.T) {
 				raw = []byte(strings.Replace(string(raw), `"new"`, `"\ud800"`, 1))
 			}
 			out, err := connectorEndpointOf(t, s).methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
-			if err != nil || out == nil || out.Status == "ok" || journal.admits != 0 || journal.loads != 0 || native.calls != 0 || len(s.mutations.fixture().Records()) != 0 {
+			if err != nil || out == nil || out.Status == "ok" || journal.admits != 0 || journal.loads != 0 || native.calls != 0 || len(s.mutations().fixture().Records()) != 0 {
 				t.Fatal("invalid request reached owner", out, err)
 			}
 		})
@@ -222,7 +221,7 @@ func TestConnectorMutationWireKeepsLostPublicationAndClosedSlot(t *testing.T) {
 	reconnectMutationFixture(t, s, launch)
 	read := wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
 	result := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
-	if result.Publication != "memory_only" || result.Origin != first.Origin || journal.loads != 0 || native.calls != 1 || s.mutations.freezeForRetirement() == nil {
+	if result.Publication != "memory_only" || result.Origin != first.Origin || journal.loads != 0 || native.calls != 1 || s.mutations().freezeForRetirement() == nil {
 		t.Fatal("lost ACK upgraded on reconnect")
 	}
 	data, _ := json.Marshal(in)
@@ -264,7 +263,7 @@ func TestConnectorMutationWireLateDisclosureIsUnknown(t *testing.T) {
 	native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
 	in := connectorWireWrite(t, s)
 	out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in)
-	if out.Status != "unknown" || journal.saves != 1 || native.calls != 1 || s.mutations.fixture().Records()["operation"].Settled {
+	if out.Status != "unknown" || journal.saves != 1 || native.calls != 1 || s.mutations().fixture().Records()["operation"].Settled {
 		t.Fatalf("possible effect misclassified: status=%s code=%s saves=%d native=%d", out.Status, out.Code, journal.saves, native.calls)
 	}
 	reconnectMutationFixture(t, s, launch)
@@ -307,7 +306,7 @@ func TestConnectorMutationWireUnapprovedTargetRefusesBeforeIntent(t *testing.T) 
 	if out := connectorMutationInvoke(t, s, "computer.workspace.write", "unapproved-target", in); out.Status == "ok" || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("known refused operation was repurposed")
 	}
-	if s.mutations.freezeForRetirement() != nil {
+	if s.mutations().freezeForRetirement() != nil {
 		t.Fatal("known pre-intent target refusal blocked ordinary retirement")
 	}
 }
@@ -324,7 +323,7 @@ func readOnlyConnectorFixture(t *testing.T, change func(*authority.Approval)) (*
 	s.root.known().Approval = access.approval.Clone()
 	deps, journal, native := chatMutationDependencies()
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
 	connectorOpen(t, s, "open", in)
@@ -454,10 +453,10 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 		// TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot ("other slot
 		// with equal state") pins its refusal.
 		{"foreign mutation owner", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
-			s.mutations.computer = &ComputerIngress{}
+			s.root.mutations.Root = &ComputerIngress{}
 		}},
 		{"no mutation owner", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
-			s.mutations = nil
+			s.root.mutations = nil
 		}},
 		{"crossed execution", func(_ *testing.T, _ *computerConnector, _ wire.ComputerConnectorOpen, a *arranged) {
 			a.execution.Generation = "2"
@@ -475,7 +474,7 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 		for _, shape := range connectorMutationWireRequests(wire.ComputerConnectorExecution{}, "refused") {
 			t.Run(scenario.name+"/"+shape.method, func(t *testing.T) {
 				s, _, journal, native, open := connectorMutationFixture(t)
-				mutations := s.mutations // a scenario may detach the owner
+				mutations := s.mutations() // a scenario may detach the owner
 				a := arranged{ctx: context.Background(), methods: connectorMutationWireMethods(t, s), execution: connectorEndpointOf(t, s).current(t).Execution}
 				scenario.setup(t, s, open, &a)
 				var request connectorMutationWireRequest
@@ -544,7 +543,7 @@ func TestConnectorMutationWireReleasesAdmissionBeforeAnyEffect(t *testing.T) {
 		}
 	}
 	probing := &mutationAdmissionProbe{chatMutationJournal: journal, probe: record}
-	s.mutations.dependencies.Repository = probing
+	s.mutations().dependencies.Repository = probing
 	probes = nil
 	out, err := connectorMutationWireHandle(context.Background(), methods, connectorMutationWireRequests(execution, "unseen")[3])
 	if err != nil || out == nil || probing.loads == 0 {
@@ -583,7 +582,7 @@ func TestConnectorMutationWireWaitsForAdmission(t *testing.T) {
 	}
 	// The slot stays open: each call succeeds after release.
 	state := func() string {
-		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, len(s.mutations.fixture().Records()))
+		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, len(s.mutations().fixture().Records()))
 	}
 	read := connectorMutationWireRequests(execution, "gate")[3]
 	read.body = wire.ComputerConnectorMutationRead{Execution: execution, CallId: "gate-read", OperationId: original.operation, WorkspaceId: "work", RelativePath: "note.md"}
@@ -654,14 +653,14 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 	refused := func(code string) desktop.Outcome { return desktop.Outcome{Status: "refused", Code: code} }
 	invalid := refused("invalid_ingress_request")
 	insert := func(s *computerConnector, id string, record *settingsMutationOperation) {
-		s.mutations.fixture().Gate().Lock()
-		s.mutations.fixture().Put(id, record)
-		s.mutations.fixture().Gate().Unlock()
+		s.mutations().fixture().Gate().Lock()
+		s.mutations().fixture().Put(id, record)
+		s.mutations().fixture().Gate().Unlock()
 	}
 	state := func(s *computerConnector, change func(*ledgerdomain.State)) {
-		s.mutations.fixture().Gate().Lock()
-		change(s.mutations.fixture().State())
-		s.mutations.fixture().Gate().Unlock()
+		s.mutations().fixture().Gate().Lock()
+		change(s.mutations().fixture().State())
+		s.mutations().fixture().Gate().Unlock()
 	}
 	read := func(s *computerConnector, id, path string) wire.ComputerConnectorMutationRead {
 		return wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read-call", OperationId: id, WorkspaceId: "work", RelativePath: path}
@@ -791,7 +790,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 				t.Fatal("effects", native.calls)
 			}
 			if tc.name == "write-claimed-elsewhere" {
-				record, ok := ledgerRecord(s.mutations, "claimed")
+				record, ok := ledgerRecord(s.mutations(), "claimed")
 				if !ok || record.Pending || !record.Settled || record.Mutation.Service() != nil || journal.admits != 0 {
 					t.Fatal("claim refusal left no settled record", record)
 				}
@@ -837,10 +836,10 @@ func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			}{{"computer.workspace.write", in}, {"computer.workspace.edit", edit}, {"computer.workspace.remove", remove}} {
 				connectorExactOutcome(t, retry.method, connectorMutationInvoke(t, s, retry.method, "uncertain", retry.body), desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
 			}
-			if journal.admits != admits || journal.saves != saves || native.calls != calls || ledgerSize(s.mutations) != 1 {
+			if journal.admits != admits || journal.saves != saves || native.calls != calls || ledgerSize(s.mutations()) != 1 {
 				t.Fatal("unknown outcome was retried", journal.admits, journal.saves, native.calls)
 			}
-			if record, _ := ledgerRecord(s.mutations, "uncertain"); record.Settled || record.Pending || s.mutations.freezeForRetirement() == nil {
+			if record, _ := ledgerRecord(s.mutations(), "uncertain"); record.Settled || record.Pending || s.mutations().freezeForRetirement() == nil {
 				t.Fatal("unknown outcome settled or retired", record.Settled, record.Pending)
 			}
 		})

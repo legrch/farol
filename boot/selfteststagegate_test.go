@@ -6,16 +6,14 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 )
 
 func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) {
@@ -79,7 +77,7 @@ func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 
 func TestScratchReservationBlocksFileMutationBeforeEffect(t *testing.T) {
 	s, _, journal, native, _ := connectorMutationFixture(t)
-	s.mutations.fixture().Put("scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
+	s.mutations().fixture().Put("scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 	if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("connector mutation crossed scratch reservation", out, err)
 	}
@@ -158,7 +156,7 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			connector, _, _, _, _ := connectorMutationFixture(t)
-			s := connector.mutations
+			s := connector.mutations()
 			withStaging(s, true, stageinfra.Fixture{}.Owner(), context.Background())
 			scenario.hold(t, s)
 			code := func(err error) string {
@@ -239,8 +237,8 @@ func heldStateIsolatedAdmissions(t *testing.T, hold func(*testing.T, *SettingsMu
 	got := "settings:" + classify(err) + " effects:" + effects(operationClaims(settings.computer) != claims || journal.admits != admits || native.calls != calls)
 
 	process, processJournal, processNative, _ := processWireFixture(t)
-	withStaging(process.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
-	hold(t, process.mutations)
+	withStaging(process.mutations(), true, stageinfra.Fixture{}.Owner(), context.Background())
+	hold(t, process.mutations())
 	request := connectorShellRequest{WorkspaceID: "work", RelativeCwd: ".", Command: "synthetic command"}
 	current := connectorEndpointOf(t, process).opened(t).Execution
 	claims, reserves, spawns := operationClaims(process.root), processJournal.reserves, processNative.spawns

@@ -9,7 +9,6 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
@@ -29,18 +28,19 @@ import (
 	"github.com/legrch/farol/modules/computer/desktop/continuity"
 	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
+	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/infra/admission"
 	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
 	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
+	processinfra "github.com/legrch/farol/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
-	taskct "github.com/legrch/farol/modules/task/contracts/admission"
+	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -78,33 +78,11 @@ type ComputerIngress struct {
 	operations          *operationsvc.Service // claim set of this lifetime over mu
 	route               *connectordesktop.Route
 	taskCurrentSource   taskpublication.Resolver
-}
-
-// ComputerForChat takes the actual admitted handle's published facade and the
-// already qualified native state owner. The immutable seal comes from its
-// original admission, never decoded startup metadata or request correlation.
-func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal execution.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
-	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
-		return nil, err
-	}
-	peer, err := admissionpeer.NewChat(current)
-	if err != nil {
-		return nil, connectordesktop.RouteFailure(err)
-	}
-	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
-}
-
-// ComputerForTask selects the exact delegated task facade once, independently
-// of every desktop request. Boot keeps this route for that owner's lifetime.
-func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal execution.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
-	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
-		return nil, err
-	}
-	peer, err := admissionpeer.NewTask(current)
-	if err != nil {
-		return nil, connectordesktop.RouteFailure(err)
-	}
-	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+	// The late parts: trusted composition assigns them after the connector is
+	// built, and the connector reads them when it calls.
+	mutations *settingsdesktop.Owner
+	processes computerport.ShellSelection
+	codexRead *delegation.HostRead
 }
 
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
@@ -248,21 +226,6 @@ func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wi
 	return s.publisher().Deactivate(ctx, operation)
 }
 
-// publishedSelection is the Task selection one publication carries: the current
-// source joined with the grant of the same approval. The value spans Task and
-// Computer, so it is mapped here.
-func (s *ComputerIngress) publishedSelection(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
-	source, read, err := taskpublication.Derive(ctx, s.taskCurrentSource, in.TaskCurrentSettings)
-	if err != nil {
-		return nil, err
-	}
-	joined, currentTaskRead, err := taskpublication.Join(ctx, source, read, s.peer.ProfileId, publishedGrant(approval))
-	if err != nil {
-		return nil, err
-	}
-	return &taskSelection{codex: codexclient.Published(joined), read: currentTaskRead}, nil
-}
-
 // computerIntents builds the root's read intent owner over the root's own
 // effects and state gates, publication service, claim set and Store.
 func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
@@ -318,6 +281,61 @@ func (s *ComputerIngress) selectedRoute() (*connectordesktop.Route, error) {
 	return connectordesktop.Usable(s.held(publication.HeldQuery{State: true}).Unknown, s.route)
 }
 
+// settingsMutations composes the Settings mutation owner of this root over a
+// qualified exclusive journal/native owner.
+func settingsMutations(computer *ComputerIngress, writes computerport.RelayMutations) (*settingsdesktop.Owner, error) {
+	if err := connectordesktop.Owned(computer != nil); err != nil {
+		return nil, err
+	}
+	return settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: computer, Identity: computer.publicationIdentity, Renew: computer.refreshCurrentApproval,
+		Authority: settingsdesktop.Approval(computer.settingsAuthority),
+		Clock:     func() computerport.Clock { return computer.clock }, Fallback: accessrepo.Clock{},
+		Claim: computer.claim, Claims: computer.operations, Writes: writes})
+}
+
+// selfTest is the self-test over the slots of connector. Everything is read
+// from the root when called.
+func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	return selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort]{Sessions: connector.Service, Host: connector, Root: &selftestdesktop.Root[*connectordesktop.Slot]{
+		Owner:    func() selftestdesktop.Owner { return selftestdesktop.Owner(s.mutations.Scratch()) },
+		Joined:   func() bool { return s.mutations.Joined(s) },
+		Identity: selftestdesktop.IdentityOf(s.publicationIdentity),
+		Launch:   func() computerport.ShellSelection { return connectordesktop.SelectShell(s.processes) },
+		Route:    selftestdesktop.Routes(connectordesktop.SlotRoute[*connectordesktop.Slot]),
+		Bridge: selftestdesktop.Bridge{Failure: selftestinfra.Failure, FileRequest: selftestinfra.FileRequest, Outcome: selftestinfra.Outcome,
+			Checks: func(w selftestdesktop.Workspace) selftestdesktop.Checker { return selftestinfra.Workspace(w) },
+			Shell: func(config selftestdesktop.ShellConfig) selftestdesktop.Process {
+				return selftestinfra.NewShell(selftestinfra.ShellConfig(config))
+			}}}}
+}
+
+// newComputerConnector composes the one connector of a root. Its admission is
+// constructed here, once per backend lifetime, and the late parts are read from
+// the root when called.
+func newComputerConnector(ctx context.Context, root *ComputerIngress, journal computerport.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerport.ConnectorTransport, error), originalStop computerport.OriginalStopValidator, restriction computerport.StopRestriction) (connector *connectordesktop.Connector, err error) {
+	if err := connectordesktop.Owned(root != nil); err != nil {
+		return nil, err
+	}
+	connector, err = connectordesktop.New(ctx, connectordesktop.Dependencies{
+		Publications: root.root, Claims: root.claim,
+		Identify: connectordesktop.IdentityOf(func() string { return BuildID }, root.publicationIdentity),
+		Native:   func() computerport.Workspace { return root.native },
+		Status: func(ctx context.Context) (uint64, bool, error) {
+			status, err := root.store.Status(ctx)
+			return status.Generation, status.ApprovalPresent, err
+		},
+		Authority: connectordesktop.Approval(root.settingsAuthority),
+		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(root.mutations.Writer(root)) },
+		Shell:     func() computerport.ShellSelection { return root.processes },
+		Reads: func(slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
+			return root.codexMethods(connector.Lifetime, slot)
+		},
+		Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
+		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: validProfilePath,
+	})
+	return connector, err
+}
+
 // ownerMethods is the closed owner-publication and Settings-read surface.
 // It creates no Chat, mutation, process, connector or Task capability.
 func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
@@ -344,25 +362,6 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 // host. The join owns neither an executor nor a queue.
 func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*relaydesktop.Adapter, error) {
 	return newChatComputerIngress(chat, computer, computerport.RelayMutations{})
-}
-
-// NewChatComputerMutationIngress binds already qualified concrete owners. It
-// does not open/create storage, migrate an old TS writer, or add write approval.
-// Runtime activation requires the exclusive handoff independently of this join.
-func NewChatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress, journal *mutationrepo.Repository, native *filesystem.Mutable) (*relaydesktop.Adapter, error) {
-	if err := connectordesktop.Owned(journal != nil, native != nil); err != nil {
-		return nil, err
-	}
-	return chatComputerMutationIngress(chat, computer, computerport.RelayMutations{Repository: journal, Native: native, Digester: filesystem.Digester{}})
-}
-
-// The write owners are existing Computer ports selected by trusted Root. Neither
-// a relay request nor a Task process reservation can select them.
-func chatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress, owners computerport.RelayMutations) (*relaydesktop.Adapter, error) {
-	if err := relaydesktop.Qualified(owners); err != nil {
-		return nil, err
-	}
-	return newChatComputerIngress(chat, computer, owners)
 }
 
 // newChatComputerIngress builds the relay over the Chat turn registry and

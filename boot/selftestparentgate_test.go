@@ -23,16 +23,14 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
-
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func TestSelfTestParentGateExcludesConcurrentAndUnknown(t *testing.T) {
@@ -123,21 +121,21 @@ func TestSelfTestParentGateBlocksCleanRetirementUntilSettled(t *testing.T) {
 			s, _, _, _, _ := connectorMutationFixture(t)
 			_, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			if !beginParent(s.mutations.selftest, "original", cancel) {
+			if !beginParent(s.mutations().selftest, "original", cancel) {
 				t.Fatal("parent refused")
 			}
 			if mode != "active" {
-				finishParent(s.mutations.selftest, mode == "unknown")
+				finishParent(s.mutations().selftest, mode == "unknown")
 			}
-			err := s.mutations.freezeForRetirement()
+			err := s.mutations().freezeForRetirement()
 			if (err == nil) != (mode == "settled") {
 				t.Fatal("incorrect retirement", mode, err)
 			}
-			if beginParent(s.mutations.selftest, "other", cancel) {
+			if beginParent(s.mutations().selftest, "other", cancel) {
 				t.Fatal("frozen parent admitted")
 			}
 			if mode == "active" {
-				finishParent(s.mutations.selftest, true)
+				finishParent(s.mutations().selftest, true)
 			}
 		})
 	}
@@ -201,7 +199,7 @@ func TestSelfTestCollectorJoinWaitsForVersionTwo(t *testing.T) {
 
 func TestSelfTestParentAndRecoveryExcludeEachOther(t *testing.T) {
 	s, _, _, _, _ := connectorMutationFixture(t)
-	ledger := s.mutations
+	ledger := s.mutations()
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ledger.fixture().Gate().Lock()
@@ -265,7 +263,7 @@ func TestRuntimeCloseJoinsEverySelfTestCollectorOfTheOriginalParent(t *testing.T
 				if !ledger.beginSelfTestParent(run, cancel) {
 					t.Fatal("parent refused")
 				}
-				rt := &NativeRuntime{mutations: ledger}
+				rt := &NativeRuntime{mutations: ledger.Owner}
 				closed := make(chan error, 1)
 				go func() { closed <- rt.Close() }()
 				synctest.Wait()
@@ -364,7 +362,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 	connector, _, _, _, _ := connectorMutationFixture(t)
 	endpoint := connectorEndpointOf(t, connector)
 	endpoint.closing, endpoint.release = f.shutdownEntered, f.shutdownRelease
-	ledger := connector.mutations
+	ledger := connector.mutations()
 	underLedgerGate(ledger, func() {
 		ledger.fixture().Put(ids.Quick, &settingsMutationOperation{Process: processsvc.Fixture{CollectionDone: f.collector}.Attempt()})
 	})
@@ -381,7 +379,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeLogCustody{log: f.log} })
 		state.SetRun(held)
 	})
-	f.rt = &NativeRuntime{mutations: ledger, stageOwner: f.owner, connector: connector}
+	f.rt = &NativeRuntime{mutations: ledger.Owner, stageOwner: f.owner, connector: connector.Connector}
 	return f
 }
 
@@ -439,7 +437,7 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 		f.start()
 		started := "run cancel,parent gate,parent cancel"
 		f.step(t, "stage owner", started, false)
-		ledger := f.rt.mutations
+		ledger := viewMutations(f.rt.mutations)
 		ledger.fixture().Gate().Lock()
 		closing := ledger.staging().StageClosed()
 		ledger.fixture().Gate().Unlock()
@@ -464,7 +462,7 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 func TestRuntimeCloseJoinsAHeldStageAfterTheParentFinished(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newCloseFixture(t)
-		finishParent(f.rt.mutations.selftest, false)
+		finishParent(viewMutations(f.rt.mutations).selftest, false)
 		close(f.ownerActive)
 		f.start()
 		started := "parent gate,run cancel,parent gate"
@@ -561,7 +559,7 @@ func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testin
 	underLedgerGate(ledger, func() {
 		ledger.staging().SetRun(selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { note("stage admission") }))
 	})
-	rt.historyAuthority, rt.mutations = authority, ledger
+	rt.historyAuthority, rt.mutations = authority, ledger.Owner
 	if err := rt.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +611,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 			}
 			f.log.add("chat freeze, results " + state)
 		}
-		finishParent(f.rt.mutations.selftest, false)
+		finishParent(viewMutations(f.rt.mutations).selftest, false)
 		close(f.ownerActive)
 		close(f.stageDone)
 		f.start()
@@ -643,7 +641,7 @@ func (closeFailingCustody) Close() error { return errors.New("custody close unco
 func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) {
 	connector, _, _, _, _ := connectorMutationFixture(t)
 	connectorEndpointOf(t, connector).fail = true
-	ledger := connector.mutations
+	ledger := connector.mutations()
 	underLedgerGate(ledger, func() {
 		held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() {})
 		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeFailingCustody{} })
@@ -680,7 +678,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 		t.Fatal("retirement settled")
 	}
 
-	rt := &NativeRuntime{mutations: ledger, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector, chat: unsettled,
+	rt := &NativeRuntime{mutations: ledger.Owner, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector.Connector, chat: unsettled,
 		journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}
 	closed := rt.Close()
 	want := strings.Join([]string{

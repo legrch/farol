@@ -189,7 +189,7 @@ func TestTaskCurrentSourceAbsenceClearsPreviousPair(t *testing.T) {
 			if _, err := p.ingress.Publish(context.Background(), "absent-source-publish", request); err != nil {
 				t.Fatal(err)
 			}
-			if p.ingress.task().codex != nil || p.ingress.task().read != nil || p.store.updates != 2 {
+			if p.ingress.task().Codex != nil || p.ingress.task().Read != nil || p.store.updates != 2 {
 				t.Fatal("absence retained an old source or exact read")
 			}
 			if _, _, err := p.ingress.currentCodexPublication(context.Background(), p.input.HostID, p.input.ScratchRoot); !errors.Is(err, task.ErrUnavailable) {

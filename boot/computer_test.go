@@ -19,6 +19,7 @@ import (
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
 	"github.com/legrch/farol/transport/desktop"
@@ -26,6 +27,33 @@ import (
 
 // ComputerRoute names the selected route as these tests hold it.
 type ComputerRoute = connectordesktop.Route
+
+// ComputerForChat takes the actual admitted handle's published facade and the
+// already qualified native state owner. The immutable seal comes from its
+// original admission, never decoded startup metadata or request correlation.
+func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
+		return nil, err
+	}
+	peer, err := admissionpeer.NewChat(current)
+	if err != nil {
+		return nil, connectordesktop.RouteFailure(err)
+	}
+	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+}
+
+// ComputerForTask selects the exact delegated task facade once, independently
+// of every desktop request. Boot keeps this route for that owner's lifetime.
+func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
+		return nil, err
+	}
+	peer, err := admissionpeer.NewTask(current)
+	if err != nil {
+		return nil, connectordesktop.RouteFailure(err)
+	}
+	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+}
 
 // Aggregate port doubles only: real Computer policy/leases and transport run,
 // but no native Store, filesystem, Task/Chat journal or normal app is qualified.

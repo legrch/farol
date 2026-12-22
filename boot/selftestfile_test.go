@@ -6,14 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 )
 
 type fileWorkspaceHold struct {
@@ -57,12 +56,12 @@ func TestSelfTestFileUsesRetainedCustodyThroughWriteAndEdit(t *testing.T) {
 	s, run, journal, native := selfTestFileFixture(t)
 	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchCustody = &fileWorkspaceHold{} })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"} })
-	write, err := s.mutations.mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-write", "write-call", false)
+	write, err := s.mutations().mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-write", "write-call", false)
 	if err != nil || write == nil || write.Phase != "completed" || write.Publication != "durable" || runState(run).FixtureCustody == nil || runState(run).FixtureOperation != "self-write" {
 		t.Fatal("write", write, err)
 	}
 	old := runState(run).FixtureCustody.(*fileWorkspaceHold)
-	edit, err := s.mutations.mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-edit", "edit-call", true)
+	edit, err := s.mutations().mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-edit", "edit-call", true)
 	if err != nil || edit == nil || edit.Phase != "completed" || edit.Publication != "durable" || old.closed != 1 || runState(run).FixtureCustody == nil || runState(run).FixtureOperation != "self-edit" || runState(run).FixtureFileIdentity.Inode != "21" || runState(run).FixtureFileHash != selfTestFileHash(selfTestFileAfter) {
 		t.Fatal("edit", edit, err)
 	}
@@ -77,7 +76,7 @@ func TestSelfTestFileUsesRetainedCustodyThroughWriteAndEdit(t *testing.T) {
 		t.Fatal("wrong operation count")
 	}
 	fileHold, dirHold := runState(run).FixtureCustody.(*fileWorkspaceHold), runState(run).ScratchCustody.(*fileWorkspaceHold)
-	if err := s.mutations.closeSelfTestCustody(); err != nil || fileHold.closed != 1 || dirHold.closed != 1 {
+	if err := s.mutations().closeSelfTestCustody(); err != nil || fileHold.closed != 1 || dirHold.closed != 1 {
 		t.Fatal("shutdown custody", err)
 	}
 }
@@ -87,11 +86,11 @@ func TestSelfTestFileLostSaveDoesNotTransferCustodyOrRepeat(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchCustody = &fileWorkspaceHold{} })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"} })
 	journal.saveFault = "after"
-	out, err := s.mutations.mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-write", "write-call", false)
+	out, err := s.mutations().mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-write", "write-call", false)
 	if (err == nil && (out == nil || out.Publication != "memory_only")) || runState(run).FixtureCustody != nil || native.bound != 1 {
 		t.Fatal("unconfirmed write", out, err)
 	}
-	if out, err := s.mutations.mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-edit", "edit-call", true); err == nil || out != nil || native.bound != 1 {
+	if out, err := s.mutations().mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-edit", "edit-call", true); err == nil || out != nil || native.bound != 1 {
 		t.Fatal("unconfirmed write authorized edit")
 	}
 }
@@ -100,19 +99,19 @@ func TestSelfTestFileCloseUnknownDoesNotCloseOldHandleTwice(t *testing.T) {
 	s, run, _, native := selfTestFileFixture(t)
 	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchCustody = &fileWorkspaceHold{} })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.ScratchIdentity = state.DirectoryIdentity{Device: "1", Inode: "10"} })
-	if out, err := s.mutations.mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-write", "write-call", false); err != nil || out == nil || out.Phase != "completed" {
+	if out, err := s.mutations().mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-write", "write-call", false); err != nil || out == nil || out.Phase != "completed" {
 		t.Fatal("write", out, err)
 	}
 	old := runState(run).FixtureCustody.(*fileWorkspaceHold)
 	old.closeErr = errors.New("lost close acknowledgement")
-	out, err := s.mutations.mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-edit", "edit-call", true)
+	out, err := s.mutations().mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "self-edit", "edit-call", true)
 	if err != nil || out == nil || out.Phase != "outcome_unknown" || old.closed != 1 || runState(run).FixtureCustody != nil {
 		t.Fatal("close uncertainty", out, err)
 	}
-	if err := s.mutations.closeSelfTestCustody(); err != nil || old.closed != 1 {
+	if err := s.mutations().closeSelfTestCustody(); err != nil || old.closed != 1 {
 		t.Fatal("old close repeated", err, old.closed)
 	}
-	if out, err := s.mutations.mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "edit-again", "another-call", true); err == nil || out != nil || native.bound != 2 {
+	if out, err := s.mutations().mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "edit-again", "another-call", true); err == nil || out != nil || native.bound != 2 {
 		t.Fatal("uncertain edit repeated")
 	}
 }
@@ -123,10 +122,10 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 	t.Helper()
 	s, _, journal, rawNative, _ := connectorMutationFixture(t)
 	native := &selfTestFileNative{chatMutationNative: rawNative}
-	s.mutations.dependencies.Native = native
-	withStaging(s.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
+	s.mutations().dependencies.Native = native
+	withStaging(s.mutations(), true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
-	run, err := s.mutations.beginSelfTestRun(context.Background(), id, "work")
+	run, err := s.mutations().beginSelfTestRun(context.Background(), id, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,19 +141,19 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 		t.Fatal(err)
 	}
 	journal.records[identity] = created.Clone()
-	s.mutations.fixture().Put(id, &settingsMutationOperation{Workspace: "work", Path: leaf, Generation: 3, Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true, Engine: &mutationsvc.OwnerService{}}.Attempt()})
+	s.mutations().fixture().Put(id, &settingsMutationOperation{Workspace: "work", Path: leaf, Generation: 3, Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true, Engine: &mutationsvc.OwnerService{}}.Attempt()})
 	return s, run, journal, native
 }
 
 func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 	s, run, journal, native := selfTestFileFixture(t)
 	for _, edit := range []bool{false, true} {
-		out, err := s.mutations.mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "fixture-operation", "fixture-call", edit)
+		out, err := s.mutations().mutateFixture(context.Background(), run, s, connectorSlotHandle(t, s), "fixture-operation", "fixture-call", edit)
 		if err == nil || out != nil || native.calls != 0 || native.bound != 0 || journal.admits != 0 {
 			t.Fatal("unqualified file mutation had effects", out, err)
 		}
 	}
-	if !s.mutations.fixture().ScratchPending() || runState(run).CleanupStarted {
+	if !s.mutations().fixture().ScratchPending() || runState(run).CleanupStarted {
 		t.Fatal("refusal released or consumed the original run")
 	}
 }

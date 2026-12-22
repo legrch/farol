@@ -43,9 +43,9 @@ func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorde
 // attempt under the ledger gate. A live collector writes the attempt under
 // that gate, so a helper reads it only here and uses the copies after.
 func processSnapshot(s *computerConnector, operation string) (*settingsMutationOperation, processsvc.Fixture) {
-	s.mutations.fixture().Gate().Lock()
-	defer s.mutations.fixture().Gate().Unlock()
-	record := s.mutations.fixture().Records()[operation]
+	s.mutations().fixture().Gate().Lock()
+	defer s.mutations().fixture().Gate().Unlock()
+	record := s.mutations().fixture().Records()[operation]
 	if record == nil || record.Process == nil {
 		return record, processsvc.Fixture{}
 	}
@@ -53,10 +53,10 @@ func processSnapshot(s *computerConnector, operation string) (*settingsMutationO
 }
 
 func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processsvc.TerminalResult) (string, error) {
-	if !p.s.mutations.fixture().TryLock() {
+	if !p.s.mutations().fixture().TryLock() {
 		return "", errors.New("publication under ledger gate")
 	}
-	p.s.mutations.fixture().Gate().Unlock()
+	p.s.mutations().fixture().Gate().Unlock()
 	if !connectorGuardFree(p.s) {
 		return "", errors.New("publication under current host gate")
 	}
@@ -75,7 +75,7 @@ func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Conte
 func TestConnectorProcessTerminalKnownPublicationSettlesOriginal(t *testing.T) {
 	s, _, journal, native, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.Repository = publisher
+	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, native)
 	// A running capture is read-only and does not consume a publication attempt.
 	if digest, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); digest != "" || err == nil || publisher.publishes != 0 {
@@ -89,7 +89,7 @@ func TestConnectorProcessTerminalKnownPublicationSettlesOriginal(t *testing.T) {
 	if digest, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); digest != "" || err == nil || publisher.publishes != 1 {
 		t.Fatal("publication repeated", digest, err)
 	}
-	if s.mutations.freezeForRetirement() != nil || native.spawns != 1 || journal.reserves != 1 {
+	if s.mutations().freezeForRetirement() != nil || native.spawns != 1 || journal.reserves != 1 {
 		t.Fatal("known result not settled or start repeated")
 	}
 }
@@ -99,7 +99,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 		t.Run(fault, func(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.Repository = publisher
+			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, native)
 			native.terminal = true
 			ctx, cancel := context.WithCancel(context.Background())
@@ -113,7 +113,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 				publisher.digest = "invalid"
 			case "freeze-during-publication":
 				publisher.after = func() {
-					if s.mutations.freezeForRetirement() == nil {
+					if s.mutations().freezeForRetirement() == nil {
 						t.Fatal("publication pending but retirement passed")
 					}
 				}
@@ -130,7 +130,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 			if digest, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); digest != "" || err == nil || publisher.publishes > 1 {
 				t.Fatal("later valid-looking bytes retried publication", digest, err)
 			}
-			if s.mutations.freezeForRetirement() == nil {
+			if s.mutations().freezeForRetirement() == nil {
 				t.Fatal("unknown retirement upgraded")
 			}
 			if fault == "withdraw-before-capture" {

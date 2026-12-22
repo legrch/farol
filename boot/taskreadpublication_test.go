@@ -238,7 +238,7 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 			case "no-publication":
 				p.ingress.setKnown(nil)
 			case "no-source":
-				p.ingress.task().codex = nil
+				p.ingress.task().Codex = nil
 			case "nil-owner":
 				ingress = nil
 			case "nil-context":

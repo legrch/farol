@@ -181,9 +181,9 @@ func TestTaskReadSourceMissingPrerequisitesHaveNoClient(t *testing.T) {
 			case "no-publication":
 				f.publication.ingress.setKnown(nil)
 			case "no-source":
-				f.publication.ingress.task().codex = nil
+				f.publication.ingress.task().Codex = nil
 			case "no-ref":
-				f.publication.ingress.task().read = nil
+				f.publication.ingress.task().Read = nil
 			case "unknown":
 				f.publication.ingress.poison()
 			case "withdrawn":
@@ -284,9 +284,9 @@ func mutateTaskReadPublication(p *taskPublicationFixture, change func(*codexclie
 	defer p.ingress.guard.mu.Unlock()
 	p.ingress.mu.Lock()
 	defer p.ingress.mu.Unlock()
-	snapshot, read := *p.ingress.task().codex, *p.ingress.task().read
+	snapshot, read := *p.ingress.task().Codex, *p.ingress.task().Read
 	change(&snapshot, &read)
-	p.ingress.task().codex, p.ingress.task().read = &snapshot, &read
+	p.ingress.task().Codex, p.ingress.task().Read = &snapshot, &read
 }
 
 func TestTaskReadSourceCapturedAuthorityAndExactRefNeverRetarget(t *testing.T) {

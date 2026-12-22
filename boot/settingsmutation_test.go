@@ -12,21 +12,25 @@ import (
 	"testing"
 	"time"
 
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -35,6 +39,60 @@ import (
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
 type settingsMutationOperation = operationsvc.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+
+// taskSelection is the Task selection a publication record carries.
+type taskSelection = taskpublication.Selection[codexclient.AuthoritySnapshot]
+
+// SettingsMutationIngress is these composition tests' view of one mutation
+// owner beside its root. dependencies and selftest are the owner's own.
+type SettingsMutationIngress struct {
+	*settingsdesktop.Owner
+	computer     *ComputerIngress
+	dependencies *computerport.RelayMutations
+	selftest     *selftestsvc.Service
+}
+
+// viewMutations is the view of owner, nil for none.
+func viewMutations(owner *settingsdesktop.Owner) *SettingsMutationIngress {
+	if owner == nil {
+		return nil
+	}
+	computer, _ := owner.Root.(*ComputerIngress)
+	return &SettingsMutationIngress{Owner: owner, computer: computer, dependencies: &owner.Writes, selftest: owner.SelfTest}
+}
+
+func settingsMutationIngress(computer *ComputerIngress, d computerport.RelayMutations) (*SettingsMutationIngress, error) {
+	owner, err := settingsMutations(computer, d)
+	return viewMutations(owner), err
+}
+
+// owned is the owner under the view, nil for no view.
+func (s *SettingsMutationIngress) owned() *settingsdesktop.Owner {
+	if s == nil {
+		return nil
+	}
+	return s.Owner
+}
+
+func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
+	return s.owned().Edit(ctx, operation, in)
+}
+
+func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
+	return s.owned().Observe(ctx, in)
+}
+
+func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
+
+func (s *SettingsMutationIngress) mutation() settingsdesktop.Mutation { return s.owned().Mutation() }
+
+func (s *SettingsMutationIngress) selfTestOwner() selftestdesktop.Owner {
+	return selftestdesktop.Owner(s.owned().Scratch())
+}
+
+func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {
+	return mutations.owned().Delivery(store)
+}
 
 // Real root/app/contract and framed Server with injected journal and native
 // adapter. No profile/disk/process/Electron/provider effects occur here.
@@ -78,7 +136,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 	for _, same := range []bool{true, false} {
 		reader := s
 		if !same {
-			reader, err = settingsMutationIngress(s.computer, s.dependencies)
+			reader, err = settingsMutationIngress(s.computer, *s.dependencies)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -446,13 +504,16 @@ func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication,
 // withLedger gives a literal ledger owner its ledger, as its constructor does,
 // holding records. Without a root it claims through a root of its own.
 func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
-	root := s.computer
-	if root == nil {
-		root = withClaims(&ComputerIngress{})
-	}
-	if err := settingsLedger(s, root); err != nil {
+	// A literal owner is composed as any other, then loses its root, identity
+	// and write owners: its ledger keeps only the claim set.
+	root := withClaims(&ComputerIngress{peer: wire.Context{ProfileId: "profile"}, ownerID: "owner", computerID: "computer"})
+	complete, _, _ := chatMutationDependencies()
+	owner, err := settingsMutations(root, complete)
+	if err != nil {
 		panic(err)
 	}
+	owner.OwnerDependencies = settingsdesktop.OwnerDependencies{Claim: root.claim, Claims: root.operations, Fallback: accessrepo.Clock{}}
+	*s = *viewMutations(owner)
 	for id, record := range records {
 		s.fixture().Put(id, record)
 	}
@@ -727,6 +788,32 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 	}
 	if _, err := absent.edit(context.Background(), "operation", wire.ComputerSettingsEditRequest{}); err == nil {
 		t.Fatal("an absent owner edited")
+	}
+}
+
+// The ledger's rules run with the ledger lock held and take no root lock:
+// reads, the edit's exclusion check and retirement complete while all four
+// root locks are held.
+func TestSettingsMutationLedgerRulesTakeNoRootLock(t *testing.T) {
+	s, _, _, _, _ := settingsEditFixture(t)
+	root := s.computer
+	for _, lock := range []sync.Locker{&root.effects, &root.approvalProjection, &root.guard.mu, &root.mu} {
+		lock.Lock()
+		defer lock.Unlock()
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, checkErr := s.CheckEdit(context.Background())
+		_, readErr := s.RecoveryDisposition(context.Background(), false)
+		done <- errors.Join(checkErr, readErr, s.freezeForRetirement())
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a ledger operation waited for a root lock")
 	}
 }
 

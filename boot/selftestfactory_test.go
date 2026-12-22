@@ -26,7 +26,7 @@ type factoryJournal struct {
 func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-	s.mutations.dependencies.Repository = store
+	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil || execution == nil || execution.Binding().Identity.OperationID != id || execution.Binding().WorkspaceID != "work" || execution.Binding().Version != 4 || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
@@ -67,6 +67,11 @@ func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
 }
 func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
 	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
+}
+
+// selfTest is the self-test over one slot of this connector.
+func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestdesktop.Connector {
+	return s.root.selfTest(s.Connector).Over(slot)
 }
 
 func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {

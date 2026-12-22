@@ -20,7 +20,7 @@ import (
 func TestSelfTestWireStartOnceAndObserveOriginal(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-	s.mutations.dependencies.Repository = store
+	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
@@ -72,7 +72,7 @@ func TestSelfTestWireStartOnceAndObserveOriginal(t *testing.T) {
 func TestSelfTestWireObservesVersionTwoWithoutReinterpretingOldRecords(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-	s.mutations.dependencies.Repository = store
+	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
@@ -122,7 +122,7 @@ func TestSelfTestWireRejectsMalformedRequestsBeforeAdmission(t *testing.T) {
 func TestSelfTestWireMarkerHistoryReadsOriginalSelection(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
-	s.mutations.dependencies.Repository = store
+	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
@@ -143,7 +143,7 @@ func TestSelfTestWireMarkerHistoryReadsOriginalSelection(t *testing.T) {
 func TestSelfTestWireHistoryReturnsOriginalWithoutExecution(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
-	s.mutations.dependencies.Repository = store
+	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
@@ -164,7 +164,7 @@ func TestSelfTestWireHistoryReturnsOriginalWithoutExecution(t *testing.T) {
 func TestSelfTestWireStartRequiresOriginalLiveReservation(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-	s.mutations.dependencies.Repository = store
+	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	body, _ := json.Marshal(wire.ComputerSelfTestStart{Publication: in.Publication, WorkspaceId: "work"})
 	methods := s.Methods()
@@ -221,7 +221,7 @@ type selfTestWireRequest struct {
 // its connector's registry selected.
 func selectSelfTestExecution(t *testing.T, s *computerConnector, execution *selftestsvc.Execution) {
 	t.Helper()
-	if _, err := s.mutations.selftest.SelectExecution(context.Background(), selftestsvc.SelectExecutionCommand{Execution: execution}); err != nil {
+	if _, err := s.mutations().selftest.SelectExecution(context.Background(), selftestsvc.SelectExecutionCommand{Execution: execution}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -232,7 +232,7 @@ func newSelfTestWireRig(t *testing.T) *selfTestWireRig {
 	t.Helper()
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &selfTestAdmissionProbeStore{observationHistoryJournal: &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}}
-	s.mutations.dependencies.Repository = store
+	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 	if err != nil {
@@ -298,7 +298,7 @@ func (p *selfTestAdmissionProbeStore) ListSelfTests(ctx context.Context, a, b, c
 // effects is every durable, plan and native effect the routes can cause.
 func (r *selfTestWireRig) effects() string {
 	d := r.store.durablePlanStore
-	return fmt.Sprint(d.markerAdmissions, d.admits, d.saves, d.loads, r.plan.calls, r.native.calls, r.journal.admits, r.journal.saves, selftestsvc.Registered(r.s.mutations.selftest))
+	return fmt.Sprint(d.markerAdmissions, d.admits, d.saves, d.loads, r.plan.calls, r.native.calls, r.journal.admits, r.journal.saves, selftestsvc.Registered(r.s.mutations().selftest))
 }
 
 func (r *selfTestWireRig) handle(ctx context.Context, request selfTestWireRequest) (*desktop.Outcome, error) {
@@ -545,7 +545,7 @@ func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
 			return []string{call(r, "computer.selftest.marker.begin", desktop.Request{RequestID: "marker", OperationID: r.id, Body: body(t, r, "other")})}
 		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
 		{"marker.begin without a marker journal", func(t *testing.T, r *selfTestWireRig) []string {
-			r.s.mutations.dependencies.Repository = &selfTestOnlyStore{chatMutationJournal: r.journal, plan: r.store.durablePlanStore}
+			r.s.mutations().dependencies.Repository = &selfTestOnlyStore{chatMutationJournal: r.journal, plan: r.store.durablePlanStore}
 			return []string{outcome(r.handle(context.Background(), r.requests[1]))}
 		}, []string{"unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE "}},
 		{"marker.begin repeated", func(t *testing.T, r *selfTestWireRig) []string {

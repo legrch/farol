@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -81,10 +80,10 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 		close(readDone)
 	}()
 	<-entered
-	s.mutations.closeSelfTestStageAdmission()
+	s.mutations().closeSelfTestStageAdmission()
 	joined := make(chan struct{})
 	waiting := make(chan struct{})
-	go func() { close(waiting); s.mutations.waitSelfTestStage(); close(joined) }()
+	go func() { close(waiting); s.mutations().waitSelfTestStage(); close(joined) }()
 	<-waiting
 	select {
 	case <-joined:

@@ -7,6 +7,7 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -67,6 +68,30 @@ func CodexReadToWire(r domain.CodexRead) wire.TaskSelectedCodexReadSelection {
 			Project: rootToWire(b.Project), Writer: rootToWire(b.Writer), ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest},
 		Reference: wire.TaskCodexReadSelection{ThreadId: r.ThreadID, TurnId: r.TurnID},
 	}
+}
+
+// IdentityOf is the connector identity of the root's publication identity and
+// the build, both read when called.
+func IdentityOf(buildID func() string, identity func() port.PublicationIdentity) func() port.ConnectorIdentity {
+	return func() port.ConnectorIdentity {
+		root := identity()
+		return port.ConnectorIdentity{BuildID: buildID(), ProfileID: root.ProfileID, BackendGeneration: root.BackendGeneration,
+			OwnerID: root.OwnerID, ComputerID: root.ComputerID}
+	}
+}
+
+// Approval reads a publication's current approval through the root's authority
+// over the wire form of that publication.
+func Approval[L port.CurrentOwnerApproval](authority func(context.Context, wire.ComputerAuthorityPublication) (L, error)) func(context.Context, domain.Publication) (port.CurrentOwnerApproval, error) {
+	return func(ctx context.Context, publication domain.Publication) (port.CurrentOwnerApproval, error) {
+		return authority(ctx, PublicationToWire(publication))
+	}
+}
+
+// SelectedRead is what an Open reports of a slot's selected read, none without
+// one.
+func SelectedRead(selected *wire.TaskSelectedCodexReadSelection) *domain.CodexRead {
+	return pointer(selected, CodexReadFromWire)
 }
 
 // pointer maps an optional value, giving the result its own storage so

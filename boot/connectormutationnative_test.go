@@ -201,7 +201,7 @@ func TestNativeConnectorMutationNormalRuntimeSocketAndReconnect(t *testing.T) {
 	if err != nil || string(content) != "one new fragment\n" {
 		t.Fatal("duplicate or withdrawn effect changed bytes", err)
 	}
-	if len(runtime.mutations.fixture().Records()) != 5 {
+	if len(viewMutations(runtime.mutations).fixture().Records()) != 5 {
 		t.Fatal("connector did not use the same bounded mutation ledger")
 	}
 }
