@@ -457,6 +457,24 @@ describe("a Stop of a turn that presses by grant", () => {
     );
   });
 
+  // The Cancel keeps its hold until this Stop has answered, so the Send must not
+  // wait for the hold's end: the submit window it has left is up to 5 seconds.
+  it("is cancelled while its own hold keeps the granted Send back", async () => {
+    const h = harness();
+    h.route.admitRouteBTurn();
+    const release = h.route.holdSend(h.route.pageTurnEpoch());
+    const running = h.run();
+    await vi.waitFor(() => expect(h.trace).toContain("answer:go"));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(h.trace).toEqual(["ask", "answer:go"]);
+    const outcome = await h.cancel();
+    release();
+    expect(outcome).toBe("cancelled");
+    expect(await running).toEqual(cancelled);
+    expect(h.reported).toEqual(["withheld"]);
+    expect(count(h.trace, "press")).toBe(0);
+  }, 2_000);
+
   it("is cancelled when the ask it waited for is refused", async () => {
     const { outcome, h } = await stoppedWhileAsking({ permits: ["refused"] });
     expect(outcome).toBe("cancelled");

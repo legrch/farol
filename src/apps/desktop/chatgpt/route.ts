@@ -521,8 +521,11 @@ export class ChatGptRoute {
   // a Cancel in this window has no turn to bind and is refused.
   private admittedEpochUnused = false;
   private taskObservationGeneration = 0;
-  // The Sends held back (see `holdSend`): each release, by the epoch it is for.
-  private readonly heldSends = new Map<Promise<void>, number>();
+  // The Sends held back (see `holdSend`): each release, with its epoch.
+  private readonly heldSends = new Map<
+    Promise<void>,
+    Readonly<{ epoch: number; open: () => void }>
+  >();
   private opening: Promise<ChatGptOpenResult> | null = null;
   private entryUrl: string;
   private displayTitle: string;
@@ -684,6 +687,9 @@ export class ChatGptRoute {
       supersedeObservation: (generation) => {
         if (this.taskObservationGeneration === generation) {
           ++this.taskObservationGeneration;
+          // A held Send ends now: the Cancel that holds it may wait for its
+          // turn to report, and it lets go only after that.
+          for (const { open } of this.heldSends.values()) open();
           // An unsent turn is ended by this; it reports the cancellation. The
           // turn itself keeps the task and the route until every step it
           // started has settled, so nothing overlaps its successor.
@@ -2253,7 +2259,7 @@ export class ChatGptRoute {
         // and every check below is made after the wait, the window's included.
         while (monotonicNow() < submitDeadline) {
           const held = [...this.heldSends].filter(
-            ([, epoch]) => epoch === activeTurn.epoch,
+            ([, { epoch }]) => epoch === activeTurn.epoch,
           );
           if (held.length === 0) break;
           await raceDeadline(
@@ -2895,7 +2901,7 @@ export class ChatGptRoute {
     if (epoch !== this.turnEpoch) return () => undefined;
     let open: () => void = () => undefined;
     const released = new Promise<void>((resolve) => (open = resolve));
-    this.heldSends.set(released, epoch);
+    this.heldSends.set(released, { epoch, open });
     return () => {
       this.heldSends.delete(released);
       open();
