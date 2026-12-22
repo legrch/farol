@@ -34,14 +34,14 @@ func failure(err error) error {
 	return &Failure{Code: "CHAT_ADMISSION_UNAVAILABLE", Source: "task-admission", Retry: "never"}
 }
 
-// Current is captured from one successful owning admission by trusted assembly.
-// It has no body-ID lookup, latest-task lookup or method that creates authority.
-// Reuse it throughout one Computer operation and its final disclosure.
 // guard is what this contract asks of the owning admission.
 type guard interface {
 	WithCurrent(context.Context, admissionsvc.WithCurrentCommand) (*admissionsvc.WithCurrentResult, error)
 }
 
+// Current is captured from one successful owning admission by trusted assembly.
+// It has no body-ID lookup, latest-task lookup or method that creates authority.
+// Reuse it throughout one Computer operation and its final disclosure.
 type Current struct{ service guard }
 
 func New(service guard) *Current {
