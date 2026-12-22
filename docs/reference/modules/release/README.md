@@ -102,6 +102,9 @@ nothing is sent without present consent.
   desktop. The automatic choice cannot be written while the view is `applying`,
   so under a queued install only the on-quit write can change the answer.
 
+It also publishes the same transfer counts once, where TypeScript publishes each
+repeat of the final count.
+
 The Go test also names the rows that belong to a later decoder, because their
 values have no Go type. The table is also replayed through the service, with the
 same rows and the same differences.
@@ -116,6 +119,9 @@ input; a failed read is the rules' unreadable clock.
   answers by effect identity (`Answer`, `Progress`). An effect is handed out at
   most once and nothing is sent again. A consumer that gives up while it waits
   has taken nothing; one that vanishes afterwards leaves the effect outstanding.
+- A queued observation of a transfer is replaced, where it stands, by a newer
+  one while no other publication was queued after it, so a consumer that lags
+  holds the newest value only. No other effect moves or merges.
 - An answer for an effect that is not outstanding, not yet taken or of another
   kind changes nothing and is returned as refused.
 - Answers are typed values. The service passes their codes and package facts on,
@@ -182,6 +188,12 @@ refused `update_not_open` (`next` instead waits for it until its deadline). It
 then initializes the service and answers the state once that ended. The same
 ports again answer the current state, with `initializing` set while it has not
 ended. Other ports are refused `update_ports_mismatch`.
+
+**State.** Beside the view, which shows only the choices a port reads,
+`heldAutomaticUpdatePreference` and `heldInstallOnQuitPreference` carry what the
+service holds of each choice the desktop can write. That is how a write that
+ended after its caller gave up is seen. Without a read port a choice is off until
+a write says otherwise; an absent field means not known.
 
 **Commands** name a `deadlineMillis` no further than fifteen seconds ahead,
 which bounds only the wait for the answer. A command still running then is
