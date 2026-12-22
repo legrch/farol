@@ -57,6 +57,11 @@ func TestSurfaceRetainsOnlyWhatAnAvailableProfileSelected(t *testing.T) {
 		}
 		delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
+	if s, err := NewSurface[string](&surfaceTestProfile{}, nil); s != nil {
+		t.Fatal("surface without its address map")
+	} else {
+		delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	}
 	var absent *Surface[string]
 	if absent.Methods() != nil {
 		t.Fatal("nil surface advertised methods")

@@ -35,7 +35,7 @@ type Surface[T any] struct {
 // NewSurface retains its addresses in the map composition allocates for it. Only
 // the surface writes that map, under its own lock.
 func NewSurface[T any](profile Profile[T], handles map[string]*Ingress) (*Surface[T], error) {
-	if profile == nil || profile.Available(context.Background()) != nil {
+	if profile == nil || handles == nil || profile.Available(context.Background()) != nil {
 		return nil, &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
 	return &Surface[T]{profile: profile, budget: budget.New(time.Now, context.WithDeadline), handles: handles}, nil
