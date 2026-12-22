@@ -40,7 +40,7 @@ func (m scratchSyncMutation) sync(fd int) error {
 // Disposable native filesystem only. Same-account adversarial processes and
 // the full owner, journal, shell and desktop lifecycle are outside this test.
 func TestNativeStagedScratchPublicationAndRefusal(t *testing.T) {
-	for _, name := range []string{"publish", "publish_held", "collision", "guard_refused", "wrong_stage", "wrong_root", "source_replaced", "published_replaced", "cancel_after_publish", "replaced_after_sync", "cancel_after_sync", "cancel_before_mkdir", "cancel_after_mkdir"} {
+	for _, name := range []string{"publish", "publish_held", "collision", "guard_refused", "wrong_stage", "wrong_root", "source_replaced", "published_replaced", "cancel_after_publish", "replaced_after_sync", "cancel_after_sync", "cancel_before_mkdir", "cancel_after_mkdir", "destination_appeared", "destination_sync_failed"} {
 		t.Run(name, func(t *testing.T) {
 			base, err := os.MkdirTemp("/private/tmp", "farol-scratch-")
 			if err != nil {
@@ -100,6 +100,12 @@ func TestNativeStagedScratchPublicationAndRefusal(t *testing.T) {
 				if name == "guard_refused" {
 					return errors.New("guard refused")
 				}
+				// An empty directory is what a plain rename would silently replace.
+				if name == "destination_appeared" {
+					if err := os.Mkdir(filepath.Join(workspace, op.Path()), 0700); err != nil {
+						return err
+					}
+				}
 				err := f()
 				if err != nil {
 					return err
@@ -143,6 +149,9 @@ func TestNativeStagedScratchPublicationAndRefusal(t *testing.T) {
 					}
 					return os.Mkdir(path, 0700)
 				}}
+			}
+			if name == "destination_sync_failed" {
+				native.fs = cleanupSyncFailure{native.fs}
 			}
 			result, err := native.CreateStagedScratch(ctx, r, stageFD, stage)
 			entries, listErr := os.ReadDir(stagePath)
@@ -193,7 +202,7 @@ func TestNativeStagedScratchPublicationAndRefusal(t *testing.T) {
 				if err == nil || result != nil || guards != 0 || len(entries) != 0 {
 					t.Fatalf("collision: %#v %v guards=%d stage=%d", result, err, guards, len(entries))
 				}
-			case "published_replaced", "cancel_after_publish", "replaced_after_sync", "cancel_after_sync":
+			case "published_replaced", "cancel_after_publish", "replaced_after_sync", "cancel_after_sync", "destination_sync_failed":
 				var failure *authority.Failure
 				if !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || result == nil || !result.Directory.Valid() || guards != 1 {
 					t.Fatalf("post-publication outcome: %#v %v guards=%d", result, err, guards)
@@ -214,6 +223,15 @@ func TestNativeStagedScratchPublicationAndRefusal(t *testing.T) {
 				}
 				if _, err := os.Lstat(filepath.Join(workspace, op.Path())); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("replacement published: %v", err)
+				}
+			case "destination_appeared":
+				var failure *authority.Failure
+				if !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || result == nil || guards != 1 || len(entries) != 1 {
+					t.Fatalf("late destination: %#v %v guards=%d stage=%d", result, err, guards, len(entries))
+				}
+				var foreign unix.Stat_t
+				if err := unix.Lstat(filepath.Join(workspace, op.Path()), &foreign); err != nil || strconv.FormatUint(foreign.Ino, 10) == result.Directory.Inode {
+					t.Fatal("late destination was replaced", err)
 				}
 			case "guard_refused":
 				var failure *authority.Failure
