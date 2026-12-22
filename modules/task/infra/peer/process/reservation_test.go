@@ -105,6 +105,11 @@ func TestReservationRefusesBeforeTheJournal(t *testing.T) {
 		"overflow": func() (reservationct.Status, error) {
 			return r.Reserve(context.Background(), reservationIntent(), time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC))
 		},
+		// This instant wraps UnixNano back to a positive value, so only the
+		// round trip refuses it.
+		"wrapped positive": func() (reservationct.Status, error) {
+			return r.Reserve(context.Background(), reservationIntent(), time.Date(2600, 1, 1, 0, 0, 0, 0, time.UTC))
+		},
 	} {
 		if got, err := call(); got != "" || !errors.Is(err, task.ErrUnknown) {
 			t.Fatal(name, got, err)
