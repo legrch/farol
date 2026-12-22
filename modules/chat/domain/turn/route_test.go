@@ -200,6 +200,8 @@ type hostTurn struct {
 	heard             string
 	calls             []issuedCall
 	answered          int
+	epoch             uint64
+	grant             GrantID
 }
 
 type replay struct {
@@ -315,8 +317,8 @@ func (r *replay) admit() any {
 	if step.Code != "" {
 		r.t.Fatalf("start: %s", step.Code)
 	}
-	route, permit, _ := r.route.Grant(turn.id, epoch)
-	r.route = route
+	route, permit, grant := r.route.Grant(turn.id, epoch)
+	r.route, turn.epoch, turn.grant = route, epoch, grant
 	if permit != Granted {
 		r.t.Fatalf("grant: %d", permit)
 	}
@@ -586,6 +588,11 @@ func (r *replay) apply(step tableStep) any {
 			r.t.Fatalf("unknown page %q", step.Page)
 		}
 		page.Matches, turn.page = step.Text == turn.text, "returned"
+		// The stand-in page pressed nothing and says so under its grant: a
+		// page that did not could not prove a non-submission.
+		if page.State == PageNotSubmitted {
+			r.route, _ = r.route.Report(turn.id, turn.epoch, turn.grant, SendWithheld)
+		}
 		route, settlement := r.route.Settle(turn.id, page)
 		r.route = route
 		r.settled(turn, settlement)

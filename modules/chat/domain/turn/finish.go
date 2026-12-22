@@ -55,7 +55,11 @@ type Settlement struct {
 // Settle ends the page run of a turn and frees its thread.
 //
 // The task, the host, the record and the acknowledgement all follow the checked
-// result: a claim the turn does not support is unknown for each of them.
+// result: a claim the turn does not support is unknown for each of them. A page
+// does not support "nothing was submitted" while a grant is unreported or was
+// reported as possibly used: only its report that it pressed nothing does. A
+// grant still unreported when the owner drains also leaves the task unknown,
+// since its click may yet follow.
 func (r Route) Settle(id ID, page Page) (Route, Settlement) {
 	e := r.turns[id]
 	if e.stage != started {
@@ -71,7 +75,7 @@ func (r Route) Settle(id ID, page Page) (Route, Settlement) {
 	case e.broken:
 		invalid = StreamInvalid
 	case page.State == PageCompleted && !complete,
-		page.State == PageNotSubmitted && (e.delivered || len(e.calls) > 0):
+		page.State == PageNotSubmitted && (r.MayHaveSent(id) || e.delivered || len(e.calls) > 0):
 		invalid = ResultInvalid
 	}
 	final := page.State
@@ -79,10 +83,9 @@ func (r Route) Settle(id ID, page Page) (Route, Settlement) {
 		final = PageUnknown
 	}
 	answer := Settlement{
-		// A grant reported as possibly sent outweighs a page that says it was not.
-		Release:     final == PageNotSubmitted && e.send != sendPossible,
+		Release:     final == PageNotSubmitted,
 		Acknowledge: final == PageCompleted,
-		Task:        r.threads[e.thread].lifecycle(final),
+		Task:        r.threads[e.thread].lifecycle(final, r.drained && e.send == sendGranted),
 	}
 	next := r.clone()
 	e.stage = returned
@@ -104,11 +107,11 @@ func (r Route) Settle(id ID, page Page) (Route, Settlement) {
 // lifecycle is what the checked end of a page run leaves on the task. A proven
 // Stop stands, and after an unproven one the page can no longer say the turn
 // ended normally.
-func (l lane) lifecycle(state PageState) Write {
+func (l lane) lifecycle(state PageState, unreported bool) Write {
 	switch {
 	case l.stop == StopCancelled:
 		return TaskUntouched
-	case l.stop == StopUnknown || state == PageUnknown:
+	case l.stop == StopUnknown || state == PageUnknown || unreported:
 		return TaskUnknown
 	}
 	return TaskIdle

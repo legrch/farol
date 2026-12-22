@@ -316,9 +316,8 @@ func (w *walk) grant(id ID, epoch uint64) {
 	if epoch != next.Epoch(on.thread) || !on.open || drained || grant <= w.granted {
 		w.t.Fatal("granted a stale, ended or drained turn, or an old number", grant)
 	}
-	// Until it is reported, the grant may have sent. Settle may still release
-	// it: a page that says nothing was submitted proves it.
-	w.granted, w.sent[id] = grant, true
+	// Until it is reported, the grant may have sent.
+	w.granted, w.sent[id], w.left[id] = grant, true, true
 	w.reached["granted"]++
 	w.report(id, epoch, grant)
 }

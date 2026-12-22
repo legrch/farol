@@ -182,6 +182,8 @@ type hostTurn struct {
 	heard             string
 	calls             []issuedCall
 	answered          int
+	epoch             uint64
+	grant             turn.GrantID
 }
 
 // cancellation is one Cancel of the table: done when the Service answered it,
@@ -302,10 +304,11 @@ func (r *replayed) admit() any {
 		r.t.Fatal(err)
 	}
 	// Today's Route B page sends without asking.
-	if permit := r.w.grant(running{id: held.id, epoch: launched.Epoch}).Permit; permit != turn.Granted {
-		r.t.Fatal("grant", permit)
+	granted := r.w.grant(running{id: held.id, epoch: launched.Epoch})
+	if granted.Permit != turn.Granted {
+		r.t.Fatal("grant", granted.Permit)
 	}
-	held.page = "running"
+	held.page, held.epoch, held.grant = "running", launched.Epoch, granted.Grant
 	r.before[held.name] = map[string]any{"syncedAtAdmission": atAdmission, "syncedAtPage": slices.Clone(r.synced)}
 	return map[string]any{"page": "started"}
 }
@@ -580,6 +583,10 @@ func (r *replayed) apply(step tableStep) any {
 			r.t.Fatalf("unknown page %q", step.Page)
 		}
 		page.Matches, held.page = step.Text == held.text, "returned"
+		// The stand-in page pressed nothing and says so under its grant.
+		if page.State == turn.PageNotSubmitted {
+			r.w.report(running{id: held.id, epoch: held.epoch}, held.grant, turn.SendWithheld)
+		}
 		result, err := r.w.service.Settle(ctx, SettleCommand{held.id, page})
 		if err != nil {
 			r.t.Fatal(err)
@@ -1293,6 +1300,16 @@ func TestRestartAfterEachStep(t *testing.T) {
 		"begun":     {func(w *world) { w.begun("t", "a") }, turn.AlreadySubmitted},
 		"started":   {func(w *world) { ready(w) }, turn.AlreadySubmitted},
 		"granted":   {func(w *world) { w.grant(ready(w)) }, turn.AlreadySubmitted},
+		"unreported grant, not submitted": {func(w *world) {
+			r := ready(w)
+			w.grant(r)
+			w.settle(r, turn.PageNotSubmitted)
+		}, turn.AlreadySubmitted},
+		"withheld grant, not submitted": {func(w *world) {
+			r := ready(w)
+			w.report(r, w.grant(r).Grant, turn.SendWithheld)
+			w.settle(r, turn.PageNotSubmitted)
+		}, ""},
 		"sent":      {func(w *world) { w.sent("t", "a") }, turn.AlreadySubmitted},
 		"completed": {func(w *world) { w.answer(w.sent("t", "a")) }, turn.AlreadySubmitted},
 		"unknown":   {func(w *world) { w.settle(ready(w), turn.PageUnknown) }, turn.AlreadySubmitted},
