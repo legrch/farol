@@ -3,7 +3,6 @@ package boot
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
@@ -56,10 +55,4 @@ func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, p
 func (s *computerConnector) ApprovalGeneration(ctx context.Context) (uint64, bool, error) {
 	status, err := s.root.store.Status(ctx)
 	return status.Generation, status.ApprovalPresent, err
-}
-func (s *computerConnector) VerificationOwner(parts *connectorParts) port.VerificationOwner {
-	if parts == nil || parts.owner == nil {
-		return nil
-	}
-	return parts.owner
 }
