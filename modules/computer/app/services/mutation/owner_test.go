@@ -53,7 +53,7 @@ type ownerFixture struct {
 	clock    *testClock
 	store    *testStore
 	native   *testNative
-	request  OwnerRequest
+	request  OwnerCommand
 }
 
 func newOwnerFixture(t *testing.T) ownerFixture {
@@ -72,7 +72,7 @@ func newOwnerFixture(t *testing.T) ownerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ownerFixture{svc, selected, source, clock, store, native, OwnerRequest{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
+	return ownerFixture{svc, selected, source, clock, store, native, OwnerCommand{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
 }
 func (f ownerFixture) restart(t *testing.T) *OwnerService {
 	t.Helper()
@@ -174,7 +174,7 @@ func TestOwnerMutationConstructorAndRequestsCannotMintAuthority(t *testing.T) {
 			t.Fatal("unbound constructor admitted")
 		}
 	}
-	for _, r := range []OwnerRequest{{}, {WorkspaceID: "work", Operation: Write{RelativePath: "../escape", Content: "new"}}, {WorkspaceID: "other", Operation: Write{RelativePath: "note.md", Content: "new"}}} {
+	for _, r := range []OwnerCommand{{}, {WorkspaceID: "work", Operation: Write{RelativePath: "../escape", Content: "new"}}, {WorkspaceID: "other", Operation: Write{RelativePath: "note.md", Content: "new"}}} {
 		f := newOwnerFixture(t)
 		out, err := f.service.Execute(context.Background(), r)
 		if out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {

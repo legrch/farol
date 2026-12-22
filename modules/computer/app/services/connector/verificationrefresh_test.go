@@ -174,7 +174,7 @@ func TestConnectorVerificationRenewalKeepsOriginalExecutionDeadline(t *testing.T
 			}
 			verificationBegin(t, f)
 			f.root.compose(t)
-			l, err := f.root.issuer.Admit(ctx, kind)
+			l, err := admitLease(ctx, f.root.issuer, kind)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -200,7 +200,7 @@ func TestConnectorVerificationRenewalKeepsOriginalExecutionDeadline(t *testing.T
 			}
 			verificationRefused(t, f.owner, ctx)
 			refused(t, connector.Borrow(f.owner).BeginVerification(ctx, f.launch.VerificationChallenge, "work", "new-call"))
-			next, err := f.root.issuer.Admit(ctx, kind)
+			next, err := admitLease(ctx, f.root.issuer, kind)
 			if err != nil || !next.Deadline().After(deadline) {
 				t.Fatal("new operation did not use current approval", err)
 			}

@@ -14,7 +14,7 @@ import (
 
 // Issuer mints one lease of a route's sealed ceiling.
 type Issuer interface {
-	Admit(context.Context, authority.Capability) (*execution.Lease, error)
+	Admit(context.Context, execution.AdmitQuery) (*execution.AdmitResult, error)
 }
 
 // Route serves the calls of one attachment over the published contracts.
@@ -55,10 +55,11 @@ func (r Route) Select(ctx context.Context, request port.RelayInvocation, request
 	if _, err := mutationct.New(mutationsvc.New()).Check(ctx, input); err != nil {
 		return nil, err
 	}
-	lease, err := r.Issuer.Admit(ctx, authority.Write)
+	admitted, err := r.Issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Write})
 	if err != nil {
 		return nil, r.Failure(err)
 	}
+	lease := admitted.Lease
 	if lease.Binding() != taskBinding(request.Binding) {
 		return nil, &mutationct.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "never"}
 	}

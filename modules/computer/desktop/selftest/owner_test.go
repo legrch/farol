@@ -66,7 +66,7 @@ func TestScratchOutcomeKeepsTheEngineResponse(t *testing.T) {
 	if ownerResponse(nil) != nil {
 		t.Fatal("response without an outcome")
 	}
-	response := &mutationsvc.OwnerResponse{Phase: "completed", Publication: "durable"}
+	response := &mutationsvc.OwnerResult{Phase: "completed", Publication: "durable"}
 	out, err := scratchOutcome(response, cause)
 	if err != cause || out.Phase != "completed" || out.Publication != "durable" || out.Receipt || ownerResponse(out) != response {
 		t.Fatal(out, err)

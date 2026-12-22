@@ -85,96 +85,109 @@ func Capture(ctx context.Context, until time.Time, probe port.ProcessProbe, cloc
 	return observation.Start, nil
 }
 
+// ConfirmIdentityCommand carries the original absolute bound.
+type ConfirmIdentityCommand struct{ Until time.Time }
+
+type ConfirmIdentityResult struct{}
+
 // ConfirmIdentity consumes the sole confirmation attempt, including failures.
 // The caller must obtain this witness before acknowledging readiness.
-func (s *Service) ConfirmIdentity(ctx context.Context, until time.Time) error {
+func (s *Service) ConfirmIdentity(ctx context.Context, cmd ConfirmIdentityCommand) (*ConfirmIdentityResult, error) {
 	if s == nil || s.session == nil {
-		return failure("process_dependency", false)
+		return nil, failure("process_dependency", false)
 	}
 	p := s.session
 	p.gate <- struct{}{}
 	if p.confirm {
 		<-p.gate
-		return failure("process_consumed", false)
+		return nil, failure("process_consumed", false)
 	}
 	p.confirm = true
 	<-p.gate
-	op, err := operationFor(ctx, until, p.clock)
+	op, err := operationFor(ctx, cmd.Until, p.clock)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	observation, err := op.observe(p.probe, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if observation.Presence == port.ProcessUnknown {
-		return failure("process_unknown", false)
+		return nil, failure("process_unknown", false)
 	}
 	if observation.Presence != port.ProcessPresent || observation.Start != p.expected {
-		return failure("process_identity", false)
+		return nil, failure("process_identity", false)
 	}
 	if err := op.check(false); err != nil {
-		return err
+		return nil, err
 	}
 	p.gate <- struct{}{}
 	p.witness = true
 	<-p.gate
-	return nil
+	return &ConfirmIdentityResult{}, nil
 }
+
+// WaitExitCommand carries the original absolute bound.
+type WaitExitCommand struct{ Until time.Time }
+
+type WaitExitResult struct{}
 
 // WaitExit consumes one wait after successful confirmation on this service.
 // The trusted caller supplies the original absolute budget; helper input policy
 // (including its duration bounds) belongs to the caller, not this observation port.
-func (s *Service) WaitExit(ctx context.Context, until time.Time) error {
+func (s *Service) WaitExit(ctx context.Context, cmd WaitExitCommand) (*WaitExitResult, error) {
 	if s == nil || s.session == nil {
-		return failure("process_dependency", false)
+		return nil, failure("process_dependency", false)
 	}
 	p := s.session
 	p.gate <- struct{}{}
 	if !p.witness {
 		<-p.gate
-		return failure("process_identity", false)
+		return nil, failure("process_identity", false)
 	}
 	if p.wait {
 		<-p.gate
-		return failure("process_consumed", false)
+		return nil, failure("process_consumed", false)
 	}
 	p.wait = true
 	<-p.gate
-	op, err := operationFor(ctx, until, p.clock)
+	op, err := operationFor(ctx, cmd.Until, p.clock)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	running := false
 	for {
 		observation, err := op.observe(p.probe, running)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		switch observation.Presence {
 		case port.ProcessAbsent:
-			return op.check(false)
+			if err := op.check(false); err != nil {
+				return nil, err
+			}
+			return &WaitExitResult{}, nil
 		case port.ProcessPresent:
 			if observation.Start != p.expected {
-				return failure("process_reused", false)
+				return nil, failure("process_reused", false)
 			}
 		default:
-			return failure("process_unknown", false)
+			return nil, failure("process_unknown", false)
 		}
 		running = true
 		remaining, err := op.remaining(true)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if remaining > 100*time.Millisecond {
 			remaining = 100 * time.Millisecond
 		}
 		err = p.clock.Sleep(ctx, remaining)
 		if checkErr := op.check(err == nil); checkErr != nil {
-			return checkErr
+			return nil, checkErr
 		}
 		if err != nil {
-			return observationError(err)
+			return nil, observationError(err)
 		}
 	}
 }
@@ -304,7 +317,20 @@ func (Waits) New(expected string, probe port.ProcessProbe, clock port.ProcessWai
 	if s == nil {
 		return nil, err
 	}
-	return s, err
+	return waiter{service: s}, err
+}
+
+// waiter is port.ProcessWaiter over one original service.
+type waiter struct{ service *Service }
+
+func (w waiter) ConfirmIdentity(ctx context.Context, until time.Time) error {
+	_, err := w.service.ConfirmIdentity(ctx, ConfirmIdentityCommand{Until: until})
+	return err
+}
+
+func (w waiter) WaitExit(ctx context.Context, until time.Time) error {
+	_, err := w.service.WaitExit(ctx, WaitExitCommand{Until: until})
+	return err
 }
 
 // Measure is the updater's observation of this very process (the relaunch

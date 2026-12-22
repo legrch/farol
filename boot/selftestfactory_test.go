@@ -97,19 +97,19 @@ func connectorSelfTestSteps(connector *computerConnector, slot *connectordesktop
 	return connector.selfTest(slot).Steps(publication)
 }
 
-func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResponse, error) {
+func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResult, error) {
 	return s.createSelfTestScratchForRun(ctx, nil, operation, workspace, publication)
 }
 
-func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResponse, error) {
+func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResult, error) {
 	return s.selfTestOwner().CreateScratch(ctx, run, operation, workspace, connectordesktop.PublicationFromWire(publication))
 }
 
-func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, operation, workspace string, generation uint64) (*mutationsvc.OwnerResponse, error) {
+func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, operation, workspace string, generation uint64) (*mutationsvc.OwnerResult, error) {
 	return s.selfTestOwner().ObserveScratch(ctx, operation, workspace, generation)
 }
 
-func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*mutationsvc.ScratchCleanupResponse, error) {
+func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*mutationsvc.ScratchCleanupResult, error) {
 	return s.selfTestOwner().CleanupScratch(ctx, run, connectordesktop.PublicationFromWire(publication))
 }
 

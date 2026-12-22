@@ -144,7 +144,7 @@ func TestConnectorVerificationExactProof(t *testing.T) {
 	}
 	verificationBegin(t, f)
 	f.root.compose(t)
-	l, err := f.root.issuer.Admit(ctx, authority.List)
+	l, err := admitLease(ctx, f.root.issuer, authority.List)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +570,7 @@ func TestConnectorVerificationAttemptCannotReplay(t *testing.T) {
 					list.err = errors.New("pure fixture lost List outcome")
 				}
 				f.root.compose(t)
-				l, err := f.root.issuer.Admit(ctx, authority.List)
+				l, err := admitLease(ctx, f.root.issuer, authority.List)
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -17,18 +17,18 @@ func TestReadyRequiresDurableRetainAndLaterNeverApplies(t *testing.T) {
 	initialize(t, s)
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	r.retain = func(a port.Archive) error { close(entered); <-release; return nil }
-	go func() { s.Check(context.Background(), CheckRequest{}); close(done) }()
+	go func() { s.Check(context.Background(), CheckCommand{}); close(done) }()
 	wait(t, entered)
 	if snapshot(t, s).Phase != "downloading" {
 		t.Fatal("ready before durable retain")
 	}
-	s.Apply(context.Background(), ApplyRequest{})
+	s.Apply(context.Background(), ApplyCommand{})
 	if r.count("apply") != 0 {
 		t.Fatal("applied unretained bytes")
 	}
 	close(release)
 	wait(t, done)
-	s.Later(LaterRequest{})
+	s.Later(context.Background(), LaterCommand{})
 	check(t, s, true)
 	v := snapshot(t, s)
 	if v.Phase != "ready" || !v.Deferred || v.Version != staged().Version {
@@ -61,8 +61,8 @@ func TestRecoveryInitializationObservesAndDoesNotDispatch(t *testing.T) {
 				t.Fatalf("recovery dispatched: %v", r.trace())
 			}
 			if tc.action != 0 {
-				s.Restore(context.Background(), RestoreRequest{Action: tc.action})
-				s.Restore(context.Background(), RestoreRequest{Action: tc.action})
+				s.Restore(context.Background(), RestoreCommand{Action: tc.action})
+				s.Restore(context.Background(), RestoreCommand{Action: tc.action})
 				if r.count(tc.name) != 1 {
 					t.Fatalf("restore replayed: %v", r.trace())
 				}
@@ -94,15 +94,15 @@ func TestKnownOfflineCheckPreservesMeasuredRollback(t *testing.T) {
 	r.restore = func(context.Context, port.Action) (*port.Handoff, error) {
 		return &port.Handoff{Decision: port.Blocked, Code: "UPDATE_WORK_PENDING"}, nil
 	}
-	s.Restore(context.Background(), RestoreRequest{Action: Rollback})
+	s.Restore(context.Background(), RestoreCommand{Action: Rollback})
 	if v := snapshot(t, s); v.Code != "UPDATE_WORK_PENDING" || v.RollbackVersion == "" {
 		t.Fatalf("view %+v", v)
 	}
 	r.restore = func(context.Context, port.Action) (*port.Handoff, error) {
 		return &port.Handoff{Decision: port.Unknown}, nil
 	}
-	s.Restore(context.Background(), RestoreRequest{Action: Rollback})
-	s.Restore(context.Background(), RestoreRequest{Action: Rollback})
+	s.Restore(context.Background(), RestoreCommand{Action: Rollback})
+	s.Restore(context.Background(), RestoreCommand{Action: Rollback})
 	check(t, s, true)
 	if v := snapshot(t, s); !v.RecoveryRequired || v.RollbackVersion != "" {
 		t.Fatalf("view %+v", v)
@@ -133,7 +133,7 @@ func TestUncertainStagingRetentionAndRecoveryFenceFurtherWork(t *testing.T) {
 			check(t, s, false)
 			before := r.trace()
 			check(t, s, true)
-			s.Apply(context.Background(), ApplyRequest{})
+			s.Apply(context.Background(), ApplyCommand{})
 			v := snapshot(t, s)
 			if !v.RecoveryRequired || v.Phase != "failed" || strings.Contains(v.Code, "private") {
 				t.Fatalf("view %+v", v)
@@ -188,13 +188,13 @@ func TestConcurrentChecksAndApplyCoalesce(t *testing.T) {
 	initialize(t, s)
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	r.download = func(context.Context) (*port.Archive, error) { close(entered); <-release; a := staged(); return &a, nil }
-	go func() { s.Check(context.Background(), CheckRequest{}); close(done) }()
+	go func() { s.Check(context.Background(), CheckCommand{}); close(done) }()
 	wait(t, entered)
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			s.Check(context.Background(), CheckRequest{Manual: true})
-			s.Apply(context.Background(), ApplyRequest{})
+			s.Check(context.Background(), CheckCommand{Manual: true})
+			s.Apply(context.Background(), ApplyCommand{})
 		})
 	}
 	wg.Wait()
@@ -204,7 +204,7 @@ func TestConcurrentChecksAndApplyCoalesce(t *testing.T) {
 	close(release)
 	wait(t, done)
 	for range 20 {
-		wg.Go(func() { s.Apply(context.Background(), ApplyRequest{}) })
+		wg.Go(func() { s.Apply(context.Background(), ApplyCommand{}) })
 	}
 	wg.Wait()
 	if r.count("apply") != 1 {
@@ -236,7 +236,7 @@ func TestInvalidPortRepliesCannotExposeReadyOrPermitRetry(t *testing.T) {
 	}
 	s, r, _ := fixture()
 	initialize(t, s)
-	if response, err := s.Restore(context.Background(), RestoreRequest{Action: 99}); response != nil || !errors.Is(err, ErrInvalidAction) {
+	if response, err := s.Restore(context.Background(), RestoreCommand{Action: 99}); response != nil || !errors.Is(err, ErrInvalidAction) {
 		t.Fatal("accepted invalid action")
 	}
 	if r.count("recover")+r.count("rollback") != 0 {

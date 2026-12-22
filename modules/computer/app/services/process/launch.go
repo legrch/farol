@@ -24,12 +24,12 @@ type StartCommand struct {
 }
 
 // StartResult is the started original child.
-type StartResult struct{ Response *StartResponse }
+type StartResult struct{ Response *DispatchResult }
 
 // Start joins the current connector, its execution route, the shared
-// operation ledger and the durable reservation before ONE selected Start.
+// operation ledger and the durable reservation before ONE selected Dispatch.
 // The ledger admits the attempt and the root's claim set claims its ID; any
-// later error keeps that attempt consumed, and an error after Start was
+// later error keeps that attempt consumed, and an error after Dispatch was
 // entered is never settled here: only the original child's collection and
 // publication can settle it.
 func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
@@ -114,7 +114,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 		attempt.service, attempt.workspace = service, workspace
 		// A concurrent retirement that saw pending has already permanently
 		// refused. A freeze already visible after selection also prevents
-		// entering Start.
+		// entering Dispatch.
 		blocked = ledger.StartBlocked(*held.State())
 	})
 	if blocked {
@@ -122,18 +122,18 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 		finish(err, true)
 		return nil, err
 	}
-	out, err := service.Start(ctx, StartRequest{OperationID: operation})
+	out, err := service.Dispatch(ctx, DispatchCommand{OperationID: operation})
 	if err != nil {
 		out, err = nil, engine(err)
 	} else if out == nil {
 		err = uncertain()
 	}
-	// Once Start was entered, errors can follow durable reservation or
+	// Once Dispatch was entered, errors can follow durable reservation or
 	// dispatch. Even terminal memory observation is not a durable result
 	// publication. Keep retirement fenced until the existing repository owns
 	// qualified settlement.
 	finish(err, false)
-	// The original child remains owned even when final Start disclosure
+	// The original child remains owned even when final Dispatch disclosure
 	// fails. Its backend-lifetime collector never renews execution or READ.
 	go c.collect(attempt, operation)
 	if err != nil {
@@ -156,7 +156,7 @@ type ShellCommand struct {
 }
 
 // ShellResult is the started original shell command.
-type ShellResult struct{ Response *StartResponse }
+type ShellResult struct{ Response *DispatchResult }
 
 // Shell checks the shell input, confirms the slot, projects the audit
 // command and starts the selected launch whose seal matches the input.

@@ -215,7 +215,7 @@ func publish(t *testing.T, f fixture) *execution.Service {
 }
 func lease(t *testing.T, s *execution.Service) *execution.Lease {
 	t.Helper()
-	l, err := s.Admit(ctx, authority.Read)
+	l, err := admitLease(ctx, s, authority.Read)
 	if err != nil || l == nil {
 		t.Fatal(err)
 	}
@@ -511,7 +511,7 @@ func TestWithdrawalFailureAndRevokedParticipantRefuseExistingLease(t *testing.T)
 	l := lease(t, s)
 	f.journal.change(func(j *journal) { j.revoked = true })
 	refused(t, observe(l))
-	_, err := s.Admit(ctx, authority.Read)
+	_, err := admitLease(ctx, s, authority.Read)
 	refused(t, err)
 }
 
@@ -569,7 +569,7 @@ func TestImmutableSealAndTimeOnlyRenewalUseExistingLease(t *testing.T) {
 	f.clock.advance(13 * time.Second)
 	refused(t, observe(old))
 	f.journal.change(func(j *journal) { j.approval.Workspaces[0].Root = "/" })
-	_, err = s.Admit(ctx, authority.Read)
+	_, err = admitLease(ctx, s, authority.Read)
 	refused(t, err)
 	refused(t, observe(next))
 }
@@ -746,7 +746,7 @@ func TestGuardFenceDuringPublicationCannotActivate(t *testing.T) {
 func TestConsumerRefusalDoesNotWithdrawCurrentOwner(t *testing.T) {
 	f := newFixture(t)
 	s := publish(t, f)
-	_, err := s.Admit(ctx, authority.NetworkUse)
+	_, err := admitLease(ctx, s, authority.NetworkUse)
 	refused(t, err)
 	if err := observe(lease(t, s)); err != nil {
 		t.Fatal(err)
@@ -1057,4 +1057,13 @@ func TestCancelledPublicationUnderTheGuardStaysClosed(t *testing.T) {
 		t.Fatal("cancelled dispatch")
 	}
 	refused(t, connector.Borrow(f.owner).Publish(ctx))
+}
+
+// admitLease is one Admit of kind; a lease beside a refusal stays visible.
+func admitLease(ctx context.Context, s *execution.Service, kind authority.Capability) (*execution.Lease, error) {
+	out, err := s.Admit(ctx, execution.AdmitQuery{Kind: kind})
+	if out == nil {
+		return nil, err
+	}
+	return out.Lease, err
 }

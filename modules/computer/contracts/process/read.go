@@ -28,11 +28,11 @@ func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := c.service.Read(ctx, processsvc.ReadRequest{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
+	out, err := c.service.Output(ctx, processsvc.OutputCommand{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
 	return readResponse(out, err)
 }
 
-func readResponse(out *processsvc.ReadResponse, err error) (*ReadResponse, error) {
+func readResponse(out *processsvc.OutputResult, err error) (*ReadResponse, error) {
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -43,7 +43,7 @@ func readResponse(out *processsvc.ReadResponse, err error) (*ReadResponse, error
 }
 
 // Observed maps one retained read result; nil stays nil.
-func Observed(out *processsvc.ReadResponse) *ReadResponse {
+func Observed(out *processsvc.OutputResult) *ReadResponse {
 	if out == nil {
 		return nil
 	}

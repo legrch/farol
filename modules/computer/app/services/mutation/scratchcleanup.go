@@ -9,7 +9,7 @@ import (
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-type ScratchCleanupResponse struct {
+type ScratchCleanupResult struct {
 	Phase, Publication string
 	Failure            *Failure
 }
@@ -19,7 +19,7 @@ type ScratchCleanupResponse struct {
 // return, and must join all possible writers before calling it. The journal,
 // native port and owner lease do not establish those facts. It never cleans an
 // unknown creation or executes an existing cleanup record.
-func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, native port.ScratchCleanupWorkspace) (*ScratchCleanupResponse, error) {
+func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, native port.ScratchCleanupWorkspace) (*ScratchCleanupResult, error) {
 	if s == nil || s.engine == nil || ctx == nil || ctx.Err() != nil || native == nil || !state.Identifier(workspaceID, 120) {
 		return nil, invalid()
 	}
@@ -45,7 +45,7 @@ func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, n
 	s.cleanupWorkspace = workspaceID
 	s.engine.pending = true
 	s.engine.gate.Unlock()
-	finish := func(out *ScratchCleanupResponse, err error) (*ScratchCleanupResponse, error) {
+	finish := func(out *ScratchCleanupResult, err error) (*ScratchCleanupResult, error) {
 		s.engine.gate.Lock()
 		s.engine.pending = false
 		s.cleanupResult, s.cleanupError = copyCleanupResponse(out), err
@@ -129,8 +129,8 @@ func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, n
 	return finish(cleanupResult(terminal, publication), nil)
 }
 
-func cleanupResult(record *state.ScratchCleanupState, publication string) *ScratchCleanupResponse {
-	out := &ScratchCleanupResponse{Phase: string(record.Phase()), Publication: publication}
+func cleanupResult(record *state.ScratchCleanupState, publication string) *ScratchCleanupResult {
+	out := &ScratchCleanupResult{Phase: string(record.Phase()), Publication: publication}
 	if f := record.Failure(); f != nil {
 		out.Failure = &Failure{Code: f.Code, Source: f.Source}
 	}
@@ -141,7 +141,7 @@ func cleanupResult(record *state.ScratchCleanupState, publication string) *Scrat
 	return out
 }
 
-func copyCleanupResponse(in *ScratchCleanupResponse) *ScratchCleanupResponse {
+func copyCleanupResponse(in *ScratchCleanupResult) *ScratchCleanupResult {
 	if in == nil {
 		return nil
 	}

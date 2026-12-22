@@ -229,11 +229,11 @@ func (f *liveNativeFixture) run(t *testing.T, request map[string]any, quit bool,
 	// Offline recover is refused before any slot binding exists, so the test must
 	// not manufacture one (BuildSlotBinding is a recover-with-relaunch protocol).
 	if request["action"] != "recover" || request["relaunch"] == true {
-		protocol, err := protocolapp.Bind(context.Background(), requestBytes, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+		protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), requestBytes)
 		if err != nil {
 			t.Fatal(err)
 		}
-		slot, err := protocol.BuildSlotBinding(context.Background(), protocolnative.JSONCodec{})
+		slot, err := protocol.BuildSlotBinding(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -352,7 +352,7 @@ func TestLiveHelperNativeApplySurvivesClosedObserver(t *testing.T) {
 
 func (f *liveNativeFixture) wantWaitingFrame(t *testing.T, request map[string]any, got []byte) {
 	t.Helper()
-	protocol, err := protocolapp.Bind(context.Background(), closedHelperJSON(t, request), inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), closedHelperJSON(t, request))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -794,11 +794,11 @@ fs.unlinkSync(path.join(plan.state,'running.json')); app.quit();});
 	f.armCommand(t, "", cmd)
 	request := f.request("apply", false)
 	request["waitSeconds"] = 10
-	protocol, err := protocolapp.Bind(context.Background(), closedHelperJSON(t, request), inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), closedHelperJSON(t, request))
 	if err != nil {
 		t.Fatal(err)
 	}
-	slot, err := protocol.BuildSlotBinding(context.Background(), protocolnative.JSONCodec{})
+	slot, err := protocol.BuildSlotBinding(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

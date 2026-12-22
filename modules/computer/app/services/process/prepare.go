@@ -14,11 +14,11 @@ const MaximumInput = 1024 * 1024
 const MaximumArguments = 256
 const MaximumArgumentBytes = 64 * 1024
 
-type PrepareRequest struct {
+type PrepareCommand struct {
 	OperationID string
 	Invocation  Invocation
 }
-type PrepareResponse struct {
+type PrepareResult struct {
 	OperationID, RuntimeID, SessionID, ModelID, AdmissionID, Digest string
 }
 
@@ -77,7 +77,7 @@ func scopeMatchesSeal(scope Scope, seal Seal) bool {
 	return validSeal(seal) && scope.WorkspaceID == seal.WorkspaceID && scope.Root == seal.Root && scope.Cwd == seal.Cwd && scope.RootIdentity == seal.RootIdentity && scope.Write == seal.Write
 }
 
-func (s *Service) Prepare(ctx context.Context, request PrepareRequest) (*PrepareResponse, error) {
+func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*PrepareResult, error) {
 	if s == nil || ctx == nil || request.OperationID != s.intent.OperationID || !validInvocation(request.Invocation) {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -111,7 +111,7 @@ func (s *Service) Prepare(ctx context.Context, request PrepareRequest) (*Prepare
 	s.invocation = &invocation
 	s.pending = true
 	s.gate.Unlock()
-	finish := func(err error) (*PrepareResponse, error) {
+	finish := func(err error) (*PrepareResult, error) {
 		s.gate.Lock()
 		s.pending = false
 		s.refusal = err
@@ -121,8 +121,8 @@ func (s *Service) Prepare(ctx context.Context, request PrepareRequest) (*Prepare
 	if err := s.current(ctx); err != nil {
 		return finish(err)
 	}
-	// Preparation is outside both owner and app gates. It cannot dispatch. Start
-	// remains separately guarded by durable Reserve and the native Start check.
+	// Preparation is outside both owner and app gates. It cannot dispatch. Dispatch
+	// remains separately guarded by durable Reserve and the native start check.
 	prepared, err := s.preparer.Prepare(ctx, invocation.Clone())
 	if err != nil {
 		return finish(boundary(err))
@@ -145,8 +145,8 @@ func (s *Service) Prepare(ctx context.Context, request PrepareRequest) (*Prepare
 	// Denied disclosure does not discard/rebuild the selected launch.
 	return s.preparation(ctx)
 }
-func (s *Service) preparation(ctx context.Context) (*PrepareResponse, error) {
-	var out *PrepareResponse
+func (s *Service) preparation(ctx context.Context) (*PrepareResult, error) {
+	var out *PrepareResult
 	err := s.withCurrent(ctx, func() error {
 		s.gate.Lock()
 		defer s.gate.Unlock()
@@ -156,7 +156,7 @@ func (s *Service) preparation(ctx context.Context) (*PrepareResponse, error) {
 			return s.refusal
 		}
 		v := s.invocation
-		out = &PrepareResponse{OperationID: s.intent.OperationID, RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Digest: s.intent.Seal.Digest}
+		out = &PrepareResult{OperationID: s.intent.OperationID, RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Digest: s.intent.Seal.Digest}
 		return nil
 	})
 	if err != nil {

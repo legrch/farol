@@ -140,7 +140,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 						t.Fatal(err)
 					}
 					execute = func() error {
-						_, err := s.Execute(ctx, mutationsvc.OwnerRequest{WorkspaceID: "work", Operation: op})
+						_, err := s.Execute(ctx, mutationsvc.OwnerCommand{WorkspaceID: "work", Operation: op})
 						return err
 					}
 				} else {
@@ -150,7 +150,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					lease, err := issuer.Admit(ctx, authority.Write)
+					lease, err := admitLease(ctx, issuer, authority.Write)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -160,7 +160,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 						t.Fatal(err)
 					}
 					execute = func() error {
-						_, err := s.Execute(ctx, mutationsvc.ConnectorRequest{WorkspaceID: "work", Operation: op})
+						_, err := s.Execute(ctx, mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: op})
 						return err
 					}
 				}

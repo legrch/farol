@@ -6,12 +6,12 @@ import (
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
-type InitializeRequest struct{}
-type InitializeResponse struct{}
+type InitializeCommand struct{}
+type InitializeResult struct{}
 
-func (s *Service) Initialize(ctx context.Context, _ InitializeRequest) (*InitializeResponse, error) {
+func (s *Service) Initialize(ctx context.Context, _ InitializeCommand) (*InitializeResult, error) {
 	if !s.begin(s.state.BeginInitialize) {
-		return &InitializeResponse{}, nil
+		return &InitializeResult{}, nil
 	}
 	r, err := s.runtime.Reconcile(ctx)
 	var restored release.Restored
@@ -30,25 +30,25 @@ func (s *Service) Initialize(ctx context.Context, _ InitializeRequest) (*Initial
 		}
 	}
 	s.finish(func() { s.state.Reconciled(restored, failure) })
-	return &InitializeResponse{}, nil
+	return &InitializeResult{}, nil
 }
 
-type CheckRequest struct{ Manual bool }
-type CheckResponse struct{}
+type CheckCommand struct{ Manual bool }
+type CheckResult struct{}
 
-func (s *Service) Check(ctx context.Context, req CheckRequest) (*CheckResponse, error) {
+func (s *Service) Check(ctx context.Context, cmd CheckCommand) (*CheckResult, error) {
 	now := s.clock.NowMilliseconds()
-	if !s.begin(func() bool { return s.state.BeginCheck(req.Manual, now) }) {
-		return &CheckResponse{}, nil
+	if !s.begin(func() bool { return s.state.BeginCheck(cmd.Manual, now) }) {
+		return &CheckResult{}, nil
 	}
 	found, err := s.runtime.Discover(ctx)
 	if err != nil || found == nil {
 		s.finish(func() { s.state.DiscoveryFailed(classified(err, "UPDATE_CHECK_FAILED", false)) })
-		return &CheckResponse{}, nil
+		return &CheckResult{}, nil
 	}
 	if !found.Available {
 		s.finish(s.state.NoUpdate)
-		return &CheckResponse{}, nil
+		return &CheckResult{}, nil
 	}
 	s.mu.Lock()
 	proceed := s.state.BeginDownload()
@@ -57,12 +57,12 @@ func (s *Service) Check(ctx context.Context, req CheckRequest) (*CheckResponse, 
 	}
 	s.mu.Unlock()
 	if !proceed {
-		return &CheckResponse{}, nil
+		return &CheckResult{}, nil
 	}
 	a, err := s.runtime.Download(ctx)
 	if err != nil || !validArchive(a) {
 		s.finish(func() { s.state.DownloadFailed(classified(err, "UPDATE_CHECK_FAILED", true)) })
-		return &CheckResponse{}, nil
+		return &CheckResult{}, nil
 	}
 	// Caller cancellation/Close cannot skip the issued durable obligation.
 	err = s.runtime.Retain(*a)
@@ -71,5 +71,5 @@ func (s *Service) Check(ctx context.Context, req CheckRequest) (*CheckResponse, 
 	} else {
 		s.finish(func() { s.state.Retained(archive(*a)) })
 	}
-	return &CheckResponse{}, nil
+	return &CheckResult{}, nil
 }

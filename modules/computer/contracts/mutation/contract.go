@@ -77,8 +77,8 @@ func (c *Contract) Check(ctx context.Context, r CheckRequest) (*CheckResponse, e
 	return &CheckResponse{OperationID: out.OperationID, OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Operation: Summary{Kind: out.Operation.Kind, RelativePath: out.Operation.RelativePath, ExpectedSHA256: cloneHash(out.Operation.ExpectedSHA256)}}, nil
 }
 
-func toApp(r CheckRequest) mutationsvc.CheckRequest {
-	app := mutationsvc.CheckRequest{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID}
+func toApp(r CheckRequest) mutationsvc.CheckQuery {
+	app := mutationsvc.CheckQuery{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID}
 	app.Operation = toAppOperation(r.Operation)
 	return app
 }

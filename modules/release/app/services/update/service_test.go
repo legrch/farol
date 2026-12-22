@@ -110,7 +110,7 @@ func fixture() (*Service, *runtimeFixture, *clockFixture) {
 }
 func snapshot(t *testing.T, s *Service) View {
 	t.Helper()
-	r, err := s.Status(StatusRequest{})
+	r, err := s.Status(context.Background(), StatusQuery{})
 	if err != nil || r == nil {
 		t.Fatalf("status: %v", err)
 	}
@@ -118,14 +118,14 @@ func snapshot(t *testing.T, s *Service) View {
 }
 func initialize(t *testing.T, s *Service) {
 	t.Helper()
-	r, err := s.Initialize(context.Background(), InitializeRequest{})
+	r, err := s.Initialize(context.Background(), InitializeCommand{})
 	if err != nil || r == nil {
 		t.Fatalf("initialize: %v", err)
 	}
 }
 func check(t *testing.T, s *Service, manual bool) {
 	t.Helper()
-	r, err := s.Check(context.Background(), CheckRequest{Manual: manual})
+	r, err := s.Check(context.Background(), CheckCommand{Manual: manual})
 	if err != nil || r == nil {
 		t.Fatalf("check: %v", err)
 	}
